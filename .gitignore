@@ -1,0 +1,26 @@
+# macOS
+.DS_Store
+._*
+
+# AI tooling
+.claude/
+
+# Local configuration and caches of the gates
+tools/sources.local
+tools/.cache/
+__pycache__/
+
+# Editors
+*.swp
+*~
+.vscode/
+.idea/
+
+# Proprietary guest software must never enter the repository
+*.lha
+*.kmod
+*.library
+*.device
+*.chip
+*.raw
+*.qcow2

@@ -1,0 +1,268 @@
+[← Home](../README.md) · [Updates and Releases](README.md)
+
+# Final Edition and FE Update 1 — Changes Library by Library
+
+> **Type**: reference
+> **Applies to**: AmigaOS 4.1 Final Edition (2014), Final Edition for the X5000 (November 2016), Final Edition Update 1 (December 2016)
+
+## Overview
+
+What the Final Edition changed against 4.1 Update 6, what its Update 1 changed after that, and how the X5000 disc of 2016 differs from a machine that was updated with the archive. The Final Edition has no change log in the material examined, so its table rests on the files alone; FE Update 1 has a detailed one, and here its statements are compared with the code. Package dates and prerequisites are in the [Release Matrix](release_matrix.md), the steps before in [4.0 to Update 6](os40_to_update6.md), and the step after in [What Update 2 Changed](../00_overview/update2_changes.md).
+
+## Sources and Evidence
+
+| Package | Media version | Kernel | version.library |
+|---|---|---|---|
+| Final Edition, Pegasos II disc | 53.54 (28.10.2014) | 53.70 (16.10.2014) | 53.14 (8.10.2014) |
+| Final Edition, Sam460ex disc | 53.58 | 53.70 (16.10.2014) | 53.14 (8.10.2014) |
+| Final Edition, Classic disc | 53.71 | 53.70 (16.10.2014) | 53.14 (8.10.2014) |
+| Final Edition, X5000 disc | 53.25 (28.11.2016) | 53.89 (28.11.2016) | 53.15 (7.5.2016) |
+| FE Update 1 archive | ChangeLog 1.10 (21.12.2016) | 53.89 (28.11.2016) | 53.15 (28.12.2016) |
+
+*`[RE]`. The media versions of the Sam460ex and Classic discs come from the names of the images. The Classic image was written in May 2015 and has one file that is newer than 2014; see the [Release Matrix](release_matrix.md#releases).*
+
+Three kinds of statement are kept apart: **stated** is a sentence of the change log, paraphrased; **in the code** is a difference between two files `[RE]`; **tested** is an observation on the emulated X5000 with FE Update 1 `[Live]`. A stated fix without a remark in the other columns is a claim, not a verified fix. Many modules were rebuilt with another compiler between 2012 and 2016, so counts of changed functions are given only where they mean something.
+
+## Final Edition Against 4.1 Update 6
+
+"Before" is the last version in any earlier package. The gap covers two years in which components were delivered one by one, so a change listed here can have reached users before December 2014.
+
+| Module | Before | FE 2014 | In the code |
+|---|---|---|---|
+| graphics | 53.4 | 54.148 | 177 KB → 846 KB: takes over rtg.library, Picasso96API and layers.library, which are gone as separate files. Slots 188 → 211: monitor data, bitmap locking, true-color pixels, pixel arrays |
+| kernel | 53.34 | 53.70 | extended memory objects; Zorro RAM pager 54.1; support for G-REX bridges; more detail in crash output; the utility.library inside is now 54.1, with 12 new functions for string length, UTF-8 and UCS-4; PCI capability functions. exec `main` still has 244 slots |
+| dos | 53.112 | 53.157 | slots 310 → 313; `ResolvePath`, `GetFileSystemVectorPort`, `FileHandleScan`, `WriteProtectVolumePort` get code; three more reserved slots. SDK 54.25 gives these places the names `SetCliEpilog`, `RelativePath` and `SubLock`, see [why](kernel_dos_history.md#why-the-interface-became-shorter) |
+| console.device | 53.1 | 53.83 | 46 KB → 135 KB: tabs, history, menus |
+| con-handler | 53.1 | 53.72 | 37 KB → 55 KB; the counterpart of the new console |
+| ram-handler | 53.3 | 53.171 | rewritten as a vector-port file system with settings such as block size and memory pools; needs dos 53.95 |
+| env-handler | 52.2 | 54.5 | first change since 4.0 |
+| intuition | 53.35 | 54.10 | the same 234 slots |
+| massstorage.usbfd | 53.13 | 53.39 | 56 KB → 76 KB: own window for mounting; recognizes NTFS, exFAT and ext2 by name |
+| mounter.library | – | 53.2 | new: mounts partitions and removable media |
+| bootmenu, strap | 53.3, 52.3 | 53.6, 53.4 | boot menu has a USB page and stores settings in nonvolatile memory; strap rewritten |
+| PCIGraphics.card | 53.4 | 53.9 | the Radeon HD IDs remain, the card code is back to 6 KB from 23 KB |
+| RadeonHD.chip | – | 0.61 | on the Sam460ex disc; before, this driver was a separate product |
+| IDE and SATA drivers | 53.15 | 53.20 | – |
+| usbsys, ohci | 53.12, 53.19 | 53.12, 53.19 | **unchanged since Update 4** |
+| window.class, layout.gadget | 53.48, 53.19 | 54.1, 54.2 | window.class has per-window data (`WindowData`) |
+| workbench | 53.49 | 53.53 | – |
+| Warp3D, R200, Radeon | 53.13, 53.16, 53.15 | 53.22, 53.26, 53.21 | `W3D_SetMaxAnisotropy` |
+| newlib | 53.19 | 53.30 | 885 → 910 slots |
+| pthreads | 53.9 | 53.11 | 13 new slots |
+| shell, petunia, elf | 53.12, 53.4, 53.18 | 53.15, 53.6, 53.19 | – |
+| MUI | 20.2344 | 20.6271 | many classes of MUI 4 in new files |
+
+New modules on the disc `[RE]`: NTFileSystem3G 53.32 with ten `ntfs…` commands, filesysbox.library 53.38, diskio.library 53.14, btree.library 53.1, bzip2.library 53.4, network drivers for RTL8139, RTL8169, VIA Rhine and 3Com cards, more AHI drivers, `Prefs/Console`, FileCompare, AutoInfo, AutoBorderSize, and the `rtg` monitor driver.
+
+**Consequence for programs.** rtg.library, layers.library and Picasso96API.library no longer exist as files, so a tool that looks for these files, or replaces them, fails. The Pegasos II disc is an exception, see [below](#only-for-the-pegasos-ii). The libraries themselves still open by name: the file `graphics.library.kmod` contains six of them, see [The Graphics Stack](../06_graphics/graphics_stack.md). The functions of Picasso96 continue in graphics.library under new names; see [Graphics Evolution](../06_graphics/graphics_evolution.md). Slots that were empty in dos 53.112 work in 53.157, so test V53.157 or the version of the autodoc.
+
+### The Three Discs of 2014 Are Not the Same
+
+dos, elf, graphics, Intuition, the consoles, the handlers, Workbench, ReAction's window and layout classes, Warp3D, MUI, the USB stack and the network stack are byte for byte the same on all three discs `[RE]`; only the USB host drivers for EHCI, OHCI and UHCI are missing on the Classic disc. These files with the same name are not:
+
+| Module | Pegasos II | Sam460ex | Classic |
+|---|---|---|---|
+| kernel | 53.70 "Pegasos 2 version" | 53.70 "Sam460 version" | 53.70 "Classic PowerPC" |
+| newlib | 53.30, 574,912 bytes | 53.30, **574,888 bytes** | as Pegasos II |
+| button.gadget | 53.19 (14.10.2014) | 53.19 | **53.18** (1.7.2014) |
+| slider.gadget | 53.15 (15.10.2014) | 53.15 | **53.14** (11.12.2013) |
+| audio.device | 53.3 (11.9.2014) | 53.3 | **53.2** (18.10.2009) |
+| serial.device | 53.9 (14.6.2012) | 53.9 | **52.1** (23.4.2007), 68k code |
+| battclock.resource | 53.1 (14.11.2011) | 53.3 (28.11.2010) | 53.1, another build |
+| nvram.resource | 52.1 (11.12.2006) | 53.3 (18.5.2010) | – |
+| gameport.device | 52.1 (7.12.2006) | – | 52.1, another build |
+| 3DLabsPermedia2.chip | **7.30** (2.10.2011) | 7.33 (1.6.2014) | 7.33 |
+| cs4281.audio (AHI) | **5.6** (12.5.2013) | 5.5 (26.7.2009) | – |
+
+*`[RE]`. Devices for different hardware may differ on purpose. For the two gadgets and the Permedia driver no reason is known; one disc simply has the older file.*
+
+FE Update 1 brings button.gadget and serial.device to one level on all machines, but **not** slider.gadget: it has no such file `[RE]`. Its statement that serial.device did not work on the Pegasos II therefore refers to 53.9, and the one about the clock to battclock.resource 53.1, unless AmiUpdate delivered other versions in between `[Inferred]`.
+
+### Only for the Pegasos II
+
+| File | Purpose |
+|---|---|
+| `amigaboot.of` 53.3 (12.1.2009) | boot program for Open Firmware, in the root of the disc. The installer copies it to the root of the new system partition |
+| `bootloader_prepare`, `bootloader_setup` | Forth scripts for the firmware prompt. The first creates the variables `os4_commandline`, `boota_timeout` and `os4_bootdevice` and starts the disc; the second sets `boot-device`, `boot-file` and `boot-command` for the hard disk |
+| `loader.of` 53.5 (27.6.2011) | loader, the same file as in 4.1 Update 3 |
+| peg2ide.device 53.20 (24.9.2014) | on-board IDE. Its settings come from a small text module, `nvram.config`; a second file, `nvram_nodma.config`, sets all transfer modes to 0 and is commented out in the Kicklayout |
+| ps2.resource 52.1 | PS/2 ports |
+| pegparallel.device 53.1 (9.1.2009) | parallel port |
+
+*`[RE]`. The disc's list of network hardware names the on-board 100 Mbit port with `via-rhine.device`. It has no entry for the gigabit port.*
+
+What a Pegasos II owner should know `[RE]`:
+
+- **There is no `RadeonHD.chip` on this disc.** The Sam460ex disc contains a limited version of the driver, and its installer therefore switches compositing off. The Pegasos II installer tests the hardware and chooses the setting. Apart from this one line and the page about the driver, `install.py` is the same on both discs.
+- **`LIBS:Picasso96API.library` 2.356 is a leftover.** It is the file of 4.1 Update 2, byte for byte. The installer copies the whole `System` drawer, so an installed system has it too. The library inside `graphics.library.kmod` is already in memory when a program asks for the name, so the old file should never be loaded `[Inferred]`. No update script removes it.
+- **The disc and the installed system start different modules.** The Kicklayout of the disc loads mounter.library and nvram.resource; the one of the installed system names neither, although both files are copied.
+
+## FE Update 1
+
+### Kernel, DOS, Consoles
+
+| Module | FE | FE U1 | Stated | In the code / tested |
+|---|---|---|---|---|
+| kernel | 53.70 | 53.89 | extended memory objects failed in some cases; Zorro 3 and mainboard memory can be system memory with `NORAMPAGER` on Classic; the X1000 power button; better stability and speed | **not stated:** six new slots, 244 → 250: `AttemptSemaphoreWithSignal`, `AttemptSemaphoreSharedWithSignal`, `GetTaskAttrs`, `GetTaskAttrsTags` and two for disabling mutexes that are already called obsolete. The image is linked to another address |
+| dos | 53.157 | 53.158 | bug fixes, stability | the same 313 slots |
+| elf | 53.19 | 53.27 | stability | 125 → 148 functions; `Version` 53.7 was adapted to it |
+| console.device, con-handler | 53.83, 53.72 | 53.99, 53.78 | output stops while the user scrolls back in the history | menu items to close a shell and to go to the previous or next one |
+| ram-handler | 53.171 | 53.172 | bug fixes | knows an option for extended memory and prints that the V53 handler does not offer it |
+| bootmenu | 53.6 | 53.12 | mode records for native Classic screen modes were not fully initialized and could corrupt memory | contains a system check, 53.1 |
+| battclock.resource | 53.1, 53.3 | 54.1 | setting the clock failed on the Pegasos II | 3 KB → 13 KB; code for clocks on PCI and on I2C; needs exec 53.74 |
+| serial.device | 52.1, 53.9 | 54.1 | did not work on the Pegasos II | – |
+
+### Graphics, GUI, 3D
+
+| Module | FE | FE U1 | Stated | In the code / tested |
+|---|---|---|---|---|
+| graphics | 54.148 | 54.226 | glitches with several graphics cards; a wrong structure alignment could corrupt the display database; stability and speed | **not stated:** overlay windows. Slots 211 → 218: `PIP_OpenTagList`, `PIP_Close`, `PIP_SetTagList`, `PIP_GetTagList` and their tag forms |
+| intuition | 54.10 | 54.26 | could lock up the system; Classic display modes were not redirected in BootVGA mode; a wrong menu message with sub-menus | half of the functions changed, no new slot |
+| ATIRadeon.chip | 53.28 | 53.29 | DDC setup failed with older graphics libraries; transparency errors on 16-bit screens | rebuilt with an older compiler, GCC 4.2.0 |
+| PCIGraphics.card | 53.9 | 53.15 | IDs for Radeon "Oland" | also Bonaire, Hainan and one Cirrus chip, which are not stated |
+| window.class | 54.1 | 54.7 | close gadget could not be switched off again; font not passed on; IDCMP hook of another window | – |
+| button.gadget | 53.18, 53.19 | 53.21 | size and alignment with `BUTTON_BitMap` | 6 of 23 functions changed |
+| texteditor.gadget | 53.21 | 53.24 | ARexx commands with arguments; redo buffer | – |
+| Warp3D | 53.22 | 53.27 | special stencil operations; driver search | rebuilt with GCC 4.2.0 |
+| W3D_R200, W3D_Radeon | 53.26, 53.21 | 53.30, 53.23 | 16-bit depth buffer, DXT textures, full stencil functions, many fixes | R200 grew from 87 KB to 100 KB |
+| minigl, mglut | 2.5 | 2.21 | buffer objects in system memory "for source compatibility", S3TC, more formats | nine new slots, exactly the nine stated functions |
+| datatypes | 53.4 | 54.6 | crash with `DTST_MEMORY`; wrong icons | the archive contains 54.6 while the log speaks of **54.7** |
+| MUI | 20.6271 | 21.1 | 5.0-2016R1 | installed only if the system has no muimaster of version 21.1 |
+
+### Libraries, USB, Tools
+
+| Module | FE | FE U1 | Stated | In the code / tested |
+|---|---|---|---|---|
+| locale | 53.7 | 54.2 | catalogs are also searched in `CURRDIR:` | **tested, works:** see [below](#one-stated-change-tested) |
+| diskfont | 53.5 | 53.9 | a bug **of 53.8** created duplicate `.otag` files; run `SYS:System/FixFonts` once | 61 KB → 53 KB |
+| amigaguide | 53.3 | 53.8 | leaks; access to freed structures; longer paths | – |
+| codesets | 6.18 | 6.20 | link to a log | a table for Windows-1258 |
+| xadmaster | 13.1 | 13.2 | names in LhA archives keep their spaces | file grew by 40 KB |
+| btree, lzma | 53.1, – | 53.3, 53.5 | new headers; liblzma 5.2.1 | lzma.library is new for updated machines |
+| massstorage.usbfd | 53.39 | 53.83 | crash at warm reboot | 76 KB → 37 KB: the window for mounting is gone from it |
+| mounter.library | 53.2 | 53.19 | stability | takes over that work; reads `diskboot.config` |
+| ehci.usbhcd | 53.18 | 53.24 | PCI cards were ignored on machines with a built-in controller, such as the Sam460ex | recognizes the P50xx and P10xx processors; variable `ehci_early_stop` |
+| ohci.usbhcd | 53.19 | 53.21 | zero-length packets for KryoFlux | – |
+| bootmouse.usbfd | 53.2 | 53.3 | Logitech receiver 0x046D/0xC51A | both IDs and a message about the quirk are in the file |
+| shared objects | copies | links | the Final Edition had copies in place of soft links | the installer deletes the copies and makes links. New: fontconfig 2.12.1, HarfBuzz 0.9.28, libpng16 |
+| Installation Utility | 53.12 | 53.18 | many fixes, own menu, localized | 148 KB → 549 KB |
+| Installer | 53.2 | 53.9 | reports 43.1 again to old scripts | – |
+| Media Toolbox, SP_Engine | 53.3, 53.13 | 53.4, 53.14 | disks above 2 TB | – |
+| Python | 53.35 | 53.37 | adapted to the Installation Utility | – |
+| LhA | – | 2.15 | new in the distribution | – |
+| version.library | 53.14 | 53.15 | marks the update | code 1768 → 2484 bytes; can print on a console |
+
+*All "stated" cells: FE Update 1 archive, ChangeLog. The log also covers amigaguide.datatype, picture.datatype, text.datatype, AsyncWB, ClickToFront, ContextMenus, NotePad, WBStartup, Workbench preferences and seven localizations.*
+
+### One Stated Change, Tested
+
+A test program wrote a catalog to `T:kbl/Catalogs/<language>/` and opened it by name with a foreign built-in language `[Live]`, locale.library 54.2. The first two rows are for a name that was never opened before:
+
+| Current directory of the process | `OpenCatalog()` |
+|---|---|
+| `RAM:` | `NULL`, the built-in string is used |
+| the drawer that contains `Catalogs` | catalog opened, string from the file |
+| `RAM:` again, after `CloseCatalog()` | catalog opened: the library still has it in memory |
+
+The other side of this feature: the result now depends on the directory from which a program is started. A drawer with a catalog of the same name changes the texts of a foreign program. The third row makes this worse: a second program, started later in `RAM:`, still got the catalog that the first one had loaded. When you test translations, restart or flush memory between two attempts `[Inferred]`. The installer of the update itself assigns `CURRDIR:` to `LOCALE:` with the comment that this is for locale.library below 53.8 `[RE]`, which shows the problem that the change solves.
+
+### What the Change Log Does Not Say
+
+- **New API.** Six exec slots and seven graphics slots arrived without a word. A program that needs `GetTaskAttrs()` or a `PIP_` function must test for the version in the autodoc, because an unchanged "4.1 Final Edition" of 2014 has neither. [Versions](../00_overview/os_versions.md#milestones-for-developers) lists milestones.
+- **Corrected bugs of versions that no disc had.** The log names an error of diskfont 53.8 and an elf.library 53.23. The discs of 2014 have 53.5 and 53.19. Users got the versions between through AmiUpdate, and the log is written for them `[Inferred]`.
+- **Two version slips.** datatypes.library is 54.6 in the archive and 54.7 in the log; amigaguide.datatype is 53.6 in the archive and 53.8 in the log. The first package examined with datatypes 54.7 is FE Update 2, and that has amigaguide.datatype 53.7 `[RE]`. If you look for one of these fixes, check the file and not the log.
+- **Usbsys is missing.** The archive has new USB drivers and leaves usbsys.device and usbresource.library at 53.12, although 53.14 existed since August 2015.
+
+## The X5000 Disc and the Archive
+
+The disc of 28 November 2016 is a complete Final Edition with the level of FE Update 1. 56 program files outside of MUI are byte for byte the same in both packages, and 133 files of MUI. Among the 56 are dos, graphics, intuition, console, con-handler, elf, massstorage, ram-handler, datatypes, locale and Warp3D `[RE]`. The rest differs in three ways.
+
+### Newer on the X5000 Disc, Not in the Archive
+
+| Module | Other machines after FE Update 1 | X5000 disc |
+|---|---|---|
+| newlib | 53.30 (12.2.2014) | 53.36 (17.9.2016) |
+| usbsys, usbresource | 53.12 (15.9.2011) | 53.14 (15.8.2015) |
+| nonvolatile | 53.5 (11.1.2012) | 54.2 (26.8.2015), reads its variables from the SD card |
+| keyboard.device | 53.11 | 53.12 |
+| loader | 53.5 | 53.8 |
+| RadeonHD.chip | 0.61, on the Sam460ex disc | 0.65 (12.8.2016); both are `RadeonHD.chip.lite` by their version strings `[RE]` |
+| IPrefs | 53.24 | 53.26 |
+| rtl8139, rtl8169, via-rhine, rtl8029 | 53.4, 53.4, 53.5, 53.2 | 53.5, 53.5, 53.6, 53.5 |
+| usbhidgate.library | 53.2 | 53.3 |
+| AmiUpdate | 2.35 | 2.39 |
+| `C:USBCtrl` | 53.12 | 53.14 |
+
+*`[RE]`. Two AHI drivers (cmi8738, cs4281) and System_Rollback are newer too.*
+
+This matters for bug reports: **"FE Update 1" on an X5000 and on another machine have different C libraries and USB stacks.** newlib is the important row, because every program that is linked with it uses the file of the system. An error that appears only on the X5000 can come from this difference and not from the hardware.
+
+### Only on the X5000 Disc
+
+| Module | Purpose |
+|---|---|
+| p5020sata.device 54.69 | SATA ports of the processor |
+| bootsd.resource 54.5 | access to the SD card with the firmware variables |
+| NGFileSystem 54.34, `C:NGFCheck` | new file system; see [File System Catalog](../05_dos/filesystem_catalog.md) |
+| xena.resource 53.2 | the XMOS chip; the driver checks the machine first |
+| amigaboot.ub, UpdateAmigaBoot | second-stage loader |
+
+SmartFilesystem, JXFileSystem and diskcache.library, which are Kickstart files on the older discs, are **not** in the Kickstart of the X5000 disc `[RE]`. A disk with SFS or JXFS partitions from an older machine needs these files from another source. SmartFilesystem 1.293 and diskcache.library 3.31 are in [Enhancer Software](enhancer_software.md).
+
+### Only in the Archive
+
+BootVGA and BootLoader for Classic Amigas, `amigaboot.of` 53.21 for the Pegasos II and the X1000, kernels for all machines except the X5000, xadmaster 13.2, and Installation Utility 53.18.
+
+### Two Builds of version.library 53.15
+
+| | X5000 disc | Archive |
+|---|---|---|
+| Version string | 53.15 (7.5.2016) | 53.15 (28.12.2016) |
+| Release string | "Release 4.1 - Final Edition Update 1" | the same words are in the file |
+| Bytes | differ | |
+
+*`[RE]`; the release string of the first build also `[Live]`. `Version FULL` shows the date.*
+
+`lib_Version` and `lib_Revision` cannot tell the two apart. A program that must know the machine asks for the machine, not for the release.
+
+## Installing FE Update 1: What Can Go Wrong
+
+| Symptom | Cause | Remedy |
+|---|---|---|
+| Fonts missing or listed twice | the font cache has the old format | run `SYS:System/FixFonts` after the restart, as the log demands |
+| X1000 or Pegasos II starts with the old loader | `amigaboot.of` goes to a separate boot partition | choose the right destination on the extra page of the installer |
+| New module in `Kickstart`, but not active | the loader reads the module list, not the drawer | check the [Kicklayout](../02_boot/kicklayout_and_loader.md) |
+| Mounting of USB sticks is gone in one boot configuration | massstorage.usbfd 53.83 leaves mounting to mounter.library. The Kicklayouts that the Pegasos II and Sam460ex discs install do not list that module; the four of the Classic disc do. Where no line names it, the script appends `MODULE Kickstart/mounter.library` once, **at the end of the file**, so only the last configuration gets it. The file on the disc has a single configuration; this affects users who added others | copy the line into every configuration |
+| Update installed on a system before the Final Edition | the script does not test the version | compare with the [Release Matrix](release_matrix.md#recognize-a-release) |
+| X5000 with this archive | no X5000 kernel in it; the common modules would replace equal or newer files | do not install it; the disc has this level |
+
+*From `install.py`, the ChangeLog and the contents of the archive `[RE]`; no installation was run. The causes of the first, third and fourth row are partly `[Inferred]`: they were derived from the files, not seen.*
+
+## Known Defects of This Level
+
+Defects that were measured on this release are collected in [Known Defects](../13_diagnostics/known_defects.md), and causes of freezes on the emulated X5000 in [Stability on the X5000](../13_diagnostics/stability_on_x5000.md). A defect found there on the X5000 disc is likely on other machines with the archive when the module is one of the identical files, and open when it is in the table of [newer modules](#newer-on-the-x5000-disc-not-in-the-archive).
+
+## Not Known
+
+- The changes of the Final Edition as the developers see them: no change log was found in the discs.
+- The Final Edition discs for the A1, the Sam440 and the X1000, and the components that AmiUpdate delivered between 2012 and 2016.
+- Whether the stated fixes work, except for the one that was tested.
+- Why the X5000 modules of the table above were left out of the archive.
+
+## References
+
+- Discs: Final Edition for the Pegasos II (53.54, 28.10.2014), for Sam460ex (53.58), for Classic (53.71), for the X5000 (53.25, 28.11.2016).
+- Archive: FE Update 1, `ChangeLog.guide` 1.10 (21.12.2016), `install.py` 53.18, modules.
+- SDK 54.25: `interfaces/exec.h`, `interfaces/graphics.h`, `interfaces/dos.h`
+- Hyperion Entertainment: [Final Edition](https://www.hyperion-entertainment.com/index.php/news/36-amigaos-4x/158-amigaos-41-final-edition-now-shipping), [X5000 pre-release](https://www.hyperion-entertainment.com/index.php/news/36-amigaos-4x/176-amigaos-41-final-edition-update-1-pre-release-for-the-amigaone-x5000), [FE Update 1](https://www.hyperion-entertainment.com/index.php/news/36-amigaos-4x/177-announcing-amigaos-41-final-edition-update-1)
+
+## See Also
+
+- [Final Edition Update 3, Module by Module](update3.md)
+- [Kernel and DOS History](kernel_dos_history.md)
+- [Drivers and Network History](drivers_network_history.md)
+- [Release Matrix](release_matrix.md)
+- [What Update 2 Changed](../00_overview/update2_changes.md)
+- [Module Versions](../15_references/module_versions.md): the X5000 reference system in full
+- [Graphics and GUI History](graphics_gui_history.md): the same period by subsystem
+- [Graphics Evolution](../06_graphics/graphics_evolution.md)

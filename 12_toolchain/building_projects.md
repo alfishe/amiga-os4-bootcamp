@@ -1,0 +1,376 @@
+[← Home](../README.md) · [Toolchain](README.md)
+
+# Building Projects — Makefile, Version String, Stack, Icon, Archive
+
+> **Type**: guide
+> **Applies to**: SDK 54.25, GCC 11.5.0 in the Docker image, GNU make or CMake; checked on AmigaOS 4.1 FE (dos 53.158, icon.library 53.16), emulated X5000
+
+## Overview
+
+A program that compiles is not yet something a user can install. The `Version` command finds nothing in it. Started from Workbench it has no icon, and `main()` receives `argc` 0. It needs a newer `newlib.library` than the user has, and says so only after the download. None of this produces a compiler message.
+
+AmigaOS has no manifest file and no package manager in which a developer declares such things. The declarations are small conventions: two strings inside the program, a second file with the ending `.info`, and an LhA archive with a certain directory layout. This guide builds a project that has all of them, from one makefile, with a check that stops a release that would not start on 4.1 FE.
+
+---
+
+## Prerequisites
+
+- The compiler container and the alias `os4` from [Cross Compiling](cross_compiling.md)
+- For the icon: an AmigaOS 4 system or a guest
+
+## Step 1: Layout
+
+```text
+hello/
+  Makefile
+  README
+  src/main.c
+  tools/newlib_version.py
+  build/            generated, never under version control
+```
+
+## Step 2: The Program
+
+```c
+#include <proto/dos.h>
+#include <proto/exec.h>
+#include <proto/intuition.h>
+#include <stdio.h>
+
+/* Normally set by the makefile */
+#ifndef VERSION
+#define VERSION  1
+#define REVISION 2
+#define DATE     "22.12.2026"
+#endif
+
+#define STR2(x) #x
+#define STR(x)  STR2(x)
+
+/* Read by the command Version and by installers */
+static const char verstag[] __attribute__((used)) =
+    "$VER: hello " STR(VERSION) "." STR(REVISION) " (" DATE ")";
+
+/* Read when the program is started: minimum stack in bytes */
+static const char stack[] __attribute__((used)) = "$STACK: 100000";
+
+int main(int argc, char **argv)
+{
+    struct Task *me = IExec->FindTask(NULL);
+    uint32 size = (uint32)me->tc_SPUpper - (uint32)me->tc_SPLower;
+
+    if (argc == 0) {            /* started from Workbench: argv is a WBStartup */
+        IIntuition->DisplayBeep(NULL);
+        return RETURN_OK;
+    }
+    printf("%s, %d argument(s), stack %lu bytes\n", argv[0], argc - 1, size);
+    return RETURN_OK;
+}
+```
+
+Three details carry the conventions:
+
+**The version string.** `$VER:`, a space, the name, a space, `version.revision`, a space, the date as `(day.month.year)`. In the guest `[Live]`:
+
+```text
+> version file RAM:hello
+hello 1.2
+> version file RAM:hello full
+hello 1.2 (23/12/2026)
+```
+
+Version and revision are two whole numbers, not a decimal fraction: 1.10 is newer than 1.9.
+
+**`__attribute__((used))`.** No code refers to the string. GCC drops unused `static` data when it optimizes: built with `-O1` and without the attribute, the test program did not contain `$VER:` `[RE]`.
+
+**`$STACK:`.** The number is a minimum in bytes. It is one of several requests, of which the largest wins. In this test the program got 8,388,600 bytes, because the system preferences ask for more than the cookie `[Live]`. DOS remembers the cookie of a file, and a rebuilt program with the same name can run with the old value for a while: [ELF Executables](../04_executables/elf_executables.md). Test the stack need with the smallest configuration, not with your own.
+
+## Step 3: The Makefile
+
+```make
+NAME     := hello
+VERSION  := 1
+REVISION := 2
+DATE     := $(shell date +%-d.%-m.%Y)
+
+CROSS    ?= ppc-amigaos-
+CC       := $(CROSS)gcc
+STRIP    := $(CROSS)strip
+OBJDUMP  := $(CROSS)objdump
+
+CRT      := newlib
+CPPFLAGS := -DVERSION=$(VERSION) -DREVISION=$(REVISION) -DDATE='"$(DATE)"'
+CFLAGS   := -mcrt=$(CRT) -O2 -gdwarf-2 -Wall -Wextra -MMD -MP
+LDFLAGS  := -mcrt=$(CRT)
+LDLIBS   := -lauto
+
+SRC      := $(wildcard src/*.c)
+OBJ      := $(SRC:src/%.c=build/%.o)
+DIST     := $(NAME)-$(VERSION).$(REVISION)
+
+all: build/$(NAME)
+
+build/$(NAME): build/$(NAME).debug
+	$(STRIP) -o $@ $<
+
+build/$(NAME).debug: $(OBJ)
+	$(CC) $(LDFLAGS) -o $@ $^ $(LDLIBS)
+
+build/%.o: src/%.c Makefile | build
+	$(CC) $(CPPFLAGS) $(CFLAGS) -c -o $@ $<
+
+build:
+	mkdir -p $@
+
+# Highest newlib.library version that the program demands, e.g. 53.36
+MAX_NEWLIB := 53 36
+check: build/$(NAME)
+	@$(OBJDUMP) -s -j .__newlib_version $< | tools/newlib_version.py $(MAX_NEWLIB)
+
+dist: all check
+	rm -rf build/dist && mkdir -p build/dist/$(NAME)
+	cp build/$(NAME) README build/dist/$(NAME)/
+	cd build/dist && lha c ../$(DIST).lha $(NAME)
+
+clean:
+	rm -rf build
+
+.PHONY: all check dist clean
+-include $(OBJ:.o=.d)
+```
+
+Build in the container:
+
+```sh
+os4 make            # program, with a .debug file beside it
+os4 make dist       # check and archive
+```
+
+Reasons for the less obvious lines:
+
+| Line | Reason |
+|---|---|
+| `CROSS ?= ppc-amigaos-` | `make CROSS=` uses the native compiler. `CC` itself is preset in the container, therefore `:=` and not `?=` |
+| `-mcrt=$(CRT)` twice | headers and link libraries must belong to the same runtime: [C Runtimes](c_runtimes.md#pitfalls) |
+| `.debug` first, `strip` second | the user gets the small file, you keep the one with symbols. Both have the same addresses, so a crash report can be decoded: [Crash Logs](../13_diagnostics/crash_logs.md) |
+| `-MMD -MP` and `-include` | a changed header rebuilds the files that use it |
+| `Makefile` as prerequisite of the objects | a new version number rebuilds the string |
+| `$(LDLIBS)` at the end | static libraries come after the objects that need them |
+
+**Keep the `.debug` file of every release.** Without it the addresses in a user's crash report cannot be decoded. It is the counterpart of the archive, not a build product to delete.
+
+`DATE` makes each day's build different. For identical builds from identical sources, take the date of the last commit instead of `date`.
+
+### Native Make
+
+The SDK has two builds of GNU make 3.81 `[SDK]` (`Documentation/Tools/Make/README.AmigaOS`): `make` runs commands in the AmigaDOS shell, `gmake` in a Unix-like shell (abc-shell). The makefile above uses `mkdir -p`, `cp` and `rm -rf` and is written for `gmake`. This was not tested on the Amiga.
+
+## Step 4: Check the Required newlib Version
+
+`tools/newlib_version.py` reads the list described in [C Runtimes](c_runtimes.md#a-version-for-every-function):
+
+```python
+#!/usr/bin/env python3
+"""Read 'objdump -s -j .__newlib_version' from stdin, fail above MAJOR MINOR."""
+import re
+import sys
+
+limit = tuple(map(int, sys.argv[1:3]))
+words = [int(w, 16) for line in sys.stdin
+         for w in re.findall(r'\b[0-9a-f]{8}\b', line[:44])]
+need = max((w >> 16, w & 0xffff) for w in words)
+print('needs newlib.library %d.%d' % need)
+sys.exit(need > limit)
+```
+
+```text
+needs newlib.library 52.20
+```
+
+If somebody adds a call to `clock_gettime()`, `make dist` stops, because 53.44 is above 53.36. Without this check the user finds out.
+
+A similar check is worth having for the instruction set. The command in [Cross Compiling](cross_compiling.md#which-processor) counts 64-bit instructions; every number but 0 should stop the release.
+
+## Step 5: The Icon
+
+Without an icon, Workbench shows the program only if the user selects "show all files". The icon is a file with the program's name plus `.info`. It holds the image, the type, the stack size for a start from Workbench, and the **tool types**, strings that serve as options.
+
+The file is normally drawn once, with an icon editor on the Amiga, and then kept in the repository as a binary file. If you have no image yet, this program creates one from the default image:
+
+```c
+#include <stdio.h>
+#include <proto/dos.h>
+#include <proto/exec.h>
+#include <proto/icon.h>
+#include <workbench/icon.h>
+#include <workbench/workbench.h>
+
+int main(int argc, char **argv)
+{
+    static STRPTR tooltypes[] = { "(CX_PRIORITY=0)", "PUBSCREEN=Workbench", NULL };
+    struct DiskObject *icon;
+    int32 error = 0;
+
+    if (argc != 2) {
+        printf("usage: mkicon PROGRAM\n");
+        return RETURN_FAIL;
+    }
+    /* The default image for tools; no icon file is read. */
+    icon = IIcon->GetIconTags(NULL, ICONGETA_GetDefaultType, WBTOOL,
+                              ICONA_ErrorCode, &error, TAG_DONE);
+    if (icon == NULL) {
+        printf("no default icon, error %ld\n", error);
+        return RETURN_ERROR;
+    }
+    STRPTR *old_types = icon->do_ToolTypes;
+    icon->do_ToolTypes = tooltypes;
+    icon->do_StackSize = 100000;
+    icon->do_CurrentX = icon->do_CurrentY = NO_ICON_POSITION;
+
+    BOOL ok = IIcon->PutIconTags(argv[1], icon, ICONA_ErrorCode, &error, TAG_DONE);
+    icon->do_ToolTypes = old_types;     /* the library frees its own list */
+    IIcon->FreeDiskObject(icon);
+    if (!ok) {
+        printf("cannot write icon, error %ld\n", error);
+        return RETURN_ERROR;
+    }
+    printf("%s.info written\n", argv[1]);
+    return RETURN_OK;
+}
+```
+
+Link it with `-lauto`. The result in the guest, read back with `GetDiskObject()` `[Live]`:
+
+```text
+RAM:hello.info written
+type 3 stack 100000 x -2147483648
+tt (CX_PRIORITY=0)
+tt PUBSCREEN=Workbench
+```
+
+- `-2147483648` is `NO_ICON_POSITION`: Workbench chooses the place. A developer's icon with fixed coordinates lands on top of others on the user's disk.
+- A tool type in parentheses is switched off by convention, and shows the user that the option exists.
+- `ICONA_ErrorCode` is a pointer to a 32-bit variable and gets a DOS error code.
+
+Your program reads the tool types of its own icon with `GetDiskObject()` and `FindToolType()`, using `WBStartup->sm_ArgList[0]`. Icon formats and scaling are described in [Menus, Requesters and Icons](../08_gui/menus_requesters_icons.md).
+
+## Step 6: The Archive
+
+Software for AmigaOS is distributed as an `.lha` archive with **one** directory at the top, so that unpacking does not scatter files over the user's directory. LhA 2.15 on the reference system unpacked the archive from the container's `lha`, kept the time stamps and set the `rwed` bits `[Live]`:
+
+```text
+> lha -q x RAM:h.lha RAM:u/
+> list RAM:u all
+Directory "RAM:u/hello" on Wednesday 23-Dec-26
+hello                         68232 ----rwed Today     06:48:56
+README                           10 ----rwed Today     06:48:56
+```
+
+In the test the target directory existed and was written with a `/` at the end.
+
+What belongs into it:
+
+| File | Purpose |
+|---|---|
+| the program and its `.info` | |
+| the directory's own `.info`, one level up | without it Workbench does not show the drawer after unpacking |
+| `README`, license | requirements: system version, newlib version, libraries to install |
+| `Catalogs/<language>/<name>.catalog` | translations, made with `CatComp` or `flexcat` |
+| libraries that are not part of the system | with their own version string; never replace a newer one |
+
+The archives of [OS4Depot](https://os4depot.net/) need an additional description file. Its format was not checked here.
+
+For a package with several components, `Utilities/Installer` exists on the reference system. Its script language is not described in the SDK, where only an example script was found (`Examples/AHI`). For one program, a directory that the user can drag is enough.
+
+---
+
+## CMake
+
+The generic toolchain mechanism of CMake works without a special module. Save as `os4.cmake`:
+
+```cmake
+set(CMAKE_SYSTEM_NAME Generic)
+set(CMAKE_SYSTEM_PROCESSOR powerpc)
+set(CMAKE_C_COMPILER ppc-amigaos-gcc)
+set(CMAKE_CXX_COMPILER ppc-amigaos-g++)
+set(CMAKE_C_FLAGS_INIT "-mcrt=newlib")
+set(CMAKE_CXX_FLAGS_INIT "-mcrt=newlib")
+set(CMAKE_EXE_LINKER_FLAGS_INIT "-mcrt=newlib -athread=native")
+set(CMAKE_FIND_ROOT_PATH $ENV{SDK_PATH}/newlib
+    $ENV{SDK_PATH}/local/newlib $ENV{SDK_PATH}/local/common)
+set(CMAKE_FIND_ROOT_PATH_MODE_PROGRAM NEVER)
+set(CMAKE_FIND_ROOT_PATH_MODE_LIBRARY ONLY)
+set(CMAKE_FIND_ROOT_PATH_MODE_INCLUDE ONLY)
+set(CMAKE_FIND_ROOT_PATH_MODE_PACKAGE ONLY)
+```
+
+```sh
+os4 cmake -B build -DCMAKE_TOOLCHAIN_FILE=os4.cmake -DCMAKE_BUILD_TYPE=Release
+os4 cmake --build build
+```
+
+This was tested with CMake in the container, one C and one C++ file: compiler detection and linking worked, and `find_package(ZLIB)` found `local/newlib/lib/libz.a`, version 1.3.2. The root paths are what keeps CMake from finding the Linux libraries of the container. `Generic` means "no operating system", so a project that tests for `UNIX` or `AMIGA` needs help: set the variable `AMIGA` in the toolchain file if its scripts use it.
+
+---
+
+## BumpRev
+
+The SDK's own tool for version numbers is `BumpRev` `[SDK]` (`Documentation/Tools/BumpRev/BumpRev.doc`). `bumprev 1 hello` increments the revision in `hello_rev.rev` and writes `hello_rev.h`:
+
+| Macro | Content |
+|---|---|
+| `VERSION`, `REVISION` | numbers |
+| `DATE` | date as a string |
+| `VERS` | name and version as a string |
+| `VSTRING` | the string for a library's `lib_IdString` |
+| `VERSTAG` | the string with `$VER:` |
+
+It is an Amiga program and not in the container. The makefile variables above replace it. Many SDK examples use these macro names, so keep them if you share code.
+
+---
+
+## Porting Software With configure
+
+`CC` and the other variables are preset in the container, but `configure` also needs to know that it is cross compiling. Without `--host` it stopped with `cannot run C compiled programs. If you meant to cross compile, use '--host'` `[RE]`. With it, a small script made by autoconf ran to the end:
+
+```sh
+os4 sh -c './configure --host=ppc-amigaos --prefix=/work/out && make'
+```
+
+What needs attention afterwards:
+
+- **A function that `configure` finds can be missing at run time.** The test for `strtoimax()` answered `yes`, because the stub links; the program then demands newlib.library 53.73. Set `ac_cv_func_strtoimax=no` or check the result as in Step 4;
+- tests that must run a program are skipped, and the script guesses. Give known answers as `ac_cv_...` variables;
+- old `config.sub` files may not know the system name;
+- file names: add `-lunix`, or change the program;
+- `configure` found no `fork()` in newlib, and there is no replacement of equal meaning.
+
+---
+
+## Troubleshooting
+
+| Symptom | Cause | Cure |
+|---|---|---|
+| `Version` finds no version | string removed by the optimizer, or no `$VER:` with the exact spelling | `__attribute__((used))`; check with `strings program \| grep VER` |
+| Program starts from the shell, not from Workbench | no icon, or the code uses `argv[0]` although `argc` is 0 | test `argc` first |
+| Workbench asks for a stack or the program crashes only there | stack size of the icon is smaller than the need | `do_StackSize` and `$STACK:` |
+| Old version string after a new build | object file not rebuilt | objects depend on the makefile, as above |
+| `make` on the Amiga: unknown command `mkdir -p` | AmigaDOS shell | `gmake` |
+| "requires newlib.library 53.xx" at the user | young C function | Step 4 |
+| Crash report cannot be decoded | `.debug` file of that release is missing | archive it with each release |
+| A library is found by `configure` but does not link | path of the container's Linux was used | `PKG_CONFIG_LIBDIR`, see [Cross Compiling](cross_compiling.md#libraries) |
+
+## References
+
+- SDK 54.25: `Documentation/Tools/BumpRev`, `Documentation/Tools/Make`, `Documentation/AutoDocs/icon.doc`, `workbench/workbench.h`, `Examples/`
+- Tests: build in the container `walkero/amigagccondocker:os4-gcc11`, checks with `Version`, `LhA` 2.15 and icon.library 53.16 in the guest
+- [OS4Depot](https://os4depot.net/)
+
+## See Also
+
+- [Cross Compiling](cross_compiling.md)
+- [C Runtimes](c_runtimes.md)
+- [Debugging Programs](debugging_programs.md)
+- [ELF Executables](../04_executables/elf_executables.md): `$STACK:` in detail
+- [Menus, Requesters and Icons](../08_gui/menus_requesters_icons.md)
+- [Shell and Scripts](../05_dos/shell_and_scripts.md)

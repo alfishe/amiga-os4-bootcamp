@@ -1,0 +1,749 @@
+[← Home](../README.md) · [Section](README.md)
+
+# Exec Device Skeleton
+
+> **Type**: guide
+> **Applies to**: AmigaOS 4.1 Final Edition; the example was built with GCC 11 and run with kernel 53.89 in the QEMU X5000 machine
+
+## Overview
+
+A device looks like a library with two more functions, and the AmigaOS 4 side of it is indeed quickly done. The hard part is what the two functions promise. `BeginIO()` may be called from an interrupt and must not wait. `AbortIO()` may arrive while the hardware is working on the request, while the request waits in a queue, or a moment after it has completed. `Close()` must not return before the last instruction of the unit's task has run, because the next step may be to unload the code.
+
+This guide contains a complete native device, `kbsampler.device`, that handles all of these cases, and a test program that provokes them. Its "hardware" is a timer: a read takes 100 ms and then delivers a pattern. Everything around it is what a driver for a real card needs. The [PCI guide](pci_drivers.md) supplies the other half, and [Driver models](driver_models.md) says which classes are devices at all.
+
+## Prerequisites
+
+- [Writing a library](../04_executables/writing_a_library.md): resident tag, `CLT_` tags and the manager interface are the same and are not explained again here
+- The life cycle of an IORequest: `OpenDevice()`, `DoIO()` or `SendIO()` with `WaitIO()`, `CloseDevice()`
+- The SDK compiler
+
+## Steps
+
+### Step 1: Decide who runs what
+
+```mermaid
+flowchart LR
+    subgraph Caller["Caller's task or interrupt"]
+        B["BeginIO"]
+        A["AbortIO"]
+    end
+    subgraph Unit["Unit task"]
+        P["Private list"] --> C["Current request"]
+    end
+    B -->|"fast command"| R["Finish at once"]
+    B -->|"slow command: PutMsg"| Q["Unit message port"]
+    Q --> P
+    A -->|"mark and signal"| Unit
+    C -->|"start, wait"| H["Hardware"]
+    C -->|"ReplyMsg"| RP["Caller's reply port"]
+```
+
+The unit task owns the hardware and all pending requests. `BeginIO()` only puts a request into the port, and `AbortIO()` only leaves a note. No other code touches the queue, so no lock is needed for it.
+
+The alternative without a task is a queue that `BeginIO()` and the interrupt server share, protected by `Disable()`. It saves two task switches per request. It is the right design for a device whose operations are short, and the wrong one as soon as the driver must wait for a reset or retry after an error, because neither side can wait.
+
+### Step 2: Export `__device` instead of `__library`
+
+Three things distinguish a device module from a library module:
+
+| | Library | Device |
+|---|---|---|
+| Resident `rt_Type` and `ln_Type` | `NT_LIBRARY` | `NT_DEVICE` |
+| Name of the manager interface | `__library` | `__device` |
+| Vectors | 8 | the same 8, then `BeginIO`, `AbortIO` |
+
+Exec creates both with the same function [AutoDoc: `exec.doc/CreateLibrary`]. The order of the vectors must match `struct DeviceManagerInterface` [SDK: `exec/interfaces.h`]. No type check protects the table: it is an array of `APTR`, and a missing entry shifts everything after it.
+
+`Open()` returns nothing. The result goes to `ior->io_Error`, and the header notes that earlier releases of the file declared a return value, "which was/is wrong" [SDK: `exec/interfaces.h`].
+
+### Step 3: Open and Close
+
+`Open()` checks, in this order:
+
+1. **The size of the request.** `io_Message.mn_Length` tells how large the caller's structure is. New devices should refuse a request that is too small [AutoDoc: `exec.doc/OpenDevice`].
+2. **The unit number.**
+3. **The unit's task.** The first opener starts it and waits until it is ready or has failed.
+
+The wait has a consequence. While `Open()` waits, other tasks run, and one of them may open the same unit. A mutex in the device base serializes them. The open count of the device is raised before *any* wait, also before the wait for the mutex. Otherwise a closer that holds the mutex could bring the count to 0 and expunge the device, and the mutex with it, while the next opener waits for that mutex. For the same reason `Close()` lowers the count last, after it has released the mutex. Do not count on Exec for protection here: kernel 53.89 calls `Open()` and `Close()` without `Forbid()` (`tc_TDNestCnt` was −1 in both) [Live].
+
+`Close()` clears `io_Device` and `io_Unit`. A request that is used after its close then stops with a null pointer instead of corrupting a unit that belongs to others. The last closer ends the task and waits for its end.
+
+### Step 4: End a task safely
+
+A task cannot tell "I have ended"; it can only tell "I am about to". If the closer were to run between the signal and the last instruction, and unloaded the code, the task would return into freed memory.
+
+```c fragment
+IExec->Forbid();
+u->state = UNIT_GONE;
+IExec->Signal(u->waiter, SIGF_SINGLE);
+/* return: Exec removes the task, and only then the Forbid() ends */
+```
+
+The waiting side loops on `state`, because `SIGF_SINGLE` is also used by the system for short waits and may arrive for another reason.
+
+### Step 5: BeginIO
+
+```mermaid
+stateDiagram-v2
+    [*] --> Idle: OpenDevice
+    Idle --> Port: slow command, PutMsg
+    Idle --> Done: fast command
+    Port --> Pending: unit task collects
+    Pending --> Current: hardware is free
+    Current --> Done: completed
+    Pending --> Done: aborted
+    Current --> Done: hardware stopped
+    Done --> Idle: WaitIO
+```
+
+For each command there are two possible ends:
+
+- **Finished at once.** If the caller had set `IOF_QUICK`, leave the flag set and do *not* reply. If not, `ReplyMsg()`.
+- **Queued.** Clear `IOF_QUICK` *before* `PutMsg()`. After `PutMsg()` the request belongs to the unit task and may already be finished; do not read or write it again.
+
+`DoIO()` sets the quick flag and skips the wait when it is still set on return. `SendIO()` clears it [AutoDoc: `exec.doc/DoIO`, `BeginIO`]. So the flag is a question from the caller and an answer from the device, in the same bit.
+
+Set `io_Error` and `io_Actual` for every command, including those that fail. A caller that reuses a request otherwise sees the values of the one before.
+
+### Step 6: AbortIO
+
+`AbortIO()` must first find out if the request is still under way. Its `ln_Type` tells: `PutMsg()` sets `NT_MESSAGE`, `ReplyMsg()` sets `NT_REPLYMSG`. The skeleton then stores `IOERR_ABORTED` in `io_Error` and signals the unit task. The task finds the mark wherever the request is, in its list or in the hardware.
+
+Between the check and the mark the request could complete. `Forbid()` around both, and around the completion in the unit task, closes this gap. It lasts a few instructions on each side.
+
+`AbortIO()` does not wait, and the caller must still call `WaitIO()` [AutoDoc: `exec.doc/AbortIO`]. A device that ignores `AbortIO()` is legal, but then the `WaitIO()` that a program needs before `CloseDevice()` takes as long as the hardware likes, also after Ctrl-C.
+
+### Step 7: Build
+
+```sh
+ppc-amigaos-gcc -mcrt=newlib -std=gnu99 -O2 -Wall -Wextra -nostartfiles \
+    -o kbsampler.device kbsampler.c
+```
+
+`OpenDevice()` accepts a full path [AutoDoc: `exec.doc/OpenDevice`], so the file can be tested from `RAM:` and need not be in `DEVS:`.
+
+## Complete Example: The Device
+
+```c
+#include <exec/exec.h>
+#include <exec/exectags.h>
+#include <exec/interfaces.h>
+#include <exec/resident.h>
+#include <devices/newstyle.h>
+#include <devices/timer.h>
+#include <dos/dos.h>
+#include <interfaces/exec.h>
+#include <stddef.h>
+
+#define DEVNAME  "kbsampler.device"
+#define VERSION  1
+#define REVISION 0
+#define VSTRING  DEVNAME " 1.0 (22.12.2026)"
+#define NUMUNITS 2
+
+enum { UNIT_STARTING, UNIT_RUNNING, UNIT_GONE };
+
+struct SamplerBase;
+
+struct SamplerUnit
+{
+    struct Unit         unit;        /* must be first: io_Unit points here */
+    struct SamplerBase *base;
+    struct Task        *task;
+    struct Task        *waiter;      /* task that starts or stops the unit */
+    volatile uint32     state;       /* one of the values below */
+    volatile BOOL       quit;
+    volatile uint8      seed;        /* first sample, set with CMD_WRITE */
+};
+
+struct SamplerBase
+{
+    struct Device      dev;          /* must be first */
+    BPTR               segList;
+    struct ExecIFace  *IExec;
+    APTR               mutex;        /* serializes Open() and Close() */
+    struct SamplerUnit units[NUMUNITS];
+};
+
+int32 _start(STRPTR args UNUSED, int32 len UNUSED, struct ExecBase *sysBase UNUSED)
+{
+    return RETURN_FAIL;              /* somebody ran the file in a shell */
+}
+
+/* ---- the unit task: owner of the "hardware" ---- */
+
+static void reply(struct ExecIFace *IExec, struct IOStdReq *io)
+{
+    IExec->ReplyMsg(&io->io_Message);
+}
+
+static void fill(struct SamplerUnit *u, struct IOStdReq *io)
+{
+    uint8 *dst = io->io_Data;
+    uint32 i;
+
+    for (i = 0; i < io->io_Length; i++)
+        dst[i] = (uint8)(u->seed + i);
+    io->io_Actual = io->io_Length;
+}
+
+static void unit_loop(struct SamplerUnit *u, struct ExecIFace *IExec, struct TimeRequest *tr)
+{
+    struct MsgPort  *port    = &u->unit.unit_MsgPort;
+    struct IOStdReq *current = NULL;
+    struct List      pending;
+    uint32 portMask  = 1UL << port->mp_SigBit;
+    uint32 timerMask = 1UL << tr->Request.io_Message.mn_ReplyPort->mp_SigBit;
+
+    IExec->NewList(&pending);
+    while (!u->quit)
+    {
+        struct Message *msg;
+        struct Node *node, *next;
+
+        IExec->Wait(portMask | timerMask | SIGBREAKF_CTRL_C);
+
+        while ((msg = IExec->GetMsg(port)) != NULL)
+            IExec->AddTail(&pending, &msg->mn_Node);
+
+        /* requests that AbortIO() has marked while they waited */
+        for (node = IExec->GetHead(&pending); node != NULL; node = next)
+        {
+            struct IOStdReq *io = (struct IOStdReq *)node;
+            next = IExec->GetSucc(node);
+            if (io->io_Error == IOERR_ABORTED)
+            {
+                IExec->Remove(node);
+                reply(IExec, io);
+            }
+        }
+
+        if (current != NULL)
+        {
+            BOOL done = (IExec->CheckIO((struct IORequest *)tr) != NULL);
+            if (!done && current->io_Error == IOERR_ABORTED)
+            {
+                IExec->AbortIO((struct IORequest *)tr);    /* stop the hardware */
+                done = TRUE;
+            }
+            if (done)
+            {
+                IExec->WaitIO((struct IORequest *)tr);
+                IExec->Forbid();     /* AbortIO() must not run in between */
+                if (current->io_Error != IOERR_ABORTED)
+                    fill(u, current);
+                reply(IExec, current);
+                IExec->Permit();
+                current = NULL;
+            }
+        }
+
+        if (current == NULL &&
+            (current = (struct IOStdReq *)IExec->RemHead(&pending)) != NULL)
+        {
+            tr->Request.io_Command = TR_ADDREQUEST;        /* start the hardware */
+            tr->Time.Seconds       = 0;
+            tr->Time.Microseconds  = 100000;
+            IExec->SendIO((struct IORequest *)tr);
+        }
+    }
+}
+
+static void unit_task(struct SamplerUnit *u)
+{
+    struct ExecIFace   *IExec = u->base->IExec;
+    struct MsgPort     *port  = &u->unit.unit_MsgPort;
+    struct MsgPort     *tport = IExec->AllocSysObjectTags(ASOT_PORT, TAG_DONE);
+    struct TimeRequest *tr    = IExec->AllocSysObjectTags(ASOT_IOREQUEST,
+        ASOIOR_Size, sizeof(struct TimeRequest), ASOIOR_ReplyPort, tport, TAG_DONE);
+    int8 sig = IExec->AllocSignal(-1);
+
+    if (tr != NULL && sig != -1 &&
+        IExec->OpenDevice("timer.device", UNIT_MICROHZ, (struct IORequest *)tr, 0) == 0)
+    {
+        port->mp_Node.ln_Type = NT_MSGPORT;
+        port->mp_Flags   = PA_SIGNAL;
+        port->mp_SigBit  = sig;
+        port->mp_SigTask = IExec->FindTask(NULL);
+        IExec->NewList(&port->mp_MsgList);
+
+        u->state = UNIT_RUNNING;
+        IExec->Signal(u->waiter, SIGF_SINGLE);
+        unit_loop(u, IExec, tr);
+        IExec->CloseDevice((struct IORequest *)tr);
+    }
+    if (sig != -1)
+        IExec->FreeSignal(sig);
+    IExec->FreeSysObject(ASOT_IOREQUEST, tr);
+    IExec->FreeSysObject(ASOT_PORT, tport);
+
+    /* Nobody may unload the code before this task has left it. The
+       Forbid() ends when Exec removes the task. */
+    IExec->Forbid();
+    u->state = UNIT_GONE;
+    IExec->Signal(u->waiter, SIGF_SINGLE);
+}
+
+/* ---- starting and stopping a unit, called with the mutex held ---- */
+
+/* SIGF_SINGLE may arrive for other reasons, so the state decides. */
+static void unit_wait(struct ExecIFace *IExec, struct SamplerUnit *u, uint32 oldState)
+{
+    while (u->state == oldState)
+        IExec->Wait(SIGF_SINGLE);
+}
+
+static BOOL unit_start(struct SamplerBase *base, struct SamplerUnit *u)
+{
+    struct ExecIFace *IExec = base->IExec;
+
+    u->base   = base;
+    u->quit   = FALSE;
+    u->state  = UNIT_STARTING;
+    u->waiter = IExec->FindTask(NULL);
+    u->task   = IExec->CreateTaskTags(DEVNAME " unit", 10, unit_task, 16384,
+        AT_Param1, u, TAG_DONE);
+    if (u->task == NULL)
+        return FALSE;
+    unit_wait(IExec, u, UNIT_STARTING);
+    return u->state == UNIT_RUNNING;
+}
+
+static void unit_stop(struct SamplerBase *base, struct SamplerUnit *u)
+{
+    struct ExecIFace *IExec = base->IExec;
+
+    u->waiter = IExec->FindTask(NULL);
+    u->quit   = TRUE;
+    IExec->Signal(u->task, SIGBREAKF_CTRL_C);
+    unit_wait(IExec, u, UNIT_RUNNING);
+}
+
+/* ---- the "__device" manager interface ---- */
+
+static uint32 iface_Obtain(struct Interface *Self)
+{
+    return ++Self->Data.RefCount;
+}
+
+static uint32 iface_Release(struct Interface *Self)
+{
+    return --Self->Data.RefCount;
+}
+
+static APTR dev_Expunge(struct DeviceManagerInterface *Self)
+{
+    struct SamplerBase *base = (struct SamplerBase *)Self->Data.LibBase;
+    struct ExecIFace *IExec = base->IExec;
+    struct Library *lib = &base->dev.dd_Library;
+    APTR seglist = (APTR)base->segList;
+
+    if (lib->lib_OpenCnt > 0)
+    {
+        lib->lib_Flags |= LIBF_DELEXP;
+        return NULL;
+    }
+    IExec->Remove(&lib->lib_Node);
+    IExec->FreeSysObject(ASOT_MUTEX, base->mutex);
+    IExec->DeleteLibrary(lib);
+    return seglist;
+}
+
+static VOID dev_Open(struct DeviceManagerInterface *Self, struct IORequest *ior,
+                     uint32 unitNum, uint32 flags UNUSED)
+{
+    struct SamplerBase *base = (struct SamplerBase *)Self->Data.LibBase;
+    struct ExecIFace *IExec = base->IExec;
+    struct SamplerUnit *u;
+
+    ior->io_Error = IOERR_OPENFAIL;
+    if (ior->io_Message.mn_Length < sizeof(struct IOStdReq) || unitNum >= NUMUNITS)
+        return;
+
+    IExec->Forbid();
+    base->dev.dd_Library.lib_OpenCnt++;    /* keeps Expunge away while we wait, */
+    IExec->Permit();                       /* also while we wait for the mutex */
+    IExec->MutexObtain(base->mutex);
+    u = &base->units[unitNum];
+    if (u->unit.unit_OpenCnt > 0 || unit_start(base, u))
+    {
+        u->unit.unit_OpenCnt++;
+        base->dev.dd_Library.lib_Flags &= ~LIBF_DELEXP;
+        ior->io_Unit  = &u->unit;
+        ior->io_Error = IOERR_SUCCESS;
+        ior->io_Message.mn_Node.ln_Type = NT_REPLYMSG;   /* "not in use" */
+    }
+    IExec->MutexRelease(base->mutex);
+    if (ior->io_Error != IOERR_SUCCESS)
+    {
+        IExec->Forbid();
+        base->dev.dd_Library.lib_OpenCnt--;
+        IExec->Permit();
+    }
+}
+
+static APTR dev_Close(struct DeviceManagerInterface *Self, struct IORequest *ior)
+{
+    struct SamplerBase *base = (struct SamplerBase *)Self->Data.LibBase;
+    struct ExecIFace *IExec = base->IExec;
+    struct SamplerUnit *u = (struct SamplerUnit *)ior->io_Unit;
+    struct Library *lib = &base->dev.dd_Library;
+    APTR seglist = NULL;
+
+    IExec->MutexObtain(base->mutex);
+    ior->io_Device = NULL;                 /* catches use after close */
+    ior->io_Unit   = NULL;
+    if (--u->unit.unit_OpenCnt == 0)
+        unit_stop(base, u);
+    IExec->MutexRelease(base->mutex);
+
+    /* Last: from here on an expunge may free the base and the mutex. */
+    IExec->Forbid();
+    if (--lib->lib_OpenCnt == 0 && (lib->lib_Flags & LIBF_DELEXP))
+        seglist = dev_Expunge(Self);
+    IExec->Permit();
+    return seglist;
+}
+
+static const uint16 commands[] = { CMD_READ, CMD_WRITE, NSCMD_DEVICEQUERY, 0 };
+
+/* Runs in the caller's task, possibly in an interrupt. Must not wait. */
+static VOID dev_BeginIO(struct DeviceManagerInterface *Self, struct IORequest *ior)
+{
+    struct ExecIFace *IExec = ((struct SamplerBase *)Self->Data.LibBase)->IExec;
+    struct SamplerUnit *u = (struct SamplerUnit *)ior->io_Unit;
+    struct IOStdReq *io = (struct IOStdReq *)ior;
+
+    io->io_Error  = IOERR_SUCCESS;
+    io->io_Actual = 0;
+    switch (io->io_Command)
+    {
+        case CMD_READ:                     /* slow: needs the hardware */
+            io->io_Flags &= ~IOF_QUICK;
+            IExec->PutMsg(&u->unit.unit_MsgPort, &io->io_Message);
+            return;                        /* do not touch io any more */
+
+        case CMD_WRITE:                    /* fast: one byte */
+            if (io->io_Length == 1)
+            {
+                u->seed = *(uint8 *)io->io_Data;
+                io->io_Actual = 1;
+            }
+            else
+                io->io_Error = IOERR_BADLENGTH;
+            break;
+
+        case NSCMD_DEVICEQUERY:
+        {
+            struct NSDeviceQueryResult *q = io->io_Data;
+            if (io->io_Length < sizeof(*q))
+            {
+                io->io_Error = IOERR_BADLENGTH;
+                break;
+            }
+            q->SizeAvailable     = sizeof(*q);
+            q->DeviceType        = NSDEVTYPE_UNKNOWN;
+            q->DeviceSubType     = 0;
+            q->SupportedCommands = (uint16 *)commands;
+            io->io_Actual        = sizeof(*q);
+            break;
+        }
+        default:
+            io->io_Error = IOERR_NOCMD;
+            break;
+    }
+    if (!(io->io_Flags & IOF_QUICK))
+        IExec->ReplyMsg(&io->io_Message);
+}
+
+static VOID dev_AbortIO(struct DeviceManagerInterface *Self, struct IORequest *ior)
+{
+    struct ExecIFace *IExec = ((struct SamplerBase *)Self->Data.LibBase)->IExec;
+    struct SamplerUnit *u = (struct SamplerUnit *)ior->io_Unit;
+
+    IExec->Forbid();
+    if (ior->io_Message.mn_Node.ln_Type == NT_MESSAGE)     /* still in flight */
+    {
+        ior->io_Error = IOERR_ABORTED;
+        IExec->Signal(u->task, SIGBREAKF_CTRL_C);
+    }
+    IExec->Permit();
+}
+
+static struct Library *dev_Init(struct Library *lib, APTR seglist, struct Interface *exec)
+{
+    struct SamplerBase *base = (struct SamplerBase *)lib;
+    struct ExecIFace *IExec = (struct ExecIFace *)exec;
+
+    lib->lib_Node.ln_Type = NT_DEVICE;
+    lib->lib_Node.ln_Pri  = 0;
+    lib->lib_Node.ln_Name = (STRPTR)DEVNAME;
+    lib->lib_Flags        = LIBF_SUMUSED | LIBF_CHANGED;
+    lib->lib_Version      = VERSION;
+    lib->lib_Revision     = REVISION;
+    lib->lib_IdString     = (APTR)VSTRING;
+
+    base->segList = (BPTR)seglist;
+    base->IExec   = IExec;
+    base->mutex   = IExec->AllocSysObjectTags(ASOT_MUTEX, TAG_DONE);
+    if (base->mutex == NULL)               /* also: return NULL without hardware */
+    {
+        IExec->DeleteLibrary(lib);
+        return NULL;
+    }
+    return lib;
+}
+
+/* ---- tables ---- */
+
+static const APTR manager_vectors[] =
+{
+    iface_Obtain, iface_Release, NULL, NULL,
+    dev_Open, dev_Close, dev_Expunge, NULL,
+    dev_BeginIO, dev_AbortIO,
+    (APTR)-1
+};
+
+static const struct TagItem manager_tags[] =
+{
+    { MIT_Name,        (uint32)"__device" },
+    { MIT_VectorTable, (uint32)manager_vectors },
+    { MIT_Version,     1 },
+    { TAG_DONE,        0 }
+};
+
+static const struct TagItem *const interfaces[] = { manager_tags, NULL };
+
+static const struct TagItem dev_tags[] =
+{
+    { CLT_DataSize,      sizeof(struct SamplerBase) },
+    { CLT_InitFunc,      (uint32)dev_Init },
+    { CLT_Interfaces,    (uint32)interfaces },
+    { CLT_NoLegacyIFace, TRUE },
+    { TAG_DONE,          0 }
+};
+
+static const struct Resident dev_res USED =
+{
+    RTC_MATCHWORD,
+    (struct Resident *)&dev_res,
+    (APTR)(&dev_res + 1),
+    RTF_NATIVE | RTF_AUTOINIT,
+    VERSION,
+    NT_DEVICE,
+    0,
+    DEVNAME,
+    "\0$VER: " VSTRING "\r\n" + 7,
+    (APTR)dev_tags
+};
+```
+
+## Complete Example: The Test
+
+```c
+#include <exec/exec.h>
+#include <exec/execbase.h>
+#include <devices/newstyle.h>
+#include <proto/dos.h>
+#include <proto/exec.h>
+#include <stdio.h>
+
+static void show(const char *what, struct IOStdReq *io)
+{
+    printf("%-22s error %3d, actual %lu, quick %s\n", what, io->io_Error,
+           io->io_Actual, (io->io_Flags & IOF_QUICK) ? "yes" : "no");
+}
+
+int main(int argc, char **argv)
+{
+    CONST_STRPTR name = (argc > 1) ? argv[1] : "RAM:kbsampler.device";
+    struct MsgPort *port = IExec->AllocSysObjectTags(ASOT_PORT, TAG_DONE);
+    struct IOStdReq *a = IExec->AllocSysObjectTags(ASOT_IOREQUEST,
+        ASOIOR_Size, sizeof(struct IOStdReq), ASOIOR_ReplyPort, port, TAG_DONE);
+    int rc = 20;
+
+    if (a != NULL && IExec->OpenDevice(name, 0, (struct IORequest *)a, 0) == 0)
+    {
+        struct Device *dev = a->io_Device;
+        struct NSDeviceQueryResult q = { 0 };
+        uint8 seed = 0x40, buf[8] = { 0 }, buf2[8] = { 0 };
+
+        printf("opened %s", (char *)dev->dd_Library.lib_IdString);
+        printf(", open count %u\n", dev->dd_Library.lib_OpenCnt);
+
+        a->io_Command = NSCMD_DEVICEQUERY;
+        a->io_Data    = &q;
+        a->io_Length  = sizeof(q);
+        IExec->DoIO((struct IORequest *)a);
+        show("query (DoIO)", a);
+
+        a->io_Command = CMD_WRITE;
+        a->io_Data    = &seed;
+        a->io_Length  = 1;
+        IExec->SendIO((struct IORequest *)a);
+        IExec->WaitIO((struct IORequest *)a);
+        show("write (SendIO)", a);
+
+        a->io_Command = CMD_READ;
+        a->io_Data    = buf;
+        a->io_Length  = sizeof(buf);
+        IExec->DoIO((struct IORequest *)a);
+        show("read (DoIO)", a);
+        printf("  data %02X %02X %02X ... %02X\n", buf[0], buf[1], buf[2], buf[7]);
+
+        a->io_Command = 999;
+        IExec->DoIO((struct IORequest *)a);
+        show("command 999", a);
+
+        /* Two requests at once: the first runs, the second waits.
+           Abort the second, then the first. */
+        a->io_Command = CMD_READ;
+        struct IOStdReq *b = IExec->AllocSysObjectTags(ASOT_IOREQUEST,
+            ASOIOR_Duplicate, a, TAG_DONE);
+        if (b != NULL)
+        {
+            b->io_Data = buf2;
+            IExec->SendIO((struct IORequest *)a);
+            IExec->SendIO((struct IORequest *)b);
+            IDOS->Delay(1);
+            IExec->AbortIO((struct IORequest *)b);
+            IExec->WaitIO((struct IORequest *)b);
+            show("queued, aborted", b);
+            printf("  first one is still %s\n",
+                   IExec->CheckIO((struct IORequest *)a) ? "DONE" : "running");
+            IExec->AbortIO((struct IORequest *)a);
+            IExec->WaitIO((struct IORequest *)a);
+            show("running, aborted", a);
+            IExec->AbortIO((struct IORequest *)a);     /* harmless: it is done */
+            show("aborted after the end", a);
+            IExec->FreeSysObject(ASOT_IOREQUEST, b);
+        }
+
+        IExec->CloseDevice((struct IORequest *)a);
+        IExec->Forbid();                               /* unload the code */
+        dev = (struct Device *)IExec->FindName(
+            &((struct ExecBase *)SysBase)->DeviceList, "kbsampler.device");
+        if (dev != NULL)
+            IExec->RemDevice(dev);
+        dev = (struct Device *)IExec->FindName(
+            &((struct ExecBase *)SysBase)->DeviceList, "kbsampler.device");
+        IExec->Permit();
+        printf("after close: device %s, unit task %s\n",
+               dev ? "in memory" : "gone",
+               IExec->FindTask("kbsampler.device unit") ? "RUNNING" : "gone");
+        rc = 0;
+    }
+    else
+        printf("cannot open %s\n", name);
+
+    IExec->FreeSysObject(ASOT_IOREQUEST, a);
+    IExec->FreeSysObject(ASOT_PORT, port);
+    return rc;
+}
+```
+
+Output in the emulated X5000 [Live]:
+
+```text
+opened kbsampler.device 1.0 (22.12.2026), open count 1
+query (DoIO)           error   0, actual 16, quick yes
+write (SendIO)         error   0, actual 1, quick no
+read (DoIO)            error   0, actual 8, quick no
+  data 40 41 42 ... 47
+command 999            error  -3, actual 0, quick yes
+queued, aborted        error  -2, actual 0, quick no
+  first one is still running
+running, aborted       error  -2, actual 0, quick no
+aborted after the end  error  -2, actual 0, quick no
+after close: device gone, unit task gone
+```
+
+Points to check in your own device:
+
+- The immediate commands kept the quick flag under `DoIO()`. The read lost it, because it was queued.
+- Aborting the waiting request did not disturb the running one.
+- The device was opened by its path, and its name in the device list is `kbsampler.device` without the path.
+
+A second program ran 300 rounds with two opens each, on one or both units, sent a request to each and aborted them at once in 285 rounds. In these the first request returned `IOERR_ABORTED`, in the other 15 it completed; there was no other result. The free memory afterwards was 8 to 12 KiB lower, which was not traced. A third program had three processes open and close unit 0 200 times each and call `RemDevice()` while they had it open. All 600 opens succeeded, and no unit task was left [Live].
+
+## From the Skeleton to Hardware
+
+| In the skeleton | In a driver |
+|---|---|
+| `TR_ADDREQUEST` starts the work | write the descriptor, ring the doorbell register |
+| timer reply wakes the task | the interrupt server signals the task |
+| `AbortIO()` on the timer | stop the DMA engine, wait until it is idle, `EndDMA()` |
+| `fill()` | `EndDMA()`, check the status register |
+| no time limit | keep the timer request as a watchdog beside the interrupt signal |
+| `dev_Init()` allocates a mutex | find and lock the card; return `NULL` if there is none |
+| one request at a time | as many as the hardware has slots |
+
+**Hardware search at init or at open?** Returning `NULL` from init when there is no card keeps the module out of memory, and `OpenDevice()` fails with `IOERR_OPENFAIL`. The AHI drivers work this way. The alternative is to load always and refuse in `Open()`; this fits a device with several cards, one unit each.
+
+**Priority of the unit task.** The drivers of the X5000 use 12 for SATA, 15 for the USB controller and 20 for Ethernet [Live]. A task that only starts transfers can have a high priority. One that copies much data should stay at the level of the programs that wait for the data.
+
+**A `main` interface.** When commands do not fit, add a second interface to the module as `timer.device` does. A program gets it with `IExec->GetInterface()` on `io_Device`. [Libraries and interfaces](../03_exec/libraries_and_interfaces.md) explains the versioning.
+
+**In the Kickstart.** A driver that is needed for booting has a `RTF_COLDSTART` resident with a priority and is initialized before DOS. The skeleton uses no DOS function and could run there. See [Resident modules](../02_boot/resident_modules.md).
+
+**68k programs.** The skeleton passes no `CLT_Vector68K`, so 68k code cannot use it [AutoDoc: `exec.doc/CreateLibrary`]. A device for a class with old programs, for example a serial or a SANA-II device, needs such a vector table with stubs, and must leave out `CLT_NoLegacyIFace`. That was not built or tested here.
+
+## Troubleshooting
+
+### `OpenDevice()` returns −1 and nothing is in the log
+
+Check that the file is a device and not a library: `rt_Type` must be `NT_DEVICE` and the manager interface must be named `__device`. Then check `mn_Length` of the request. A request allocated without `ASOIOR_Size` can be smaller than `struct IOStdReq`.
+
+### `DoIO()` never returns
+
+The request was finished without a reply although `IOF_QUICK` was clear, or it was queued and the unit's port has no owner. `mp_SigTask`, `mp_SigBit` and `mp_Flags` must be set by the unit task itself, because a signal belongs to the task that allocated it.
+
+### The reply port contains the same request twice
+
+A command was finished with `ReplyMsg()` although the quick flag was still set. The caller continued at once, reused the request, and the old reply is still in the port.
+
+### The program crashes some time after `CloseDevice()`
+
+The unit task was still running when the code was unloaded. See step 4.
+
+### The second open of a unit hangs
+
+`unit_start()` waits for a task that ended before it reported. Every exit path of the unit task must set `state`.
+
+## Pitfalls
+
+### Waiting in BeginIO
+
+*Wrong*: obtaining a mutex or calling `IDOS` in `BeginIO()`. *Why*: the caller may be an interrupt, or a task in `Forbid()` that relies on not being interrupted. *Right*: only finish trivial commands there, and queue the rest.
+
+### Touching the request after PutMsg
+
+*Wrong*: `PutMsg()` first and `io_Flags &= ~IOF_QUICK` afterwards. *Why*: a unit task with a higher priority runs inside `PutMsg()` and replies, the caller has not yet looked, and the flag is changed in a request that is already done. *Right*: prepare the request completely and then send it.
+
+### Removing a request from the port in AbortIO
+
+*Wrong*: `Remove()` on the message when it is found in `unit_MsgPort`. *Why*: the unit task may be about to take it, and a `PutMsg()` from an interrupt can change the list in the middle of the operation. *Right*: mark it and let the owner of the list act.
+
+### Forgetting the interface pointers
+
+*Wrong*: using a global `IExec` that nobody has set. *Why*: the module is linked with `-nostartfiles`, so there is no startup code to do it. *Right*: keep the pointer from the init function in the base. In the skeleton each function takes it from there.
+
+### What AmigaOS 3.x programmers get wrong
+
+- `BeginIO()` receives `Self` first and the request second, not the request in A1 and the base in A6. The base is `Self->Data.LibBase`.
+- `Open()` has four arguments, and the unit number is the third.
+- `BeginIO()` is a function of exec since V50. Before that it was part of the link library amiga.lib [AutoDoc: `exec.doc/BeginIO`].
+
+## References
+
+- SDK 54.25: `exec/interfaces.h`, `exec/devices.h`, `exec/io.h`, `exec/errors.h`, `exec/exectags.h`, `devices/newstyle.h`, `devices/timer.h`; `exec.doc`
+- Live measurements: both programs above, the repeated open and abort test, task priorities from the task list
+
+## See Also
+
+- [Writing a library](../04_executables/writing_a_library.md): the common part of both module types
+- [PCI drivers](pci_drivers.md): what to put in place of the timer
+- [Driver models by device class](driver_models.md): commands that each class expects
+- [Device model](../09_devices/device_model.md): the same contract from the caller's side
+- [Tasks and scheduling](../03_exec/tasks_and_scheduling.md): `Forbid()`, signals, priorities
+- [Libraries and interfaces](../03_exec/libraries_and_interfaces.md): how the interface table is built

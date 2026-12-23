@@ -1,0 +1,274 @@
+[← Home](../README.md) · [Hardware](README.md)
+
+# Address Map of the X5000 — Boot, Run Time, Physical, Registers
+
+> **Type**: reference
+> **Applies to**: AmigaOne X5000/20 with AmigaOS 4.1 FE, exec 53.89 debug kernel; run-time values from the emulated board with 2 GiB and one Radeon 9000
+
+## Overview
+
+This page lists what lies at which address: before the kernel starts, in the running system, on the physical side, and inside the register window of the P5020. Use it to classify a pointer in a crash log or a register address in a driver. How the kernel manages these ranges is explained in [Virtual Memory and the Pager](../03_exec/virtual_memory_pager.md), the third address space, that of the PCI bus, in [PCI Express on the X5000](pcie.md). EA is the effective address that a program uses, PA the physical address with 36 bits; an underscore separates the upper four bits, as in 0xF_FE000000.
+
+## Reading a Pointer
+
+| Pointer | It is probably | Typical find in a crash log |
+|---|---|---|
+| 0x00000000 to 0x00002FFF | a NULL pointer plus a structure offset | `DAR` of a failed access |
+| 0x018xxxxx to 0x01Fxxxxx | code of the kernel or a Kickstart module | return addresses in a stack trace |
+| 0x020xxxxx to 0x023xxxxx | constants or data of the kernel and Kickstart modules | ExecBase, module bases |
+| 0x1xxxxxxx to 0x6xxxxxxx | heap: program data, stacks, tasks, library bases | `r1`, message pointers |
+| 0x7xxxxxxx | code loaded from disk, or `MEMF_EXECUTABLE` memory | instruction pointer in a program |
+| 0x8xxxxxxx to 0xBxxxxxxx | memory window of a PCI card | graphics memory, card registers |
+| 0xExxxxxxx | kernel heap: contexts, small kernel objects | internal pointers |
+| 0xF80xxxxx | PCI I/O space | |
+| 0xFExxxxxx | register of the SoC | |
+| 0xDEADBEEF, 0xABADCAFE and similar | a fill pattern of the debug kernel, not an address | use of freed or uninitialized memory |
+
+Ranges: `[Live]` exec 53.89. Fill patterns: [Kernel Cold Start](../02_boot/kernel_coldstart.md).
+
+A small program shows the classification at work. Its table is valid for this machine and this kernel only.
+
+```c
+#include <proto/exec.h>
+#include <proto/dos.h>
+
+#include <stdio.h>
+
+struct Range { uint32 first, last; CONST_STRPTR name; };
+
+/* X5000, exec 53.89. Other machines and kernels use other ranges. */
+static const struct Range ranges[] =
+{
+    { 0x00000000, 0x00002FFF, "vectors (not readable)"           },
+    { 0x01000000, 0x017FFFFF, "page table"                       },
+    { 0x01800000, 0x01FFFFFF, "kernel and Kickstart code"        },
+    { 0x02000000, 0x0239FFFF, "kernel and Kickstart data"        },
+    { 0x10000000, 0x6FFFFFFF, "heap: data, stacks, libraries"    },
+    { 0x70000000, 0x7FFFFFFF, "heap: code loaded from disk"      },
+    { 0x80000000, 0x9FFFFFFF, "PCIe controller 1, memory window" },
+    { 0xA0000000, 0xBFFFFFFF, "PCIe controller 2, memory window" },
+    { 0xE0000000, 0xEFFFFFFF, "kernel heap"                      },
+    { 0xF8000000, 0xF801FFFF, "PCIe I/O windows"                 },
+    { 0xFE000000, 0xFEFFFFFF, "SoC registers (CCSR)"             },
+};
+
+static CONST_STRPTR where(uint32 address)
+{
+    for (uint32 i = 0; i < sizeof(ranges) / sizeof(ranges[0]); i++)
+        if (address >= ranges[i].first && address <= ranges[i].last)
+            return ranges[i].name;
+    return "nothing known";
+}
+
+static void show(CONST_STRPTR what, CONST_APTR address)
+{
+    printf("%-22s 0x%08lX  %s\n", what, (uint32)address,
+           where((uint32)address));
+}
+
+int main(void)
+{
+    static uint32 variable = 1;
+    uint32 local = 2;
+    APTR shared = IExec->AllocVecTags(4096, AVT_Type, MEMF_SHARED, TAG_DONE);
+    APTR code = IExec->AllocVecTags(4096, AVT_Type, MEMF_EXECUTABLE, TAG_DONE);
+
+    show("main()", main);
+    show("static variable", &variable);
+    show("local variable", &local);
+    if (shared != NULL)
+        show("MEMF_SHARED", shared);
+    if (code != NULL)
+        show("MEMF_EXECUTABLE", code);
+    show("this task", IExec->FindTask(NULL));
+    show("ExecBase", IExec->Data.LibBase);
+    show("IExec->AllocVecTags", IExec->AllocVecTags);
+    show("IDOS->Delay", IDOS->Delay);
+
+    IExec->FreeVec(code);
+    IExec->FreeVec(shared);
+    return 0;
+}
+```
+
+Output on the emulated X5000 `[Live]`:
+
+```text
+main()                 0x7FBDA5B0  heap: code loaded from disk
+static variable        0x5BC64930  heap: data, stacks, libraries
+local variable         0x553FCCD8  heap: data, stacks, libraries
+MEMF_SHARED            0x5873C000  heap: data, stacks, libraries
+MEMF_EXECUTABLE        0x7FBD9000  heap: code loaded from disk
+this task              0x5B279AC0  heap: data, stacks, libraries
+ExecBase               0x022E7CB2  kernel and Kickstart data
+IExec->AllocVecTags    0x01824C68  kernel and Kickstart code
+IDOS->Delay            0x01960468  kernel and Kickstart code
+```
+
+## Effective Addresses at the Handoff
+
+U-Boot leaves this map to the boot loader and the kernel `[RE]` (x5000-emu, `docs/os4-boot-chain.md` §2.1, from the U-Boot sources of the board).
+
+| EA | PA | Size | Content |
+|---|---|---|---|
+| 0x00000000 | 0x0_00000000 | size of the RAM | main memory, EA = PA |
+| 0x80000000 | 0xC_00000000 | 512 MiB | PCIe 1, memory |
+| 0xA0000000 | 0xC_20000000 | 512 MiB | PCIe 2, memory |
+| 0xC0000000 | 0xC_40000000 | 512 MiB | PCIe 3, memory |
+| 0xE0000000 | 0xF_E0000000 | 64 KiB | local bus, chip select 0 (device unknown) |
+| 0xF0000000 | 0xF_00000000 | 4 MiB | debug registers (DCSR) |
+| 0xF4000000 | 0xF_F4000000 | 2 MiB | Buffer Manager portals |
+| 0xF4200000 | 0xF_F4200000 | 2 MiB | Queue Manager portals |
+| 0xF8000000 | 0xF_F8000000 | 3 × 64 KiB | PCIe 1, 2, 3, I/O space |
+| 0xFE000000 | 0xF_FE000000 | 16 MiB | SoC registers (CCSR) |
+
+The kernel does not keep the map as it is. In its own map, EA 0xE0000000 belongs to the kernel heap, and nothing maps the local bus, DCSR or the portals.
+
+### Low Memory During the Boot
+
+| EA = PA | Content | Until |
+|---|---|---|
+| 0x00000000 to 0x00002FFF | exception vectors | stays |
+| 0x00003200 | module table of the loader | copied early by the kernel |
+| 0x01000000 | loader, later overwritten by the page table | kernel start |
+| 0x01800000, 8 MiB | code of the kernel and all Kickstart modules | stays |
+| 0x02000000 | their constants, then their data | stays |
+| up to 0x02400000 (stock kernel), 0x023A0000 (debug kernel) | end of the data | stays |
+
+`[RE]` (x5000-emu, `docs/os4-boot-chain.md` §5.9, §6.8). See [Kicklayout and Loader](../02_boot/kicklayout_and_loader.md).
+
+## Effective Addresses at Run Time
+
+### Nodes
+
+The kernel divides the address space once, before the memory allocator starts. The log lines `[Live]`:
+
+```text
+[HAL_GetMemoryMap] Node 1 (IO area, IO): 0x80000000 - 0xFFFFFFFF
+[HAL_GetMemoryMap] Node 2 (executable memory, EXECUTABLE): 0x70000000 - 0x7FFFFFFF
+[HAL_GetMemoryMap] Node 3 (page memory, VIRTUAL): 0x10000000 - 0x6FFFFFFF
+```
+
+The fourth, "Node 0", is the kernel memory below 0x10000000.
+
+### What Is Really Mapped
+
+The kernel's page table has one entry for each page of 4 KiB. All its valid entries were read in a running system and joined into runs with equal rights `[Live]`:
+
+| EA | PA | Pages | Rights | Cache | Content |
+|---|---|---|---|---|---|
+| 0x01000000–0x017FFFFF | same | 2,048 | 0x07 | coherent | the page table itself |
+| 0x01800000–0x0213FFFF | same | 2,368 | 0x03 | cached | Kickstart code and constants |
+| 0x02140000–0x0239FFFF | same | 608 | 0x0F | cached | Kickstart data |
+| 0x10000000–0x6FFFFFFF | scattered | 111,112 | 0x03, 0x05, 0x0F | cached | heap |
+| 0x70000000–0x7FFFFFFF | scattered | 2,236 | 0x33, 0x3F | cached | code from disk |
+| 0x80000000–0x87FFFFFF | 0xC_00000000 | 32,768 | 0x0F | inhibited, coherent | graphics memory, 128 MiB |
+| 0x88000000–0x8800FFFF | 0xC_08000000 | 16 | 0x0F | inhibited, coherent, guarded | registers of the graphics card |
+| 0xE0000000–0xEFFFFFFF | scattered | 1,820 | 0x07, 0x0F | cached | kernel heap |
+| 0xF8000000–0xF801FFFF | 0xF_F8000000 | 32 | 0x0F | inhibited, guarded | PCI I/O space of both controllers |
+| 0xFE114000–0xFF113FFF | 0x0_FE114000 | 4,096 | 0x0F | inhibited, guarded | see the remark below |
+
+Rights are bits with the value `1<<n`: 0x01 supervisor read, 0x02 user read, 0x04 supervisor write, 0x08 user write, 0x10 supervisor execute, 0x20 user execute.
+
+Remarks:
+
+- **The numbers of heap pages change** with every program that starts. The other rows are fixed by the kernel and by the cards in the machine.
+- **Page 0 is not mapped.** The entries for 0x0000 to 0x2FFF are invalid, so an access through a NULL pointer is caught. The log shows that the kernel maps this range at first, for the vectors.
+- **SoC registers are missing in the table.** The window at 0xFE000000 is translated by one large entry of 16 MiB in the CPU (TLB1), which the kernel writes at start-up. The same is done for Kickstart code and data, with entries of 64 KiB to 4 MiB; for them the page table has entries too, but the CPU does not need to ask it `[RE]` (x5000-emu, `docs/os4-boot-chain.md` §2.2).
+- **Where both exist, TLB1 decides.** The page table allows user programs to read the page table (0x07). The TLB1 entry for that range is supervisor only. Reads by a program at 0x01000000 and 0x017FFFFC raised a data storage exception, vector 0x300 `[Live]` (53.89, 54.30). In 54.57 the kernel gives the TLB1 entry the right to read for programs too `[RE]`; a read was not tested there. See [MMU](../17_powerpc/mmu.md#tlb1-what-is-mapped-for-good). The opposite holds for the Kickstart constants from 0x02000000 on: the page table says read-only (0x03), the TLB1 entries allow writing, and a program could store there `[Live]`.
+- **One mapping is wrong.** The kernel log contains `Trying to map 0xFE114000 to 0xFE114000, length 0x1000000`, at the time when bootsd.resource starts. The physical address lacks its upper four bits, and the length is 16 MiB for a block of 4 KiB. The error has no effect as long as the large TLB1 entry covers the block `[Inferred]`. A driver that copies this call for a block outside CCSR gets a mapping to nowhere. See [PCI Express](pcie.md) for the 36-bit problem.
+
+### Address Ranges Without Memory Behind Them
+
+| EA | Use |
+|---|---|
+| 0x00BF0000–0x00BFFFFF | interceptor for accesses to the CIA chips of classic Amigas |
+| 0x00DA0000–0x00DFFFFF | the same for the custom chips |
+| 0x00F80000–0x00FFFFFF | the same for the Kickstart ROM |
+
+These ranges are reserved in the kernel's resource map and have a fault handler of their own; see [Virtual Memory and the Pager](../03_exec/virtual_memory_pager.md).
+
+## Physical Addresses
+
+| PA | Size | Content |
+|---|---|---|
+| 0x0_00000000 | up to the installed size | main memory |
+| 0xC_00000000 | 512 MiB | PCIe 1, memory window |
+| 0xC_20000000 | 512 MiB | PCIe 2, memory window |
+| 0xC_40000000 | 512 MiB | PCIe 3, memory window |
+| 0xF_00000000 | 4 MiB | DCSR |
+| 0xF_E0000000 | 64 KiB | local bus, chip select 0 |
+| 0xF_E1000000 | 4 KiB | local bus, chip select 1 |
+| 0xF_F4000000 | 2 MiB + 2 MiB | Buffer and Queue Manager portals |
+| 0xF_F8000000 | 3 × 64 KiB | PCIe I/O windows |
+| 0xF_FE000000 | 16 MiB | CCSR |
+
+`[RE]` (x5000-emu, `docs/os4-boot-chain.md` §2.1; `docs/x5000-peripherals.md` §13).
+
+Two limits follow. Only main memory lies below 4 GiB, so a 32-bit physical address, for example from `GetPhysicalAddress()`, cannot name a device. And EA 0x80000000 and above is not available for memory, so RAM beyond 2 GiB has no fixed effective address. The kernel uses it only when the boot option `moremem` is given (x5000-emu, `docs/os4-boot-chain.md` §6.6) `[RE]`.
+
+## Registers of the SoC (CCSR)
+
+EA = 0xFE000000 + offset. "User" is the AmigaOS component that accesses the block; the details are in [AmigaOne X5000](amigaone_x5000.md).
+
+| Offset | Block | Byte order | User |
+|---|---|---|---|
+| 0x000000 | CCSRBAR (base address of this window), at 0x000C00 the local access windows | big | kernel, reads |
+| 0x008000, 0x009000 | memory controllers 1, 2 | big | firmware only |
+| 0x010000, 0x011000 | platform cache | big | kernel, reads |
+| 0x040000 | interrupt controller (MPIC) | big | kernel |
+| 0x0E0000 | global utilities; System Version Register at 0x0E00A4 | big | `p50x0_eth.device` |
+| 0x0E2000 | clocks and power; time base source at 0x0E208C | big | kernel, reads |
+| 0x0EA000 | SerDes lanes | big | firmware only |
+| 0x100300, 0x101300 | DMA engines | big | none found |
+| 0x110000 | SPI | big | none found |
+| 0x114000 | SD card controller | big | `bootsd.resource` |
+| 0x118000, 0x118100, 0x119000, 0x119100 | I²C 1 to 4 | byte registers | `i2c.resource` |
+| 0x11C500, 0x11C600 | UART 1, 2 | byte registers | kernel, `serial.device` |
+| 0x11D500, 0x11D600 | UART 3, 4 | byte registers | `serial.device` |
+| 0x124000 | local bus controller | big | none found |
+| 0x130000 | GPIO | big | kernel, `p5020sata.device` |
+| 0x200000, 0x201000 | PCI Express 1, 2 | big | kernel |
+| 0x202000, 0x203000 | PCI Express 3, 4 | big | none found |
+| 0x210000, 0x211000 | USB 1, 2; EHCI registers at + 0x100 | not checked here | `ehci.usbhcd` |
+| 0x220000, 0x221000 | SATA 1, 2 | **little** | `p5020sata.device` |
+| 0x300000 | crypto engine | big | none found |
+| 0x400000 | Frame Manager 1 | big | `p50x0_eth.device` |
+| 0x500000 | Frame Manager 2, P5040 only | big | `p50x0_eth.device` |
+
+Offsets and users: `[RE]` (x5000-emu, `docs/x5000-peripherals.md` §1.2). The blocks are in the physical order of the chip's manual; the gaps are not listed. On the emulated board an unknown register reads as 0 and swallows writes. The real chip may behave differently.
+
+### Interrupt Controller
+
+| Offset | Registers |
+|---|---|
+| 0x040000 | per-CPU registers of the calling core: priority at + 0x80, acknowledge at + 0xA0 |
+| 0x041000 | feature register, global configuration |
+| 0x0410F0 | timer frequency, then timers of group A at 0x041100 |
+| 0x0420F0 | the same for group B |
+| 0x050000 + 0x20 × n | external interrupts, n = 0 to 11: vector and priority; destination at + 0x10 |
+| 0x050200 + 0x20 × n | internal interrupts, same layout |
+| 0x060000 + 0x1000 × c | per-CPU registers of core c |
+
+`[RE]` (x5000-emu, `docs/x5000-peripherals.md` §2). **Never read the acknowledge register**: the read itself takes the pending interrupt away from the kernel. The meaning of the sources is in [Interrupts and Timers](interrupts_and_timers.md).
+
+## Rules for Drivers
+
+- Take the address of a PCI card from `GetResourceRange()`. Constants such as 0x88000000 depend on the cards in the machine.
+- Do not map SoC registers yourself. The window at 0xFE000000 exists for all code.
+- Do not compute a physical address from an effective one. The relation EA = PA holds only for Kickstart code and data.
+- Check the machine before any use of 0xFE000000. This table is wrong on every other AmigaOS 4 machine.
+
+## References
+
+- Boot log and page table of the emulated X5000, exec 53.89 debug kernel `[Live]`
+- x5000-emu, `docs/os4-boot-chain.md` §2, §5.9, §6.8; `docs/x5000-peripherals.md` §1.2, §2, §13; `docs/os4-internals.md` §2
+- SDK 54.25: `exec/memory.h`; autodoc `exec.doc` (section `MMU`)
+
+## See Also
+
+- [Virtual Memory and the Pager](../03_exec/virtual_memory_pager.md): the page table format and the owners of the ranges
+- [Memory](../03_exec/memory.md): how programs get memory in these ranges
+- [PCI Express on the X5000](pcie.md): bus addresses and byte order
+- [Kernel Cold Start](../02_boot/kernel_coldstart.md): when the map is built
+- [AmigaOne X5000](amigaone_x5000.md): the devices behind the registers

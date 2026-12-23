@@ -1,0 +1,403 @@
+[← Home](../README.md) · [Exec](README.md)
+
+# ExecBase and Structures — Offsets, Sizes, Live Values
+
+> **Type**: reference
+> **Applies to**: AmigaOS 4.1 FE; offsets from the headers of SDK 54.25, live values from exec 53.89 (debug kernel) on the emulated X5000. Offsets and sizes of the example program are the same with 54.30 and 54.57
+
+## Overview
+
+This article lists the byte offsets of the exec structures that you meet in a crash log, a memory dump or a disassembly. The headers give names and order but no offsets, and the packing makes manual counting unreliable. All offsets and sizes were computed with `offsetof()` and `sizeof()` by `ppc-amigaos-gcc` 11 with the headers of SDK 54.25 and printed by a program that ran on AmigaOS 4.1; selected fields were checked against known values in memory `[SDK]` `[Live]`. In programs use the field names or, better, the functions. The mechanisms are explained in [Tasks and Scheduling](tasks_and_scheduling.md), [Libraries and Interfaces](libraries_and_interfaces.md) and [Synchronization](synchronization.md).
+
+---
+
+## Packing
+
+Most exec headers contain `#pragma pack(2)`, so a 32-bit field may start at any even address. This is the 68k layout, and it is the reason that 68k programs can read the same structures. Four structures that are new in OS 4 use the default PowerPC alignment: `ExtendedLibrary`, `InterfaceData`, `Interface` and `ExceptionContext`.
+
+The tables below were also computed from the headers of the 3.2 NDK, with the same compiler and 2-byte packing. **Every field that exists in both sets has the same offset**, 124 of 124 compared values, among them all of `Task`, `Process`, `MsgPort`, `SignalSemaphore`, `IOStdReq` and `Resident`. Only these differ:
+
+| Structure | 3.2 | OS 4 |
+|---|---|---|
+| `ExecBase` | 632 bytes | 678 bytes, new fields at the end |
+| `Process` | 228 bytes | 356 bytes, new fields at the end |
+| `Task` +34 | `tc_TrapAlloc`, `tc_TrapAble` | `tc_ETask`, a pointer |
+| `Library` +15 | padding byte | `lib_ABIVersion` |
+
+Equal offsets do not mean equal contents; see the "Live" columns.
+
+| Structure | Size | Alignment |
+|---|---|---|
+| `Node` | 14 | 2 |
+| `MinNode` | 8 | 2 |
+| `List` | 14 | 2 |
+| `MinList` | 12 | 2 |
+| `Message` | 20 | 2 |
+| `MsgPort` | 34 | 2 |
+| `IORequest` | 32 | 2 |
+| `IOStdReq` | 48 | 2 |
+| `Unit` | 38 | 2 |
+| `Library`, `Device` | 34 | 2 |
+| `ExtendedLibrary` | 36 | 4 |
+| `InterfaceData` | 60 | 4 |
+| `Interface` | 76 | 4 |
+| `Resident` | 26 | 2 |
+| `Task` | 92 | 2 |
+| `Process` | 356 | 2 |
+| `SignalSemaphore` | 46 | 2 |
+| `SemaphoreMessage` | 24 | 2 |
+| `Interrupt` | 22 | 2 |
+| `IntVector` | 12 | 2 |
+| `SoftIntList` | 16 | 2 |
+| `ExceptionContext` | 968 | 8 |
+| `ExecBase` (public part) | 678 | 2 |
+
+Sizes such as 34 and 46 are not multiples of 4. If you put your own data behind such a structure, let the compiler place it, and do not assume the alignment that `lwarx` or a DMA engine needs.
+
+---
+
+## ExecBase
+
+`SysBase` points to it. The structure begins with a `struct Library`, so offsets 0 to 33 are in the [Library](#library-and-extendedlibrary) table. In the examined system it was at `0x022E7CB2`; the address differs between kernels, and address 4 of the 68k is not the way to get it.
+
+"Obsolete" marks fields that the header wraps in `FieldIsObsolete()`.
+
+| Offset | Hex | Size | Field | Live value or meaning |
+|---|---|---|---|---|
+| 34 | 0x22 | 2 | `SoftVer` | 0x0059 = 89, the revision |
+| 38 | 0x26 | 4 | `ChkBase` | complement of the base address: `0xFDD1834D` |
+| 62 | 0x3E | 4 | `MaxLocMem` | 0: no chip memory |
+| 82 | 0x52 | 2 | `ChkSum` | |
+| 84 | 0x54 | 192 | `IntVects[16]` | 12 bytes each; only 3, 4, 5, 13, 14, 15 and private data in 6 are used, see [Interrupts](interrupts_and_exceptions.md#interrupt-numbers) |
+| 276 | 0x114 | 4 | `ThisTask` | running task. Obsolete, use `FindTask(NULL)` |
+| 280 | 0x118 | 4 | `IdleCount` | 0, did not change |
+| 284 | 0x11C | 4 | `DispCount` | number of task switches; +408 and +769 in one second, in two runs with an idle desktop |
+| 288 | 0x120 | 2 | `Quantum` | 4, not the real quantum |
+| 290 | 0x122 | 2 | `Elapsed` | 4 |
+| 292 | 0x124 | 2 | `SysFlags` | pending work, see below |
+| 294 | 0x126 | 1 | `IDNestCnt` | `Disable()` depth, −1 = interrupts on. Obsolete |
+| 295 | 0x127 | 1 | `TDNestCnt` | `Forbid()` depth, −1 = switching on. Obsolete |
+| 296 | 0x128 | 2 | `AttnFlags` | 0xC013, see below |
+| 298 | 0x12A | 2 | `AttnResched` | |
+| 300 | 0x12C | 4 | `ResModules` | array of resident module pointers |
+| 304 | 0x130 | 4 | `TaskTrapCode` | default handlers for new tasks |
+| 308 | 0x134 | 4 | `TaskExceptCode` | |
+| 312 | 0x138 | 4 | `TaskExitCode` | |
+| 316 | 0x13C | 4 | `TaskSigAlloc` | `0x0000FFFF` |
+| 320 | 0x140 | 2 | `TaskTrapAlloc` | |
+| 322 | 0x142 | 14 | `MemList` | |
+| 336 | 0x150 | 14 | `ResourceList` | |
+| 350 | 0x15E | 14 | `DeviceList` | |
+| 364 | 0x16C | 14 | `IntrList` | |
+| 378 | 0x17A | 14 | `LibList` | |
+| 392 | 0x188 | 14 | `PortList` | public ports only |
+| 406 | 0x196 | 14 | `TaskReady` | sorted by priority, without the running task. Obsolete |
+| 420 | 0x1A4 | 14 | `TaskWait` | Obsolete |
+| 434 | 0x1B2 | 80 | `SoftInts[5]` | 16 bytes each, priorities −32 to +32 |
+| 514 | 0x202 | 16 | `LastAlert[4]` | |
+| 530 | 0x212 | 1 | `VBlankFrequency` | 50, also when the vertical blank servers run at another rate |
+| 531 | 0x213 | 1 | `PowerSupplyFrequency` | 50 |
+| 532 | 0x214 | 14 | `SemaphoreList` | public semaphores only |
+| 546 | 0x222 | 4 | `KickMemPtr` | 0 |
+| 550 | 0x226 | 4 | `KickTagPtr` | 0 |
+| 554 | 0x22A | 4 | `KickCheckSum` | |
+| 560 | 0x230 | 4 | `ex_LaunchPoint` | private |
+| 564 | 0x234 | 4 | `ex_RamLibPrivate` | private |
+| 568 | 0x238 | 4 | `ex_EClockFrequency` | 25,000,000, not 709,379: the time base of the P5020 |
+| 572 | 0x23C | 4 | `ex_CacheControl` | 0 |
+| 576 | 0x240 | 4 | `ex_TaskID` | 0, not used as task counter |
+| 600 | 0x258 | 4 | `ex_MMULock` | 0 |
+| 616 | 0x268 | 12 | `ex_MemHandlers` | low memory handlers |
+| 628 | 0x274 | 4 | `ex_MemHandler` | private |
+| 632 | 0x278 | 4 | `MainInterface` | equals `IExec`; the first field of the V50 part |
+| 636 | 0x27C | 4 | `Private01` | |
+| 640 | 0x280 | 4 | `Private02` | 1,250,000 = quantum in ticks of the time base, 50 ms `[RE]` |
+| 648 | 0x288 | 4 | `Private04` | page backend (x5000-emu, `docs/os4-internals.md` §3.2) |
+| 652 | 0x28C | 4 | `Private05` | VM area structure (same source) |
+| 656 | 0x290 | 14 | `Private06` | a list |
+| 670 | 0x29E | 4 | `Private07` | |
+| 674 | 0x2A2 | 4 | `EmuWS` | emulator workspace of the running context; exec exchanges it around interrupts `[RE]` |
+
+The kernel keeps more data behind offset 678 `[SDK]`: "there are more additions, but you don't need to know what it is".
+
+### SysFlags
+
+The header calls them "misc internal system flags". Meaning in exec 53.89 `[RE]`, values as `1 << n`:
+
+| Bit | Value | Meaning |
+|---|---|---|
+| 0 | 0x0001 | a task switch is pending |
+| 13 | 0x2000 | a soft interrupt is queued |
+| 14 | 0x4000 | the quantum has expired |
+
+A value of 0x0001 or 0x4001 that *stays* in a dump, together with a `TDNestCnt` of 0 or more, shows a task that sits in `Forbid()`.
+
+### AttnFlags
+
+| Bits set in 0xC013 | Name `[SDK]` `exec/execbase.h` |
+|---|---|
+| 0, 1 | `AFB_68010`, `AFB_68020` |
+| 4 | `AFB_68881` |
+| 14 | `AFB_OTHER`: a PowerPC not in the list |
+| 15 | `AFB_PRIVATE` |
+
+68k programs see a 68020 with FPU. The bits 8 to 13 name old PowerPC types and are 0 on a P5020. Native code asks `GetCPUInfoTags()`.
+
+---
+
+## Task and Process
+
+| Offset | Hex | Size | Field | Note |
+|---|---|---|---|---|
+| 0 | 0x00 | 14 | `tc_Node` | type 1 = task, 13 = process; priority at +9, name at +10 |
+| 14 | 0x0E | 1 | `tc_Flags` | 0x08 `TF_ETASK` set (live), 0x20 `TF_EXCEPT` = exception pending |
+| 15 | 0x0F | 1 | `tc_State` | 2 running, 3 ready, 4 waiting, 7 crashed, 8 suspended |
+| 16 | 0x10 | 1 | `tc_IDNestCnt` | saved counter of a task that is not running |
+| 17 | 0x11 | 1 | `tc_TDNestCnt` | same |
+| 18 | 0x12 | 4 | `tc_SigAlloc` | |
+| 22 | 0x16 | 4 | `tc_SigWait` | **what a sleeping task waits for**; `0x00000010` alone = a lock |
+| 26 | 0x1A | 4 | `tc_SigRecvd` | |
+| 30 | 0x1E | 4 | `tc_SigExcept` | |
+| 34 | 0x22 | 4 | `tc_ETask` | private extension |
+| 38 | 0x26 | 4 | `tc_ExceptData` | |
+| 42 | 0x2A | 4 | `tc_ExceptCode` | |
+| 46 | 0x2E | 4 | `tc_TrapData` | |
+| 50 | 0x32 | 4 | `tc_TrapCode` | not used by `SetTaskTrap()`, which has a private table `[RE]` |
+| 54 | 0x36 | 4 | `tc_SPReg` | saved stack pointer; stale while the task runs |
+| 58 | 0x3A | 4 | `tc_SPLower` | |
+| 62 | 0x3E | 4 | `tc_SPUpper` | |
+| 66 | 0x42 | 4 | `tc_Switch` | 0 |
+| 70 | 0x46 | 4 | `tc_Launch` | |
+| 74 | 0x4A | 14 | `tc_MemEntry` | |
+| 88 | 0x58 | 4 | `tc_UserData` | |
+| 92 | 0x5C | 34 | `pr_MsgPort` | from here on only in a process |
+| 132 | 0x84 | 4 | `pr_StackSize` | |
+| 148 | 0x94 | 4 | `pr_Result2` | the value of `IoErr()` |
+| 172 | 0xAC | 4 | `pr_CLI` | |
+
+---
+
+## Library and ExtendedLibrary
+
+| Offset | Size | Field | exec.library live |
+|---|---|---|---|
+| 0 | 14 | `lib_Node` | type 9 |
+| 14 | 1 | `lib_Flags` | 0x04 `LIBF_SUMUSED` |
+| 15 | 1 | `lib_ABIVersion` | 1 = native |
+| 16 | 2 | `lib_NegSize` | 906: size of the 68k jump table |
+| 18 | 2 | `lib_PosSize` | 2456: 678 public bytes, the rest private |
+| 20 | 2 | `lib_Version` | 53 |
+| 22 | 2 | `lib_Revision` | 89 |
+| 24 | 4 | `lib_IdString` | "exec 53.89 (28.11.2016)" |
+| 28 | 4 | `lib_Sum` | |
+| 32 | 2 | `lib_OpenCnt` | 0 |
+
+A native library has a `struct ExtendedLibrary` at `base + lib_PosSize`. The place is not documented; it was verified for `utility.library`, where `Parent` pointed back to the base `[Live]`.
+
+| Offset | Size | Field | utility.library live |
+|---|---|---|---|
+| 0 | 4 | `Parent` | the library base |
+| 4 | 4 | `ILibrary` | the manager interface |
+| 8 | 4 | `IDevice` | 0; set for devices |
+| 12 | 14 | `Interfaces` | list of `InterfaceData` |
+| 28 | 4 | `ExtFlags` | 0 |
+| 32 | 4 | `MainIFace` | the interface for 68k calls |
+
+## InterfaceData
+
+Every interface pointer (`IExec`, `IDOS`) points to this structure, and the methods follow.
+
+| Offset | Hex | Size | Field | `IExec` live |
+|---|---|---|---|---|
+| 0 | 0x00 | 14 | `Link` | name at +10: "main"; type 0 |
+| 16 | 0x10 | 4 | `LibBase` | equals `SysBase` |
+| 20 | 0x14 | 4 | `RefCount` | 44 |
+| 24 | 0x18 | 4 | `Version` | 1 |
+| 28 | 0x1C | 4 | `Flags` | 0x08 `IFLF_CHANGED` |
+| 32 | 0x20 | 4 | `CheckSum` | |
+| 36 | 0x24 | 4 | `PositiveSize` | 1060 in 53.89, 1108 in 54.30, 1132 in 54.57 and in the header of SDK 54.25 |
+| 40 | 0x28 | 4 | `NegativeSize` | 0 |
+| 44 | 0x2C | 4 | `IExecPrivate` | 0 |
+| 48 | 0x30 | 4 | `EnvironmentVector` | 0 |
+| 52 | 0x34 | 8 | `Reserved3`, `Reserved4` | |
+| 60 | 0x3C | 16 | `Obtain`, `Release`, `Expunge`, `Clone` | |
+| 76 | 0x4C | | first own method | |
+
+The difference in `PositiveSize` is 72 bytes, or 18 methods that a current header offers and exec 53.89 does not have; 54.30 lacks the last 6 `[Live]`. Calling one of them jumps through whatever lies behind the table. Test the version first ([Libraries and Interfaces](libraries_and_interfaces.md)).
+
+Some method offsets that help when reading a disassembly (`lwz r9,offset(r3)` with `r3` = `IExec`): `Signal` 292, `Wait` 296, `ObtainSemaphore` 368, `AllocVecTags` 936, `MutexObtain` 1012.
+
+---
+
+## Resident
+
+The tag that announces a module. The kernel finds it by the word 0x4AFC followed by a pointer to itself.
+
+| Offset | Size | Field | timer.device live |
+|---|---|---|---|
+| 0 | 2 | `rt_MatchWord` | 0x4AFC |
+| 2 | 4 | `rt_MatchTag` | its own address, `0x02049F52` |
+| 6 | 4 | `rt_EndSkip` | `0x02049F6C`, 26 bytes later |
+| 10 | 1 | `rt_Flags` | 0x21 = `RTF_NATIVE`, `RTF_COLDSTART` |
+| 11 | 1 | `rt_Version` | 53 |
+| 12 | 1 | `rt_Type` | 3 = `NT_DEVICE` |
+| 13 | 1 | `rt_Pri` | 64 |
+| 14 | 4 | `rt_Name` | "timer.device" |
+| 18 | 4 | `rt_IdString` | "timer.device 53.2 (17.9.2014)" |
+| 22 | 4 | `rt_Init` | `0x01C1F3C0`, a PowerPC function. Without `RTF_NATIVE` it would be 68k code `[SDK]` |
+
+---
+
+## Nodes, Lists, Ports, Requests, Locks
+
+| Structure | Offsets |
+|---|---|
+| `Node` | `ln_Succ` 0, `ln_Pred` 4, `ln_Type` 8, `ln_Pri` 9, `ln_Name` 10 |
+| `List` | `lh_Head` 0, `lh_Tail` 4 (always 0), `lh_TailPred` 8, `lh_Type` 12 |
+| `Message` | `mn_ReplyPort` 14, `mn_Length` 18 |
+| `MsgPort` | `mp_Flags` 14, `mp_SigBit` 15, `mp_SigTask` 16, `mp_MsgList` 20 |
+| `IORequest` | `io_Device` 20, `io_Unit` 24, `io_Command` 28, `io_Flags` 30, `io_Error` 31 |
+| `IOStdReq`, in addition | `io_Actual` 32, `io_Length` 36, `io_Data` 40, `io_Offset` 44 |
+| `SignalSemaphore` | `ss_NestCount` 14, `ss_WaitQueue` 16, `ss_MultipleLink` 28, `ss_Owner` 40, `ss_QueueCount` 44 |
+| `Interrupt` | `is_Data` 14, `is_Code` 18 |
+
+An empty list is recognized by `lh_TailPred` pointing to the list itself. A free semaphore has `ss_QueueCount` −1 and `ss_Owner` 0.
+
+Node types most often seen in dumps `[SDK]` `exec/nodes.h`: 1 task, 2 68k interrupt server, 3 device, 4 port, 5 message pending, 6 message without reply port, 7 message replied, 8 resource, 9 library, 13 process, 15 semaphore, 20 native interrupt, 21 queued native soft interrupt, 25 interface.
+
+## ExceptionContext
+
+| Offset | Hex | Size | Field |
+|---|---|---|---|
+| 0 | 0x000 | 4 | `Flags` |
+| 4 | 0x004 | 4 | `Traptype`, the PowerPC vector |
+| 8 | 0x008 | 4 | `msr` |
+| 12 | 0x00C | 4 | `ip` |
+| 16 | 0x010 | 128 | `gpr[32]` |
+| 144 | 0x090 | 4 | `cr` |
+| 148 | 0x094 | 4 | `xer` |
+| 152 | 0x098 | 4 | `ctr` |
+| 156 | 0x09C | 4 | `lr` |
+| 160 | 0x0A0 | 4 | `dsisr` |
+| 164 | 0x0A4 | 4 | `dar` |
+| 168 | 0x0A8 | 256 | `fpr[32]` |
+| 424 | 0x1A8 | 8 | `fpscr` |
+| 432 | 0x1B0 | 16 | `vscr` |
+| 448 | 0x1C0 | 512 | `vr` |
+| 960 | 0x3C0 | 4 | `vrsave` |
+
+---
+
+## Program: Check Your System
+
+The program compares fields with facts that are known in another way. It is useful on another kernel version before you trust these tables. Run on the emulated X5000 `[Live]`; `IExec` and `SysBase` come from the startup code.
+
+```c
+#include <stddef.h>
+#include <stdio.h>
+
+#include <exec/exec.h>
+#include <exec/execbase.h>
+#include <exec/interfaces.h>
+#include <exec/resident.h>
+#include <proto/exec.h>
+
+#define SHOW(type, field, meaning, ok) \
+    printf("%-15s %-13s +%-4lu %s\n", #type, #field, \
+           (unsigned long)offsetof(struct type, field), \
+           (ok) ? meaning : "DOES NOT MATCH")
+
+int main(void)
+{
+    struct ExecBase *eb = (struct ExecBase *)SysBase;
+    struct Task *me = IExec->FindTask(NULL);
+    struct Resident *res;
+    struct Library *lib;
+    int local;
+
+    printf("exec %u.%u, sizeof: ExecBase %lu, Task %lu, Library %lu, "
+           "InterfaceData %lu\n",
+           eb->LibNode.lib_Version, eb->LibNode.lib_Revision,
+           (unsigned long)sizeof(struct ExecBase),
+           (unsigned long)sizeof(struct Task),
+           (unsigned long)sizeof(struct Library),
+           (unsigned long)sizeof(struct InterfaceData));
+
+    /* Each line compares a field with something known independently. */
+    SHOW(ExecBase, ChkBase, "complement of the base address",
+         eb->ChkBase == ~(uint32)eb);
+    SHOW(ExecBase, ThisTask, "is FindTask(NULL)", eb->ThisTask == me);
+    SHOW(ExecBase, LibList, "is a valid list head",
+         (APTR)eb->LibList.lh_Head->ln_Pred == (APTR)&eb->LibList);
+    SHOW(ExecBase, MainInterface, "is IExec",
+         (APTR)eb->MainInterface == (APTR)IExec);
+    SHOW(Task, tc_SPLower, "below a local variable",
+         (APTR)&local > me->tc_SPLower);
+    SHOW(Task, tc_SPUpper, "above a local variable",
+         (APTR)&local < me->tc_SPUpper);
+    SHOW(InterfaceData, LibBase, "is SysBase",
+         IExec->Data.LibBase == (struct Library *)SysBase);
+    SHOW(InterfaceData, PositiveSize, "covers MutexObtain()",
+         IExec->Data.PositiveSize > offsetof(struct ExecIFace, MutexObtain));
+
+    lib = IExec->OpenLibrary("utility.library", 53);
+    if (lib != NULL) {
+        struct ExtendedLibrary *ext =
+            (struct ExtendedLibrary *)((uint8 *)lib + lib->lib_PosSize);
+
+        if (lib->lib_ABIVersion == 1)
+            SHOW(ExtendedLibrary, Parent, "is the library base",
+                 ext->Parent == lib);
+        IExec->CloseLibrary(lib);
+    }
+
+    res = IExec->FindResident("timer.device");
+    if (res != NULL)
+        SHOW(Resident, rt_MatchTag, "points to the tag itself",
+             res->rt_MatchWord == RTC_MATCHWORD && res->rt_MatchTag == res);
+    return 0;
+}
+```
+
+```text
+exec 53.89, sizeof: ExecBase 678, Task 92, Library 34, InterfaceData 60
+ExecBase        ChkBase       +38   complement of the base address
+ExecBase        ThisTask      +276  is FindTask(NULL)
+ExecBase        LibList       +378  is a valid list head
+ExecBase        MainInterface +632  is IExec
+Task            tc_SPLower    +58   below a local variable
+Task            tc_SPUpper    +62   above a local variable
+InterfaceData   LibBase       +16   is SysBase
+InterfaceData   PositiveSize  +36   covers MutexObtain()
+ExtendedLibrary Parent        +0    is the library base
+Resident        rt_MatchTag   +2    points to the tag itself
+```
+
+The private structures behind `tc_ETask`, the mutex object and everything behind ExecBase + 678 have no header and may change with every kernel.
+
+## Fields That Have a Function
+
+| Instead of reading | Call |
+|---|---|
+| `ThisTask` | `FindTask(NULL)` |
+| `IDNestCnt`, `TDNestCnt` | `GetSystemInfoTags()` with `GSITAG_InterruptState`, `GSITAG_SchedulerState`, V54.27+; nothing on 53.x |
+| `AttnFlags` | `GetCPUInfoTags()` |
+| any field of another task | no function. `GetTaskAttrsTags()` with `GTATAG_IsValidTask` tells whether the pointer is a task; copy the fields within `Forbid()` |
+| `ex_EClockFrequency` | `ITimer->ReadEClock()`, see [timer.device](../09_devices/timer_device.md) |
+| `LibList`, `DeviceList`, `PortList` | `OpenLibrary()`, `FindPort()`; for a listing walk the list within `Forbid()` and copy what you need |
+
+## References
+
+- SDK 54.25: `exec/execbase.h`, `exec/tasks.h`, `exec/libraries.h`, `exec/interfaces.h`, `exec/resident.h`, `exec/nodes.h`, `exec/lists.h`, `exec/ports.h`, `exec/io.h`, `exec/semaphores.h`, `exec/interrupts.h`, `dos/dosextens.h`
+- NDK 3.2, C headers of the same names, for the comparison of the layout
+- SDK 54.25 autodocs: `exec.doc` (`GetSystemInfo`, `GetCPUInfo`, `GetTaskAttrs`)
+- exec 53.89 kernel.debug, disassembly (`SysFlags`, quantum, trap table)
+- x5000-emu, `docs/os4-internals.md` §3 (structures in memory dumps)
+
+## See Also
+
+- [Tasks and Scheduling](tasks_and_scheduling.md)
+- [Libraries and Interfaces](libraries_and_interfaces.md)
+- [Interrupts and Exceptions](interrupts_and_exceptions.md)
+- [Module Versions](../15_references/module_versions.md)
+- [Interface Catalog](../15_references/interface_catalog.md)

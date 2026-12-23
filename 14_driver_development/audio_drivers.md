@@ -1,0 +1,751 @@
+[← Home](../README.md) · [Driver Development](README.md)
+
+# Writing an AHI Audio Driver
+
+> **Type**: guide
+> **Applies to**: AmigaOS 4.1 Final Edition, ahi.device 6.6; the example was built with GCC 11.5.0 and run on the emulated X5000
+
+## Overview
+
+A sound driver for AmigaOS 4 is not a device. It is a small library, `DEVS:AHI/<name>.audio`, that [ahi.device](../09_devices/ahi_audio.md) opens. AHI already does the hard parts: units, queues, format conversion, mixing. The driver has one job, repeated some 50 to 100 times per second: let AHI fill a buffer, and play it without a gap.
+
+The difficulty is that a mistake is audible and rarely visible. A loop that is one period late clicks; one that runs in the wrong context deadlocks with the player; a lost interrupt stops the sound forever. A second difficulty is testing without the card.
+
+This guide therefore builds a complete driver with **no hardware**. `kbnull.audio` has everything a real one has, but a task that sleeps for the length of each half buffer stands in for the chip. It can be loaded on every machine, and it proves the library, the mode file and the playback loop before the first register is touched. The last sections show what to replace.
+
+### Prerequisites
+
+- [Writing a Library](../04_executables/writing_a_library.md): resident tag, `CreateLibrary()` tags, the `__library` interface
+- [PCI Drivers](pci_drivers.md): finding a card, interrupts, DMA (direct memory access)
+- The SDK header `libraries/ahi_sub.h` and the autodoc `ahi_sub.doc`
+
+## The Contract
+
+The library's `main` interface is a `struct AHIsubIFace` `[SDK interfaces/ahi_sub.h]`. Every method gets a `struct AHIAudioCtrlDrv`, the state of one allocated audio mode:
+
+```c sdk=libraries/ahi_sub.h
+struct AHIAudioCtrlDrv
+{
+	struct Hook *ahiac_PlayerFunc;		/* AHIA_PlayerFunc		*/
+	ULONG	     ahiac_MixFreq;		/* AHIA_MixFreq			*/
+	APTR	     ahiac_DriverData;		/* Unused. Store whatever you want here. */
+	struct Hook *ahiac_MixerFunc;		/* Mixing routine Hook		*/
+	struct Hook *ahiac_SamplerFunc;		/* Sampler routine Hook		*/
+	ULONG	     ahiac_BuffSamples;		/* Samples to mix this pass.	*/
+	ULONG	     ahiac_MaxBuffSamples;	/* Max. samples to mix each pass. */
+	ULONG	     ahiac_BuffSize;		/* Buffer size ahiac_MixerFunc needs. */
+	ULONG	     ahiac_BuffType;		/* Buffer format (V2)		*/
+	struct Hook *ahiac_PreTimerFunc;        /* A Hook wrapper for ahiac_PreTimer (V6) */
+	struct Hook *ahiac_PostTimerFunc;       /* A Hook wrapper for ahiac_PostTimer (V6) */
+```
+
+(The fields a mixing driver needs; the others are omitted.)
+
+| Method | Called when | Duty |
+|---|---|---|
+| `AHIsub_AllocAudio()` | a client allocates a mode | claim the card, round `ahiac_MixFreq`, return capability flags |
+| `AHIsub_Start()` | play or record begins | allocate buffers, start the loop |
+| `AHIsub_Update()` | player rate or hooks changed | reread the fields; may come from an interrupt |
+| `AHIsub_Stop()` | playback ends, **also after a failed or missing Start** | stop the loop, free buffers |
+| `AHIsub_FreeAudio()` | the mode is freed, **also after a failed AllocAudio** | release the card |
+| `AHIsub_Disable()`, `AHIsub_Enable()` | around changes to the mixer state; they nest | keep the loop from running |
+| `AHIsub_GetAttr()` | a program asks for properties | answer or return the default |
+| `AHIsub_HardwareControl()` | volume, input, output | set or query; may come from an interrupt |
+| `AHIsub_SetVol()` and five more | a channel changes | return `AHIS_UNKNOWN` so that AHI mixes |
+
+*`[AutoDoc ahi_sub.doc]`*
+
+### Which Kind of Driver
+
+The flags returned by `AHIsub_AllocAudio()` choose the division of labor:
+
+| Flags | Who mixes | Who keeps time | For |
+|---|---|---|---|
+| `AHISF_MIXING \| AHISF_TIMING` | AHI | the length of each buffer | cards that play blocks of any length: the normal case |
+| `AHISF_MIXING` | AHI | the driver, from its own timer | cards with a fixed block length |
+| neither | the card | the driver | cards with hardware channels |
+
+Add `AHISF_KNOWSTEREO` and `AHISF_KNOWHIFI` if the loop can read stereo and 32-bit buffers, `AHISF_CANRECORD` for an input, and `AHISF_KNOWMULTICHANNEL` for 7.1. The CMI8738 and SB128 drivers shipped with the system return 62: both mixing flags, stereo, HiFi and record. If the mixing rate is not in their rate table they return 30, without record `[RE: x5000-emu, research/ahi-drivers]`.
+
+With `AHISF_TIMING`, the block length *is* the clock. For a 100 Hz player at 44100 Hz, AHI sets `ahiac_BuffSamples` to 441 and expects the driver to play exactly 441 frames per pass. A driver that rounds this number changes the tempo of the music.
+
+## The Playback Loop
+
+```mermaid
+stateDiagram-v2
+    [*] --> Silence: AHIsub_Start()
+    Silence --> A: DMA on, both halves silent
+    state "Card plays half 0, software fills half 1" as A
+    state "Card plays half 1, software fills half 0" as B
+    A --> B: interrupt at the end of half 0
+    B --> A: interrupt at the end of half 1
+    A --> [*]: AHIsub_Stop()
+    B --> [*]: AHIsub_Stop()
+```
+
+Inside each state the software interrupt runs once:
+
+1. Call `ahiac_PlayerFunc`. It may change notes and even `ahiac_BuffSamples`, so read the length *after* it.
+2. Call `ahiac_PreTimerFunc`. If it returns `TRUE`, the CPU budget from the preferences is used up: skip the mixer and play silence.
+3. Call `ahiac_MixerFunc` with the mix buffer as the message.
+4. Convert to the format of the card, flush the data cache.
+5. Call `ahiac_PostTimerFunc`.
+
+This is the order of `ahi_sub.doc/AHIsub_Start`, where steps 2 and 5 are optional. The shipped CMI8738 and SB128 drivers call the pre-timer hook before the player hook `[RE: x5000-emu, research/ahi-drivers]`.
+
+Call the hooks with `IUtility->CallHookPkt()`, never through `h_Entry`: a hook may belong to a 68k program, and only `CallHookPkt()` finds out and starts the emulator `[AutoDoc utility.doc/CallHookPkt]`.
+
+**Context.** Mix in a software interrupt, as the CMI8738 and SB128 drivers do, or in a task with a priority above every player. The second way has a trap: the hooks of the application then run in a task that can be interrupted by the application itself. `oxygenhd.audio` 4.1 mixes in a task with priority 20. A player whose own task has the same priority got the processor in the middle of its own `SoundFunc`, between a `Signal()` and the store after it, and playback stalled after 1 to 7 seconds. One step more priority for the driver task cured it `[RE: x5000-emu, research/ahi-drivers/oxygenhd]`. A software interrupt always runs above tasks, and `Disable()` is enough to exclude it.
+
+## Step 1: The Driver
+
+```c
+#include <exec/exec.h>
+#include <exec/exectags.h>
+#include <exec/interfaces.h>
+#include <exec/resident.h>
+#include <exec/interrupts.h>
+#include <devices/ahi.h>
+#include <devices/timer.h>
+#include <dos/dos.h>
+#include <libraries/ahi_sub.h>
+#include <utility/hooks.h>
+#include <interfaces/ahi_sub.h>
+#include <interfaces/exec.h>
+#include <interfaces/timer.h>
+#include <interfaces/utility.h>
+
+#define DRVNAME  "kbnull.audio"
+#define VERSION  6               /* the V6 timer hooks are used, see ahi_sub.doc */
+#define REVISION 1
+#define VSTRING  DRVNAME " 6.1 (22.12.2026)"
+
+static const uint32 rates[] = { 32000, 44100, 48000 };
+#define NRATES (sizeof(rates) / sizeof(rates[0]))
+
+struct DrvBase
+{
+    struct Library          lib;          /* must be first */
+    BPTR                    segList;
+    struct ExecIFace       *IExec;
+    struct Library         *UtilityBase;
+    struct UtilityIFace    *IUtility;
+    struct AHIAudioCtrlDrv *owner;        /* who has the card, or NULL */
+};
+
+struct Playback                           /* lives from AHIsub_Start to AHIsub_Stop */
+{
+    struct DrvBase         *base;
+    struct AHIAudioCtrlDrv *ctrl;
+    struct Interrupt       *softint;
+    APTR                    mixbuf;       /* AHI mixes into this, big-endian */
+    uint8                  *dma[2];       /* the card would read these, little-endian */
+    uint32                  frames[2];    /* sample frames in each half */
+    volatile uint32         playing;      /* half that the "card" plays now */
+    volatile BOOL           quit;
+    struct Task * volatile  chip;
+    struct Task            *waiter;
+    uint32                  blocks;
+    uint32                  peak;
+};
+
+int32 _start(STRPTR args UNUSED, int32 len UNUSED, struct ExecBase *sys UNUSED)
+{
+    return RETURN_FAIL;
+}
+
+/* ---- the playback loop ---- */
+
+static uint32 call(struct Playback *p, struct Hook *hook, APTR message)
+{
+    return hook ? p->base->IUtility->CallHookPkt(hook, p->ctrl, message) : 0;
+}
+
+static void put(struct Playback *p, uint8 **out, int16 sample)
+{
+    uint32 level = sample < 0 ? -(int32)sample : sample;
+
+    if (level > p->peak)
+        p->peak = level;
+    *(*out)++ = (uint8)sample;            /* low byte first: PCI cards are little-endian */
+    *(*out)++ = (uint8)(sample >> 8);
+}
+
+/* Runs as a software interrupt each time the card has begun a new half. */
+static void play_softint(int32 unused UNUSED, struct ExecBase *sys UNUSED, APTR data)
+{
+    struct Playback *p = data;
+    struct AHIAudioCtrlDrv *ctrl = p->ctrl;
+    uint32 half = p->playing ^ 1;
+    uint8 *out = p->dma[half];
+
+    if (p->quit)
+        return;
+
+    call(p, ctrl->ahiac_PlayerFunc, NULL);
+    BOOL skip = call(p, ctrl->ahiac_PreTimerFunc, NULL) != 0;
+    if (!skip)
+        call(p, ctrl->ahiac_MixerFunc, p->mixbuf);
+
+    uint32 n = ctrl->ahiac_BuffSamples;   /* may have changed: read it after the player */
+    const int32 *s32 = p->mixbuf;
+    const int16 *s16 = p->mixbuf;
+
+    for (uint32 i = 0; i < n; i++)
+    {
+        int16 l = 0, r = 0;
+
+        if (!skip)
+            switch (ctrl->ahiac_BuffType)
+            {
+                case AHIST_S32S: l = *s32++ >> 16; r = *s32++ >> 16; break;
+                case AHIST_M32S: l = r = *s32++ >> 16;               break;
+                case AHIST_S16S: l = *s16++;       r = *s16++;       break;
+                case AHIST_M16S: l = r = *s16++;                     break;
+            }
+        put(p, &out, l);
+        put(p, &out, r);
+    }
+    p->frames[half] = n;
+    /* a real driver flushes the data cache for this half here */
+    call(p, ctrl->ahiac_PostTimerFunc, NULL);
+    p->blocks++;
+}
+
+/* Stands in for the card: "plays" a half for as long as it lasts, then interrupts. */
+static void chip_task(struct Playback *p)
+{
+    struct ExecIFace *IExec = p->base->IExec;
+    struct MsgPort *port = IExec->AllocSysObjectTags(ASOT_PORT, TAG_DONE);
+    struct TimeRequest *tr = IExec->AllocSysObjectTags(ASOT_IOREQUEST,
+        ASOIOR_Size, sizeof(*tr), ASOIOR_ReplyPort, port, TAG_DONE);
+
+    /* WAITUNTIL follows changes of the clock: good enough for a simulation */
+    if (tr && IExec->OpenDevice("timer.device", UNIT_WAITUNTIL, (struct IORequest *)tr, 0) == 0)
+    {
+        struct TimerIFace *ITimer = (struct TimerIFace *)
+            IExec->GetInterface((struct Library *)tr->Request.io_Device, "main", 1, NULL);
+
+        if (ITimer)
+        {
+            struct TimeVal next;
+
+            ITimer->GetSysTime(&next);
+            while (!p->quit)
+            {
+                uint64 us = (uint64)p->frames[p->playing] * 1000000 / p->ctrl->ahiac_MixFreq;
+                struct TimeVal len = { us / 1000000, us % 1000000 };
+
+                IExec->Cause(p->softint);                 /* fill the other half */
+                ITimer->AddTime(&next, &len);
+                tr->Request.io_Command = TR_ADDREQUEST;
+                tr->Time = next;
+                IExec->DoIO((struct IORequest *)tr);      /* this half plays */
+                p->playing ^= 1;                          /* the card goes on by itself */
+            }
+            IExec->DropInterface((struct Interface *)ITimer);
+        }
+        IExec->CloseDevice((struct IORequest *)tr);
+    }
+    IExec->FreeSysObject(ASOT_IOREQUEST, tr);
+    IExec->FreeSysObject(ASOT_PORT, port);
+    IExec->Forbid();                                      /* ends with the task */
+    p->chip = NULL;
+    if (p->waiter)
+        IExec->Signal(p->waiter, SIGF_SINGLE);
+}
+
+/* ---- AHIsub_ functions ---- */
+
+static uint32 nearest(uint32 freq)        /* index of the closest rate */
+{
+    uint32 i = 0;
+
+    while (i + 1 < NRATES && freq * 2 > rates[i] + rates[i + 1])
+        i++;
+    return i;
+}
+
+static struct DrvBase *base_of(struct AHIsubIFace *Self)
+{
+    return (struct DrvBase *)Self->Data.LibBase;
+}
+
+static uint32 drv_AllocAudio(struct AHIsubIFace *Self, struct TagItem *tags UNUSED,
+                             struct AHIAudioCtrlDrv *ctrl)
+{
+    struct DrvBase *base = base_of(Self);
+    struct ExecIFace *IExec = base->IExec;
+    BOOL mine = FALSE;
+
+    ctrl->ahiac_DriverData = NULL;
+    IExec->Forbid();
+    if (base->owner == NULL)
+    {
+        base->owner = ctrl;
+        mine = TRUE;
+    }
+    IExec->Permit();
+    if (!mine)
+        return AHISF_ERROR;               /* one client at a time: there is one DAC */
+
+    ctrl->ahiac_MixFreq = rates[nearest(ctrl->ahiac_MixFreq)];
+    return AHISF_MIXING | AHISF_TIMING | AHISF_KNOWSTEREO | AHISF_KNOWHIFI;
+}
+
+static void drv_FreeAudio(struct AHIsubIFace *Self, struct AHIAudioCtrlDrv *ctrl)
+{
+    struct DrvBase *base = base_of(Self);
+
+    if (base->owner == ctrl)              /* also called after a failed AllocAudio */
+        base->owner = NULL;
+}
+
+static void drv_Disable(struct AHIsubIFace *Self, struct AHIAudioCtrlDrv *ctrl UNUSED)
+{
+    base_of(Self)->IExec->Disable();
+}
+
+static void drv_Enable(struct AHIsubIFace *Self, struct AHIAudioCtrlDrv *ctrl UNUSED)
+{
+    base_of(Self)->IExec->Enable();
+}
+
+static uint32 drv_Stop(struct AHIsubIFace *Self, uint32 flags, struct AHIAudioCtrlDrv *ctrl)
+{
+    struct ExecIFace *IExec = base_of(Self)->IExec;
+    struct Playback *p = ctrl->ahiac_DriverData;
+
+    if (!(flags & AHISF_PLAY) || p == NULL)
+        return 0;
+
+    IExec->SetSignal(0, SIGF_SINGLE);
+    p->waiter = IExec->FindTask(NULL);
+    p->quit = TRUE;
+    while (p->chip != NULL)
+        IExec->Wait(SIGF_SINGLE);
+    if (p->blocks)
+        IExec->DebugPrintF("[kbnull] %lu blocks, peak %lu\n", p->blocks, p->peak);
+
+    IExec->FreeSysObject(ASOT_INTERRUPT, p->softint);
+    IExec->FreeVec(p->mixbuf);
+    IExec->FreeVec(p->dma[0]);
+    IExec->FreeVec(p);
+    ctrl->ahiac_DriverData = NULL;
+    return 0;
+}
+
+static uint32 drv_Start(struct AHIsubIFace *Self, uint32 flags, struct AHIAudioCtrlDrv *ctrl)
+{
+    struct DrvBase *base = base_of(Self);
+    struct ExecIFace *IExec = base->IExec;
+
+    drv_Stop(Self, flags, ctrl);          /* Start may be called twice without a Stop */
+    if (!(flags & AHISF_PLAY))
+        return AHIE_OK;
+
+    struct Playback *p = IExec->AllocVecTags(sizeof(*p), AVT_Type, MEMF_SHARED,
+        AVT_Lock, TRUE, AVT_ClearWithValue, 0, TAG_DONE);
+    if (p == NULL)
+        return AHIE_NOMEM;
+    ctrl->ahiac_DriverData = p;           /* from here on AHIsub_Stop cleans up */
+    p->base = base;
+    p->ctrl = ctrl;
+
+    uint32 half = ctrl->ahiac_MaxBuffSamples * 4;         /* 16 bit stereo */
+    p->mixbuf = IExec->AllocVecTags(ctrl->ahiac_BuffSize, AVT_Type, MEMF_SHARED,
+        AVT_Lock, TRUE, AVT_Alignment, 64, TAG_DONE);
+    p->dma[0] = IExec->AllocVecTags(half * 2, AVT_Type, MEMF_SHARED, AVT_Lock, TRUE,
+        AVT_Contiguous, TRUE, AVT_Alignment, 64, AVT_ClearWithValue, 0, TAG_DONE);
+    p->softint = IExec->AllocSysObjectTags(ASOT_INTERRUPT,
+        ASOINTR_Code, play_softint, ASOINTR_Data, p, ASOINTR_SoftInt, TRUE,
+        ASOINTR_Name, DRVNAME, TAG_DONE);
+    if (!p->mixbuf || !p->dma[0] || !p->softint)
+        return AHIE_NOMEM;
+    p->dma[1] = p->dma[0] + half;
+    p->frames[0] = p->frames[1] = ctrl->ahiac_BuffSamples;  /* begin with silence */
+
+    IExec->Forbid();                      /* p->chip is set before the task runs */
+    p->chip = IExec->CreateTaskTags(DRVNAME " chip", 100, chip_task, 16384,
+                                    AT_Param1, p, TAG_DONE);
+    IExec->Permit();
+    return p->chip ? AHIE_OK : AHIE_UNKNOWN;
+}
+
+static uint32 drv_Update(struct AHIsubIFace *Self UNUSED, uint32 flags UNUSED,
+                         struct AHIAudioCtrlDrv *ctrl UNUSED)
+{
+    return 0;                             /* the loop reads the fields every time */
+}
+
+/* SetVol, SetFreq, SetSound, SetEffect, LoadSound, UnloadSound: "AHI, do it yourself".
+ * One function fits all six slots, because it ignores its arguments. */
+static uint32 drv_Unknown(struct AHIsubIFace *Self UNUSED)
+{
+    return AHIS_UNKNOWN;
+}
+
+static int32 drv_GetAttr(struct AHIsubIFace *Self UNUSED, uint32 attr, int32 arg, int32 def,
+                         struct TagItem *tags UNUSED, struct AHIAudioCtrlDrv *ctrl UNUSED)
+{
+    switch (attr)
+    {
+        case AHIDB_Bits:            return 16;
+        case AHIDB_Frequencies:     return NRATES;
+        case AHIDB_Frequency:       return rates[arg];
+        case AHIDB_Index:           return nearest(arg);
+        case AHIDB_Author:          return (int32)"Knowledge base example";
+        case AHIDB_Copyright:       return (int32)"Public Domain";
+        case AHIDB_Version:         return (int32)VSTRING "\r\n";
+        case AHIDB_Annotation:      return (int32)"Plays into nothing";
+        case AHIDB_Record:          return FALSE;
+        case AHIDB_FullDuplex:      return FALSE;
+        case AHIDB_Realtime:        return TRUE;
+        case AHIDB_MinOutputVolume: return 0x10000;
+        case AHIDB_MaxOutputVolume: return 0x10000;
+        case AHIDB_Outputs:         return 1;
+        case AHIDB_Output:          return (int32)"Nowhere";
+        default:                    return def;
+    }
+}
+
+static int32 drv_HardwareControl(struct AHIsubIFace *Self UNUSED, uint32 attr, int32 arg UNUSED,
+                                 struct AHIAudioCtrlDrv *ctrl UNUSED)
+{
+    return attr == AHIC_OutputVolume_Query ? 0x10000 : FALSE;
+}
+
+/* ---- library management ---- */
+
+static uint32 iface_Obtain(struct Interface *Self)  { return ++Self->Data.RefCount; }
+static uint32 iface_Release(struct Interface *Self) { return --Self->Data.RefCount; }
+
+static struct Library *lib_Open(struct LibraryManagerInterface *Self, uint32 version UNUSED)
+{
+    struct Library *lib = Self->Data.LibBase;
+
+    lib->lib_OpenCnt++;
+    lib->lib_Flags &= ~LIBF_DELEXP;
+    return lib;
+}
+
+static APTR lib_Expunge(struct LibraryManagerInterface *Self)
+{
+    struct DrvBase *base = (struct DrvBase *)Self->Data.LibBase;
+    struct ExecIFace *IExec = base->IExec;
+
+    if (base->lib.lib_OpenCnt > 0)
+    {
+        base->lib.lib_Flags |= LIBF_DELEXP;
+        return NULL;
+    }
+    APTR seglist = (APTR)base->segList;
+    IExec->Remove(&base->lib.lib_Node);
+    IExec->DropInterface((struct Interface *)base->IUtility);
+    IExec->CloseLibrary(base->UtilityBase);
+    IExec->DeleteLibrary(&base->lib);
+    return seglist;
+}
+
+static APTR lib_Close(struct LibraryManagerInterface *Self)
+{
+    struct Library *lib = Self->Data.LibBase;
+
+    lib->lib_OpenCnt--;
+    if (lib->lib_OpenCnt == 0 && (lib->lib_Flags & LIBF_DELEXP))
+        return lib_Expunge(Self);
+    return NULL;
+}
+
+static struct Library *lib_Init(struct Library *lib, APTR seglist, struct Interface *exec)
+{
+    struct DrvBase *base = (struct DrvBase *)lib;
+    struct ExecIFace *IExec = (struct ExecIFace *)exec;
+
+    lib->lib_Node.ln_Type = NT_LIBRARY;
+    lib->lib_Node.ln_Name = (STRPTR)DRVNAME;
+    lib->lib_Flags        = LIBF_SUMUSED | LIBF_CHANGED;
+    lib->lib_Version      = VERSION;
+    lib->lib_Revision     = REVISION;
+    lib->lib_IdString     = (APTR)VSTRING;
+
+    base->segList     = (BPTR)seglist;
+    base->IExec       = IExec;
+    base->owner       = NULL;
+    base->UtilityBase = IExec->OpenLibrary("utility.library", 50);
+    base->IUtility    = (struct UtilityIFace *)
+        IExec->GetInterface(base->UtilityBase, "main", 1, NULL);
+    /* a real driver looks for its PCI card here */
+    if (base->IUtility == NULL)
+    {
+        IExec->CloseLibrary(base->UtilityBase);
+        IExec->DeleteLibrary(lib);
+        return NULL;
+    }
+    return lib;
+}
+
+static const APTR manager_vectors[] =
+{
+    iface_Obtain, iface_Release, NULL, NULL,
+    lib_Open, lib_Close, lib_Expunge, NULL,
+    (APTR)-1
+};
+
+static const struct TagItem manager_tags[] =
+{
+    { MIT_Name,        (uint32)"__library" },
+    { MIT_VectorTable, (uint32)manager_vectors },
+    { MIT_Version,     1 },
+    { TAG_DONE,        0 }
+};
+
+static const APTR main_vectors[] =        /* the order of struct AHIsubIFace */
+{
+    iface_Obtain, iface_Release, NULL, NULL,
+    drv_AllocAudio, drv_FreeAudio, drv_Disable, drv_Enable,
+    drv_Start, drv_Update, drv_Stop,
+    drv_Unknown, drv_Unknown, drv_Unknown, drv_Unknown, drv_Unknown, drv_Unknown,
+    drv_GetAttr, drv_HardwareControl,
+    (APTR)-1
+};
+
+static const struct TagItem main_tags[] =
+{
+    { MIT_Name,        (uint32)"main" },
+    { MIT_VectorTable, (uint32)main_vectors },
+    { MIT_Version,     1 },
+    { TAG_DONE,        0 }
+};
+
+static const struct TagItem *const interfaces[] = { manager_tags, main_tags, NULL };
+
+static const struct TagItem lib_tags[] =
+{
+    { CLT_DataSize,      sizeof(struct DrvBase) },
+    { CLT_InitFunc,      (uint32)lib_Init },
+    { CLT_Interfaces,    (uint32)interfaces },
+    { CLT_NoLegacyIFace, TRUE },
+    { TAG_DONE,          0 }
+};
+
+static const struct Resident drv_res USED =
+{
+    RTC_MATCHWORD,
+    (struct Resident *)&drv_res,
+    (APTR)(&drv_res + 1),
+    RTF_NATIVE | RTF_AUTOINIT,
+    VERSION,
+    NT_LIBRARY,
+    0,
+    DRVNAME,
+    "\0$VER: " VSTRING "\r\n" + 7,
+    (APTR)lib_tags
+};
+```
+
+Points that are easy to miss:
+
+- **Failure needs no cleanup of its own.** `drv_Start()` returns `AHIE_NOMEM` in the middle, because `AHIsub_Stop()` always follows. In return, `drv_Stop()` and `drv_FreeAudio()` must accept every half-built state.
+- **`Start` can come twice** without a `Stop` between. Hence the first line.
+- **`AHIsub_FreeAudio()` compares the owner.** It is also called for the client that was refused. Without the test, the loser would release the winner's card.
+- **`MaxBuffSamples` for the allocation, `BuffSamples` for the pass.** The second changes when the player changes its rate.
+
+## Step 2: The Mode File
+
+AHI finds a driver only through a mode file, an IFF `FORM` of type `AHIM`:
+
+| Chunk | Content |
+|---|---|
+| `AUDN` | driver name without `.audio`, zero-terminated |
+| `AUDD` | driver-specific data, optional |
+| `AUDM` | a tag list for one mode, followed by its strings; one chunk per mode |
+
+*`[SDK libraries/ahi_sub.h]`, contents from a dump of `DEVS:AudioModes/SB128` `[RE]`.*
+
+The tags are the `AHIDB_` tags that `AHI_GetAudioAttrs()` returns. Tags built on `AHI_TagBaseR` have bit 15 set, which means *relative*: `AHIDB_Name` holds the offset of the name from the start of the chunk. This program writes the file:
+
+```c
+#include <stdio.h>
+#include <stddef.h>
+#include <devices/ahi.h>
+#include <libraries/ahi_sub.h>
+#include <utility/tagitem.h>
+
+/* Tag items with the 0x8000 bit in the tag (AHI_TagBaseR) hold an offset
+ * from the start of the chunk instead of a pointer. */
+struct Mode
+{
+    struct TagItem tags[6];
+    uint32         end;                   /* TAG_DONE without ti_Data is enough */
+    char           name[32];
+};
+
+static const struct Mode mode =
+{
+    {
+        { AHIDB_AudioID, 0x7FFF0002 },
+        { AHIDB_Volume,  TRUE },
+        { AHIDB_Panning, TRUE },
+        { AHIDB_Stereo,  TRUE },
+        { AHIDB_HiFi,    TRUE },
+        { AHIDB_Name,    offsetof(struct Mode, name) }
+    },
+    TAG_DONE,
+    "KBNull:HiFi 16 bit stereo++"
+};
+
+static void chunk(FILE *f, uint32 id, const void *data, uint32 size)
+{
+    uint32 head[2] = { id, size };
+
+    fwrite(head, sizeof(head), 1, f);
+    fwrite(data, 1, size, f);
+    if (size & 1)
+        fputc(0, f);
+}
+
+int main(int argc, char **argv)
+{
+    static const char driver[] = "kbnull";        /* DEVS:AHI/kbnull.audio */
+    uint32 form[3] = { ID_FORM, 0, ID_AHIM };
+    FILE *f = argc == 2 ? fopen(argv[1], "wb") : NULL;
+
+    if (f == NULL)
+        return 10;
+    fwrite(form, sizeof(form), 1, f);
+    chunk(f, ID_AUDN, driver, sizeof(driver));
+    chunk(f, ID_AUDM, &mode, sizeof(mode));       /* one AUDM chunk per mode */
+    form[1] = ftell(f) - 8;
+    rewind(f);
+    fwrite(form, sizeof(form), 1, f);
+    return fclose(f) == 0 ? 0 : 10;
+}
+```
+
+The upper 16 bits of an AudioID are assigned by the author of AHI. `0x7FFF` is a private choice for a test on your own machine; do not distribute it. How a new number is assigned today is not known here.
+
+## Step 3: Build and Try
+
+```sh
+ppc-amigaos-gcc -mcrt=newlib -std=gnu99 -O2 -Wall -Wextra \
+    -nostartfiles -o kbnull.audio kbnull.c
+ppc-amigaos-strip --strip-debug kbnull.audio
+ppc-amigaos-gcc -mcrt=newlib -O2 -o mkmode mkmode.c -lauto
+```
+
+For a trial, leave the system disk alone. An assign can have a second directory, and `AddAudioModes` adds one mode file to the running database:
+
+```text
+MakeDir RAM:kbd RAM:kbd/AHI
+Copy kbnull.audio RAM:kbd/AHI
+mkmode RAM:kbd/KBNULL
+Assign DEVS: RAM:kbd ADD
+AddAudioModes RAM:kbd/KBNULL
+```
+
+A permanent driver goes to `DEVS:AHI/`, its mode file to `DEVS:AudioModes/`.
+
+What the test program saw `[Live, emulated X5000, ahi.device 6.6]`:
+
+| Check | Result |
+|---|---|
+| Mode `0x7FFF0002` in the database | present, with name, version and output name from the driver |
+| Maximum channels | 128, although the driver does not answer that question: the default comes from AHI |
+| `AHI_AllocAudio()`, 44100 Hz, 100 Hz player | succeeds |
+| Second `AHI_AllocAudio()` | `NULL` |
+| Player calls in 2 seconds | 200 |
+| Blocks and peak in the serial log | `[kbnull] 201 blocks, peak 1500` |
+| Memory flush after use | driver expunged and loaded again at the next open |
+
+The peak checks the data path. The test sound was a square wave of 12000. Half volume, center position and two allocated channels each halve it, which leaves 1500.
+
+## Step 4: Put a Card Behind It
+
+Four places change.
+
+**Find the card** in `lib_Init()`: open expansion.library, call `FindDeviceTags()`, `Lock()` the card and switch on bus mastering. If there is no card, clean up and return `NULL`; AHI then leaves out the modes. This is what the shipped drivers do.
+
+**Replace the task** by an interrupt server. Sound cards share interrupt lines, so the server must recognize its own card and return 0 otherwise. The register names are placeholders, hence a fragment:
+
+```c fragment
+static uint32 card_irq(struct ExceptionContext *ctx, struct ExecBase *sys, APTR data)
+{
+    struct Playback *p = data;
+    uint32 status = read_status(p);
+
+    if (!(status & PLAY_IRQ))
+        return 0;                         /* another device on this line */
+    acknowledge(p, PLAY_IRQ);
+    p->playing = dma_position(p) >= p->half_bytes;    /* ask the card, do not toggle */
+    p->base->IExec->Cause(p->softint);
+    return 1;
+}
+```
+
+Reading the position from the card is better than toggling a variable: after one lost interrupt a toggled variable stays wrong for the rest of the song.
+
+**Give the card physical addresses.** The skeleton already allocates one locked, contiguous block, aligned to the 64-byte cache line of the X5000. Use `StartDMA()` and `GetDMAList()` for its physical address, and `EndDMA()` in `AHIsub_Stop()`. The registers take the address in little-endian byte order.
+
+**Flush the cache** for the half that was just filled, before the card reaches it: `IExec->CacheClearE(p->dma[half], n * 4, CACRF_ClearD)`. Without it a card whose DMA does not snoop the data cache plays crackling remains of older buffers `[Inferred]` from the write-back cache. Whether PCI DMA snoops on a real X5000 was not tested, and the emulator models no data cache, so a clean run there proves nothing.
+
+### Recording
+
+Allocate a second pair of halves for `AHISF_RECORD`. After each interrupt, convert the finished half to big-endian `AHIST_S16S`, whatever the card delivers, and call `ahiac_SamplerFunc` with a `struct AHIRecordMessage`. The buffer must stay untouched until the next call. Return `AHISF_CANRECORD` and answer `AHIDB_Record`, `AHIDB_FullDuplex` and `AHIDB_MaxRecordSamples`. Start and stop both directions independently: `sb128.audio` 5.23 switches off all interrupts when one direction stops, which kills the other `[RE: x5000-emu, research/ahi-drivers/sb128]`.
+
+### The Last Things
+
+- **Reset.** Install a callback with `AddResetCallback()` that stops the DMA. Otherwise the card goes on reading, or for recording *writing*, memory while the machine restarts. Remove it in the expunge function.
+- **Several cards.** Bits 12–15 of the AudioID are the board number. Read `AHIDB_AudioID` from the tag list in `AHIsub_AllocAudio()` and keep one owner per card.
+- **Volume.** Answer the `AHIDB_Min…` and `AHIDB_Max…` pairs with `0x10000` for a fixed 1.0.
+
+## Troubleshooting
+
+| Symptom | Likely cause |
+|---|---|
+| `Library "x.audio" not found` in the serial log | normal for an absent card; otherwise `lib_Init()` returned `NULL`, or the name in `AUDN` is wrong |
+| The mode is missing, the driver opens | the mode file was not added: run `AddAudioModes`, or restart |
+| The mode is listed, `AHI_AllocAudio()` fails | `AHISF_ERROR` returned: the owner was not cleared by an earlier client |
+| Sound for one period, then silence | interrupt not acknowledged or not re-enabled |
+| The machine freezes at the first sound | the card's interrupt is never acknowledged: the server does not recognize it, or loops on a status bit that it does not clear |
+| Noise with the rhythm of the music | byte order: 16-bit samples not swapped |
+| Clicks at the block rate | the wrong half is filled, or its length is not `ahiac_BuffSamples` |
+| Tempo wrong, pitch right | the loop rounds `ahiac_BuffSamples` |
+| Pitch wrong, tempo wrong | the card's real rate is not the `ahiac_MixFreq` that was reported |
+
+## Pitfalls
+
+### Mixing in the Hardware Interrupt
+
+It works on a fast machine with one channel. With 32 channels the mixer takes a good part of the period, and all other interrupts of the machine wait. Use `Cause()`.
+
+### Freeing Buffers While the Loop Runs
+
+```c fragment
+p->quit = TRUE;
+IExec->FreeVec(p->mixbuf);               /* wrong: the loop may be using it */
+```
+
+First stop the source of interrupts, then remove the server, then free. The skeleton waits until its chip task has gone; a software interrupt runs to its end before any task continues, so none can be in the middle at that point.
+
+### Trusting the Driver Documentation Literally
+
+`ahi_sub.doc` gives 68k registers (`A0`, `A2`) and CPU flags as results. On AmigaOS 4 the methods are ordinary C functions, and `ahiac_PreTimer` and `ahiac_PostTimer`, which expect values in registers, are replaced by the two hooks with `Func` in their names, new in V6.
+
+### For a Linux Programmer
+
+There is no ALSA core that tracks the hardware pointer and detects underruns. If the loop is late, nobody notices except the listener. AHI does not ask for the position within a block either. On the other hand there is no format negotiation: the driver gets the mixer's format and converts.
+
+## References
+
+- SDK 54.25: `libraries/ahi_sub.h`, `interfaces/ahi_sub.h`, `devices/ahi.h`; `Examples/AHI/Extras/CloneAudioModes`
+- AutoDocs: `ahi_sub.doc`, `utility.doc/CallHookPkt`, `exec.doc/Cause`, `exec.doc/AddIntServer`, `exec.doc/StartDMA`
+- x5000-emu, `research/ahi-drivers` (CMI8738 5.18, sb128 5.23, oxygenhd 4.1), `docs/audio.md`
+- Live run of the example: AmigaOS 4.1 FE on the emulated X5000, exec 53.89, ahi.device 6.6
+
+## See Also
+
+- [Sound: AHI, audio.device and the Path to the Card](../09_devices/ahi_audio.md)
+- [PCI Drivers](pci_drivers.md)
+- [Driver Models by Device Class](driver_models.md)
+- [Writing a Library](../04_executables/writing_a_library.md)

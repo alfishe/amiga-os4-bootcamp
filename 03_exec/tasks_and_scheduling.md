@@ -1,0 +1,319 @@
+[← Home](../README.md) · [Exec](README.md)
+
+# Tasks and Scheduling — Priorities, Quantum, Stacks
+
+> **Type**: concept
+> **Applies to**: AmigaOS 4.1 FE (exec 53.x); differences in 54.x are marked
+
+## Overview
+
+A program starts a worker task, waits for its "done" signal, frees everything and exits. It passes every test. One day the machine freezes: the worker had sent the signal but had not yet executed its last two instructions, and by then the code of the program was no longer in memory. This happened to a test program for this article and took the whole system down `[Live]` exec 53.89.
+
+The scheduler did exactly what it promises. AmigaOS 4 keeps the model of AmigaOS 3.x: fixed priorities, preemption, round robin among equals. The highest-priority ready task runs, and a lower one gets nothing until every higher one waits. The rules are simple, and correct programs must be written against the rules, not against the timing that a test happens to show.
+
+What did change since 3.x:
+
+- `struct Task` is only the public half of a task. Register context and bookkeeping are in private structures.
+- `CreateTaskTags()` replaces the link-library function `CreateTask()` and passes arguments.
+- Process stacks have guard pages. Task stacks do not.
+- A crashed task is a visible state, `TS_CRASHED`, and not the end of the system.
+
+---
+
+## Task or Process
+
+| | Task | Process |
+|---|---|---|
+| Created with | `IExec->CreateTaskTags()` | `IDOS->CreateNewProcTags()` |
+| Structure | `struct Task` | `struct Process`, begins with a `struct Task` |
+| May call dos.library | **no** | yes |
+| May open disk-based libraries | **no**, by the autodoc `[AutoDoc]` `exec.doc/CreateTask`; see below | yes |
+| Stack guard pages in 53.89, 54.30 and 54.57 | no `[Live]` | yes `[Live]` |
+| Typical use | small loop serving a device or a timer | everything else |
+
+When in doubt, create a process. `printf()`, `fopen()` and a debugging message to the console are all dos.library calls. The example in the autodoc of `CreateTask` calls `printf()` from a task, against its own text; do not copy it.
+
+The rule about libraries is stricter than the implementation. When a plain task calls `OpenLibrary()`, ramlib 53.19 passes the request to its own process and waits for the answer `[RE]`, so the file is found and loaded. The library's open code, however, runs in your task. In a test, a task opened lowlevel.library from disk; the library was loaded and initialized, opened AmigaInput.library in turn, and the call never returned `[Live]`. Open libraries in the process and pass the interface to the task.
+
+### The Public Structure
+
+```c sdk=exec/tasks.h
+struct Task
+{
+    struct Node tc_Node;
+    uint8       tc_Flags;
+    uint8       tc_State;
+    int8        tc_IDNestCnt;  /* intr disabled nesting*/
+    int8        tc_TDNestCnt;  /* task disabled nesting*/
+    uint32      tc_SigAlloc;   /* sigs allocated */
+    uint32      tc_SigWait;    /* sigs we are waiting for */
+    uint32      tc_SigRecvd;   /* sigs we have received */
+    uint32      tc_SigExcept;  /* sigs we will take excepts for */
+```
+
+The rest holds the pointers for exception and trap code, the stack bounds `tc_SPLower` and `tc_SPUpper`, the list `tc_MemEntry` of memory that exec frees with the task, and `tc_UserData`. The excerpt stops before `tc_ETask`: that field is a pointer to a private structure which, says the header, "must *NOT* be accessed" `[SDK]` `exec/tasks.h`. The CPU registers are in a third block, the context, allocated from the kernel heap. The debug kernel prints all three addresses for each new task `[Live]`:
+
+```text
+[HAL_InitTaskContext] Context at 0xEF84C3E0 (physical 0x1E70D3E0)
+[_impl_AddTask] Task = 0x56E84840, ETask = 0xEF812010, Context = 0xEF84C3E0
+[_impl_AddTask] Stack bottom = 0x586AF000, Stack top = 0x586B3000, Stack pointer = 0x586B2FD0
+[_impl_AddTask] Task added to ready list
+```
+
+---
+
+## States
+
+```mermaid
+stateDiagram-v2
+    [*] --> Ready: CreateTaskTags()
+    Ready --> Running: highest priority, first in list
+    Running --> Ready: preempted or quantum used up
+    Running --> Waiting: Wait()
+    Waiting --> Ready: Signal() with an awaited bit
+    Running --> Crashed: exception without handler
+    Running --> Suspended: SuspendTask()
+    Suspended --> Ready: RestartTask()
+    Suspended --> Waiting: RestartTask(), was waiting
+    Running --> [*]: entry function returns
+```
+
+`SuspendTask()` also works on a ready or waiting task; a restart puts a task that was waiting back into the waiting list `[AutoDoc]` `exec.doc/RestartTask`.
+
+`tc_State` uses the values `TS_RUN` 2, `TS_READY` 3, `TS_WAIT` 4, `TS_CRASHED` 7 and `TS_SUSPENDED` 8 `[SDK]` `exec/tasks.h`. A task of another program can disappear between two instructions of yours. To test a stored task pointer, use `GetTaskAttrsTags()` with `GTATAG_IsValidTask` `[SDK]` `exec/exectags.h`.
+
+---
+
+## How the Next Task Is Chosen
+
+From the disassembly of exec 53.89 (`kernel.debug`, link addresses 0x01003888–0x010043A0) `[RE]`:
+
+1. Something requests a reschedule: a decrementer tick, or `Signal()` that made a task ready which now heads the ready list.
+2. At the exit of the exception, the kernel checks that neither `Forbid()` nor `Disable()` is in force. If one is, the request stays pending.
+3. It compares the head of the ready list with the running task. It switches if the head has a **higher** priority, or if the quantum has ended and the head has at least the same priority.
+4. The old task is put into the ready list by priority, **behind** tasks of equal priority.
+5. The head of the list becomes the running task. The nesting counters are saved in and restored from `tc_IDNestCnt` and `tc_TDNestCnt`, so a `Forbid()` belongs to the task that called it.
+
+If no task is ready, idle.task runs. It is an ordinary task with priority −128 `[Live]`.
+
+There is no aging, no boost for interactive tasks, and no fairness between priorities in this code `[RE]`. A task at priority 1 with an endless loop stops everything at priority 0, including most applications.
+
+### The Quantum Is 50 ms
+
+The boot log says `Default quantum: 0x001312D0` and `Decrementer frequency: 25 MHz` `[Live]`. That is 1,250,000 ticks, or 50 ms. The fields `Quantum` and `Elapsed` in ExecBase both contain 4 and do not describe this value `[Live]`.
+
+50 ms is an upper limit, not a guarantee. The decrementer is reloaded by its own exception, and no reload was found in the dispatcher `[RE]`. The tick is therefore a free-running clock, and a task that becomes running in the middle of a period gets only the rest `[Inferred]`. A measurement with two busy tasks of equal priority fits: their uninterrupted runs lasted from about 4 ms to 49.99 ms, never longer (emulated X5000) `[Live]`.
+
+### Signal() Preempts at Once, CreateTaskTags() Does Not
+
+A task with a higher priority than its creator was started, then signaled several times. The creator was spinning, not waiting (emulated X5000, time values are emulated) `[Live]`:
+
+| Event | Did the other task run before the call returned? | Delay |
+|---|---|---|
+| `CreateTaskTags()`, child priority +1 | no, 3 of 3 | 5 to 49 ms, up to the next tick |
+| `Signal()`, child priority +1 | yes, 15 of 15 | 2 to 26 µs |
+| `Signal()`, child priority −1 | no, 15 of 15 | only after the creator waited |
+
+So a new task is placed in the ready list, but nobody asks for a reschedule. This contradicts the autodoc, which says of `AddTask()` that "a reschedule will be run" `[AutoDoc]` `exec.doc/AddTask`. Do not rely on either behavior. If the child must have started before you continue, let it send a signal and wait for it.
+
+### Priorities in a Running System
+
+Measured on an idle Workbench `[Live]`:
+
+| Priority | Who |
+|---|---|
+| 21 | ClickToFront |
+| 20 | input.device, Ethernet driver |
+| 18 | USB stack |
+| 12–15 | SATA driver, USB host controller |
+| 5–10 | file system handlers, reaper.task |
+| 1 | Workbench |
+| 0 | Shell and applications |
+| −1 | background Shell |
+| −128 | idle.task |
+
+Practical ranges `[Inferred]` from this table: applications stay at 0; calculation tasks go to −1 or lower, so that the desktop stays responsive; an audio or stream task that runs for microseconds may use 5 to 10. Above 20 you compete with the mouse pointer.
+
+`ObtainSemaphore()` and `MutexObtain()` do not raise the priority of the owner `[Live]` exec 53.89, 54.30 and 54.57. Only the board lock of graphics.library does, see [Synchronization](synchronization.md#signalsemaphore). A low-priority owner that is kept from running by a middle task blocks a high-priority waiter for as long as the middle task is busy (priority inversion). Do not share a semaphore between a priority 10 task and a priority −5 task.
+
+---
+
+## Stacks
+
+| Stack created by | Bounds | Below the stack |
+|---|---|---|
+| `NewStackRunTags()`, DOS processes, Shell commands | size rounded up to 4 KiB pages | 4 inaccessible guard pages (16 KiB) |
+| `CreateTaskTags()` | page aligned, size as requested | **ordinary memory of somebody else** |
+
+The table comes from the page table entries below the stacks of all tasks `[Live]` and from the code of `__alloc_stack` `[RE]` exec 53.89; in 54.30 and 54.57, four guard pages below process stacks and adjacent task stacks were found as well `[Live]`. The hub.usbfd tasks are plain tasks with guard pages: what counts is how the stack was made, not the node type. The difference has serious effects:
+
+- A **process** that overflows its stack hits a guard page, and the debug kernel reports "Task hit stack guard page" `[RE]` (string and fault handler in `kernel.debug`). A large array can jump over 16 KiB of guard area.
+- A **task** that overflows writes into the neighbor. In the test two worker tasks had stacks at 0x56E9B000–0x56E9F000 and 0x56E9F000–0x56EA3000, one directly below the other `[Live]`.
+
+The autodoc recommends `CreateTask()` for features "like automatic stack enlargement" `[AutoDoc]` `exec.doc/CreateTask`. No such mechanism was found in the page fault path of exec 53.89 `[RE]`, and task stacks have no guard page that could trigger it. Treat stack sizes as fixed.
+
+PowerPC code needs more stack than 68k code: every function has a frame that is a multiple of 16 bytes, and exec and library code run on your stack too. Interrupts have a [stack of their own](interrupts_and_exceptions.md). 16 KiB is a sensible minimum for a task, 64 KiB or more for a process that uses the C library `[Inferred]` from the live system, where handlers use 16 to 64 KiB.
+
+To run one function with a large stack, for example a recursive parser, use `NewStackRunTags()` (V52.6). It allocates a guarded stack, calls the function in the same task and returns its result; −1 means failure. If memory is short, it reduces the size, by default down to one page. Set `NSR_MinStackSize` to the size you really need `[AutoDoc]` `exec.doc/NewStackRun`.
+
+---
+
+## Complete Example: A Worker That Ends Safely
+
+The worker receives its data through `AT_Param1`, works, and reports. The important line is `Forbid()` before the last `Signal()`. It keeps the parent from running until the worker has left its code and has been removed; the removal ends the `Forbid()`. Run on the emulated X5000 `[Live]`. `IExec` and `IDOS` are set up by the startup code and `-lauto`.
+
+```c
+#include <stdio.h>
+
+#include <exec/exec.h>
+#include <exec/exectags.h>
+#include <proto/exec.h>
+
+struct Job
+{
+    struct Task *parent;
+    uint32       done_mask;
+    uint32       limit;         /* input  */
+    uint32       primes;        /* output */
+    uint32       stack_size;    /* output */
+};
+
+static void worker(struct Job *job)
+{
+    struct Task *me = IExec->FindTask(NULL);
+    uint32 n, d, count = 0;
+
+    for (n = 2; n < job->limit; n++) {
+        for (d = 2; d * d <= n; d++)
+            if (n % d == 0)
+                break;
+        if (d * d > n)
+            count++;
+    }
+    job->primes = count;
+    job->stack_size = (uint8 *)me->tc_SPUpper - (uint8 *)me->tc_SPLower;
+
+    /* The parent may unload this code as soon as it runs again.
+       Forbid() holds it back until this task has been removed. */
+    IExec->Forbid();
+    IExec->Signal(job->parent, job->done_mask);
+}
+
+int main(void)
+{
+    struct Job job = { 0 };
+    int8 signal;
+    int rc = 20;
+
+    signal = IExec->AllocSignal(-1);
+    if (signal == -1)
+        return rc;
+
+    job.parent = IExec->FindTask(NULL);
+    job.done_mask = 1UL << signal;
+    job.limit = 20000;
+
+    /* One below us: the worker must not disturb the desktop. */
+    if (IExec->CreateTaskTags("example.worker",
+            job.parent->tc_Node.ln_Pri - 1, worker, 16384,
+            AT_Param1, &job,
+            TAG_DONE) != NULL) {
+        /* job is on our stack: we must not leave before the signal. */
+        IExec->Wait(job.done_mask);
+        printf("%lu primes below %lu, worker stack %lu bytes\n",
+               (unsigned long)job.primes, (unsigned long)job.limit,
+               (unsigned long)job.stack_size);
+        rc = 0;
+    }
+
+    IExec->FreeSignal(signal);
+    return rc;
+}
+```
+
+```text
+2262 primes below 20000, worker stack 16384 bytes
+```
+
+---
+
+## Multiple Cores
+
+The P5020 processor of the X5000 has two cores. exec 53.89 has one ready list and one running task `[RE]`, so it uses one of them `[Inferred]`. The 54.x headers prepare for more: `SetTaskAffinityTags()` and `GetSystemInfoTags()` exist from V54.48 and V54.27, and the autodoc says that the affinity call has no effect on a single-core system `[AutoDoc]` `exec.doc/SetTaskAffinity`. Neither method exists in 53.89, and 54.30 has only the second; 54.57 has both `[Live]`. Calling a missing one jumps past the end of the interface. The [Interface Catalog](../15_references/interface_catalog.md) shows the check.
+
+Code that uses `Forbid()` as a lock depends on there being one core. Use a mutex or a semaphore in new code.
+
+---
+
+## Pitfalls
+
+### 1. "Signaled Means Gone"
+
+```c fragment
+/* Wrong: the worker is still inside this function when the parent wakes. */
+static void worker(struct Job *job)
+{
+    do_work(job);
+    IExec->Signal(job->parent, job->done_mask);
+}   /* <- this return may be fetched from freed memory */
+```
+
+If the worker has a lower priority than the parent, `Signal()` switches to the parent at once. The parent exits, the code is unloaded, and the worker continues in freed memory. In the test the result was an instruction fault that froze the system. Call `Forbid()` before the signal, as above. For processes, dos.library offers death messages and child tags, which are the better tool.
+
+### 2. "Busy Waiting Is Harmless at Priority 0"
+
+```c fragment
+/* Wrong. */
+while (!job.finished)
+    ;
+```
+
+Equal tasks lose half of their time, and lower ones never run. If the worker has a lower priority, the loop never ends. `Wait()` costs nothing.
+
+### 3. "Forbid() Holds While I Wait"
+
+`Wait()` gives up a `Forbid()` until the task runs again `[AutoDoc]` `exec.doc/Forbid`. Many functions wait internally: semaphores, I/O, memory allocation. A `Forbid()` around them protects nothing.
+
+### 4. "The Child Has Already Started"
+
+After `CreateTaskTags()` a higher-priority child may not run for up to 50 ms. Do not read results or rely on its message port. Handshake with a signal.
+
+### 5. "RemTask() Stops the Worker"
+
+`RemTask()` on another task frees only the memory in `tc_MemEntry`; the autodoc calls the use on other tasks "very dangerous" `[AutoDoc]` `exec.doc/RemTask`. Semaphores stay locked, I/O keeps running and libraries stay open. Ask it to stop with a signal, usually `SIGBREAKF_CTRL_C`, and wait for the answer.
+
+### 6. "4 KiB Was Enough on the 68k"
+
+A task stack that is too small destroys the block below without any message. Oversize it in development, and look at the deepest use before you reduce it.
+
+---
+
+## What Programmers From Other Systems Get Wrong
+
+- **Linux**: priorities are absolute, not a hint like `nice`. There is no time-sharing between different priorities. Higher numbers are more important.
+- **POSIX threads**: there is no `join`, no thread-local cleanup and no cancellation. Build the end handshake yourself.
+- **AmigaOS 3.x**: do not build `struct Task` by hand with `AddTask()`; the autodoc says to use `CreateTask()` instead. `tc_Switch` and `tc_Launch` hooks, and reading `ThisTask` from ExecBase, are obsolete practice: use `FindTask(NULL)`.
+
+---
+
+## Unknown or Not Tested
+
+- The scheduler code of exec 54.x, including any use of a second core. The boot log of 54.30 shows the same quantum value as 53.89, 0x001312D0 `[Live]`.
+- The quantum on machines with another decrementer frequency.
+- The effect of `TF_EXCEPT` signal exceptions on switching was read in the code only.
+
+---
+
+## References
+
+- SDK 54.25: `exec/tasks.h`, `exec/exectags.h`, `exec/execbase.h`, `interfaces/exec.h`
+- SDK 54.25 autodocs: `exec.doc` (`CreateTask`, `NewStackRun`, `SetTaskPri`, `SuspendTask`, `GetTaskAttrs`, `Forbid`, `SetTaskAffinity`, `GetSystemInfo`)
+- x5000-emu, `docs/os4-internals.md` §2.4 (stacks), §6 (task list)
+
+## See Also
+
+- [ExecSG Overview](execsg_overview.md)
+- [Memory](memory.md)
+- [Virtual Memory and Pager](virtual_memory_pager.md)
+- [Libraries and Interfaces](libraries_and_interfaces.md)
+- [Interface Catalog](../15_references/interface_catalog.md)

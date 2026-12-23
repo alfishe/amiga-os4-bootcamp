@@ -1,0 +1,499 @@
+[← Home](../README.md) · [User Interface](README.md)
+
+# ReAction Basics — A Resizable Form, Step by Step
+
+> **Type**: guide
+> **Applies to**: AmigaOS 4.1 FE; classes V53 and newer. Measured with window.class 54.7 and layout.gadget 54.2
+
+## Overview
+
+A form made with plain Intuition or GadTools gadgets has fixed coordinates. It breaks as soon as the user selects a larger font or drags the size gadget, unless the program computes every coordinate again. ReAction removes the coordinates. The program builds a tree of objects; the tree computes its minimum size, places its members and redraws them.
+
+ReAction is not a layer above Intuition. It is a set of [BOOPSI classes](boopsi_on_ppc.md) on disk (BOOPSI: Basic Object Oriented Programming System for Intuition), and a button from it works in a normal window too. Two classes do the special work:
+
+- **window.class** owns the Intuition window: opens and closes it, reads its messages and gives you one number per event.
+- **layout.gadget** owns other gadgets: asks each for its limits and distributes the space.
+
+The classes came with AmigaOS 3.5 and 3.9, and nearly all their functions still exist ([API coverage](../15_references/os3_api_coverage.md)). Source code moves over with interface calls and a new way to open classes. New in AmigaOS 4 are the methods to change a layout in an open window, `GA_HintInfo`, `WM_SNAPSHOT` and several classes; the [class catalog](reaction_class_catalog.md) lists them.
+
+## Prerequisites
+
+- A program that compiles and opens libraries; see [Libraries and Interfaces](../03_exec/libraries_and_interfaces.md)
+- The SDK. The classes themselves belong to the system (`SYS:Classes/`)
+- Tag lists, and signals with `Wait()`; see [Messages and Signals](../03_exec/messages_and_signals.md)
+
+---
+
+## Step 1: Open the Classes
+
+`NewObject(NULL, "button.gadget", ...)` finds a class only when its file is loaded. A name that is not loaded gives a NULL object, nothing more `[Live]`. Load with `OpenClass()` (V50):
+
+```c fragment
+/* Fragment: one class; the complete program is in step 6. */
+Class *button_class;
+struct ClassLibrary *lib =
+    IIntuition->OpenClass("gadgets/button.gadget", 53, &button_class);
+```
+
+| Kind | Name for `OpenClass()` |
+|---|---|
+| Gadgets | `gadgets/<name>.gadget` |
+| Images | `images/<name>.image` |
+| Others | `<name>.class` without a directory |
+
+These three forms were used in the example `[Live]`. The result is a library base. For classes with functions of their own, such as listbrowser.gadget, get the interface from it with `GetInterface()`. A version that is too high gives NULL `[Live]`.
+
+Two older ways still appear in examples. Linking with `-lauto` opens every class whose base or interface the program mentions. `IWindow->WINDOW_GetClass()` and its relatives return the class pointer, but the autodocs mark these functions as deprecated `[AutoDoc button_gc.doc/BUTTON_GetClass]`.
+
+---
+
+## Step 2: Build the Tree
+
+```mermaid
+flowchart TD
+    W["window.class"] --> R["layout: vertical, root"]
+    R --> F["layout: vertical, weight 0"]
+    R --> L["listbrowser, weight 100"]
+    R --> B["layout: horizontal, weight 0"]
+    F --> N["string + label"]
+    F --> P["integer + label"]
+    F --> K["chooser + label"]
+    B --> A["button Add"]
+    B --> D["button Remove"]
+```
+
+A layout has one direction. The default is horizontal; set `LAYOUT_Orientation` for a column. Nest layouts for everything else.
+
+`LAYOUT_AddChild` is followed by `CHILD_` tags for that child:
+
+| Tag | Meaning |
+|---|---|
+| `CHILD_WeightedWidth`, `CHILD_WeightedHeight` | Share of the extra space, default 100. **0 means: stay at the minimum** |
+| `CHILD_MinWidth`, `CHILD_MaxHeight`, ... | Limits in pixels. They tie the form to one font size: avoid them |
+| `CHILD_Label` | A label.image in front of the child. The labels of one layout are aligned as a column |
+| `CHILD_NominalSize` | Use the preferred size of the child instead of the smallest |
+
+`[SDK gadgets/layout.h]` `[AutoDoc layout_gc.doc]`
+
+### How the size is computed
+
+1. Before the window opens, the root asks each child for its minimum and maximum with the method `GM_DOMAIN`.
+2. A layout adds the values in its direction and takes the largest across it. Spacing and labels are added.
+3. window.class sets the limits of the window from the result.
+4. At each resize, space above the minimum goes to the children by weight.
+
+The effect, measured with two buttons in a column, the second with weight 0: the window opened with 64 × 105 pixels, which was also its minimum. After it grew by 100 lines, the first button was 122 lines high instead of 22, and the second was still 22 `[Live]`.
+
+So one member of every resizable form needs a weight that can absorb space: a list, a text editor, or an empty space.gadget. If all have weight 0, the space collects at the edge.
+
+### Failures
+
+`NewObject()` calls are usually nested. A NULL for `LAYOUT_AddChild` makes the whole layout fail: its result is NULL, and the other children in the tag list, before and after the NULL, are disposed `[Live: layout.gadget 54.2, object count of a private class]`. Do not use or free their pointers after that. You then see only that the form did not open. While developing, create doubtful objects in separate statements and check them.
+
+---
+
+## Step 3: Create the Window Object
+
+window.class takes the `WA_` tags of `OpenWindowTags()` and its own `WINDOW_` tags. The object exists without a window: `WM_OPEN` opens it, `WM_CLOSE` closes it, and the gadgets with their contents survive. In the test a window that had been enlarged, closed and opened again came back with its last size `[Live]`.
+
+| Tag | Reason |
+|---|---|
+| `WA_IDCMP` | At least `IDCMP_GADGETUP`. Add `IDCMP_EXTENDEDMOUSE` for the wheel |
+| `WINDOW_Layout` | The root layout |
+| `WINDOW_Position` | `WPOS_CENTERSCREEN`, `WPOS_CENTERMOUSE`, ... |
+| `WINDOW_AppPort`, `WINDOW_IconifyGadget` | Iconify button. Without the port it cannot work |
+| `WINDOW_GadgetHelp` | Shows the `GA_HintInfo` texts of the gadgets |
+| `WINDOW_UniqueID` | Name for `WM_SNAPSHOT` and `WM_RESTORE`, which store position and size (V53.51) |
+| `WINDOW_SharedPort` | One message port for several windows |
+| `WINDOW_CopyTitle` | Copies `WA_Title`; must stand before it in the list (V54.15) |
+
+`[SDK classes/window.h]` `[AutoDoc window_cl.doc]`
+
+Two traps in the names. `WA_Width` means the inner width here, as `WA_InnerWidth` does `[AutoDoc window_cl.doc]`. And the gadget numbers 0xFFFB to 0xFFFE are reserved `[AutoDoc window_cl.doc]`; count yours from 1.
+
+---
+
+## Step 4: The Event Loop
+
+`WM_HANDLEINPUT` reads the port, lets the layout work and returns one event as a number: the class in the upper 16 bits, the gadget ID or key in the lower. Call it until it returns `WMHI_LASTMSG`.
+
+| Event | Program does |
+|---|---|
+| `WMHI_GADGETUP` | `result & WMHI_GADGETMASK` is the `GA_ID` |
+| `WMHI_CLOSEWINDOW` | Leaves the loop. The window is still open `[Live]` |
+| `WMHI_ICONIFY` | Calls `WM_ICONIFY`, sets its window pointer to NULL |
+| `WMHI_UNICONIFY` | Calls `WM_OPEN`, stores the new pointer |
+| `WMHI_JUMPSCREEN` | Moves to another screen: close, set the screen, open |
+
+Three details decide whether the loop is correct:
+
+- **Always call it when the signal arrives**, also when you expect no event. With `LAYOUT_DeferLayout` the redraw after a resize happens inside `WM_HANDLEINPUT`; [BOOPSI on PowerPC](boopsi_on_ppc.md#which-task-runs-your-method) has the measurement.
+- **Read `WINDOW_SigMask` again in each round.** While the window was open, it was `0x60000000`, two signals: window port and AppPort. After iconifying it was `0x40000000` `[Live]`. The window port is gone, and its signal may be given to something else.
+- **The gadget is identified by its ID.** If you look at the IDCMP message in a hook, `IAddress` is the root layout, not the button `[AutoDoc layout_gc.doc]`.
+
+---
+
+## Step 5: Read and Change Gadgets
+
+Read with `GetAttr()` or `GetAttrs()`. Before reading, no "accept" step is needed; the string gadget returns its present text.
+
+To change something visible, use `RefreshSetGadgetAttrs()` with the **window pointer**. With NULL for the window, the attribute changes and the screen does not.
+
+A list in a listbrowser is an exec `List` that belongs to you. Detach it, change it, attach it:
+
+1. `LISTBROWSER_Labels, ~0`
+2. `AddTail()`, `Remove()`, `FreeListBrowserNode()`
+3. `LISTBROWSER_Labels, &list` with refresh
+
+Between 1 and 3 the gadget cannot draw. For long computations build new nodes first and detach only for the insertion.
+
+### Adding members to an open window
+
+`LAYOUT_AddChild` with `SetGadgetAttrs()` on an open window can deadlock; the autodoc says so and offers methods instead (V53) `[AutoDoc layout_gc.doc]`:
+
+```c fragment
+/* Fragment: root, win_obj, win and new_button come from the program. */
+IIntuition->IDoMethod(root, LM_ADDCHILD, win, new_button, NULL);
+IIntuition->IDoMethod(win_obj, WM_RETHINK);
+```
+
+`LM_ADDCHILD` alone changed no size and no limit. `WM_RETHINK` then computed new limits and enlarged the window from 164 to 210 pixels, the width of the new button. After `LM_REMOVECHILD` and `WM_RETHINK` the minimum went back to 64, but the window stayed at 210: it grows by itself, it does not shrink `[Live]`. `LM_REMOVECHILD` also disposes the object, so forget its pointer.
+
+---
+
+## Step 6: The Complete Program
+
+A list of network services. Only the classes are opened by hand; exec, DOS and Intuition come from the C library's startup code or `-lauto`.
+
+```c
+#include <proto/exec.h>
+#include <proto/dos.h>
+#include <proto/intuition.h>
+#include <proto/listbrowser.h>
+#include <classes/window.h>
+#include <gadgets/button.h>
+#include <gadgets/chooser.h>
+#include <gadgets/integer.h>
+#include <gadgets/layout.h>
+#include <gadgets/listbrowser.h>
+#include <gadgets/string.h>
+#include <images/label.h>
+#include <stdio.h>
+
+enum { GID_NAME = 1, GID_PORT, GID_KIND, GID_LIST, GID_ADD, GID_REMOVE };
+enum { C_WINDOW, C_LAYOUT, C_BUTTON, C_STRING, C_INTEGER, C_CHOOSER, C_LIST, C_LABEL, C_COUNT };
+
+static const CONST_STRPTR class_names[C_COUNT] = {
+    "window.class", "gadgets/layout.gadget", "gadgets/button.gadget",
+    "gadgets/string.gadget", "gadgets/integer.gadget", "gadgets/chooser.gadget",
+    "gadgets/listbrowser.gadget", "images/label.image"
+};
+static struct ClassLibrary *libs[C_COUNT];
+static Class *cls[C_COUNT];
+
+struct ListBrowserIFace *IListBrowser;          /* for the node functions */
+
+static STRPTR kinds[] = { "TCP", "UDP", NULL };
+static struct List rows;
+static struct ColumnInfo *columns;
+static Object *win_obj, *name, *number, *kind, *list, *remove_button;
+static struct Window *win;
+
+static BOOL open_classes(void)
+{
+    for (int i = 0; i < C_COUNT; i++) {
+        libs[i] = IIntuition->OpenClass(class_names[i], 53, &cls[i]);
+        if (libs[i] == NULL) {
+            printf("no %s V53\n", class_names[i]);
+            return FALSE;
+        }
+    }
+    IListBrowser = (struct ListBrowserIFace *)IExec->GetInterface(
+        (struct Library *)libs[C_LIST], "main", 1, NULL);
+    return IListBrowser != NULL;
+}
+
+static void close_classes(void)
+{
+    IExec->DropInterface((struct Interface *)IListBrowser);
+    for (int i = C_COUNT - 1; i >= 0; i--) IIntuition->CloseClass(libs[i]);
+}
+
+static Object *label(CONST_STRPTR text)
+{
+    return IIntuition->NewObject(cls[C_LABEL], NULL, LABEL_Text, text, TAG_DONE);
+}
+
+static Object *button(uint32 id, CONST_STRPTR text, BOOL disabled)
+{
+    return IIntuition->NewObject(cls[C_BUTTON], NULL,
+        GA_ID, id, GA_Text, text, GA_RelVerify, TRUE, GA_TabCycle, TRUE,
+        GA_Disabled, disabled, TAG_DONE);
+}
+
+static BOOL build(struct MsgPort *app_port)
+{
+    Object *fields, *buttons, *root;
+
+    fields = IIntuition->NewObject(cls[C_LAYOUT], NULL,
+        LAYOUT_Orientation, LAYOUT_ORIENT_VERT,
+        LAYOUT_AddChild, name = IIntuition->NewObject(cls[C_STRING], NULL,
+            GA_ID, GID_NAME, GA_RelVerify, TRUE, GA_TabCycle, TRUE,
+            STRINGA_MaxChars, 40, STRINGA_MinVisible, 16,
+            GA_HintInfo, "Name of the service", TAG_DONE),
+        CHILD_Label, label("_Name"),
+        LAYOUT_AddChild, number = IIntuition->NewObject(cls[C_INTEGER], NULL,
+            GA_ID, GID_PORT, GA_RelVerify, TRUE, GA_TabCycle, TRUE,
+            INTEGER_Minimum, 1, INTEGER_Maximum, 65535, INTEGER_Number, 80,
+            TAG_DONE),
+        CHILD_Label, label("_Port"),
+        LAYOUT_AddChild, kind = IIntuition->NewObject(cls[C_CHOOSER], NULL,
+            GA_ID, GID_KIND, GA_RelVerify, TRUE, GA_TabCycle, TRUE,
+            CHOOSER_LabelArray, kinds, TAG_DONE),
+        CHILD_Label, label("_Kind"),
+        TAG_DONE);
+
+    buttons = IIntuition->NewObject(cls[C_LAYOUT], NULL,
+        LAYOUT_EvenSize, TRUE,
+        LAYOUT_AddChild, button(GID_ADD, "_Add", FALSE),
+        LAYOUT_AddChild, remove_button = button(GID_REMOVE, "_Remove", TRUE),
+        TAG_DONE);
+
+    root = IIntuition->NewObject(cls[C_LAYOUT], NULL,
+        LAYOUT_Orientation, LAYOUT_ORIENT_VERT,
+        LAYOUT_SpaceOuter, TRUE, LAYOUT_DeferLayout, TRUE,
+        LAYOUT_AddChild, fields, CHILD_WeightedHeight, 0,
+        LAYOUT_AddChild, list = IIntuition->NewObject(cls[C_LIST], NULL,
+            GA_ID, GID_LIST, GA_RelVerify, TRUE, GA_TabCycle, TRUE,
+            LISTBROWSER_Labels, &rows, LISTBROWSER_ColumnInfo, columns,
+            LISTBROWSER_ColumnTitles, TRUE, LISTBROWSER_ShowSelected, TRUE,
+            LISTBROWSER_MinVisible, 4, TAG_DONE),
+        LAYOUT_AddChild, buttons, CHILD_WeightedHeight, 0,
+        TAG_DONE);
+
+    if (!fields || !buttons || !name || !number || !kind || !list
+        || !remove_button || !root) {
+        /* A layout that fails has already disposed its other children, so
+         * nothing is left: root is NULL as soon as one member is NULL. */
+        IIntuition->DisposeObject(root);
+        return FALSE;
+    }
+    win_obj = IIntuition->NewObject(cls[C_WINDOW], NULL,
+        WA_Title, "Services", WA_Activate, TRUE,
+        WA_CloseGadget, TRUE, WA_DragBar, TRUE, WA_DepthGadget, TRUE,
+        WA_SizeGadget, TRUE, WA_IDCMP, IDCMP_GADGETUP | IDCMP_EXTENDEDMOUSE,
+        WINDOW_BuiltInScroll, TRUE, WINDOW_GadgetHelp, TRUE,
+        WINDOW_AppPort, app_port, WINDOW_IconifyGadget, TRUE,
+        WINDOW_Position, WPOS_CENTERSCREEN,
+        WINDOW_Layout, root, TAG_DONE);
+    if (win_obj == NULL) IIntuition->DisposeObject(root);  /* not freed by window.class */
+    return win_obj != NULL;
+}
+
+/* The list must be detached while its nodes change. */
+static void detach(void)
+{
+    IIntuition->SetGadgetAttrs((struct Gadget *)list, win, NULL,
+        LISTBROWSER_Labels, ~0, TAG_DONE);
+}
+
+static void attach(void)
+{
+    struct Node *selected = NULL;
+
+    IIntuition->RefreshSetGadgetAttrs((struct Gadget *)list, win, NULL,
+        LISTBROWSER_Labels, &rows, TAG_DONE);
+    IIntuition->GetAttr(LISTBROWSER_SelectedNode, list, (uint32 *)&selected);
+    IIntuition->RefreshSetGadgetAttrs((struct Gadget *)remove_button, win, NULL,
+        GA_Disabled, selected == NULL, TAG_DONE);
+}
+
+static void add_row(void)
+{
+    STRPTR text = NULL;
+    uint32 port = 0, type = 0;
+    struct Node *node;
+
+    IIntuition->GetAttrs(name, STRINGA_TextVal, &text, TAG_DONE);
+    IIntuition->GetAttrs(number, INTEGER_Number, &port, TAG_DONE);
+    IIntuition->GetAttrs(kind, CHOOSER_Selected, &type, TAG_DONE);
+    if (text == NULL || text[0] == '\0') {
+        IIntuition->IDoMethod(win_obj, WM_ACTIVATEGADGET, name);
+        return;
+    }
+    node = IListBrowser->AllocListBrowserNode(3,
+        LBNA_Column, 0, LBNCA_CopyText, TRUE, LBNCA_Text, text,
+        LBNA_Column, 1, LBNCA_CopyInteger, TRUE, LBNCA_Integer, &port,
+        LBNA_Column, 2, LBNCA_Text, kinds[type & 1], TAG_DONE);
+    if (node == NULL) return;
+    printf("add %s %lu %s\n", text, port, kinds[type & 1]);
+    detach();
+    IExec->AddTail(&rows, node);
+    attach();
+}
+
+static void remove_row(void)
+{
+    struct Node *node = NULL;
+
+    IIntuition->GetAttr(LISTBROWSER_SelectedNode, list, (uint32 *)&node);
+    if (node == NULL) return;
+    detach();
+    IExec->Remove(node);
+    IListBrowser->FreeListBrowserNode(node);
+    attach();
+}
+
+static void gadget(uint32 id)
+{
+    switch (id) {
+    case GID_ADD:    add_row();    break;
+    case GID_REMOVE: remove_row(); break;
+    case GID_LIST:
+        IIntuition->RefreshSetGadgetAttrs((struct Gadget *)remove_button, win,
+            NULL, GA_Disabled, FALSE, TAG_DONE);
+        break;
+    }
+}
+
+static void event_loop(void)
+{
+    BOOL done = FALSE;
+
+    while (!done) {
+        uint32 mask = 0, result, got;
+        int16 code;
+
+        /* Ask every time: the signal changes when the window is iconified. */
+        IIntuition->GetAttr(WINDOW_SigMask, win_obj, &mask);
+        got = IExec->Wait(mask | SIGBREAKF_CTRL_C);
+        if (got & SIGBREAKF_CTRL_C) break;
+
+        while ((result = IIntuition->IDoMethod(win_obj, WM_HANDLEINPUT, &code))
+               != WMHI_LASTMSG) {
+            switch (result & WMHI_CLASSMASK) {
+            case WMHI_CLOSEWINDOW:
+                done = TRUE;
+                break;
+            case WMHI_GADGETUP:
+                gadget(result & WMHI_GADGETMASK);
+                break;
+            case WMHI_ICONIFY:
+                if (IIntuition->IDoMethod(win_obj, WM_ICONIFY)) win = NULL;
+                break;
+            case WMHI_UNICONIFY:
+                win = (struct Window *)IIntuition->IDoMethod(win_obj, WM_OPEN);
+                if (win == NULL) done = TRUE;
+                break;
+            }
+        }
+    }
+}
+
+int main(void)
+{
+    struct MsgPort *app_port = NULL;
+    int rc = RETURN_FAIL;
+
+    IExec->NewList(&rows);
+    if (open_classes()) {
+        app_port = IExec->AllocSysObjectTags(ASOT_PORT, TAG_DONE);
+        columns = IListBrowser->AllocLBColumnInfo(3,
+            LBCIA_Column, 0, LBCIA_Title, "Name", LBCIA_Weight, 60,
+            LBCIA_Column, 1, LBCIA_Title, "Port", LBCIA_Weight, 20,
+            LBCIA_Column, 2, LBCIA_Title, "Kind", LBCIA_Weight, 20, TAG_DONE);
+        if (app_port != NULL && columns != NULL && build(app_port)) {
+            win = (struct Window *)IIntuition->IDoMethod(win_obj, WM_OPEN);
+            if (win != NULL) {
+                event_loop();
+                rc = RETURN_OK;
+            }
+            IIntuition->DisposeObject(win_obj);     /* closes, frees all objects */
+        }
+        /* Not owned by the gadget: */
+        IListBrowser->FreeListBrowserList(&rows);
+        if (columns != NULL) IListBrowser->FreeLBColumnInfo(columns);
+        IExec->FreeSysObject(ASOT_PORT, app_port);
+    }
+    close_classes();
+    return rc;
+}
+```
+
+The program was run with injected mouse and key events `[Live]`:
+
+1. The window opened with 284 × 267 pixels, equal to its minimum.
+2. Click into the name field, `abc`, click on Add. Output: `add abc 80 TCP`.
+3. The window was enlarged by 120 × 80. The list grew from 270 × 112 to 390 × 192, and the name field kept its height of 22.
+4. Click on the row: Remove became active. Click on Remove: the list was empty and the button disabled again.
+5. In a second run without the mouse: `n` activated the name field, a text and Return left it, and `a` pressed Add. The underscore in the label and button texts is all that this needs.
+6. Click on the iconify button: `win` was NULL. Ctrl-C ended the program from the iconified state.
+
+---
+
+## When to Use Something Else
+
+| Situation | Choice |
+|---|---|
+| One question, a file, a font | [Requesters](menus_requesters_icons.md) |
+| Source shared with AmigaOS 3.1 | GadTools still works; no layout, no new widgets |
+| Canvas with a few controls | ReAction window with a space.gadget as the drawing area |
+| Source uses MUI | MUI is a separate toolkit. The SDK has headers, autodocs (`AutoDocs/MUI`) and examples (`Examples/MUI`) for it; not covered here |
+| A widget that no class offers | Your own [BOOPSI class](boopsi_on_ppc.md) inside a layout |
+
+---
+
+## Pitfalls
+
+### The form opens on your system only
+
+A class failed to open, and all you get is a NULL window object. Report the class name, as `open_classes()` does. Do not ask for a higher version than you need.
+
+### SetGadgetAttrs() with a stale window pointer
+
+```c fragment
+/* Fragment: wrong. After WM_ICONIFY the window does not exist. */
+IIntuition->IDoMethod(win_obj, WM_ICONIFY);
+IIntuition->RefreshSetGadgetAttrs((struct Gadget *)list, win, NULL,
+    LISTBROWSER_Labels, &rows, TAG_DONE);
+```
+
+Set `win` to NULL when the window closes. The same call with NULL is correct for a closed window.
+
+### Disposing twice
+
+The window object owns the layout, the layout owns its children. `DisposeObject(win_obj)` frees them all. Only when `NewObject()` for the window itself fails do you still own the root layout: window.class gives up before it reads `WINDOW_Layout` `[RE: window.class 54.7, OM_NEW at 0x01001A20]`. Lists, column information and icons stay with the program unless the autodoc says otherwise. The listbrowser example frees its rows **after** the object, because the gadget refers to them.
+
+### GADGETUP that never comes
+
+If the user leaves a string gadget with Tab, no `IDCMP_GADGETUP` arrives for it `[AutoDoc layout_gc.doc]`. A program that copies each field when its event arrives misses such changes. Read all fields when you need them, as `add_row()` does.
+
+### Blocking the loop
+
+While your code works for a second, the window can be resized, but its contents are not adapted, and buttons collect clicks. Move long work to a [process](../05_dos/processes.md), or set `WA_BusyPointer`, which in window.class also blocks input `[AutoDoc window_cl.doc]`.
+
+### What a 3.x programmer will get wrong
+
+- `DoMethod()` from amiga.lib: the call is `IIntuition->IDoMethod()`. `amiga_lib.doc` still describes the old functions; new code does not need them.
+- `WINDOW_HintInfo` arrays: replaced by `GA_HintInfo` in the gadget `[AutoDoc window_cl.doc]`.
+- `LAYOUT_LabelImage`: exists, has no effect `[AutoDoc layout_gc.doc]`.
+
+### What a Qt or GTK programmer will get wrong
+
+There are no signals and slots between widgets, no main loop object and no automatic thread hand-over. The loop is yours, and events are numbers. Call methods only from the task that opened the window: window.class runs its code in the caller's task and documents no locking `[AutoDoc window_cl.doc]` `[Inferred: no locking documented]`.
+
+---
+
+## References
+
+- SDK 54.25: `classes/window.h`, `gadgets/layout.h`, `gadgets/listbrowser.h`, `gadgets/chooser.h`, `intuition/classes.h`
+- SDK autodocs: `window_cl.doc`, `layout_gc.doc`, `listbrowser_gc.doc`, `chooser_gc.doc`, `button_gc.doc`, `intuition.doc` (`OpenClass`)
+- SDK examples: `GUI/Window/Window.c`, `GUI/Layout/`
+
+## See Also
+
+- [ReAction Class Catalog](reaction_class_catalog.md)
+- [BOOPSI on PowerPC](boopsi_on_ppc.md)
+- [Intuition in AmigaOS 4](intuition_os4.md)
+- [Menus, Requesters and Icons](menus_requesters_icons.md)
+- [application.library](application_library.md)

@@ -1,0 +1,483 @@
+[← Home](../README.md) · [Executables, Linking and 68k Code](README.md)
+
+# Writing a Library
+
+> **Type**: guide
+> **Applies to**: AmigaOS 4.1 FE (exec 53.89); built with GCC 11.5.0
+
+## Overview
+
+This guide builds `kbdemo.library`, a complete library in one C file. It has two interfaces, a private lock, a method with variable arguments, and a clean expunge. The result was loaded, used, and removed from memory in the emulated X5000 `[Live]`.
+
+A library on AmigaOS 4 is an ordinary [ELF executable](elf_executables.md) with a `struct Resident` in it. That structure points to a tag list. exec passes the list to `CreateLibrary()`, which allocates the base, builds the interfaces, and calls your init function. No jump table is written by hand, and no assembler is needed.
+
+In 3.x the first three functions of every library (Open, Close, Expunge) shared one jump table with the real functions. Here they live in an interface of their own, named `__library`. Programs call the functions of the interface `main` and never see the other one. [Libraries and Interfaces](../03_exec/libraries_and_interfaces.md) explains the model from the side of the user.
+
+### Prerequisites
+
+- A cross compiler or the native SDK with `gcc`
+- Knowledge of `OpenLibrary()` and `GetInterface()`
+- The section on interface calls in [PowerPC ABI](ppc_abi.md#interface-calls)
+
+## The Parts
+
+```mermaid
+flowchart TB
+    RES["struct Resident, RTF_NATIVE and RTF_AUTOINIT"] -->|"rt_Init"| CLT["CreateLibrary() tags"]
+    CLT -->|"CLT_DataSize"| SIZE["size of the base"]
+    CLT -->|"CLT_InitFunc"| INIT["lib_Init()"]
+    CLT -->|"CLT_Interfaces"| LIST["array of tag lists, NULL at the end"]
+    LIST --> MAN["__library: MIT_Name, MIT_Version, MIT_VectorTable"]
+    LIST --> MAIN["main: MIT_Name, MIT_Version, MIT_VectorTable"]
+    MAN --> MV["Open, Close, Expunge"]
+    MAIN --> FV["Scale, Sum, Calls"]
+```
+
+Both vector tables are arrays of function pointers that end with `(APTR)-1`. The first four entries are the same in every interface:
+
+| Entry | Method | In this library |
+|---|---|---|
+| 0 | `Obtain` | counts one more user |
+| 1 | `Release` | counts one user less |
+| 2 | `Expunge` | `NULL`: exec frees the interface itself |
+| 3 | `Clone` | `NULL`: no private copies |
+| 4 to 7 | in `__library`: `Open`, `Close`, `LibExpunge`, `GetInterface` | the last is `NULL` |
+| 4 and up | in `main`: your functions | |
+
+`NULL` means "not implemented"; the header allows it for `Expunge` and `Clone` `[SDK exec/interfaces.h]`. The order after entry 3 is the binary contract with every program that was ever compiled against the library.
+
+## Step 1: Describe the Interface
+
+An interface is a C structure of function pointers after a `struct InterfaceData`. The SDK way is a description in XML (the "IDL", interface description language) that the tool IDLTool turns into the C header, `proto/` and `inline4/` files, and on request a skeleton library `[SDK]`:
+
+```xml
+<?xml version="1.0" encoding="iso-8859-1"?>
+<!DOCTYPE library SYSTEM "library.dtd">
+<library name="kbdemo" basename="KbDemoBase" openname="kbdemo.library">
+  <include>exec/types.h</include>
+  <interface name="main" version="1.0" struct="KbDemoIFace" prefix="_kbdemo_"
+             asmprefix="IKbDemo" global="IKbDemo">
+    <method name="Obtain" result="uint32"/>
+    <method name="Release" result="uint32"/>
+    <method name="Expunge" result="void" status="unimplemented"/>
+    <method name="Clone" result="struct Interface *" status="unimplemented"/>
+    <method name="Scale" result="int32">
+      <arg name="value" type="int32"/>
+      <arg name="factor" type="int32"/>
+    </method>
+    <method name="Sum" result="int32">
+      <arg name="count" type="uint32"/>
+      <vararg name="value" type="int32"/>
+    </method>
+    <method name="Calls" result="uint32"/>
+  </interface>
+</library>
+```
+
+`idltool -a kbdemo.xml` generates all outputs, `idltool -k kbdemo.xml` the skeleton `[Web]`. The form of the file follows the descriptions in the SDK, for example `elf.xml`. IDLTool runs on AmigaOS and is not part of the cross compiler image used here, so the tool was **not run**. The header in this guide is written by hand, which works equally well for a small library.
+
+## Step 2: Write the Library
+
+In a real project the first part belongs in `interfaces/kbdemo.h`, so that programs can include it.
+
+```c
+#include <exec/exec.h>
+#include <exec/interfaces.h>
+#include <exec/exectags.h>
+#include <exec/resident.h>
+#include <dos/dos.h>
+#include <interfaces/exec.h>
+#include <stdarg.h>
+#include <stddef.h>
+
+/* ---- interfaces/kbdemo.h: the public part ---- */
+
+struct KbDemoIFace
+{
+    struct InterfaceData Data;
+
+    uint32 APICALL (*Obtain)(struct KbDemoIFace *Self);
+    uint32 APICALL (*Release)(struct KbDemoIFace *Self);
+    APTR Expunge_UNIMPLEMENTED;
+    APTR Clone_UNIMPLEMENTED;
+    int32  APICALL (*Scale)(struct KbDemoIFace *Self, int32 value, int32 factor);
+    int32  APICALL (*Sum)(struct KbDemoIFace *Self, uint32 count, ...);
+    uint32 APICALL (*Calls)(struct KbDemoIFace *Self);
+};
+
+/* ---- kbdemo.c: the private part ---- */
+
+#define LIBNAME "kbdemo.library"
+#define VERSION 1
+#define REVISION 0
+#define VSTRING LIBNAME " 1.0 (22.12.2026)"
+
+struct KbDemoBase
+{
+    struct Library    lib;       /* must be first */
+    BPTR              segList;
+    struct ExecIFace *IExec;
+    APTR              lock;      /* mutex that guards calls */
+    uint32            calls;
+};
+
+/* The entry point, in case somebody runs the file from the shell. */
+int32 _start(STRPTR args UNUSED, int32 len UNUSED, struct ExecBase *sysBase UNUSED)
+{
+    return RETURN_FAIL;
+}
+
+/* ---- methods shared by all interfaces ---- */
+
+static uint32 iface_Obtain(struct Interface *Self)
+{
+    return ++Self->Data.RefCount;
+}
+
+static uint32 iface_Release(struct Interface *Self)
+{
+    return --Self->Data.RefCount;
+}
+
+/* ---- the "main" interface ---- */
+
+static void count_call(struct KbDemoIFace *Self)
+{
+    struct KbDemoBase *base = (struct KbDemoBase *)Self->Data.LibBase;
+    struct ExecIFace *IExec = base->IExec;
+
+    IExec->MutexObtain(base->lock);
+    base->calls++;
+    IExec->MutexRelease(base->lock);
+}
+
+static int32 kb_Scale(struct KbDemoIFace *Self, int32 value, int32 factor)
+{
+    count_call(Self);
+    return value * factor;
+}
+
+static int32 VARARGS68K kb_Sum(struct KbDemoIFace *Self, uint32 count, ...)
+{
+    va_list ap;
+    int32 sum = 0;
+
+    va_startlinear(ap, count);
+    const int32 *arg = va_getlinearva(ap, const int32 *);
+    while (count--)
+        sum += *arg++;
+    va_end(ap);
+    count_call(Self);
+    return sum;
+}
+
+static uint32 kb_Calls(struct KbDemoIFace *Self)
+{
+    return ((struct KbDemoBase *)Self->Data.LibBase)->calls;
+}
+
+/* ---- the "__library" manager interface ---- */
+
+static struct Library *lib_Open(struct LibraryManagerInterface *Self, uint32 version UNUSED)
+{
+    struct Library *lib = Self->Data.LibBase;
+
+    lib->lib_OpenCnt++;
+    lib->lib_Flags &= ~LIBF_DELEXP;
+    return lib;
+}
+
+static APTR lib_Expunge(struct LibraryManagerInterface *Self)
+{
+    struct KbDemoBase *base = (struct KbDemoBase *)Self->Data.LibBase;
+    struct ExecIFace *IExec = base->IExec;
+
+    if (base->lib.lib_OpenCnt > 0)
+    {
+        base->lib.lib_Flags |= LIBF_DELEXP;
+        return NULL;
+    }
+    APTR seglist = (APTR)base->segList;
+    IExec->Remove(&base->lib.lib_Node);
+    IExec->FreeSysObject(ASOT_MUTEX, base->lock);
+    IExec->DeleteLibrary(&base->lib);
+    return seglist;              /* the caller unloads the code */
+}
+
+static APTR lib_Close(struct LibraryManagerInterface *Self)
+{
+    struct Library *lib = Self->Data.LibBase;
+
+    lib->lib_OpenCnt--;
+    if (lib->lib_OpenCnt == 0 && (lib->lib_Flags & LIBF_DELEXP))
+        return lib_Expunge(Self);
+    return NULL;
+}
+
+static struct Library *lib_Init(struct Library *lib, APTR seglist, struct Interface *exec)
+{
+    struct KbDemoBase *base = (struct KbDemoBase *)lib;
+    struct ExecIFace *IExec = (struct ExecIFace *)exec;
+
+    lib->lib_Node.ln_Type = NT_LIBRARY;
+    lib->lib_Node.ln_Pri  = 0;
+    lib->lib_Node.ln_Name = (STRPTR)LIBNAME;
+    lib->lib_Flags        = LIBF_SUMUSED | LIBF_CHANGED;
+    lib->lib_Version      = VERSION;
+    lib->lib_Revision     = REVISION;
+    lib->lib_IdString     = (APTR)VSTRING;
+
+    base->segList = (BPTR)seglist;
+    base->IExec   = IExec;
+    base->calls   = 0;
+    base->lock    = IExec->AllocSysObjectTags(ASOT_MUTEX, TAG_DONE);
+    if (base->lock == NULL)
+    {
+        IExec->DeleteLibrary(lib);
+        return NULL;
+    }
+    return lib;
+}
+
+/* ---- tables ---- */
+
+static const APTR manager_vectors[] =
+{
+    iface_Obtain, iface_Release, NULL, NULL,
+    lib_Open, lib_Close, lib_Expunge, NULL,
+    (APTR)-1
+};
+
+static const struct TagItem manager_tags[] =
+{
+    { MIT_Name,        (uint32)"__library" },
+    { MIT_VectorTable, (uint32)manager_vectors },
+    { MIT_Version,     1 },
+    { TAG_DONE,        0 }
+};
+
+static const APTR main_vectors[] =
+{
+    iface_Obtain, iface_Release, NULL, NULL,
+    kb_Scale, kb_Sum, kb_Calls,
+    (APTR)-1
+};
+
+static const struct TagItem main_tags[] =
+{
+    { MIT_Name,        (uint32)"main" },
+    { MIT_VectorTable, (uint32)main_vectors },
+    { MIT_Version,     1 },
+    { TAG_DONE,        0 }
+};
+
+static const struct TagItem *const interfaces[] = { manager_tags, main_tags, NULL };
+
+static const struct TagItem lib_tags[] =
+{
+    { CLT_DataSize,      sizeof(struct KbDemoBase) },
+    { CLT_InitFunc,      (uint32)lib_Init },
+    { CLT_Interfaces,    (uint32)interfaces },
+    { CLT_NoLegacyIFace, TRUE },
+    { TAG_DONE,          0 }
+};
+
+static const struct Resident lib_res USED =
+{
+    RTC_MATCHWORD,
+    (struct Resident *)&lib_res,
+    (APTR)(&lib_res + 1),
+    RTF_NATIVE | RTF_AUTOINIT,
+    VERSION,
+    NT_LIBRARY,
+    0,
+    LIBNAME,
+    "\0$VER: " VSTRING "\r\n" + 7,
+    (APTR)lib_tags
+};
+```
+
+### What Happens in Each Function
+
+| Function | Called by | Duty |
+|---|---|---|
+| `_start()` | the shell, by mistake | return an error; must exist because the linker needs an entry point |
+| `lib_Init()` | `CreateLibrary()`, once | fill the header, store the seglist and `IExec`, allocate resources |
+| `lib_Open()` | each `OpenLibrary()` | count the opener, cancel a delayed expunge |
+| `lib_Close()` | each `CloseLibrary()` | count down, run a delayed expunge |
+| `lib_Expunge()` | `RemLibrary()`, or exec when memory is low | free everything, or refuse |
+
+`lib_Expunge()` and `lib_Close()` return either `NULL` or the seglist. Returning the seglist is the order to unload the code. The function must therefore read `base->segList` *before* `DeleteLibrary()` frees the base.
+
+The counters in `iface_Obtain()` and `iface_Release()` are not atomic; the skeleton in the SDK examples does the same `[SDK Examples/AmiDock/skeletondocky/init.c]`. If several tasks call `Obtain()` directly on one interface, guard the counter.
+
+## Step 3: Build
+
+```sh
+ppc-amigaos-gcc -mcrt=newlib -std=gnu99 -O2 -Wall -Wextra \
+    -nostartfiles -o kbdemo.library kbdemo.c
+ppc-amigaos-strip --strip-debug kbdemo.library
+```
+
+`-nostartfiles` removes the C startup code, because a library has its own `_start`. The build had no warnings. `ppc-amigaos-readelf -S` should show `.rela.text` and `.rela.rodata`. Without them the library cannot be loaded at another address.
+
+`-mcrt=newlib` selects headers here, but nothing initializes the C library. A call to `malloc()` or `printf()` links as undefined or uses an empty `INewlib`. Use exec, dos, and utility functions instead. If you need newlib, open `newlib.library` in `lib_Init()` and store its interface in the global `INewlib` `[Web]`.
+
+## Step 4: Use It
+
+```mermaid
+sequenceDiagram
+    participant P as Program
+    participant X as exec and ramlib
+    participant L as kbdemo.library
+    P->>X: OpenLibrary("kbdemo.library", 1)
+    X->>X: LoadSeg(), find struct Resident
+    X->>L: lib_Init() from CreateLibrary()
+    X->>L: lib_Open()
+    X-->>P: library base
+    P->>X: GetInterface(base, "main", 1, NULL)
+    X-->>P: IKbDemo
+    P->>L: IKbDemo->Scale(6, 7)
+    P->>X: DropInterface(), CloseLibrary()
+    X->>L: lib_Close()
+```
+
+The client is a fragment, because it includes the header from step 2:
+
+```c fragment
+struct Library *KbDemoBase = IExec->OpenLibrary("kbdemo.library", 1);
+if (KbDemoBase != NULL)
+{
+    struct KbDemoIFace *IKbDemo = (struct KbDemoIFace *)
+        IExec->GetInterface(KbDemoBase, "main", 1, NULL);
+
+    if (IKbDemo != NULL)
+    {
+        printf("%ld\n", (long)IKbDemo->Scale(6, 7));
+        printf("%ld\n", (long)IKbDemo->Sum(4, 1, 2, 3, 4));
+        IExec->DropInterface((struct Interface *)IKbDemo);
+    }
+    IExec->CloseLibrary(KbDemoBase);
+}
+```
+
+`OpenLibrary()` accepts a full path such as `RAM:kblib/kbdemo.library`, so a test needs no copy in `LIBS:`. For a plain name ramlib searches `LIBS:`, then `CLASSES:`, the current directory, and `PROGDIR:`, the last two also with their `Libs` and `Classes` subdirectories `[AutoDoc ramlib]`.
+
+## Step 5: Test the Whole Life
+
+A test program wrote the library to `RAM:`, opened it by path, and checked each stage `[Live]`:
+
+| Action | Result |
+|---|---|
+| Run the file in a shell | return code 20 |
+| `OpenLibrary()` by path, version 1 | base; `lib_Node.ln_Name` is `kbdemo.library`, open count 1 |
+| `OpenLibrary()` by name | same base, open count 2 |
+| `OpenLibrary()` with version 2 | `NULL` |
+| `GetInterface("main", 1)` | interface |
+| `GetInterface("main", 2)` | `NULL` |
+| `Scale(6, 7)`, `Sum(4, 1, 2, 3, 4)` | 42 and 10 |
+| `Calls()` | 2 |
+| `RemLibrary()` while open | library stays, `LIBF_DELEXP` is set |
+| Last `CloseLibrary()` | library is gone from the exec list |
+
+The interface name `Main` found the interface `main`. The autodoc says that these names are case-sensitive. Use the exact spelling; the tested exec 53.89 is more tolerant than its documentation.
+
+After an expunge, copy the new version and open it again. A library that some program still holds open stays the old one in memory. ramlib watches the files of loaded libraries since V53 and flushes a changed library that has no openers `[AutoDoc ramlib]`.
+
+## Design Choices
+
+| Question | This example | Alternative |
+|---|---|---|
+| Where is `IExec`? | in the base, copied to a local variable | a static global, set in `lib_Init()`; fine as long as there is one base |
+| Shared data | in the base, guarded by a mutex | data for each opener: a new base in `lib_Open()`, or `Clone()` with a private interface |
+| 68k programs | cannot use the library | `CLT_Vector68K` with stub functions, see [68k Code and Petunia](petunia_68k.md) |
+| New functions later | append to `main`, raise `VERSION` | a new interface, or `main` with `MIT_Version` 2 beside version 1 |
+| Code sharing without a library | | [shared objects](shared_objects.md), one copy per program |
+
+`CLT_NoLegacyIFace` tells exec that there is no old-style function table. Use it for every new library.
+
+The distinction between the two version numbers matters. The library version is "at least": `OpenLibrary("x.library", 5)` accepts 6. The interface version is "exactly": `GetInterface()` fails if it is not equal `[AutoDoc]`. Appending a method keeps the interface version. Changing the meaning or the arguments of a method needs a new one, and the old interface should stay in the list.
+
+## Pitfalls
+
+### 1. "The Global That Nobody Opened"
+
+**Wrong**:
+
+```c fragment
+#include <proto/dos.h>
+
+static int32 kb_Exists(struct KbDemoIFace *Self, CONST_STRPTR name)
+{
+    BPTR lock = IDOS->Lock(name, SHARED_LOCK);
+    ...
+```
+
+**Why**: in programs the startup code or `-lauto` sets `IDOS`. A library has no startup code. The symbol is undefined at link time, or it links against `libauto.a` and stays `NULL`.
+
+**Right**: open dos.library and its interface in `lib_Init()`, keep both in the base, and drop them in `lib_Expunge()`.
+
+### 2. "Freed Before Read"
+
+**Wrong**:
+
+```c fragment
+IExec->DeleteLibrary(&base->lib);
+return (APTR)base->segList;
+```
+
+**Why**: the base is freed memory. The value is often still correct, so the error appears only on a busy system.
+
+**Right**: copy the seglist to a local variable first, as `lib_Expunge()` does.
+
+### 3. "Sum of Garbage"
+
+**Wrong**: `static int32 kb_Sum(struct KbDemoIFace *Self, uint32 count, ...)` without `VARARGS68K`.
+
+**Why**: the caller, through `APICALL`, puts the variable arguments on the stack. The function looks for them in `r5` to `r10`. The table of vectors holds untyped pointers, so the compiler cannot warn.
+
+**Right**: `VARARGS68K` on every implementation with `...`.
+
+### 4. "Expunge That Waits"
+
+**Wrong**: open a requester, wait for a helper process, or write a file in `lib_Expunge()`.
+
+**Why**: exec may call it from inside an allocation of any task when memory runs out. That task can hold locks that your code needs `[Inferred]`.
+
+**Right**: if something is still active, set `LIBF_DELEXP` and return `NULL`. End helper processes in `lib_Close()` when the last opener leaves.
+
+### 5. "One Variable for All Programs"
+
+**Wrong**: a `static` buffer for a result that is returned to the caller.
+
+**Why**: the data of a library exists once, and two programs can be in the same function at the same time.
+
+**Right**: let the caller supply the buffer, or lock the data as `count_call()` does.
+
+## Troubleshooting
+
+| Symptom | Likely cause |
+|---|---|
+| `OpenLibrary()` returns `NULL`, the file exists | version in `rt_Version` too low, no `struct Resident` (missing `USED`), `lib_Init()` returned `NULL` |
+| Opens, but `GetInterface()` returns `NULL` | wrong name or version, `CLT_Interfaces` array not ended by `NULL` |
+| First call crashes | missing or displaced entry in the vector table; four standard methods come first |
+| Old code still runs after a new build | the old library is in memory; close all users and flush it |
+| Never leaves memory | an opener without `CloseLibrary()`, or a `lib_Close()` that ignores `LIBF_DELEXP` |
+| Crash in small functions with global data | built with `-msdata` or `-mbaserel` options, see [PowerPC ABI](ppc_abi.md#data-addressing) |
+
+The SDK contains a command that removes an unused library from memory; its page describes the options (`SDK:C/Expunge`).
+
+## References
+
+- SDK 54.25: `exec.doc` (`CreateLibrary`, `MakeInterface`, `InitResident`, `DeleteLibrary`, `OpenLibrary`, `GetInterface`), `ramlib.doc`
+- SDK 54.25: `exec/interfaces.h`, `exec/resident.h`, `exec/libraries.h`, `interfaces/library.dtd`, IDLTool readme
+- AmigaOS wiki: [How to Create an AmigaOS 4 Library](https://wiki.amigaos.net/wiki/How_to_create_an_AmigaOS_4_library), [Libraries and Devices](https://wiki.amigaos.net/wiki/Libraries_and_Devices)
+- Library and test program built with GCC 11.5.0, run in the emulated X5000
+
+## See Also
+
+- [Libraries and Interfaces](../03_exec/libraries_and_interfaces.md)
+- [ELF Executables](elf_executables.md)
+- [PowerPC ABI](ppc_abi.md)
+- [Shared Objects](shared_objects.md)
+- [Interface Catalog](../15_references/interface_catalog.md)

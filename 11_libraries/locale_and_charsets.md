@@ -1,0 +1,370 @@
+[← Home](../README.md) · [Libraries](README.md)
+
+# Locale and Character Sets — Catalogs, 8-Bit Text, UTF-8 at the Border
+
+> **Type**: concept
+> **Applies to**: AmigaOS 4.1 FE; locale.library 54.2, diskfont.library 53.9, utility.library 54.1, measured on the emulated X5000
+
+## Overview
+
+The byte `0xA4` is a currency sign on one AmigaOS 4 system and a euro sign on the next. The text is the same, the program is the same; the user has chosen "english" on one and "english_ISO-8859-15" on the other. AmigaOS 3.x did not have this problem because it had only one character set, ISO-8859-1, and translators of other languages replaced the fonts. AmigaOS 4 gave every text a **character set number**. It did not switch to Unicode.
+
+So this is the model to keep in mind:
+
+- The system works with **8-bit text in one default character set**, chosen by the first language in the locale preferences.
+- Data that comes from elsewhere can have another character set. Catalogs, fonts and keymaps carry their number, and the system converts them when they are loaded.
+- UTF-8 exists as a **format at the border**: in catalogs, in some file systems and in conversion functions. Screens, gadgets and `Text()` do not understand it.
+
+**Compared with 3.x** locale.library is a full equivalent: all 24 functions exist ([API Coverage](../15_references/os3_api_coverage.md)). New are `IsBlank()`, `FormatString32()` and two undocumented functions, `Locale_DateToStr()` and `Locale_StrToDate()`, plus everything about character sets. One new feature is broken: asking `OpenCatalog()` for UTF-8 crashes the calling program in version 54.2.
+
+---
+
+## Who Decides What
+
+```mermaid
+flowchart TB
+    P["Locale preferences: list of languages, one country"] --> L["First language driver, e.g. german_ISO-8859-15.language"]
+    L --> C["Default character set: number 111"]
+    L --> S["Sorting, case, names of days and months"]
+    P --> R["Country file: date, number and currency formats"]
+    P --> D["All languages in the list: directories to search for catalogs"]
+    C --> F["Fonts opened without TA_CharSet"]
+    C --> K["Characters from the keyboard"]
+    C --> T["Catalogs, converted while loading"]
+```
+
+The number is the *MIBenum* of the IANA registry, a copy of which is in `L:CharSets/character-sets`:
+
+| Number | Name | Note |
+|---|---|---|
+| 0 | none given | in a catalog file it means ISO-8859-1; under some language names of 3.x another set |
+| 3 | US-ASCII | part of all supported sets |
+| 4 | ISO-8859-1 | Western Europe, no euro sign |
+| 5, 112 | ISO-8859-2, ISO-8859-16 | Central Europe |
+| 106 | UTF-8 | only as a format of catalogs, never the system default |
+| 111 | ISO-8859-15 | like 4 with the euro sign |
+| 2104 | Amiga-1251 | Russian |
+
+`ObtainCharsetInfo()` of diskfont.library translates between number, name and Unicode table. On the examined system it knew 258 sets by name `[Live]`, but `L:CharSets` contains 34 tables. Only sets with a table can be converted or used for a font.
+
+**Limits stated by the developers.** The default set must be an 8-bit set whose positions 0 to 160 are those of ISO-8859-1. Languages that need more than the remaining 95 characters, such as Chinese or Japanese, are excluded. So are right-to-left writing and combining characters `[SDK]` `Documentation/Localization/Localization.doc`.
+
+---
+
+## Catalogs
+
+A catalog is an IFF file (`CTLG`) with numbered strings of one language. The program contains its strings in one language itself and asks for replacements.
+
+### How `OpenCatalog()` Works
+
+1. Take the list of preferred languages. A language from `OC_Language` comes before them.
+2. If a language equals `OC_BuiltInLanguage` (default "english"), return NULL. The built-in strings are right. If you gave `OC_BuiltInCodeSet`, that set must match too.
+3. Otherwise search `PROGDIR:Catalogs/<language>/<name>`, then `LOCALE:Catalogs/<language>/<name>`, then the same with the additions for UTF-8 and ASCII variants, then under the old name of the language ("deutsch" for "german").
+4. Compare the version with `OC_Version`. It must be **equal**; 0, the default, accepts every version.
+5. Convert the strings to the wanted character set. What does not exist there becomes `?`.
+
+All steps are from `locale.doc/OpenCatalogA` `[AutoDoc]`.
+
+From V52.2 the result can also be a catalog that contains only your own strings in another character set. `OC_BuiltInVersion` gives such a catalog a version number `[AutoDoc]`. So a catalog that is not NULL does not prove that a translation was found.
+
+NULL is a normal result. In the test, with the system language "english-british" and no such catalog, the result was NULL with `IoErr()` 205 `[Live]`. Pass the NULL on: `GetCatalogStr(NULL, id, default)` returns the default.
+
+### Measured Conversions
+
+A test catalog in UTF-8 contained `Größe: 5 €` and `日 č`. The system default was ISO-8859-1 `[Live]`:
+
+| Tags in addition to `OC_Language, "german"` | `cat_CodeSet` | String 0 | String 1 |
+|---|---|---|---|
+| none | 4 | `Größe: 5 ?` | `? ?` |
+| `OC_BuiltInCodeSet, 4` | 4 | `Größe: 5 ?` | `? ?` |
+| `OC_WantedCodeSet, 111` | 111 | `Größe: 5 €`, euro as `A4` | `? ?` |
+| `OC_Version, 3` (the real one) | 4 | as in the first line | |
+| `OC_Version, 2` | NULL | built-in string | |
+| `OC_WantedCodeSet, 106` | **crash** | | |
+
+### Asking for UTF-8 Crashes
+
+The document says that from V52.2 `OpenCatalog()` can convert to UTF-8. A program that shows Unicode text itself would want exactly that. In locale.library 54.2 the call ends with a memory access to address 0.
+
+The reason is visible in the code `[RE]` `locale.library 54.2`. For the names of the catalog directories there are three tables of 13 suffixes each: normal, UTF-8 and US-ASCII. The search starts with the last entry, number 12. In the normal table this is an empty string. In the tables for UTF-8 (106) and US-ASCII (3) the entry is NULL, and the library passes it to `strlen()`. So the crash does not depend on the catalog. It happens as soon as a search on disk begins for a plain file name and `OC_WantedCodeSet` 106 or 3. The case 106 was seen live, with the crash address in this place; the case 3 follows from the table and was not run.
+
+The task was suspended inside the library, and the whole desktop stopped responding afterwards `[Live]`. Until a corrected version is confirmed: **do not use these two values.** Open the catalog normally and convert it yourself, as in the example below. This loses characters which the system set does not have.
+
+The same table shows that the suffix for ASCII catalogs is `_US_ASCII`, not `_US-ASCII` as in the document `[RE]`.
+
+### What Is Really Shipped
+
+The 1073 catalogs in `LOCALE:Catalogs` of the examined system are almost all in 8-bit sets. One, the only Hebrew catalog, is in UTF-8. 133 say 0, "not given", and two have no such chunk. Applications differ: the mail program YAM on the same disk brings 21 catalogs in UTF-8 in its own directory. (Counted in the files.)
+
+The 0 stays in the file. A test catalog with 0 and one without the chunk both reported `cat_CodeSet` 4 after `OpenCatalog()` `[Live]`. Only a tool that reads catalog files itself must interpret 0. It means 4 for the English language names. For the names of 3.x the library assumes the set that was usual then, for example ISO-8859-7 for "greek" and Amiga-1251 for "russian" `[SDK]` `Documentation/Localization/Localization.doc`.
+
+---
+
+## Making a Catalog
+
+Three text files and one tool, `CatComp` from the SDK:
+
+| File | Written by | Contains |
+|---|---|---|
+| `program.cd` | programmer | name, number, length limits and default text of each string |
+| `program_strings.h` | `CatComp program.cd CFILE program_strings.h` | constants and the built-in strings |
+| `program.ct` | translator, one per language | header lines and the translated texts |
+| `program.catalog` | `CatComp program.cd program.ct CATALOG Catalogs/german/program.catalog` | the loadable catalog |
+
+The translator's file begins like this:
+
+```text
+## version $VER: program.catalog 1.0 (1.2.2026)
+## language german
+## codeset 111
+;
+MSG_HELLO
+Größe in €
+```
+
+- `language` is the **English** name. Names in the language itself, like "deutsch", belong to 3.x.
+- `codeset` must be the set in which the file was **saved**. Nothing checks this. A file edited on a modern system is usually UTF-8: use 106 or convert it.
+- CatComp leaves out strings that are identical with the default text `[SDK]` `Documentation/Tools/Locale/CatComp.doc`. A missing number is therefore normal.
+- Never change the meaning of a number. Raise the version and ask for it with `OC_Version`; otherwise an old catalog shows wrong texts in the right places.
+
+For existing sources, `Localize` finds the strings in C files and, in a second run, replaces them by calls. It prints a list, you remove what must not be translated (`"SYS:"`, templates), and `LOCALIZE PATCH` writes new sources and a `.cd` file `[SDK]` `Documentation/Tools/Localize/localize.doc`. It does not know types or contexts, so the list needs careful reading. On a cross-compiler `flexcat` does the work of CatComp; it is in the compiler image used here.
+
+### Format Strings
+
+Word order differs between languages, so a translation must be able to swap arguments. `FormatString()` can, and because locale.library replaces `RawDoFmt()`, so can `Printf()` of dos and `SNPrintf()` of utility `[Inferred]` from [who patched exec](../03_exec/libraries_and_interfaces.md).
+
+| Format | Arguments | Result `[Live]` |
+|---|---|---|
+| `%2$ld %1$s %1U$s` | "word", 5 | `5 word Word` |
+| `%ld %lD` | 1234567 twice | `1234567 1,234,567` |
+| `%lx %lX` | 0xABC twice | `ABC abc`: the reverse of C |
+
+`FormatString()` reads 16-bit values without `l`. `FormatString32()` (V51.12) reads 32 bits and is the better choice for new code.
+
+---
+
+## Comparing and Sorting
+
+`StrnCmp()` knows three types. Measured with the English driver and ISO-8859-1 `[Live]`:
+
+| Pair | `SC_ASCII` | `SC_COLLATE1` | `SC_COLLATE2` |
+|---|---|---|---|
+| `o`, `ö` | less | **equal** | less |
+| `ö`, `z` | **greater** | less | less |
+| `e`, `E` | equal | equal | less |
+| `_`, `a` | greater | less | less |
+
+- **`SC_COLLATE2` is for lists that a user reads.** It distinguishes accents and case only if the letters are the same otherwise.
+- **`SC_COLLATE1` is for searching** without regard to accents.
+- **`SC_ASCII`** is what `Stricmp()` of [utility.library](utility_library.md) does. It places `ö` behind `z`.
+
+The results depend on the first language of the user. Do not store data in this order, or a change of the preferences breaks a binary search.
+
+---
+
+## Text on the Screen
+
+A string is bytes; the font gives them a meaning. If a string is not in the default set, the font must be opened for its set: `TA_CharSet` in a `struct TTextAttr` `[AutoDoc]` `diskfont.doc/OpenDiskFont`. diskfont then takes a bitmap font of this set, or renders the glyphs of an outline font with the mapping table. A menu of `menu.class` has the attribute `MA_CharSet` for the same purpose `[SDK]` `intuition/menuclass.h`.
+
+There are two consistent designs:
+
+| Design | `OpenCatalog()` | Font |
+|---|---|---|
+| **Not aware**, right for most programs | no `OC_BuiltInCodeSet`; built-in strings in pure ASCII | default font |
+| **Aware** | `OC_BuiltInCodeSet, 4` | opened with `TA_CharSet` and the value of `cat_CodeSet` |
+
+A program that gives `OC_BuiltInCodeSet` but uses the default font has promised something that it does not keep.
+
+For Unicode text beyond one set there is no system function. A program would have to select glyphs itself, for example through a font engine; this was not examined here.
+
+---
+
+## Complete Example: UTF-8 at the Border
+
+Everything that leaves the machine, by network, JSON or XML, should be UTF-8. The example opens a system catalog and converts a string to UTF-8. Then it converts incoming UTF-8 to the system set and counts what was lost. All library bases come from `-lauto`; the C compiler must not touch the bytes, so they are written as escapes.
+
+```c
+#include <stdio.h>
+
+#include <diskfont/diskfonttag.h>
+#include <dos/dos.h>
+#include <libraries/locale.h>
+#include <proto/diskfont.h>
+#include <proto/dos.h>
+#include <proto/exec.h>
+#include <proto/locale.h>
+#include <proto/utility.h>
+#include <utility/utility.h>
+
+/* 256 Unicode values for a charset number, NULL if unknown.
+   0, "not given", is treated as ISO-8859-1, number 4. */
+static const uint32 *map_table(uint32 codeset)
+{
+    return (const uint32 *)IDiskfont->ObtainCharsetInfo(DFCS_NUMBER,
+        codeset != 0 ? codeset : 4, DFCS_MAPTABLE);
+}
+
+/* 8-bit charset to UTF-8.  Returns FALSE if the text was cut. */
+static BOOL to_utf8(const uint32 *map, CONST_STRPTR src, STRPTR dst, int32 size)
+{
+    while (*src != '\0') {
+        int32 n = IUtility->UTF8Encode((int32)map[(uint8)*src], dst, size - 1,
+                                       UTF_INVALID_SUBST_FFFD);
+        if (n < 0)
+            break;
+        dst += n;
+        size -= n;
+        src++;
+    }
+    *dst = '\0';
+    return *src == '\0';
+}
+
+/* UTF-8 to an 8-bit charset.  Returns the number of characters that the
+   charset does not have (stored as '?'), or -1 if src is not UTF-8. */
+static int32 from_utf8(const uint32 *map, CONST_STRPTR src, STRPTR dst, int32 size)
+{
+    int32 c, lost = 0;
+
+    while (size > 1 && (c = IUtility->UTF8Decode(&src, 0)) != 0) {
+        uint32 i;
+
+        if (c == -1) {
+            *dst = '\0';
+            return -1;
+        }
+        for (i = 0; i < 256 && map[i] != (uint32)c; i++)
+            ;
+        if (i == 256) {
+            i = '?';
+            lost++;
+        }
+        *dst++ = (TEXT)i;
+        size--;
+    }
+    *dst = '\0';
+    return lost;
+}
+
+int main(void)
+{
+    struct Locale *loc = ILocale->OpenLocale(NULL);     /* never NULL */
+    struct Catalog *cat;
+    const uint32 *sys = map_table(loc->loc_CodeSet), *map;
+    TEXT utf8[128], back[128];
+    CONST_STRPTR text;
+    int32 lost;
+
+    /* OC_Language only for this test: normally the user decides */
+    cat = ILocale->OpenCatalog(NULL, "sys/dos.catalog",
+                               OC_BuiltInLanguage, "english",
+                               OC_Language, "german",
+                               TAG_DONE);
+    text = ILocale->GetCatalogStr(cat, 115, "bad number"); /* cat may be NULL */
+    map = map_table(cat != NULL ? cat->cat_CodeSet : 3);        /* 3: US-ASCII */
+
+    if (map != NULL && sys != NULL) {
+        if (!to_utf8(map, text, utf8, sizeof(utf8)))
+            printf("cut: ");
+        printf("catalog %s, charset %lu, %lu bytes, as UTF-8 %lu bytes\n",
+               cat != NULL ? cat->cat_Language : "built in",
+               cat != NULL ? cat->cat_CodeSet : 3,
+               IUtility->Strlen(text), IUtility->Strlen(utf8));
+
+        /* o-umlaut, euro sign, c with caron */
+        lost = from_utf8(sys, "\xC3\xB6 \xE2\x82\xAC \xC4\x8D", back, sizeof(back));
+        printf("to %s: \"%s\", %ld lost\n",
+               (STRPTR)IDiskfont->ObtainCharsetInfo(DFCS_NUMBER, loc->loc_CodeSet,
+                                                    DFCS_MIMENAME), back, lost);
+        lost = from_utf8(sys, "caf\xE9", back, sizeof(back));
+        printf("Latin-1 taken for UTF-8: %ld\n", lost);
+    }
+    ILocale->CloseCatalog(cat);         /* text is invalid from here */
+    ILocale->CloseLocale(loc);
+    return RETURN_OK;
+}
+```
+
+Output `[Live]`, with ISO-8859-1 as system set:
+
+```text
+catalog german, charset 4, 21 bytes, as UTF-8 22 bytes
+to ISO-8859-1: "ö ? ?", 2 lost
+Latin-1 taken for UTF-8: -1
+```
+
+The catalog file is in ISO-8859-15 on disk. `cat_CodeSet` says 4, because it was converted. The string "Ungültiger Zahlenwert" has one umlaut, hence one byte more.
+
+The return value of `from_utf8()` is the important design decision. A user who opens a file, changes one line and saves it must not lose all characters that the system cannot show. If something was lost, keep the original.
+
+---
+
+## When to Use What
+
+| Task | Use |
+|---|---|
+| Texts of the program | catalog, built-in strings in ASCII |
+| Dates and numbers for people | `FormatDate()`, `%lD`, formats from `struct Locale` |
+| Dates and numbers in files | fixed formats, never the locale |
+| Convert between 8-bit sets and UTF-8 | mapping table and utility.library, as above |
+| Unicode case-insensitive comparison | `UTF8Stricmp()` |
+| Sort for display | `StrnCmp()` with `SC_COLLATE2` |
+| File names from a UTF-8 source | convert first; what happens on disk depends on the [file system](../05_dos/handlers_and_filesystems.md) |
+
+---
+
+## Pitfalls
+
+### 1. A Missing Catalog Is Treated as an Error
+
+```c fragment
+/* Wrong: ends for every English user */
+cat = ILocale->OpenCatalog(NULL, "program.catalog", OC_BuiltInLanguage, "english", TAG_DONE);
+if (cat == NULL)
+    return RETURN_FAIL;
+```
+
+### 2. Strings Used After `CloseCatalog()`
+
+The pointers from `GetCatalogStr()` point into the catalog. Menus and gadgets with these labels must be gone first. This is also true for default strings: from V52.2 the function may return a converted copy of your string and not your pointer `[AutoDoc]` `locale.doc/GetCatalogStr`.
+
+### 3. Non-ASCII Characters in Built-In Strings
+
+`"\xA9 2026"` is a copyright sign on a Western system and something else on a Greek one. In the test the default string was returned unchanged, whatever the set of the catalog `[Live]`. Write "(c)", or pass `OC_BuiltInLanguage, "ASCIIenglish"` and ship an English catalog with the real characters, as the developers recommend `[SDK]` `Localization.doc`.
+
+### 4. `toupper()` and `isalpha()` of C
+
+They follow the C library's own locale. For text of the user take `ConvToUpper()` and `IsAlpha()` of locale.library, and pass bytes as `uint8`. A signed `char` with an umlaut is negative.
+
+### 5. Buffer Sizes After Conversion
+
+One byte becomes up to three in UTF-8 for the characters of an 8-bit set, for example the euro sign. Do not cut UTF-8 with `Strlcpy()`: it can divide a character. `to_utf8()` above stops between characters.
+
+---
+
+## What Programmers From Other Systems Get Wrong
+
+- **Linux:** there is no UTF-8 locale. `setlocale()` does not make the system understand UTF-8, and a source file in UTF-8 with `"Größe"` shows two wrong characters for each umlaut.
+- **Linux:** gettext uses the English text as key, catalogs use numbers. Changing the default text does not invalidate the translations.
+- **3.x:** `loc_CodeSet` was always 0. Now it is a number that you have to respect.
+- **3.x:** languages have English names, "german" and not "deutsch". The old names are only a fallback in the search for catalogs.
+
+## Unknown or Not Tested
+
+- The conversion of built-in strings to UTF-8 announced for V52.2. It uses the same search and was not run because of the crash.
+- Other default languages than British English.
+- Whether a locale.library newer than 54.2 corrects the tables.
+
+## References
+
+- SDK 54.25: `libraries/locale.h`, `diskfont/diskfonttag.h`, `graphics/text.h`, `utility/utility.h`, `Examples/CatComp`
+- SDK 54.25 documents: `Documentation/Localization/Localization.doc`, `Documentation/Tools/Locale/CatComp.doc`, `Documentation/Tools/Localize/localize.doc`
+- SDK 54.25 autodocs: `locale.doc`, `diskfont.doc` (`ObtainCharsetInfo`, `OpenDiskFont`)
+- locale.library 54.2, disassembly
+
+## See Also
+
+- [utility.library](utility_library.md)
+- [Bitmaps and RastPorts](../06_graphics/bitmaps_and_rastports.md)
+- [Handlers and File Systems](../05_dos/handlers_and_filesystems.md)
+- [Known Defects](../13_diagnostics/known_defects.md)

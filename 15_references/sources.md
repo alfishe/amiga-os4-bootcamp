@@ -1,0 +1,164 @@
+[← Home](../README.md) · [References](README.md)
+
+# Sources — What Each Is Good For
+
+> **Type**: reference
+> **Applies to**: AmigaOS 4.0 to 4.1 Final Edition; web pages as of December 2026
+
+## Overview
+
+This page lists the primary and secondary sources on AmigaOS 4 that this knowledge base uses, with their scope, their known errors and the tag that marks them in the text. For exact library versions see [Module Versions](module_versions.md); for release dates and their conflicts see [History](../00_overview/history.md).
+
+## Which Source for Which Question
+
+| Question | First | Then | Not |
+|---|---|---|---|
+| Does this function exist, and with which arguments? | SDK `interfaces/*.h` | autodoc | web examples |
+| What does it do, since when, what may it return? | autodoc | live test | autodocs of 3.x |
+| Does it work on the installed version? | live test | [API Coverage](os3_api_coverage.md#declared-but-not-implemented) | the presence of a prototype |
+| What is the value of a constant or the layout of a structure? | SDK header | | autodoc, forum |
+| How do several functions work together? | SDK examples, wiki tutorials | os4coding.net | |
+| How does the kernel do it inside? | disassembly, debug output | x5000-emu notes | wiki pages of the 4.0 era |
+| What does the processor do? | Freescale manuals | QEMU source | |
+| When was it released? | publisher's news item | amiga-news.de | Wikipedia alone |
+| Which version belongs to which update? | `version.library` autodoc, wiki "AmigaOS Versions" | archive of the update | |
+| Does the board behave so? | a real board | Linux device tree, board manual | an emulator alone |
+
+## Primary: the SDK
+
+The SDK comes from the [download page of Hyperion Entertainment](https://www.hyperion-entertainment.com/index.php/downloads?view=files&parent=30). This knowledge base uses SDK 54.25, dated 12 June 2026 in its version file and announced on 14 June, which contains the separately versioned parts execsg 54.32, dos 54.136 and USB stack 53.30 `[SDK SDK-Version.txt, *_sdk_version.txt]`.
+
+| Part | Good for | Limits |
+|---|---|---|
+| `include/include_h/interfaces/*.h` | Every method with its C prototype and its place in the table; `DEPRECATED` marks | Lists methods that the installed system may lack; reserved slots carry `UNIMPLEMENTED` or `Private` names, but not all stubs do |
+| Other headers | Structures, tags, constants; version comments beside many tags | A comment may name a constant that no header defines |
+| `include/interfaces/*.xml` | Input of the tool `IDLTool`, which generates interface headers | |
+| `Documentation/AutoDocs/*.doc` | Behavior, version of introduction, side conditions | Text of three decades; see below |
+| `Documentation/` (other) | newlib, AHI, gdb, Warp3D multitexturing paper, tool guides | Several are upstream documents, not specific to AmigaOS |
+| `Examples/` | Working patterns: classes in `GUI/`, function drivers in `USB/`, DMA in `fsldma/`, file system tests in `FastFileSystem/` | Quality varies; some use `__USE_INLINE__` |
+| `*.pdf` in the root | Introduction, set-up | |
+
+`[SDK 54.25: directory listing]`
+
+The Warp3D Nova SDK is distributed apart from this. Its headers and `Warp3DNova.doc` are the only full description of that interface; see [Warp3D Nova](../07_3d/warp3d_nova.md).
+
+### How Far to Trust an Autodoc
+
+An autodoc is written by the people who wrote the module. It is the best description of the *intended* behavior, and four kinds of error occur regularly:
+
+| Kind | Example | Found in |
+|---|---|---|
+| Outdated name | the wheel code is called `EXMCODE_INTUIWHEELDATA`, the header has `IMSGCODE_INTUIWHEELDATA` | [Intuition](../08_gui/intuition_os4.md#new-and-extended-messages) |
+| Text of 3.x that no longer fits | `CreateTask()` sends the reader to `CreateProc()`, which is obsolete; the example for `ObtainQuickVector()` is 68k assembly, and the function always returns 0 since V50 | `exec.doc` |
+| Rule that the code does not enforce | skip lists: duplicate keys are "an error", version 54.1 accepts them | [utility.library](../11_libraries/utility_library.md) |
+| Advice that is wrong on some hardware | use of the physical PCI address as a pointer | [PCI Drivers](../14_driver_development/pci_drivers.md) |
+
+Some methods have no entry at all: 1 of 217 public methods in exec, 9 of 212 in graphics and 24 of 222 in intuition `[SDK: interface headers against autodocs of 54.25]`. [SDK Layout](../12_toolchain/sdk_layout.md#holes-in-the-autodocs) has the method of counting and the names. The PIP functions of graphics.library have an entry without a description.
+
+Copies of the autodocs are also on the [wiki](https://wiki.amigaos.net/wiki/Autodocs:Main). They are convenient for links, but may be of another SDK version than yours.
+
+## Primary: a Running System
+
+| Method | Shows | Pitfall |
+|---|---|---|
+| A test program | What a call really returns | One version, one machine |
+| `C:Version`, `lib_Version` | Module versions | A Kickstart module can be replaced by an update without a change of the release name |
+| Kernel debug output | Boot, module initialization, alerts: [Kernel Debug Output](../13_diagnostics/kernel_debug_output.md) | Needs the debug kernel or a debug level |
+| Crash log | Registers, stack, module offsets: [Crash Logs](../13_diagnostics/crash_logs.md) | |
+| Disassembly of a module | Mechanism, stubs, undocumented conditions | Valid for that exact version only |
+
+The reference system of this knowledge base is AmigaOS 4.1 Final Edition Update 1 for the X5000, on an emulated board. Its module versions are in [Module Versions](module_versions.md).
+
+An emulator answers questions about software: which exception a kernel handles, which slot is a stub. For timing, cache effects, analog hardware and errata it proves nothing. This is why the articles name the emulated X5000 beside such measurements.
+
+## Primary: Hardware Documents
+
+| Document | For |
+|---|---|
+| Freescale, *EREF: A Programmer's Reference Manual for Freescale Power Architecture Processors* | Instruction set and memory model of the e500 family |
+| Freescale, *e5500 Core Reference Manual*, Rev. 4 | Core of the X5000: registers, timers, caches, MMU |
+| Freescale, *e500mc Core Reference Manual*, Rev. 3 | The predecessor of the e5500, with the same model of special registers; explains points that the e5500 manual takes as known |
+| Freescale, *P5020 QorIQ Integrated Processor* data sheet | Block diagram, pins, clock limits. Register descriptions are in the reference manual, not here |
+| *System V ABI, PowerPC Processor Supplement* (1995) | Stack frame and argument passing: [PowerPC ABI](../04_executables/ppc_abi.md) |
+| Data sheets of peripheral chips | Registers for driver writers |
+
+The manufacturer is now NXP. Old direct links to these files often fail, among them the usual paths for the P5020 and e5500 documents when tried for this article; search by title on [nxp.com](https://www.nxp.com/) instead `[Web]`. PowerPC manuals number bit 0 as the most significant bit.
+
+## The Publisher
+
+| Source | Good for | Known weakness |
+|---|---|---|
+| [Hyperion Entertainment news](https://www.hyperion-entertainment.com/index.php/news/36-amigaos-4x) | Release announcements with dates | Announcements of *plans* stay online beside those of facts. Two items give different months for the release of 4.1: see [History](../00_overview/history.md) |
+| [Download page](https://www.hyperion-entertainment.com/index.php/downloads?view=files&parent=30) | What is offered now, archive names, sizes, dates | Descriptions are not always updated: the entry of `SDK_54.25.lha` is described as version 53.34 |
+| [amigaos.net](https://www.amigaos.net/content/10/history-amigaos) | Features per release, hardware list | Marketing text; use for "announced feature", not for behavior |
+| [wiki.amigaos.net](https://wiki.amigaos.net/wiki/Main_Page) | Manual texts, [AmigaOS Versions](https://wiki.amigaos.net/wiki/AmigaOS_Versions), [Debug Kernel](https://wiki.amigaos.net/wiki/Debug_Kernel), [SDK Release Notes](https://wiki.amigaos.net/wiki/SDK_Release_Notes), library tutorial | Much is the 3.x manual in revision: the Workbench manual carries a notice that parts may not yet apply. The SDK notes end at 53.34 |
+| [Hyperion forum](https://forum.hyperion-entertainment.com/) | Support questions, statements about single functions and bugs | A post is a lead; check the date and who wrote it |
+
+`[Web]`
+
+## Community and Press
+
+| Source | Good for | Known weakness |
+|---|---|---|
+| [os4coding.net](https://os4coding.net/) | Programming questions and tutorials for OS 4; active in December 2026 | Old answers refer to old SDKs |
+| [amiga-news.de](https://amiga-news.de/en/) | Dated news with an archive that covers the whole life of OS 4; copies of court documents | Repeats announcements; the date is that of the report |
+| [amigans.net](https://www.amigans.net/) | User experience, hardware reports, forums of projects | Opinion and measurement mixed |
+| [os4depot.net](https://os4depot.net/) | Programs with source, ports, small libraries | Read the license of each archive |
+| [Aminet](https://aminet.net/) | The general Amiga archive, with mirrors of old documents | For all Amiga systems: check the architecture of each entry |
+| [Intuition Base](https://intuitionbase.com/) | Tests of new boards and cards | Compare only numbers from the same article |
+| [exec.pl](https://amigaos.exec.pl/os4preupd-historia.html) | Contents of the developer pre-release updates | Private page, Polish |
+| [wiki.amiga.org](https://wiki.amiga.org/) | User notes on X5000 and Radeon HD | Individual experience |
+| Wikipedia ([AmigaOS 4](https://en.wikipedia.org/wiki/AmigaOS_4)) | Overview, list of further sources | Some release dates differ from the publisher's by days. The former separate page on the version history now leads to a section of this article. Use it to find a source, not as the source |
+
+`[Web: pages opened December 2026]`
+
+## Open Source to Read
+
+| Project | Shows |
+|---|---|
+| [QEMU](https://www.qemu.org/docs/master/system/ppc/amigang.html) | AmigaOne, Pegasos II and Sam460ex machines; which parts OS 4 needs from the hardware |
+| [BBoot](https://codeberg.org/qmiga/bboot) | A small loader that starts a Kickstart archive: the handover to the kernel |
+| [minQEMU](https://github.com/derfsss/minQEMU) | An independent X5000 machine for QEMU |
+| [clib4](https://github.com/AmigaLabs/clib4) | A C library on top of OS 4 interfaces: how POSIX calls map to dos and exec |
+| Linux, [device tree of the P5020](https://github.com/torvalds/linux/blob/master/arch/powerpc/boot/dts/fsl/p5020si-post.dtsi) | Addresses and interrupt numbers of the chip |
+| [AHI](../09_devices/ahi_audio.md), in the SDK under `Documentation/AHI` and `Examples/AHI` | Audio driver interface |
+| [P96 driver documentation of iComp](https://wiki.icomp.de/wiki/P96_Driver_Development) | The 3.x side of the graphics driver interface. OS 4 has its own version of it: [Graphics Drivers](../06_graphics/graphics_drivers.md) |
+
+## Background on AmigaOS 3.x
+
+| Source | Use |
+|---|---|
+| NDK 3.1 and NDK 3.2 | Function lists and autodocs of the ancestor and of the sibling; basis of [API Coverage](os3_api_coverage.md) |
+| [amiga-bootcamp](https://github.com/alfishe/amiga-bootcamp) | Custom chips, HUNK format, 68k assembly |
+| *Amiga ROM Kernel Reference Manuals* | Concepts of Exec, Intuition and DOS. The developer section of the wiki covers the same subjects, updated for 4.0 and higher by its own statement `[Web]` |
+
+A 3.x text explains *why* a mechanism exists. It never proves how OS 4 implements it. Library offsets, `A6`, `MEMF_CHIP` and planar bitmaps are the usual false carry-overs; see [AmigaOS 4 for 3.x Programmers](../00_overview/os4_for_3x_programmers.md).
+
+## Not Public
+
+"x5000-emu" in the references of this knowledge base is a private project: an emulated X5000 with notes on boot chain, kernel, drivers and defects. Its statements carry the evidence class of their origin, mostly `[RE]` or `[Live]`. They cannot be looked up by a reader, so the articles quote module, version and offset, with which a claim can be checked in the original binary.
+
+The source code of AmigaOS 4 is proprietary. For the firmware that is delivered with the X5000 and for the loader amigaboot, a search of GitHub, Codeberg and the web in December 2026 found no published source. An independent open replacement for the firmware exists, [u-boot_X5000](https://github.com/derfsss/u-boot_X5000) `[Web: search recorded in x5000-emu, docs/public-sources.md]`. The settlement agreements between Hyperion and the Amiga companies are public: [2009](https://www.amiga-news.de/files/hyperion_vs_cloanto/2009-12-11_amiga-hyperion_settlement-agreement.pdf), [2026](https://www.amiga-news.de/files/2026-06-05_hyperion-amiga_settlement-agreement.pdf).
+
+## When Sources Disagree
+
+| Conflict | Rule | Case |
+|---|---|---|
+| Header against autodoc | The header wins: the compiler uses it | Warp3D constants with two spellings, [Warp3D](../07_3d/warp3d.md) |
+| Autodoc against live system | Report both, and say on which version the test ran | 15 soft links as a limit, [Examining Objects](../05_dos/examining_objects.md#the-limit-of-15-is-not-a-safety-net) |
+| Header against live system | The running module wins for that version | `DoPkt64()`: declared, stub in dos 53.158, a real function in 54.112 and 54.136 |
+| Publisher against press | The publisher for the date, unless the item announces a future event | Table of dates in [History](../00_overview/history.md) |
+| Publisher against publisher | Give both | Release of 4.1: August or September 2008 |
+| Emulator against board manual | The manual, until somebody measures a board | [Interrupts and Timers](../01_hardware/interrupts_and_timers.md) |
+
+## References
+
+- SDK 54.25: `SDK-Version.txt`, `dos_sdk_version.txt`, `execsg_sdk_version.txt`, `usb_stack_sdk_version.txt`, directories `include`, `Documentation`, `Examples`
+- All web pages linked above
+
+## See Also
+
+- [Module Versions](module_versions.md)
+- [AmigaOS 4 Versions](../00_overview/os_versions.md)
+- [History](../00_overview/history.md)
+- [API Selection](api_selection.md)

@@ -1,0 +1,226 @@
+[← Home](../README.md) · [PowerPC](README.md)
+
+# Cores Compared — Pipelines, Latencies, Caches, Kernel Files
+
+> **Type**: reference
+> **Applies to**: AmigaOS 4.1 FE on all supported machines; kernel files of FE Update 3 (exec 54.57)
+
+## Overview
+
+AmigaOS 4 runs on nine PowerPC cores that span almost twenty years of design, from the 603e with two 16 KB caches to the e5500 with three levels of cache. This page collects their numbers from the manuals and data sheets of the manufacturers and says which kernel file serves which core. What a program should do with the differences is in [PowerPC for AmigaOS 4](../01_hardware/powerpc_for_os4.md) (with a table of [compiler options](../01_hardware/powerpc_for_os4.md#which-options-to-use)); the machines are described in [Hardware Platforms](../00_overview/hardware_platforms.md).
+
+How to read the tables:
+
+- **"?" means that no source was found.** Nothing is estimated.
+- **Latency** is the number of core clock cycles until the next instruction can use the result. **Throughput**, written behind a colon, is the number of cycles between two starts: `4:1` means a result after 4 cycles, a new operation every cycle.
+- The numbers hold for a hit in the first cache and no other delay.
+- Nothing here was measured. In particular nothing comes from the emulated X5000, which does not model any of it.
+
+---
+
+## Which Kernel for Which Core
+
+A kernel is built per machine, not per core. All seven of FE Update 3 have the version 54.57 and the date 29.7.2023.
+
+| Folder in the archive | Machines | Core | CPU names in the kernel | MMU code | AltiVec code |
+|---|---|---|---|---|---|
+| `KickstartClassic` | Amiga 1200, 3000, 4000 with PowerPC board | 603e, 604e | 603e, 604e | hash table; software reload for the 603e | no |
+| `KickstartA1` | AmigaOne SE, XE, Micro-A1 | 750CXe, 750FX, 750GX, 744x, 745x | 750 CXe, FX, GX; "7441/7451 Vger", "7445/7455 Apollo", "7447/7457 Apollo", 7447A | hash table, BATs | yes |
+| `KickstartPeg2` | Pegasos II | 750CXe, 7447 | the same list as A1 | the same | yes |
+| `KickstartSam440` | Sam440ep, Sam440ep-flex | 440EP | PPC440EP, PPC460EX | software TLB | no |
+| `KickstartSam460` | Sam460ex, Sam460cr, AmigaOne 500 | 460EX | PPC440EP, PPC460EX | software TLB | no |
+| `KickstartX1000` | AmigaOne X1000 | PA6T | PA6T-1682M | hash table with segment buffer (SLB) | yes |
+| `KickstartX5000` | AmigaOne X5000/20, X5000/40 | e5500 | "P10XX (E500 core)", "P5020 (E5500 core)", "P5040 (E5500 core)" | software TLB, two arrays | no |
+| `KickstartA1222` | A1222 | e500v2 | no kernel in this archive | – | – |
+
+Folders, versions, names and code: `[RE]`, strings and disassembly of the files; "yes" means that `lvx` and `stvx` occur in the task switch code. Machines and cores: [Hardware Platforms](../00_overview/hardware_platforms.md).
+
+Three things that the table shows:
+
+- **A name in the kernel is not support.** The Sam440 kernel knows the name of the 460EX and the reverse; the X5000 kernel knows the e500. The rest of each kernel is written for the board.
+- **One kernel can hold several cores.** The A1 kernel has separate start-up code for the 750CXe, 750FX, 750GX and the 74xx variants, and separate second-level cache code for "745x", "750CX(e)", "750GX" and "750FX" `[RE]`.
+- **A kernel file cannot be moved between machines**, although the version string has the same number. The file says for which one it is, for example "AmigaOne X5000 release" `[RE]`.
+
+A program learns the core with `GetCPUInfoTags()`: `GCIT_Family`, `GCIT_Model`, `GCIT_Version`. An example is in [PowerPC for AmigaOS 4](../01_hardware/powerpc_for_os4.md#example-ask-once-then-choose).
+
+---
+
+## Pipeline and Execution Units
+
+| Core | Instructions per cycle | Stages, short integer instruction | Order of execution | Integer units | FPU | Vector unit | Instructions in flight (completion queue) |
+|---|---|---|---|---|---|---|---|
+| 603e | 3 issued (2 + 1 branch), 2 completed from the queue | ? | out of order, in-order completion | 1, plus add and compare in the system unit | 1 | – | 5 |
+| 604e | 4 issued, 4 completed | 6 | out of order | 2 simple, 1 complex | 1, 3 stages | – | 16 |
+| 750 | 2 + 1 branch | 4 | out of order | 2 | 1, 3 stages | – | 6 |
+| 744x, 745x | 3 + 1 branch | 7 | out of order | 3 simple, 1 complex | 1, 5 stages | AltiVec, 4 units, 2 issued | 16 |
+| 440EP, 460EX | 2 | 7 | out of order: the second of two waiting instructions may be issued first | 2 (one simple, one complex) | 1, 5 stages | – | ? |
+| PA6T | 4 fetched, 3 issued | 16 numbered in the diagram, load to use | out of order | 2 | 1 | AltiVec (VMX), 2 pipes | 64-entry scheduler |
+| e500v2 | 2 | 7 | out of order | 2 simple, 1 complex | none; floating point in the complex unit | SPE, 2 × 32 bits in one register | 14 |
+| e5500 | 4 fetched, 2 completed | fetch 1, fetch 2, dispatch, issue, execute, complete, write-back | out of order | 2 simple, 1 complex | 1, fully pipelined | – | 14 |
+
+Sources `[Manual]`: MPC603e manual Rev. 1, sections 1.1.1 and 1.1.4.5; PowerPC 604e manual (3/98), section 1.1 and figure 6-4; AN2203 Rev. 2, table 2 (750, 7450); IBM 750GX manual 1.2, section 1.2; *The PowerPC 440 Core* (1999) and the data sheets of 440EP and 460EX; P.A. Semi, Hot Chips 18; e500 manual Rev. 1, chapters 1 and 4; e5500 manual Rev. 4, chapters 1 and 10. The e500 manual counts seven stages; the e5500 manual names the same ones without a number.
+
+The width is a limit, not a promise. Most of these cores let an instruction overtake an older one only within a short queue; the e5500, for example, dispatches in program order and issues integer instructions and loads out of order from the two lowest entries of a queue of four (section 10.2). An instruction that needs the result of its neighbor waits on any of them, and so do two instructions that need the same single unit.
+
+### Branches
+
+| Core | Prediction | Lost cycles after a wrong prediction | Return addresses |
+|---|---|---|---|
+| 603e | static, from the instruction | ? | – |
+| 604e | 512-entry history, 64-entry target cache | ? | – |
+| 750 | 512-entry history, 64-entry target cache | at least 4 | – |
+| 744x, 745x | 2048-entry history, 128-entry target cache | at least 6; one worked example in the guide costs 7 | 8-entry stack |
+| 440 | history table, agrees or disagrees with the static prediction; 2 × 8 entries for targets | ? | ? |
+| PA6T | 16K-entry history, 64-entry target predictor | 13 | 16-entry stack |
+| e500v2 | 512-entry target buffer with history | 5 | – |
+| e5500 | 512-entry target buffer with history | 5 | link stack |
+
+Sources as above. "Lost cycles" are defined differently: AN2203 and P.A. Semi give a penalty, the two e500 manuals the time until the next instruction reaches the execute stage.
+
+The PA6T pays most for a wrong guess and has the largest tables to avoid one. On all others a mispredicted branch costs about as much as one or two loads.
+
+---
+
+## Latencies
+
+Cycles, `latency:throughput` where the source gives both.
+
+| Operation | 603e | 604e | 750 | 7450 family | PA6T | e500v2 | e5500 |
+|---|---|---|---|---|---|---|---|
+| Add, logical, `rlwinm` | 1 | 1 | 1 | 1 | 2 | 1 | 1 |
+| Shift by register, `slw` | 1 | 1 | 1 | 1 | 2 | 1 | **2:2** |
+| Multiply, 32 × 32 bits | 2–6 | 4:2 | 2–6 | 4:2 | ? | 4:1 | 4:1 |
+| Divide, 32 bits | 37 | 20 | 19 | 23 | ? | 4–35 | 4–16 |
+| Load, integer | 2:1 | 2:1 | 2:1 | 3:1 | 4 | 3:1 | 3:1 |
+| Load, floating point | 2:1 | 3:1 | 2:1 | 4:1 | 4 | – | 4:1 |
+| Load, AltiVec | – | – | – | 3:1 | 4 | – | – |
+| Add, `double` | 3:1 | 3:1 | 3:1 | 5:1 | 8 | 6:1 | 7:1 |
+| Multiply, multiply-add, `double` | 4:2 | 3:1 | 4:2 | 5:1 | 8 | 6:1 | 7:1 |
+| Multiply-add, `float` | 3:1 | 3:1 | 3:1 | 5:1 | 8 | 4:1 | 7:1 |
+| Divide, `double` | 33 | 31–32 | 31 | 35 | ? | 32 | 35:31 |
+| Divide, `float` | 18 | 18 | 17 | 21 | ? | 29 | 20:16 |
+| AltiVec: simple integer | – | – | – | 1 | 2 | – | – |
+| AltiVec: permute | – | – | – | 2 | 2 | – | – |
+| AltiVec: complex integer | – | – | – | 4 | 6 | – | – |
+| AltiVec: floating point | – | – | – | 4 | 8 | – | – |
+
+Sources `[Manual]`: 603e, tables 6-4 to 6-6, which give the cycles per pipeline stage (`fmadd` 2-1-1, `fmadds` 1-1-1), here added up; 604e, tables 6-1 and 6-2, which differ by one cycle for the `double` divide; 750 and 7450: AN2203, tables 2, 42, 46 to 48; PA6T: Hot Chips 18, slides 17 and 18; e500v2: tables 4-2 and 4-6 to 4-8; e5500: tables 10-1, 10-2 and 10-4.
+
+Notes:
+
+- **440EP and 460EX are missing** because the documents at hand give no latencies. What they give: single-cycle throughput for cache hits and for most floating-point instructions, and five FPU stages (data sheets) `[Manual]`.
+- **AN2203 contradicts itself for the 750.** Tables 2 and 42 give 4 cycles for the `double` multiply and multiply-add and 3 for `float`; table 47 has the two lines the other way round. IBM's manual for the 750GX lists `fmadds` with 1-1-1, that is 3 cycles, which supports tables 2 and 42.
+- **e5500, integer divide.** The time depends on the operands: 4 cycles if one is 0 or the dividend is smaller than the divisor, otherwise 5 + (n + 1) / 3 for n expected result bits (table 10-1). A 64-bit divide takes up to 26 cycles, but a program on OS 4 cannot use the upper halves of the registers.
+- **e5500, floating divide.** The manual gives 7 cycles for easy dividends and 35 (`double`) or 20 (`float`) for the others.
+- **e5500, variable shift.** `slw` with the amount in a register takes 2 cycles and blocks the unit for 2, while `rlwinm` and `srawi` with a constant take 1.
+- **e5500, serializing instructions.** `mfcr` 5, `mfspr` of LR or CTR 1, `mftb` 4, `lwarx` 3 cycles; `sync` depends on the bus.
+- **e500v2, floating point** works in general registers with the instructions of SPE and embedded floating point, `efdadd` instead of `fadd`. Classic FPU instructions do not exist on this core.
+
+### The same numbers in time
+
+Cycles of different cores cannot be compared without the clock. Calculated from the table and the highest clock in [Hardware Platforms](../00_overview/hardware_platforms.md) `[Inferred]`:
+
+| Machine | Clock | Load, L1 hit | `double` multiply-add, latency | `double` multiply-adds per second, peak | `float` multiply-adds per second, peak |
+|---|---|---|---|---|---|
+| Blizzard PPC, 603e | 240 MHz | 8.3 ns | 16.7 ns | 120 million | 240 million |
+| CyberStorm PPC, 604e | 233 MHz | 8.6 ns | 12.9 ns | 233 million | 233 million |
+| AmigaOne XE, 750FX | 800 MHz | 2.5 ns | 5.0 ns | 400 million | 800 million |
+| AmigaOne XE, 7455 | 933 MHz | 3.2 ns | 5.4 ns | 933 million | 3700 million (AltiVec) |
+| X1000, PA6T | 1.8 GHz | 2.2 ns | 4.4 ns | 1800 million | 7200 million (AltiVec) |
+| X5000/20, e5500 | 2.0 GHz | 1.5 ns | 3.5 ns | 2000 million | 2000 million |
+
+These are upper limits from the data sheets, one operation started per cycle and all data in the first cache. The last two rows assume, for the PA6T, that its FPU and its AltiVec float pipe start one operation per cycle, which the slides suggest and do not state. Real loops stay far below. The table is still useful for one conclusion: for code that works on `float` vectors, a G4 can beat an X5000 on paper, because the e5500 has no vector unit. The clock alone does not give the order either: for a chain of `double` multiply-adds the 750FX at 800 MHz (5.0 ns) is ahead of the 7455 at 933 MHz (5.4 ns).
+
+---
+
+## Caches
+
+| Core | L1 instruction, data | Associativity | Line | L2 | L2 latency | L3 |
+|---|---|---|---|---|---|---|
+| 603e | 16 KB, 16 KB | 4-way | 32 bytes | none on the chip | – | – |
+| 604e | 32 KB, 32 KB | 4-way | 32 bytes | none on the chip | – | – |
+| 750CXe | 32 KB, 32 KB | 8-way | 32 bytes | 256 KB on the chip | ? | – |
+| 750FX | 32 KB, 32 KB | 8-way | 32 bytes | 512 KB on the chip | ? | – |
+| 750GX | 32 KB, 32 KB | 8-way | 32 bytes | 1 MB on the chip, 4-way | ? | – |
+| 7441, 7445, 7451, 7455 | 32 KB, 32 KB | 8-way | 32 bytes | 256 KB on the chip, 8-way | 9 cycles in total | 1 or 2 MB outside, 7451 and 7455 only |
+| 7447, 7447A, 7457 | 32 KB, 32 KB | 8-way | 32 bytes | 512 KB on the chip, 8-way | 9 cycles in total | outside, 7457 only |
+| 440EP | 32 KB, 32 KB | 64-way | 32 bytes | none | – | – |
+| 460EX | 32 KB, 32 KB | 64-way | 32 bytes | 256 KB, 4-way, between the core and the processor bus; also usable as plain memory | ? | – |
+| PA6T-1682M | 64 KB, 64 KB | 2-way (instruction) | ? | 2 MB, shared by both cores | 24 cycles, load to use | – |
+| e500v2 (P1022) | 32 KB, 32 KB | 8-way | 32 bytes | 256 KB | ? | – |
+| e5500 (P5020, P5040) | 32 KB, 32 KB | 8-way | **64 bytes** | 512 KB per core, 8-way | 11 cycles after the L1 access | 2 MB platform cache, shared |
+
+Sources: 603e, section 1.1.1; 604e, section 1.1; 750GX, section 1.2 `[Manual]`; 750CXe and 750FX, L2 sizes ([PowerPC 7xx](https://en.wikipedia.org/wiki/PowerPC_7xx)) `[Web]`; MPC7450 manual Rev. 3.1, sections 1.1 and 1.2 `[Manual]`; 440: *The PowerPC 440 Core*, table 3, for the associativity, and the data sheets `[Manual]`; PA6T: Hot Chips 18, slides 10, 15 and 18 `[Manual]`; P1022: [product page](https://nxp.com/products/P1022) `[Web]`; e5500 manual, section 5.1 and table 1-2, and the P5020 data sheet `[Manual]`; P5040: [product page](https://nxp.com/products/P5040) `[Web]`.
+
+- **The line size is a correctness matter.** A loop with `dcbz` or `dcbf` that assumes 32 bytes is wrong on the X5000. Ask `GCIT_CacheLineSize`.
+- **The L2 of the e5500 is a victim cache for data.** A line gets there when it leaves the L1 data cache, and it is not copied there when it is loaded (section 5.1). Data therefore fills L1 and L2 one after the other, about 544 KB in all.
+- **PA6T memory:** 100 cycles for a load from an open memory page, 120 from a closed one, 42 from the L1 cache of the other core (slide 18).
+
+---
+
+## Address Translation
+
+| Core | Type | Entries that software sees | First level | Page table search |
+|---|---|---|---|---|
+| 603e | hash table, 4 + 4 BATs | 64 instruction, 64 data, 2-way | the same | **software**, by a fast exception |
+| 604e | hash table, 4 + 4 BATs | 128, 128, 2-way | the same | hardware |
+| 750GX | hash table, 8 + 8 BATs | 128, 128, 2-way | the same | hardware |
+| 744x, 745x | hash table, BATs | 128, 128, 2-way | the same | hardware, optionally software |
+| 440EP, 460EX | Book E | 64, any page size, fully associative | small separate instruction and data TLBs | software |
+| PA6T | hash table, SLB with 64 entries | 1024, 4-way | 64 instruction, 128 data | hardware, 4 searches at a time |
+| e500v2 | Book E | TLB0: 512 for 4 KB pages, 4-way; TLB1: 16 of any size | 64 + 4 each for instructions and data | software |
+| e5500 | Book E | TLB0: 512 for 4 KB pages, 4-way; TLB1: 64 of any size | 64 + 8 each for instructions and data | software |
+
+BAT: block address translation register, a large fixed mapping. Sources `[Manual]`: feature lists named above; e500 manual, section 1.1 and chapter 12; e5500 manual, chapter 6; PA6T, slide 19. The code for each type is in the kernels as expected: `tlbld` and `tlbli` in the Classic kernel, `slbmte` in the X1000 kernel, `tlbwe` in the Sam and X5000 kernels `[RE]`.
+
+With 512 entries for 4 KB pages, TLB0 of the e5500 covers 2 MB of memory. A program that jumps through more than that takes a TLB miss again and again, and each one is an exception handled in software. This is one of the few costs that is *larger* on the X5000 than on an old G3, whose hardware does the search.
+
+---
+
+## Instruction Set Differences
+
+| Core | FPU instructions | Vector | 64-bit instructions | String instructions |
+|---|---|---|---|---|
+| 603e, 604e, 750, 74xx | yes | 74xx: AltiVec | no | yes |
+| 440EP, 460EX | yes | no | no | ? |
+| PA6T | yes | AltiVec | yes, not usable under OS 4 | ? |
+| e500v2 | **no** | SPE | no | no |
+| e5500 | yes, without `fsqrt`, `fre`, `frsqrtes`, `frim` and others | no | yes, not usable under OS 4 | no, the kernel emulates them |
+
+Sources `[Manual]`: feature lists; e5500 manual, table 3-1; EREF 2.0, description of XER, for the missing string instructions of the Freescale Book E cores. Emulation: [Exceptions and Privilege](exceptions_and_privilege.md#instructions-that-the-kernel-emulates). The complete list with run-time tests: [Instruction Set](instruction_set.md#optional-instructions).
+
+---
+
+## What Is Not Known
+
+- Latencies of the 440 core and of its FPU. The user manual of the core was not available.
+- Integer multiply and divide of the PA6T, its line size, and the associativity of its data cache. P.A. Semi published little, and the manual was not available.
+- L2 latencies of the 750 family, the 460EX and the P1022.
+- Clocks, boards and options of single machines, for example whether an AmigaOne CPU module has an L3 cache. `GCIT_L3CacheSize` returns what the kernel found.
+
+---
+
+## References
+
+- Motorola, *MPC603e & EC603e RISC Microprocessors User's Manual*, Rev. 1, 1997 ([bitsavers mirror](https://ftp.mirrorservice.org/sites/www.bitsavers.org/components/motorola/PowerPC/1997_MPC603EUM_MPC603e_EC603e_Users_Manual_Rev_1.pdf))
+- Motorola/IBM, *PowerPC 604e RISC Microprocessor User's Manual*, 3/98 ([bitsavers mirror](https://ftp.mirrorservice.org/sites/www.bitsavers.org/components/motorola/PowerPC/1998_MPC604EUM_PowerPC_604e_Users_Manual.pdf))
+- IBM, *PowerPC 750GX and 750GL RISC Microprocessor User's Manual*, version 1.2, 2006
+- Motorola, *MPC7450 RISC Microprocessor Family User's Manual*, Rev. 3.1, 2004 ([bitsavers mirror](https://ftp.mirrorservice.org/sites/www.bitsavers.org/components/motorola/PowerPC/2004_MPC7450UM_MPC7450_RISC_Microprocessor_Family_Users_Manual_Rev_3.1.pdf))
+- Freescale, AN2203, *MPC7450 RISC Microprocessor Family Software Optimization Guide*, Rev. 2: compares 750, 7400 and 7450
+- IBM, *The PowerPC 440 Core*, 1999 ([bitsavers mirror](https://bitsavers.mirrorservice.org/components/amcc/PPC440/The_PowerPC_440_Core_199909.pdf)); AMCC, data sheets *440EP*, Rev. 1.26, and *460EX*, Rev. 1.19
+- P.A. Semi, *Low-Power, High-Performance Architecture of the PWRficient Processor Family*, Hot Chips 18, 2006 ([slides](https://old.hotchips.org/wp-content/uploads/hc_archives/hc18/2_Mon/HC18.S2/HC18.S2T1.pdf))
+- Freescale, *PowerPC e500 Core Family Reference Manual*, Rev. 1, 2005; *e5500 Core Reference Manual*, Rev. 4; *P5020 QorIQ Integrated Processor* data sheet; *EREF*, Rev. 2.0
+- NXP product pages: [P1022](https://nxp.com/products/P1022), [P5040](https://nxp.com/products/P5040)
+- Wikipedia: [PowerPC 7xx](https://en.wikipedia.org/wiki/PowerPC_7xx)
+- Kernel files of FE Update 3 (exec 54.57), stock and debug
+
+## See Also
+
+- [PowerPC for AmigaOS 4](../01_hardware/powerpc_for_os4.md) — CPU families, `GetCPUInfoTags()`, compiler options
+- [Hardware Platforms](../00_overview/hardware_platforms.md) — machines, clocks, dates
+- [Exceptions and Privilege](exceptions_and_privilege.md) — the three exception designs of these cores
+- [Instruction Set](instruction_set.md) — which instructions exist where
+- [MMU](mmu.md) — address translation of these cores in detail
+- [Floating Point and Vectors](floating_point_and_vectors.md) — FPU, AltiVec and SPE
+- [Performance](performance.md) — how to use the numbers
+- [FE Update 3](../16_updates/update3.md) — the files of each kernel folder

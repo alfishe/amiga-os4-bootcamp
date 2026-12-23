@@ -1,0 +1,384 @@
+[← Home](../README.md) · [User Interface](README.md)
+
+# Intuition in AmigaOS 4 — Window Attributes, New Events, Shared Resources
+
+> **Type**: concept
+> **Applies to**: AmigaOS 4.0 (V50) to 4.1 FE; measured on intuition.library 54.26. Items of V54.31 are marked: they do not exist on that system
+
+## Overview
+
+A 3.x program opens its window on AmigaOS 4 without a change, and then two things surprise its author. The mouse wheel does nothing, because wheel events come in a message class that 3.x did not have. And `window->Flags` says nothing about transparency, because the new properties of a window are not in `struct Window` at all.
+
+All 124 functions of the 3.1 library still exist ([API coverage](../15_references/os3_api_coverage.md)). What AmigaOS 4 adds follows one idea: **a window or screen is an object with attributes that can be read and changed at any time**. In 3.x, `OpenWindowTags()` took tags once, and each later change needed a function of its own, if there was one. Now `SetWindowAttrs()` and `GetWindowAttrs()` accept many of the same tags for the life of the window.
+
+The consequence for new code: use tags and attributes, never the fields of `struct Window` for writing. For a form with buttons, do not use Intuition directly but [ReAction](reaction_basics.md).
+
+---
+
+## What Is Equivalent and What Is New
+
+| Area | AmigaOS 3.x | AmigaOS 4 |
+|---|---|---|
+| Screens, windows, gadgets, IDCMP, requesters | V36 to V40 | Same functions, structures and tags |
+| Change window properties later | `SetWindowTitles()`, `WindowLimits()`, `ModifyIDCMP()`, ... | The same, plus `SetWindowAttrs()` (V50) |
+| Hide a window | close and reopen | `HideWindow()`, `ShowWindow()`, `WA_Hidden` (V50) |
+| Several windows on one port | `CloseWindowSafely()`, copied from the autodoc | `WA_UserPort` (V50) |
+| Mouse wheel | none in V40; added in 3.2 (V47) | `IDCMP_EXTENDEDMOUSE` (V51) |
+| Window shape, transparency, shadow | rectangles, opaque | `WA_ShapeRegion` (V50), `WA_Opaqueness` and others (V53) |
+| Menus | `struct Menu` chains | The same, plus menu objects and context menus (V54) |
+| BOOPSI calls | `DoMethod()` in amiga.lib | Methods of the interface, `IIntuition->IDoMethod()` (V50) |
+| Look of the system | pens in `DrawInfo` | 45 pens, gradients, images: GUI preferences (V50) |
+
+`[SDK intuition/intuition.h, intuition/screens.h]` `[AutoDoc intuition.doc]`
+
+The development went both ways: AmigaOS 3.2 has `IDCMP_EXTENDEDMOUSE`, `WA_Hidden`, `WA_PointerType` and `WA_IconifyGadget` with the values of AmigaOS 4 `[SDK: NDK 3.2 R4, intuition/intuition.h, compared with SDK 54.25]`.
+
+---
+
+## Mechanism
+
+### Who does the work
+
+Intuition is mostly not a task. It is code that runs in two places:
+
+```mermaid
+flowchart LR
+    HID["Mouse and keyboard drivers"] --> ID["input.device task, priority 20"]
+    ID --> IH["Intuition input handler<br/>state machine: drag, menu, gadget"]
+    IH -->|"IntuiMessage"| PORT["UserPort of the window"]
+    IH -->|"BOOPSI methods"| GAD["Gadget class code"]
+    PORT --> APP["Application task"]
+    APP -->|"OpenWindow, SetWindowAttrs"| LIB["Intuition library code"]
+    LIB --> LOCK["Locks shared by both sides"]
+    IH --> LOCK
+```
+
+The input handler runs inside the task of input.device `[RE: x5000-emu, docs/os4-internals.md §6]`. Two rules follow, both valid since 1.x and still the cause of most freezes:
+
+1. Code that runs in the handler (custom gadgets, menu hooks) must not wait, print or call DOS. [BOOPSI on PowerPC](boopsi_on_ppc.md#which-task-runs-your-method) shows with a measurement which code this is.
+2. A task that holds an Intuition or layers lock while it waits for something else stops the mouse pointer and the keyboard for everybody.
+
+### Requests are asynchronous
+
+`SizeWindow()`, `ActivateWindow()` and similar calls ask for a change. The confirmation comes as a message. One call `SizeWindow(w, 20, 20)` produced, in this order: `IDCMP_NEWSIZE` with code 0, `IDCMP_CHANGEWINDOW`, `IDCMP_REFRESHWINDOW` `[Live]`.
+
+---
+
+## Window Attributes
+
+### Tags added since V50
+
+| Tag | Since | Effect |
+|---|---|---|
+| `WA_UserPort` | V50 | Shared message port, see below |
+| `WA_WindowBox` | V50 | Position and size as one `struct IBox` |
+| `WA_Hidden` | V50 | Open without showing |
+| `WA_ToolBox` | V50 | Palette window that does not take the activation |
+| `WA_InFrontOf` | V50 | Place in the depth order; also `WINDOW_FRONTMOST`, `WINDOW_BACKMOST` |
+| `WA_StayTop` | V50 | Always in front of normal windows |
+| `WA_GrabFocus`, `WA_MouseLimits` | V50, V51 | Confine the pointer for a limited time |
+| `WA_ShapeRegion`, `WA_ShapeHook` | V50 | Window that is not a rectangle |
+| `WA_AutoAdjustDClip` | V50 | Move the window into the visible part of the screen |
+| `WA_MenuHook`, `WA_NoMenuKeyVerify` | V50, V51 | Menu control |
+| `WA_WindowName` | V51 | Stable name such as `App.Main`, for tools and preferences; not copied |
+| `WA_AlphaClips`, `WA_AlphaHook`, `WA_Opaqueness`, `WA_OverrideOpaqueness`, `WA_FadeTime`, `WA_NoHitThreshold`, `WA_DropShadows` | V53 | Only with compositing, see [Compositing](../06_graphics/compositing.md#controls) |
+| `WA_PointerType` | V53.37 | A pointer from the built-in set: hand, resize, forbidden, ... |
+| `WA_MenuStrip`, `WA_ContextMenuHook` | V54 | [Menus](menus_requesters_icons.md) |
+| `WA_IconifyGadget` | V54.31 | Iconify button. Reports `IDCMP_CLOSEWINDOW` with code 1 |
+
+`[SDK intuition/intuition.h]` `[AutoDoc intuition.doc/OpenWindowTagList]`
+
+Shapes and alpha maps exclude `WA_GimmeZeroZero` `[AutoDoc intuition.doc/OpenWindowTagList]`.
+
+### Reading and writing
+
+`GetWindowAttr()` returns the number of bytes, 0 for "cannot be read". The variable must have at least 4 bytes, also for a `BOOL` or `uint8` attribute. The list variants return 0 for success, otherwise **the number of the first tag that failed**. Both mirror what the autodoc says, but not every tag that can be set can be read:
+
+| Readable on 54.26 | Not readable |
+|---|---|
+| `WA_Opaqueness`, `WA_OverrideOpaqueness`, `WA_FadeTime`, `WA_NoHitThreshold`, `WA_DropShadows`, `WA_Hidden`, `WA_MouseQueue`, `WA_RptQueue`, `WA_WindowName`, `WA_MenuStrip`, `WA_ContextMenuHook`, `WA_InnerWidth` | `WA_StayTop`, `WA_ToolBox`, `WA_GrabFocus`, `WA_PointerType`, `WA_UserPort`, `WA_NoMenuKeyVerify`, `WA_Colors`, `WA_IconifyGadget` (unknown to this version) |
+
+`[Live: GetWindowAttr() with each tag]`
+
+Defaults read from a new window: opaqueness 255, fade time 0, hit threshold 16, mouse queue 5, key repeat queue 3 `[Live]`. `WA_DropShadows` came back as `0x0000FFFF`, not as -1: the value is stored in 16 bits, so do not compare the 32-bit result with -1 `[Live]`.
+
+**The list stops at the first error.** `SetWindowAttrs(w, WA_Opaqueness, 128, WA_Colors, 0, WA_Title, "new", TAG_DONE)` returned 2, and the title stayed as it was `[Live]`. Put doubtful tags last, or set them alone.
+
+A tag that the library does not know is no error in `OpenWindowTags()`: `WA_IconifyGadget` on 54.26 opened a normal window without the gadget and without `WFLG_HASICONIFY` in the flags `[Live]`. Test that flag, or let window.class make the button; see [ReAction Basics](reaction_basics.md).
+
+### Hidden windows
+
+`HideWindow()` moves the window behind all others and makes it invisible; it stays open, with its port and contents. An active window first gets `IDCMP_INACTIVEWINDOW`. `ActivateWindow()` on a hidden window has no effect `[AutoDoc intuition.doc/HideWindow]` `[Live]`. Prefer it to closing when a tool window comes and goes. It still costs video memory: with compositing each window has a [surface](../06_graphics/compositing.md#what-a-window-costs).
+
+### Toolbox windows
+
+A click in a `WA_ToolBox` window must reach the toolbox, but the document window should stay active. Intuition solves this with a short exchange. One click, as both ports saw it:
+
+```text
+document: IDCMP_INACTIVEWINDOW  code 1
+document: IDCMP_ACTIVEWINDOW    code 1
+toolbox:  IDCMP_ACTIVEWINDOW    code 1
+toolbox:  IDCMP_INACTIVEWINDOW  code 1
+```
+
+`[Live: click injected with AddIEvents(); listed per port, so the order between the ports is not shown]`
+
+Code 1 is `AWCODE_INTERIM` (V51). A program that saves its document or dims its cursor on `IDCMP_INACTIVEWINDOW` must ignore messages with this code. `ActivateWindow()` on a toolbox window did nothing `[Live]`; waiting for `IDCMP_ACTIVEWINDOW` after it waits forever `[AutoDoc intuition.doc/ActivateWindow]`.
+
+### Staying in front
+
+A `WA_StayTop` window kept its place when another window was sent to the front with `WindowToFront()` `[Live]`. Windows with this attribute can still cover each other `[AutoDoc intuition.doc/OpenWindowTagList]`.
+
+---
+
+## Shared Message Port
+
+With `WA_UserPort`, all windows of a program report to one port. In 3.x this needed care: before closing, remove the messages of that window from the port, set `UserPort` to NULL, call `ModifyIDCMP()`. In AmigaOS 4, `CloseWindow()` does it all.
+
+The test: two windows on one port, both resized, messages of both waiting. After `CloseWindow(a)`, the port held only the three messages of `b`; after `CloseWindow(b)` it was empty and still valid `[Live]`. The program frees the port itself.
+
+`msg->IDCMPWindow` says which window a message belongs to.
+
+---
+
+## New and Extended Messages
+
+Every `IntuiMessage` from Intuition is an `ExtIntuiMessage`. Since V50 it has a 32-bit code and a tag list:
+
+```c sdk=intuition/intuition.h
+struct ExtIntuiMessage
+{
+    struct IntuiMessage eim_IntuiMessage;
+    struct TabletData  *eim_TabletData;
+    ULONG               eim_LongCode; /* 32bit version of IntuiMessage.Code */
+    struct TagItem     *eim_TagList;  /* optional taglist */
+};
+```
+
+The tag list was NULL in every message of the tests above `[Live]`; menu messages use it.
+
+| Class | Code | Since | Meaning |
+|---|---|---|---|
+| `IDCMP_EXTENDEDMOUSE` | `IMSGCODE_INTUIWHEELDATA` (0x8000) | V51 | `IAddress` points to `struct IntuiWheelData` |
+| `IDCMP_EXTENDEDKEYBOARD` | `IMSGCODE_INTUIRAWKEYDATA` (0x4000) | V51 | `IAddress` points to `struct IntuiRawKeyData`, 16-bit key codes, for example media keys |
+| `IDCMP_ACTIVEWINDOW`, `IDCMP_INACTIVEWINDOW` | `AWCODE_INTERIM` | V51 | Toolbox click, see above |
+| `IDCMP_NEWSIZE` | `NSCODE_INTERIM`, `NSCODE_FINAL` | V53.43 | During opaque resizing many interim sizes arrive; do expensive layout at the final one |
+| `IDCMP_CLOSEWINDOW` | 1 | V54.31 | Iconify, not close |
+
+`[SDK intuition/intuition.h]` `[AutoDoc intuition.doc/ModifyIDCMP]`
+
+The names in the documentation are not reliable here. The autodoc calls the wheel code `EXMCODE_INTUIWHEELDATA`, and a comment in the header calls the key code `IMSGCODE_RAWKEYDATA`. Neither is defined anywhere in the SDK; the table has the names that compile `[SDK: search over headers, autodocs and examples of SDK 54.25]`. `IDCMP_EXTENDEDKEYBOARD` is in the header only, not in the autodoc.
+
+The deltas are signed. An injected event with Y = -3 arrived as `WheelY` = -3 `[Live]`. The autodoc declares the two fields unsigned, the header signed; the header is right. Only the active window receives wheel messages, and an active gadget swallows them unless it has `GA_NoFilterWheel` `[AutoDoc intuition.doc/ModifyIDCMP]` `[SDK intuition/intuition.h]`.
+
+---
+
+## Watching Screens and Windows
+
+A program that wants to know when a public screen closes, or that lists windows, polled in 3.x or patched functions. `StartScreenNotifyTags()` (V50) sends a message, a signal or calls a hook:
+
+- `SNA_PubName` selects the screen, NULL means all.
+- `SNA_Notify` selects events: screen or window opened, about to close, closed; Workbench opening and closing; locks of public screens; depth changes.
+- Your own actions are not reported.
+
+Another process opened and closed a window on Workbench: three messages arrived, `SNOTIFY_AFTER_OPENWINDOW`, `SNOTIFY_BEFORE_CLOSEWINDOW`, `SNOTIFY_AFTER_CLOSEWINDOW`, all with the same `snm_Object`. A window opened by the listening program itself gave none `[Live]`.
+
+Compare `snm_Object`, but do not follow the pointer: the window can be gone. Only `SNOTIFY_WAIT_REPLY` keeps it alive, by stopping Intuition until you reply. If your program crashes in that moment, Intuition is blocked for good `[AutoDoc intuition.doc/StartScreenNotifyTagList]`.
+
+The most useful case is `SNOTIFY_BEFORE_CLOSEWB`: close or iconify the windows, so that the user can change the screen mode without a "please close all windows" requester.
+
+---
+
+## Shared Pictures
+
+`ObtainBitMapSource()` loads a picture through datatypes, `ObtainBitMapInstance()` converts it for a screen. Both keep a system-wide cache with use counts. Two requests for one PNG file gave the same source, the same instance and the same `struct BitMap`; after the release of all of them the entry was gone `[Live: second request with BMS_NoDiskIO]`. An instance also contains a backfill hook, optionally with a gradient, ready for `WA_BackFill` `[AutoDoc intuition.doc/ObtainBitMapInstanceA]`.
+
+Never draw into such a bitmap. It belongs to everyone.
+
+## Look and Preferences
+
+`DrawInfo` has version 3 with 45 pens, a pointer to its screen and an opaque handle to the GUI settings `[SDK intuition/screens.h]` `[Live]`. `GetGUIAttrs()` reads the settings behind the handle: frame style, scroller style, fonts, spacing. The header states that applications should treat them as read-only and that only the system component IPrefs may change the global ones `[SDK intuition/gui.h]`.
+
+`dri_Depth` was 8 on a screen whose bitmap has depth 24 `[Live]`. Use `GetBitMapAttr(screen->RastPort.BitMap, BMA_DEPTH)` for decisions about color.
+
+For custom drawing in the style of the system there are `ShadeRect()`, `DrawGradient()`, `EmbossDisableRect()` and `DoScrollHook()` (all V50, with autodocs).
+
+### Functions without documentation
+
+These methods are in `interfaces/intuition.h` but in no autodoc: `DrawSysImage()`, `FindMenuKey()`, `GetMarkedBlock()`, `SetMarkedBlock()`, `LockGUIPrefs()`, `OpenGUIPlugin()`, `ObtainIPluginList()`, `SetScreenBitMapInstance()`, `DisableTemplateRGB()`, `SetDisplayBeepHook()`, `IntuitionControl()`, and the class functions `FindClass()` and `LockClassList()` `[SDK: search over all autodocs of SDK 54.25]`. For `IntuitionControl()` the header adds: "No public tags defined so far" `[SDK intuition/intuition.h]`. Do not build on them without tests.
+
+---
+
+## Example: Two Windows, One Port, Wheel
+
+The wheel changes the transparency of the active window. Links with `-lauto`.
+
+```c
+#include <proto/exec.h>
+#include <proto/dos.h>
+#include <proto/intuition.h>
+#include <intuition/intuition.h>
+#include <stdio.h>
+
+struct View4 {
+    struct Window *win;
+    int32 opaque;
+};
+
+static struct Window *open_window(struct MsgPort *port, CONST_STRPTR title,
+                                  CONST_STRPTR name, int32 left)
+{
+    return IIntuition->OpenWindowTags(NULL,
+        WA_Title, title, WA_WindowName, name,
+        WA_Left, left, WA_Top, 60, WA_InnerWidth, 200, WA_InnerHeight, 100,
+        WA_MinWidth, 120, WA_MinHeight, 80, WA_MaxWidth, ~0, WA_MaxHeight, ~0,
+        WA_CloseGadget, TRUE, WA_DragBar, TRUE, WA_DepthGadget, TRUE,
+        WA_SizeGadget, TRUE, WA_Activate, TRUE,
+        WA_FadeTime, 250000,                    /* microseconds */
+        WA_UserPort, port,                      /* shared, never deleted by Intuition */
+        WA_IDCMP, IDCMP_CLOSEWINDOW | IDCMP_NEWSIZE | IDCMP_EXTENDEDMOUSE,
+        TAG_DONE);
+}
+
+static void wheel(struct View4 *v, const struct IntuiMessage *msg)
+{
+    const struct IntuiWheelData *w = msg->IAddress;
+
+    if (msg->Code != IMSGCODE_INTUIWHEELDATA) return;   /* unknown structure */
+    v->opaque -= w->WheelY * 16;
+    if (v->opaque < 64) v->opaque = 64;
+    if (v->opaque > 255) v->opaque = 255;
+    IIntuition->SetWindowAttrs(v->win, WA_Opaqueness, v->opaque, TAG_DONE);
+    printf("wheel %d, opaqueness %ld\n", w->WheelY, v->opaque);
+}
+
+int main(void)
+{
+    struct View4 v[2] = { { NULL, 255 }, { NULL, 255 } };
+    struct MsgPort *port = IExec->AllocSysObjectTags(ASOT_PORT, TAG_DONE);
+    if (port == NULL) return RETURN_FAIL;
+
+    v[0].win = open_window(port, "One", "Demo.One", 60);
+    v[1].win = open_window(port, "Two", "Demo.Two", 320);
+
+    while (v[0].win != NULL || v[1].win != NULL) {
+        uint32 got = IExec->Wait((1UL << port->mp_SigBit) | SIGBREAKF_CTRL_C);
+        struct IntuiMessage *msg;
+
+        while ((msg = (struct IntuiMessage *)IExec->GetMsg(port)) != NULL) {
+            struct View4 *who = msg->IDCMPWindow == v[0].win ? &v[0] : &v[1];
+            BOOL close = FALSE;
+
+            switch (msg->Class) {
+            case IDCMP_CLOSEWINDOW:
+                close = TRUE;
+                break;
+            case IDCMP_NEWSIZE:
+                if (msg->Code == NSCODE_FINAL)      /* skip the interim sizes */
+                    printf("new size %dx%d\n", who->win->Width, who->win->Height);
+                break;
+            case IDCMP_EXTENDEDMOUSE:
+                wheel(who, msg);
+                break;
+            }
+            IExec->ReplyMsg((struct Message *)msg);
+            if (close) {                            /* after the reply */
+                IIntuition->CloseWindow(who->win);  /* strips its messages */
+                who->win = NULL;
+            }
+        }
+        if (got & SIGBREAKF_CTRL_C) break;
+    }
+    IIntuition->CloseWindow(v[0].win);              /* NULL is allowed */
+    IIntuition->CloseWindow(v[1].win);
+    IExec->FreeSysObject(ASOT_PORT, port);
+    return RETURN_OK;
+}
+```
+
+It was run with injected events: wheel 3, wheel -1, a resize and a click on the close button of the second window, then Ctrl-C `[Live]`:
+
+```text
+wheel 3, opaqueness 207
+wheel -1, opaqueness 223
+new size 259x146
+```
+
+`SetWindowAttrs()` with `WA_Opaqueness` has no visible effect on a screen without compositing. Read `SA_Compositing` with `GetScreenAttrs()` if the program depends on it.
+
+---
+
+## When to Use What
+
+| Goal | Choice |
+|---|---|
+| Form, dialog, tool with buttons | window.class, [ReAction Basics](reaction_basics.md) |
+| Game or video in a window | Intuition window, own drawing, `WA_UserPort` if there are several |
+| Full screen without compositing | Own screen, `SA_Compositing` FALSE; see [Displays and Modes](../06_graphics/displays_and_modes.md) |
+| Palette or toolbar | `WA_ToolBox`, handle `AWCODE_INTERIM` |
+| Skinned window | `WA_Borderless` with `WA_AlphaClips`; keep a keyboard way to close it |
+| Window that must be visible for a moment | `WindowToFront()` on a user action, not `WA_StayTop` |
+| React to screen changes | `StartScreenNotifyTags()` with a port |
+
+---
+
+## Pitfalls
+
+### Nested LockScreen()
+
+`LockScreen()` (V50) freezes the display for special drawing, such as dragging. The second call of the same task fails, as the autodoc says. On the test system that was not the end:
+
+```c fragment
+/* Fragment: never do this. */
+IIntuition->LockScreen(screen, 100000);          /* TRUE */
+IIntuition->LockScreen(screen, 100000);          /* FALSE, "already locked" */
+IIntuition->UnlockScreen(screen);
+```
+
+Shortly after the unlock, input.device crashed with an access to address 0, called from intuition.library. From then on no window could be opened or closed by any program. This happened in all three runs, with time limits of 1,000 and 200,000 µs for the second call; a single lock and unlock did no harm `[Live: intuition.library 54.26]`. Whether a second *task* that runs into the time limit causes the same was not tested. Keep one lock per screen in your program and never call the function to find out whether the screen is locked.
+
+### Reply first, then close
+
+```c fragment
+/* Fragment: wrong. CloseWindow() frees or strips the message you still hold. */
+if (msg->Class == IDCMP_CLOSEWINDOW) IIntuition->CloseWindow(win);
+IExec->ReplyMsg((struct Message *)msg);
+```
+
+Copy what you need, reply, then act. The example does this with a flag.
+
+### VERIFY messages and DOS
+
+With `IDCMP_MENUVERIFY`, `IDCMP_SIZEVERIFY` or `IDCMP_REQVERIFY`, Intuition waits for your reply. If your task is inside a DOS call that opened a requester, both wait for each other. A timeout limits the damage since V36, but the user sees a frozen system `[AutoDoc intuition.doc/ModifyIDCMP]`. Clear these flags with `ModifyIDCMP()` before file access.
+
+### Assuming a version
+
+`WA_IconifyGadget` is silently ignored before V54.31. Methods of the interface must be checked as described in [Libraries and Interfaces](../03_exec/libraries_and_interfaces.md).
+
+### What a 3.x programmer will get wrong
+
+- Taking `RPort->BitMap` of a window as the memory where its picture is. It names the screen; see [Compositing](../06_graphics/compositing.md#surfaces).
+- Waiting for wheel events as raw key codes 0x7A and 0x7B, the convention of 3.x (`RAWKEY_WHEEL_UP` in the NDK 3.2). Request `IDCMP_EXTENDEDMOUSE`.
+- `SetPointer()` with sprite data for a wait pointer. Use `WA_BusyPointer` or `WA_PointerType`.
+
+### What a Linux programmer will get wrong
+
+There is no window manager process to restart and no protocol between client and server. Your drawing calls and part of your gadget code execute inside shared system state. A program that crashes with a lock held takes the desktop with it.
+
+---
+
+## References
+
+- SDK 54.25: `intuition/intuition.h`, `intuition/screens.h`, `intuition/gui.h`, `intuition/notify.h`, `intuition/bitmapshare.h`, `interfaces/intuition.h`
+- SDK autodocs: `intuition.doc`
+- NDK 3.2 R4: `intuition/intuition.h`, for the comparison
+- x5000-emu, `docs/os4-internals.md` §6
+
+## See Also
+
+- [ReAction Basics](reaction_basics.md)
+- [BOOPSI on PowerPC](boopsi_on_ppc.md)
+- [Menus, Requesters and Icons](menus_requesters_icons.md)
+- [Compositing](../06_graphics/compositing.md)
+- [Displays and Modes](../06_graphics/displays_and_modes.md)
+- [Messages and Signals](../03_exec/messages_and_signals.md)
