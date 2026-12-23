@@ -60,7 +60,7 @@ The profile of GLQuake on the emulated R200 shows the balance: 42 percent of the
 | 2.23 | `glMapBufferRange()`, base-vertex drawing, variants for the A1222 |
 | 2.24 | `GL_VENDOR` contains the library version |
 
-The changes come from the README of version 2.24. The reference volume has 2.21 (30.11.2015) of both libraries [RE module version strings]. From 2.24 on, a program can read the version with `glGetString(GL_VENDOR)`; for older ones read `lib_Version` and `lib_Revision`.
+The changes come from the README of version 2.24. Both libraries are part of AmigaOS: 2.5 on the FE discs for the Sam460 and the Classic, 2.21 (30.11.2015) on the X5000 disc and on the reference volume, 2.24 in FE Update 2 [RE module version strings]. From 2.24 on, a program can read the version with `glGetString(GL_VENDOR)`; for older ones read `lib_Version` and `lib_Revision`.
 
 ---
 
@@ -181,7 +181,7 @@ ppc-amigaos-gcc -mcrt=newlib -O2 -I$SDKL/common/include/MiniGL mgl_cube.c -o mgl
     -L$SDKL/newlib/lib/MiniGL -lglut -lGLU -lGL -lauto
 ```
 
-**Status:** compiled without warnings and linked with these libraries, both from SDK 54.25 and from the MiniGL 2.24 developer package. The program was run with minigl.library 2.21 on the emulated X5000 with an R200 card [Live]. It starts with the line `MiniGL/Warp3D ATI Radeon (radeon r200) | 1.3` and ends by itself.
+**Status:** compiled without warnings and linked with these libraries, both from SDK 54.25 and from the MiniGL 2.24 developer package. The program was run with minigl.library 2.21 and 2.24 on the emulated X5000 with an R200 card [Live]. It starts with the line `MiniGL/Warp3D ATI Radeon (radeon r200) | 1.3` and ends by itself.
 
 What to know about the pieces:
 

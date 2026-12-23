@@ -53,7 +53,7 @@ All are direct subclasses of `gadgetclass` `[Live: OpenClass() on every class of
 Notes:
 
 - **page.gadget** has an autodoc, but no file. It is inside layout.gadget: open that one, then use the public name `page.gadget`. Its attributes `PAGE_Add`, `PAGE_Current`, `PAGE_Transparent` are in `gadgets/layout.h` `[AutoDoc page_gc.doc]` `[Live: OpenClass("gadgets/page.gadget") fails]`.
-- **partition.gadget** has the public ID `partitiongclass`, and **diffview.gadget** has none at all `[Live: cl_ID after OpenClass()]`. The class diagram in the autodoc calls it `diffviewgclass`, but `NewObject()` with that name returned NULL too `[AutoDoc intuition.doc/--boopsi--]` `[Live]`. For these two, `NewObject(NULL, "<name>.gadget", ...)` returned NULL although the class was open `[Live]`. Use the class pointer that `OpenClass()` gives you.
+- **partition.gadget** has the public ID `partitiongclass`, and **diffview.gadget** has the public ID `diffviewgclass`, as the class diagram in the autodoc says, but only in newer versions: 53.16 (FE Update 2) has it and `NewObject()` accepts it, 53.14 has no ID at all and `NewObject()` returned NULL `[AutoDoc intuition.doc/--boopsi--]` `[Live: cl_ID after OpenClass()]`. For these two, `NewObject(NULL, "<name>.gadget", ...)` returned NULL although the class was open `[Live]`. Use the class pointer that `OpenClass()` gives you.
 - **listview.gadget** has a header (`gadgets/listview.h`), but no autodoc, no interface header and no file. The macro header also contains `StatusObject` for a status bar class that does not exist here. Do not use either `[SDK]` `[Live]`.
 - **colorwheel.gadget** needs `WHEEL_Screen`: without it there was no object, with it there was; every other gadget of the table could be created with an empty tag list `[Live]`.
 - From AmigaOS 3.2, tabs.gadget and listview.gadget have no counterpart. Use clicktab.gadget and listbrowser.gadget.
@@ -157,36 +157,37 @@ The headers mark new attributes with a version. This is the extract for classes 
 
 ### Attributes newer than the installed classes
 
-The SDK is newer than the system that was examined. These names compile, but the class on disk is older than the version in the comment:
+The SDK is newer than most systems. These names compile, but the class on disk can be older than the version in the comment. Bold: too old.
 
-| Attribute | Needs | Installed |
-|---|---|---|
-| `LBCIA_SoftStyle`, `LBCIA_HorizJustify` | 53.68, 53.69 | listbrowser 53.62 |
-| `GA_TEXTEDITOR_MaxUndoLevels`, `GA_TEXTEDITOR_MaxUndoSize`, `GM_TEXTEDITOR_ReplaceAll` | 53.29, 53.30 | texteditor 53.24 |
-| `CLICKTAB_ChooserFlagImage` | 53.49 | clicktab 53.44 |
-| `SBNA_ButtonID` | 53.13 | speedbar 53.12 |
-| `PAGE_CurrentObject` | 54.9 | layout 54.2 |
-| `WINDOW_CopyTitle` | 54.15 | window 54.7 |
+| Attribute | Needs | FE Update 1 | FE Update 2 | FE Update 3 |
+|---|---|---|---|---|
+| `LBCIA_SoftStyle`, `LBCIA_HorizJustify` | 53.68, 53.69 | **listbrowser 53.62** | 53.74 | 53.81 |
+| `GA_TEXTEDITOR_MaxUndoLevels`, `GA_TEXTEDITOR_MaxUndoSize`, `GM_TEXTEDITOR_ReplaceAll` | 53.29, 53.30 | **texteditor 53.24** | **53.28** | 53.32 |
+| `CLICKTAB_ChooserFlagImage` | 53.49 | **clicktab 53.44** | 53.50 | 53.51 |
+| `SBNA_ButtonID` | 53.13 | **speedbar 53.12** | 53.14 | not in the update: as before |
+| `PAGE_CurrentObject` | 54.9 | **layout 54.2** | **54.8** | 54.10 |
+| `WINDOW_CopyTitle` | 54.15 | **window 54.7** | **54.14** | 54.16 |
 
-`[SDK]` compared with `[Live]`
+`[SDK]` compared with `[Live]`; Update 3: `[RE: version strings in the update archive]`
 
-Nothing fails visibly: objects were created with `GA_TEXTEDITOR_MaxUndoLevels` and `CLICKTAB_ChooserFlagImage`, and only `GetAttr()` returned 0 for the two attributes `[Live]`. Check the version of the class library before you depend on one of these.
+Nothing fails visibly on the older classes: objects were created with `GA_TEXTEDITOR_MaxUndoLevels` and `CLICKTAB_ChooserFlagImage`, and only `GetAttr()` returned 0 for the two attributes `[Live]`. Check the version of the class library before you depend on one of these.
 
 ---
 
 ## Installed but Not in the SDK
 
-These class files are on the examined system, but the SDK has neither header nor autodoc. They serve particular programs. An application should not rely on them.
+These class files are on the examined system, but the SDK has neither header nor autodoc. An application should not rely on them. Most are not parts of AmigaOS: they came with the third-party package [Enhancer Software](../16_updates/enhancer_software.md) and are missing on a system without it.
 
 | Class | Version | Origin |
 |---|---|---|
-| `listviewer.gadget`, `optionbutton.gadget`, `progressbar.gadget`, `mediadeck.gadget`, `infodata.gadget` | 53.14, 53.1, 53.12, 53.8, 1.4 | A-EON Technology, according to a string in the file |
-| `sliderbar.gadget`, `select.gadget`, `tickbox.gadget`, `anim.gadget`, `clock.gadget` | 53.21, 53.6, 53.14, 53.1, 53.1 | no name in the file |
-| `time.gadget`, `datesheet.gadget`, `thumblist.gadget`, `piechart.gadget`, `center.gadget` | 1.14, 1.9, 53.14, 52.5, 53.3 | no name in the file |
-| `table.image`, `shared.image` | 53.7, 2.1 | no name in the file |
-| `infowindow.class` | 53.11 | no name in the file; subclass of `window.class` |
+| `listviewer.gadget`, `optionbutton.gadget`, `progressbar.gadget`, `mediadeck.gadget`, `infodata.gadget` | 53.14, 53.1, 53.12, 53.8, 1.4 | Enhancer Software |
+| `sliderbar.gadget`, `select.gadget`, `tickbox.gadget`, `anim.gadget`, `clock.gadget` | 53.21, 53.6, 53.14, 53.1, 53.1 | Enhancer Software |
+| `time.gadget`, `datesheet.gadget`, `piechart.gadget` | 1.14, 1.9, 52.5 | Enhancer Software |
+| `shared.image`, `infowindow.class` | 2.1, 53.11 | Enhancer Software; `infowindow.class` is a subclass of `window.class` |
+| `thumblist.gadget` | 53.14 | Enhancer Software; the Final Edition disc has 53.8 |
+| `center.gadget`, `table.image` | 53.3, 53.7 | on the Final Edition disc |
 
-`[Live: version strings of the files in SYS:Classes]`
+Origin: file lists of the packages `[RE]`. `[Live: version strings of the files in SYS:Classes]`
 
 `AnimObject` in `reaction/reaction_macros.h` refers to `anim.gadget`, but the class itself has no header `[SDK]`.
 

@@ -282,7 +282,7 @@ These files stay at an older level, and with them their defects:
 
 | File | Stays at | Matters for |
 |---|---|---|
-| ram-handler | 54.24 | seek beyond 4 GiB ([F1](../13_diagnostics/known_defects.md#f1-ram-disk-and-4-gib-offsets)) |
+| ram-handler | 54.24 | seek beyond 4 GiB ([F1](../13_diagnostics/known_defects.md#f1-ram-disk-and-4-gib-offsets)); hard links in the root of `RAM:` ([F9](../13_diagnostics/known_defects.md#f9-hard-links-in-the-root-of-ram)) |
 | `PCIGraphics.card`, `ATIRadeon.chip` | 53.18, 53.29 | G1 to G3 |
 | `locale.library` | 54.2 | [I2](../13_diagnostics/known_defects.md#i2-catalogs-in-utf-8), tested again with 54.57 |
 | `input.device`, `keyboard.device` | 53.6, 53.12 | I1, I4 |
@@ -301,7 +301,7 @@ These files stay at an older level, and with them their defects:
 List DEVS:USB/fdclasses PAT #?.info
 ```
 
-Remove what this command shows before you update. More to do before: [Before You Install an Update](../13_diagnostics/stability_on_x5000.md#before-you-install-an-update). Mechanism: [U1](../13_diagnostics/known_defects.md#u1-long-lines-in-usb-driver-descriptions).
+Third-party files in this list are candidates. Mechanism: [U1](../13_diagnostics/known_defects.md#u1-long-lines-in-usb-driver-descriptions).
 
 ### HexToLong() is stricter
 
@@ -326,9 +326,9 @@ BOOL ParseAddress(CONST_STRPTR text, uint32 *address)
 
 Kernel 54.57 without elf.library 54.x, graphics.library 54.256 with kernel 54.30, and programs for newlib 53.87 on an older newlib all lose something: from a missing DMA path to a module that cannot be loaded. If you go back, go back with all Kickstart modules. The [kicklayout](../02_boot/kicklayout_and_loader.md) can hold both sets as two configurations.
 
-### Do not expect a cure for freezes
+### The known hangs are not repaired
 
-If your X5000 freezes with FE Update 2, read [Stability on the X5000](../13_diagnostics/stability_on_x5000.md) first. The known causes in the kernel are still there, and a full `RAM:` disk still destroys the system ([K7](../13_diagnostics/known_defects.md#k7-extended-memory-when-no-page-is-left)).
+The deadlock K1 and the alert under a lock K2 are still in the code of 54.57: [Diagnosing Hangs](../13_diagnostics/diagnosing_hangs.md#what-the-updates-changed). A full `RAM:` disk still destroys the system ([K7](../13_diagnostics/known_defects.md#k7-extended-memory-when-no-page-is-left)).
 
 ## Not Known
 

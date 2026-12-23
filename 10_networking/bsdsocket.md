@@ -190,7 +190,7 @@ Servers can also be started on demand. The superserver runs the program named in
 
 ## newlib Sockets
 
-newlib offers `socket()`, `select()`, `gethostbyname()` and the rest without opening anything. These functions are entry points into newlib.library, which uses bsdsocket.library `[Inferred]` from a linker stub that only jumps to a slot of newlib.library, and from the results below. Measured `[Live]` newlib 53.36:
+newlib offers `socket()`, `select()`, `gethostbyname()` and the rest without opening anything. These functions are entry points into newlib.library, which uses bsdsocket.library `[Inferred]` from a linker stub that only jumps to a slot of newlib.library, and from the results below. Measured `[Live]` newlib 53.36, repeated with 53.62:
 
 - newlib has **its own numbers**. After standard input, output and error, the first socket was 3, while the first number from `ISocket` in the same process was a different one. `getsockname()` on the other kind failed in both directions. Never pass a descriptor from one API to the other.
 - `read()`, `write()` and `close()` work on newlib sockets. With `ISocket` use `recv()`, `send()` and `CloseSocket()`.
@@ -212,7 +212,7 @@ A header newer than the library is a real risk here. The SDK interface header da
 | Function | In the SDK | On the test system `[Live]` |
 |---|---|---|
 | `getaddrinfo()`, `freeaddrinfo()`, `gai_strerror()`, `getnameinfo()`, `gethostbyname_r()`, `gethostbyaddr_r()` of `ISocket` | declared, documented | the slots exist and point to the same code as `Reserved1()`. It returns 0, so `getaddrinfo()` reports **success** and leaves the list NULL |
-| newlib `getaddrinfo()` | declared | linking it makes the program refuse to start: "requires newlib.library 53.49 or newer!" |
+| newlib `getaddrinfo()` | declared | linking it makes the program refuse to start: "requires newlib.library 53.49 or newer!" (newlib 53.36). With 53.62 of FE Update 2 the program starts, and the call returns −11 with the text "no reentrant resolve functions" |
 
 A test for a non-null pointer or for the size of the interface does not reveal such a stub. Ask the library:
 
@@ -233,7 +233,7 @@ if (ISocket->SocketBaseTags(SBTM_GETREF(SBTC_HAVE_GETHOSTADDR_R_API), &have, TAG
 
 So set the socket type and pass the port as a number, or take it from `getservbyname()`. See [N3](../13_diagnostics/known_defects.md#n3-service-names-in-getaddrinfo).
 
-The other groups have tags too: routing, interface, monitoring, DNS, server and kernel memory functions all answered "supported" `[Live]`. The gap is known outside: in August 2022 a contributor to curl wrote in the discussion of a bug report that `getaddrinfo()` "appears to be broken" on AmigaOS 4.x `[Web]`. With `gethostbyname()` copy the result before the next call, because it points to static storage `[AutoDoc]`.
+The other groups have tags too: routing, interface, monitoring, DNS, server and kernel memory functions all answered "supported" `[Live]`. The gap is known outside: in August 2022 a contributor to curl wrote in a pull request that `getaddrinfo()` "appears to be broken" on AmigaOS 4.x `[Web]`. With `gethostbyname()` copy the result before the next call, because it points to static storage `[AutoDoc]`.
 
 One default differs from its documentation: the autodoc says that names are translated from ISO 8859-1 for international domains (`IDNCS_ISO_8859_LATIN_1`, 1). The test system returned 0, `IDNCS_ASCII`, no translation `[Live]`.
 
@@ -241,7 +241,7 @@ One default differs from its documentation: the autodoc says that names are tran
 
 ## Complete Example
 
-An echo server for up to 16 clients in one loop. A child process with its own base tests it over the loopback interface; its end, reported by dos.library as a signal, stops the server. The program was run on the emulated X5000 and printed `echo correct` `[Live]`. Build with `ppc-amigaos-gcc -mcrt=newlib echo.c -lauto`.
+An echo server for up to 16 clients in one loop. A child process with its own base tests it over the loopback interface; its end, reported by dos.library as a signal, stops the server. The program was run on the emulated X5000, Pegasos II and Sam460ex and printed `echo correct` `[Live]`. Build with `ppc-amigaos-gcc -mcrt=newlib echo.c -lauto`.
 
 ```c
 #include <proto/exec.h>
@@ -513,7 +513,7 @@ Right, and that is why a forgotten `htons()` is invisible here and breaks the pr
 - SDK 54.25, `netinclude` tree: `interfaces/bsdsocket.h`, `libraries/bsdsocket.h`, `sys/socket.h`; newlib `sys/select.h`
 - SDK 54.25 autodoc `bsdsocket.doc`: `OpenLibrary`, `SocketBaseTagList`, `WaitSelect`, `GetSocketEvents`, `ReleaseSocket`, `ObtainSocket`, `ObtainServerSocket`
 - Roadshow documentation on the system disk (`Documentation/Roadshow`): `roadshow.doc`, `tcp-handler.doc`, `RoadshowControl.doc`
-- [curl issue 9265: getaddrinfo on AmigaOS 4.x](https://github.com/curl/curl/issues/9265)
+- [curl pull request 9265: threaded resolver on AmigaOS 4.x](https://github.com/curl/curl/pull/9265)
 - [Developing Network Applications](https://wiki.amigaos.net/wiki/Developing_Network_Applications), AmigaOS wiki, for further reading
 
 ## See Also

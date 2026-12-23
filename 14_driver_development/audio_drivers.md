@@ -423,9 +423,12 @@ static uint32 iface_Release(struct Interface *Self) { return --Self->Data.RefCou
 static struct Library *lib_Open(struct LibraryManagerInterface *Self, uint32 version UNUSED)
 {
     struct Library *lib = Self->Data.LibBase;
+    struct ExecIFace *IExec = ((struct DrvBase *)lib)->IExec;
 
+    IExec->Forbid();
     lib->lib_OpenCnt++;
     lib->lib_Flags &= ~LIBF_DELEXP;
+    IExec->Permit();
     return lib;
 }
 
@@ -450,11 +453,14 @@ static APTR lib_Expunge(struct LibraryManagerInterface *Self)
 static APTR lib_Close(struct LibraryManagerInterface *Self)
 {
     struct Library *lib = Self->Data.LibBase;
+    struct ExecIFace *IExec = ((struct DrvBase *)lib)->IExec;
+    APTR seglist = NULL;
 
-    lib->lib_OpenCnt--;
-    if (lib->lib_OpenCnt == 0 && (lib->lib_Flags & LIBF_DELEXP))
-        return lib_Expunge(Self);
-    return NULL;
+    IExec->Forbid();        /* nobody may open between the test and the expunge */
+    if (--lib->lib_OpenCnt == 0 && (lib->lib_Flags & LIBF_DELEXP))
+        seglist = lib_Expunge(Self);
+    IExec->Permit();
+    return seglist;
 }
 
 static struct Library *lib_Init(struct Library *lib, APTR seglist, struct Interface *exec)
@@ -664,7 +670,7 @@ The peak checks the data path. The test sound was a square wave of 12000. Half v
 
 Four places change.
 
-**Find the card** in `lib_Init()`: open expansion.library, call `FindDeviceTags()`, `Lock()` the card and switch on bus mastering. If there is no card, clean up and return `NULL`; AHI then leaves out the modes. This is what the shipped drivers do.
+**Find the card** in `lib_Init()`: open expansion.library, call `FindDeviceTags()`, `Lock()` the card and switch on bus mastering. If there is no card, clean up and return `NULL`; AHI then leaves out the modes. This is what the shipped drivers do. The guidelines ask for the opposite: a driver should open even if its hardware is missing, and a failing init is only tolerated when a needed library cannot be opened `[AutoDoc]` `ahi_sub.doc`, `--background--`.
 
 **Replace the task** by an interrupt server. Sound cards share interrupt lines, so the server must recognize its own card and return 0 otherwise. The register names are placeholders, hence a fragment:
 

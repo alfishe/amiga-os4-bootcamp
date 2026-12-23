@@ -66,7 +66,8 @@ Sizes include the 60 bytes of `InterfaceData`. intuition `main` has 234 slots in
 |---|---|---|
 | `StartPart`, `DoPkt64` | stub | work |
 | `AsyncIO`, `AsyncIOTags` | stub | work |
-| `WaitForChildExit`, `CheckForChildExit` | stub | work |
+| `CheckForChildExit` | stub | work |
+| `WaitForChildExit` | stub | real code, but it can miss the end of the child and hang; reliable from 54.120 `[AutoDoc]` |
 | `DupCmdPathList` | same address as `OBSOLETESeek` | a function of its own |
 | `GetContext`, `SetContext`, `GetFinalData`, `SetChildPID` | stub | **stub** |
 | `GetCliEpilog`, `SetCliEpilog`, `RelativePath`, `SubLock` | stub | **outside the interface** |
@@ -120,7 +121,7 @@ int main(void)
     else
         printf("GetSystemInfo: missing\n");
 
-    printf("WaitForChildExit: %s\n", at_least(dos, 54, 107) ? "usable" : "do not call");
+    printf("WaitForChildExit: %s\n", at_least(dos, 54, 120) ? "usable" : "do not call");
     printf("SubLock: %s\n",          at_least(dos, 54, 132) ? "usable" : "do not call");
     return 0;
 }
@@ -133,7 +134,7 @@ WaitForChildExit: do not call
 SubLock: do not call
 exec 54.30, dos 54.112
 GetSystemInfo: 0 outside, 1 inside Forbid()
-WaitForChildExit: usable
+WaitForChildExit: do not call
 SubLock: do not call
 ```
 
@@ -238,7 +239,8 @@ The Startup-Sequence went from 53.11 to 53.12. `SetPatch` lost `ADDCHIPRAM=2`, a
 | You want | Do |
 |---|---|
 | to run on both | use only functions up to exec 53.89 and dos 53.158, and check all V54 functions as in the example |
-| to use `AsyncIO()` or `WaitForChildExit()` | require dos.library 54.107, and say so in the error message |
+| to use `AsyncIO()` or `CheckForChildExit()` | require dos.library 54.107, and say so in the error message |
+| to wait for a child process | a loop with `CheckForChildExit()` and a short `Delay()`; `WaitForChildExit()` only from 54.120, see [Inside dos.library](../05_dos/dos_internals.md#waitforchildexit-and-checkforchildexit) |
 | to use `SubLock()` | require 54.132, which is newer than Update 2 |
 | to report a bug | name the versions of kernel, dos.library and the module, not "Update 2" |
 
@@ -262,4 +264,4 @@ The release archives were examined after this comparison. They give the exact fi
 - [Module Versions](../15_references/module_versions.md)
 - [Interface Catalog](../15_references/interface_catalog.md)
 - [System Processes](../03_exec/system_processes.md)
-- [Stability on the X5000](../13_diagnostics/stability_on_x5000.md)
+- [Diagnosing Hangs](../13_diagnostics/diagnosing_hangs.md)

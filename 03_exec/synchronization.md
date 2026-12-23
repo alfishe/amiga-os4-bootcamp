@@ -150,7 +150,7 @@ exec keeps a lock word, a nesting count, a waiter list and the owner in it, at t
 
 The autodoc says the uncontended case works "without the use of Forbid/Permit locking" `[AutoDoc]` `exec.doc/MutexObtain`. In 53.89 the functions `Forbid()` and `Permit()` are indeed not called, but their counter is used `[RE]`. The stock kernel contains the same code as the debug kernel. In 54.30 the functions are called.
 
-`MutexRelease()` hands over to the first waiter as the semaphore does. The autodoc notes "that no ownership test is made" `[AutoDoc]` `exec.doc/MutexRelease`: any task can release any mutex, by mistake too.
+`MutexRelease()` hands over to the first waiter as the semaphore does. The autodoc notes "that no ownership test is made" `[AutoDoc]` `exec.doc/MutexRelease`: any task can release any mutex, by mistake too. This is true for the stock kernels 53.89 and 54.30. The debug kernels 54.30 and 54.57 do test it, and stop the task with `ASSERTION FAILED (IExec->FindTask(NULL) == mx->Owner)` `[RE]`; with 54.30 this was seen on the emulated X5000 and Pegasos II `[Live]`. Test a program once with a debug kernel.
 
 ### The Late Wake-Up in exec 53.89
 
@@ -353,10 +353,10 @@ Shared access is granted when the semaphore has no exclusive owner, even if a wr
 
 ### 5. One Release Too Many
 
-`ReleaseSemaphore()` on a free semaphore re-initializes it and raises an alert (`0x01000008`) in 54.30 and 54.57. 53.89 raises it only if the nest count is already negative, so the first surplus call passes in silence; see [Kernel and DOS History](../16_updates/kernel_dos_history.md#the-hotfix-checked-in-the-code) `[RE]`. A mutex gives no alert, and the damage depends on its type:
+`ReleaseSemaphore()` on a free semaphore re-initializes it and raises an alert (`0x01000008`) in 54.30 and 54.57. 53.89 raises it only if the nest count is already negative, so the first surplus call passes in silence; see [Kernel and DOS History](../16_updates/kernel_dos_history.md#the-hotfix-checked-in-the-code) `[RE]`. A mutex gives no alert. The debug kernels 54.30 and 54.57 stop the task with the assertion on the owner, for both types. In the other kernels the damage depends on the type:
 
-- **Recursive (the default):** the call returns silently, and the nesting count is −1 instead of 0. From then on the mutex never becomes free again. The next correct pair of `MutexObtain()` and `MutexRelease()` left it locked, and `MutexAttempt()` of another task returned 0 although nobody held it `[Live]`. The error shows in a place that is correct.
-- **Not recursive:** the release code expects a waiter and finds none. The debug kernel stopped the task with `ASSERTION FAILED (pWaiter != 0)` `[Live]`. The stock kernel has no assertion and reads through the `NULL` pointer `[RE]`.
+- **Recursive (the default):** the call returns silently, and the nesting count is −1 instead of 0. From then on the mutex never becomes free again. The next correct pair of `MutexObtain()` and `MutexRelease()` left it locked, and `MutexAttempt()` of another task returned 0 although nobody held it `[Live]` (53.89); the stock 54.30 has the same code `[RE]`. The error shows in a place that is correct.
+- **Not recursive:** the release code expects a waiter and finds none. The debug kernel 53.89 stopped the task with `ASSERTION FAILED (pWaiter != 0)` `[Live]`. The stock kernel has no assertion and reads through the `NULL` pointer `[RE]`.
 
 Pair the calls in one function, with one exit.
 
@@ -382,7 +382,7 @@ It is for a single flag that one side writes. A sequence such as `counter++` con
 ## Unknown or Not Tested
 
 - Cost on real hardware.
-- The effect of one release too many on a mutex in exec 54.x.
+- The effect of one release too many on a mutex in the stock kernel 54.x was read in the code (54.30) and not run.
 - `Procure()` and `Vacate()` were read in the code and not run.
 
 ## References

@@ -3,7 +3,7 @@
 # Resident Modules
 
 > **Type**: reference
-> **Applies to**: AmigaOS 4.1 FE on the AmigaOne X5000 (exec 53.89, stock kicklayout 53.10 with the debug kernel and one more graphics driver)
+> **Applies to**: AmigaOS 4.1 FE on the AmigaOne X5000 (exec 53.89, a kicklayout with 48 modules, among them the debug kernel and three files of Enhancer Software); totals for three other machines
 
 ## Overview
 
@@ -192,6 +192,24 @@ Exec never starts these by itself. Somebody asks for them:
 | `diskboot.config` | `diskboot` | log `[Live]` |
 
 How a library in this table comes to life depends on the time. Once `ramlib` has patched `OpenLibrary()`, a failed search in memory is followed by a search among the residents, then on disk: the log shows `Library "gadtools.library" not found`, then `Found resident module gadtools.library`, then its init `[Live]`. Before that, `OpenLibrary()` finds only libraries that are already initialized: the log has `Library "elf.library" not found` while its resident was present but had not started `[Live]`, and the caller must use `FindResident()` and `InitResident()` itself, as `strap` and `Graphics Startup` do.
+
+## On Other Machines
+
+The structure and the rules hold on all machines that were examined. The array was sorted by priority and then by RomTag address without exception on each of them `[Live]` (emulated):
+
+| System | Total | SINGLETASK | COLDSTART | AFTERDOS | No pass flag |
+|---|---|---|---|---|---|
+| X5000, 53.89 | 87 | 5 | 58 | 9 | 16 |
+| X5000, 54.30 | 97 | 5 | 67 | 8 | 18 |
+| Pegasos II, 54.30 | 95 | 5 | 62 | 10 | 19 |
+| Sam460ex, 54.30 | 96 | 5 | 63 | 10 | 19 |
+| Classic A4000, 53.70 | 119 | 4 | 60 | 13 | 42 |
+
+- **Common part.** The four residents that start before multitasking, with priorities 120, 110, 106 and 105, and the end of the COLDSTART pass from `syscheck` (−35) to `strap` (−60) are the same everywhere, except for the disk and USB drivers.
+- **Hardware.** The difference is in the drivers: `openfirmware.resource` and `peg2ide.device` on the Pegasos II, `sam460sata.device` on the Sam460ex, `cia.resource`, `trackdisk.device`, `scsi.device` and `cybppc.device` on Classic.
+- **68k residents.** 30 of the residents on Classic have no `RTF_NATIVE`. In the X5000 list above only `dos.library` and three data modules or markers lack it.
+- **`mounter.library`** was a Kickstart module on the X5000 and on Classic, but not in the Pegasos II and Sam460ex systems. There `diskboot` adds the boot nodes.
+- **Three residents that exec cannot find.** The X5000 kernels contain `pager launch`, `pager backend init` and `page_sweeper launch` with the match word 0x0000, so they are missing from the list (54.30: 0x0107752E, 0x010775BA and 0x01077476) `[RE]`. On the other three machines they are valid and start. See [Memory System Internals](../03_exec/memory_system_internals.md#descriptors).
 
 ## Example: Print the List
 

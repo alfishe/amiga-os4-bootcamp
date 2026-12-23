@@ -81,7 +81,7 @@ All tags except the last are described in the change log [AutoDoc OpenGLES2.doc]
 
 ### The error code is not an error code
 
-`aglCreateContext2(ULONG *errcode, struct TagItem *tags)` suggests a detailed answer. In version 3.3 there is none. The disassembled function never stores the first parameter and never writes through it; success and failure differ only in the returned pointer [RE ogles2.library 3.3, `OGLES2_aglCreateContext2`]. Version 2.11 behaves the same way in a test: the call failed on a machine without a Nova card, and the code was still 0 [Live]. So initialize the variable, print it for information, and decide by the pointer.
+`aglCreateContext2(ULONG *errcode, struct TagItem *tags)` suggests a detailed answer. In version 3.3 there is none. The disassembled function never stores the first parameter and never writes through it; success and failure differ only in the returned pointer [RE ogles2.library 3.3, `OGLES2_aglCreateContext2`]. Both 2.11 and 3.3 behave this way in a test: the call failed on a machine without a Nova card, and the code was still 0 [Live]. So initialize the variable, print it for information, and decide by the pointer.
 
 ### Making it current
 
@@ -245,7 +245,7 @@ out:
 }
 ```
 
-It compiles without warnings against SDK 54.25. It was run with ogles2.library 2.11 on the emulated machine used here, which has no card supported by Nova. There it opens the window, prints `no context (code 0)` and ends [Live]. **The rendering part has never been executed here.** On a working system, the first lines show the version string, which in version 3.3 has the form "OpenGL ES 2.0 3.3 on top of Warp3D Nova" [RE string table of ogles2.library 3.3].
+It compiles without warnings against SDK 54.25. It was run with ogles2.library 2.11 and 3.3 on the emulated machine used here, which has no card supported by Nova. There it opens the window, prints `no context (code 0)` and ends [Live]. **The rendering part has never been executed here.** On a working system, the first lines show the version string, which in version 3.3 has the form "OpenGL ES 2.0 3.3 on top of Warp3D Nova" [RE string table of ogles2.library 3.3].
 
 Points worth noticing:
 

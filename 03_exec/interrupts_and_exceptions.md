@@ -59,7 +59,7 @@ The time from `Signal()` in a server until the task ran was 449 µs on average a
 
 | Number | Meaning in exec 53.89 | Source |
 |---|---|---|
-| 0–15 | "legacy" chains with the names from `hardware/intbits.h`. No hardware behind them on an X5000 | `[AutoDoc]` `exec.doc/AddIntServer`, `[RE]` |
+| 0–15 | "legacy" chains with the names from `hardware/intbits.h`. No hardware behind them on an X5000; on Classic they are the sources of the Paula chip | `[AutoDoc]` `exec.doc/AddIntServer`, `[RE]` |
 | 16 and up | source `number - 16` of the interrupt controller | `[RE]`, boot log |
 | `0x01000000` and up | global trap handlers, `TRAPNUM_...`, with `SetIntVector()` only. `AddIntServer()` returned `FALSE` for `TRAPNUM_ILLEGAL_INSTRUCTION`, although header and autodoc allow it | `[SDK]` `exec/interrupts.h`, `[RE]`, `[Live]` |
 
@@ -74,14 +74,14 @@ The boot log shows the second kind. Virtual interrupt 56 is the graphics card on
 
 Never calculate such a number. A PCI driver gets it from `MapInterrupt()`, see [PCI Drivers](../14_driver_development/pci_drivers.md).
 
-Of the 16 legacy chains only 3, 4, 5, 13, 14 and 15 exist in 53.89, 54.30 and 54.57 `[Live]`. For the others the private data pointer in ExecBase is `NULL`, except for 6, which holds data of another kind and no handler `[Live]`, and `AddIntServer()` does not test it `[RE]`. A 3.x program that adds a server to, say, `INTB_AUD0` probably crashes inside exec `[Inferred]`; this was not tried.
+Of the 16 legacy chains only 3, 4, 5, 13, 14 and 15 exist on the X5000 in 53.89, 54.30 and 54.57, and on the emulated Pegasos II and Sam460ex in 54.30 `[Live]`. For the others the private data pointer in ExecBase is `NULL`, except for 6, which holds data of another kind and no handler `[Live]`, and `AddIntServer()` does not test it `[RE]`. A 3.x program that adds a server to, say, `INTB_AUD0` probably crashes inside exec `[Inferred]`; this was not tried. Classic is different: there disk.resource fills the entries 1 and 12 as well, and audio.device 7 to 10 `[Live]` (53.70).
 
 ### The vertical blank
 
 `INTB_VERTB`, number 5, still works. It is a simulation. The servers are not called by exec's interrupt code but by graphics.library 54.226, out of a soft interrupt `[Live]` (return addresses on the stack of a server). Practical differences:
 
 - **`Context` is `NULL`** in a `VERTB` server `[Live]`. A handler that reads `Context->ip` without a test reads address 12.
-- The rate was 70 and 63 calls per second in two runs. In the second of them the interrupt of the graphics card itself came 41 times per second, and `VBlankFrequency` in ExecBase says 50 `[Live, emulated]`. So the rate is neither constant nor what ExecBase promises. Do not use it as a clock; use [timer.device](../09_devices/timer_device.md).
+- The rate was 70 and 63 calls per second in two runs. In the second of them the interrupt of the graphics card itself came 41 times per second, and `VBlankFrequency` in ExecBase says 50 `[Live, emulated]`. The Pegasos II came to about 33 calls per second, and on the Sam460ex **not one call came in 2 seconds**; the reason was not examined (54.30) `[Live, emulated]`. So the rate is neither constant nor what ExecBase promises, and a program must not wait for this interrupt without a way out. Do not use it as a clock; use [timer.device](../09_devices/timer_device.md).
 - The interval between two calls varied from 13.4 to 48 ms `[Live, emulated]`.
 
 ---
@@ -96,7 +96,7 @@ uint32 server(struct ExceptionContext *Context, struct ExecBase *SysBase, APTR u
 1. Read the status register of your hardware. If your device is not the reason, return 0.
 2. Remove the reason, and read back so that the write has reached the card. The line is level-triggered: if it is still active when exec unmasks the source, the handler starts again at once.
 3. Do the minimum, then `Signal()` a task or `Cause()` a soft interrupt.
-4. Return 1. exec 53.89 ignores the value `[RE]` `[Live]`, and so do 54.30 and 54.57 for the vertical blank chain `[Live]`, but the documented meaning is "chain ends here" `[AutoDoc]`, and another version may act on it. For the same reason return 0 whenever you are not sure.
+4. Return 1. exec 53.89 ignores the value `[RE]` `[Live]`, and so do 54.30 and 54.57: one function walks the chains of all sources and never looks at the result `[RE]` (debug kernels of the X5000; 54.30 also for the Pegasos II, Sam460ex and Classic). The vertical blank chain confirms it `[Live]`. But the documented meaning is "chain ends here" `[AutoDoc]`, and another version may act on it. For the same reason return 0 whenever you are not sure.
 
 Allocate the node with `ASOT_INTERRUPT`. exec distinguishes native from 68k handlers by the origin of the code: `AddIntServer()` changes the node type from `NT_INTERRUPT` (2) to `NT_EXTINTERRUPT` (20) for PowerPC code, and calls type 2 nodes through the emulator `[RE]`; the change of the type was seen `[Live]`. Do not test for the type 2.
 
@@ -138,6 +138,7 @@ A server on the vertical blank chain counts. Every tenth call it causes a soft i
 ```c
 #include <stdio.h>
 
+#include <dos/dos.h>
 #include <exec/exec.h>
 #include <exec/exectags.h>
 #include <exec/interrupts.h>
@@ -201,7 +202,9 @@ int main(void)
 
     /* Stage 3: a task, where everything is allowed. */
     for (i = 0; i < 5; i++) {
-        IExec->Wait(c->mask);
+        /* The interrupt may never come: Ctrl-C must work. */
+        if (IExec->Wait(c->mask | SIGBREAKF_CTRL_C) & SIGBREAKF_CTRL_C)
+            break;
         printf("hard %lu, soft %lu\n", (unsigned long)c->hard_count,
                (unsigned long)c->soft_count);
     }
@@ -421,13 +424,14 @@ It "will always return 0 from V50 upward" `[AutoDoc]`, confirmed `[Live]`. The f
 - **Linux: no threaded interrupts, no per-line affinity, no `IRQ_HANDLED` accounting.** exec does not detect a stuck line and does not disable it. The machine just hangs in the handler loop.
 - **Linux: a soft interrupt is not a softirq.** It runs with interrupts off.
 - **3.x: interrupts have no levels.** A priority in the node orders one chain, nothing else.
-- **3.x: `SetIntVector()`** has no Paula sources to offer. Use it, if at all, for the global trap numbers, which the header reserves for system and debugger use.
+- **3.x: `SetIntVector()`** has no Paula sources to offer, except on Classic. Use it, if at all, for the global trap numbers, which the header reserves for system and debugger use.
 
 ---
 
 ## Unknown or Not Tested
 
-- Whether exec 54.x honors the return value of a server on a hardware line; only the vertical blank chain was tested.
+- Two servers on one hardware line with exec 54.x: that the return value is ignored was read in the code there, not measured.
+- Why no `VERTB` server was called on the emulated Sam460ex.
 - What drives the soft interrupt of graphics.library that calls the `VERTB` chain, and its rate on real hardware.
 - The size of the interrupt stack.
 - Why `SetTaskTrap()` refuses the performance monitor trap on some machines and accepts it on others.

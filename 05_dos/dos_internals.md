@@ -154,23 +154,30 @@ A test confirmed the grid. The child of a process ended 1.9 s after its parent h
 
 ### WaitForChildExit() and CheckForChildExit()
 
-Both are real functions in 54.112 and stubs in 53.158 (see [Interface Catalog](../15_references/interface_catalog.md)). `CheckForChildExit()` calls `ProcessScan()` with a hook that looks for a process that was started as a child (`NP_Child`) and whose `pr_ParentID` is yours. `WaitForChildExit()` repeats that until nothing is found. Between two checks it first pauses for 10 ticks and then sleeps until the process list changes `[RE]`.
+Both are real functions in 54.112 and stubs in 53.158 (see [Interface Catalog](../15_references/interface_catalog.md)). `CheckForChildExit()` calls `ProcessScan()` with a hook that looks for a process that was started as a child (`NP_Child`) and whose `pr_ParentID` is yours. `WaitForChildExit()` repeats that until nothing is found. Between two checks it first pauses for 10 ticks with `Delay()` and then sleeps in `Wait(0x100)` until the process list changes `[RE]`.
 
-**The wait has a gap before 54.120.** The autodoc says so in its BUGS section: a child that ends between the check and the `Wait()` is missed, and the parent sleeps until some other process starts or ends `[AutoDoc: dos.doc/WaitForChildExit]`. 54.112 is affected. In a test with eight children that lived 0 to 280 ms the call always came back `[Live]`, but that does not close the gap. On a quiet system the parent can hang. Where this matters, wait for the death message.
+**The wait has a gap before 54.120, and it is 0.2 seconds wide.** The autodoc says in its BUGS section that a child that ends between the check and the `Wait()` is missed, and that the parent then sleeps until some other process starts or ends `[AutoDoc: dos.doc/WaitForChildExit]`. It calls this "remotely possible". But the pause of 10 ticks lies in exactly this place, and in 54.112 a child that ends during the pause is missed nearly every time. In this test the process list was quiet, the parent told its child to end, and another process ended 3.5 s later `[Live]`, emulated Pegasos II and Sam460ex with the same result:
+
+| Child ended after | `WaitForChildExit()` returned after |
+|---|---|
+| 0, 4 or 7 ticks (up to 140 ms) | 3.5 s: only the end of the *other* process woke the parent |
+| 12, 20 or 40 ticks | 0.25, 0.4 and 0.8 s |
+
+In a second series on three machines, eight of nine calls hung in this way. The change signal probably gets lost inside `Delay()` `[Inferred]`. Without another process the parent hangs without a limit. So do not call this function in versions before 54.120. Ask with `CheckForChildExit()` in a loop with a short `Delay()`, as the example below does, or wait for the death message.
 
 | Situation | Measured in 54.112 `[Live]` |
 |---|---|
 | Called directly after `CreateNewProcTags()` | returns `FALSE`, error 205, **without waiting** |
 | Time until a new child is in the list | 4 to 46 ms; the parent was polling at the same priority |
-| Return after the child has ended | 1 to 460 ms later: the wake-up comes from `dos_signal_server` in its half-second steps |
+| Return after the child has ended, outside the gap | 1 to 460 ms later: the wake-up comes from `dos_signal_server` in its half-second steps |
 | For comparison: the death message | 1.3 to 1.5 ms later |
 
 The autodoc confirms the reason: before 54.121 a process was registered in the context of the child, so `CreateNewProc()` could return earlier `[AutoDoc: dos.doc/CreateNewProc]`. In 54.112 that is the normal case, not an exception.
 
-Two rules make the functions usable:
+Two rules for both functions:
 
 1. Let the child signal the parent as its first action, and wait for this signal. A child that can signal has already passed the entry into the list.
-2. Use the death message when you need a result or a fast answer. It works in both versions. If you use both, still take the message from the port before you leave: at the return of `WaitForChildExit()` it may not have arrived, because it comes five steps later.
+2. Use the death message when you need a result or a fast answer. It works in both versions. If you use both, still take the message from the port before you leave: when the child is no longer found, it may not have arrived, because it comes five steps later.
 
 ## Asynchronous I/O
 
@@ -223,7 +230,7 @@ Every request is reported, the aborted ones too. The notification must be collec
 
 ## Complete Example
 
-The program copies a file with `AsyncIOTags()`. At the same time a child adds up the bytes of the source. It shows the version check, the signal that makes `WaitForChildExit()` reliable, the abort with Ctrl-C and the order of the cleanup. The interfaces come from `-lauto`.
+The program copies a file with `AsyncIOTags()`. At the same time a child adds up the bytes of the source. It shows the version check, the start signal that makes `CheckForChildExit()` reliable, the abort with Ctrl-C and the order of the cleanup. The interfaces come from `-lauto`.
 
 ```c
 /* asynccopy: copy a file in the background while a child sums the source */
@@ -329,7 +336,9 @@ int main(int argc, char **argv)
 
             IExec->Wait(job.started);   /* now it is in the process list */
             error = copy(from, to, port, buffer);
-            BOOL waited = IDOS->WaitForChildExit(pid) != 0;
+            BOOL waited = IDOS->CheckForChildExit(pid) != 0;
+            while (IDOS->CheckForChildExit(pid))
+                IDOS->Delay(5);         /* WaitForChildExit() can hang in 54.112 */
             printf("child %s, sum 0x%08lx over %lld bytes\n",
                    waited ? "was still running" : "had ended before",
                    job.sum, job.bytes);
@@ -364,7 +373,7 @@ needs dos.library 54.107, this is 53.158
 
 - The buffer, the port and both file handles live until the message has arrived. There is no way out of `copy()` before that.
 - The version check is not decoration. In 53.158 the slot of `AsyncIO()` exists and leads to a stub.
-- `job` is on the stack of `main()`. That is allowed only because `WaitForChildExit()` stands before every return that follows the creation of the child.
+- `job` is on the stack of `main()`. That is allowed only because the loop with `CheckForChildExit()` stands before every return that follows the creation of the child.
 - The files are closed after the last request has been answered.
 
 ## When to Use What
@@ -375,7 +384,7 @@ needs dos.library 54.107, this is 53.158
 | Many small files | one child process with a loop and ordinary `Read()`, `Write()` |
 | The same on Update 1 | a child process with a death message |
 | End of a child: result needed, or fast | death message |
-| Last safety net before `main()` returns | `WaitForChildExit(0)`, after every child has reported its start |
+| Last safety net before `main()` returns | a loop with `CheckForChildExit(0)` and `Delay()`, after every child has reported its start; `WaitForChildExit(0)` only from 54.120 on |
 | List of volumes | `DOS_VOLUMELIST` |
 | React to inserted disks | `NotifyDosListChange()`, then a new snapshot |
 | Handler adds or removes its volume node | `NonBlockingModifyDosEntry()` |
@@ -392,7 +401,7 @@ These are the points of dos.library at which one process blocks others. The mech
 | a handler that does not reply | each program that uses this one volume | waits without a time limit in `DoPkt()` |
 | between steps 4 and 9 of the cleanup | the parent, if it waits for the message | the process is missing in the list, but its task exists |
 
-Exec does not release the semaphores of a dead task. In a test a child took a semaphore and ended; afterward `AttemptSemaphore()` failed, and the owner field still held the address of the task that no longer existed `[Live]`, both versions. For a diagnosis on a hung machine, look at what the stopped tasks wait for: many tasks in `ObtainSemaphore()` called from `LockDosList()` point to the first row, and the owner in the semaphore is the culprit, if its task still exists. [Live Inspection](../13_diagnostics/live_inspection.md) shows how to get such lists. On a real board this needs a serial console; that check has not been made for this article.
+Exec does not release the semaphores of a dead task. In a test a child took a semaphore and ended; afterward `AttemptSemaphore()` failed, and the owner field still held the address of the task that no longer existed `[Live]`, both versions. For a diagnosis on a hung machine, look at what the stopped tasks wait for: many tasks in `ObtainSemaphore()` called from `LockDosList()` point to the first row, and the owner in the semaphore is the culprit, if its task still exists. [Live Inspection](../13_diagnostics/live_inspection.md) shows how to get such lists.
 
 ## Pitfalls
 
@@ -407,7 +416,7 @@ FreeEverything();
 
 **Why it fails**: the child is not in the list yet.
 
-**Right**: a start signal from the child first, as in the example, or a death message.
+**Right**: a start signal from the child first and then a loop with `CheckForChildExit()`, as in the example, or a death message.
 
 ### 2. DOS Calls Under the DosList Lock
 
@@ -456,7 +465,6 @@ IDOS->UnLockDosList(LDF_VOLUMES | LDF_READ);
 
 - What `Close()` with a running request does to the asynchronous process in the end.
 - Whether later versions report the result of a change made by `dos_nbmd_process`.
-- Which of the points in "Where the Whole System Can Stop" is behind hangs that are seen on real boards. That needs a task list from a hung board.
 - The behavior of 54.121 and newer; the change in `CreateNewProc()` is taken from the autodoc only.
 
 ## References

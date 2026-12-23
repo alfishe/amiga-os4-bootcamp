@@ -114,9 +114,9 @@ struct TimerIFace *ITimer = (struct TimerIFace *)
 | `console.device` | 53.99 | 6, console | 1–3, 9–0xc, 0xf–0x12, 0x4000 | yes |
 | `clipboard.device` | 53.3 | 9, clipboard | 2–4, 9–0xc, 0x4000 | yes |
 | `ahi.device` | 6.6 | 0, unknown | 1–3, 6–8, 0x4000 | yes |
-| `usbsys.device` | 53.14 | query fails with −15 | – | yes |
+| `usbsys.device` | 53.22 | 0, unknown | 2, 3, 0x4000; needs a [special request](#new-style-devices) | yes |
 
-All rows `[Live]`; `ahi.device` and `console.device` were opened with unit −1, which gives access without a real unit. Only the drivers for physical disks and `keyboard.device` lack a second interface. Whether a device has one must be tested with `GetInterface()`; the query does not tell. `keyboard.device` 53.12 breaks this test: its interface list contains only `__device`, but `GetInterface()` returns 0xFFFFFFFF instead of NULL for any other name `[Live]`. Do not use or drop that value.
+All rows `[Live]`, all with FE Update 1 except `usbsys.device`; `ahi.device` and `console.device` were opened with unit −1, which gives access without a real unit. Only the drivers for physical disks and `keyboard.device` lack a second interface. Whether a device has one must be tested with `GetInterface()`; the query does not tell. `keyboard.device` 53.12 breaks this test: its interface list contains only `__device`, but `GetInterface()` returns 0xFFFFFFFF instead of NULL for any other name `[Live]`. Do not use or drop that value.
 
 ## New Style Devices
 
@@ -139,7 +139,8 @@ Rules that follow from the header and the measurements:
 - **Test the type first, then the command.** The numbers above 0x8000 only have a meaning within a type.
 - **Do not send a command that is not in the list and rely on the error.** `p5020sata.device` does not list 0x18 (`TD_READ64`). It answers −3 if length and offset are zero, but with a length of 512 it reports error 0 and transfers nothing `[Live]`.
 - The list has no order and need not be complete. `p5020sata.device` lists 0x1d and 0x1e, which no SDK header explains; the driver code shows a private pair that gets and sets driver options `[RE]`.
-- **A failed query is not proof of a missing device.** `usbsys.device` opens and works but does not know the command `[Live]`.
+- **A failed query is not proof of a missing device.** `p50x0_eth.device` 52.6 works and answers −3 ([Driver Models](../14_driver_development/driver_models.md#network)).
+- **The request can be the reason for the failure.** `usbsys.device` answers a query in an ordinary request with −15, which is `USBERR_BADARGS` `[SDK]` `usb/system.h`. The same query in a request from `USBAllocRequest()` succeeds `[Live]` usbsys.device 53.22. The error numbers of a class can overlap those of Exec and of other classes, so read them in the header of the class.
 - Open an unknown device with a request of at least `sizeof(struct IOStdReq) + 128` bytes. Some devices initialize the request without checking its size `[AutoDoc: exec.doc/OpenDevice]`.
 
 ## Memory for a Request
@@ -293,6 +294,8 @@ p5020sata.device: type 5, commands 0x4000 0x1c 0x2 0x3 0x4 0x5 0x16 0xe 0xf 0xb 
 read: error 0, 4096 bytes, first long 0x5244534b
 ```
 
+The program also ran on an emulated Pegasos II and Sam460ex with their disk drivers, `peg2ide.device` and `sii3112ide.device` 53.22, and on an emulated Classic Amiga with `cybppc.device` 53.2 `[Live]`. Give the name of the driver as the argument: it differs from machine to machine, and from FE Update 2 on the X5000 driver itself is called `p50x0sata.device` ([Drivers and Network History](../16_updates/drivers_network_history.md)).
+
 Note what the function does when the time is over: it asks for the abort and then waits without a limit. If the device ignores the abort, the program hangs until the command ends. That is unavoidable; the request and the buffer cannot be reused before.
 
 ## What `AbortIO()` Is Worth
@@ -360,7 +363,6 @@ Reusing a request before `WaitIO()` relinks a node that is still in a list. The 
 
 ## What Is Not Known
 
-- What `usbsys.device` means by error −15.
 - Which devices accept `SendIO()` from an interrupt. The autodocs read for this article do not give a list.
 
 ## References

@@ -150,7 +150,7 @@ ppc-amigaos-gcc -isystem $SDK/local/common/include client.c -lssl -lcrypto
 
 | Option | File | Content |
 |---|---|---|
-| `-lauto` | `libauto.a` | opens libraries and interfaces before `main()`, on demand: 71 libraries, plus the `debug` interface of exec |
+| `-lauto` | `libauto.a` | opens libraries and interfaces before `main()`, on demand: 67 libraries, classes and devices, plus the `debug` interface of exec |
 | `-lamiga` | `libamiga.a` | functions of the old amiga.lib: `NewList`, `HotKey`, `CreateExtIO`. **Not** `DoMethod()` and `CoerceMethod()`: `amiga_lib.doc` describes them, but the library has only empty objects of that name and linking fails `[RE]`. Use `IIntuition->IDoMethod()` |
 | `-ldebug` | `libdebug.a` | `kprintf()` and its family; use `IExec->DebugPrintF()` in new code |
 | `-lunix` | `libunix.a` | Unix path names; see [C Runtimes](c_runtimes.md) |

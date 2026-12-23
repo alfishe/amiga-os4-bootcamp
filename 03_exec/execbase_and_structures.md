@@ -68,7 +68,7 @@ Sizes such as 34 and 46 are not multiples of 4. If you put your own data behind 
 | 38 | 0x26 | 4 | `ChkBase` | complement of the base address: `0xFDD1834D` |
 | 62 | 0x3E | 4 | `MaxLocMem` | 0: no chip memory |
 | 82 | 0x52 | 2 | `ChkSum` | |
-| 84 | 0x54 | 192 | `IntVects[16]` | 12 bytes each; only 3, 4, 5, 13, 14, 15 and private data in 6 are used, see [Interrupts](interrupts_and_exceptions.md#interrupt-numbers) |
+| 84 | 0x54 | 192 | `IntVects[16]` | 12 bytes each; only 3, 4, 5, 13, 14, 15 and private data in 6 are used, more on Classic, see [Interrupts](interrupts_and_exceptions.md#interrupt-numbers) |
 | 276 | 0x114 | 4 | `ThisTask` | running task. Obsolete, use `FindTask(NULL)` |
 | 280 | 0x118 | 4 | `IdleCount` | 0, did not change |
 | 284 | 0x11C | 4 | `DispCount` | number of task switches; +408 and +769 in one second, in two runs with an idle desktop |
@@ -103,7 +103,7 @@ Sizes such as 34 and 46 are not multiples of 4. If you put your own data behind 
 | 554 | 0x22A | 4 | `KickCheckSum` | |
 | 560 | 0x230 | 4 | `ex_LaunchPoint` | private |
 | 564 | 0x234 | 4 | `ex_RamLibPrivate` | private |
-| 568 | 0x238 | 4 | `ex_EClockFrequency` | 25,000,000, not 709,379: the time base of the P5020 |
+| 568 | 0x238 | 4 | `ex_EClockFrequency` | 25,000,000, not 709,379: the time base of the P5020. Other emulated machines: 33,333,333 (Pegasos II), 1,150,000,011 (Sam460ex). Classic measures it at each boot: values from 16,993,760 to 66,314,020 in different boots of the emulator |
 | 572 | 0x23C | 4 | `ex_CacheControl` | 0 |
 | 576 | 0x240 | 4 | `ex_TaskID` | 0, not used as task counter |
 | 600 | 0x258 | 4 | `ex_MMULock` | 0 |
@@ -111,7 +111,7 @@ Sizes such as 34 and 46 are not multiples of 4. If you put your own data behind 
 | 628 | 0x274 | 4 | `ex_MemHandler` | private |
 | 632 | 0x278 | 4 | `MainInterface` | equals `IExec`; the first field of the V50 part |
 | 636 | 0x27C | 4 | `Private01` | |
-| 640 | 0x280 | 4 | `Private02` | 1,250,000 = quantum in ticks of the time base, 50 ms `[RE]` |
+| 640 | 0x280 | 4 | `Private02` | 1,250,000 = quantum in ticks of the time base, 50 ms `[RE]`. Not 50 ms on every machine, see [Tasks and Scheduling](tasks_and_scheduling.md#the-quantum-is-50-ms) |
 | 648 | 0x288 | 4 | `Private04` | page backend (x5000-emu, `docs/os4-internals.md` §3.2) |
 | 652 | 0x28C | 4 | `Private05` | VM area structure (same source) |
 | 656 | 0x290 | 14 | `Private06` | a list |

@@ -176,8 +176,8 @@ The value in `ps_Jump` is the compatibility trick. Old software converts the BPT
 
 A small program produced eight segments, and only some of them hold program sections. elf.library puts its own bookkeeping into the same list: the handle, the section headers, the program headers, and the section table `[Live]`. `UnLoadSeg()` can therefore release everything by walking one list `[Inferred]`. It also means that **the number and the order of segments say nothing about the number of sections**.
 
-> [!NOTE]
-> The autodoc says that since V54.40 the section image is no longer inside the segment. Programs should ask `GetSegListInfo()` for `GSLI_SectionData` and `GSLI_SectionSize`. dos 53.158 does not know these tags: a query matched none of them `[Live]`.
+> [!IMPORTANT]
+> The table and the eight segments describe dos 53.158 with elf.library 53.27. Since V54.40 the section image is no longer inside the segment `[AutoDoc dos/GetSegListInfo]`. With dos 54.112 and elf.library 53.30 (emulated X5000 and Pegasos II) the list has one segment of 60 bytes for each loaded section that is not empty, and `ps_Entry` is `_start` in all of them `[Live]`. Ask `GetSegListInfo()` for `GSLI_SectionData` and `GSLI_SectionSize`. These tags work in 54.112; dos 53.158 does not know them, and a query matched none `[Live]`.
 
 ## Starting the Program
 
@@ -313,7 +313,7 @@ path[9] = '1';
 
 **Wrong**: rely on the `$STACK:` cookie alone, and trust the first test after a rebuild.
 
-**Why**: `FindSegmentStackSize()` in dos 53.158 keeps the last ten results. A cached result is valid for 20 seconds, and each hit starts that time again. An entry is recognized by the address of the seglist, its next pointer, and the size of its first segment, not by the content `[RE]`. Unloading a program does not remove its entry. `RunCommand()` uses this function `[AutoDoc dos/RunCommand]`, so a program can start with the stack size of another one. In a test, segments of equal size were created and freed one after the other at the same address. The first had the cookie 77777. The next three also returned 77777, although two contained 88888 and one had no cookie at all. A segment with another size at that address gave the correct answer `[Live]`. The example above once printed `stack request: 0` for the same reason, because another program had just been at its address `[Live]`. The autodoc mentions the cache only for V54; whether 54.x has the same weakness was not tested.
+**Why**: `FindSegmentStackSize()` in dos 53.158 keeps the last ten results. A cached result is valid for 20 seconds, and each hit starts that time again. An entry is recognized by the address of the seglist, its next pointer, and the size of its first segment, not by the content `[RE]`. Unloading a program does not remove its entry. `RunCommand()` uses this function `[AutoDoc dos/RunCommand]`, so a program can start with the stack size of another one. In a test, segments of equal size were created and freed one after the other at the same address. The first had the cookie 77777. The next three also returned 77777, although two contained 88888 and one had no cookie at all. A segment with another size at that address gave the correct answer `[Live]`. The example above once printed `stack request: 0` for the same reason, because another program had just been at its address `[Live]`. dos 54.112 has the same weakness: the same test gave 77777 for all four `[Live]`, emulated X5000 and Pegasos II.
 
 **Right**: a program with a large stack requirement compares `tc_SPUpper` and `tc_SPLower` of its own task at the start, and runs its main work in a new process with `NP_StackSize` if the stack is too small.
 
@@ -326,7 +326,7 @@ path[9] = '1';
 ## What Is Not Known
 
 - Why elf.library 53.27 skips the program header with `.rodata` and allocates its sections separately is not documented.
-- The behavior of the 54.x loader was taken from the autodocs, not tested.
+- The internals of the loader after elf.library 53.30 were not examined. With 53.30 the loader accepted and refused the same test files as 53.27 `[Live]`.
 
 ## References
 

@@ -146,7 +146,7 @@ iteration 190: hi=00000000 lo=00005678
 long: lost 126 of 20000
 ```
 
-The lower half always survived. A single short run looks correct, which is what makes the error hard to find `[Live]`.
+exec 54.30 does the same: 108 of 20,000 rounds lost the upper half `[Live]`. The lower half always survived. A single short run looks correct, which is what makes the error hard to find `[Live]`.
 
 The compiler does not protect you. GCC 11.5.0 was asked for assembler output of the same small functions with different options `[RE]`:
 
@@ -346,7 +346,6 @@ The emulator reports 2000 MHz because the simulated firmware says so. Instructio
 
 ## What Is Not Known
 
-- Whether exec 54.x saves 64-bit registers. The `ExceptionContext` of SDK 54.25 has 32-bit fields, which speaks against it `[Inferred]`.
 - What `GCIT_VectorUnit` and `GCIT_Extensions` return on a running A1222 or X1000.
 
 ## References

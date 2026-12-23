@@ -74,7 +74,7 @@ For an application this meant one port per display system. For the user it meant
 
 ## Step 3: System RTG — CyberGraphX and Picasso96
 
-**CyberGraphX** (Thomas Sontowski and Frank Mariak, later with phase5) came in 1995 with the CyberVision 64. According to the published history it was the first RTG software that allowed true-color screens for Workbench and for applications [Web 1] [Web 6]. **Picasso96** (Alexander Kneer and Tobias Abt) followed in 1996 for the cards of Village Tronic and is largely compatible with it [Web 1]. Both do the same trick: they replace functions of graphics.library, so that `RectFill()` or `Text()` on a card's bitmap goes to a card driver.
+**CyberGraphX** (Thomas Sontowski and Frank Mariak, later with phase5) came in 1995 with the CyberVision 64. According to the published history it was the first RTG software that allowed true-color screens for Workbench and for applications [Web 1] [Web 6]. **Picasso96** (Alexander Kneer and Tobias Abt, named in the copyright text of graphics.library [RE: 54.226, strings]) followed in 1996 for the cards of Village Tronic and is largely compatible with it [Web 1]. Both do the same trick: they replace functions of graphics.library, so that `RectFill()` or `Text()` on a card's bitmap goes to a card driver.
 
 ### What changed for applications
 

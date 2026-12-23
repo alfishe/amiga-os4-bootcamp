@@ -50,7 +50,7 @@ graph TD
 
 ## What Is Installed on the Reference System
 
-The version strings below were read from the files on the AmigaOS 4.1 FE volume for the X5000 that this knowledge base uses as its reference [RE module version strings]. They describe an installation with parts of A-EON's Enhancer Software on it, not a plain CD installation. The 3D files are on the level of a beta of its version 2.0; which release has which version is listed in [Enhancer Software](../16_updates/enhancer_software.md).
+The version strings below were read from the files on the AmigaOS 4.1 FE volume for the X5000 that this knowledge base uses as its reference [RE module version strings]. The files come from two sources. **AmigaOS** contains Warp3D, its drivers, MiniGL and MGLUT; the X5000 disc has the versions below. The discs of 2014 for the Sam460 and the Classic have Warp3D 53.22 and MiniGL 2.5, and FE Update 2 brings MiniGL 2.24 [RE module version strings]. **Warp3D Nova and ogles2.library are not part of AmigaOS**: they belong to A-EON's Enhancer Software, and the versions here are on the level of a beta of its version 2.0; which release has which version is listed in [Enhancer Software](../16_updates/enhancer_software.md).
 
 | File | Version | Role |
 |---|---|---|

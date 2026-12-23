@@ -15,7 +15,7 @@ The reason is the unit of the journal. It protects one group of 32 blocks agains
 
 What was examined and how:
 
-- **On disk**: the format notes of x5000-emu, made from the disk of a real X5000 and from the handler. New parts here: hard links, extension blocks, the journal head.
+- **On disk**: the format notes of x5000-emu, made from an NGFS partition written by an X5000 and from the handler. New parts here: hard links, extension blocks, the journal head.
 - **In the code**: the disassembly of the handler `[RE]`. These statements hold for every machine that runs this file.
 - **In operation**: an emulated X5000 (dos 53.158, `p5020sata.device`) with an empty 200 MiB partition. The emulator recorded every write command in order. Any prefix of this recording is a possible state after a power cut, and such states were mounted again.
 
@@ -190,7 +190,7 @@ Lines 1 and 5 are harmless. Lines 2 and 4 are not, because the damage grows. The
 
 ### The Journal Overwrites Itself
 
-There is one more hole, and it is in the arithmetic. The journal is 33 blocks long, clusters are 32 blocks long, and the root directory is the first block behind the journal. **The cluster of the root directory therefore contains the end of the journal**, unless the root directory happens to start a cluster. In the test volume it was 31 blocks, in the disk of the real X5000 it is 3.
+There is one more hole, and it is in the arithmetic. The journal is 33 blocks long, clusters are 32 blocks long, and the root directory is the first block behind the journal. **The cluster of the root directory therefore contains the end of the journal**, unless the root directory happens to start a cluster. In the test volume it was 31 blocks. The number depends on the size of the partition: with the layout shown under [Complete Example](#complete-example) it is 3.
 
 When the root directory is saved, its copy is written to the journal, and then the group is written in place, over the journal. If this second command is interrupted between the copy of the last blocks and the head, the head is still valid, but part of the copy is already overwritten. The replay then writes wrong blocks.
 
@@ -503,7 +503,7 @@ IExec->Wait(SIGF_SINGLE);                /* may wait for ever */
 
 ## What Is Not Known
 
-- Whether crashes of real X5000 systems with NGFS partitions leave such states, and how often. `NGFCheck` on a volume that has seen crashes would show it: look for "not allocated".
+- How often a crash on real hardware leaves such states.
 - How drives in a real X5000 divide a 64 KiB or 128 KiB write when the power fails.
 - The behavior on USB media, and the meaning of the bits in `ENVARC:NFS_SETTINGS`. The default is 0x4051; bit 0x40 switches the journal on `[RE]`.
 - Versions newer than 54.34. None was available here.

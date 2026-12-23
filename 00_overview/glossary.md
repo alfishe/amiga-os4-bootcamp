@@ -3,7 +3,7 @@
 # Glossary — Terms and Abbreviations
 
 > **Type**: reference
-> **Applies to**: AmigaOS 4.0 to 4.1 Final Edition; numbers from the emulated X5000 with 4.1 FE Update 1
+> **Applies to**: AmigaOS 4.0 to 4.1 Final Edition; numbers from emulated machines, named where they differ
 
 ## Overview
 
@@ -16,8 +16,8 @@ This page defines the terms that the articles of this knowledge base use without
 | **A1222, A1222 Plus** | Small board with a P1022 processor. Its cores have no classic floating-point unit | [Hardware Platforms](hardware_platforms.md) |
 | **AHI** | The sound system: `ahi.device`, a mode database and one driver library per card type. `audio.device` is a client of it | [Sound](../09_devices/ahi_audio.md) |
 | **AltiVec** | Vector unit of the G4 and, in a compatible form, of the PA6T. The X5000 has none | [PowerPC](../01_hardware/powerpc_for_os4.md) |
-| **amigaboot** | Second-stage loader of the X5000. It knows partitions and Amiga file systems and reads the Kickstart files | [Firmware and amigaboot](../02_boot/firmware_and_amigaboot.md) |
-| **AmigaInput** | Library with drivers for joysticks and gamepads; takes the place of `gameport.device` | [Driver Models](../14_driver_development/driver_models.md) |
+| **amigaboot** | Second-stage loader of the machines with U-Boot, `amigaboot.of` on the Pegasos II. It knows partitions and Amiga file systems and reads the Kickstart files | [Firmware and amigaboot](../02_boot/firmware_and_amigaboot.md) |
+| **AmigaInput** | Library with drivers for joysticks and gamepads; the interface for game controllers on machines without a game port | [Driver Models](../14_driver_development/driver_models.md) |
 | **AmiUpdate** | Program that updates single components between releases | [Versions](os_versions.md) |
 | **Aperture** | The part of video memory that the CPU can reach through a window of the bus | [Framebuffers and VRAM](../06_graphics/framebuffers_and_vram.md) |
 | **ATAPI** | Protocol that carries SCSI commands to optical drives over an ATA connection | [CD and Optical Drives](../09_devices/cd_and_optical.md) |
@@ -49,7 +49,7 @@ This page defines the terms that the articles of this knowledge base use without
 | **DSI** | Data Storage Interrupt: the exception after an access to an address that is not mapped or not allowed | [Crash Logs](../13_diagnostics/crash_logs.md) |
 | **EA** | Effective address: the address that a program uses, before translation by the MMU | [PCI Express](../01_hardware/pcie.md#the-three-address-spaces) |
 | **e5500** | Processor core of the X5000, 64-bit by design, used in 32-bit mode | [PowerPC](../01_hardware/powerpc_for_os4.md) |
-| **E-clock** | Clock behind `ReadEClock()`. About 0.7 MHz on a 68k Amiga, 25 MHz on the test machine `[Live]` | [timer.device](../09_devices/timer_device.md) |
+| **E-clock** | Clock behind `ReadEClock()`. About 0.7 MHz on a 68k Amiga. On OS 4 the time base: 25 MHz on the X5000, 33.3 MHz on the Pegasos II, 1150 MHz on the Sam460ex, all emulated `[Live]` | [timer.device](../09_devices/timer_device.md) |
 | **EmuTrap** | The stub through which emulated 68k code enters a native function | [Petunia](../04_executables/petunia_68k.md#from-68k-to-native-the-emutrap) |
 | **Endpoint** | Address inside a USB device that data goes to | [USB Stack](../09_devices/usb_stack.md) |
 | **Enhancer Software** | Separately sold package of A-EON Technology, not a part of AmigaOS. Contains RadeonHD.chip, RadeonRX.chip, Warp3D Nova and ogles2.library, and replaces commands, classes and datatypes of the system | [Enhancer Software](../16_updates/enhancer_software.md) |
@@ -57,7 +57,7 @@ This page defines the terms that the articles of this knowledge base use without
 | **ExecSG** | "Second generation" exec: the kernel of AmigaOS 4 | [ExecSG Overview](../03_exec/execsg_overview.md) |
 | **Extended memory object** | Memory without a fixed address, seen through a movable window; for more than the address space can hold | [Virtual Memory](../03_exec/virtual_memory_pager.md) |
 | **FE** | Final Edition, the edition of 4.1 published in 2014 | [Versions](os_versions.md) |
-| **FFS, SFS, NGFS** | The file systems for hard disk partitions | [File System Catalog](../05_dos/filesystem_catalog.md) |
+| **FFS, SFS, JXFS, NGFS** | The file systems for hard disk partitions; which of them a system has depends on the disc | [File System Catalog](../05_dos/filesystem_catalog.md) |
 | **FileSysBox** | Library that does the packet work for a file system. Its programming model comes from FUSE | [Handlers and File Systems](../05_dos/handlers_and_filesystems.md#filesysbox) |
 | **Friend bitmap** | Bitmap given at allocation; the new one gets a compatible format and place | [Bitmaps and RastPorts](../06_graphics/bitmaps_and_rastports.md) |
 | **Function driver (FD)** | USB driver for a kind of device, as opposed to the controller driver | [USB Stack](../09_devices/usb_stack.md#the-parts) |
@@ -118,7 +118,7 @@ This page defines the terms that the articles of this knowledge base use without
 
 | Term | Meaning | More |
 |---|---|---|
-| **Quantum** | Time after which a task of equal priority gets its turn: 50 ms | [Tasks and Scheduling](../03_exec/tasks_and_scheduling.md#the-quantum-is-50-ms) |
+| **Quantum** | Time after which a task of equal priority gets its turn: 50 ms on the X5000, the Pegasos II and Classic, 29 ms on the emulated Sam460ex `[Live]` | [Tasks and Scheduling](../03_exec/tasks_and_scheduling.md#the-quantum-is-50-ms) |
 | **Quick I/O** | Device operation done inside the call, without a message | [Device Model](../09_devices/device_model.md) |
 | **RadeonHD, RadeonRX, ATIRadeon** | Chip drivers for three generations of Radeon cards | [Graphics Drivers](../06_graphics/graphics_drivers.md#chip-drivers) |
 | **RastPort** | Drawing state: bitmap, layer, pens, font, mode | [Bitmaps and RastPorts](../06_graphics/bitmaps_and_rastports.md#two-objects) |
@@ -148,7 +148,7 @@ This page defines the terms that the articles of this knowledge base use without
 |---|---|---|
 | **Tag list** | Array of `struct TagItem`, pairs of a name and a value, that ends with `TAG_DONE` | [utility.library](../11_libraries/utility_library.md) |
 | **Task** | Unit of scheduling with a stack and signals, without DOS context | [Tasks and Scheduling](../03_exec/tasks_and_scheduling.md#task-or-process) |
-| **Time base** | 64-bit counter of the CPU, 25 MHz on the test machine `[Live]` | [Interrupts and Timers](../01_hardware/interrupts_and_timers.md) |
+| **Time base** | 64-bit counter of the CPU. Its frequency depends on the machine, see *E-clock* | [Interrupts and Timers](../01_hardware/interrupts_and_timers.md) |
 | **TLB** | Translation Lookaside Buffer: the cache of address translations in the CPU | [Virtual Memory](../03_exec/virtual_memory_pager.md) |
 | **U-Boot** | Firmware of the X5000 and other boards | [Firmware and amigaboot](../02_boot/firmware_and_amigaboot.md) |
 | **V50, V53.12** | Version of a library, with revision. "V54" says nothing about the release of the system | [Versions](os_versions.md) |
@@ -170,7 +170,7 @@ This page defines the terms that the articles of this knowledge base use without
 | **Shared object** | One copy of code for all (Linux) | A copy for each program |
 | **Shared memory** | Must be requested and mapped (Linux) | The normal case: all tasks use one address space |
 | **Private memory** | Protected from others (Linux) | A statement of intent; exec 53.89 does not enforce it, see [Memory](../03_exec/memory.md#why-private-memory-is-not-private) `[Live]` |
-| **Chip memory** | Memory of the custom chips (3.x) | Accepted as a flag, means nothing on an X5000 |
+| **Chip memory** | Memory of the custom chips (3.x) | Real memory on a Classic Amiga; elsewhere accepted as a flag without a meaning |
 | **Interface** | Network interface; abstract type | The function table of a library. Also a group of endpoints in USB, and a network interface in Roadshow |
 | **Handler** | A signal or interrupt function | First of all a DOS process or its code; interrupt functions are called servers |
 | **Exception** | CPU event; C++ `throw` | Both the CPU event and an exec mechanism, in which a signal calls a function of the task |
@@ -185,6 +185,7 @@ This page defines the terms that the articles of this knowledge base use without
 | `[AutoDoc]` | In the function documentation of the SDK |
 | `[Live]` | Measured in a running system |
 | `[RE]` | Read from disassembly or a binary |
+| `[Manual]` | In a processor manual or data sheet of the manufacturer |
 | `[Web]` | From a published page, linked in the references |
 | `[Inferred]` | A conclusion; the reasoning is in the text |
 

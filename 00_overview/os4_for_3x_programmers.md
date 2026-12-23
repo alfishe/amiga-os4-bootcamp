@@ -51,9 +51,11 @@ There is no way to mix both kinds in one executable. A program is an ELF file fo
 | `Examine()`, `ExNext()`, `Seek()` | renamed to `OBSOLETE…` | `ExamineDir()`, 64-bit calls | [below](#step-5-dos) |
 | Planar bitmaps, `Planes[]` | bitmaps are opaque, often in video memory | `LockBitMapTags()`, `BltBitMapTags()` | [Graphics Evolution](../06_graphics/graphics_evolution.md) |
 | Copper, blitter, sprites | calls exist, nothing behind them | `CompositeTags()`, 3D interfaces | [Compositing](../06_graphics/compositing.md) |
-| `audio.device`, four channels | a wrapper around AHI | `ahi.device` | [Sound](../09_devices/ahi_audio.md) |
+| `audio.device`, four channels | a wrapper around AHI (53.3); on Classic it still programs Paula (53.2) | `ahi.device` | [Sound](../09_devices/ahi_audio.md) |
 | `trackdisk.device`, `scsi.device` | other names, same commands | ask the DOS list | [Device Model](../09_devices/device_model.md) |
 | `gameport.device`, CIA and potgo resources | absent on an X5000 | AmigaInput, `timer.device` | [API Coverage](../15_references/os3_api_coverage.md) |
+
+The rows about chip memory, custom chips, `audio.device`, `trackdisk.device`, `scsi.device` and `gameport.device` describe native machines. A Classic Amiga with a PowerPC card still has this hardware and these devices, and the Pegasos II has a `gameport.device` `[Live]`: see [Classic and Native](classic_and_native.md).
 
 ## Step 1: Get It to Compile
 
@@ -235,8 +237,8 @@ Programs that use Intuition, layers and `RastPort` drawing work without change: 
 
 ## Step 7: Devices and Time
 
-- **Open and check.** `OpenDevice("gameport.device", …)` failed on the test system, and so did `parallel`, `trackdisk`, `scsi`, `cd` and `narrator` `[Live]`. In 3.x these opens could hardly fail, so the check is often missing.
-- **The E clock is not 709 kHz.** `ex_EClockFrequency` read 25000000 on the emulated X5000 `[Live]`. Always use the value that `ReadEClock()` returns. A 32-bit difference overflows after 172 seconds instead of 100 minutes.
+- **Open and check.** `OpenDevice("gameport.device", …)` failed on the X5000, and so did `parallel`, `trackdisk`, `scsi`, `cd` and `narrator` `[Live]`. In 3.x these opens could hardly fail, so the check is often missing.
+- **The E clock is not 709 kHz.** `ex_EClockFrequency` read 25000000 on the emulated X5000 `[Live]`. Always use the value that `ReadEClock()` returns. A 32-bit difference overflows after 172 seconds instead of 100 minutes, and after 3.7 seconds on a Sam460ex, whose E clock runs at 1150 MHz (emulated) `[Live]`. Subtract all 64 bits.
 - **Faster processor, same timer.** Delays by counting loops are wrong everywhere.
 - **Byte order.** The CPU is big-endian like the 68k, so files need no conversion. PCI devices are little-endian.
 

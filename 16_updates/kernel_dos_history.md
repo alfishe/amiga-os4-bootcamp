@@ -124,8 +124,9 @@ It lives in the kernel file. Its `main` interface has 64 slots up to exec 53.34,
 | dos | Release | Slots | Size | Slots that got a real function |
 |---|---|---|---|---|
 | 52.22 | 4.0 Classic | 282 | 1188 | – |
-| 53.58 | 4.1 Update 2 | 289 | 1216 | `AddBuffers` (was `NULL`) |
-| 53.76 | Update 3 | 300 | 1260 | `LockTagList`, `LockTags`, `GetPID`, `SameFH`, `FlushVolume`, `Serialize`, `NameFromPort`, `DevNameFromPort`, `ObtainConsoleData`, `ObtainConsoleDataTags`, `ReleaseConsoleData`, `PRIVATEDoPkt32` |
+| 53.48 | 4.1 Update 2, Kickstart drawer of the disc | 289 | 1216 | `AddBuffers` (was `NULL`) |
+| 53.58 | 4.1 Update 2, installed | 293 | 1232 | `LockTagList`, `LockTags`, `GetPID`, `FlushVolume` |
+| 53.76 | Update 3 | 300 | 1260 | `SameFH`, `Serialize`, `NameFromPort`, `DevNameFromPort`, `ObtainConsoleData`, `ObtainConsoleDataTags`, `ReleaseConsoleData`, `PRIVATEDoPkt32` |
 | 53.90 | Update 4 | 307 | 1288 | `LockRecord` and `UnLockRecord` with 64-bit offsets, `IsFileSystemPort`, `InhibitPort`, `FormatPort`, `SerializePort`, `FlushVolumePort` |
 | 53.112 | Update 5 | 310 | 1300 | none |
 | 53.157, 53.158 | FE, FE Update 1 | 313 | 1312 | `FileHandleScan`, `GetFileSystemVectorPort`, `ResolvePath`, `WriteProtectVolumePort` |
@@ -134,17 +135,18 @@ It lives in the kernel file. Its `main` interface has 64 slots up to exec 53.34,
 
 *Read from the module files `[RE]`. The addresses in the slots of 53.158, 54.112 and 54.136 were also read in running systems `[Live]`.*
 
-Several slots existed one release before they worked. `FlushVolume` and `NameFromPort` have a slot in 53.58 and code from 53.76 on. The presence of a slot is therefore no test. Ask for the version:
+Several slots existed one release before they worked. `NameFromPort` and `SameFH` have a slot in 53.58 and code from 53.76 on. The presence of a slot is therefore no test. Ask for the version:
 
 | You call | Require dos.library |
 |---|---|
-| `LockTags`, `GetPID`, `ObtainConsoleDataTags`, `SameFH` | 53.76 |
+| `LockTags`, `GetPID`, `FlushVolume` | 53.58 |
+| `ObtainConsoleDataTags`, `SameFH` | 53.76 |
 | `IsFileSystemPort` and the other `…Port` functions | 53.90 |
 | `ResolvePath`, `FileHandleScan` | 53.157 |
 | `AsyncIO`, `WaitForChildExit`, `DoPkt64` | 54.107 |
 | `SubLock`, `RelativePath`, `GetContext`, `SetCliEpilog` | 54.136 |
 
-These are the versions of the releases that were examined. The autodoc gives lower numbers for some functions, for example V54.126 for `SetChildPID()` and V54.132 for `SubLock()` `[AutoDoc]` `dos.doc`; no public release with these versions was found. `HexToLongLong()` and `StrToLongLong()` are in the header and work, but have no autodoc entry in SDK 54.25.
+These are the versions of the releases that were examined. The autodoc gives lower numbers for some functions, for example V54.126 for `SetChildPID()`, V54.132 for `SubLock()` and V54.134 for `HexToLongLong()` and `StrToLongLong()` `[AutoDoc]` `dos.doc`; no public release with these versions was found.
 
 ### Why the Interface Became Shorter
 

@@ -67,7 +67,9 @@ The firmware enables decoding for most cards, but another driver may have change
 | `PCI_RANGE_MEMORY` | a pointer | your own loads and stores |
 | `PCI_RANGE_IO` | a port number | `dev->InLong(BaseAddress + offset)` and its relatives |
 
-Check `Physical & ~0xF` of a memory range before you use `BaseAddress`. When the firmware gave the BAR no address, the range exists, but nothing is mapped there [RE: x5000-emu, `docs/os4-pcie.md` §6.5].
+When the firmware gave a memory BAR no address, the range exists, but nothing is mapped there [RE: x5000-emu, `docs/os4-pcie.md` §6.5]. Test this in the register itself before you use `BaseAddress`: `ReadConfigLong(PCI_BASE_ADDRESS_1) & PCI_BASE_ADDRESS_MEM_MASK` is 0 then.
+
+The field `Physical` of the range is no substitute. On the X5000 with exec 53.89 it holds the bus address, and 0 means "not assigned". With 54.30 and 54.57 the kernel overwrites it with the CPU address [RE]; with 54.30 it was equal to `BaseAddress` on the X5000, Pegasos II and Sam460ex [Live, emulated]. An unassigned BAR then gives a value other than 0 on the X5000 [RE: 54.30], and the test passes by mistake.
 
 The I/O methods swap bytes. For memory there is no method, and the driver needs byte-reversed instructions. The example wraps them in inline functions with these two additions:
 
@@ -382,13 +384,14 @@ int main(void)
             card.dev->WriteConfigWord(PCI_COMMAND,
                 cmd | PCI_COMMAND_MEMORY | PCI_COMMAND_MASTER);
             card.mem = card.dev->GetResourceRange(1);
+            uint32 bus = card.dev->ReadConfigLong(PCI_BASE_ADDRESS_1)
+                       & PCI_BASE_ADDRESS_MEM_MASK;
             if (card.mem != NULL && (card.mem->Flags & PCI_RANGE_MEMORY) &&
-                (card.mem->Physical & ~0xFUL) != 0)      /* 0 = not assigned */
+                bus != 0)                                /* 0 = not assigned */
             {
                 struct PCIResourceRange *io = card.dev->GetResourceRange(0);
                 card.reg = (volatile uint8 *)card.mem->BaseAddress;
-                printf("registers at %p, bus 0x%08lX\n", card.reg,
-                       card.mem->Physical);
+                printf("registers at %p, bus 0x%08lX\n", card.reg, bus);
                 if (io != NULL)
                 {
                     printf("  TCR by memory 0x%08lX, by I/O 0x%08lX\n",
@@ -412,7 +415,7 @@ int main(void)
 }
 ```
 
-The program was run twice in a row in the emulated X5000 [Live]:
+The program was run twice in a row in the emulated X5000 with exec 53.89 [Live]. That version took the bus address from `Physical`; the lines that read it from the register instead were compiled, but the whole program was not run again:
 
 ```text
 registers at 0xa0000000, bus 0xE0000000
@@ -458,7 +461,7 @@ Memory decoding is off. Read `PCI_COMMAND`: in one test another driver had left 
 
 ### Data storage exception at an address from 0xE0000000 up
 
-The code uses `Physical` or a raw BAR value as a pointer. The background section of the autodoc recommends exactly that, and it is wrong on this machine; see [PCI Express on the X5000](../01_hardware/pcie.md#using-physical-as-a-pointer). Use `BaseAddress`.
+The code uses a raw BAR value as a pointer or, with exec 53.89, `Physical`. The background section of the autodoc recommends exactly that, and it is wrong on this machine; see [PCI Express on the X5000](../01_hardware/pcie.md#using-physical-as-a-pointer). Use `BaseAddress`.
 
 ### The machine hangs as soon as interrupts are enabled
 

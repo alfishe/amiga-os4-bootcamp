@@ -9,7 +9,7 @@
 
 Warp3D Nova is the native 3D API for graphics cards that have programmable shaders. It has no fixed pipeline. You supply a vertex shader and a fragment shader as SPIR-V binaries, put vertices and constants into **buffer objects**, describe everything else in **state objects**, record draw calls into a queue, and **submit** the queue to the GPU (Graphics Processing Unit).
 
-The name suggests an update of [Warp3D](warp3d.md). It is not one: the two share no function, no structure and no driver.
+The name suggests an update of [Warp3D](warp3d.md). It is not one: the two share no function, no structure and no driver. It is also not a part of AmigaOS, but of A-EON's [Enhancer Software](../16_updates/enhancer_software.md).
 
 This article explains the object model, one frame from start to end, the synchronization rules and the error model. Shaders, buffers and textures are treated step by step in [Nova Shaders and Resources](nova_shaders_and_resources.md). If you do not need this level, [OpenGL ES 2](opengl_es2.md) runs on top of Nova and hides most of it.
 
@@ -244,7 +244,7 @@ out:
 }
 ```
 
-It compiles without warnings against the Nova headers and SDK 54.25. It was run on the emulated X5000 of this knowledge base, which has an R200 class card. Nova has no driver for that, and the program ends with `context: no driver (5)`, which is `W3DNEC_NODRIVER` [Live]. **The part after the context has never been executed here.**
+It compiles without warnings against the Nova headers and SDK 54.25. It was run on the emulated X5000 of this knowledge base, which has an R200 class card. Nova has no driver for that, and the program ends with `context: no driver (5)`, which is `W3DNEC_NODRIVER`, with Nova 1.68 and with 54.16 [Live]. **The part after the context has never been executed here.**
 
 ---
 

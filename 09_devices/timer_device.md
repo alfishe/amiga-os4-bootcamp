@@ -3,18 +3,18 @@
 # timer.device — Units, ITimer, E-Clock, Real Resolution
 
 > **Type**: concept
-> **Applies to**: AmigaOS 4.1 FE; timer.device 53.2 with exec 53.89, measured on the emulated X5000
+> **Applies to**: AmigaOS 4.1 FE; timer.device 53.2 with exec 53.89, measured on the emulated X5000. Units and E-clock were also checked with 53.4 (FE Update 2) on the emulated X5000, Pegasos II and Sam460ex, and with 53.2 on an emulated Classic Amiga
 
 ## Overview
 
-The documentation gives timer.device two units for delays: `UNIT_MICROHZ`, fine but costly, and `UNIT_VBLANK`, cheap but with a resolution of 1/50 or 1/60 s. On AmigaOS 4.1 for the X5000 this choice does not exist. Both numbers open **the same unit**: `io_Unit` contains the same pointer, and a request for 1 ms on `UNIT_VBLANK` came back after 1 ms and not after 20 ms `[Live]`.
+The documentation gives timer.device two units for delays: `UNIT_MICROHZ`, fine but costly, and `UNIT_VBLANK`, cheap but with a resolution of 1/50 or 1/60 s. On AmigaOS 4.1 this choice does not exist. Both numbers open **the same unit**: `io_Unit` contains the same pointer, and a request for 1 ms on `UNIT_VBLANK` came back after 1 ms and not after 20 ms. That is so on all four machines that were tested, even on a Classic Amiga, which still has the CIA timers and the vertical blank `[Live]`.
 
-The reason is that the clocks behind them are gone. On a classic Amiga the units stood for real hardware, the CIA timers and the vertical blank. A PowerPC has two registers instead: the **time base**, a 64-bit counter that only goes up, and the **decrementer**, a 32-bit counter that raises an exception when it passes zero. timer.device 53.2 owns the decrementer and builds everything on this one pair: all units, the system time and even exec's task switching interval `[RE]`.
+The reason is that the device no longer uses the clocks behind them. On AmigaOS 3.x the units stood for real hardware, the CIA timers and the vertical blank. A PowerPC has two registers instead: the **time base**, a 64-bit counter that only goes up, and the **decrementer**, a 32-bit counter that raises an exception when it passes zero. timer.device 53.2 owns the decrementer and builds everything on this one pair: all units, the system time and even exec's task switching interval `[RE]`.
 
 Two consequences for programs:
 
-- The resolution is much better than the waiting. A request is timed to one tick of 40 ns on this machine, but your task runs only when the scheduler lets it.
-- Classic E-clock numbers are wrong. `ReadEClock()` returned 25,000,000 Hz and not 709,379 `[Live]`. Always use the returned frequency.
+- The resolution is much better than the waiting. A request is timed to one tick, 40 ns on the X5000, but your task runs only when the scheduler lets it.
+- Classic E-clock numbers are wrong. `ReadEClock()` returned 25,000,000 Hz on the X5000 and not 709,379 `[Live]`; other machines give [other values](#the-e-clock). Always use the returned frequency.
 
 The device interface is otherwise that of AmigaOS 3.x, so old code works after a change of structure names. The rules for requests in general are in [The Device Model](device_model.md).
 
@@ -33,7 +33,7 @@ The device interface is otherwise that of AmigaOS 3.x, so old code works after a
 
 Every other unit number makes `OpenDevice()` fail with −1 (`IOERR_OPENFAIL`) `[RE]`.
 
-The autodoc still says that `UNIT_VBLANK` "only has a resolution of that of the vertical blank interrupt" and that `UNIT_WAITUNTIL` shares it. For 53.2 on this platform that is not true. Continue to use `UNIT_VBLANK` for long waits anyway: it states the intention, and another version or platform may treat it differently.
+The autodoc still says that `UNIT_VBLANK` "only has a resolution of that of the vertical blank interrupt" and that `UNIT_WAITUNTIL` shares it. For 53.2 and 53.4 that is not true. Continue to use `UNIT_VBLANK` for long waits anyway: it states the intention, and another version may treat it differently.
 
 ### Which one to use
 
@@ -56,7 +56,7 @@ flowchart TD
     P["Program: SendIO(TR_ADDREQUEST)"] --> B["BeginIO: sort into a list, interrupts off"]
     B --> I["Interval list<br/>units 0, 1, 2, 4"]
     B --> W["Wait-until list<br/>unit 3"]
-    Q["Quantum of exec<br/>50 ms"] --> D
+    Q["Quantum of exec<br/>50 ms on the X5000"] --> D
     I --> D["Decrementer = earliest of the three"]
     W --> D
     D --> X["Decrementer exception"]
@@ -70,7 +70,7 @@ All of this is `[RE]` from timer.device 53.2:
 
 1. **Start.** The kernel has a simple decrementer handler of its own. When timer.device is initialized, it replaces that handler by copying a small stub over the vector code. The system time is set from the battery-backed clock.
 2. **Request.** `BeginIO` runs in the caller's context. It converts the time to ticks of the time base, inserts the request in a sorted list within `Disable()`, and if the new request is the earliest one, forces an early decrementer exception.
-3. **Exception.** The handler reads the time base, replies every request whose time has come, and checks whether the quantum of the running task is over. Then it loads the decrementer with the distance to the next event. There is no periodic tick. With nothing to do the next exception comes at the end of the quantum.
+3. **Exception.** The handler reads the time base, replies every request whose time has come, and checks whether the quantum of the running task is over. Then it loads the decrementer with the distance to the next event. There is no periodic tick. With nothing to do the next exception comes at the end of the quantum: 50 ms on the X5000, 29 ms on the emulated Sam460ex, see [Tasks and Scheduling](../03_exec/tasks_and_scheduling.md).
 4. **Reply.** `ReplyMsg()` is called directly in the exception. There is no timer task in between that could be delayed.
 
 `UNIT_WAITUNTIL` needs its own list because `TR_SETSYSTIME` moves the system time against the time base. The other list is in time base units and does not care.
@@ -79,9 +79,18 @@ This also explains the cost: a request costs an insertion and one exception, wha
 
 ### The E-clock
 
-On the 68k the E-clock was a bus clock of about 0.7 MHz. Now it is the time base itself, 64 bits wide: 25 MHz on the emulated X5000 `[Live]`. Other machines have other frequencies.
+On the 68k the E-clock was a bus clock of about 0.7 MHz. Now it is the time base itself, 64 bits wide. Its frequency differs by a factor of more than 40 between the machines that were tested `[Live, emulated]`:
 
-The code contains a compatibility switch: if a resident module named `timer_dev_legacyeclock` exists, the frequency is reported as 715,909 or 709,379 Hz and the values are converted `[RE]`. It is absent in the examined system `[Live]`. Whether a published module of this name exists was not investigated.
+| Machine | timer.device | `ReadEClock()` returns | `ev_lo` overflows after |
+|---|---|---|---|
+| X5000 | 53.2, 53.4 | 25,000,000 Hz | 172 s |
+| Pegasos II (G4) | 53.4 | 33,333,333 Hz | 129 s |
+| Classic, CyberStormPPC | 53.2 | 16,993,760 to 66,314,020 Hz, see below | 65 to 253 s |
+| Sam460ex | 53.4 | 1,150,000,011 Hz | 3.7 s |
+
+On a Classic system the kernel measures the frequency at boot, see [Cold Start](../02_boot/kernel_coldstart.md). In the emulator each start gave another value; 16,993,760, 44,094,580 and 66,314,020 Hz were seen `[Live, emulated]`. They say nothing about a real card. On the Sam460ex the time base runs at the processor clock. The frequencies come from the emulated boards; a real board can differ, also between two of the same type, so ask the device.
+
+The code contains a compatibility switch: if a resident module named `timer_dev_legacyeclock` exists, the frequency is reported as 715,909 or 709,379 Hz and the values are converted `[RE]`. It is absent in all four systems `[Live]`. Whether a published module of this name exists was not investigated.
 
 ---
 
@@ -182,7 +191,8 @@ int main(void)
     ITimer = (struct TimerIFace *)IExec->GetInterface(
         (struct Library *)tr->Request.io_Device, "main", 1, NULL);
     if (ITimer != NULL) {
-        uint32 freq, late, worst = 0, sum = 0, got = 0, beats = 0;
+        uint32 freq, late, worst = 0, got = 0, beats = 0;
+        uint64 sum = 0;                 /* 32 bits: under 4 s at 1.15 GHz */
         uint64 start = read_clock(ITimer, &freq);
         uint64 period = freq / 20;                      /* 50 ms */
         uint64 due = start;
@@ -214,7 +224,7 @@ int main(void)
                    (unsigned long)freq, (unsigned long)beats,
                    (unsigned long)((read_clock(ITimer, NULL) - start)
                                    * 1000 / freq),
-                   (unsigned long)((uint64)sum * 1000000 / freq / beats),
+                   (unsigned long)(sum * 1000000 / freq / beats),
                    (unsigned long)((uint64)worst * 1000000 / freq));
         rc = 0;
     }
@@ -229,7 +239,7 @@ out:
 }
 ```
 
-Two runs:
+Two runs on the X5000. The other three systems gave 1000 to 1080 ms for the 20 beats `[Live, emulated]`.
 
 ```text
 E-clock 25000000 Hz, 20 beats in 1000 ms, late: average 12276 us, worst 71885 us
@@ -307,7 +317,7 @@ ms = ticks / 709;
 ms = (uint32)(ticks * 1000 / freq);     /* freq from ReadEClock() */
 ```
 
-The lower word `ev_lo` alone overflows after 172 s at 25 MHz; on a 3.x machine it took more than 1.5 hours. Calculate with all 64 bits.
+The lower word `ev_lo` alone overflows after 172 s at 25 MHz and after less than 4 s on a Sam460ex; on a 3.x machine it took more than 1.5 hours. Calculate with all 64 bits.
 
 ### 4. Measuring With the System Time
 
@@ -339,7 +349,7 @@ The names of 3.x, `struct timeval` with `tv_secs`, collided with POSIX. The new 
 ## Unknown or Not Tested
 
 - Latency on real hardware.
-- Whether `UNIT_VBLANK` is a unit of its own on other AmigaOS 4 machines or in later versions of the device.
+- Whether `UNIT_VBLANK` is a unit of its own in versions after 53.4.
 - `TR_READENTROPY` was read in the code and not run.
 
 ## References

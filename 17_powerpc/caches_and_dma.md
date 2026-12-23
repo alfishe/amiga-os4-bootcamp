@@ -42,7 +42,7 @@ The kernels use the same values as the step of their loops: 32 in those for A1, 
 
 `[Manual]` (e5500 Core Reference Manual Rev. 4, §5.1, §5.5.2, §5.9.1). Behind them the chip has platform caches in front of the memory controllers. They belong to memory and need no attention from software.
 
-The word "coherent" has a limit. The hardware watches a page's accesses only if the page has the attribute M, *memory coherence required* `[Manual]` (EREF 2.0, §6.4). The page table of the X5000 has M set for PCI memory, but not for the heap `[Live]` ([Virtual Memory](../03_exec/virtual_memory_pager.md#the-page-table)). ExecSG does not rely on the hardware for ordinary memory. It writes caches back by software, and so must you, through its functions.
+The word "coherent" has a limit. The hardware watches a page's accesses only if the page has the attribute M, *memory coherence required* `[Manual]` (EREF 2.0, §6.4). The page table of the X5000 has M set for PCI memory, but not for the heap; the heap of the emulated Pegasos II, Sam460ex and Classic system has no M either `[Live]` ([Virtual Memory](../03_exec/virtual_memory_pager.md#the-page-table)). ExecSG does not rely on the hardware for ordinary memory. It writes caches back by software, and so must you, through its functions.
 
 ---
 

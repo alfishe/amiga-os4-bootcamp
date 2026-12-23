@@ -128,7 +128,7 @@ The specification requires the copy functions and the packet filter to be callab
 
 On AmigaOS 4 the returned address is a virtual address. A driver would have to pass it to `StartDMA()` and `GetDMAList()` for every packet, and accept that the buffer can consist of several physical fragments. [PCI drivers](../14_driver_development/pci_drivers.md) shows these calls.
 
-What the on-chip driver of the X5000 does, counted by Roadshow after 426 packets [Live, `p50x0_eth.device` 52.6]:
+`p50x0_eth.device`, the driver for the network controller in the X5000's processor, is not a part of AmigaOS: it is in the [Enhancer Software](../16_updates/enhancer_software.md). What it does, counted by Roadshow after 426 packets [Live, `p50x0_eth.device` 52.6]:
 
 | `struct SANA2CopyStats` | Count |
 |---|---|
@@ -179,7 +179,7 @@ Nothing probes for cards. A driver is loaded because a file names it in a line s
 
 `softpeer.device` is an Ethernet driver without a card. Behind its "cable" sits one virtual host with the address x.y.z.2. The function `softpeer_answer()` plays this host: it turns an ARP request or a ping into the reply and returns TRUE. A real driver has the card in its place.
 
-The listing is complete for everything that is specific to SANA-II. Not shown, because it is the same as in the [skeleton](../14_driver_development/exec_device_skeleton.md): the resident tag, open and close with their checks, start and end of the task, `AbortIO()` (sets `io_Error` to `IOERR_ABORTED` and `abort` to TRUE, signals the task) and `NSCMD_DEVICEQUERY` with `NSDEVTYPE_SANA2`. One duty is left out: `S2_ONEVENT` with an event that the driver does not know must return at once with `S2ERR_NOT_SUPPORTED` and `S2WERR_BAD_EVENT` [Web: SANA-II]; the example lets it wait.
+The listing is complete for everything that is specific to SANA-II. Not shown, because it is the same as in the [skeleton](../14_driver_development/exec_device_skeleton.md): the resident tag, open and close with their checks, start and end of the task, `AbortIO()` (sets `io_Error` to `IOERR_ABORTED` and `abort` to TRUE, signals the task) and `NSCMD_DEVICEQUERY` with `NSDEVTYPE_SANA2`. Two duties are left out. A second `S2_SANA2HOOK`, or one after the first read or write, must fail with `IOERR_UNITBUSY` [Web: SANA-II revision 5]; the example accepts it. `S2_ONEVENT` with an event that the driver does not know must return at once with `S2ERR_NOT_SUPPORTED` and `S2WERR_BAD_EVENT` [Web: SANA-II]; the example lets it wait.
 
 The unit task owns all lists. The mutex exists only because `OpenDevice()` and `CloseDevice()` change the list of openers in the caller's context.
 

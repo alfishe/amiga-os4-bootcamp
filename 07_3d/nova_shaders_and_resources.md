@@ -9,7 +9,7 @@
 
 A draw call in Warp3D Nova needs six things: a shader pipeline, vertices in a vertex buffer object (VBO), constants in a data buffer object (DBO), a texture with a sampler, and a frame buffer to draw into. This guide builds each of them in the order in which you would write the code, with one consistent example: a textured, tinted quad.
 
-You need a context and a bound frame buffer first. Both are made in [Warp3D Nova](warp3d_nova.md), together with the rules for `Submit()` and `WaitDone()`; this guide does not repeat them.
+Nova is part of A-EON's [Enhancer Software](../16_updates/enhancer_software.md), not of AmigaOS. You need a context and a bound frame buffer first. Both are made in [Warp3D Nova](warp3d_nova.md), together with the rules for `Submit()` and `WaitDone()`; this guide does not repeat them.
 
 ```mermaid
 graph LR

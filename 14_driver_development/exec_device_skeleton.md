@@ -66,6 +66,8 @@ Exec creates both with the same function [AutoDoc: `exec.doc/CreateLibrary`]. Th
 
 The wait has a consequence. While `Open()` waits, other tasks run, and one of them may open the same unit. A mutex in the device base serializes them. The open count of the device is raised before *any* wait, also before the wait for the mutex. Otherwise a closer that holds the mutex could bring the count to 0 and expunge the device, and the mutex with it, while the next opener waits for that mutex. For the same reason `Close()` lowers the count last, after it has released the mutex. Do not count on Exec for protection here: kernel 53.89 calls `Open()` and `Close()` without `Forbid()` (`tc_TDNestCnt` was −1 in both) [Live].
 
+A gap of a few instructions remains. If the last `Close()` returns `NULL` because no expunge was requested yet, a `RemDevice()` of another task may run after the final `Permit()` and before the function has returned `[Inferred]`. A device cannot close this gap alone, because the return instruction is part of its own code.
+
 `Close()` clears `io_Device` and `io_Unit`. A request that is used after its close then stops with a null pointer instead of corrupting a unit that belongs to others. The last closer ends the task and waits for its end.
 
 ### Step 4: End a task safely

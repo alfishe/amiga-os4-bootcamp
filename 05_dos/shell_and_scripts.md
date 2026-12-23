@@ -3,7 +3,7 @@
 # Shell and Scripts — Redirection, Pipes, Variables, Failure
 
 > **Type**: guide
-> **Applies to**: AmigaOS 4.1 FE; tested with shell 53.15 on the emulated AmigaOne X5000. All tests ran scripts without a console window
+> **Applies to**: AmigaOS 4.1 FE; tested with shell 53.15 on the emulated AmigaOne X5000; the main scripts also under FE Update 2 on the emulated X5000 and Pegasos II, with the same results. All tests ran scripts without a console window
 
 ## Overview
 
@@ -30,7 +30,7 @@ This guide shows how to write a script that handles arguments and errors correct
 
 The boot part is described in [DOS Boot](../02_boot/dos_boot.md). `NewShell FROM file` uses another file than `S:Shell-Startup`; the variable `_ShellWindow` sets the window for all new shells `[AutoDoc: shell.doc/NEWSHELL]`.
 
-A command given without a path is searched in this order: resident list, current directory, the directories of `Path`. On the test system the path begins with the current directory, `RAM:` and `C:` and ends with `APPDIR:` `[Live]`. `RAM:` stands before `C:`, so a file `RAM:Copy` hides the real command.
+A command given without a path is searched in this order: resident list, current directory, the directories of `Path`. On the test systems the path begins with the current directory, `RAM:` and `C:` `[Live]`. `RAM:` stands before `C:`, so a file `RAM:Copy` hides the real command.
 
 ## Step 1: Redirect Output and Errors
 

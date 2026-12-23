@@ -158,7 +158,7 @@ Details that matter in practice:
 - **`BMATags_Displayable` alone does not mean VRAM.** Without a friend it changed only the row alignment [Live].
 - **`BMATags_DisplayID`** gives VRAM, but the row length of the mode: 5,120 bytes per row for a bitmap 200 pixels wide on a 1280 pixel mode [Live].
 - **Large bitmaps**: with 32 bits per pixel, a width of 4032 was placed in VRAM and 4064 was not; a height of 4096 was placed in VRAM and 4097 was not [Live]. A bitmap beyond the limit is allocated in system RAM without an error.
-- **Row length** is rounded up. `GetBoardBytesPerRow()` returned multiples of 128 bytes for 8, 16 and 32-bit formats: 100 pixels of 32 bits take 512 bytes [Live]. Never calculate `width * 4`.
+- **Row length** is rounded up. `GetBoardBytesPerRow()` returned multiples of 128 bytes for 8, 16 and 32-bit formats: 100 pixels of 32 bits take 512 bytes [Live]. The step belongs to the driver: a bitmap 200 pixels wide with 16 bits took 512 bytes per row here, 416 on an emulated Pegasos II and 448 on an emulated Sam460ex [Live]. Never calculate `width * 4`.
 
 ---
 

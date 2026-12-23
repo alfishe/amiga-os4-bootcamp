@@ -22,7 +22,7 @@ This article answers two questions for each defect: in which release did it appe
 
 Three limits:
 
-- **All tests ran in an emulated X5000**, apart from those of K8, K12 and K13, which ran on other emulated machines (K8 and K12 on both). The kernels 53.89 and 54.30 carried a patch against K1 and K2. The 54.57 kernel had none, it was changed only where the emulator lacks hardware.
+- **All tests ran in an emulated X5000**, apart from those of K8, K12, K13 and F10, which ran on other emulated machines (K8 and K12 on both). The kernels 53.89 and 54.30 carried a patch against K1 and K2. The 54.57 kernel had none, it was changed only where the emulator lacks hardware.
 - **"Introduced" is known only as far back as files were examined.** "53.89 or earlier" means that no older kernel was tested for it.
 - **A comparison by function finds differences, not errors.** The compiler changed between FE U2 and FE U3 for many modules. A regression is listed as proven only if it was read in the code or seen in a test.
 
@@ -88,6 +88,8 @@ flowchart LR
 | [F5](../13_diagnostics/known_defects.md#f5-relative-soft-links-in-the-root-of-ram) | relative soft links in the root of `RAM:` | present | **fixed** | fixed | fixed in FE U2 `[Live]` |
 | [F6](../13_diagnostics/known_defects.md#f6-ngfs-loses-changes-at-dismount), [F7](../13_diagnostics/known_defects.md#f7-ngfs-with-an-invalid-root-directory) | NGFS: changes lost at dismount; crash with an invalid root directory | present, 54.34 `[Live]` | same file | same file | **open**; the file came with the X5000 disc |
 | [F8](../13_diagnostics/known_defects.md#f8-ngfcheck-repairs-only-a-part) | incomplete repair by `NGFCheck` | present, 54.23 `[Live]` | same file | same file | **open** |
+| [F9](../13_diagnostics/known_defects.md#f9-hard-links-in-the-root-of-ram) | hard link in the root of `RAM:` crashes the caller | correct, 53.172 `[RE]` | **present**, 54.24, `[RE]` `[Live]` | same file | **regression of FE U2**, open |
+| [F10](../13_diagnostics/known_defects.md#f10-waitforchildexit-misses-the-end-of-a-child) | `WaitForChildExit()` misses the end of a child | function is a stub | **present**, 54.112, `[RE]` `[Live]` | not tested, 54.136 | new with the function; stated as fixed in 54.120 `[AutoDoc]` |
 | [N1](../13_diagnostics/known_defects.md#n1-name-functions-without-code) | name functions without code | present, 4.307 | present, same file | **fixed**, 4.370 | fixed in FE U3 `[Live]`, not in its change log |
 | [N2](../13_diagnostics/known_defects.md#n2-network-interface-added-again) | interface added again | seen, 4.307 | same file | – | unknown |
 | [N3](../13_diagnostics/known_defects.md#n3-service-names-in-getaddrinfo) | service name gives port 0; no socket type gives an error | function had no code | the same | **present** `[Live]` | new, came with the repair of N1 |
@@ -98,15 +100,16 @@ flowchart LR
 
 | ID | Defect | FE U1 | FE U2 | FE U3 | Verdict |
 |---|---|---|---|---|---|
-| [I1](../13_diagnostics/known_defects.md#i1-nested-lockscreen) | nested `LockScreen()` | present, intuition 54.26 | – | present, 54.33 `[Live]`, one run | **open** |
+| [I1](../13_diagnostics/known_defects.md#i1-nested-lockscreen) | nested `LockScreen()` | present, intuition 54.26 | present, 54.28 `[Live]`, one run | present, 54.33 `[Live]`, one run | **open** |
 | [I2](../13_diagnostics/known_defects.md#i2-catalogs-in-utf-8) | catalogs in UTF-8 or US-ASCII | present, locale 54.2 | same file | present `[Live]` | **open** |
 | [I3](../13_diagnostics/known_defects.md#i3-mouse-axes-in-amigainput) | mouse axes | present, driver 52.1 | same file | same file | **open** |
 | [I4](../13_diagnostics/known_defects.md#i4-getinterface-on-keyboarddevice) | `GetInterface()` on keyboard.device | present `[Live]` | present `[Live]` | present `[Live]` | **open**, same file 53.12 |
 | [G1](../13_diagnostics/known_defects.md#g1-pcigraphicscard-loses-the-start-of-video-memory) | start of video memory | present, 53.15 | present, 53.18 | same file | **open** |
-| [G2](../13_diagnostics/known_defects.md#g2-atiradeonchip-and-pci-addresses), [G3](../13_diagnostics/known_defects.md#g3-negative-offsets-in-compositing) | ATIRadeon.chip | present, 53.29 | same file | same file | **open** |
+| [G2](../13_diagnostics/known_defects.md#g2-atiradeonchip-and-pci-addresses) | ATIRadeon.chip uses the bus address as a pointer | present, 53.29 | same file; no effect expected with exec 54.30 `[Inferred]` | same file, the same | **open** in the driver, hidden by the kernel |
+| [G3](../13_diagnostics/known_defects.md#g3-negative-offsets-in-compositing) | ATIRadeon.chip ignores negative offsets | present, 53.29 | same file | same file | **open** |
 | [G4](../13_diagnostics/known_defects.md#g4-forced-software-composition) | forced software composition | present, 54.226 | – | each source format alone works, 54.256 `[Live]` | unknown |
 
-**Summary of the first part.** Of the 36 entries, FE Update 2 repaired F5, K6, K10 and the first half of K5, and brought K8. FE Update 3 repaired N1 and K8, and brought N3, U1, U2 and, with a resource that is new on the X5000, K13; K9 takes effect only there. L1 is probably gone. L2 was a matter of missing files. The two defects that freeze the whole system, K1 and K2, have survived both updates.
+**Summary of the first part.** Of the 38 entries, FE Update 2 repaired F5, K6, K10 and the first half of K5, and brought K8, F9 and F10. FE Update 3 repaired N1 and K8, by the autodoc also F10, and brought N3, U1, U2 and, with a resource that is new on the X5000, K13; K9 takes effect only there. L1 is probably gone. L2 was a matter of missing files. The two defects that freeze the whole system, K1 and K2, have survived both updates.
 
 ## Proven Regressions
 
@@ -116,6 +119,7 @@ flowchart LR
 | FE U3 | hid.usbfd 53.23 | crash if `nonvolatile.library` cannot be opened | open | `[Live]`, see below |
 | FE U2, both archives | exec 54.28 and 54.30, X5000 | program exceptions jump to address 0, K8 | 54.57 | `[RE]`; `[Live]` with 54.30 |
 | FE U2, visible in FE U3 | exec, X5000 | the return from a handler for program exceptions fails, K9 | open | `[RE]`; `[Live]` with 54.57 |
+| FE U2 | ram-handler 54.24 | a hard link in the root of `RAM:` crashes the caller, F9 | open | `[RE]` `[Live]` |
 | FE U2, first archive | exec 54.28 | a failed `MutexAttempt()` leaves task switching off | 54.30 | stated and `[RE]`, see [the hotfix](kernel_dos_history.md#the-hotfix-checked-in-the-code) |
 
 ### usbsys.device 53.31, Analyzed Again
@@ -214,13 +218,13 @@ Errors that older updates introduced and that were found in the code, for exampl
 
 For elf, intuition, console, ehci and hub the comparison by function found **no** proven new error. That is a weak statement: the compiler or the structure of these modules changed so much that no complete reading was possible.
 
-## Should You Update?
+## What an Update Changes for Known Defects
 
-| You have | Advice |
+| Starting point | Effect |
 |---|---|
-| exec 54.28 | update at once: the mutex error can stop task switching |
-| FE U2 with hotfix, stable | of the defects listed here FE U3 adds only U1, U2, N3 and K13; K9 replaces K8. Remove icons from `DEVS:USB/fdclasses` first. Programs that use `getaddrinfo()` gain |
-| FE U2 with freezes | do not expect a cure for K1, K2 and K7. See [Before You Install an Update](../13_diagnostics/stability_on_x5000.md#before-you-install-an-update) |
+| exec 54.28 | the hotfix (54.30) and FE U3 repair the mutex error that can stop task switching |
+| FE U2 with hotfix | of the defects listed here FE U3 adds only U1, U2, N3 and K13; K9 replaces K8. U1 needs a file with a long line in `DEVS:USB/fdclasses`. Programs that use `getaddrinfo()` gain |
+| hangs with FE U2 | K1, K2 and K7 are still in the code of FE U3. See [Diagnosing Hangs](../13_diagnostics/diagnosing_hangs.md) |
 | a support case after an update | compare the module version with the first table, then ask for a log of the debug kernel |
 
 ## Not Known
@@ -244,4 +248,4 @@ For elf, intuition, console, ehci and hub the comparison by function found **no*
 - [Kernel and DOS History](kernel_dos_history.md)
 - [Drivers and Network History](drivers_network_history.md)
 - [Kernel Locks and Deadlocks](../03_exec/kernel_locks_and_deadlocks.md): the locks behind K1 and K2
-- [Stability on the X5000](../13_diagnostics/stability_on_x5000.md)
+- [Diagnosing Hangs](../13_diagnostics/diagnosing_hangs.md)

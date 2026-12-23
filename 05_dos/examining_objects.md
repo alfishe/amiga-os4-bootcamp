@@ -3,7 +3,7 @@
 # Examining Objects — Directories, Links, Paths, Notification
 
 > **Type**: concept
-> **Applies to**: AmigaOS 4.1 FE; `ExamineObject()` and `ExamineDir()` need dos.library 51.104. Measured with 53.158 on the emulated AmigaOne X5000
+> **Applies to**: AmigaOS 4.1 FE; `ExamineObject()` and `ExamineDir()` need dos.library 51.104. Measured with 53.158 on the emulated AmigaOne X5000; the marked checks also with 54.112 on the emulated X5000 and Pegasos II
 
 ## Overview
 
@@ -107,11 +107,11 @@ Two kinds exist, and they behave differently at every point `[AutoDoc: dos.doc/M
 | `EXD_IS_LINK()` in a scan | true | true |
 | Second macro that is true | `EXD_IS_FILE()` or `EXD_IS_DIRECTORY()` | `EXD_IS_SOFTLINK()` |
 | `ed->Link` | the name of the target, no path | the stored path |
-| `FileSize` | size of the file | −1 |
+| `FileSize` | size of the file; on `RAM:` −1 since ram-handler 54.24 | −1 |
 
 Which file systems support them is listed in the [File System Catalog](filesystem_catalog.md).
 
-A scan of a test directory on `RAM:` `[Live]`:
+A scan of a test directory on `RAM:` `[Live]`, ram-handler 53.172:
 
 ```text
 'hard'   Type 00000101  LINK file  size 5   link 'file'
@@ -119,6 +119,8 @@ A scan of a test directory on `RAM:` `[Live]`:
 'broken' Type 00000100  LINK soft  size -1  link 'RAM:d2/none'
 'file'   Type 00000001  file       size 5   link ''
 ```
+
+With ram-handler 54.24 (Update 2) the line for `hard` says size −1 `[Live]`. Its code fills in a size only for the plain file type, not for the type of a hard link `[RE]`. A program that adds up sizes must therefore expect −1 for a hard link too. `ExamineObjectTags()` with the name of the link describes the target, with its size `[Live]`; opening the link and calling `GetFileSize()` works too.
 
 **Test for a link first.** The type of a soft link does not say what it points to. To find out, examine the target:
 
@@ -141,6 +143,17 @@ else
 
 `Delete()` and `Rename()` work on the soft link itself, everything else on the target. After `Delete("RAM:d2/soft")` the file `RAM:d2/file` was still there `[Live]`.
 
+### Hard Links on RAM:
+
+```c fragment
+/* WRONG on FE Update 2: excerpt */
+IDOS->MakeLink("RAM:link", (APTR)lock, LINK_HARD);
+```
+
+**Why it fails**: ram-handler 54.24 crashes here. For a name directly in the root, DOS passes no directory lock (0), and `FSCreateHardLink()` reads the volume from it without a test: a DSI at address 0x0000000C, module offset 0x4644 `[RE]`. The handler is a [vector port](handlers_and_filesystems.md#way-2-vector-ports), so the crash hits the *calling program*. It dies with the lock of the file system in its hands, and in the test the guest answered no further job until it was restarted `[Live]`, emulated X5000. Versions 53.171 and 53.172 do not have this access `[RE]`.
+
+**Right**: create hard links in a subdirectory. `RAM:d/link` worked with 54.24 on the emulated X5000 and Pegasos II `[Live]`.
+
 ### The Limit of 15 Is Not a Safety Net
 
 The autodoc says that all DOS functions stop after 15 soft links in a path with `ERROR_TOO_MANY_LEVELS`. Observed `[Live]`:
@@ -148,7 +161,7 @@ The autodoc says that all DOS functions stop after 15 soft links in a path with 
 | File system | Path with many soft links | Counter `LK_SoftLinks` |
 |---|---|---|
 | FastFileSystem 53.2 | 15 work, the 16th fails with 217 | correct, 3 of 3 |
-| ram-handler 53.172 | 60 work | wrong, 2 for a path with 3 links; 0 for a chain of links that point to each other |
+| ram-handler 53.172, 54.24 | 60 work | wrong, 2 for a path with 3 links (54.24: 2 for 60 links); 0 for a chain of links that point to each other |
 
 A recursive program must protect itself: do not enter links. If the user asks for it, enter a link once and compare the `ObjectID` or use `SameLock()` against the directories above.
 
@@ -314,7 +327,7 @@ int main(int argc, char **argv)
 
 `StartNotify()` tells a program that a file or directory has changed, without polling. The request names a path, and the path does not have to exist yet. A request for `RAM:nodir/sub/f` was accepted before any of the three existed, and it fired when the file was created `[Live]`.
 
-What is new since 3.x: from 52.33 on, dos.library has a notification service of its own, the process `dos_filedir_notify`. It takes over when a file system refuses a request `[AutoDoc: dos.doc/StartNotify]`. On the test system this was the normal case. The flag `NRF_DOS_NOTIFY_ONLY`, which DOS sets if it handles the request itself, was set for `RAM:`, `ENV:` and SFS; only FFS served requests itself `[Live]`.
+What is new since 3.x: from 52.33 on, dos.library has a notification service of its own, the process `dos_filedir_notify`. It takes over when a file system refuses a request `[AutoDoc: dos.doc/StartNotify]`. On the test system this was the normal case. The flag `NRF_DOS_NOTIFY_ONLY`, which DOS sets if it handles the request itself, was set for `RAM:`, `ENV:` and SFS, with 54.112 for NGFS too; only FFS served requests itself `[Live]`.
 
 This service sees changes that go through dos.library on this machine `[AutoDoc: "local file and directory notification"]`. A change by another computer on a network volume, or by a program that writes to the block device, is invisible to it `[Inferred]`.
 

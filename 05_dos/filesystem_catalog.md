@@ -3,7 +3,7 @@
 # File System Catalog — FFS, SFS, NGFS, FAT, NTFS, CDFS, RAM and Handlers
 
 > **Type**: reference
-> **Applies to**: AmigaOS 4.1 FE; limits measured with dos.library 53.158 on the emulated AmigaOne X5000
+> **Applies to**: AmigaOS 4.1 FE; versions and limits from Update 1 (dos.library 53.158) on the emulated AmigaOne X5000; differences of Update 2 are marked
 
 ## Overview
 
@@ -11,9 +11,11 @@ This catalog lists the file systems and handlers of one AmigaOS 4.1 FE installat
 
 ## Which One for What
 
+SmartFilesystem and NGFS do not come with every edition. Four Final Edition discs were compared. NGFS is only on that of the X5000. SmartFilesystem 1.290 and JXFileSystem 4.34, which was not examined here, are on those of the Pegasos II, the Sam460 and Classic, but not on that of the X5000; the 1.293 of this catalog is from [Enhancer Software](../16_updates/enhancer_software.md), a third-party package `[RE]`.
+
 | Purpose | Choice | Reason |
 |---|---|---|
-| System and data partition | SFS\2 | files above 4 GiB, resident in the Kickstart, used by the examined system itself |
+| System and data partition | SFS\2 | files above 4 GiB, Kickstart file, used by the examined system itself |
 | Names above 107 characters, long comments, hard links and big files together | NGFS | the only one with all four; its documentation calls the SFS variants "far more mature" |
 | Exchange with a PC | FAT32 | present, automatic; files below 2 GiB only |
 | Classic Amiga media, floppy images | FFS | reads all `DOS\x` types |
@@ -24,14 +26,14 @@ This catalog lists the file systems and handlers of one AmigaOS 4.1 FE installat
 | File system | Version | DOS type | Access | Location |
 |---|---|---|---|---|
 | FastFileSystem | 53.2 (11.3.2009) | 0x444F5300 to 0x444F5307 | packets | Kickstart |
-| SmartFilesystem | 1.293 (19.11.2015) | 0x53465300 (SFS\0), 0x53465302 (SFS\2) | private function port | Kickstart |
+| SmartFilesystem | 1.293 (19.11.2015, Enhancer Software); AmigaOS: 1.290 | 0x53465300 (SFS\0), 0x53465302 (SFS\2) | private function port | Kickstart |
 | NGFileSystem | 54.34 (9.11.2016) | 0x4E474600 (NGF\0) | vector port | Kickstart |
 | CDFileSystem | 53.4 (20.9.2012) | 0x43443031 | packets | Kickstart |
 | CrossDOSFileSystem | 53.11 (27.9.2012) | 0x46415432 | packets | `L:` |
 | NTFileSystem3G | 53.32 (4.10.2014) | 0x4E544653 | not measured | `L:` |
 | exFATFileSystem, Ext2FileSystem | not installed | 0x46415458, 0x45585402 | – | known to the mounter only |
 
-`[Live]`, `[RE: version strings]`; the last row from `mounter_readme`. For NGFS that file names 0x4E474653 as the type, which is wrong: the table in mounter.library 53.19 has 0x4E474600 `[RE]`. A partition with 0x4E474600 was mounted and formatted, as the documentation of NGFS says `[Live]`.
+`[Live]`, `[RE: version strings]`; the last row from `mounter_readme`. FE Update 2 brings CDFileSystem 53.8, still with packets `[Live]`, and NTFileSystem3G 54.5 `[RE]`. For NGFS that file names 0x4E474653 as the type, which is wrong: the table in mounter.library 53.19 has 0x4E474600 `[RE]`. A partition with 0x4E474600 was mounted and formatted, as the documentation of NGFS says `[Live]`.
 
 `FileSystemAttr()` reports the type 0x53465300 for both SFS variants, so it cannot tell them apart. The type in the environment vector can.
 
@@ -87,9 +89,11 @@ Flush timeouts as reported by `FileSystemAttr()` `[Live]`, except NGFS. NGFS wri
 | `TEXTCLIP:` | textclip-handler | 53.1 | packets; not a file system for DOS |
 | `ICD0:`, `IDF0:` | CDFileSystem, FastFileSystem on `diskimage.device` | – | image files as volumes |
 
-`[Live]`
+`[Live]`, Update 1. Update 2 has ram-handler 54.24, env-handler 54.18 and textclip-handler 53.4, with the same port types `[Live]`.
 
 **Warning about `RAM:`.** Growing a file there uses memory at once. A test that enlarged a file step by step beyond the memory of the machine stopped the whole guest `[Live]`. The cause was not examined. Check `AvailMem()` before you write large files.
+
+**Warning about hard links in the root of `RAM:`.** With ram-handler 54.24 (FE Update 2), `MakeLink("RAM:name", …, LINK_HARD)` crashes the calling program, and `RAM:` stays locked: [Examining Objects](examining_objects.md#hard-links-on-ram).
 
 ## Stream Handlers
 
@@ -104,7 +108,7 @@ Flush timeouts as reported by `FileSystemAttr()` `[Live]`, except NGFS. NGFS wri
 | `URL:` | launch-handler | 53.38 | opens an address in the right program |
 | (not mounted) | ssh2-handler | 53.10 | remote access over SSH |
 
-`[Live]` for the devices, `[RE: version strings]` for the modules. The module is named in the mount entry of each device in `DEVS:DOSDrivers`, for `PIPE:` and `PAR:` too. `TCP:` is present too. It has no file in `L:` and no mount entry: `bsdsocket.library` adds it when it starts, see [Sockets](../10_networking/bsdsocket.md). The purpose is inferred from the name, except for `AUDIO:`.
+`[Live]` for the devices, `[RE: version strings]` for the modules, all from Update 1. Newer in Update 2: con-handler 53.82, queue-handler 53.4, launch-handler 53.39, ssh2-handler 53.12 `[RE]`. The module is named in the mount entry of each device in `DEVS:DOSDrivers`, for `PIPE:` and `PAR:` too. `TCP:` is present too. It has no file in `L:` and no mount entry: `bsdsocket.library` adds it when it starts, see [Sockets](../10_networking/bsdsocket.md). The purpose is inferred from the name, except for `AUDIO:`.
 
 ## What Is Not Known
 

@@ -103,12 +103,12 @@ The tools for the parent, compared:
 | Death signal, `NP_NotifyOnDeathSigTask` | 51.55 | yes | no; two deaths can merge into one signal |
 | Semaphore, taken in `NP_EntryCode`, released in `NP_FinalCode` | 51.77 | yes | no |
 | `ProcessScan()` with `NotifyProcListChange()` | 51.81 | yes | no |
-| `WaitForChildExit()` | 54.107; **a stub in 53.158**, unreliable directly after the start in 54.112 | yes | no |
+| `WaitForChildExit()` | 54.107; **a stub in 53.158**, unreliable in 54.112, see below | yes | no |
 | Own message or signal from the child | always | **no** | yes |
 
 `[AutoDoc: dos.doc/CreateNewProc]`. "Survives" holds if the crash handler removes the process. If the user leaves the crash window open or freezes the process, the parent waits.
 
-**`WaitForChildExit()` has a gap in 54.112.** Called directly after `CreateNewProcTags()`, it returned `FALSE` with `IoErr()` 205 at once, before the child had begun to run (11 of 11, also with a child of higher priority) `[Live]`. The reason: a new process enters the list that the function searches only when it runs for the first time, see [Inside dos.library](dos_internals.md). Called after the child had sent a signal, it waited correctly. In 54.136 both cases waited (11 of 11 and 2 of 2) `[Live]`. The call returned 0.1 to 0.65 s after the last statement of the child `[Live, emulated]`. Before 54.120 there is also a documented race: a child that ends at the wrong moment is missed, and the parent can wait for ever `[AutoDoc: dos.doc/WaitForChildExit]`; see [Inside dos.library](dos_internals.md). A death message has none of these problems.
+**`WaitForChildExit()` has a gap in 54.112.** Called directly after `CreateNewProcTags()`, it returned `FALSE` with `IoErr()` 205 at once, before the child had begun to run (11 of 11, also with a child of higher priority) `[Live]`. The reason: a new process enters the list that the function searches only when it runs for the first time, see [Inside dos.library](dos_internals.md). Called after the child had sent a signal, it waited correctly. In 54.136 both cases waited (11 of 11 and 2 of 2) `[Live]`. The call returned 0.1 to 0.65 s after the last statement of the child `[Live, emulated]`. Before 54.120 there is also a documented race, and it is easy to hit: in 54.112 a child that ends within 0.2 s after the call is missed, and the parent waits until some other process starts or ends `[AutoDoc: dos.doc/WaitForChildExit]` `[Live]`; see [Inside dos.library](dos_internals.md#waitforchildexit-and-checkforchildexit). A death message has none of these problems.
 
 The death message is the right default. It has one more advantage: it can be the first member of your own structure, and then it brings back the job data as well.
 

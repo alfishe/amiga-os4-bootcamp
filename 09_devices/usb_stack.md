@@ -186,7 +186,9 @@ An HCD is an Exec device with the suffix `.usbhcd`. Its `main` interface tells i
 | `ohci.usbhcd` 53.21 | only with a PCI card | loaded, not opened |
 | `uhci.usbhcd` 53.13 | only with a PCI card | loaded, not opened |
 
-The on-chip controllers are at 0xFE210100 and 0xFE211100, with the virtual interrupts 60 and 61. The driver has this knowledge in its code, next to a branch for another machine [RE: x5000-emu, `docs/x5000-peripherals.md` §8.3]. They are EHCI-compatible (USB 2.0, 480 Mbit/s) with extra registers of the chip vendor around the standard ones. There is no driver for xHCI, the USB 3 standard, in this installation [Live]; the constant `USB_SPEED_SUPER` in the SDK shows that the interface has room for it.
+Other machines use other drivers of the same set. The emulated Pegasos II runs `uhci.usbhcd` with two units and the Sam460ex `ehci.usbhcd`; the Classic installation has only `highway.usbhcd` 1.7, for the clock port `[Live]`.
+
+On the X5000, the on-chip controllers are at 0xFE210100 and 0xFE211100, with the virtual interrupts 60 and 61. The driver has this knowledge in its code, next to a branch for another machine [RE: x5000-emu, `docs/x5000-peripherals.md` §8.3]. They are EHCI-compatible (USB 2.0, 480 Mbit/s) with extra registers of the chip vendor around the standard ones. There is no driver for xHCI, the USB 3 standard, in this installation [Live]; the constant `USB_SPEED_SUPER` in the SDK shows that the interface has room for it.
 
 Because PC boards use a companion controller for slow devices and the P5020 does not, a full-speed keyboard here runs on the EHCI driver. The transaction translator that this needs is either in a hub or in the controller itself; how `ehci.usbhcd` programs the internal one was not traced.
 
@@ -423,7 +425,7 @@ Reading it:
 
 ### Allocating the request yourself
 
-*Wrong*: `ASOT_IOREQUEST` with the size of `struct USBIOReq`, for transfers. *Why*: the stack looks for private data beside it and rejects the request; 53.14 has the message "you MUST use USBAllocRequest()" [RE: strings]. *Right*: use an ordinary request to *open* the device, and `USBAllocRequest()` for each transfer.
+*Wrong*: `ASOT_IOREQUEST` with the size of `struct USBIOReq`, for transfers. *Why*: the stack looks for private data beside it and rejects the request; 53.14 has the message "you MUST use USBAllocRequest()" [RE: strings], and `io_Error` is −15, `USBERR_BADARGS` [Live] 53.14, 53.22. *Right*: use an ordinary request to *open* the device, and `USBAllocRequest()` for each transfer.
 
 ### Holding on to a device that has gone
 

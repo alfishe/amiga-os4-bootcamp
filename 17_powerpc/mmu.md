@@ -133,9 +133,9 @@ Built at start by the function at 0x01003D04 `[RE]` 54.57. A dump of the emulate
 
 The last row belongs to a peculiarity of Book E. The MMU is never off. The bits IS and DS of the machine state register select one of two address spaces, and every exception switches to space 0 `[Manual]` (EREF 2.0, §6.5). ExecSG runs in space 1 and keeps in space 0 a plain 1:1 map of the first 2 GiB. The miss handler can therefore read the page table and its own instructions without causing a miss itself. See [Exceptions and Privilege](exceptions_and_privilege.md).
 
-The rights for the page table are the constant 5 in 53.89 (0x01009F68) and 54.30 (0x01003AA8), and 7 in 54.57 (0x01003D84) `[RE]`. A program that read 0x01000000 under 54.30 got a data storage exception, vector 0x300 `[Live]`. Reading under 54.57 was not tested. On the emulated Pegasos II, Sam460ex (54.30) and Classic (53.70) a program can read the table, and a store raises an exception `[Live]`.
+The rights for the page table are the constant 5 in 53.89 (0x01009F68) and 54.30 (0x01003AA8), and 7 in 54.57 (0x01003D84) `[RE]`. A program that read 0x01000000 under 54.30 got a data storage exception, vector 0x300 `[Live]`. Reading under 54.57 was not tested.
 
-This protection belongs to two kernels of one machine. On the emulated Pegasos II and Sam460ex with 54.30 a program could read the page table at 0x01000000, and on the emulated Classic system with 53.70, 53.89 and 54.57 the one at 0x08000000 `[Live]`.
+This protection against reading belongs to two kernels of one machine. On the emulated Pegasos II and Sam460ex with 54.30 a program could read the page table at 0x01000000, and on the emulated Classic system with 53.70, 53.89 and 54.57 the one at 0x08000000. A store raised an exception on the first two with 54.30 and on Classic with 53.70 `[Live]`.
 
 If TLB1 covers an address, there is no miss, and the page table is never asked. This is why the Kickstart constants can be written although the table says read-only, see [Address Map](../01_hardware/address_map.md).
 
@@ -332,7 +332,8 @@ page 0     0x0 not mapped
 
 - Only the address in 0x70000000–0x7FFFFFFF is executable, as the segment rule demands.
 - The code of exec is reported as not executable, and it runs. The call reads the page table, and the real translation is in TLB1. **`GetMemoryAttrs()` reports the table, not the processor.**
-- No page has the M bit. For DMA see [Caches and DMA](caches_and_dma.md).
+- On the other machines the line for the code of exec differs: "read-only, execute" on the Pegasos II and Classic, "not mapped" on the Sam460ex, whose kernel is covered by fixed TLB entries `[Live]`.
+- None of these pages has the M bit, on any of the four machines `[Live]`. For DMA see [Caches and DMA](caches_and_dma.md).
 
 ---
 
@@ -344,7 +345,7 @@ page 0     0x0 not mapped
 | Physical addresses for a device | `StartDMA()`, `GetDMAList()` | `GetPhysicalAddress()` for the first byte only |
 | Access to a card | `GetResourceRange()`; the mapping exists | `MapMemory()` |
 | More memory than the address space holds | extended memory objects | – |
-| Find out whether an address is valid | a trap handler, or avoid the question | scanning with `GetMemoryAttrs()`; it disables interrupts for each call |
+| Find out whether an address is valid | `GetMemoryAttrs()` for a single address, with the limit shown above: it reports the table only | scanning a range with it; it disables interrupts for each call. A trap handler that skips instructions |
 | Write-combining for a private purpose | not offered | – |
 
 ---

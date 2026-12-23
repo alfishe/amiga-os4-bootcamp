@@ -88,13 +88,13 @@ The document says that from V52.2 `OpenCatalog()` can convert to UTF-8. A progra
 
 The reason is visible in the code `[RE]` `locale.library 54.2`. For the names of the catalog directories there are three tables of 13 suffixes each: normal, UTF-8 and US-ASCII. The search starts with the last entry, number 12. In the normal table this is an empty string. In the tables for UTF-8 (106) and US-ASCII (3) the entry is NULL, and the library passes it to `strlen()`. So the crash does not depend on the catalog. It happens as soon as a search on disk begins for a plain file name and `OC_WantedCodeSet` 106 or 3. The case 106 was seen live, with the crash address in this place; the case 3 follows from the table and was not run.
 
-The task was suspended inside the library, and the whole desktop stopped responding afterwards `[Live]`. Until a corrected version is confirmed: **do not use these two values.** Open the catalog normally and convert it yourself, as in the example below. This loses characters which the system set does not have.
+The task was suspended inside the library, and the whole desktop stopped responding afterwards `[Live]`. FE Updates 2 and 3 keep version 54.2, so the crash remains there; 53.7 of the Classic edition was not tested. **Do not use these two values.** Open the catalog normally and convert it yourself, as in the example below. This loses characters which the system set does not have.
 
 The same table shows that the suffix for ASCII catalogs is `_US_ASCII`, not `_US-ASCII` as in the document `[RE]`.
 
 ### What Is Really Shipped
 
-The 1073 catalogs in `LOCALE:Catalogs` of the examined system are almost all in 8-bit sets. One, the only Hebrew catalog, is in UTF-8. 133 say 0, "not given", and two have no such chunk. Applications differ: the mail program YAM on the same disk brings 21 catalogs in UTF-8 in its own directory. (Counted in the files.)
+The 1073 catalogs in `LOCALE:Catalogs` of the examined system are almost all in 8-bit sets. One, the only Hebrew catalog, is in UTF-8. 133 say 0, "not given", and two have no such chunk. (Counted in the files.)
 
 The 0 stays in the file. A test catalog with 0 and one without the chunk both reported `cat_CodeSet` 4 after `OpenCatalog()` `[Live]`. Only a tool that reads catalog files itself must interpret 0. It means 4 for the English language names. For the names of 3.x the library assumes the set that was usual then, for example ISO-8859-7 for "greek" and Amiga-1251 for "russian" `[SDK]` `Documentation/Localization/Localization.doc`.
 

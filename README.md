@@ -85,7 +85,7 @@ Every diagram is rendered and every complete C example is compiled by the [quali
 | [memory.md](03_exec/memory.md) | `AllocVecTags()` and the three memory types that exist, what `TypeOfMem()` and `AvailMem()` really report, item and memory pools with relative cost, replacing 3.x flags, DMA buffers |
 | [memory_system_internals.md](03_exec/memory_system_internals.md) | What an allocation really does: VM areas, the 31 slab buckets, resource maps, page descriptors and lists, the buddy backend, why a small aligned block costs a page, what a freed block looks like, the order of events when memory runs out |
 | [virtual_memory_pager.md](03_exec/virtual_memory_pager.md) | Below the allocator: VM areas, page table format, the `mmu` interface, extended memory objects larger than the address space, paging, the lock-order deadlock of the page layer |
-| [tasks_and_scheduling.md](03_exec/tasks_and_scheduling.md) | Tasks versus processes, how the next task is chosen, the 50 ms quantum, live priorities, guarded and unguarded stacks, ending a worker task safely |
+| [tasks_and_scheduling.md](03_exec/tasks_and_scheduling.md) | Tasks versus processes, how the next task is chosen, the quantum (50 ms, shorter on the Sam460ex), live priorities, guarded and unguarded stacks, ending a worker task safely |
 | [system_processes.md](03_exec/system_processes.md) | Every task and process of a running system: who creates it, priority, stack, what it waits for, and which operations stop when it is suspended; differences between Update 1 and Update 2 |
 | [messages_and_signals.md](03_exec/messages_and_signals.md) | Signals as wake-ups without a count and ports as lists, what `Signal()`, `Wait()`, `PutMsg()` and `ReplyMsg()` do inside exec, message ownership, a server task with an orderly end, public ports |
 | [synchronization.md](03_exec/synchronization.md) | Mutex, `SignalSemaphore`, `Forbid()` and `Disable()`: what each one stops, relative cost, queueing and hand-over, the late wake-up after `MutexRelease()`, lock order, lost signals, writer starvation |
@@ -111,7 +111,7 @@ Every diagram is rendered and every complete C example is compiled by the [quali
 | [examining_objects.md](05_dos/examining_objects.md) | `ExamineObjectTags()`, directory contexts and what a scan really does, hard and soft links, multi-assigns, path functions, file notification and its triggers |
 | [processes.md](05_dos/processes.md) | `CreateNewProcTags()` and its defaults, order of events at process end, death messages against other handshakes, a worker pool, `SystemTags()` results and stream ownership, stopping a program by PID |
 | [shell_and_scripts.md](05_dos/shell_and_scripts.md) | Startup files, `*>` and pipes with `IN:`, script arguments, variables, comparisons, return codes of real commands, nested scripts, a tested copy script, troubleshooting |
-| [dos_internals.md](05_dos/dos_internals.md) | The server processes inside dos.library, the DosList lock and what it stops, half-second change signals, order of process cleanup, why `WaitForChildExit()` can return at once, how `AsyncIO()` works, points where one process blocks the system |
+| [dos_internals.md](05_dos/dos_internals.md) | The server processes inside dos.library, the DosList lock and what it stops, half-second change signals, order of process cleanup, why `WaitForChildExit()` can return at once or hang, how `AsyncIO()` works, points where one process blocks the system |
 | [handlers_and_filesystems.md](05_dos/handlers_and_filesystems.md) | How DOS finds and starts a handler, packets versus vector ports with measured cost, the private port of SFS, FileSysBox, orderly shutdown, a complete stream handler |
 | [filesystem_catalog.md](05_dos/filesystem_catalog.md) | FFS, SFS, NGFS, FAT, NTFS, CDFS, RAM and stream handlers: versions, DOS types, measured limits for names, comments, file sizes and links |
 | [ngfs.md](05_dos/ngfs.md) | NGFileSystem from the inside: layout on disk, how a write reaches the disk 1.5 s later, what the journal protects and what not, states after a power cut, `FlushVolume()` without a flush, NGFCheck |
@@ -164,7 +164,7 @@ Every diagram is rendered and every complete C example is compiled by the [quali
 | [usb_stack.md](09_devices/usb_stack.md) | The USB stack: modules and tasks, boot drivers and full boot, driver choice, claiming, transfers, versions |
 | [disks_and_partitions.md](09_devices/disks_and_partitions.md) | What mounter.library does with a disk: RDB, MBR, GPT and unpartitioned media, choice of file system, names and boot priority, unplugging, limits above 2 TiB, reading an RDB |
 | [cd_and_optical.md](09_devices/cd_and_optical.md) | Optical drives without cd.device: discovery, SCSI commands on the wire, why a disc changes its DOS name, choice between ISO, Rock Ridge, Joliet and HFS, audio tracks as AIFF files, booting from a CD |
-| [timer_device.md](09_devices/timer_device.md) | One decrementer for everything: units and why `UNIT_VBLANK` equals `UNIT_MICROHZ`, the 25 MHz E-clock, `ITimer`, measured delays, periodic work without drift, time limits |
+| [timer_device.md](09_devices/timer_device.md) | One decrementer for everything: units and why `UNIT_VBLANK` equals `UNIT_MICROHZ`, the E-clock of four machines, `ITimer`, measured delays, periodic work without drift, time limits |
 | [amigainput.md](09_devices/amigainput.md) | Joysticks and gamepads: the way from a USB gamepad through HID driver and usbhidgate.library, which drivers are loaded, absent devices in the list, polling and events measured with the mouse, testing without a joystick, what is missing for a driver author |
 
 ### 10 — [Networking](10_networking/README.md)
@@ -179,7 +179,7 @@ Every diagram is rendered and every complete C example is compiled by the [quali
 | File | Topic |
 |---|---|
 | [utility_library.md](11_libraries/utility_library.md) | What is under every call: tags, hooks from two processors, bounded strings and their two ways to count, UTF-8 functions, skip lists and splay trees measured, dates, random numbers |
-| [datatypes.md](11_libraries/datatypes.md) | Files recognized by content: descriptors and classes, where the alpha channel gets lost and how to keep it, `PMODE_V43`, sound attributes that lie, a tested decoder class |
+| [datatypes.md](11_libraries/datatypes.md) | Files recognized by content: descriptors and classes, where the alpha channel gets lost and how to keep it, `PMODE_V43`, sound attributes that differ between class versions, a tested decoder class |
 | [locale_and_charsets.md](11_libraries/locale_and_charsets.md) | One 8-bit character set per system: catalogs and their conversion measured, the crash when a catalog is requested in UTF-8, sorting, fonts per character set, converting to and from UTF-8 |
 | [scripting_arexx_python.md](11_libraries/scripting_arexx_python.md) | Controlling programs by text commands: an ARexx port with arexx.class, starting macros, reading replies, the Amiga modules of Python 2.5, Python as an ARexx host, what does not work |
 
@@ -198,11 +198,11 @@ Every diagram is rendered and every complete C example is compiled by the [quali
 | File | Topic |
 |---|---|
 | [crash_logs.md](13_diagnostics/crash_logs.md) | Reading a crash log line by line: exception type, registers, stack trace; from section and offset to the source line, statements of the report that are wrong, and a stack trace program |
+| [diagnosing_hangs.md](13_diagnostics/diagnosing_hangs.md) | Which part of a hung system still runs: recording the debug output, a heartbeat program for scheduler, input and memory lock, six classes of hangs with the last lines of the log, where to look next, what the updates changed |
 | [kernel_debug_output.md](13_diagnostics/kernel_debug_output.md) | The debug buffer and the serial port, `DumpDebugBuffer`, `KDebug`, stock and debug kernel compared, anatomy of the log, `DebugPrintF()` |
-| [known_defects.md](13_diagnostics/known_defects.md) | 36 defects of kernel, loader, DOS, file system, network, USB and graphics modules with version, evidence, relevance for real hardware, state and workaround |
+| [known_defects.md](13_diagnostics/known_defects.md) | 38 defects of kernel, loader, DOS, file system, network, USB and graphics modules with version, evidence, relevance for real hardware, state and workaround |
 | [live_inspection.md](13_diagnostics/live_inspection.md) | A guest seen from the host: QEMU monitor commands and their TLB limit, translating an address by hand, `os4probe.py`, a script for the stack of a sleeping task, source-level debugging with the host gdb, procedure for a hung system |
 | [reverse_engineering_elf.md](13_diagnostics/reverse_engineering_elf.md) | Reading stripped programs and libraries: the interface call pattern, a script that names calls from the SDK headers, from the `Resident` structure to every method, names for addresses of a running system |
-| [stability_on_x5000.md](13_diagnostics/stability_on_x5000.md) | For the owner of a real board: serial console, kernel options, a heartbeat program that shows which part still lives, how the log of each known cause ends, safe checks, workarounds, what to do before an update, what to collect |
 
 ### 14 — [Driver Development](14_driver_development/README.md)
 
@@ -219,7 +219,7 @@ Every diagram is rendered and every complete C example is compiled by the [quali
 | File | Topic |
 |---|---|
 | [interface_catalog.md](15_references/interface_catalog.md) | Every library of a running system with its interfaces and slot counts; methods the SDK declares that a 53.x system lacks |
-| [module_versions.md](15_references/module_versions.md) | Versions, dates and sizes of the Kickstart modules, libraries, devices and handlers of the reference system |
+| [module_versions.md](15_references/module_versions.md) | Versions, dates and sizes of the Kickstart modules, libraries, devices and handlers of the first live system (X5000, FE Update 1), with its third-party files marked |
 | [os3_api_coverage.md](15_references/os3_api_coverage.md) | How complete OS 4 is against 3.1 and 3.2: counts per library, missing and renamed functions, same name with other behavior |
 | [api_selection.md](15_references/api_selection.md) | Old call to new call for exec, dos, graphics, Picasso96, Intuition, layers, icon, utility and devices, with the version each new call needs and the SDK calls that do not work on 53.x |
 | [sources.md](15_references/sources.md) | SDK, autodocs, live tests, hardware manuals, publisher and community sites: which source answers which question, known errors, and what to do when they disagree |

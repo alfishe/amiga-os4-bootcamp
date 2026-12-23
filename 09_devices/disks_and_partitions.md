@@ -3,13 +3,13 @@
 # Disks and Partitions — RDB, MBR, GPT and the Mounter
 
 > **Type**: concept
-> **Applies to**: AmigaOS 4.1 FE; measured on the emulated AmigaOne X5000 with mounter.library 53.19, p5020sata.device 54.69, usbdisk.device 53.83, SmartFilesystem 1.293
+> **Applies to**: AmigaOS 4.1 FE; measured on the emulated AmigaOne X5000 with mounter.library 53.19, p5020sata.device 54.69, usbdisk.device 53.83, SmartFilesystem 1.293 (from [Enhancer Software](../16_updates/enhancer_software.md), not a part of AmigaOS)
 
 ## Overview
 
 Put a 5 TiB disk into the machine and create a partition at 3 TiB in its Rigid Disk Block (RDB). The partition appears, `Format` accepts it, files can be written and read back. Everything looks right. The trace of the disk controller shows that the file system writes at 1 TiB `[Live]`. The start block has lost its 33rd bit somewhere, and whatever lies at 1 TiB is being destroyed.
 
-This is the state of large disks on AmigaOS 4.1: every layer has its own idea of how wide a block number is, and the layers do not check each other. The driver is 64-bit clean, the partition scanner nearly so, and the file system that most people use is not. The limit that is safe with everything is 2 TiB.
+This is the state of large disks on AmigaOS 4.1: every layer has its own idea of how wide a block number is, and the layers do not check each other. The driver is 64-bit clean, the partition scanner nearly so, and the tested SmartFilesystem is not. The limit that is safe with everything is 2 TiB.
 
 On AmigaOS 3.x the question of partitions was simpler, because only one format existed and each disk driver read it by itself, from its own ROM. OS 4 moved this work into one library, **mounter.library**. It understands four layouts, gives names, chooses file systems by content, survives unplugging, and creates the boot nodes. The drivers only tell it that a unit exists.
 
@@ -358,7 +358,7 @@ RHIGH: blocks 6442450944-6484393983, 20480 MiB, type 0x53465302, pri 0, ABOVE BL
 uint32 start = env[DE_LOWCYL] * env[DE_SURFACES] * env[DE_SECSPERTRACK] * 512;
 ```
 
-**Why it fails**: the byte offset overflows at 4 GiB. Even the block number overflows at 2 TiB, as in the shipped file system.
+**Why it fails**: the byte offset overflows at 4 GiB. Even the block number overflows at 2 TiB, as in SmartFilesystem 1.293.
 
 **Right**: cast the first operand to `uint64`, and take the sector size from the environment.
 
@@ -400,10 +400,10 @@ uint32 start = env[DE_LOWCYL] * env[DE_SURFACES] * env[DE_SECSPERTRACK] * 512;
 
 ## What Is Not Known
 
-- Which of its parts makes SmartFilesystem lose the upper bits, and whether later versions do so as well.
+- Which of its parts makes SmartFilesystem lose the upper bits, and whether the version of AmigaOS, 1.290, does so as well.
 - Whether NGFS and FFS work above 2 TiB.
 - Whether 4096-byte sector disks work.
-- Whether the GPT mapping error exists in newer versions of mounter.library.
+- Whether the GPT mapping error still exists with FE Update 2. The code of mounter.library 53.20 is practically that of 53.19 `[RE]` ([Drivers and Network History](../16_updates/drivers_network_history.md)), but the error also depends on the SATA driver, which is a newer one there.
 
 ## References
 

@@ -80,7 +80,7 @@ Method: before each call another operation put a known value into the raster ope
 
 [Live: graphics.library 54.226, ATIRadeon.chip 53.29, emulated card]
 
-The table describes one driver. RadeonHD and RadeonRX install other functions, and later graphics.library versions may choose differently. The test does not show how the CPU did its work, and it does not measure time.
+The table describes one driver. Without a 3D engine the last row changes, too: the example below composited no format in hardware on an emulated Pegasos II, an emulated Sam460ex with its SM502 and an emulated Classic with AGA [Live]. RadeonHD and RadeonRX install other functions, and later graphics.library versions may choose differently. The test does not show how the CPU did its work, and it does not measure time.
 
 ---
 
@@ -106,8 +106,8 @@ graphics.library contains code for particular processors, chosen at start-up.
 |---|---|---|
 | X5000 (P5020, P5040) | "P50XX optimizations". No DMA in 54.226 and 54.248. **54.256 (FE Update 3) copies with the DMA controller** if exec is 54.46 or later and `fsldma.resource` is present | log line at start-up; `GCTRL_GetUseDMA` returned FALSE with all three, with 54.256 because the emulator has no such controller [Live]; code of 54.256 [RE] |
 | X1000 (PA6T) | DMA copies through `pasemi_dma.resource`, AltiVec | strings [RE: graphics.library.kmod 54.226] |
-| Sam440, Sam460 (PPC440ep, PPC460ex) | Own optimized paths. Hyperion names the on-chip DMA engines of machines since the Sam440 as one purpose of the new library [Web 3]; which calls use them was not examined | log strings [RE: graphics.library.kmod 54.226] |
-| G4 and other AltiVec CPUs | AltiVec copy and conversion | string "AltiVec/VMX enabled" [RE: graphics.library.kmod 54.226] |
+| Sam440, Sam460 (PPC440ep, PPC460ex) | Own optimized paths. Hyperion names the on-chip DMA engines of machines since the Sam440 as one purpose of the new library [Web 3]; which calls use them was not examined | log strings [RE: graphics.library.kmod 54.226]; `GCTRL_GetUseDMA` returned TRUE on an emulated Sam460ex with 54.248 [Live] |
+| G4 and other AltiVec CPUs | AltiVec copy and conversion | string "AltiVec/VMX enabled" [RE: graphics.library.kmod 54.226]; `GCTRL_GetUseAltiVec` returned TRUE on an emulated Pegasos II with a G4 and 54.248 [Live] |
 
 The DMA path is switched off in one direction for cards behind certain bridges: a log string says that copies from VRAM to RAM are disabled for the PEX8112 bridge and for the Radeon 7000 [RE: graphics.library.kmod 54.226, strings].
 
@@ -224,9 +224,9 @@ A loop that alternates a hardware fill with `Text()` or a lock makes the CPU wai
 
 ### Freeing a bitmap that the GPU still reads
 
-Drawing calls return before the chip has finished. `WaitBlit()` does not help: it waits only for the blitter of the custom chips. It tests a flag in the library base and returns at once when the flag is 0 [RE: graphics.library 54.226, `WaitBlit`]; on the test system it was 0 [Live]. The autodoc demands `WaitBlit()` before `FreeBitMap()` for standard Amiga bitmaps [AutoDoc graphics.doc/FreeBitMap]. The examples in this section call it for that case; for a bitmap on a card it does nothing.
+Drawing calls return before the chip has finished. `WaitBlit()` does not help: it waits only for the blitter of the custom chips. It tests a flag in the library base and returns at once when the flag is 0 [RE: graphics.library 54.226 and 54.248, `WaitBlit`]; on the test system it was 0 [Live]. The autodoc demands `WaitBlit()` before `FreeBitMap()` for standard Amiga bitmaps [AutoDoc graphics.doc/FreeBitMap]. The examples in this section call it for that case; for a bitmap on a card it does nothing.
 
-Whether `FreeBitMap()` itself waits for the card is not documented; not tested here. To be sure, lock and unlock the bitmap with `LockBitMapTags()` and `UnlockBitMap()` first: a lock [waits for the GPU](framebuffers_and_vram.md#locking) [Inferred].
+`FreeBitMap()` itself does wait for the card, although the autodoc does not say so: for a bitmap on a board, graphics.library 54.248 takes the lock of the board and calls the driver's function "wait for the blitter" (`BoardInfo` +354) before it releases the memory [RE: graphics.library 54.248, `FreeBitMap` 0x01035644]. Other versions were not checked. To be independent of the version, lock and unlock the bitmap with `LockBitMapTags()` and `UnlockBitMap()` first: a lock [waits for the GPU](framebuffers_and_vram.md#locking) [Inferred].
 
 ### Trusting timings from an emulator
 

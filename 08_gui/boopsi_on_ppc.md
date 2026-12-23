@@ -100,11 +100,11 @@ The table comes from a test class that recorded the current task in each call. T
 
 | Event | Normal window | window.class, `LAYOUT_DeferLayout` TRUE | the same, FALSE |
 |---|---|---|---|
-| Open, refresh, set attribute | `OM_SET`, `GM_RENDER`: application | `GM_DOMAIN`, `GM_LAYOUT`, `GM_EXTENT`, `GM_RENDER`: application | not recorded |
+| Open, refresh, set attribute | `OM_SET`, `GM_RENDER`: application | `GM_DOMAIN`, `GM_LAYOUT`, `GM_EXTENT`, `GM_RENDER`: application | the same: application |
 | Resize | `GM_EXTENT`, `GM_RENDER`: **input.device** | `GM_LAYOUT`: **input.device**; `GM_EXTENT`, `GM_RENDER`: application, inside `WM_HANDLEINPUT` | `GM_LAYOUT`, `GM_EXTENT`, `GM_RENDER`: **input.device** |
 | Click | `GM_HITTEST`, `GM_GOACTIVE`, `GM_HANDLEINPUT`, `GM_GOINACTIVE` and the redraws: **input.device** | the same: **input.device** | not recorded |
 
-`[Live: intuition.library 54.26, layout.gadget 54.2, window.class 54.7]`
+`[Live: intuition.library 54.26, layout.gadget 54.2, window.class 54.7]`. The first two rows are the same with 54.28, 54.8 and 54.14; the entry for opening with FALSE comes from there.
 
 The task of input.device has priority 20. While your method runs there, no mouse and no keyboard event is processed for the whole system.
 

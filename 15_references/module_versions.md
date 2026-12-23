@@ -7,7 +7,7 @@
 
 ## Overview
 
-Version strings of the system modules on the AmigaOS 4.1 FE volume that serves as the reference system of this base. Use it to decide whether an observation made here can apply to your installation. The modules of a running kernel, in start order, are in [Resident Modules](../02_boot/resident_modules.md).
+Version strings of the system modules on the AmigaOS 4.1 FE volume of the first live system of this base, an emulated X5000 with FE Update 1. **The volume also carries third-party files**, see [Files That Are Not Part of AmigaOS](#files-that-are-not-part-of-amigaos). Use the list to decide whether an observation made here can apply to your installation. The modules of a running kernel, in start order, are in [Resident Modules](../02_boot/resident_modules.md).
 
 ---
 
@@ -20,11 +20,20 @@ Two rules follow:
 - The volume is **not** one release. The kernel is of November 2016, Warp3D Nova and ogles2 are of late 2019 `[RE]`. Always name the module version, not just "4.1 FE".
 - Newer modules exist: the SDK 54.25 autodocs describe functions from V54.48 of exec and V54.134 of dos `[AutoDoc]` `exec.doc/SetTaskAffinity`, `dos.doc/HexToLongLong`. Do not transfer offsets or defects without checking the version.
 
+### Files That Are Not Part of AmigaOS
+
+These files carry the version numbers of [Enhancer Software](../16_updates/enhancer_software.md) and not those of an AmigaOS disc or FE update `[RE]`:
+
+- Kickstart: `RadeonHD.chip` 2.22 with its debug build, `SmartFilesystem` 1.293, `diskcache.library.kmod` 3.31
+- Libraries and handlers: `ClipView.library`, `Warp3DNova.library` with `W3DN_GCN` and `W3DN_SI`, `exif.library`, `filesysbox.library` 54.8, `geocode.library`, `mpega.library`, `ogles2.library`, `zip.library`, `ssh2-handler` 53.10
+
+AmigaOS has its own, other versions of five of them: RadeonHD 0.61 and 0.65, SmartFilesystem up to 1.290, diskcache.library up to 3.30, filesysbox.library 53.38 and 54.9, ssh2-handler 53.12 `[RE]`. The list was made by comparing versions; other files of the volume can be third-party too.
+
 ---
 
 ## Kickstart
 
-`.kmod` files and the file systems, cards and USB drivers next to them are loaded by the boot loader when the kicklayout names them `[RE]`. Presence in the directory does not mean that a module is active. The stock kicklayout 53.10 of this volume has these entries commented out: `kernel.debug`, `ATIRadeon.chip`, `3DLabsPermedia2.chip`, `3dfxVoodoo.chip`, the six drivers for PCI disk controllers (`sii*`, `lsi53c8xx`, `it8212ide`) and `xena.resource.kmod` `[RE]`. The running system behind the `[Live]` facts was started with a changed copy that enables `kernel.debug` and `ATIRadeon.chip`, because the emulated board has an older Radeon card.
+`.kmod` files and the file systems, cards and USB drivers next to them are loaded by the boot loader when the kicklayout names them `[RE]`. Presence in the directory does not mean that a module is active. The kicklayout 53.10 of the examined volume has 47 active lines, and these entries are commented out: `kernel.debug`, `ATIRadeon.chip`, `3DLabsPermedia2.chip`, `3dfxVoodoo.chip`, the six drivers for PCI disk controllers (`sii*`, `lsi53c8xx`, `it8212ide`) and `xena.resource.kmod` `[RE]`. It is not the stock file: the one on the X5000 disc has the same version string, 55 active lines and only `kernel.debug` commented out `[RE]`. The running system behind the `[Live]` facts was started with a changed copy that enables `kernel.debug` and `ATIRadeon.chip`, because the emulated board has an older Radeon card.
 
 | File | Version | Date | Size (bytes) |
 |---|---|---|---|
@@ -212,7 +221,7 @@ Version strings of the handlers `[RE]`. The RAM, CON, ENV and APPDIR handlers ar
 ## References
 
 - Files of the AmigaOS 4.1 FE X5000 recovery volume, read with a string search
-- Kickstart configuration: `Kickstart/kicklayout`, version 53.10
+- Kickstart configuration: `Kickstart/kicklayout`, version 53.10, of the examined volume and of the FE disc for the X5000
 
 ## See Also
 

@@ -124,7 +124,7 @@ A new bitmap without `BMATags_Clear` holds whatever was in the memory before. Fi
 
 `[Live]`. On a CLUT bitmap `RPTAG_APenColor` had no effect: the last pen stayed. `RectFillColor()` stored the lowest byte of the color as the pen number `[Live]`.
 
-The autodoc says that the alpha part is "currently ignored and should be set to 0xFF". In fact it is stored, but not used for blending. Filling with 0x40… does not give a transparent rectangle over the old content; it replaces the content by pixels that count as transparent later, when `CompositeTags()` reads them. The system compositor ignores the alpha of the pixels in an ordinary window: fills with alpha 0xFF, 0x80 and 0x00 gave the same color on the screen `[Live]`. It uses the window's mask and [opaqueness](compositing.md#controls).
+The autodoc says that the alpha part is "currently ignored and should be set to 0xFF". In fact it is stored if the format has an alpha channel, but not used for blending; a 24-bit bitmap reads back 0xFF [Live]. Filling with 0x40… does not give a transparent rectangle over the old content; it replaces the content by pixels that count as transparent later, when `CompositeTags()` reads them. The system compositor ignores the alpha of the pixels in an ordinary window: fills with alpha 0xFF, 0x80 and 0x00 gave the same color on the screen `[Live]`. It uses the window's mask and [opaqueness](compositing.md#controls).
 
 `ReadPixelColor()` returns a color. `ReadPixel()` returns a pen number, and −1 when the color belongs to none `[Live]`.
 
@@ -286,7 +286,7 @@ Output `[Live]`:
 plate 2010, text 89, other 205 pixels, depth 24
 ```
 
-The 205 other pixels are the smoothed edges of the letters. The number depends on the font.
+The 205 other pixels are the smoothed edges of the letters. The number depends on the font. The count compares exact 32-bit colors, so it needs a screen with 24 bits of color: on a 16-bit and on a planar screen all 2304 pixels were "other", because the stored colors are rounded [Live: emulated Sam460ex and Classic].
 
 The first version of this program printed `plate 0, text 0, other 2304`. All pixels were 0xFFCFCFCF. The reason is **`DeleteLayer()`**: the area behind the removed layer is filled with the background, here pen 0, and the finished picture is gone. The line with `LAYERS_NOBACKFILL` prevents it.
 
@@ -364,7 +364,7 @@ IGraphics->RectFillColor(&rp, 0, 0, w - 1, h - 1, 0x00000000);
 ## What Is Not Known
 
 - Behavior of drawing outside a bitmap without a layer.
-- Whether other card drivers give the same row lengths; these are values of one emulated card.
+- The row lengths of RadeonHD and RadeonRX; the values here are of one emulated card, and [other drivers give others](framebuffers_and_vram.md#where-a-new-bitmap-goes).
 - How `BLITA_Alpha` computes the alpha of the result when both alphas differ; only the values above were measured.
 
 ## References

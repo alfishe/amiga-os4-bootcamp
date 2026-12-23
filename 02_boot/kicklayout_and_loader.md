@@ -3,7 +3,7 @@
 # Kicklayout and Loader
 
 > **Type**: concept
-> **Applies to**: AmigaOS 4.1 FE on the AmigaOne X5000 (`Kickstart/loader` 53.8, kicklayout 53.10, kernel 53.89)
+> **Applies to**: AmigaOS 4.1 FE on the AmigaOne X5000 (`Kickstart/loader` 53.8, kicklayout 53.10 as found on the examined system volume, kernel 53.89)
 
 ## Overview
 
@@ -17,7 +17,7 @@ Facts tagged `[RE]` come from the disassembly of loader 53.8 and a simulation th
 
 ## The Kicklayout File
 
-A shortened version of the stock file:
+A shortened version of the file on the examined volume:
 
 ```text
 ; $VER: Kicklayout-AmigaOneX5000 53.10 (24.10.2016)
@@ -44,7 +44,21 @@ MODULE Kickstart/RadeonHD.chip
 
 The comment at the top of the file explains `EXEC` as "the main kernel", which contains exec.library. That is history. On the X5000 the line names the loader, and the kernel is an ordinary `MODULE` `[RE]`. The kernel should stay the first module: the loader fills its areas in list order, and the kernel's code then lands at the start of the code area `[RE]`.
 
-The stock file has 47 active `MODULE` lines. The same file, commented out, offers the debug kernel, other graphics chips and PCI disk controllers. That is the intended way to add them.
+This file has 47 active `MODULE` lines. Commented out, it offers the debug kernel, other graphics chips, PCI disk controllers and `xena.resource`.
+
+It is **not** the file as it was delivered, although the version string is the same. The kicklayout 53.10 in `System/Kickstart` of the X5000 disc has 55 active lines `[RE]`: all graphics chips, the six PCI disk controllers and `xena.resource` are switched on, only `kernel.debug` is commented out, and `SmartFileSystem` and `diskcache.library.kmod` are missing. The last two came to the volume with [Enhancer Software](../16_updates/enhancer_software.md), as did the version 2.22 of `RadeonHD.chip`; the disc has 0.65. So a version string does not tell which modules a system loads; read the list.
+
+### Other Machines
+
+The syntax is the same, the `EXEC` line is not `[RE]` (Final Edition discs):
+
+| Disc | `EXEC` line | Active `MODULE` lines |
+|---|---|---|
+| Sam460ex | `Kickstart/loader` | 59 |
+| Pegasos II | `Kickstart/loader.of` | 55 |
+| Classic, `KickLayout-A4000` | `Kickstart/kernel` | 82 |
+
+On Classic there is no loader between `BootLoader` and the kernel, and there is one file for each Amiga model.
 
 ### A Second Configuration
 
@@ -98,7 +112,7 @@ The two passes over the files are necessary because code and constants of **all*
 | 0x000003F3 | AmigaDOS HUNK | accepted for PowerPC code, placed in the data area; 68k files are refused |
 | anything else | data file | wrapped in a RomTag |
 
-All stock modules are ELF except one, `diskboot.config`, which is a text file `[RE]`.
+All modules of the examined list are ELF except one, `diskboot.config`, which is a text file `[RE]`.
 
 The third kind deserves attention, because it is a small, general mechanism. The loader builds a `struct Resident` in front of the file contents. `rt_Name` is the file name without the path, and `rt_Init` points at the contents:
 
@@ -127,7 +141,7 @@ The flags are 0, so exec never tries to run it. Any later module finds the file 
 
 ## Memory Layout
 
-The addresses are those of the stock kicklayout; sizes grow with the modules `[RE]`:
+The addresses are those of the examined kicklayout with its 47 modules; sizes grow with the modules `[RE]`:
 
 ```text
  0x00000000  +------------------------------------------+
@@ -156,7 +170,7 @@ The addresses are those of the stock kicklayout; sizes grow with the modules `[R
 
 The rules behind the numbers `[RE]`:
 
-- The **code area** starts at 0x01800000. Its size is the smallest of 512 KiB, 1, 2, 4 or 8 MiB that is large enough. **8 MiB is the maximum**; more code gives `Loader: Code Area overflow`. The stock set already uses 5.8 MiB.
+- The **code area** starts at 0x01800000. Its size is the smallest of 512 KiB, 1, 2, 4 or 8 MiB that is large enough. **8 MiB is the maximum**; more code gives `Loader: Code Area overflow`. The examined set already uses 5.8 MiB.
 - The **read-only area** follows directly and is rounded up to 64 KiB.
 - **Read-only plus data** together take a power of two of at least 1 MiB, here 4 MiB.
 
@@ -298,7 +312,7 @@ MODULE Kickstart/graphics.library.kmod
 
 **Why**: the first configuration ends after `ramlib.kmod`. `graphics.library` and everything below it are lost.
 
-**Right**: use a line with only `;` as separator, as the stock file does.
+**Right**: use a line with only `;` as separator, as the delivered file does.
 
 ### 2. Editing the active configuration
 
@@ -310,9 +324,9 @@ MODULE Kickstart/graphics.library.kmod
 
 ### 3. A file name that only an Amiga file system accepts
 
-**Wrong**: copy the Kickstart drawer to a case-sensitive file system for a build or an emulator, and use the stock kicklayout.
+**Wrong**: copy the Kickstart drawer to a case-sensitive file system for a build or an emulator, and use the kicklayout unchanged.
 
-**Why**: Amiga file systems ignore case. The stock file names `SmartFileSystem`, while the file on disk is `SmartFilesystem` `[RE]`.
+**Why**: Amiga file systems ignore case. The file on the examined volume names `SmartFileSystem`, while the file on disk is `SmartFilesystem` `[RE]`.
 
 **Right**: compare names without case in tools that parse a kicklayout.
 
@@ -340,7 +354,7 @@ MODULE Kickstart/graphics.library.kmod
 ## References
 
 - x5000-emu, `docs/os4-boot-chain.md` §4.2, §5 (loader disassembly and simulation), §8.7 (file name case)
-- `Kickstart/kicklayout` 53.10 of AmigaOS 4.1 FE for the X5000, header comment
+- `Kickstart/kicklayout` 53.10 of AmigaOS 4.1 FE for the X5000: the file of the examined volume and the one on the disc (`System/Kickstart/kicklayout`); Kicklayouts of the discs for Sam460ex, Pegasos II and Classic `[RE]`
 - `Documentation/bootmenu.doc` 53.10 (`BootDevice` module), `Documentation/Kickstart/ramdrive_dev.doc` (`BootRAD.adf` module)
 - SDK 54.25: `exec/resident.h`; `exec.doc` (`FindResident`, `OpenLibrary`)
 - Resident list of the running system, read from `ExecBase`

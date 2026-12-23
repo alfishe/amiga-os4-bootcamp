@@ -157,7 +157,9 @@ static void show(struct MMUIFace *IMMU, const char *what, CONST_APTR address)
     uint32 attrs = page_attrs(IMMU, address);
     const char *rights;
 
-    switch (attrs & MEMATTRF_RW_MASK) {
+    if (attrs & MEMATTRF_NOT_MAPPED)    /* the other bits mean nothing then */
+        rights = "not in the page table";
+    else switch (attrs & MEMATTRF_RW_MASK) {
     case MEMATTRF_SUPER_RW:         rights = "user none";       break;
     case MEMATTRF_SUPER_RW_USER_RO: rights = "user read";       break;
     case MEMATTRF_SUPER_RW_USER_RW: rights = "user read/write"; break;
@@ -209,6 +211,8 @@ private block      0x58612000  0x080  user read/write
 ```
 
 The interesting lines are the first two: the kernel's root structure and its jump table are as writable as the program's own variable.
+
+exec 54.30 shows the same rights on the emulated X5000 and Pegasos II. On the emulated Sam460ex the first two lines read `0x400`, `MEMATTRF_NOT_MAPPED`: the kernel data have no page table entry there, although a program can read them `[Live]`. "Not mapped" from this function therefore means "not in the page table", not "not accessible".
 
 ---
 
@@ -267,7 +271,7 @@ A suspended task keeps its memory, locks, windows and open files. During develop
 ## Unknown or Not Tested
 
 - Internals of exec 54.x were compared only at the marked places. For the changes see [Kernel and DOS History](../16_updates/kernel_dos_history.md).
-- Rights were measured with debug kernels, in full on the emulated X5000. On the emulated Pegasos II, Sam460ex and Classic only the right to execute and the access to a few fixed addresses were tested. Their page tables differ: [MMU](../17_powerpc/mmu.md).
+- Rights were measured with debug kernels, in full on the emulated X5000. On the emulated Pegasos II, Sam460ex and Classic only the right to execute, the access to a few fixed addresses and, except on Classic, the output of the example above were tested. Their page tables differ: [MMU](../17_powerpc/mmu.md).
 
 ---
 

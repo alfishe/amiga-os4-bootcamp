@@ -255,7 +255,7 @@ A C++ program that uses `std::string` and `std::iostream` linked without a messa
 requires newlib.library 53.68 or newer!
 ```
 
-The reference system has 53.36. Each function of `libc.a` carries the version of `newlib.library` that introduced it, and the startup code compares the highest one with the installed library. libstdc++ uses wide-character functions that are younger than the newlib.library of the reference system, Final Edition Update 1. The mechanism and a table of functions are in [C Runtimes](c_runtimes.md#newlib).
+The reference system, Final Edition Update 1, has 53.36. FE Update 2 with 53.62 refused the program with the same message `[Live]`; only FE Update 3 has a newer one, 53.87. Each function of `libc.a` carries the version of `newlib.library` that introduced it, and the startup code compares the highest one with the installed library. libstdc++ uses wide-character functions that are younger than both. The mechanism and a table of functions are in [C Runtimes](c_runtimes.md#newlib).
 
 Ways out:
 

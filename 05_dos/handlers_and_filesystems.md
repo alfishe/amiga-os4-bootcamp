@@ -3,7 +3,7 @@
 # Handlers and File Systems — Packets, Vector Ports, FileSysBox
 
 > **Type**: concept
-> **Applies to**: AmigaOS 4.1 FE; vector ports need dos.library 53.95. Measured with dos.library 53.158 on the emulated AmigaOne X5000
+> **Applies to**: AmigaOS 4.1 FE; vector ports need dos.library 53.95. Measured with dos.library 53.158 on the emulated AmigaOne X5000; port types also with 54.112 on the emulated X5000, Pegasos II and Sam460ex
 
 ## Overview
 
@@ -56,7 +56,7 @@ flowchart TD
 Details that matter:
 
 - `dn_Startup` of a disk points to a `FileSysStartupMsg` with the name of the block device, the unit and the environment vector. For other handlers it can be a string or a number.
-- A handler that does not set `dn_Port` gets a **new process for every access**. `CON:` works like that on purpose: every window has its own. In the device list of the test system, `CON:`, `RAW:`, `PIPE:`, `TCP:` and `SER:` had no port `[Live]`.
+- A handler that does not set `dn_Port` gets a **new process for every access**. `CON:` works like that on purpose: every window has its own. In the device list of the test system, `CON:`, `RAW:`, `PIPE:`, `TCP:` and `SER:` had no port `[Live]`, 53.158 and 54.112.
 - The process name contains the version of the handler since 53.102: `IDF0/FastFileSystem 53.2`. This makes the task list a useful tool.
 - Volume nodes are created by the file system, not by DOS, when a medium is present.
 
@@ -76,7 +76,7 @@ A packet is a small structure with a type, up to seven arguments and two results
 
 `[AutoDoc: dos.dospackets.doc]`
 
-CDFileSystem, CrossDOSFileSystem, FastFileSystem 53.2 and the handlers in `L:` of the test system work this way `[Live]`.
+CDFileSystem (53.4 and 53.8), CrossDOSFileSystem 53.11, FastFileSystem 53.2 and most handlers in `L:` work this way `[Live]`. `L:appdir-handler` 54.17 is an exception: it has a vector port.
 
 ## Way 2: Vector Ports
 
@@ -145,7 +145,7 @@ A packet costs about 20 µs here, a vector call about 1 µs or less. A second ru
 
 ### The Third Kind: SFS
 
-SmartFilesystem 1.293 fits neither description. Its port has the type 27, which `exec/nodes.h` calls reserved, and it does carry function pointers after the message port, in another layout. `DoPkt()` to this port took 0.2 µs. That is not enough for a task switch, so DOS does not even send the packet; it turns it into a function call `[Inferred]`. This looks like an early, private form of the vector port. It is not documented.
+SmartFilesystem fits neither description. The type of its port is 27, in version 1.293 from [Enhancer Software](../16_updates/enhancer_software.md) and in AmigaOS's own 1.290 (emulated Pegasos II and Sam460ex) `[Live]`. This is the number that `exec/nodes.h` calls reserved. In 1.293 the structure does carry function pointers after the message port, in another layout. `DoPkt()` to this port took 0.2 µs. That is not enough for a task switch, so DOS does not even send the packet; it turns it into a function call `[Inferred]`. This looks like an early, private form of the vector port. It is not documented.
 
 Practical meaning: reads on an SFS volume run completely in the calling process. In the trace of a read, the reply port of the disk request belonged to the program itself `[Live]`. A program that dies inside such a call can take a semaphore of the file system with it `[Inferred]`.
 
@@ -201,7 +201,7 @@ The autodoc allows `NULL` instead of the message if a DOS type is given. A small
 A stream handler does not need its own file. A device node with a filled `dn_Port` is enough: DOS then starts nothing and sends the packets to this port. This makes development easy, because the "handler" is a program that can print.
 
 ```c
-/* hello: a DOS device in 100 lines. HELLO:name reads as "Hello, name!" */
+/* hello: a DOS device in one small program. HELLO:name reads as "Hello, name!" */
 #include <proto/exec.h>
 #include <proto/dos.h>
 #include <dos/dosextens.h>
@@ -281,10 +281,20 @@ static void HandlePacket(struct DosPacket *dp)
     IDOS->ReplyPkt(dp, result, error);
 }
 
+static void ServePort(struct MsgPort *port)
+{
+    struct Message *msg;
+
+    while ((msg = IExec->GetMsg(port)) != NULL)
+        if (msg->mn_Node.ln_Name)       /* a packet, not a foreign message */
+            HandlePacket((struct DosPacket *)msg->mn_Node.ln_Name);
+}
+
 int main(void)
 {
     struct MsgPort *port = IExec->AllocSysObject(ASOT_PORT, NULL);
     struct DosList *node = IDOS->MakeDosEntry("HELLO", DLT_DEVICE);
+    int rc = RETURN_FAIL;
 
     if (port == NULL || node == NULL)
         goto cleanup;
@@ -296,29 +306,32 @@ int main(void)
         goto cleanup;
     }
     printf("HELLO: is ready, Ctrl-C ends it\n");
+    rc = RETURN_OK;
 
-    uint32 portSignal = 1U << port->mp_SigBit;
-    BOOL running = TRUE;
-    while (running || openFiles > 0) {
-        uint32 got = IExec->Wait(portSignal | SIGBREAKF_CTRL_C);
-        struct Message *msg;
-
-        if (got & SIGBREAKF_CTRL_C)
-            running = FALSE;
-        while ((msg = IExec->GetMsg(port)) != NULL)
-            if (msg->mn_Node.ln_Name)   /* a packet, not a foreign message */
-                HandlePacket((struct DosPacket *)msg->mn_Node.ln_Name);
+    BOOL quit = FALSE, listed = TRUE;
+    while (listed || openFiles > 0) {
+        if (quit && listed) {
+            /* Never wait for the list: its owner may be waiting for our reply */
+            if (IDOS->AttemptLockDosList(LDF_ALL | LDF_WRITE)) {
+                IDOS->RemDosEntry(node);
+                IDOS->UnLockDosList(LDF_ALL | LDF_WRITE);
+                listed = FALSE;
+            } else
+                IDOS->Delay(1);
+        } else if (IExec->Wait((1UL << port->mp_SigBit) | SIGBREAKF_CTRL_C)
+                   & SIGBREAKF_CTRL_C)
+            quit = TRUE;
+        ServePort(port);
     }
-    IDOS->RemDosEntry(node);
 
 cleanup:
     if (node) IDOS->FreeDosEntry(node);
     if (port) IExec->FreeSysObject(ASOT_PORT, port);
-    return RETURN_OK;
+    return rc;
 }
 ```
 
-Run in the guest, with commands from a second shell `[Live]`:
+Run in the guest, with commands from a second shell `[Live]`. The end of the program was tested on the emulated X5000 and Pegasos II with dos 54.112, also while another process held the DosList and read from an open `HELLO:` file:
 
 ```text
 > Type HELLO:world
@@ -331,7 +344,7 @@ LIST: "HELLO:" cannot be listed: not a FileSystem device.
 
 The packets behind the first command were `ACTION_IS_FILESYSTEM` (1027), `ACTION_FINDINPUT` (1005), `ACTION_READ` (82) and `ACTION_END` (1007).
 
-The loop continues after Ctrl-C until all files are closed. The short time between the last test and `RemDosEntry()`, in which a new packet may arrive, remains a gap; a real handler removes the node first and then empties the port.
+After Ctrl-C the program first takes the node out of the list and then serves its port until all files are closed. `RemDosEntry()` alone would wait for the list. If the owner of the list has just sent a packet to `HELLO:`, both would wait for each other, so the program asks with `AttemptLockDosList()` and keeps answering packets until it succeeds `[AutoDoc: dos.doc/LockDosList]`. `NonBlockingModifyDosEntry()` does not fit here: it can return before the node is gone (see [Inside dos.library](dos_internals.md#changing-the-list-without-a-deadlock)), and the port must not be freed until then. One small gap remains: a program that has already looked up the port but not yet sent its packet.
 
 ## Shutdown
 
@@ -401,7 +414,7 @@ IDOS->DoPkt(port, ACTION_DELETE_OBJECT, lock, MKBADDR(bstr), 0, 0, 0);
 ## What Is Not Known
 
 - The layout and history of the port type 27 of SmartFilesystem.
-- Whether newer versions of CDFileSystem or CrossDOSFileSystem use vector ports.
+- Whether versions of CrossDOSFileSystem after 53.11 use vector ports.
 - How much of the measured ratio remains on real hardware.
 
 ## References

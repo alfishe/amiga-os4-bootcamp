@@ -103,7 +103,7 @@ Create an object with `REQ_Type`, then send `RM_OPENREQ`. The call returns when 
 |---|---|
 | `REQTYPE_INFO` | Button number: 1, 2, 3, ... and **0 for the last one** |
 | `REQTYPE_STRING`, `REQTYPE_INTEGER` | TRUE or FALSE. The text is in `REQS_Buffer`, the number in `REQI_Number` |
-| all | -1 after `REQ_TimeOutSecs`; 0 also when it could not open |
+| all | -1 after `REQ_TimeOutSecs`, or after an event from the mask given with `REQ_IDCMP_Ptr`, of which currently only `IDCMP_DISKINSERTED` is supported; 0 also when it could not open |
 
 `[AutoDoc requester_cl.doc]`
 
@@ -338,7 +338,7 @@ True-color icons are still native `.info` files. A normal `DiskObject` comes fir
 
 ### PNG icons
 
-Some other Amiga systems and icon collections use PNG files with the extension `.info`. icon.library 53.16 did not load a PNG file: `GetIconTagList()` returned NULL with error 212, `ERROR_OBJECT_WRONG_TYPE`. The result was the same for one PNG image and for two in a row, the form called "dual PNG" `[Live]`.
+Some other Amiga systems and icon collections use PNG files with the extension `.info`. icon.library 53.16 and 54.6 did not load a PNG file: `GetIconTagList()` returned NULL with error 212, `ERROR_OBJECT_WRONG_TYPE`. The result was the same for one PNG image and for two in a row, the form called "dual PNG" `[Live]`.
 
 Other formats need an **icon module**, a library in `LIBS:IconModules` that icon.library opens at system start (V51.15) `[AutoDoc iconmodule.doc]`. The examined system has none `[Live]`. Whether a PNG module is available from a third party was not researched here. So ship native icons with your program.
 

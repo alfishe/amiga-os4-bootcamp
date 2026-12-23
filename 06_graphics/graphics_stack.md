@@ -69,7 +69,7 @@ Warp3D drivers do not go through graphics.library to draw. They need its help in
 4. **Mode.** The boot picture is shown in a mode of its own, 640 × 480 with 8 bits [RE: x5000-emu, `docs/graphics-drivers.md` §6.1]. The Workbench screen opened later used mode ID 0x500B1300, 1280 × 800 with 32 bits [Live: `GetVPModeID()`].
 5. **DOS.** Monitor files in `DEVS:Monitors` are read later. They add configuration such as mode settings; they do not contain the driver.
 
-If no driver accepts the card, graphics.library has the message "cannot configure your graphics board!" ready [RE: graphics.library.kmod 54.226, strings]. The serial log is then the only output, because no other display path exists on this hardware [Inferred: there is no chipset, and the text console is itself a graphics client].
+If no driver accepts the card, graphics.library has the message "cannot configure your graphics board!" ready [RE: graphics.library.kmod 54.226, strings]. On a machine without custom chips, the serial log is then the only output, because no other display path exists [Inferred: there is no chipset, and the text console is itself a graphics client].
 
 ---
 
@@ -216,7 +216,7 @@ A write into the screen bitmap at the position of a window was visible, but the 
 
 ### What a 3.x programmer will get wrong
 
-- Opening `Picasso96API.library` to find out whether RTG exists. RTG always exists; ask `GetBitMapAttr()` for the properties of the bitmap you have.
+- Opening `Picasso96API.library` to find out whether RTG exists. The RTG code always exists, also on a Classic without a graphics card, where `GetBoardDataTags()` finds no board 0 [Live: emulated Classic (UAE), AGA]. Ask `GetBitMapAttr()` for the properties of the bitmap you have.
 - Expecting `LVO` patches of `RectFill` to see everything. System modules call through interfaces.
 - Believing that covered window areas are not drawn. They are, and they cost GPU time.
 

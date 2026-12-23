@@ -161,7 +161,7 @@ The list of a hung guest shows the pattern (excerpt) `[Live]` exec 53.89. `wait=
 6ff4a4e0 task      20 wait     wait=00000010 recvd=80000000 alloc=8000ffff sp=6fef3e70  input.device
 ```
 
-On an emulator this list is read from the host: [Live Inspection](../13_diagnostics/live_inspection.md). On a real board there is no such view. [Stability on the X5000](../13_diagnostics/stability_on_x5000.md) describes what can be done there.
+On an emulator this list is read from the host: [Live Inspection](../13_diagnostics/live_inspection.md). On a real board there is no such view. [Diagnosing Hangs](../13_diagnostics/diagnosing_hangs.md) describes what the debug output can tell instead.
 
 ---
 
@@ -286,7 +286,7 @@ With a second task that allocated and freed 1 MiB in a loop, the result was 99 o
 
 `AVT_Wait` covers only this one lock. The call can still wait if a slab has to grow and the backend lock is taken, and `FreeVec()` always waits `[RE]`.
 
-The program is a probe, not a watchdog: during a real hang it cannot be loaded any more. A version that is started early and reports over the serial port is in [Stability on the X5000](../13_diagnostics/stability_on_x5000.md).
+The program is a probe, not a watchdog: during a real hang it cannot be loaded any more. A version that is started early and reports over the serial port is in [Diagnosing Hangs](../13_diagnostics/diagnosing_hangs.md#step-2-start-a-heartbeat).
 
 ---
 
@@ -362,4 +362,4 @@ The stock 54.30 kernel boots cleanly most of the time. A test of a rare race nee
 - [Synchronization](synchronization.md)
 - [Virtual Memory and Pager](virtual_memory_pager.md)
 - [Known Defects](../13_diagnostics/known_defects.md)
-- [Stability on the X5000](../13_diagnostics/stability_on_x5000.md)
+- [Diagnosing Hangs](../13_diagnostics/diagnosing_hangs.md)

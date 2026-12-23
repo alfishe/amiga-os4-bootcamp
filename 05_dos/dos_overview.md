@@ -50,7 +50,7 @@ In the other direction, 3.x has no counterpart for 64-bit access, process notifi
 | V51 | `FReadLine()` (51.47), `SetFileHandleAttr()` (51.49), 64-bit sizes and positions (51.62 to 51.64), death messages (51.55), `ProcessScan()` (51.75), `ExamineObject()` and `ExamineDir()` (51.104) |
 | V52 | notification inside dos.library (52.33) |
 | V53 | `LockTagList()` (53.56), `GetPID()` (53.58), [vector ports](handlers_and_filesystems.md) (53.95), `ResolvePath()` (53.137) |
-| V54 | `EX_RawStringNameInput` (54.54), `EXD_IS_EMULATED()` (54.93), `WaitForChildExit()` (54.107 in full), `SetChildPID()` (54.126) |
+| V54 | `EX_RawStringNameInput` (54.54), `EXD_IS_EMULATED()` (54.93), `WaitForChildExit()` (54.107; [reliable from 54.120](dos_internals.md#waitforchildexit-and-checkforchildexit)), `SetChildPID()` (54.126) |
 
 `[AutoDoc: dos.doc]`. The test system has 53.158 (FE Update 1), so everything in the last row is missing there. 54.112 (FE Update 2) lacks `SetChildPID()`, 54.136 (FE Update 3) has all of it `[Live]`. A tag that a version does not know is ignored, and the result depends on the rest of the tag list: `EX_RawStringNameInput` gave `ERROR_REQUIRED_ARG_MISSING` (116) in 53.158, because no name was left; it works in 54.112 and 54.136 `[Live]`. For *functions* the failure is worse; see [Interface Catalog](../15_references/interface_catalog.md) for stub slots and a safe test.
 
@@ -82,7 +82,7 @@ What this looks like, with a file of 10 bytes and a jump to 4 GiB + 5 `[Live]`:
 | SmartFilesystem 1.293 | fails, `ERROR_SEEK_ERROR` (219), position unchanged |
 | ram-handler 53.172, vector port | **succeeds, position is 5** |
 
-The last row is a defect of the RAM handler: it uses only the low 32 bits. A jump to 0x80000000 or 0xFFFFFFFF failed correctly there. Do not test 64-bit code on `RAM:`, and check `GetFilePosition()` after a jump if a wrong position would destroy data.
+The last row is a defect of the RAM handler, still present in 54.24 ([F1](../13_diagnostics/known_defects.md#f1-ram-disk-and-4-gib-offsets)): it uses only the low 32 bits. A jump to 0x80000000 or 0xFFFFFFFF failed correctly there. Do not test 64-bit code on `RAM:`, and check `GetFilePosition()` after a jump if a wrong position would destroy data.
 
 ## Results and Errors
 

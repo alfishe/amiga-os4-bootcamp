@@ -3,7 +3,7 @@
 # PCI Express on the X5000
 
 > **Type**: concept
-> **Applies to**: AmigaOS 4.1 Final Edition on the AmigaOne X5000 (P5020); measured with kernel 53.89 in the QEMU X5000 machine
+> **Applies to**: AmigaOS 4.1 Final Edition on the AmigaOne X5000 (P5020); measured with kernel 53.89 in the QEMU X5000 machine; one difference of 54.30 is marked
 
 ## Overview
 
@@ -49,7 +49,7 @@ The conversion for a memory BAR is therefore a subtraction and an addition per c
 EA = BAR - 0xE0000000 + EA of the controller's window
 ```
 
-A driver never does this calculation. `GetResourceRange()` returns the result. The measured values for one card [Live]:
+A driver never does this calculation. `GetResourceRange()` returns the result. The measured values for one card with exec 53.89 [Live]:
 
 | BAR | Raw value in configuration space | `BaseAddress` | `Physical` | `Size` | `Flags` |
 |---|---|---|---|---|---|
@@ -57,7 +57,7 @@ A driver never does this calculation. `GetResourceRange()` returns the result. T
 | 1 | 0x00001001 | 0x00001000 | 0x00001001 | 0x100 | I/O |
 | 2 | 0xE8000000 | 0x88000000 | 0xE8000000 | 0x10000 | memory |
 
-The field called `Physical` holds the raw BAR, including its flag bits in the low nibble. It is a *bus* value and not a CPU physical address. The header comment, "Physical base address of the range", is misleading on this machine [SDK: `expansion/pci.h`].
+With exec 53.89 the field called `Physical` holds the raw BAR, including its flag bits in the low nibble. It is a *bus* value and not a CPU physical address. The header comment, "Physical base address of the range", is misleading on this machine [SDK: `expansion/pci.h`]. Exec 54.30 changed this: `Physical` then contains the same value as `BaseAddress`, and the bus address can only be read from the configuration space [Live]. The kernels with 54.30 and 54.57 copy one field to the other [RE: 0x0100B208 and 0x0100B4E8]; see [Graphics Drivers](../06_graphics/graphics_drivers.md).
 
 ### The kernel cannot tell you the physical address
 
@@ -239,7 +239,7 @@ int main(void)
 }
 ```
 
-Output on the emulated X5000 with a Radeon on PEX1 and two cards on PEX2 [Live]:
+Output on the emulated X5000 with a Radeon on PEX1 and two cards on PEX2, exec 53.89 [Live]. With 54.30 the column "bus" shows the EA, because it comes from `Physical`:
 
 ```text
 0:0.0  1957:0421  class 0604  virtual IRQ none
@@ -271,7 +271,7 @@ The two root ports have no interrupt pin. The bus numbers on a real board depend
 
 ### Using `Physical` as a pointer
 
-*Wrong*: `regs = (volatile uint32 *)range->Physical`. *Why*: on the X5000 it is the bus address, 0x60000000 above the EA. `ATIRadeon.chip` 53.29 has this defect and stops with a data storage exception at 0xE8000E40 on the X5000 memory layout [RE: x5000-emu, `docs/graphics-drivers.md`]. The emulated test machine runs a patched copy of this driver. On older machines, where the numbers agree, nobody noticed. The documentation invites the mistake: the background section of the `pci` autodoc says to examine the `Physical` field for memory access [AutoDoc: `expansion.doc/-background-`]. The live system contradicts it. *Right*: `range->BaseAddress`.
+*Wrong*: `regs = (volatile uint32 *)range->Physical`. *Why*: on the X5000 with exec 53.89 it is the bus address, 0x60000000 above the EA. `ATIRadeon.chip` 53.29 has this defect and stops with a data storage exception at 0xE8000E40 on the X5000 memory layout [RE: x5000-emu, `docs/graphics-drivers.md`]. The emulated test machine runs a patched copy of this driver. On older machines, where the numbers agree, nobody noticed; on the emulated Pegasos II and Sam460ex every memory BAR held the address that the CPU uses [Live]. The documentation invites the mistake: the background section of the `pci` autodoc says to examine the `Physical` field for memory access [AutoDoc: `expansion.doc/-background-`]. The live system contradicts it. *Right*: `range->BaseAddress`.
 
 ### Reading registers while decoding is off
 

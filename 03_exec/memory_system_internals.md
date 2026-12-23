@@ -197,7 +197,7 @@ Each descriptor is in one of four lists `[Live]` exec 54.30:
 | mapped, not pageable | 21,296 | slabs, locked blocks, kernel heap, code |
 | swapped | 0 | content is with a pager |
 
-The swapped list was empty on both systems, and the pointer that marks the next candidate for paging was NULL. The kernel also contains a function that starts a task named `page_sweep`, which would age the pages. Nothing in the kernel calls it, and no such task was running `[RE]` `[Live]`. On this evidence the paging code of both kernels is present but idle.
+The swapped list was empty on both systems, and the pointer that marks the next candidate for paging was NULL. On the X5000 the paging code is present but idle, and the reason is in the resident tags of the kernel. Three of them start the parts that paging needs: `pager launch` 52.1 (the process `pager`), `pager backend init` 52.1 (the search for a pager partition) and `page_sweeper launch` 52.2 (the task `page_sweep`, priority 12, which would age the pages `[Inferred]`). In the kernels for the X5000 (53.89, 54.30, 54.57) and the X1000 (54.30, 54.57) their match word is 0x0000 instead of `RTC_MATCHWORD` (0x4AFC), so exec does not find them. The kernels 54.30 for the AmigaOne, Sam440, Sam460ex, Pegasos II and Classic have the valid word `[RE]`. The running systems agree: `pager` and `page_sweep` exist on the emulated Pegasos II and Sam460ex (54.30) and not on the X5000 `[Live]`.
 
 ### Backend
 
@@ -377,7 +377,7 @@ It runs under `Forbid()` with a kernel lock held. No DOS calls, no messages, no 
 ## Unknown or Not Tested
 
 - Whether the handlers run in exactly this order in a real shortage. The order above is from the code. Three tests that filled the memory through `RAM:` all ended the system, with 53.89, 54.30 and 54.57 `[Live]`; see [K7](../13_diagnostics/known_defects.md#k7-extended-memory-when-no-page-is-left).
-- Whether paging starts if a pager partition exists.
+- Whether anything else can start paging on the X5000. The regular start is switched off, see [Descriptors](#descriptors).
 - All measurements were made in the emulator, with debug kernels whose page locks are patched against the known deadlock. The patch changes the order of locks, not the allocators.
 
 ---

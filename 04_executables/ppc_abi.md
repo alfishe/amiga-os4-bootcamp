@@ -190,7 +190,7 @@ A new process does **not** inherit the register. A function started with `NP_Ent
 
 ### Base-Relative Data
 
-With `-mbaserel` all variables are addressed relative to `r2`, so one copy of the code can work with several copies of the data. That is the basis for programs that can be made resident, and for libraries with separate data for each opener. elf.library supports it with `CopyDataSegment()`, which returns a new data segment and an offset. Their sum is the value for `r2` `[AutoDoc elf/CopyDataSegment]`.
+With `-mbaserel` all variables are addressed relative to `r2`, so one copy of the code can work with several copies of the data. That is the basis for programs that can be made resident, and for libraries with separate data for each opener. elf.library supports it with `CopyDataSegment()`, which returns a new data segment and an offset. Their sum is the value for `r2` `[AutoDoc elf/CopyDataSegment]`. Before version 53.35 the function could fail to apply relocations to the copy `[AutoDoc elf/CopyDataSegment]`. FE has 53.19 to 53.30 up to Update 2, and 54.5 in Update 3.
 
 | Piece | Purpose |
 |---|---|

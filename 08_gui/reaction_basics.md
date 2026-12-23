@@ -3,7 +3,7 @@
 # ReAction Basics — A Resizable Form, Step by Step
 
 > **Type**: guide
-> **Applies to**: AmigaOS 4.1 FE; classes V53 and newer. Measured with window.class 54.7 and layout.gadget 54.2
+> **Applies to**: AmigaOS 4.1 FE; classes V53 and newer. Measured with window.class 54.7 and layout.gadget 54.2; the layout behavior (weights, NULL children, `LM_ADDCHILD`) is the same with 54.14 and 54.8, with other pixel sizes
 
 ## Overview
 
@@ -466,7 +466,7 @@ The window object owns the layout, the layout owns its children. `DisposeObject(
 
 ### GADGETUP that never comes
 
-If the user leaves a string gadget with Tab, no `IDCMP_GADGETUP` arrives for it `[AutoDoc layout_gc.doc]`. A program that copies each field when its event arrives misses such changes. Read all fields when you need them, as `add_row()` does.
+If the user leaves a string gadget with Tab, no `IDCMP_GADGETUP` arrives for it `[AutoDoc layout_gc.doc]`. A program that copies each field when its event arrives misses such changes. Read all fields when you need them, as `add_row()` does. If you need the event itself, take the notification of layout.gadget (`IDCMP_IDCMPUPDATE` or a model object): it carries `GA_ID`, `LAYOUT_RelVerify`, `LAYOUT_RelCode` and, for Tab, `LAYOUT_TabVerify` TRUE `[AutoDoc layout_gc.doc]`.
 
 ### Blocking the loop
 

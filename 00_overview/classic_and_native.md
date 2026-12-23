@@ -68,11 +68,11 @@ Kernel: `[RE]`. Families: `[SDK]` `exec/exectags.h` and [PowerPC for AmigaOS 4](
 | `MEMF_CHIP` | accepted by `AllocMem()`, refused by `AllocVecTags()` | real memory for the custom chips, at most 2 MB | treated as `MEMF_SHARED` |
 | Right to execute | only `MEMF_EXECUTABLE`; `SetMemoryAttrs()` cannot add it | the same | the same |
 | Page table | not writable for a program | readable | readable on the Pegasos II and Sam460ex, protected on the X5000 with 54.30 |
-| Paging | the pager is in the kernel | to Zorro III RAM first, then to a swap partition | to a swap partition only |
+| Paging | the pager is in the kernel | to Zorro III RAM first, then to a swap partition | to a swap partition only; not on the X5000, nor on the X1000 with exec 54.x, whose kernels do not start the pager |
 | Extended memory objects | `ASOT_EXTMEM` in the interface | little to gain with 256 MB | the way to use more than the shared address space |
 | Page 0 | not mapped | not mapped; `AllowBasePageAccess` maps it | not mapped |
 
-Classic: `[RE]` (kernels 53.16 and 53.89, `BootLoader.doc`, Classic FAQ) and `[Live]`. `MEMF_CHIP`: `[AutoDoc]` `exec.doc/AllocMem`, `[Live]` on all four machines, as is the right to execute. Page table: `[Live]`, one program that reads it and one that writes: the store raised an exception on Classic, Pegasos II and Sam460ex. Paging and objects: [Virtual Memory and Pager](../03_exec/virtual_memory_pager.md).
+Classic: `[RE]` (kernels 53.16 and 53.89, `BootLoader.doc`, Classic FAQ) and `[Live]`. `MEMF_CHIP`: `[AutoDoc]` `exec.doc/AllocMem`, `[Live]` on all four machines, as is the right to execute. Page table: `[Live]`, one program that reads it and one that writes: the store raised an exception on Classic, Pegasos II and Sam460ex. Paging on the X5000 and X1000: `[RE]` (resident tags of the kernels). Paging and objects: [Virtual Memory and Pager](../03_exec/virtual_memory_pager.md).
 
 **Native in detail.** The bottleneck is reversed. A Classic system runs out of **memory** and has addresses left; an X5000 with 4 GB runs out of **addresses** first. All programs share one 32-bit address space, and on the X5000 the primary heap has 1.5 GiB of it `[Live]`. Large data belongs in an extended memory object, of which the program maps a window. On a Classic machine the same program would need the small-memory path that it should have anyway.
 
@@ -97,10 +97,11 @@ The cache line is the value that most often breaks a native port: code with `dcb
 | Numbers 0 to 15 | names in `hardware/intbits.h` | real sources of the custom chips | mostly empty; the vertical blank is imitated |
 | Numbers from 16 | – | not used by the PCI drivers of the kernel | lines of the interrupt controller |
 | PCI card | `MapInterrupt()` gives the number | Mediator, Prometheus, Firestorm: always 3 (`PORTS`), one chain for all cards | a number for each line; can be shared |
-| Vertical blank | `INTB_VERTB` | interrupt of the chips | about the rate of a timer; 63 and 70 per second seen, `VBlankFrequency` says 50 |
-| Time base | `ReadEClock()` returns the frequency | measured against the CIA at boot | from the firmware; 25 MHz on the X5000 |
+| Vertical blank | `INTB_VERTB` | interrupt of the chips | imitated, so the rate varies: 63 and 70 per second on the X5000, about 33 on the Pegasos II, no call in 2 s on the Sam460ex, all emulated. `VBlankFrequency` says 50 |
+| Time base | `ReadEClock()` returns the frequency | measured against the CIA at boot | X5000: from the firmware, 25 MHz. Pegasos II: 33.3 MHz. Sam460ex: 1150 MHz, the clock of the CPU |
+| Time slice of a task | set by the kernel | 50 ms | 50 ms; Sam460ex 29 ms, see [Tasks and Scheduling](../03_exec/tasks_and_scheduling.md#the-quantum-is-50-ms) |
 
-Classic: `[RE]` (kernel 53.16). Native: `[Live]` on the emulated X5000, see [Interrupts and Exceptions](../03_exec/interrupts_and_exceptions.md#interrupt-numbers).
+Classic: `[RE]` (kernel 53.16). Native: `[Live]` on the emulated X5000, the last three rows on the emulated machines named there; see [Interrupts and Exceptions](../03_exec/interrupts_and_exceptions.md#interrupt-numbers).
 
 ## Graphics and Video Memory
 

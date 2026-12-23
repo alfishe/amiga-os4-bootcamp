@@ -3,7 +3,7 @@
 # Scripting — ARexx Ports and Python 2.5
 
 > **Type**: guide
-> **Applies to**: AmigaOS 4.1 FE; arexx.class 53.5, rexxsyslib.library 53.4, Python 2.5.6; all results from the emulated X5000
+> **Applies to**: AmigaOS 4.1 FE; arexx.class 53.5, rexxsyslib.library 53.4, Python 2.5.6; results from the emulated X5000; the C example also with arexx.class 53.6 on the emulated Pegasos II
 
 ## Overview
 

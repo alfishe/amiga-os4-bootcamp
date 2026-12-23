@@ -29,7 +29,7 @@ Hans-Jörg Frieden, one of the authors of AmigaOS 4, lists the same drawbacks in
 
 ## What Uses Them
 
-A 4.1 FE system disk has 37 entries in `SObjs/`, 45 MB in total. There are the C and C++ run-time objects (`libc.so`, `libgcc.so`, `libstdc++.so`, `libpthread.so`), and many ported ones such as `libz`, `libpng16`, `libfreetype`, and `libcairo` `[RE]`. Only a few system programs need them, for example `C/Python` and the `ntfs` tools. No library, device, or Kickstart module on that disk has a `DT_NEEDED` entry `[RE]`. Shared objects need a running system with files, so Kickstart modules and device drivers cannot use them `[Web]`.
+The examined Update 1 disk has 37 entries in `SObjs/`, 45 MB in total. There are the C and C++ run-time objects (`libc.so`, `libgcc.so`, `libstdc++.so`, `libpthread.so`), and many ported ones such as `libz`, `libpng16`, `libfreetype`, and `libcairo` `[RE]`. Only a few system programs need them, for example `C/Python` and the `ntfs` tools. No library, device, or Kickstart module on that disk has a `DT_NEEDED` entry `[RE]`. Shared objects need a running system with files, so Kickstart modules and device drivers cannot use them `[Web]`.
 
 ## The File
 
@@ -143,7 +143,7 @@ int plug_mul(int value)
 }
 ```
 
-The host is an ordinary static program. It was run with the plug-in in its own directory. It printed 30 and then 54 `[Live]`. Automatic opening of elf.library needs `-lauto`.
+The host is an ordinary static program. It was run with the plug-in in its own directory. It printed 30 and then 54 `[Live]`, elf.library 53.27; with 53.30 the emulated Pegasos II and Sam460ex gave the same. Automatic opening of elf.library needs `-lauto`.
 
 ```c
 #include <proto/dos.h>

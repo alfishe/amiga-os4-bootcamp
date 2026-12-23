@@ -65,7 +65,7 @@ What did **not** block is just as informative:
 - **`Workbench`.** Windows, commands and files of others do not need it. A dead Workbench is an empty or frozen desktop, not a dead system.
 - **`ramlib.support`, `ELF Collector`, `dos_lock_handler`, `dos_nbmd_process`.** They do delayed work. Their loss shows late or never.
 
-A consequence for diagnosis: a machine whose mouse pointer moves and whose windows can be dragged, but where programs that need a library from disk no longer start, may have lost only `ramlib` or the disk driver. See [Stability on the X5000](../13_diagnostics/stability_on_x5000.md).
+A consequence for diagnosis: a machine whose mouse pointer moves and whose windows can be dragged, but where programs that need a library from disk no longer start, may have lost only `ramlib` or the disk driver. See [Diagnosing Hangs](../13_diagnostics/diagnosing_hangs.md).
 
 ## Kernel
 
@@ -237,6 +237,7 @@ They have the ended Shell of `Network-Startup` as their parent. With the driver 
 - Who changes the priority of `Workbench` in the Update 1 guest.
 - The purpose planned for `Exec Command and Control`.
 - Kernels newer than 54.30.
+- Other machines were not compared in full. Two names are missing here on purpose: the process `pager` (priority 9) and the task `page_sweep` (12) run on the emulated Pegasos II and Sam460ex, but the X5000 kernel does not start them `[Live]` `[RE]`; see [Memory System Internals](memory_system_internals.md#descriptors).
 
 ## References
 

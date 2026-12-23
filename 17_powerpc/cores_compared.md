@@ -146,11 +146,11 @@ These are upper limits from the data sheets, one operation started per cycle and
 | 7447, 7447A, 7457 | 32 KB, 32 KB | 8-way | 32 bytes | 512 KB on the chip, 8-way | 9 cycles in total | outside, 7457 only |
 | 440EP | 32 KB, 32 KB | 64-way | 32 bytes | none | – | – |
 | 460EX | 32 KB, 32 KB | 64-way | 32 bytes | 256 KB, 4-way, between the core and the processor bus; also usable as plain memory | ? | – |
-| PA6T-1682M | 64 KB, 64 KB | 2-way (instruction) | ? | 2 MB, shared by both cores | 24 cycles, load to use | – |
+| PA6T-1682M | 64 KB, 64 KB | 2-way (instruction) | 64 bytes | 2 MB, shared by both cores | 24 cycles, load to use | – |
 | e500v2 (P1022) | 32 KB, 32 KB | 8-way | 32 bytes | 256 KB | ? | – |
 | e5500 (P5020, P5040) | 32 KB, 32 KB | 8-way | **64 bytes** | 512 KB per core, 8-way | 11 cycles after the L1 access | 2 MB platform cache, shared |
 
-Sources: 603e, section 1.1.1; 604e, section 1.1; 750GX, section 1.2 `[Manual]`; 750CXe and 750FX, L2 sizes ([PowerPC 7xx](https://en.wikipedia.org/wiki/PowerPC_7xx)) `[Web]`; MPC7450 manual Rev. 3.1, sections 1.1 and 1.2 `[Manual]`; 440: *The PowerPC 440 Core*, table 3, for the associativity, and the data sheets `[Manual]`; PA6T: Hot Chips 18, slides 10, 15 and 18 `[Manual]`; P1022: [product page](https://nxp.com/products/P1022) `[Web]`; e5500 manual, section 5.1 and table 1-2, and the P5020 data sheet `[Manual]`; P5040: [product page](https://nxp.com/products/P5040) `[Web]`.
+Sources: 603e, section 1.1.1; 604e, section 1.1; 750GX, section 1.2 `[Manual]`; 750CXe and 750FX, L2 sizes ([PowerPC 7xx](https://en.wikipedia.org/wiki/PowerPC_7xx)) `[Web]`; MPC7450 manual Rev. 3.1, sections 1.1 and 1.2 `[Manual]`; 440: *The PowerPC 440 Core*, table 3, for the associativity, and the data sheets `[Manual]`; PA6T: Hot Chips 18, slides 10, 15 and 18 `[Manual]`, line size from the step of the cache loops in the X1000 kernel 54.57 (0x0100DAA0) `[RE]`; P1022: [product page](https://nxp.com/products/P1022) `[Web]`; e5500 manual, section 5.1 and table 1-2, and the P5020 data sheet `[Manual]`; P5040: [product page](https://nxp.com/products/P5040) `[Web]`.
 
 - **The line size is a correctness matter.** A loop with `dcbz` or `dcbf` that assumes 32 bytes is wrong on the X5000. Ask `GCIT_CacheLineSize`.
 - **The L2 of the e5500 is a victim cache for data.** A line gets there when it leaves the L1 data cache, and it is not copied there when it is loaded (section 5.1). Data therefore fills L1 and L2 one after the other, about 544 KB in all.
@@ -194,7 +194,7 @@ Sources `[Manual]`: feature lists; e5500 manual, table 3-1; EREF 2.0, descriptio
 ## What Is Not Known
 
 - Latencies of the 440 core and of its FPU. The user manual of the core was not available.
-- Integer multiply and divide of the PA6T, its line size, and the associativity of its data cache. P.A. Semi published little, and the manual was not available.
+- Integer multiply and divide of the PA6T, and the associativity of its data cache. P.A. Semi published little, and the manual was not available.
 - L2 latencies of the 750 family, the 460EX and the P1022.
 - Clocks, boards and options of single machines, for example whether an AmigaOne CPU module has an L3 cache. `GCIT_L3CacheSize` returns what the kernel found.
 

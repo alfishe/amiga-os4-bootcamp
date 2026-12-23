@@ -7,9 +7,9 @@
 
 ## Overview
 
-On a classic Amiga, a program played sound by programming Paula: four DMA channels, 8-bit samples, chip memory, and `audio.device` as a thin allocator above them. No PowerPC AmigaOne has a Paula, and an X5000 has no built-in sound at all: a PCI or PCIe card has to provide it. So sound on AmigaOS 4 is a software matter from end to end.
+On a classic Amiga, a program played sound by programming Paula: four DMA channels, 8-bit samples, chip memory, and `audio.device` as a thin allocator above them. No machine designed for PowerPC has a Paula, and an X5000 has no built-in sound at all: a PCI or PCIe card has to provide it. So sound on these machines is a software matter from end to end.
 
-The system component is **AHI** (`DEVS:ahi.device`, by Martin Blom), once an add-on for 3.x. A program hands it samples in any format and rate. A software mixer combines them into one stream. A driver library in `DEVS:AHI/` copies the stream into a DMA (direct memory access) buffer, and the card's interrupt asks for more. `audio.device` still exists, but it is now a client of AHI: 19 KB of code that acts like Paula in software.
+The system component is **AHI** (`DEVS:ahi.device`, by Martin Blom), once an add-on for 3.x. A program hands it samples in any format and rate. A software mixer combines them into one stream. A driver library in `DEVS:AHI/` copies the stream into a DMA (direct memory access) buffer, and the card's interrupt asks for more. `audio.device` still exists, but on these machines it is now a client of AHI: 19 KB of code that acts like Paula in software.
 
 Two consequences surprise newcomers. First, `ahi.device` is a device *and* a library: the same base serves `CMD_WRITE` and has an interface with 28 functions. Second, a card belongs to **one** client at a time. Programs share it only if all of them use the same device unit.
 
@@ -409,7 +409,7 @@ out:
 
 ## audio.device without Paula
 
-Version 53.3 calls itself a "simple AHI wrapper" in its version string. The autodoc in the SDK does not mention that; it still describes Paula. What the program inside does `[RE: audio.device 53.3]`, checked by running it `[Live]`:
+AmigaOS for Classic Amigas has audio.device 53.2, which still programs Paula; see [Classic Amigas](../01_hardware/classic_powerpc.md). The Pegasos II, the Sam460ex and the X5000 have 53.3. This section is about that one. Version 53.3 calls itself a "simple AHI wrapper" in its version string. The autodoc in the SDK does not mention that; it still describes Paula. What the program inside does `[RE: audio.device 53.3]`, checked by running it `[Live]`:
 
 - The first open starts a process named `audio.device` with priority 32. It opens one AHI unit: the number in the environment variable `devs/audio/AHIunit`, or unit 0.
 - Each of the four channels has two AHI requests, so that a second `CMD_WRITE` follows the first without a gap.

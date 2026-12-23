@@ -3,11 +3,11 @@
 # DataTypes — Loading Files by Content, Alpha, Writing a Class
 
 > **Type**: concept
-> **Applies to**: AmigaOS 4.1 FE; datatypes.library 54.6, picture.datatype 53.7, sound.datatype 54.6 and wav.datatype 54.4 (both from [Enhancer Software](../16_updates/enhancer_software.md); AmigaOS has 53.6 or 53.7 and 53.5), measured on the emulated X5000
+> **Applies to**: AmigaOS 4.1 FE; datatypes.library 54.6, picture.datatype 53.7, sound.datatype 54.6 and wav.datatype 54.4 (both from [Enhancer Software](../16_updates/enhancer_software.md); AmigaOS has 53.6 or 53.7 and 53.5), measured on the emulated X5000. Checked again with FE Update 2 (picture.datatype 53.10) on the emulated X5000, Pegasos II and Sam460ex; differences are marked
 
 ## Overview
 
-A program opens a PNG file with an alpha channel through datatypes, takes the finished bitmap from the object, and draws it. The transparent corners are black. The file is right, the decoder is right, and `PDTA_AlphaChannel` says TRUE. But the bitmap comes out of the *layout* step, and layout has already blended the picture with a background. The alpha channel was there one step earlier.
+A program opens a PNG file with an alpha channel through datatypes, takes the finished bitmap from the object, and draws it. The transparent corners are black. The file is right, the decoder is right, and `PDTA_AlphaChannel` says TRUE. But the bitmap comes out of the *layout* step, and layout may already have blended the picture with a background. Whether it does depends on the version and on the screen. The alpha channel was safe one step earlier.
 
 That is the pattern of this system. The interface is that of AmigaOS 3.x: all 15 functions of 3.1 and all 8 of 3.5/3.9 exist under their names, and there are 8 new methods ([API Coverage](../15_references/os3_api_coverage.md)). It is a **full equivalent of 3.x**. The defaults are from 1994 too. Without further tags a true-color picture becomes a planar bitmap with 8 planes. What OS 4 added is in the classes: alpha (V52.3), scaling, 16-bit and 32-bit samples (V53.2), and native recognition code.
 
@@ -60,7 +60,7 @@ struct DataTypeHeader
 2. It tries the descriptors in this order: with a function and nothing else, with a function and a mask or pattern, without a function. Within a group the higher priority and then the longer mask come first `[AutoDoc]` `datatypes.doc/ObtainDataTypeA`. The mask covers the first 64 bytes at most.
 3. If nothing matches, one of the built-in types is the answer: `ascii`, `binary`, `iff` or `directory`.
 
-The measured system had 22 types, 18 from files and these four `[Live]`. Examples:
+The measured system had 22 types, 18 from files and these four `[Live]`. Fresh installations of Update 2 on the Pegasos II and Sam460ex have 17, without HTML, MOD and icons `[Live]`. Examples:
 
 | Type | Group | Pattern | Mask | Own code |
 |---|---|---|---|---|
@@ -95,7 +95,7 @@ After that the pixels are inside the object in the format of the file. Now there
 
 `GM_LAYOUT`, or `DTM_PROCLAYOUT` in your own process, makes a bitmap for the screen, available as `PDTA_DestBitMap`. This happens automatically when the object is in a window.
 
-What happens to a transparent PNG on both ways `[Live]`:
+What happens to a transparent PNG on both ways `[Live]`, picture.datatype 53.7:
 
 | Pixel of the test picture | corner, transparent | edge, almost opaque |
 |---|---|---|
@@ -108,6 +108,16 @@ What happens to a transparent PNG on both ways `[Live]`:
 - Outside a window the background is black.
 - In both cases the result is opaque. The alpha channel cannot be recovered from it.
 
+picture.datatype 53.10 behaves differently, and the pixel format decides `[Live]`:
+
+| System, format of the screen | `PDTA_DestBitMap` without `PDTA_Screen` | with `PDTA_Screen` |
+|---|---|---|
+| X5000, 32-bit ARGB | alpha intact | alpha intact |
+| Pegasos II, 24-bit | ARGB bitmap, alpha intact | 24-bit bitmap, blended with black |
+| Sam460ex, 16-bit | not a true-color bitmap, no usable pixels | 16-bit bitmap, blended with black |
+
+As a gadget in a window, the picture stood on the gray of the window on the X5000, and on black on the other two. With an ARGB screen, `DrawDTObject()` in this version even wrote the pixel `00000000` into the window instead of blending it. A program that needs alpha must not depend on any of this: read the pixels.
+
 ### The 1994 Default
 
 `PDTA_DestMode` decides what layout may produce. The default is `PMODE_V42` `[AutoDoc]` `picture_dtc.doc`. Measured with the same 32-bit PNG `[Live]`:
@@ -117,7 +127,7 @@ What happens to a transparent PNG on both ways `[Live]`:
 | `PMODE_V42`, default | planar, 8 planes | 8 | 5.7 ms |
 | `PMODE_V43` | 32-bit ARGB | 32 | 0.6 to 2.0 ms |
 
-Set `PMODE_V43` in every new program. It only promises that you do not look at the memory layout of the bitmap.
+Set `PMODE_V43` in every new program. It only promises that you do not look at the memory layout of the bitmap. The default is the same in 53.10 `[Live]`.
 
 ---
 
@@ -240,7 +250,7 @@ The first is a PNG, the second a JPEG. For pictures without alpha the class sets
 
 **Saving.** `SaveDTObject()` with `DTWM_IFF` writes ILBM, with `DTWM_RAW` the format of the class, if it can write. The PNG with alpha was saved both ways and read back identical in the compared pixels: 14 KB as PNG, 50 KB as ILBM `[Live]`. The 32-bit ILBM keeps alpha here; whether other programs read it was not tested.
 
-**Direct access.** `PDTM_OBTAINPIXELARRAY` is marked V54. picture.datatype 53.7 returns 0 `[Live]`, so `PDTM_READPIXELARRAY` remains necessary as a fallback.
+**Direct access.** `PDTM_OBTAINPIXELARRAY` is marked V54. picture.datatype 53.7 and 53.10 return 0 `[Live]`, so `PDTM_READPIXELARRAY` remains necessary as a fallback.
 
 **Damage.** A PNG file cut in half gave a valid object and no error `[Live]`. Datatypes tell you that a file was recognized, not that it is complete.
 
@@ -266,9 +276,21 @@ At `DTA_Sync` call `RefreshDTObject()`. Without that call nothing appears. Remov
 A sound object has two independent uses.
 
 - **Play it.** `DTM_TRIGGER` with `STM_PLAY` and `STM_STOP`; `SDTA_SignalTask` together with `SDTA_SignalBitMask` tells the end. The class uses AHI if it is available `[AutoDoc]` `sound_dtc.doc`. Playback was not tested here. For the layers below see [AHI Audio](../09_devices/ahi_audio.md).
-- **Get the samples.** This is only possible for classes that load the whole sound. Classes that stream have no sample to give.
+- **Get the samples.** This is only possible for classes that load the whole sound. Classes that stream have no sample to give. The wav.datatype of AmigaOS loads, the one of Enhancer Software streams.
 
-The difference is visible in the attributes, measured with small sounds in memory, without playing `[Live]`:
+The attributes were measured with small sounds in memory, without playing. First the classes of **AmigaOS**, sound.datatype 53.7 and wav.datatype 53.5 on the emulated Pegasos II and Sam460ex `[Live]`:
+
+| Source | `SDTA_SampleLength` | `SDTA_SamplesPerSec` | Samples |
+|---|---|---|---|
+| 8SVX, 8000 samples, 11,025 Hz | 8000 | 11025 | `SDTA_Sample` |
+| WAV, 8 bit mono, 8000 samples, 22,050 Hz | 8000 | 22050 | `SDTA_Sample`, converted to signed |
+| WAV, 16 bit mono, 40,000 samples, 44,100 Hz | **80000**, the number of bytes | **28603** | `SDTA_Sample`, converted to big-endian |
+| WAV, 16 bit stereo, 20,000 samples per channel, 44,100 Hz | **40000**, bytes per channel | **28603** | `SDTA_LeftSample`, `SDTA_RightSample`; `SDTA_Sample` is NULL |
+
+- The rate stops at 28,603 Hz. That is the clock of the Amiga sound chip, 3,546,895 Hz, divided by the period 124, its smallest value `[Inferred]`. The field `vh_SamplesPerSec` of `SDTA_VoiceHeader` has the right rate for the WAV sounds, 44,100.
+- `SDTA_ReplayPeriod` was wrong for all four sounds, for example 0.34 s instead of 0.73 s for the 8SVX file.
+
+Now the classes of **Enhancer Software**, sound.datatype 54.6 and wav.datatype 54.4 `[Live]`:
 
 | Source | `SDTA_SampleLength` | `SDTA_SamplesPerSec` | `SDTA_ReplayPeriod` | `SDTA_Sample` |
 |---|---|---|---|---|
@@ -276,9 +298,9 @@ The difference is visible in the attributes, measured with small sounds in memor
 | WAV, 8 bit mono, 8000 samples, 22,050 Hz | **0** | **11025** | 0.36 s | a pointer to **other data** |
 | WAV, 16 bit mono, 40,000 samples, 44,100 Hz | **0** | **11025** | 0.91 s | a pointer to **other data** |
 
-`wav.datatype` 54.4 on this system streams. The document promises that such a class returns NULL for the sample pointers and correct values for length and rate. This version does neither; only the duration is right. The 54.x sound classes on the examined disk carry the copyright of A-EON Technology and belong to [Enhancer Software](../16_updates/enhancer_software.md), so another system may behave differently. With its wav.datatype 54.14 above the sound.datatype 53.7 of FE Update 2, `NewDTObject()` fails for WAV files with `IoErr()` 236; with sound.datatype 54.14 it works `[Live]`.
+`wav.datatype` 54.4 streams. The document promises that such a class returns NULL for the sample pointers and correct values for length and rate. This version does neither; only the duration is right. With the later wav.datatype 54.14 above the sound.datatype 53.7 of FE Update 2, `NewDTObject()` fails for WAV files with `IoErr()` 236; with sound.datatype 54.14 it works `[Live]`.
 
-Therefore: check `SDTA_SampleLength` first, and if it is 0, do not touch `SDTA_Sample`. A program that needs WAV samples should read the file itself.
+Therefore: check `SDTA_SampleLength` first, and if it is 0, do not touch `SDTA_Sample`. Length and rate mean different things in the two families. A program that needs exact WAV samples should read the file itself.
 
 ---
 
@@ -546,7 +568,7 @@ Recognition and classes use DOS. A name on an unknown volume opens a requester a
 ## Unknown or Not Tested
 
 - Playback of sounds, `text.datatype`, `animation.datatype`, multi-picture files (`PDTA_WhichPicture`).
-- Whether picture.datatype 54 changes the handling of alpha during layout.
+- Whether later versions of picture.datatype than 53.10 change the handling of alpha again.
 - Behavior of other PNG or WAV classes than the versions named here.
 
 ## References

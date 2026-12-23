@@ -83,7 +83,7 @@ Version and revision are two whole numbers, not a decimal fraction: 1.10 is newe
 
 **`__attribute__((used))`.** No code refers to the string. GCC drops unused `static` data when it optimizes: built with `-O1` and without the attribute, the test program did not contain `$VER:` `[RE]`.
 
-**`$STACK:`.** The number is a minimum in bytes. It is one of several requests, of which the largest wins. In this test the program got 8,388,600 bytes, because the system preferences ask for more than the cookie `[Live]`. DOS remembers the cookie of a file, and a rebuilt program with the same name can run with the old value for a while: [ELF Executables](../04_executables/elf_executables.md). Test the stack need with the smallest configuration, not with your own.
+**`$STACK:`.** The number is a minimum in bytes. It is one of several requests, of which the largest wins. In this test the program got 8,388,600 bytes, because the system preferences ask for more than the cookie; on another system it got 102,392 `[Live]`. DOS remembers the cookie of a file, and a rebuilt program with the same name can run with the old value for a while: [ELF Executables](../04_executables/elf_executables.md). Test the stack need with the smallest configuration, not with your own.
 
 ## Step 3: The Makefile
 

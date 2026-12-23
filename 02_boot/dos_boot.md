@@ -91,7 +91,7 @@ At priority −50 the resident `bootmenu` asks for user input. It must run after
 
 - Both mouse buttons or the Help key open the menu. ScrollLock acts as Help on a PC keyboard.
 - Ctrl or the middle mouse button skip the Startup-Sequence without a menu.
-- Otherwise it waits 5 ticks and continues `[Live]`. The firmware variable `bootmenu_waitticks` extends the time to 25, 50 or 100 ticks for slow USB devices.
+- Otherwise it waits 5 ticks and continues `[Live]`. Classic waited 5 as well, the emulated Sam460ex 65 and the emulated Pegasos II 100. The firmware variable `bootmenu_waitticks` extends the time to 25, 50 or 100 ticks for slow USB devices.
 
 This resident also applies the **preferred boot device**. Two sources can name it: a kicklayout module `BootDevice`, or the firmware variable `os4_bootdevice`, which amigaboot turns into such a module. Without either the log says `No preferred BootDevice specified`, and the priority decides `[Live]`.
 
@@ -121,11 +121,19 @@ flowchart TD
 
 **Boot blocks come first.** If the environment vector of a node has more than 18 entries and `de_BootSectors` is not 0, `strap` treats the partition as a boot block device. It opens the driver, reads the blocks and checks for `BOOT` or `DOS` and for the checksum. An invalid block means "next node", not "start dos.library". This holds for a hard disk partition as well as for a floppy. Partitions that shall start dos.library directly need 0 there.
 
-Read the first step in the disassembly together with a strange line in the log: `Skipping non-boot node 0x6FFA83E2 (type = 111)`. No driver added such a node. The address is expansion.library's base plus 0x4A, which is the offset of `MountList` in `struct ExpansionBase` (74). So `strap` starts its walk **at the list header itself** and treats it as the first node. The "type" 111 is 0x6F, the first byte of the pointer in `lh_TailPred`. The check for `NT_BOOTNODE` (16) rejects it. The line is harmless `[Inferred]`, from the address arithmetic and the live values.
+Read the first step in the disassembly together with a strange line in the log: `Skipping non-boot node 0x6FFA83E2 (type = 111)`. No driver added such a node. The address is expansion.library's base plus 0x4A, which is the offset of `MountList` in `struct ExpansionBase` (74). So `strap` starts its walk **at the list header itself** and treats it as the first node. The "type" 111 is 0x6F, the first byte of the pointer in `lh_TailPred`. The check for `NT_BOOTNODE` (16) rejects it. The line is harmless `[Inferred]`, from the address arithmetic and the live values. The logs of other machines agree: the Pegasos II and Sam460ex print the same address, and Classic, whose heap ends at 0x3FFFFFFF, prints `0x3FFA83E2 (type = 63)`, which is 0x3F `[Live]`.
 
 Moving the node to the head of the list is the hand-over protocol. dos.library takes the first node of `MountList` as the boot device: `Bootnode from expansion->mountlist is device name "ADH0"` `[Live]`.
 
 If no node works, `strap` prints `No boot device found!` and shows the picture that asks for a disk. The strings also name `trackdisk.device` and `a1floppy.device`: that part of the file serves machines with a floppy drive.
+
+### On Other Machines
+
+Everything from `strap` on looks the same in the logs of the emulated Pegasos II, Sam460ex and Classic `[Live]`. Three differences come before it:
+
+- **Who adds the nodes.** The Pegasos II and Sam460ex systems have no `mounter.library` in the Kickstart. The nodes appear while `diskboot` runs, which opens the PCI and on-board disk drivers in its list: the older way.
+- **Optical drives.** Their CD drive was in the list with priority 10 and was skipped as a non-boot node; the disk with priority 5 was chosen.
+- **Boot blocks.** On Classic, `strap` first treated `DF0` as a boot block device and started the 68k `trackdisk.device` for it, then went on to `DH1`.
 
 ## dos.library Starts
 
@@ -134,12 +142,12 @@ If no node works, `strap` prints `No boot device found!` and shows the picture t
 1. dos.library is created, and finds the residents `con-handler`, `filesystem` and `shell`.
 2. It adds its service processes: `dos_lock_handler`, `dos_nbmd_process`, `dos_signal_server`, `dos_filedir_notify`, `dos_appdir_server`.
 3. It adds the process `Initial CLI`.
-4. `exec.task` removes itself: `BootCli process started, initial doslib create task now ending`.
+4. `exec.task` removes itself: `BootCli process started, initial doslib create task now ending`. dos 54.x words it differently: `"Initial CLI" process started, doslib creation task now ending.`
 5. `Initial CLI` starts the file system of the boot partition, here the process `ADH0/SmartFilesystem 1.293`, and the handlers for `CON:` and `RAW:`.
 6. It runs the residents of the AFTERDOS pass `[AutoDoc]`. One of them is `ramlib`; from then on, `OpenLibrary()` can load from `LIBS:`.
 7. It creates the basic assigns and runs the Startup-Sequence. Before the first line of the script, `ENVARC:` is `SYS:Prefs/Env-Archive`, and `LOCALE:` and `CLASSES:` exist `[RE]`.
 
-Step 5 explains an old rule in new clothes. The file system of the boot partition must be in the Kickstart, because it is needed before anything can be read. `SFS`, `FFS`, `NGFS` and the CD file system are there. The FAT and NTFS file systems are installed in `L:`, so a partition of that type cannot be the boot volume of a stock system.
+Step 5 explains an old rule in new clothes. The file system of the boot partition must be in the Kickstart, because it is needed before anything can be read. `FFS`, `NGFS` and the CD file system are there. `SFS` is there on the examined volume because Enhancer Software was installed; the Kickstart of the X5000 disc does not have it, the ones for the Pegasos II, Sam460ex and Classic do `[RE]`. The FAT and NTFS file systems are installed in `L:`, so a partition of that type cannot be the boot volume of a stock system.
 
 ## Startup-Sequence to Workbench
 

@@ -14,7 +14,7 @@ Compositing in AmigaOS 4.1 has two sides that share one engine:
 - **The system compositor.** Each window draws into a surface of its own. A system task, `compose.task` of intuition.library, blends the surfaces into the picture on the screen; [From Window to Screen](window_to_screen.md) follows it in detail. Windows can be transparent, have shadows and arbitrary shapes, and need no refresh when uncovered.
 - **`CompositeTags()`**, the same operation for applications: blend, scale, tint and map triangles from one bitmap to another, in hardware when the card can.
 
-Both need a graphics chip with a 3D engine. AmigaOS 4.1 introduced them in 2008 for Radeon R100 and R200 cards [Web 1]; support for Radeon HD came in January 2012 with RadeonHD.chip 0.32 (RadeonHD 2.22, Readme).
+Both use the 3D engine of the graphics chip, and both have a software path. On an emulated Pegasos II and an emulated Sam460ex, whose drivers offer no hardware composition, a screen with `SA_Compositing` still gave its windows surfaces, and the CPU did the blending. On an emulated Classic with AGA a window had no surface [Live: graphics.library 54.248, 54.148 on the Classic]. AmigaOS 4.1 introduced them in 2008 for Radeon R100 and R200 cards [Web 1]; support for Radeon HD came in January 2012 with RadeonHD.chip 0.32 (RadeonHD 2.22, Readme).
 
 ---
 
@@ -127,7 +127,7 @@ The autodoc refers to the header for the operators; the formulas are those of Po
 
 S and D are premultiplied colors, Sa and Da alpha values [Live: hardware path, ATIRadeon.chip 53.29 on an emulated R200].
 
-`COMPOSITE_Maximum` and `COMPOSITE_Minimum` are not in the table: both gave the same result here, which cannot be right for two different operations. The cause, driver or emulator, was not found. In RadeonRX.chip 2.11 the blend table has 13 entries for 15 operators, so the last two read beyond it [RE: RadeonRX.chip 2.11, x5000-emu `research/radeon-polaris/re`]. **Avoid both operators.**
+`COMPOSITE_Maximum` and `COMPOSITE_Minimum` are not in the table: both gave the same result here, which cannot be right for two different operations. The software path of graphics.library 54.248 failed in its own way: both operators left the destination unchanged [Live, emulated Pegasos II, QEMU]. The cause in the hardware path, driver or emulator, was not found. In RadeonRX.chip 2.11 the blend table has 13 entries for 15 operators, so the last two read beyond it [RE: RadeonRX.chip 2.11, x5000-emu `research/radeon-polaris/re`]. **Avoid both operators.**
 
 ### The alpha rules
 
@@ -250,7 +250,7 @@ transparent target: error 0, 0x80800000
 constant alpha:     error 0, 0xff404040
 ```
 
-Line 2 shows the premultiplied result: the red component is 0x80, not 0xFF.
+Line 2 shows the premultiplied result: the red component is 0x80, not 0xFF. Because of `COMPFLAG_HardwareOnly` the program reports error 3 for each line on a machine without hardware composition [Live: emulated Pegasos II, Sam460ex and Classic].
 
 ---
 

@@ -355,7 +355,7 @@ Limits: emulated systems, one run of the repair, two WAV formats, no playback, M
 | datatypes.library, `AddDataTypes` | run at each start. On FE Update 3 prefer the files of the update |
 | `p50x0_eth.device` 52.6 | unchanged since 1.4; its behavior is described in [SANA-II Drivers](../10_networking/sana2_drivers.md) |
 
-All in this table rests on change logs and on the code; nothing was measured on a board. The causes of freezes in the kernel are independent of this package: [Stability on the X5000](../13_diagnostics/stability_on_x5000.md).
+All in this table rests on change logs and on the code; nothing was measured on a board. The causes of freezes in the kernel are independent of this package: [Diagnosing Hangs](../13_diagnostics/diagnosing_hangs.md).
 
 **How to see what you have:** ask for version *and* date. The two datatypes libraries, the betas and the finals can only be told apart that way.
 

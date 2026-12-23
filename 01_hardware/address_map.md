@@ -91,7 +91,7 @@ int main(void)
 }
 ```
 
-Output on the emulated X5000 `[Live]`:
+Output on the emulated X5000 with exec 53.89 `[Live]`:
 
 ```text
 main()                 0x7FBDA5B0  heap: code loaded from disk
@@ -104,6 +104,8 @@ ExecBase               0x022E7CB2  kernel and Kickstart data
 IExec->AllocVecTags    0x01824C68  kernel and Kickstart code
 IDOS->Delay            0x01960468  kernel and Kickstart code
 ```
+
+With exec 54.30 on the same board, ExecBase was at 0x023AECC2 and the program said `nothing known`: the Kickstart data of that system ends at 0x0246FFFF `[Live]`. The other lines fell into the same ranges, also on the emulated Pegasos II and Sam460ex. A Classic Amiga uses quite different ranges, see [Kernel Cold Start](../02_boot/kernel_coldstart.md#on-other-machines).
 
 ## Effective Addresses at the Handoff
 

@@ -123,7 +123,7 @@ It gets a list of events and returns a list of events. Returning `NULL` ends the
 | Priority | Name | Seen on |
 |---|---|---|
 | 127 | `IPrefs mouse handler` | both |
-| 100 | `ScreenBlanker Input Handler` | Update 1 |
+| 100 | `ScreenBlanker Input Handler` | Update 1; Update 2 on the emulated Pegasos II |
 | 53 | `commodities.library` | both |
 | 50 | `intuition.library` | both |
 | 0 | `console.device` | both |
@@ -136,7 +136,7 @@ All of them are native code. The list depends on what is running.
 
 Every 100 ms the task sends an `IECLASS_TIMER` event down the same chain. It starts the timer again only *after* the chain has run `[RE]`. The ticks are therefore a little more than 100 ms apart, and slow handlers stretch them. Do not count ticks to measure time.
 
-Intuition needs the tick for its clock, for timeouts and for gadgets that repeat. This makes the tick the heartbeat that [Stability on the X5000](../13_diagnostics/stability_on_x5000.md#step-3-start-a-heartbeat) watches.
+Intuition needs the tick for its clock, for timeouts and for gadgets that repeat. This makes the tick the heartbeat that [Diagnosing Hangs](../13_diagnostics/diagnosing_hangs.md#step-2-start-a-heartbeat) watches.
 
 ## Station 3: Intuition's Handler
 
@@ -253,9 +253,9 @@ The code explains it: each modifier is first sent as an event, and the driver wa
 | Pointer moves, keys dead in one window only | that program does not read its port |
 | Pointer moves, keys dead everywhere | the keyboard driver: look for the `abandoning device` line; connect the keyboard again |
 | Pointer and keys dead, clock on the Workbench runs or serial Shell answers | input.device waits: a handler, a gadget method or a lock |
-| Everything dead, no serial output | kernel or hardware; see [Stability on the X5000](../13_diagnostics/stability_on_x5000.md) |
+| Everything dead, no serial output | scheduler, interrupts or hardware; see [Diagnosing Hangs](../13_diagnostics/diagnosing_hangs.md#class-d-the-heartbeat-stops-too) |
 
-**Num Lock as a probe.** The driver toggles the Num Lock light itself and sends no event for this key `[RE]`. After a freeze, press Num Lock *before* any other key. If the light changes, then USB, the scheduler and the driver process are alive, and input.device is the suspect. Press a letter, then Num Lock again: if the light no longer changes, the driver now waits for input.device, which confirms it. This follows from the code and was **not tried**, neither under emulation nor on a board. On a real X5000 it costs nothing and separates two classes of freezes, without a serial cable.
+**Num Lock as a probe.** The driver toggles the Num Lock light itself and sends no event for this key `[RE]`. After a freeze, press Num Lock *before* any other key. If the light changes, then USB, the scheduler and the driver process are alive, and input.device is the suspect. Press a letter, then Num Lock again: if the light no longer changes, the driver now waits for input.device, which confirms it. This follows from the code and was **not tried**, neither under emulation nor on a board. It would separate two classes of hangs without a serial log.
 
 To find what input.device waits for, read its stack: [Live Inspection](../13_diagnostics/live_inspection.md). Known causes are in [Kernel Locks and Deadlocks](../03_exec/kernel_locks_and_deadlocks.md#how-a-hang-looks-from-outside).
 
@@ -412,7 +412,7 @@ out:
 }
 ```
 
-Output on Update 2 `[Live, emulated]`; on Update 1 the order is the same:
+Output on Update 2 `[Live, emulated]`; the order is the same on Update 1 and on the emulated Pegasos II, Sam460ex and Classic (FE 53.71):
 
 ```text
 IND_ADDEVENT: error 0, returned after 266 us

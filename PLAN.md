@@ -179,7 +179,7 @@ Order of work. Priority is the machine from the inside: boot, kernel, drivers by
 | ✅ | `13_diagnostics/live_inspection.md` | guide | Reading lists, tasks and page tables from outside with QEMU | `tools/os4probe.py`; x5000-emu |
 | ✅ | `13_diagnostics/reverse_engineering_elf.md` | guide | Interfaces in disassembly, naming calls, module relocation | x5000-emu `os4-internals.md` §4; compiler output |
 | ✅ | `13_diagnostics/known_defects.md` | reference | Kernel and driver defects with evidence and state | x5000-emu `os4-defects.md`, `os4-pager-deadlock.md` |
-| ✅ | `13_diagnostics/stability_on_x5000.md` | guide | A freeze, a crash or a reboot on a real X5000: how to capture the serial log, how to tell known causes apart, safe checks, workarounds | known defects; x5000-emu `real-board-checklist.md`; board manual |
+| ✅ | `13_diagnostics/diagnosing_hangs.md` | guide | Hangs of the kernel and of the graphical system: recording the log, a heartbeat, classes of hangs, next steps | known defects; kernel disassembly; Live logs |
 
 ## 14 — Driver Development
 

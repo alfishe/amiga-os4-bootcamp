@@ -67,9 +67,9 @@ Copies of the autodocs are also on the [wiki](https://wiki.amigaos.net/wiki/Auto
 | Crash log | Registers, stack, module offsets: [Crash Logs](../13_diagnostics/crash_logs.md) | |
 | Disassembly of a module | Mechanism, stubs, undocumented conditions | Valid for that exact version only |
 
-The reference system of this knowledge base is AmigaOS 4.1 Final Edition Update 1 for the X5000, on an emulated board. Its module versions are in [Module Versions](module_versions.md).
+Most live tests ran on an emulated X5000, first with Final Edition Update 1, later also with Updates 2 and 3. The module versions of the first system are in [Module Versions](module_versions.md). Emulated Pegasos II, Sam460ex and Classic systems were added for differences between machines.
 
-An emulator answers questions about software: which exception a kernel handles, which slot is a stub. For timing, cache effects, analog hardware and errata it proves nothing. This is why the articles name the emulated X5000 beside such measurements.
+An emulator answers questions about software: which exception a kernel handles, which slot is a stub. For timing, cache effects, analog hardware and errata it proves nothing. This is why the articles name the emulated machine beside such measurements.
 
 ## Primary: Hardware Documents
 

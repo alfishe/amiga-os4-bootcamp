@@ -58,6 +58,8 @@ Read from guest memory `[Live]` exec 53.89, emulated X5000 with 2 GiB:
 | 0xE0000000–0xEFFFFFFF | kernel heap: slab caches, task contexts | |
 | 0xFE000000–0xFEFFFFFF | processor configuration space | |
 
+The primary and the executable heap have the same ranges on the emulated Pegasos II and Sam460ex (54.30). The kernel heap has it on the Pegasos II; on the Sam460ex it is 0xF0000000–0xFFFFFFFF. **Classic is different:** primary heap 0x20000000–0x3FFFFFFF, only 512 MiB; executable heap 0x10000000–0x1FFFFFFF, 256 MiB; kernel heap 0xC0000000–0xC7FFFFFF `[Live]` (boot log).
+
 The three interceptors are a trap for old software. No memory exists at the addresses of the custom chips, but the areas have a fault handler of their own `[Live]` `[RE]`, so an access can be recognized. What the handler does with it was not examined.
 
 The two heaps together are 1.75 GiB of address space, shared by all programs. This, and not the amount of RAM, is the limit on a machine with more memory.
@@ -120,7 +122,7 @@ exec.library exports `MMUIFace` with `GetMemoryAttrs()`, `SetMemoryAttrs()`, `Ma
 
 ## Extended Memory Objects
 
-The primary heap has 1.5 GiB of addresses, shared by all programs. An *extended memory object* separates memory from addresses: it is a set of pages without an address, of a size given in 64 bits. The program maps a window onto it when it needs the data `[AutoDoc]` `exec.doc/ASOT_EXTMEM`.
+The primary heap has 1.5 GiB of addresses (512 MiB on Classic), shared by all programs. An *extended memory object* separates memory from addresses: it is a set of pages without an address, of a size given in 64 bits. The program maps a window onto it when it needs the data `[AutoDoc]` `exec.doc/ASOT_EXTMEM`.
 
 The object is created with `AllocSysObjectTags(ASOT_EXTMEM, ...)`. The pointer it returns is an interface:
 
@@ -242,7 +244,7 @@ read back 0x22222222 at 0xe00000
 
 Memory that is not locked may be written to a backing store and its physical page reused. The kernel contains the complete machinery `[RE]` (strings and functions of `kernel.debug` 53.89):
 
-- pager.resource 52.1 starts a pager task. A page fault on a swapped page becomes a message to that task: "Page-in request on page ... on behalf of ...".
+- The kernel module `pager launch` 52.1 starts a process named `pager`. A page fault on a swapped page becomes a message to that task: "Page-in request on page ... on behalf of ...".
 - The **disk pager** searches the drives for a pager partition ("Found pager device: %s/%d, sectors ..."). If there is none it logs "No pager device found". The word `NODISKPAGER` is a switch that disables it.
 - The **RAM pager** ("rampager") maps additional RAM as a backing store.
 
@@ -257,7 +259,9 @@ Pages are protected from paging in these ways `[AutoDoc]`:
 | `StartDMA()` / `EndDMA()` | a hardware transfer |
 | `CT_LockStack` for `CreateTaskTags()` | the stack of a time-critical task |
 
-**What was observed.** On the measured system pager.resource is initialized at boot, but the serial log contains no disk pager message, and the test programs ran with 1.6 GiB free `[Live]`. No page was seen to be swapped there. On the emulated Classic system (53.70, 53.89) pages did move, to the RAM pager and to a swap partition, and came back intact `[Live]`: [Slow Memory as Swap Space](../01_hardware/classic_powerpc.md#slow-memory-as-swap-space).
+**Not on every machine.** The kernels for the X5000 (53.89, 54.30, 54.57) and the X1000 (54.30, 54.57) contain this machinery, but the resident tags that start the pager process and the search for a partition are made invalid `[RE]`; in the X1000 kernel 53.89 of Update 1 they are still valid. See [Memory System Internals](memory_system_internals.md#descriptors). On this evidence a pager partition has no effect there `[Inferred]`; it was not tried. On the emulated Pegasos II and Sam460ex (54.30) the process runs, and the boot log says "No pager device found" `[Live]`.
+
+**What was observed.** On the X5000 pager.resource is initialized at boot, but the serial log contains no disk pager message, and the test programs ran with 1.6 GiB free `[Live]`. No page was seen to be swapped there. On the emulated Classic system (53.70, 53.89) pages did move, to the RAM pager and to a swap partition, and came back intact `[Live]`: [Slow Memory as Swap Space](../01_hardware/classic_powerpc.md#slow-memory-as-swap-space).
 
 ---
 
@@ -339,7 +343,7 @@ Two errors. `ASOEXTMEM_Size` expects a **pointer** to a 64-bit integer; here exe
 
 ### 4. "Free Memory Is Not a Problem, It Will Swap"
 
-Do not design for paging. It needs a prepared partition, the default locks shared and executable memory, and the address space is limited to 1.75 GiB with or without it.
+Do not design for paging. It needs a prepared partition, it is switched off on the X5000, the default locks shared and executable memory, and the address space is limited to 1.75 GiB (768 MiB on Classic) with or without it.
 
 ---
 

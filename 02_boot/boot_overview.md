@@ -27,7 +27,7 @@ The observations below come from an emulated X5000 that enters the chain at the 
 | 2 | amigaboot 53.21 | boot card, byte 0x800000 | U-Boot command `boota` | it jumps to the first byte of the loader |
 | 3 | `Kickstart/loader` 53.8 | boot partition | amigaboot | it calls `HAL_start` in the kernel |
 | 4 | `Kickstart/kernel` 53.89 | boot partition | the loader | multitasking is on |
-| 5 | Kickstart modules (46 other files in the stock list) | boot partition | exec, by priority | `strap` hands over to dos.library |
+| 5 | Kickstart modules (46 other files in the examined list, 54 on the X5000 disc) | boot partition | exec, by priority | `strap` hands over to dos.library |
 | 6 | dos.library, `S:Startup-Sequence`, Workbench | boot partition | `strap` | the user stops it |
 
 Stages 0 to 2 belong to the board, not to the operating system. They live on a microSD card inside the case, which has no file system and does not appear in a disk tool `[RE]`. Stages 3 to 6 belong to the installation, so two partitions can hold two complete and different Kickstarts.
@@ -102,9 +102,23 @@ The debug kernel reports every step on the serial port. These lines mark the tra
 | `[strap] Device node "ADH0" is boot point device` | a boot device was found |
 | `[strap] Handover to dos for "ADH0"` | end of stage 5 |
 | `Adding Task ..., Initial CLI` | the first shell process exists |
-| `BootCli process started, initial doslib create task now ending` | the cold start task removes itself |
+| `BootCli process started, initial doslib create task now ending` | the cold start task removes itself. With dos 54.x: `"Initial CLI" process started, doslib creation task now ending.` |
 
 If the last line on the port comes from the loader, no kernel ran. If there is no output at all, check the command line first: without the word `serial` in the firmware variable `os4_commandline` the kernel sends nothing to the port `[RE]` and writes its debug output to a memory buffer, which `C:DumpDebugBuffer` shows after the boot `[Web]`.
+
+## On Other Machines
+
+The order of the stages from the kernel on is common to all machines that were started: the same milestones appear in the same order in the logs of the emulated Pegasos II, Sam460ex and Classic Amiga. The way to the kernel and the addresses differ `[Live]` `[RE]` (logs, Kicklayouts of the discs):
+
+| | X5000 | Sam460ex | Pegasos II | Classic A4000 |
+|---|---|---|---|---|
+| Firmware | U-Boot | U-Boot | Open Firmware | Kickstart 3.x ROM on the 68k |
+| Reads the Kicklayout | amigaboot | amigaboot | `amigaboot.of` | `C:BootLoader`, a 68k program |
+| `EXEC` line | `Kickstart/loader` | `Kickstart/loader` | `Kickstart/loader.of` | `Kickstart/kernel` |
+| `MODULE` lines on the FE disc | 55 | 59 | 55 | 82 |
+| Residents in the system examined | 87 (53.89), 97 (54.30) | 96 (54.30) | 95 (54.30) | 119 (53.70) |
+
+The emulated Pegasos II starts with substitutes for firmware and `amigaboot.of`, so its first two stages are known from the disc and the documentation only. Addresses: [Kernel Cold Start](kernel_coldstart.md#on-other-machines). The Classic start: [Classic PowerPC Cards](../01_hardware/classic_powerpc.md).
 
 ## Where Classic Knowledge Misleads
 

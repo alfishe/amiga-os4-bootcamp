@@ -102,7 +102,7 @@ The count is a linear disassembly of the code sections, so a few tables between 
 What the numbers say about OS 4:
 
 - **Calls through a pointer (`bctrl`, 2.4%) are more frequent than direct calls (`bl`, 2.0%).** That is the price and the mark of [interfaces](../03_exec/libraries_and_interfaces.md).
-- **`isel` does not occur** in any of the four, although the kernel file is for the X5000 only and its CPU has the instruction. Outside the kernel this is a necessity: the same `dos.library` file runs on CPUs without `isel`.
+- **`isel` does not occur** in any of the four, although the kernel file is for the X5000 only and its CPU has the instruction. It does not occur in the kernels for the other six machines either, stock and debug, 53.89 to 54.57 `[RE]`. Outside the kernel this is a necessity: the same `dos.library` file runs on CPUs without `isel`.
 - **`sc`, the system call instruction, occurs 8 times in the kernel and nowhere else.** A Linux program is full of ways into the kernel; an OS 4 program calls `IExec` functions with `bctrl` and enters them in user mode `[Inferred]`.
 
 ### Loads and Stores
@@ -294,7 +294,7 @@ The generator placed the statement between two uses of the same comparison, so t
 
 ### Example
 
-Complete, run on the emulated X5000 with exec 54.30 `[Live]`:
+Complete, run with the same output on the emulated X5000, Pegasos II and Sam460ex (54.30) and on an emulated Classic system `[Live]`:
 
 ```c
 #include <exec/types.h>
@@ -463,7 +463,6 @@ Write `nop`, which is `ori r0,r0,0`. Other instructions without a visible effect
 ## What Is Not Known
 
 - Which compiler version built each system module; the frequency table mixes them.
-- Whether `isel` is used in kernels for other machines: only the X5000 kernel was counted.
 - Timing. All run-time tests here ran in an emulator and compared results, not speed.
 
 ## References

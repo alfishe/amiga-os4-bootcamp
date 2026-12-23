@@ -3,7 +3,7 @@
 # Intuition in AmigaOS 4 — Window Attributes, New Events, Shared Resources
 
 > **Type**: concept
-> **Applies to**: AmigaOS 4.0 (V50) to 4.1 FE; measured on intuition.library 54.26. Items of V54.31 are marked: they do not exist on that system
+> **Applies to**: AmigaOS 4.0 (V50) to 4.1 FE; measured on intuition.library 54.26, most of it repeated on 54.28 with the same results. Items of V54.31 are marked: they do not exist on that system
 
 ## Overview
 
@@ -260,6 +260,7 @@ int main(void)
 
     v[0].win = open_window(port, "One", "Demo.One", 60);
     v[1].win = open_window(port, "Two", "Demo.Two", 320);
+    int rc = v[0].win != NULL || v[1].win != NULL ? RETURN_OK : RETURN_FAIL;
 
     while (v[0].win != NULL || v[1].win != NULL) {
         uint32 got = IExec->Wait((1UL << port->mp_SigBit) | SIGBREAKF_CTRL_C);
@@ -292,7 +293,7 @@ int main(void)
     IIntuition->CloseWindow(v[0].win);              /* NULL is allowed */
     IIntuition->CloseWindow(v[1].win);
     IExec->FreeSysObject(ASOT_PORT, port);
-    return RETURN_OK;
+    return rc;
 }
 ```
 
@@ -326,7 +327,7 @@ new size 259x146
 
 ### Nested LockScreen()
 
-`LockScreen()` (V50) freezes the display for special drawing, such as dragging. The second call of the same task fails, as the autodoc says. On the test system that was not the end:
+`LockScreen()` (V50) freezes the display for special drawing, such as dragging. The second call of the same task fails, as the autodoc says. On the test systems that was not the end:
 
 ```c fragment
 /* Fragment: never do this. */
@@ -335,7 +336,7 @@ IIntuition->LockScreen(screen, 100000);          /* FALSE, "already locked" */
 IIntuition->UnlockScreen(screen);
 ```
 
-Shortly after the unlock, input.device crashed with an access to address 0, called from intuition.library. From then on no window could be opened or closed by any program. This happened in all three runs, with time limits of 1,000 and 200,000 µs for the second call; a single lock and unlock did no harm `[Live: intuition.library 54.26]`. Whether a second *task* that runs into the time limit causes the same was not tested. Keep one lock per screen in your program and never call the function to find out whether the screen is locked.
+Shortly after the unlock, input.device crashed with an access to an invalid address, called from intuition.library. From then on no window could be opened or closed by any program. This happened in all three runs, with time limits of 1,000 and 200,000 µs for the second call; a single lock and unlock did no harm `[Live: intuition.library 54.26]`. 54.28 (FE Update 2) crashed in the same way, one run `[Live]`. Whether a second *task* that runs into the time limit causes the same was not tested. Keep one lock per screen in your program and never call the function to find out whether the screen is locked.
 
 ### Reply first, then close
 

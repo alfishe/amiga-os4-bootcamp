@@ -3,7 +3,7 @@
 # utility.library — Tags, Hooks, Strings, UTF-8, Sorted Containers
 
 > **Type**: concept
-> **Applies to**: AmigaOS 4.1 FE; utility.library 54.1, measured on the emulated X5000
+> **Applies to**: AmigaOS 4.1 FE; utility.library 54.1, measured on the emulated X5000; marked checks with 54.2 (FE Update 2) on the emulated X5000 and Pegasos II
 
 ## Overview
 
@@ -102,7 +102,7 @@ What changed is the calling side. On 3.x, `h_Entry` was jumped to with the argum
 
 The table is from `utility.doc` and was confirmed: "abcdef" into 4 bytes gave 6 from `Strlcpy()` and 7 from `SNPrintf()`, with "abc" in the buffer both times `[Live]`.
 
-**Measuring a length.** The autodoc says that a NULL buffer for `SNPrintf()` still gives the size. In 54.1 this is only true with a buffer size above zero: `SNPrintf(NULL, 0, "%s", "abc")` returned 0, and `SNPrintf(NULL, 100, "%s", "abc")` returned 4 `[Live]`. The C idiom `snprintf(NULL, 0, …)` therefore fails here. `ASPrintf()` avoids the question.
+**Measuring a length.** The autodoc says that a NULL buffer for `SNPrintf()` still gives the size. In 54.1 and 54.2 this is only true with a buffer size above zero: `SNPrintf(NULL, 0, "%s", "abc")` returned 0, and `SNPrintf(NULL, 100, "%s", "abc")` returned 4 `[Live]`. The C idiom `snprintf(NULL, 0, …)` therefore fails here. `ASPrintf()` avoids the question.
 
 **The format is that of `RawDoFmt()`, not of C.** Without `l`, integers are 16 bits wide, and the arguments are read from memory in sequence. One wrong size shifts everything after it `[Live]`:
 
@@ -152,7 +152,7 @@ Both hold nodes sorted by a key. You supply a hook that compares two keys. The l
 | Structure | linked list with random shortcuts | binary tree that moves each found node to the top |
 | Your data | extend `struct SkipNode`, give the full size | separate area, pointer in `sn_UserData` |
 | Walk in order | `GetFirstSkipNode()`, `GetNextSkipNode()` | not possible with the public methods |
-| Duplicate key | **accepted** in 54.1, see below | refused, `st_Error` is `INSERTNODE_DUPLICATE_KEY` |
+| Duplicate key | **accepted** in 54.1 and 54.2, see below | refused, `st_Error` is `INSERTNODE_DUPLICATE_KEY` |
 | Find | does not reorganize the list | **changes the tree** |
 | Safe from | 50 | 53.2 for creation, 53.5 for `RemoveSplayNode()` `[AutoDoc]` |
 
@@ -173,9 +173,9 @@ How to read it:
 
 ### Duplicate Keys
 
-The autodoc says that keys of a skip list must be unique and that a duplicate "will be treated as an error". Version 54.1 does not do that. Two inserts of the key "k" gave two nodes and `sl_Error` 0. The walk showed both, `FindSkipNode()` found the first, and `RemoveSkipNode()` had to be called twice `[Live]`. Search before you insert if you need unique keys, and do not rely on duplicates: another version may follow the document.
+The autodoc says that keys of a skip list must be unique and that a duplicate "will be treated as an error". Versions 54.1 and 54.2 do not do that. Two inserts of the key "k" gave two nodes and `sl_Error` 0. The walk showed both, `FindSkipNode()` found the first, and `RemoveSkipNode()` had to be called twice `[Live]`. Search before you insert if you need unique keys, and do not rely on duplicates: another version may follow the document.
 
-exec has a third container, an AVL tree with nodes in your own memory (`IExec->AVL_AddNode()` and others). For a plain exec list, `SortList()` and `SortMinList()` exist from V54.2. The measured system has 54.1, and its interface **ends** before these two slots. A call would run into foreign memory. Test the version of `UtilityBase` first, as shown in [Interface Catalog](../15_references/interface_catalog.md).
+exec has a third container, an AVL tree with nodes in your own memory (`IExec->AVL_AddNode()` and others). For a plain exec list, `SortList()` and `SortMinList()` exist from V54.2. FE Update 2 has 54.2, and the two slots are there `[Live]`. The interface of 54.1 **ends** before them. A call would run into foreign memory. Test the version of `UtilityBase` first, as shown in [Interface Catalog](../15_references/interface_catalog.md).
 
 ---
 
@@ -371,7 +371,7 @@ The extra space is not cleared: fresh nodes contained old data `[Live]`. Set eve
 
 ## Unknown or Not Tested
 
-- Whether version 54.2 and later refuse duplicate keys in a skip list.
+- Whether versions after 54.2 refuse duplicate keys in a skip list.
 - Behavior of the four locale-dependent methods with languages other than English.
 - Timing on real hardware.
 

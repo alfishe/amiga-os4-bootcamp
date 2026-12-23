@@ -3,7 +3,7 @@
 # From Startup to Workbench — Who Starts What, and in Which Order
 
 > **Type**: concept
-> **Applies to**: AmigaOS 4.1 FE Update 2 with hotfix (exec 54.30, dos 54.112, Startup-Sequence 53.12); differences to Update 1 (exec 53.89, Startup-Sequence 53.11) are marked. Measured on the emulated AmigaOne X5000
+> **Applies to**: AmigaOS 4.1 FE Update 2 with hotfix (exec 54.30, dos 54.112, Startup-Sequence 53.12); differences to Update 1 (exec 53.89, Startup-Sequence 53.11) are marked. Measured on the emulated AmigaOne X5000; other machines and Update 3 where stated
 
 ## Overview
 
@@ -105,6 +105,12 @@ The two scripts of Update 1 and Update 2 differ in two places `[Live]`:
 
 - `SetPatch` lost the argument `ADDCHIPRAM=2`. This option adds an old-style memory header for programs that read a private list of exec. **Old programs that depend on it fail with the new script.** To get it back, add the argument again.
 - `APPDIR:` is no longer part of the fixed path. The script asks with `Assign exists` whether the handler is mounted. In Update 2 it is a file in `L:` with an entry in `DEVS:DOSDrivers`, not a part of dos.library.
+
+### Other Machines and Update 3
+
+The script of the emulated Pegasos II and Sam460ex with Update 2 is the same 53.12, without a different line. The Classic system without an update has 53.11, with commands that native machines lack: `C:ATA3.driver` and `C:BootLoader` at the top, for the start on the 68k, and `BindDrivers` `[Live]`.
+
+The main processes appear in the same order in the logs of the X5000 with Update 2 and Update 3 and of the Pegasos II and Sam460ex with Update 2: `IPrefs`, `USB stack Process`, `ConClip`, `RexxMaster`, `TCP/IP Log`, `Workbench`, `AmiDock` `[Live]`. The archive of Update 3 contains no Startup-Sequence `[RE]`.
 
 ## Phase 3: Preferences, `ENV:` and `ENVARC:`
 
@@ -347,7 +353,7 @@ Run >NIL: <NIL: MyServer
 - How long each phase takes on a real X5000. The order above comes from the emulator; a slower or faster disk can change the order of parts that run in parallel, for example USB and `Mount`.
 - When exactly `IPrefs` returns to the script.
 - The format of `wbstartup.prefs` beyond what is said above.
-- Update 3.
+- Update 3 beyond the order of the processes.
 
 ## References
 

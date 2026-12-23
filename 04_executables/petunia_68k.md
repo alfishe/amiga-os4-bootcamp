@@ -33,7 +33,7 @@ This matters also for new code. A native library can be called by a 68k program,
 
 The table follows the document `emulators.readme` on the system disk and the official product page `[Web]`. Module versions are those of a 4.1 FE disk `[RE]`.
 
-Both emulate all user and supervisor instructions of the 68040 and the instructions of the 68881 and 68882 FPU. The system tells programs only that a 68020 with 68881 is present, because that is the safest level. The live `AttnFlags` were 0xC013: 68010, 68020 and 68881 are set, 68030 and 68040 are not `[Live]`.
+Both emulate all user and supervisor instructions of the 68040 and the instructions of the 68881 and 68882 FPU. The system tells programs only that a 68020 with 68881 is present, because that is the safest level. The live `AttnFlags` were 0xC013 on the X5000: 68010, 68020 and 68881 are set, 68030 and 68040 are not. The same three 68k bits are set on the emulated Pegasos II (0x9813), Sam460ex (0xA013) and Classic with a CyberStormPPC (0x8213); the higher bits name the PowerPC `[Live]`.
 
 The two work together inside one program. Petunia translates the code segments of the program itself. When execution leaves them, for example for code that the program generated or copied somewhere, the interpreter takes over. When it returns, Petunia continues. A program that runs from a decruncher buffer therefore works, but slowly.
 
@@ -129,7 +129,7 @@ A native program enters 68k code with `IExec->EmulateTags()`. The call behaves l
 | `ET_NoJIT` | in the header, not in the autodoc; by its name, use the interpreter; accepted in a test, with the same result `[Live]` |
 | `ET_FPRegisters`, `ET_FPRegisterMask` | documented, but the autodoc lists them as not implemented |
 
-The complete program below multiplies two numbers in 68k code. It was run in the emulated X5000 and printed 42 `[Live]`.
+The complete program below multiplies two numbers in 68k code. It printed 42 on the emulated X5000, Sam460ex and Classic `[Live]`.
 
 ```c
 #include <proto/exec.h>
@@ -193,7 +193,7 @@ flowchart TB
 
 | Program does | Result | Way out |
 |---|---|---|
-| writes to custom chips or CIA registers | there are none in an AmigaOne | E-UAE, started through RunInUAE |
+| writes to custom chips or CIA registers | there are none in an AmigaOne, Sam or Pegasos. A Classic Amiga has them; whether such programs work there was not tested | E-UAE, started through RunInUAE |
 | own copper lists, blitter code | same | same |
 | boots from a floppy, takes over the system | not a process that dos.library can load | same |
 | uses an MMU or accelerator library for a 68k board | manages hardware that is not there | not needed, remove it |

@@ -3,7 +3,7 @@
 # Block Storage — From Read() to the Disk and Back
 
 > **Type**: concept
-> **Applies to**: AmigaOS 4.1 FE; measured on the emulated AmigaOne X5000 with p5020sata.device 54.69, SmartFilesystem 1.293, diskcache.library 3.31, usbdisk.device 53.83
+> **Applies to**: AmigaOS 4.1 FE; measured on the emulated AmigaOne X5000 with p5020sata.device 54.69, SmartFilesystem 1.293, diskcache.library 3.31, usbdisk.device 53.83. SmartFilesystem 1.293 and diskcache.library 3.31 come from [Enhancer Software](../16_updates/enhancer_software.md); the versions that belong to AmigaOS, 1.290 and 3.30, were not measured here
 
 ## Overview
 
@@ -158,6 +158,8 @@ The interface to every disk driver is the command set of the floppy driver, exte
 | `NSCMD_TD_ADDSTATCALLBACK` | 0xA006 | no | yes | no | Reports reads and writes, e.g. for an activity light |
 
 Support as reported by `NSCMD_DEVICEQUERY` `[Live]`, numbers from `devices/trackdisk.h`, `devices/newstyle.h` and `libraries/mounter.h` `[SDK]`.
+
+**Other machines have other lists.** On FE Update 2, `peg2ide.device` 53.22 (Pegasos II) and `sii3112ide.device` 53.22 (Sam460ex) report the same 22 commands `[Live, emulated]`. Against the SATA column they have `TD_SEEK`, `NSCMD_TD_SEEK64` and the `TD_READ64` family in addition, and lack `CMD_UPDATE`, `NSCMD_TD_GETGEOMETRY64` and `NSCMD_TD_CHANGEUNIT`. `cybppc.device` 53.2 on a Classic Amiga lists neither the `TD_READ64` family nor these three. `trackdisk.device` 52.3 there has no 64-bit command at all. `NSCMD_TD_READ64` is the only 64-bit read that all hard disk drivers tested have in common.
 
 **Offsets.** The 64-bit commands take the byte offset in two fields: `io_Offset` holds the lower half, `io_Actual` the upper half. Offset and length must be multiples of the sector size; otherwise the driver answers −5 or −4 `[RE]` `[Live]`.
 
@@ -357,7 +359,8 @@ io->io_Offset = block * 512;
 
 - Whether the driver uses NCQ on suitable real disks. The emulated disks do not offer it. The commands with 48-bit addresses were seen: READ DMA EXT on an emulated 5 TiB disk, see [Disks and Partitions](disks_and_partitions.md#large-disks).
 - How long an X5000 needs for a request. Under emulation a one-sector read takes about 0.4 ms, which says nothing about hardware.
-- How the drivers for PCI cards (`sii3114ide.device` and others) differ in queueing. They were not examined.
+- How the drivers for PCI cards (`sii3114ide.device` and others) differ in queueing. Only the command lists of two IDE drivers were read.
+- Whether `p50x0sata.device`, the driver for the X5000 from FE Update 2 on, behaves like 54.69.
 
 ## References
 

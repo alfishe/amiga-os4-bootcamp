@@ -194,6 +194,26 @@ The time base of the CPU runs at the platform clock divided by 32: 800 MHz / 32 
 
 The default quantum, the time slice of a task, is 0x1312D0 ticks. That is 1,250,000 / 25 MHz = 50 ms. A CPU-bound task at the same priority can delay yours by that much.
 
+Neither value is common to all machines. The kernel for the Sam460ex uses a constant of 33,333,333 ticks, which is 29 ms at the 1150 MHz of the emulated board; see [Tasks and Scheduling](../03_exec/tasks_and_scheduling.md#the-quantum-is-50-ms).
+
+## On Other Machines
+
+The phases are the same, the numbers are not. From the logs of the debug kernels and the running systems, all emulated `[Live]`:
+
+| | X5000, 53.89 | Pegasos II, 54.30 | Sam460ex, 54.30 | Classic A4000, 53.70 |
+|---|---|---|---|---|
+| Kickstart code from | 0x01800000 | 0x01800000 | 0x01800000 | 0x08800000 |
+| Constants and data from | 0x02000000 | 0x02000000 | 0x01F00000 | 0x09000000 |
+| ExecBase | 0x022E7CB2 | 0x021D6702 | 0x0219DCE2 | 0x091D1F02 |
+| Page memory | 0x10000000–0x6FFFFFFF | the same | the same | 0x20000000–0x3FFFFFFF |
+| Executable memory | 0x70000000–0x7FFFFFFF | the same | the same | 0x10000000–0x1FFFFFFF |
+| Kernel heap from | 0xE0000000 | 0xE0000000 | 0xF0000000 | 0xC0000000 |
+| Exec stack | 64 KiB | 64 KiB | 64 KiB | 16 KiB |
+| Word at address 4 | 0x4E800020 | 0 | 0 | 0x080008A0 |
+| Time base | 25 MHz | 33.3 MHz | 1150 MHz | measured at boot |
+
+All four logs say `No ExecBase found`, and all four kernels build ExecBase with 151 jump table entries. In the emulated Pegasos II, the loader stages were replaced by a substitute, so its Kickstart addresses may differ on a board. The flat page table of phase 3 belongs to the X5000; the others are in [MMU](../17_powerpc/mmu.md).
+
 ## Kernel Options
 
 The options come from the firmware variable `os4_commandline`, see [Firmware and amigaboot](firmware_and_amigaboot.md).
@@ -311,7 +331,7 @@ The boundaries in `range_name()` are those of this kernel on this board. They ar
 
 ## What Is Not Known
 
-- The first memory node is printed as `0x023A0000 - 0x0205FFFF`, with the end below the start. It appears in every boot. Whether that is an error in the output or a coded meaning is not known.
+- The first memory node is printed as `0x023A0000 - 0x0205FFFF`, with the end below the start. It appears in every boot, and the Pegasos II and Sam460ex kernels print a range of the same kind `[Live]`. Whether that is an error in the output or a coded meaning is not known.
 - The first argument block (r3) and the constant 0x1111 (r4) are not read by `HAL_start`. The kernel uses the copy in `HAL_BootArea` `[RE]`.
 - The blocks at 0x00BF0000, 0x00DA0000 and 0x00F80000 are marked as used after `StartExec` `[Live]`. They are the interceptors for CIA, custom chips and Kickstart ROM from step 5; what their fault handler does with an access was not examined.
 

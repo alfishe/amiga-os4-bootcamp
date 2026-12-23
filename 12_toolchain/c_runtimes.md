@@ -90,17 +90,21 @@ This was printed on the reference system with newlib.library 53.36 for a program
 | 53.25 | `tcgetattr()` and the other `termios` functions, `random()`, `srandom()` |
 | 53.26 | `glob()` |
 | 53.30 | `getppid()` |
-| **the reference system has 53.36** | |
+| **FE has 53.30, FE Update 1 has 53.36** | |
 | 53.44 | `clock_gettime()`, `clock_getres()`, `sysconf()` |
 | 53.49 | `getaddrinfo()`, `getnameinfo()`, `gethostbyname_r()` |
 | 53.61 | `posix_memalign()` |
+| **FE Update 2 has 53.62** | |
 | 53.63, 53.64 | `llround()`; complex numbers, `logb()`, `nexttoward()` |
 | 53.65 to 53.69 | wide-character input and output, `wcstok()`, `wcsftime()`, `wcstof()` |
 | 53.73 | `strtoimax()`, `strtoumax()`, `malloc_usable_size()` |
 | 53.75 | `asnprintf()` |
 | 53.85 | `wcsdup()`, `__cxa_atexit()` |
+| **FE Update 3 has 53.87** | |
 
-C++ streams use the wide-character functions, so every program with `<iostream>` needs 53.68: [Cross Compiling](cross_compiling.md#the-library-version-trap).
+The versions of the systems are those of the module in the packages `[RE: version strings]`.
+
+C++ streams use the wide-character functions, so every program with `<iostream>` needs 53.68, which means FE Update 3: [Cross Compiling](cross_compiling.md#the-library-version-trap).
 
 Check a finished program before you publish it. The section is a list of big-endian longwords, upper half version, lower half revision:
 

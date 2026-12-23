@@ -92,14 +92,14 @@ Byte order differs from block to block. The interrupt controller, GPIO and Ether
 | Clock chip MCP7941x | I²C bus 3, address 0x6F | `battclock.resource` 54.1 | |
 | EEPROMs with board ID and MAC addresses | I²C buses 0 and 3 | **none found** | firmware reads them |
 | Memory module data (SPD) | I²C bus 1 | **none found** | firmware only |
-| Two Ethernet PHYs (Micrel KSZ90x1) | management bus, addresses 3 and 7 | `p50x0_eth.device` | |
+| Two Ethernet PHYs (Micrel KSZ90x1) | management bus, addresses 3 and 7 | `p50x0_eth.device` | from [Enhancer Software](../16_updates/enhancer_software.md), not a part of AmigaOS |
 | micro SD card | SD controller | `bootsd.resource` | holds firmware and its variables |
 | Power button | external interrupt 4 | kernel ("Shutdown Handler") | see below |
 | Reset and power-off lines | GPIO 2 and 3 | kernel | see below |
 | Disk LED | GPIO 5 | `p5020sata.device` | |
 | Status LEDs, temperature warning LED | board logic (CPLD) `[Web]` | **none found** | |
 | Temperature and fan sensors | not known | **none found** | |
-| Xena (XMOS microcontroller) | not known; the SDK names a local-bus mode | `xena.resource` 53.2, **not loaded** by default | see below |
+| Xena (XMOS microcontroller) | not known; the SDK names a local-bus mode | `xena.resource` 53.2, **not loaded** in the examined system | see below |
 | Audio | does not exist | drivers for PCI cards | see [AHI Audio](../09_devices/ahi_audio.md) |
 | Video | does not exist | `PCIGraphics.card` and a chip driver | see [PCI Express](pcie.md) |
 
@@ -171,7 +171,7 @@ The card is the ROM of the machine and has no file system. Firmware, its variabl
 ## Unused Hardware
 
 - **The second core.** Kernel 53.89 runs on one core. See [Tasks and Scheduling](../03_exec/tasks_and_scheduling.md).
-- **Xena.** The SDK describes `xena.resource` as an allocator with four units: debug port, data bus, interrupt and "lonely bit" `[AutoDoc]` `xenares.doc`. The module exists in the Kickstart directory, but its line in the kicklayout is commented out. It contains no hardware access at all `[RE]` (`xena.resource` 53.2). Programs for the chip need other tools, which were not examined.
+- **Xena.** The SDK describes `xena.resource` as an allocator with four units: debug port, data bus, interrupt and "lonely bit" `[AutoDoc]` `xenares.doc`. The module exists in the Kickstart directory, but its line in the kicklayout of the examined system is commented out. In the file on the X5000 disc the line is active `[RE]`, and the system with exec 54.30 has the resource `[Live]`. It contains no hardware access at all `[RE]` (`xena.resource` 53.2). Programs for the chip need other tools, which were not examined.
 - **DMA engines.** `fsldma.resource` offers `CopyMemDMA()` for the X5000/20, X5000/40 and A1222 `[AutoDoc]` `fsldmares.doc`. Kernel 53.89 does not contain it; the kernels of FE Update 2 (resource 53.4) and FE Update 3 (54.10) do `[RE]`. graphics.library uses it from 54.256 on, `CopyMem()` from kernel 54.57 on and only after [a command](../16_updates/kernel_dos_history.md#dma-in-copymem-is-off-by-default). Open it with `OpenResource()` and have a fallback.
 
 ## Example: Which Drivers Are Present
@@ -272,7 +272,7 @@ p50x0_eth.device     present two Ethernet ports
 xena.resource        absent  Xena (XMOS) allocator
 ```
 
-"Absent" has two meanings here. `serial.device` is on the disk and enters the list when a program opens it. `xena.resource` is not loaded at all. "Present" says that the module was loaded, not that hardware answered. `bootsd.resource` is not in the resource list although its module ran, which is why the program looks for its resident structure instead; see [Resident Modules](../02_boot/resident_modules.md).
+"Absent" has two meanings here. `serial.device` is on the disk and enters the list when a program opens it. `xena.resource` is not loaded at all in this system. "Present" says that the module was loaded, not that hardware answered. `bootsd.resource` is not in the resource list although its module ran, which is why the program looks for its resident structure instead; see [Resident Modules](../02_boot/resident_modules.md).
 
 ## Pitfalls
 
@@ -287,7 +287,7 @@ A PCI scan on the X5000 shows bridges and cards, no SATA and no USB controller o
 volatile uint32 *svr = (volatile uint32 *)0xFE0E00A4;
 ```
 
-Drivers of the system do read such registers, after a check. `p50x0_eth.device` first asks `GetCPUInfo()` for the model and then compares the System Version Register: 0x8220xxxx is a P5020, 0x8204xxxx a P5040 `[RE]` (x5000-emu, `docs/x5000-peripherals.md` §10.2). Do the same: machine type or CPU model first, register second.
+Existing drivers do read such registers, after a check. `p50x0_eth.device` first asks `GetCPUInfo()` for the model and then compares the System Version Register: 0x8220xxxx is a P5020, 0x8204xxxx a P5040 `[RE]` (x5000-emu, `docs/x5000-peripherals.md` §10.2). Do the same: machine type or CPU model first, register second.
 
 ### Treating X5000/20 and X5000/40 as equal
 
@@ -334,4 +334,4 @@ The emulated board has no switch, no PCI bridge, no EEPROM contents of a real ma
 - [Interrupts and Timers](interrupts_and_timers.md): the interrupt numbers of the tables
 - [Driver Models](../14_driver_development/driver_models.md): how drivers are bound to such devices
 - [Hardware Platforms](../00_overview/hardware_platforms.md): the other AmigaOS 4 machines
-- [Stability on the X5000](../13_diagnostics/stability_on_x5000.md): freezes and resets, step by step
+- [Diagnosing Hangs](../13_diagnostics/diagnosing_hangs.md): which part of a hung system still runs

@@ -3,11 +3,11 @@
 # AmigaInput — Joysticks, Gamepads and Their Drivers
 
 > **Type**: concept
-> **Applies to**: AmigaOS 4.1 FE; AmigaInput.library 53.3, hid.usbfd 53.12, usbhidgate.library 53.3, lowlevel.library 52.3, measured on the emulated X5000 without a joystick
+> **Applies to**: AmigaOS 4.1 FE; AmigaInput.library 53.3, hid.usbfd 53.12, usbhidgate.library 53.3, lowlevel.library 52.3, measured on the emulated X5000 without a joystick; the empty list also with 53.4 (FE Update 2)
 
 ## Overview
 
-Ask AmigaInput.library on an X5000 which joysticks it knows, and it names four. The machine has none. The list contains every unit of every *configured* driver, among them two drivers for the game port of a Sound Blaster Live that is not installed. A game that takes the first joystick of the list has chosen a device that never moves.
+Ask AmigaInput.library on the test system which joysticks it knows, and it names four. The machine has none. The list contains every unit of every *configured* driver, among them two drivers for the game port of a Sound Blaster Live that is not installed. A game that takes the first joystick of the list has chosen a device that never moves. On three other systems the same question gives an empty list, without even the mouse, because no drivers were configured there.
 
 AmigaOS 3.x had two joystick ports at fixed addresses, `gameport.device` above them and `lowlevel.library` for games. On an X5000 `gameport.device` does not exist `[Live]`. A gamepad now has any number of axes and buttons and may be plugged in at any time. AmigaInput.library answers this with three ideas:
 
@@ -63,6 +63,8 @@ The chain for gamepads was read from the files. It was not seen working, because
 | `PCI_SoundCardHornet.driver` | 52.2 | `PCI_sblive_hornet` |
 
 These are exactly the drivers named in `ENV:Sys/AmigaInput/AmigaInput.prefs`. `Generic_Keyboard.driver` and `PCI_CatweaselJoystick.driver` are in the directory but not in the file, and were not loaded. So **copying a driver to the directory is not enough**: the user must open the AmigaInput preferences program, which writes the list `[Inferred]`. The drivers stayed in memory after the program had ended `[Live]`.
+
+**Without the file the list is empty.** Three FE Update 2 systems with AmigaInput.library 53.4 (emulated X5000, Pegasos II and Sam460ex) have the drivers in `LIBS:AmigaInput` but no `AmigaInput.prefs`. There `AIN_CreateContext()` succeeds, `AIN_EnumDevices()` returns FALSE without calling your function, and `AIN_GetError()` gives 21, `AINERR_NO_DEVICES` `[Live]`. Tell the user to open the preferences program instead of ending silently.
 
 Calibration and dead zones are in further files such as `Generic_usb_0.prefs`. The drivers apply them, and a program receives corrected values `[AutoDoc]` `AmigaInput.doc/AIN_ReadDevice`.
 
@@ -239,6 +241,10 @@ int main(void)
                     printf("obtain: %s\n",
                            IAIN->AIN_GetErrorString(IAIN->AIN_GetError(ctx)));
                 }
+            } else {
+                printf("no usable device (error %ld): "
+                       "are drivers set in the AmigaInput preferences?\n",
+                       (long)IAIN->AIN_GetError(ctx));
             }
             IAIN->AIN_DeleteContext(ctx);
         }
@@ -270,7 +276,8 @@ x 0, y 0, fire 0
 |---|---|---|
 | Listing, queries, errors | any system | works |
 | Polling and events | the mouse, moved by hand or by `IND_WRITEEVENT` to `input.device` | works |
-| "No joystick" in your program | any system with the default preferences | four absent joysticks: a good test |
+| "No joystick" in your program | a system whose preferences list the game port drivers | four absent joysticks: a good test |
+| No devices at all | a system without `AmigaInput.prefs` | empty list, error 21 |
 | Axes with a center, hats, dead zones | a real gamepad | not possible here |
 | Plugging in while the program runs | a real gamepad | not possible here |
 
@@ -352,7 +359,7 @@ Many users have no joystick. A game must be playable with the keyboard, and must
 ## What Programmers From Other Systems Get Wrong
 
 - **3.x:** there are no ports 0 and 1. A device has an ID, and it can change when drivers or devices change. Store the name, not the ID `[Inferred]`.
-- **3.x:** the hardware registers and `gameport.device` are gone; `potgo.resource` too.
+- **3.x:** do not count on the hardware registers and `gameport.device`. The device is missing on the X5000 and the Sam460ex. It opens (52.1) on a Pegasos II and on a Classic Amiga `[Live, emulated]`.
 - **SDL, XInput:** there is no standard layout. Button 0 is the first one that the device reports, so let the user assign buttons.
 - **Linux:** there is no event file for each device. `input.device` is not the place to look for gamepads.
 

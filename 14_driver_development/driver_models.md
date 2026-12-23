@@ -3,17 +3,17 @@
 # Driver Models by Device Class
 
 > **Type**: concept
-> **Applies to**: AmigaOS 4.1 Final Edition; measured on Update 1 components for the AmigaOne X5000 (kernel 53.89) in the QEMU X5000 machine
+> **Applies to**: AmigaOS 4.1 Final Edition; measured on Update 1 components for the AmigaOne X5000 (kernel 53.89) in the QEMU X5000 machine. Classic Amiga, Pegasos II and Sam460ex are named where they were compared
 
 ## Overview
 
 AmigaOS 4 has no driver framework in the sense of the Linux device model. There is no bus core that matches a table of IDs and calls `probe()`, no common driver structure and no device tree of bound hardware. Instead each device class has its own contract, and only some of those contracts are Exec devices. A SATA driver is an Exec device; a graphics driver is a library that ends in `.chip`; an audio driver is a library that another device opens; a USB function driver is a library that runs as a process; a joystick driver is a library that is read from a timer interrupt.
 
-So the first question for a new driver is not "how do I write an AmigaOS 4 driver" but "which of the contracts do I implement, and who will call me". This article answers that for every class. Other articles then build one of each: [an Exec device](exec_device_skeleton.md), [a PCI driver core](pci_drivers.md) and [a USB function driver](usb_function_driver.md).
+So the first question for a new driver is not "how do I write an AmigaOS 4 driver" but "which of the contracts do I implement, and who will call me". This article answers that for every class. Other articles then build one of each: [an Exec device](exec_device_skeleton.md), [a PCI driver core](pci_drivers.md), [an AHI driver](audio_drivers.md) and [a USB function driver](usb_function_driver.md).
 
 What all classes share is small, and it is the whole common layer:
 
-1. Every driver is an ELF module with a **resident tag** and at least one **interface**. A device exports a manager interface called `__device`, a library exports `__library` [SDK: `exec/interfaces.h`] [Live].
+1. Every native driver is an ELF module with a **resident tag** and at least one **interface**. A device exports a manager interface called `__device`, a library exports `__library` [SDK: `exec/interfaces.h`] [Live]. On a Classic Amiga some 68k drivers remain, without interfaces: `trackdisk.device` 52.3, `scsi.device` 52.5 and `paula.audio` 4.33 [Live].
 2. Hardware on PCI is found through the `pci` interface of expansion.library. Hardware inside the P5020 is not enumerated at all; the driver knows the address [AutoDoc: `expansion.doc`] [RE: x5000-emu, `docs/x5000-peripherals.md`].
 3. Interrupts go through one call, `IExec->AddIntServer()`, for PCI cards and on-chip units alike [AutoDoc: `exec.doc/AddIntServer`].
 
@@ -48,7 +48,7 @@ A fifth kind, the **resource**, is no driver interface but a lookup by name: `IE
 
 ### `__device`: the native device contract
 
-The size of a native interface shows how the device contract relates to the library contract. The `__library` interface of every library on the system is 92 bytes, the `__device` interface of every device is 100 bytes [Live]. An interface has a 60-byte header, so these are 8 and 10 methods. The two extra ones are the last two here:
+The size of a native interface shows how the device contract relates to the library contract. On the X5000 system, the `__library` interface of every library is 92 bytes and the `__device` interface of every device is 100 bytes [Live]. An interface has a 60-byte header, so these are 8 and 10 methods. The two extra ones are the last two here:
 
 ```c sdk=exec/interfaces.h
 struct DeviceManagerInterface
@@ -137,7 +137,7 @@ The class contract is the trackdisk command set, extended by 64-bit commands and
 
 `HD_SCSICMD` is what makes one driver serve disks and optical drives: a file system for CDs sends SCSI commands through it. The driver looks for no PCI device; the two SATA controllers are on the P5020 and their addresses are constants [RE: x5000-emu, `docs/x5000-peripherals.md` §9].
 
-Each port has a task at priority 12, `p5020sata.device Port 0` and `Port 1`, and each has an interrupt server named `SATA Interrupt Handler` on virtual interrupts 84 and 85 [Live]. The driver uses `StartDMA()` and `GetDMAList()` to turn the caller's buffer into physical segments [RE: `p5020sata.device.kmod` 54.69, interface call offsets 672 and 680]. The older PCI IDE drivers (`sii3112ide.device`, `sii3114ide.device`, `it8212ide.device`) contain no such calls [RE: same scan]. How a driver announces its units is in [DOS boot](../02_boot/dos_boot.md).
+Each port has a task at priority 12, `p5020sata.device Port 0` and `Port 1`, and each has an interrupt server named `SATA Interrupt Handler` on virtual interrupts 84 and 85 [Live]. The driver uses `StartDMA()` and `GetDMAList()` to turn the caller's buffer into physical segments [RE: `p5020sata.device.kmod` 54.69, interface call offsets 672 and 680]. From FE Update 2 on, the driver is called `p50x0sata.device` ([Drivers and Network History](../16_updates/drivers_network_history.md)). The older PCI IDE drivers (`sii3112ide.device`, `sii3114ide.device`, `it8212ide.device`) contain no such calls [RE: same scan]. How a driver announces its units is in [DOS boot](../02_boot/dos_boot.md).
 
 ### Optical drives
 
@@ -145,7 +145,7 @@ There is no optical driver class. An ATAPI drive is a unit of the SATA, IDE or U
 
 ### File systems
 
-A file system is a program that dos.library starts as a process, one per mounted volume. The task list shows `ADH0/SmartFilesystem 1.293`, `IDF0/FastFileSystem 53.2` and `ICD0/CDFileSystem 53.4`, all with a priority set by the mount entry [Live].
+A file system is a program that dos.library starts as a process, one per mounted volume. The task list shows `ADH0/SmartFilesystem 1.293`, `IDF0/FastFileSystem 53.2` and `ICD0/CDFileSystem 53.4`, all with a priority set by the mount entry [Live]. SmartFilesystem 1.293 is a part of [Enhancer Software](../16_updates/enhancer_software.md), not of AmigaOS.
 
 The contract exists in two forms. The old one is DOS packets on a message port, the same as in AmigaOS 3.x. The new one, since dos.library 53.95, is the **vector port**: a message port followed by a table of functions.
 
@@ -189,11 +189,11 @@ hardwaretype=Ethernet
 configure=dhcp
 ```
 
-Drivers differ in how much of the new style convention they follow. `rtl8139.device` 53.5 answers `NSCMD_DEVICEQUERY` with type 7 (SANA-II) and lists the extensions `S2_ADDMULTICASTADDRESSES` 0xC000, `S2_DELMULTICASTADDRESSES` 0xC001 and `S2_SANA2HOOK` 0xC008. `p50x0_eth.device` 52.6 rejects the query with `IOERR_NOCMD` (−3) [Live]. The on-chip driver runs a task `P50x0 Ethernet` at priority 20 and has servers on virtual interrupts 112 and 19 [Live].
+Drivers differ in how much of the new style convention they follow. `rtl8139.device` 53.5 answers `NSCMD_DEVICEQUERY` with type 7 (SANA-II) and lists the extensions `S2_ADDMULTICASTADDRESSES` 0xC000, `S2_DELMULTICASTADDRESSES` 0xC001 and `S2_SANA2HOOK` 0xC008. `p50x0_eth.device` 52.6, which belongs to [Enhancer Software](../16_updates/enhancer_software.md), rejects the query with `IOERR_NOCMD` (−3) [Live]. The on-chip driver runs a task `P50x0 Ethernet` at priority 20 and has servers on virtual interrupts 112 and 19 [Live].
 
 ### USB host controllers
 
-A host controller driver (HCD) is an Exec device with two halves. The `main` interface (`struct USBHCDIFace`) manages functions and endpoints: initialize the root hub, add a function, add and remove an endpoint. The transfers themselves are `CMD_READ` and `CMD_WRITE` requests with an extended IORequest [AutoDoc: `usbhcd.doc`]. All three HCDs export a `main` interface of the same size, 120 bytes [Live].
+A host controller driver (HCD) is an Exec device with two halves. The `main` interface (`struct USBHCDIFace`) manages functions and endpoints: initialize the root hub, add a function, add and remove an endpoint. The transfers themselves are `CMD_READ` and `CMD_WRITE` requests with an extended IORequest [AutoDoc: `usbhcd.doc`]. All three HCDs of the X5000 system export a `main` interface of the same size, 120 bytes [Live].
 
 `ehci.usbhcd` serves the two controllers inside the P5020 and also PCI cards. It recognizes the machine first (`[EHCI] Found P50xx CPU` in the log), then starts one task per controller at priority 15 and one interrupt server each, on 60 and 61 [Live]. An HCD opened by a program returned error −6 (`IOERR_UNITBUSY`): a unit belongs to the USB stack [Live].
 
@@ -205,15 +205,15 @@ A function driver is a library with a `main` interface of 8 methods, and the sta
 
 Input has three separate models:
 
-- `keyboard.device` is an Exec device inherited from the classic system and still opened by `input.device`. Its strings name `ps2.resource`, `psc.resource` and `cw_keyboard.device` as hardware sources [RE: `keyboard.device.kmod` 53.12]. None of them exists on the X5000 [Live], so the device is present and has no hardware behind it [Inferred].
+- `keyboard.device` is an Exec device inherited from the classic system and still opened by `input.device`. Its strings name `ps2.resource`, `psc.resource` and `cw_keyboard.device` as hardware sources [RE: `keyboard.device.kmod` 53.12]. None of them exists on the X5000 [Live], so the device is present there and has no hardware behind it [Inferred].
 - USB keyboards and mice are USB functions. `bootkeyboard.usbfd` and `bootmouse.usbfd` serve them until `hid.usbfd` can be loaded from disk; after that two tasks, `HID Keyboard` and `HID Mouse`, run at priority 10 [Live].
 - Joysticks and gamepads belong to AmigaInput.library, whose drivers are libraries with `AINS_InitDriver()`, `AINS_TestUnit()`, `AINS_Read()`, `AINS_Read_KBD()`, `AINS_SetEventMode()` and `AINS_CleanUp()`. The driver may have to install a timer interrupt itself, and `AINS_Read()` returns the state sampled there [AutoDoc: `AI_Driver.doc`]. None of these drivers is in memory until a program uses the library [Live].
 
-`gameport.device` does not exist on this system [Live].
+`gameport.device` does not exist on the X5000 and the Sam460ex. Version 52.1 opens on a Pegasos II and on a Classic Amiga [Live].
 
 ### Serial
 
-`serial.device` 54.1 is a plain Exec device from `DEVS:`. It contains a table of machines with their UART addresses instead of finding hardware [RE: x5000-emu, `docs/x5000-peripherals.md` §3.4]. It is also the clearest case of claiming hardware late: opening unit 1 added a server on virtual interrupt 53, and closing it removed the server again, both visible in the kernel log [Live]. `parallel.device` does not exist on this system [Live].
+`serial.device` 54.1 is a plain Exec device from `DEVS:`. It contains a table of machines with their UART addresses instead of finding hardware [RE: x5000-emu, `docs/x5000-peripherals.md` §3.4]. It is also the clearest case of claiming hardware late: opening unit 1 added a server on virtual interrupt 53, and closing it removed the server again, both visible in the kernel log [Live]. `parallel.device` does not exist on the X5000 and the Sam460ex; it opens on a Pegasos II (53.1) and on a Classic Amiga (52.1) [Live].
 
 ### Printers
 
@@ -221,7 +221,7 @@ Printing has two layers. `printer.device` formats text and graphics with a drive
 
 ### Resources
 
-Resources give access to small shared pieces of hardware. The tested system has `i2c.resource`, `battclock.resource`, `kerneltiming.resource` and others [Live]. Because `OpenResource()` returns a naked pointer, each resource documents its own use. `i2c.resource` returns an interface pointer per bus, with a lock that keeps a transaction together [AutoDoc: `i2cres.doc`]. `fsldma.resource`, the interface to the DMA engines of the P5020, is documented in the SDK for the X5000 but was not in the resource list of the tested 4.1 Final Edition system [AutoDoc: `fsldmares.doc`] [Live].
+Resources give access to small shared pieces of hardware. The tested system has `i2c.resource`, `battclock.resource`, `kerneltiming.resource` and others [Live]. Because `OpenResource()` returns a naked pointer, each resource documents its own use. `i2c.resource` returns an interface pointer per bus, with a lock that keeps a transaction together [AutoDoc: `i2cres.doc`]. `fsldma.resource`, the interface to the DMA engines of the P5020, is documented in the SDK for the X5000 but was not in the resource list of the tested system with FE Update 1 [AutoDoc: `fsldmares.doc`] [Live]. The X5000 kernels of FE Update 2 and 3 contain it ([Kernel and DOS History](../16_updates/kernel_dos_history.md)).
 
 ## Interrupts, DMA and buffers compared
 
@@ -245,18 +245,20 @@ The DMA column hides the most important difference between old and new drivers. 
 
 ## What changed against AmigaOS 3.x
 
+The table describes machines designed for PowerPC. On a Classic Amiga the chips and Zorro boards are still there, and so are their drivers: `trackdisk.device`, `scsi.device`, `gameport.device`, `parallel.device`, and an `audio.device` 53.2 that programs Paula [Live]. See [Classic Amigas](../01_hardware/classic_powerpc.md).
+
 | Topic | AmigaOS 3.x | AmigaOS 4 |
 |---|---|---|
 | Autoconfiguration | Zorro boards, `FindConfigDev()` | PCI scan by the kernel, `pci` interface |
 | Device entry | register-based vectors at negative offsets | `__device` interface with `Self` |
-| Interrupts | `INTB_PORTS`, Paula level | MPIC source, virtual number from `MapInterrupt()` |
+| Interrupts | `INTB_PORTS`, Paula level | source of the machine's interrupt controller (MPIC on the X5000), number from `MapInterrupt()` |
 | DMA address | `CachePreDMA()` | `StartDMA()`; `CachePreDMA()` is obsolete since V50 [AutoDoc: `exec.doc/CachePreDMA`] |
 | Graphics | Picasso96 card and chip files as an add-on | the same architecture inside the system |
 | Audio | audio.device on Paula, AHI as an add-on | AHI is the system; `audio.device` 53.3 calls itself a "simple AHI wrapper" in its version text [RE: file strings] |
 | USB | third-party stacks | part of the Kickstart |
-| Hardware banging | common | impossible for chipset, private to the driver for the rest |
+| Hardware banging | common | no chipset to bang; other hardware belongs to its driver |
 
-The layers are the same as those of a well-equipped AmigaOS 3.x system with a graphics card. What disappeared is the custom chipset below them, and with it `trackdisk.device` for real floppies, `gameport.device`, `parallel.device` and `cd.device` on this machine. All of these returned an open error [Live].
+The layers are the same as those of a well-equipped AmigaOS 3.x system with a graphics card. What disappeared is the custom chipset below them, and with it `trackdisk.device` for real floppies, `gameport.device`, `parallel.device` and `cd.device` on the X5000. All of these returned an open error there [Live].
 
 ## Worked Example: A Driver Inventory
 
@@ -377,7 +379,7 @@ An Exec device is the right default when several tasks must share the hardware, 
 
 ### Assuming the new style query always works
 
-*Wrong*: treating a failed `NSCMD_DEVICEQUERY` as "not a usable device". *Why*: `p50x0_eth.device` rejects it and works. *Right*: use the query to find *additional* commands, and keep the class's base set as the fallback.
+*Wrong*: treating a failed `NSCMD_DEVICEQUERY` as "not a usable device". *Why*: `p50x0_eth.device` rejects it and works, and `usbsys.device` answers it only in a request from `USBAllocRequest()` ([Device Model](../09_devices/device_model.md#new-style-devices)). *Right*: use the query to find *additional* commands, and keep the class's base set as the fallback.
 
 ### What Linux programmers get wrong
 

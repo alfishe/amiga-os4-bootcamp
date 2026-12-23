@@ -300,7 +300,9 @@ Output on 54.28 and on 54.26 [Live, emulated card]:
 187099 fills, 29 updates of the screen in 1 s
 ```
 
-On a real machine this shows two things at once: whether the rule of two frames applies there too, and how many fills the GPU accepts. Reading the screen bitmap directly is slow on real cards and allowed here only as a measurement.
+On the emulated Pegasos II and Sam460ex, where the CPU composes in software, the program counted 12 updates [Live, emulated: not a value for real boards]. The rule of two frames therefore holds only when the composition itself is short [Inferred].
+
+On a real machine the program shows two things at once: whether the rule of two frames applies there too, and how many fills the GPU accepts. Reading the screen bitmap directly is slow on real cards and allowed here only as a measurement.
 
 ---
 

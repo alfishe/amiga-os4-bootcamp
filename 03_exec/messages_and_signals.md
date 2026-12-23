@@ -457,8 +457,8 @@ IExec->FreeSysObject(ASOT_PORT, port);
 
 ## Unknown or Not Tested
 
-- exec 54.x: the code was not read. In 54.30 and 54.57 these points were tested and match 53.89 `[Live]`: two ports with one name, a queued message that `FreeSysObject()` does not reply, and a new task of higher priority that does not run before `CreateTaskTags()` returns.
-- A `mp_Flags` action of 3 is not defined in the header. exec 53.89 calls `mp_SigTask` as a function in this case `[RE]`. Do not use it.
+- exec 54.57: the code was not read. In 54.30 (`kernel.debug`) `Signal`, `Wait`, `PutMsg`, `GetMsg`, `ReplyMsg` and `WaitPort` take the same steps as in 53.89 `[RE]`. In 54.30 and 54.57 these points were tested and match 53.89 `[Live]`: two ports with one name, a queued message that `FreeSysObject()` does not reply, and a new task of higher priority that does not run before `CreateTaskTags()` returns.
+- A `mp_Flags` action of 3 is not defined in the header. exec 53.89 and 54.30 call `mp_SigTask` as a function in this case `[RE]`. Do not use it.
 - What the kernel uses `SIGB_NET` for is not documented in the SDK headers.
 
 ## References

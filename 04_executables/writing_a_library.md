@@ -3,11 +3,11 @@
 # Writing a Library
 
 > **Type**: guide
-> **Applies to**: AmigaOS 4.1 FE (exec 53.89); built with GCC 11.5.0
+> **Applies to**: AmigaOS 4.1 FE (exec 53.89 and 54.30); built with GCC 11.5.0
 
 ## Overview
 
-This guide builds `kbdemo.library`, a complete library in one C file. It has two interfaces, a private lock, a method with variable arguments, and a clean expunge. The result was loaded, used, and removed from memory in the emulated X5000 `[Live]`.
+This guide builds `kbdemo.library`, a complete library in one C file. It has two interfaces, a private lock, a method with variable arguments, and a clean expunge. The result was loaded, used, and removed from memory in the emulated X5000 (exec 53.89 and 54.30) and the emulated Pegasos II (54.30) `[Live]`.
 
 A library on AmigaOS 4 is an ordinary [ELF executable](elf_executables.md) with a `struct Resident` in it. That structure points to a tag list. exec passes the list to `CreateLibrary()`, which allocates the base, builds the interfaces, and calls your init function. No jump table is written by hand, and no assembler is needed.
 
@@ -232,10 +232,7 @@ static struct Library *lib_Init(struct Library *lib, APTR seglist, struct Interf
     base->calls   = 0;
     base->lock    = IExec->AllocSysObjectTags(ASOT_MUTEX, TAG_DONE);
     if (base->lock == NULL)
-    {
-        IExec->DeleteLibrary(lib);
-        return NULL;
-    }
+        return NULL;            /* no DeleteLibrary(): exec still uses the base */
     return lib;
 }
 
@@ -365,7 +362,7 @@ if (KbDemoBase != NULL)
 
 ## Step 5: Test the Whole Life
 
-A test program wrote the library to `RAM:`, opened it by path, and checked each stage `[Live]`:
+A test program wrote the library to `RAM:`, opened it by path, and checked each stage. exec 53.89 and 54.30 gave the same results `[Live]`:
 
 | Action | Result |
 |---|---|
@@ -380,7 +377,7 @@ A test program wrote the library to `RAM:`, opened it by path, and checked each 
 | `RemLibrary()` while open | library stays, `LIBF_DELEXP` is set |
 | Last `CloseLibrary()` | library is gone from the exec list |
 
-The interface name `Main` found the interface `main`. The autodoc says that these names are case-sensitive. Use the exact spelling; the tested exec 53.89 is more tolerant than its documentation.
+The interface name `Main` found the interface `main`. The autodoc says that these names are case-sensitive. Use the exact spelling; the tested versions 53.89 and 54.30 are more tolerant than their documentation.
 
 After an expunge, copy the new version and open it again. A library that some program still holds open stays the old one in memory. ramlib watches the files of loaded libraries since V53 and flushes a changed library that has no openers `[AutoDoc ramlib]`.
 
@@ -446,7 +443,21 @@ return (APTR)base->segList;
 
 **Right**: if something is still active, set `LIBF_DELEXP` and return `NULL`. End helper processes in `lib_Close()` when the last opener leaves.
 
-### 5. "One Variable for All Programs"
+### 5. "Clean Up in the Init Function"
+
+**Wrong**:
+
+```c fragment
+/* in lib_Init(), after a failure */
+IExec->DeleteLibrary(lib);
+return NULL;
+```
+
+**Why**: `CreateLibrary()` is not finished when your init function returns. In exec 54.30 it writes `MainIFace` into the base afterward, also when the result was `NULL`, thus into freed memory. It does not free the base either `[RE]`. Other versions were not examined.
+
+**Right**: free what *you* allocated and return `NULL`. The base of some hundred bytes stays allocated; the SDK example `skeletondocky` accepts this loss too `[SDK]`. In the same version exec calls the init function under `Forbid()` `[RE]`. A call that waits ends this protection for that time, so keep the function short.
+
+### 6. "One Variable for All Programs"
 
 **Wrong**: a `static` buffer for a result that is returned to the caller.
 

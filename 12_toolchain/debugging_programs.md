@@ -213,11 +213,15 @@ The boot log confirms the option:
 [mem_enable_munge] *** Warning: Memory munging enabled for malloc/free emulation
 ```
 
-How the command line is set depends on the machine's boot menu or firmware. Under QEMU it is a property of the machine in the private emulator used here.
+How the command line is set depends on the machine's boot menu or firmware. See [Firmware and Amigaboot](../02_boot/firmware_and_amigaboot.md).
 
 ## Step 5: Undefined Behavior as a Trap
 
-The usual sanitizer needs a runtime library that does not exist for OS 4. GCC can do without: with `-fsanitize-undefined-trap-on-error` it places a `trap` instruction behind each check. An uncaught trap ends in a crash report with trap type 0x700. The program below installs a handler that writes down the address and continues, so that one run shows all errors:
+The usual sanitizer needs a runtime library that does not exist for OS 4. GCC can do without: with `-fsanitize-undefined-trap-on-error` it places a `trap` instruction behind each check. An uncaught trap ends in a crash report with trap type 0x700.
+
+**Not on an X5000 with FE Update 2 or 3.** The X5000 kernels 54.28 and 54.30 jump to address 0 at a `trap` and never call the handler; with 54.57 the task dies when the handler returns: [K8 and K9](../13_diagnostics/known_defects.md#k8-program-exceptions-jump-to-address-0). With 54.28 and 54.30 the crash report shows `ip` 0 instead of the place of the trap, and the program below does not work with any of the three. It ran with 53.89 on the X5000 and with 54.30 on the emulated Pegasos II `[Live]`.
+
+The program below installs a handler that writes down the address and continues, so that one run shows all errors:
 
 ```c
 #include <stdio.h>
@@ -311,7 +315,7 @@ In the test all four addresses led to the right lines: the addition, the array a
 
 ## Step 6: Stack Overflows
 
-`-fstack-protector-all` puts a known value between the local variables and the return address and checks it before each return. In a test a `strcpy()` into an 8-byte array ended in `__stack_chk_fail`, with a program exception (0x700). The stack trace of the report still named the guilty function `[Live]`.
+`-fstack-protector-all` puts a known value between the local variables and the return address and checks it before each return. In a test a `strcpy()` into an 8-byte array ended in `__stack_chk_fail`, with a program exception (0x700), on exec 53.89; for newer X5000 kernels see the warning in step 5. The stack trace of the report still named the guilty function `[Live]`.
 
 This finds writes **beyond an array** on the stack. A stack that is too *small* is another problem: [ELF Executables](../04_executables/elf_executables.md) describes `$STACK:` and the measures.
 

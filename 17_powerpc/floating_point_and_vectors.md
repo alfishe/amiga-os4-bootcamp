@@ -128,13 +128,13 @@ Three practical points. A NaN keeps the bits of the operand that brought it in, 
 
 ### Exceptions Do Not Interrupt You
 
-Whether an enabled exception (`VE`, `ZE`, ...) becomes a trap depends on two bits in the machine state register, `FE0` and `FE1`. In a task both were 0: the register read 0x0002F030 `[Live]`. This is the "ignore exceptions mode" `[Manual]` (EREF 2.0, Table 4-25), and a user program cannot change these bits. Consequences:
+Whether an enabled exception (`VE`, `ZE`, ...) becomes a trap depends on two bits in the machine state register, `FE0` and `FE1`. In a task both were 0: the register read 0x0002F030 `[Live]`. This is the "ignore exceptions mode" `[Manual]` (EREF 2.0, Table 4-25), and a program cannot change these bits in user mode. Consequences:
 
 - A division by zero never stops a program. It gives infinity, and the flag `ZX` stays set until you clear it.
 - To check a calculation, clear the flags before it and read them **once** after it. That is much cheaper than testing each operand.
 - Do not set the enable bits. They bring no trap, but the architecture then leaves the target register of an invalid operation or a division by zero *unchanged* `[Manual]` (EREF 2.0, §4.6.1.7): the program goes on with an old value. With `OE` an overflow delivers a number with a shifted exponent instead of ∞ (§4.6.1.7.3). The emulator does not reproduce this; with `VE` set it still delivered the NaN `[Live]`.
 
-A [trap handler](../03_exec/interrupts_and_exceptions.md#traps) for floating-point errors has no use under these conditions.
+A [trap handler](../03_exec/interrupts_and_exceptions.md#traps) for floating-point errors is not called under these conditions. Code in supervisor mode, or a trap handler that changes the saved MSR, can set `FE0` and `FE1`; see [Exceptions and Privilege](exceptions_and_privilege.md).
 
 ### Denormalized Numbers
 
@@ -363,7 +363,7 @@ flowchart TD
 
 ### Example: Rounding Mode and Run-Time Choice
 
-Run on the emulated X5000 with exec 54.30 `[Live]`:
+Run on the emulated X5000, Pegasos II and Sam460ex with exec 54.30 and on an emulated Classic system `[Live]`:
 
 ```c
 #include <exec/exectags.h>
@@ -488,7 +488,7 @@ It allows GCC to assume that no NaN exists. `a / 3` became a multiplication by t
 
 ### Testing AltiVec Code on the X5000
 
-It cannot run there: the first vector instruction is illegal. A handler for illegal instructions is no way to detect the unit either, because these handlers are [broken in 54.30 and 54.57](../03_exec/interrupts_and_exceptions.md#handlers-for-illegal-instructions-are-broken-in-5430-and-5457).
+It cannot run there: the first vector instruction is illegal. A handler for illegal instructions is no way to detect the unit either, because on the X5000 these handlers are [broken in 54.30 and 54.57](../03_exec/interrupts_and_exceptions.md#handlers-for-illegal-instructions-are-broken-in-5430-and-5457).
 
 ---
 

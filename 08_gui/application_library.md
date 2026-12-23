@@ -3,7 +3,7 @@
 # application.library — Registration, Messages, Preferences, Notifications
 
 > **Type**: concept
-> **Applies to**: AmigaOS 4.1 FE; measured on application.library 53.12, interface version 2
+> **Applies to**: AmigaOS 4.1 FE; measured on application.library 53.12 and repeated on 53.30 (FE Update 2) with the same results, interface version 2
 
 ## Overview
 
@@ -279,7 +279,7 @@ While the attributes were set, `GetAppLibAttrs()` reported `APPLIBATTR_BlankerIs
 
 Both are requests. The blanker and other programs have to respect them `[AutoDoc application.doc/RegisterApplicationA]`.
 
-**The documentation and the system differ.** The autodoc says that game mode messages go to all applications. In the test, only an application with `REGAPP_AppNotifications` TRUE received them; two registered without it, one of them the program that switched the mode, received nothing `[Live: application.library 53.12]`. If your program should react, set `REGAPP_AppNotifications` and ignore the other notifications that come with it.
+**The documentation and the system differ.** The autodoc says that game mode messages go to all applications. In the test, only an application with `REGAPP_AppNotifications` TRUE received them; two registered without it, one of them the program that switched the mode, received nothing `[Live: application.library 53.12, 53.30]`. If your program should react, set `REGAPP_AppNotifications` and ignore the other notifications that come with it.
 
 ---
 
@@ -327,7 +327,7 @@ IApplication = (struct ApplicationIFace *)
     IExec->GetInterface(ApplicationBase, "application", 1, NULL);
 ```
 
-The autodoc announces a requester and failing functions for this case `[AutoDoc application.doc/-IMPORTANT]`. Both versions could be obtained on 53.12, a version 3 could not `[Live]`; no call was made through version 1. A program linked with `-lauto` from the SDK 54.25 got version 2 `[Live]`.
+The autodoc announces a requester and failing functions for this case `[AutoDoc application.doc/-IMPORTANT]`. Both versions could be obtained on 53.12 and 53.30, a version 3 could not `[Live]`; no call was made through version 1. A program linked with `-lauto` from the SDK 54.25 got version 2 `[Live]`.
 
 ### BOOL is 16 bits
 

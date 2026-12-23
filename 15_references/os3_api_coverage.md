@@ -166,7 +166,7 @@ Not marked in the header but obsolete by the autodoc: `MakeLibrary()` (only for 
 |---|---|---|
 | `SetSR()`, `GetCC()` | raise an alert, return 0 | `[AutoDoc exec.doc]`, `[RE: exec 53.89]` |
 | `ObtainQuickVector()` | always returns 0 | `[AutoDoc exec.doc]`, `[RE: exec 53.89]` |
-| `AllocMem()` with `MEMF_CHIP` | succeeds; returns ordinary memory (`TypeOfMem()` = `0x180F`) | `[Live]` |
+| `AllocMem()` with `MEMF_CHIP` | succeeds; returns ordinary memory (`TypeOfMem()` = `0x180F`). On a Classic system it returns real chip memory (`0x0703`) | `[Live]`; [Classic PowerPC Cards](../01_hardware/classic_powerpc.md) |
 | `AvailMem(MEMF_CHIP)` | 2097120 bytes, because the stock `S:Startup-Sequence` runs `SetPatch … ADDCHIPRAM=2`; it says nothing about what `AllocMem()` can give | `[Live]`, see [Memory](../03_exec/memory.md) |
 | `Supervisor()` | calls a C function `f(struct ExecIFace *)` | `[AutoDoc exec.doc]` |
 | `AddIntServer()` | numbers above 15 are system interrupts; the handler gets `ExceptionContext` | `[AutoDoc exec.doc]` |
@@ -219,7 +219,7 @@ The function count ignores whether a module exists. On the emulated X5000 every 
 
 Absent here does not mean absent everywhere: AmigaOS 4 also runs on Classic Amigas with PowerPC cards, and those systems carry the drivers of their hardware, many of them as 68k code: [Classic PowerPC Cards](../01_hardware/classic_powerpc.md#drivers-native-68k-patched).
 
-Block devices have the largest practical difference. `scsi.device` and `trackdisk.device` as fixed names do not exist; the disks of the X5000 belong to `p5020sata.device` and to USB. The *protocol* survived: the new devices still answer as type "trackdisk" with the commands of that family; [Device Model](../09_devices/device_model.md) lists them. A program must take the device name from the DOS list or from the user.
+Block devices have the largest practical difference. The X5000 has no `scsi.device` and no `trackdisk.device`; its disks belong to `p5020sata.device` and to USB. The *protocol* survived: the new devices still answer as type "trackdisk" with the commands of that family; [Device Model](../09_devices/device_model.md) lists them. A program must take the device name from the DOS list or from the user.
 
 ## New in OS 4
 
@@ -238,7 +238,7 @@ Block devices have the largest practical difference. `scsi.device` and `trackdis
 ## Pitfalls
 
 - **Counting names is not testing.** `GetCC()` compiles, links, runs, and raises an alert. Read the behavior table before trusting a clean build.
-- **An open that failed in 3.x could be ignored.** Programs that open `gameport.device` or `cia.resource` without a check worked on every Amiga ever built. Here the result is `NULL`.
+- **An open that failed in 3.x could be ignored.** Programs that open `gameport.device` or `ciaa.resource` without a check worked on every Amiga ever built. On the X5000 the result is `NULL`; Classic systems have both, and the Pegasos II has `gameport.device` `[Live]`.
 - **Private use of public structures.** The lists say nothing about fields. `struct GfxBase` still has its chip fields: `ChipRevBits0` read `0x1F` on a machine without a chipset `[Live]`. It cannot be used to detect one.
 - **3.2 code does not port by name either.** A program that uses `ErrorOutput()` works on both; one that uses `SelectError()` does not.
 

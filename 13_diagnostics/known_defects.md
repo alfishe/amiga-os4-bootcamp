@@ -47,17 +47,19 @@ State "open" means: present in the newest version named in the second column. "U
 | [F6](#f6-ngfs-loses-changes-at-dismount) | NGFileSystem 54.34 | a file is missing after `FlushVolume()` and `DismountDevice()`: **data loss** | code | open, unchanged file |
 | [F7](#f7-ngfs-with-an-invalid-root-directory) | NGFileSystem 54.34 | every program that touches the volume crashes or waits for ever | code | open, unchanged file |
 | [F8](#f8-ngfcheck-repairs-only-a-part) | `C:NGFCheck` 54.23 | after `Repair` blocks of a file are still marked as free: **data loss** later | likely | open, unchanged file |
+| [F9](#f9-hard-links-in-the-root-of-ram) | ram-handler 54.24 | `MakeLink()` for a hard link in the root of `RAM:` crashes the calling program and blocks `RAM:` | code | open; **new in FE Update 2**; easy way round |
+| [F10](#f10-waitforchildexit-misses-the-end-of-a-child) | dos.library 54.112 | `WaitForChildExit()` waits without a limit if the child ends within 0.2 s after the call | code | stated as fixed in 54.120 (FE Update 3); easy way round |
 | [N1](#n1-name-functions-without-code) | bsdsocket.library 4.307 | `getaddrinfo()` reports success without a result; five others do nothing either | code | fixed in 4.370 (FE Update 3) |
 | [N2](#n2-network-interface-added-again) | bsdsocket.library 4.307 | crash or endless loop in `ping` after adding an interface | unknown | open, cause not found; 4.370 not tested |
 | [N3](#n3-service-names-in-getaddrinfo) | bsdsocket.library 4.370 | `getaddrinfo()` with a service name reports success and port 0; without a socket type it fails | likely | open; new with N1's repair |
 | [U1](#u1-long-lines-in-usb-driver-descriptions) | usbsys.device 53.31 | the USB stack crashes at each start if an icon lies in `DEVS:USB/fdclasses` | code | open; **new in FE Update 3** |
 | [U2](#u2-hidusbfd-without-nonvolatilelibrary) | hid.usbfd 53.23 | the driver for keyboards and mice crashes when `nonvolatile.library` cannot be opened | not expected | open; new in FE Update 3 |
-| [I1](#i1-nested-lockscreen) | intuition.library 54.26, 54.33 | input.device crashes, windows can no longer be opened or closed | likely | open |
+| [I1](#i1-nested-lockscreen) | intuition.library 54.26, 54.28, 54.33 | input.device crashes, windows can no longer be opened or closed | likely | open |
 | [I2](#i2-catalogs-in-utf-8) | locale.library 54.2 | `OpenCatalog()` crashes when asked for UTF-8 or US-ASCII | code | open, unchanged file |
 | [I3](#i3-mouse-axes-in-amigainput) | Generic_Mouse.driver 52.1 | movements of both axes are added to X | likely | open, unchanged file |
 | [I4](#i4-getinterface-on-keyboarddevice) | keyboard.device 53.12 | `GetInterface()` returns 0xFFFFFFFF instead of NULL | likely | open, unchanged file; seen in all three systems |
 | [G1](#g1-pcigraphicscard-loses-the-start-of-video-memory) | PCIGraphics.card 53.15, 53.18 | garbage instead of the mouse pointer | code | open, unchanged file; patch exists |
-| [G2](#g2-atiradeonchip-and-pci-addresses) | ATIRadeon.chip 53.29 | crash at start on the X5000 | code | open, unchanged file; not used on a standard X5000 |
+| [G2](#g2-atiradeonchip-and-pci-addresses) | ATIRadeon.chip 53.29 | crash at start on the X5000 with kernel 53.89 and such a card | code | open, unchanged file; no effect expected from kernel 54.30 on |
 | [G3](#g3-negative-offsets-in-compositing) | ATIRadeon.chip 53.29 | `CompositeTags()` succeeds and draws nothing | code | open, unchanged file |
 | [G4](#g4-forced-software-composition) | graphics.library 54.226 | crash with `COMPFLAG_ForceSoftware` | likely | trigger not isolated; 54.256 passed a simple test |
 
@@ -85,7 +87,7 @@ The functions that map and unmap pages take two locks in opposite orders. If one
 
 53.89 and 54.30 contain the same two orders [RE]. FE Update 3 has therefore not removed K1: the lock orders of `PageGet`, `PageMap` and `PageUnmap` are the same as in 54.30, too [RE].
 
-Explanation and diagram: [Kernel Locks and Deadlocks](../03_exec/kernel_locks_and_deadlocks.md#hang-1-page-lock-against-backend-lock) and [The known deadlock](../03_exec/virtual_memory_pager.md#the-known-deadlock). What the owner of a board can do: [Stability on the X5000](stability_on_x5000.md). The live measurements in this knowledge base with 53.89 and 54.30 were made with patched kernels, so K1 and K2 did not disturb them.
+Explanation and diagram: [Kernel Locks and Deadlocks](../03_exec/kernel_locks_and_deadlocks.md#hang-1-page-lock-against-backend-lock) and [The known deadlock](../03_exec/virtual_memory_pager.md#the-known-deadlock). How to recognize it in a log: [Diagnosing Hangs](diagnosing_hangs.md). The live measurements in this knowledge base with 53.89 and 54.30 were made with patched kernels, so K1 and K2 did not disturb them.
 
 ### K2: Alert with the memory lock held
 
@@ -310,13 +312,35 @@ After a simulated power cut, 98 blocks of a file were marked as free. `NGFCheck`
 
 What to do: read the text of the report, not the return code. Copy a file that is reported as "not allocated" to another volume. Details: [Checking: NGFCheck](../05_dos/ngfs.md#checking-ngfcheck).
 
+### F9: Hard links in the root of RAM:
+
+`MakeLink()` with `LINK_HARD` and a name directly in the root, such as `RAM:link`, crashes in ram-handler 54.24. DOS passes no directory lock for the root, and `FSCreateHardLink()` reads offset 12 from it without a test [RE]:
+
+```text
+DAR=0x0000000C, ram-handler.kmod+0x4644
+```
+
+The code of the handler runs in the calling program, so this *program* crashes. It keeps the lock of the file system; in the test the guest answered no further job until it was restarted [Live], one case, emulated X5000. ram-handler 53.172 of the older system does not have this access [RE]. FE Update 3 contains no ram-handler, so the defect stays.
+
+What to do: create the link in a subdirectory. `RAM:d/link` worked with 54.24 [Live]. Details: [Hard Links on RAM:](../05_dos/examining_objects.md#hard-links-on-ram).
+
+### F10: WaitForChildExit() misses the end of a child
+
+Between its check and its sleep, `WaitForChildExit()` of dos.library 54.112 pauses for 10 ticks [RE]. A child that ends in this time is missed, and the parent sleeps until some other process starts or ends. Children that ended 0, 4 or 7 ticks after the call were noticed only after 3.5 s, when another process of the test ended; with 12 ticks and more the call returned in time [Live], emulated Pegasos II and Sam460ex. Without another process nothing limits the wait.
+
+The autodoc knows the gap, calls it "remotely possible" and limits it to versions before 54.120 [AutoDoc `dos.doc/WaitForChildExit`]. 54.136 was not tested for it. In 53.158 the function is only a stub.
+
+What to do: call `CheckForChildExit()` in a loop with a short `Delay()`, or wait for the death message. Details: [WaitForChildExit() and CheckForChildExit()](../05_dos/dos_internals.md#waitforchildexit-and-checkforchildexit).
+
 ## Network
 
 ### N1: Name functions without code
 
-`getaddrinfo()`, `freeaddrinfo()`, `gai_strerror()`, `getnameinfo()`, `gethostbyname_r()` and `gethostbyaddr_r()` are declared in the interface. In version 4.307 their slots point to the same function as a reserved slot. It returns 0, and for `getaddrinfo()` 0 means **success**: the program goes on with a NULL list and crashes when it reads it. `gai_strerror()` returns NULL [Live]. A user reported the first one as broken in 2022 [Web: curl issue 9265]. Use `gethostbyname()` and copy the result. Details: [bsdsocket](../10_networking/bsdsocket.md).
+`getaddrinfo()`, `freeaddrinfo()`, `gai_strerror()`, `getnameinfo()`, `gethostbyname_r()` and `gethostbyaddr_r()` are declared in the interface. In version 4.307 their slots point to the same function as a reserved slot. It returns 0, and for `getaddrinfo()` 0 means **success**: the program goes on with a NULL list and crashes when it reads it. `gai_strerror()` returns NULL [Live]. A contributor to curl called the first one broken in 2022 [Web: curl pull request 9265]. Use `gethostbyname()` and copy the result. Details: [bsdsocket](../10_networking/bsdsocket.md).
 
 **Fixed in 4.370** of FE Update 3: all six have code, and numeric addresses and ports work [Live]. The change log does not say so. Test the version before you call them, or ask with `SBTC_HAVE_GETHOSTADDR_R_API`: 4.307 does not know the tag, 4.370 answers TRUE [Live].
+
+The function of the C library depends on the same gap. `getaddrinfo()` of newlib 53.62 (FE Update 2) returns −11 with the text "no reentrant resolve functions" [Live], emulated Pegasos II and Sam460ex. That is at least an error a program can see.
 
 ### N2: Network interface added again
 
@@ -391,7 +415,7 @@ If a task calls `LockScreen()` twice, the second call returns FALSE, as document
 [HAL_SuspendTaskWithUpdate] Suspending 0x6FF3A540 with state=2, DAR=0x00000000, at IP=0x0181DAA4, LR=0x019EE1B4
 ```
 
-From then on no program can open or close a window. Seen in three of three runs; a single lock and unlock is harmless [Live]. FE Update 3 with intuition.library 54.33 does the same, one run: input.device crashed in the same way, and two Shell processes waited for a semaphore that it owned [Live]. Details: [Intuition](../08_gui/intuition_os4.md#nested-lockscreen).
+From then on no program can open or close a window. Seen in three of three runs; a single lock and unlock is harmless [Live]. FE Update 3 with intuition.library 54.33 does the same, one run: input.device crashed in the same way, and two Shell processes waited for a semaphore that it owned [Live]. With 54.28 of FE Update 2, one run, input.device crashed too. The invalid address is not always 0: there it was `DAR=0x6A15DBDC` [Live]. Details: [Intuition](../08_gui/intuition_os4.md#nested-lockscreen).
 
 ### I2: Catalogs in UTF-8
 
@@ -415,7 +439,9 @@ It concerns classic Radeon cards (R100 and R200 family) with a ROM. The RadeonHD
 
 ### G2: ATIRadeon.chip and PCI addresses
 
-The driver uses the bus address from `Physical` of a resource range as a pointer. On the X5000 this address is not mapped there, and the driver stops with a data storage exception. The stock kicklayout of the X5000 does not load this driver. A driver of your own must use `BaseAddress`, see [PCI Express](../01_hardware/pcie.md). Source: x5000-emu, `docs/radeon.md` §7 [RE] [Live].
+The driver uses the bus address from `Physical` of a resource range as a pointer. On the X5000 with kernel 53.89 nothing is mapped at this address, and the driver stops with a data storage exception [RE] [Live]. The driver is active in the kicklayout of the X5000 disc [RE], but only a card of the R100 to R300 families brings it into use.
+
+From kernel 54.30 on, `Physical` holds the CPU address, the same as `BaseAddress` [RE] [Live], so the mistake should have no effect there [Inferred]; the unpatched driver was not tested with it. A driver of your own must use `BaseAddress`, see [Graphics Drivers](../06_graphics/graphics_drivers.md#using-the-bus-address-as-a-cpu-pointer) and [PCI Express](../01_hardware/pcie.md). Source for the crash: x5000-emu, `docs/radeon.md` §7.
 
 ### G3: Negative offsets in compositing
 
@@ -447,7 +473,7 @@ A useful entry has: module and version (`Version FULL FILE ...`), the smallest p
 - x5000-emu, `docs/os4-defects.md`, `docs/os4-pager-deadlock.md`, `docs/graphics-drivers.md`, `docs/debugging-boot.md`
 - Serial logs of the emulated X5000, kernels 53.89, 54.30 and 54.57 [Live]. The 54.57 kernel carries no patch of pager or alert code
 - FE Update 2 and 3 archives: change logs, module files [RE]
-- [curl issue 9265](https://github.com/curl/curl/issues/9265): `getaddrinfo()` on AmigaOS 4.x
+- [curl pull request 9265](https://github.com/curl/curl/pull/9265): `getaddrinfo()` on AmigaOS 4.x
 
 ## See Also
 

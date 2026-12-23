@@ -240,7 +240,7 @@ BootVGA and BootLoader for Classic Amigas, `amigaboot.of` 53.21 for the Pegasos 
 
 ## Known Defects of This Level
 
-Defects that were measured on this release are collected in [Known Defects](../13_diagnostics/known_defects.md), and causes of freezes on the emulated X5000 in [Stability on the X5000](../13_diagnostics/stability_on_x5000.md). A defect found there on the X5000 disc is likely on other machines with the archive when the module is one of the identical files, and open when it is in the table of [newer modules](#newer-on-the-x5000-disc-not-in-the-archive).
+Defects that were measured on this release are collected in [Known Defects](../13_diagnostics/known_defects.md), and the classes of hangs in [Diagnosing Hangs](../13_diagnostics/diagnosing_hangs.md). A defect found there on the X5000 disc is likely on other machines with the archive when the module is one of the identical files, and open when it is in the table of [newer modules](#newer-on-the-x5000-disc-not-in-the-archive).
 
 ## Not Known
 

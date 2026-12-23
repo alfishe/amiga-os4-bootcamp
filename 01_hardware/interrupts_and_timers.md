@@ -168,7 +168,7 @@ The kernel does not measure the frequency. It takes the bus frequency from the f
 [HAL_CalibrateTimer] U-Boot bus frequency reported as 800000000
 ```
 
-On other machines the frequency is different. Always use the return value of `ReadEClock()` or `GCIT_TimeBaseSpeed`.
+On other machines the frequency is different: 33,333,333 on the emulated Pegasos II and 1,150,000,011 on the emulated Sam460ex `[Live]`. Always use the return value of `ReadEClock()` or `GCIT_TimeBaseSpeed`.
 
 ### Decrementer: One Register for Everybody
 
@@ -181,7 +181,7 @@ The decrementer counts down with the same clock and raises an exception when it 
 
 `timer.device` installs this hook when it starts `[RE]` (`timer.device` 53.2, 0x01000FD4 and 0x010020D8). It replies the requests that are due, decides whether the quantum is over, and returns the time to the next event, whichever is first. That is why a request for 100 microseconds can be served on a system with a time slice of 50 ms. It also explains a measurement: the decrementer, sampled at random moments, never held more than 736,275, although the quantum is 1,250,000 `[Live]`.
 
-The quantum of 50 ms is computed from the frequency: `Default quantum: 0x001312D0`, `Decrementer frequency: 25 MHz` `[Live]`.
+On the X5000 the quantum of 50 ms is computed from the frequency: `Default quantum: 0x001312D0`, `Decrementer frequency: 25 MHz` `[Live]`. The kernels for the Sam440 and Sam460ex use a constant instead, see [Tasks and Scheduling](../03_exec/tasks_and_scheduling.md#the-quantum-is-50-ms).
 
 ### Watchdog
 
@@ -199,7 +199,7 @@ The MPIC has two groups of four timers. The kernel gives them a count and a vect
 |---|---|---|
 | Wait for 1 ms or longer | `TR_ADDREQUEST`, `UNIT_MICROHZ` | a loop |
 | Wait until a point in time, without drift | `UNIT_WAITECLOCK` | repeated relative waits |
-| Seconds, coarse | `IDOS->Delay()`, `UNIT_VBLANK` | |
+| Seconds | `IDOS->Delay()`, in steps of 20 ms; or `UNIT_VBLANK`, which is [the same unit as `UNIT_MICROHZ`](../09_devices/timer_device.md) and not coarse | |
 | Measure a duration | `ReadEClock()` | `UNIT_VBLANK`, system time that the user can change |
 | A few microseconds in a driver or a server | `MicroDelay()` | an empty loop with a constant |
 | Time stamp in inline code | `mftbu`, `mftb`, `mftbu`, repeat if the high words differ | `mftb` alone for long times |
@@ -377,7 +377,7 @@ It works only in supervisor mode, and `timer.device` overwrites it at the next e
 ## What Is Not Known
 
 - Interrupt sources of the X5000/40. The kernel uses the same table size, but the numbers were not checked.
-- Behavior of exec 54.x.
+- The internals of exec 54.x. From outside, 54.30 behaves the same where it was tried `[Live]`: the example runs, virtual IRQ 28 is accepted, and 264, 300 and the trap numbers 0x01000000 and 0x02000000 are refused.
 
 ## References
 

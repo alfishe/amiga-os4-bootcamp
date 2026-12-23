@@ -53,7 +53,7 @@ Not found, and therefore not examined: the 4.0 pre-releases, the update of July 
 | Topic | State |
 |---|---|
 | [G1](../13_diagnostics/known_defects.md#g1-pcigraphicscard-loses-the-start-of-video-memory): lost writes to the first 64 KiB of video memory | open. FE U3 contains no `PCIGraphics.card`; 53.18 of FE U2 stays installed `[RE]` |
-| [G2](../13_diagnostics/known_defects.md#g2-atiradeonchip-and-pci-addresses), [G3](../13_diagnostics/known_defects.md#g3-negative-offsets-in-compositing): ATIRadeon.chip on the X5000, negative offsets in compositing | open. The driver is 53.29 of 2016; neither FE U2 nor FE U3 contains a newer one `[RE]` |
+| [G2](../13_diagnostics/known_defects.md#g2-atiradeonchip-and-pci-addresses), [G3](../13_diagnostics/known_defects.md#g3-negative-offsets-in-compositing): ATIRadeon.chip on the X5000, negative offsets in compositing | open. The driver is 53.29 of 2016; neither FE U2 nor FE U3 contains a newer one `[RE]`. G2 should have no effect with the kernels of FE U2 and FE U3 `[Inferred]`, not tested |
 | [I1](../13_diagnostics/known_defects.md#i1-nested-lockscreen): nested `LockScreen()` crashes input.device | open: the same crash with intuition.library 54.33, one run `[Live]`; not in the change log |
 | [G4](../13_diagnostics/known_defects.md#g4-forced-software-composition): crash in forced software composition | unknown. With graphics.library 54.256 each of the 21 source formats alone works `[Live]`; the mixture of the first test was not repeated. Not in the change log |
 | IPrefs 53.33, announced for FE U3 | **not in the archive**. The program that lists the windows that prevent a screen reset, and that stores the new date order, is missing; only its help text is there `[RE]`. The newest IPrefs in any package is 53.29 |

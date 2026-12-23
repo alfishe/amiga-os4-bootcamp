@@ -148,7 +148,7 @@ The A1222 is missing in both lists of Hyperion. Its system license went through 
 | Cache line | 64 bytes on the X5000 and, by the step of its kernel's cache loops `[RE]`, on the X1000; 32 on the others | ask `GCIT_CacheLineSize` |
 | Graphics | from the AGA chips to PCI Express Radeon cards | use graphics.library and compositing, never the hardware |
 | Expansion | Zorro, PCI, AGP, PCI Express | find PCI cards through expansion.library |
-| Usable cores | 1, on all machines with kernel 53.89 or older `[Inferred]` | do not design for parallel speed |
+| Usable cores | 1: `GCIT_NumberOfCPUs` on the emulated X5000 with 53.89 and 54.30, on the Pegasos II and the Sam460ex with 54.30 `[Live]`; the other machines `[Inferred]` | do not design for parallel speed |
 
 A program that uses only the documented interfaces runs on all of them as one binary. That is the purpose of the hardware abstraction, and also its test: a developer usually owns one of these machines.
 

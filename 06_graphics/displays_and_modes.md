@@ -43,7 +43,7 @@ The test system had 105 IDs `[Live]`:
 | Boot mode | 1 | 0x000F9024, `BootVGA:Productivity`, reported as not available |
 | Modes of the card, 12 sizes in 3 formats | 36 | 0x500B1300, `Board 0:1280x800 ARGB32` |
 
-The three formats were CLUT with depth 8, RGB16 with depth 16 and ARGB32 with depth 24. The sizes ranged from 640 × 480 to 2048 × 1152.
+The three formats were CLUT with depth 8, RGB16 with depth 16 and ARGB32 with depth 24. The sizes ranged from 640 × 480 to 2048 × 1152. Count, sizes and formats belong to the driver. An emulated Pegasos II and an emulated Sam460ex had 83 IDs each, 15 of them for the card. The SM502 of the Sam460ex offered depths 8 and 16 only, and the 24-bit modes of the Pegasos II were RGB24, with 3 bytes per pixel `[Live]`.
 
 ### The Classic IDs Are Not What They Were
 
@@ -97,7 +97,7 @@ Answers of `BestModeID()` `[Live]`:
 | minimum depth 24, no size | 640 × 480 ARGB32 |
 | 320 × 256, no depth | 0x00021000, `PAL:640x480 LowRes` |
 
-Rules that follow: always give the size **and** `BIDTAG_MinDepth, 24`. Without a depth the smallest one wins, and small sizes can lead into the PAL group. The size without tags is 640 × 200 `[AutoDoc: graphics.doc/BestModeIDA]`.
+Rules that follow: always give the size **and** `BIDTAG_MinDepth`. Ask for 24 first, then for 15: on the emulated Sam460ex, 24 gave `INVALID_ID`, and 15 gave an RGB16 mode `[Live]`. Without a depth the smallest one wins, and small sizes can lead into the PAL group. The size without tags is 640 × 200 `[AutoDoc: graphics.doc/BestModeIDA]`.
 
 `BestModeID()` compares the aspect ratio first and size second. If you need "at least this size" exactly, scan the database yourself, as the example does.
 
@@ -217,7 +217,7 @@ monitor QEMU Monitor, 30000-160000 Hz lines, 50-125 Hz frames, 5 tags
 mode 0x50021300, screen 1024 x 768, depth 24, format 6
 ```
 
-`SA_Behind` keeps the test invisible. A real program leaves it out. If no mode is big enough, the function returns the native mode, and the program has to scale its picture or scroll.
+`SA_Behind` keeps the test invisible. A real program leaves it out. If no mode is big enough, the function returns the native mode, and the program has to scale its picture or scroll. On the emulated Sam460ex and on the emulated Classic with AGA it prints that there is no direct color mode `[Live]`: a program for these machines needs a second search with 15 or 16 bits, or CLUT.
 
 ## The Monitor: DDC
 

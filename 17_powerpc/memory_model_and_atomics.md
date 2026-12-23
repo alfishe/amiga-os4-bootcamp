@@ -3,7 +3,7 @@
 # Memory Order and Atomic Operations — Barriers, lwarx/stwcx., Device Registers
 
 > **Type**: concept
-> **Applies to**: AmigaOS 4.1 FE on all PowerPC models; kernels of exec 54.30 and 54.57 disassembled, 53.89 where named; programs run with exec 54.30 on the emulated AmigaOne X5000
+> **Applies to**: AmigaOS 4.1 FE on all PowerPC models; kernels of exec 54.30 and 54.57 disassembled, 53.89 where named; programs run with exec 54.30 on the emulated AmigaOne X5000, the counter example also on the emulated Pegasos II, Sam460ex and a Classic system
 
 ## Overview
 
@@ -51,7 +51,7 @@ Each page carries five attribute bits, named WIMGE after their letters. Three of
 
 The remaining two are W (write-through) and E (little-endian page). `[Manual]` (EREF 2.0, §6.4)
 
-On the X5000 the page table marks heap memory with none of them. For PCI it depends on the kind of BAR (base address register) `[Live]`: memory that a card declares as prefetchable, such as video memory, gets I and M; other memory, where the registers usually are, gets I, M and G ([PCI Express](../01_hardware/pcie.md)). So rule 3 covers ordinary card registers and **does not cover video memory**. A command queue that lies in video memory needs a barrier between its stores and before the register write that starts it `[Inferred]`.
+The page table marks heap memory with none of them, on the emulated X5000, Pegasos II, Sam460ex and Classic alike `[Live]`. On the X5000 PCI memory differs: it depends on the kind of BAR (base address register) `[Live]`: memory that a card declares as prefetchable, such as video memory, gets I and M; other memory, where the registers usually are, gets I, M and G ([PCI Express](../01_hardware/pcie.md)). So rule 3 covers ordinary card registers and **does not cover video memory**. A command queue that lies in video memory needs a barrier between its stores and before the register write that starts it `[Inferred]`.
 
 ---
 
@@ -205,7 +205,7 @@ Ready-made access functions with the right barriers are in [PCI Drivers](../14_d
 
 ## Example: Two Counters, Two Tasks
 
-This is the program from the overview. It was run in the emulator with exec 54.30 and printed `expected 6000000, atomic 6000000, plain 4474230`. The number of lost updates varies.
+This is the program from the overview. It was run in the emulator with exec 54.30 and printed `expected 6000000, atomic 6000000, plain 4474230`. The number of lost updates varies. On the emulated Pegasos II, Sam460ex and Classic system the atomic counter was right too; the plain counter lost about half of its updates on the first two and, in a single run, none on Classic `[Live]`. A run without a loss proves nothing.
 
 ```c
 #include <exec/exec.h>

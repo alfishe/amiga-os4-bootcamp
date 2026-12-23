@@ -281,7 +281,7 @@ In supervisor mode this runs as written. In user mode the *first* instruction ra
 | Stop interrupts for some instructions | `Disable()` | `mtmsr` by hand: exec's own counter does not know about it |
 | Learn which CPU it is | `GetCPUInfoTags()`, works in user mode | reading PVR in supervisor mode |
 | Test whether an address is readable | `IMMU->GetMemoryAttrs()` | a trap handler that skips instructions |
-| Test whether an instruction exists | `GetCPUInfoTags()`, then a table of families | executing it: broken in 54.30 and 54.57 |
+| Test whether an instruction exists | `GetCPUInfoTags()`, then a table of families | executing it: the handler is broken on the X5000 in 54.30 and 54.57 |
 | Time base | `mftb`, allowed in user mode | supervisor mode |
 
 ---

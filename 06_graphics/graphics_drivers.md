@@ -9,7 +9,7 @@
 
 The SDK has no chapter on graphics drivers, no header for them and no example. The contract between graphics.library and a driver exists only in the binaries and in its ancestor: the Picasso96 driver kit of the 68k systems. The function table that the PowerPC driver ATIRadeon.chip fills has the same order and the same offsets as the Picasso96 structure of the 1990s, down to the 2-byte alignment of the 68k structure [RE: ATIRadeon.chip 53.29, x5000-emu, `docs/amigaos-compositing.md` §5.1].
 
-A driver consists of two libraries. The **card** driver knows how the board is connected. The **chip** driver knows the graphics processor. AmigaOS 4 needs one card driver only, for PCI, and one chip driver per family. Everything else, from bitmap management to the software fallback, belongs to the RTG (retargetable graphics) core in graphics.library.
+A driver consists of two libraries. The **card** driver knows how the board is connected. The **chip** driver knows the graphics processor. A machine designed for PowerPC needs one card driver only, for PCI, and one chip driver per family. The Classic edition adds card drivers for Zorro boards; see [below](#what-a-3x-programmer-will-get-wrong). Everything else, from bitmap management to the software fallback, belongs to the RTG (retargetable graphics) core in graphics.library.
 
 This article describes the split, the shared structure, how a driver talks to the chip, and how the driver generations differ. It is meant for understanding and debugging. Writing a new driver from this information alone is not realistic, because the structure is not documented for AmigaOS 4.
 
@@ -44,15 +44,15 @@ flowchart LR
 
 | File | Graphics processors | State |
 |---|---|---|
-| `3dfxVoodoo.chip` | Voodoo 3, 4, 5 | In the system, switched off in the X5000 kicklayout |
-| `3DLabsPermedia2.chip` | Permedia 2 | In the system, switched off in the X5000 kicklayout |
-| `CirrusGD5446.chip` | Picasso IV class | Name in the table of PCIGraphics.card |
-| `SiliconMotion502.chip` | SM502 | Name in the table of PCIGraphics.card |
-| `ATIRadeon.chip` | Radeon R100, R200, R300 | In the system, switched off in the X5000 kicklayout |
+| `3dfxVoodoo.chip` | Voodoo 3, 4, 5 | In the system, active in the kicklayout of the X5000 disc |
+| `3DLabsPermedia2.chip` | Permedia 2 | In the system, active in the kicklayout of the X5000 disc |
+| `CirrusGD5446.chip` | Picasso IV class | Name in the table of PCIGraphics.card. The file, a 68k driver, is on the Classic disc only |
+| `SiliconMotion502.chip` | SM502, on the board of the Sam460ex | 53.10 on the Sam460 disc, 53.12 in FE Update 3; the active driver on an emulated Sam460ex |
+| `ATIRadeon.chip` | Radeon R100, R200, R300 | In the system, active in the kicklayout of the X5000 disc |
 | `RadeonHD.chip` | Radeon X1300 to HD 7000, some R5, R7, R9 | Default on the X5000. The X5000 disc has 0.65, a "lite" build; 2.22 on the test volume and all newer versions come from [Enhancer Software](../16_updates/enhancer_software.md), sold separately |
 | `RadeonRX.chip` | Polaris 10, 11, 12 | Sold separately |
 
-[RE: PCIGraphics.card 53.15, strings] [Live: kicklayout] [Web 2] and RadeonHD 2.22, Readme. The 3.x and earlier RadeonHD drivers cover Radeon X1300 to HD 7000; from version 5 on, only Southern Islands chips [Web 2]. The table describes the test volume, not every installation: the edition licensed to Hyperion for the X1000 and Sam460 CDs is "RadeonHD Lite", limited to 800 × 600 and without compositing [Web 2]. The version strings of 0.61 on the Sam460 disc and of 0.65 on the X5000 disc also say `RadeonHD.chip.lite` [RE]; the limits of 0.65 were not tested.
+[RE: PCIGraphics.card 53.15, strings; files of the FE discs and updates] [Live: `GetBoardDataTags()` on the emulated Sam460ex, QEMU] [Web 2] and RadeonHD 2.22, Readme. The 3.x and earlier RadeonHD drivers cover Radeon X1300 to HD 7000; from version 5 on, only Southern Islands chips [Web 2]. The kicklayout of the test volume switches the first two and ATIRadeon.chip off; the one on the X5000 disc does not [RE]. The table describes these two, not every installation: the edition licensed to Hyperion for the X1000 and Sam460 CDs is "RadeonHD Lite", limited to 800 × 600 and without compositing [Web 2]. The version strings of 0.61 on the Sam460 disc and of 0.65 on the X5000 disc also say `RadeonHD.chip.lite` [RE]; the limits of 0.65 were not tested.
 
 ---
 
@@ -205,7 +205,7 @@ int main(void)
 }
 ```
 
-Output on the emulated X5000 [Live]:
+Output on the emulated X5000 with exec 53.89 [Live]:
 
 ```text
 1002:4966, driver ATIRadeon.chip
@@ -214,7 +214,7 @@ BAR 1: I/O    CPU 0x00001000, bus 0x00001000, 0 KiB
 BAR 2: memory CPU 0x88000000, bus 0xe8000000, 64 KiB
 ```
 
-`BaseAddress` is the address for the CPU, `Physical` holds the raw register content: the bus address, with flags in the low bits. `FindDeviceTags()` takes the first card with this ID; with two identical cards this may be the other one.
+`BaseAddress` is the address for the CPU. With exec 53.89 `Physical` holds the raw register content: the bus address, with flags in the low bits. **This changed**: with exec 54.30 both fields contained the CPU address, 0x80000000 and 0x88000000, while the registers still held 0xE0000008 and 0xE8000000 [Live]. The kernels with exec 54.30 and 54.57 copy one field to the other [RE: 0x0100B208 and 0x0100B4E8]. A program that needs the bus address reads the register with `ReadConfigLong()`. `FindDeviceTags()` takes the first card with this ID; with two identical cards this may be the other one.
 
 ---
 
@@ -225,7 +225,7 @@ BAR 2: memory CPU 0x88000000, bus 0xe8000000, 64 KiB
 | X5000 or X1000 with a Radeon HD 5000–7000 or R7 | `RadeonHD.chip`; 3D on Southern Islands only, through Warp3D Nova or a separately sold Warp3D driver |
 | Polaris card (RX 460 to RX 580 class) | `RadeonRX.chip` |
 | Older AmigaOne, Sam440, Pegasos II with Radeon 7000 to 9250 | `ATIRadeon.chip`; the Warp3D drivers for R100 and R200 are part of the system |
-| Same old card in an X5000 | `ATIRadeon.chip` 53.29 needs a patch; see below |
+| Same old card in an X5000 | `ATIRadeon.chip` 53.29 needs a patch with exec 53.89; see below |
 
 [Web 2] [Inferred: from ID tables and the 3D driver list]. Which card has which 3D driver is in [3D Overview](../07_3d/3d_overview.md).
 
@@ -236,11 +236,12 @@ BAR 2: memory CPU 0x88000000, bus 0xe8000000, 64 KiB
 ### Using the bus address as a CPU pointer
 
 ```c fragment
-/* Fragment: works only where bus and CPU addresses are equal. */
+/* Fragment: works only where bus and CPU addresses are equal,
+   or where the kernel stores the CPU address in both fields. */
 volatile uint32 *regs = (volatile uint32 *)(r->Physical & ~0xFUL);
 ```
 
-ATIRadeon.chip 53.29 contains this mistake. On older machines both addresses were equal; on the X5000 the driver would access address 0xE0000000 instead of 0x80000000. The test system runs a patched copy [RE: x5000-emu, `docs/graphics-drivers.md` §8.1]. Use `BaseAddress`.
+ATIRadeon.chip 53.29 contains this mistake. On older machines both addresses were equal; on the X5000 with exec 53.89 the driver would access address 0xE0000000 instead of 0x80000000. The test system runs a patched copy [RE: x5000-emu, `docs/graphics-drivers.md` §8.1]. From exec 54.30 on, `Physical` contains the CPU address, so the mistake should have no effect there [Inferred: the unpatched driver was not tested with it]. Use `BaseAddress`, which is right with every version.
 
 ### Forgetting the byte order of registers
 
@@ -256,7 +257,7 @@ When the graphics driver fails, nothing is visible. The kernel's debug output on
 
 ### What a 3.x programmer will get wrong
 
-A 68k Picasso96 `.card` or `.chip` file cannot be loaded as a driver, although the structure looks the same: entry points, calling convention and the composition slot differ [Inferred: the drivers here are PowerPC libraries with interfaces]. And `DEVS:Monitors` does not load the driver any more; the kicklayout does.
+A 68k Picasso96 driver is not excluded. The Classic edition loads 12 card and 8 chip drivers in the 68k HUNK format as Kickstart modules, among them `PicassoIV.card` and `CirrusGD5446.chip` [RE: files of the FE Classic disc], and runs their start-up code in the emulation [Live: boot log, emulated Classic (UAE), exec 53.70]. graphics.library tests with `IsNative()` whether a function in `BoardInfo` is PowerPC code, and calls it through `EmulateTags()` if not [RE: graphics.library 54.248, 0x0109D5F0]. These drivers are for Zorro boards, so they are of no use on a machine without Zorro slots; see [Classic with PowerPC](../01_hardware/classic_powerpc.md). What did change: `DEVS:Monitors` does not load the driver any more; the kicklayout does.
 
 ### What a Linux programmer will get wrong
 

@@ -102,7 +102,19 @@ There is no aging, no boost for interactive tasks, and no fairness between prior
 
 The boot log says `Default quantum: 0x001312D0` and `Decrementer frequency: 25 MHz` `[Live]`. That is 1,250,000 ticks, or 50 ms. The fields `Quantum` and `Elapsed` in ExecBase both contain 4 and do not describe this value `[Live]`.
 
-50 ms is an upper limit, not a guarantee. The decrementer is reloaded by its own exception, and no reload was found in the dispatcher `[RE]`. The tick is therefore a free-running clock, and a task that becomes running in the middle of a period gets only the rest `[Inferred]`. A measurement with two busy tasks of equal priority fits: their uninterrupted runs lasted from about 4 ms to 49.99 ms, never longer (emulated X5000) `[Live]`.
+The number of ticks follows the clock of the machine, with one exception:
+
+| Machine (emulated) | Ticks per second | Quantum in ticks | Time |
+|---|---|---|---|
+| X5000 | 25,000,000 | 1,250,000 | 50 ms |
+| Pegasos II | 33,333,333 | 1,666,666 | 50 ms |
+| Classic, first boot | 16,993,760 | 849,688 | 50 ms |
+| Classic, second boot | 44,094,580 | 2,204,729 | 50 ms |
+| Sam460ex | 1,150,000,011 | 33,333,333 | 29 ms |
+
+*`ex_EClockFrequency` and the private quantum field of ExecBase `[Live]`; exec 54.30, Classic 53.70.* The Classic kernel measures the clock at each boot; the two values are products of the emulator. The kernels for the Sam440 and the Sam460ex use 33,333,333 as a constant `[RE]` 54.30 and 54.57. That is 50 ms only at 667 MHz, so the time shrinks with a faster processor `[Inferred]`.
+
+On the X5000, 50 ms is the period of the tick and not a guaranteed run time. The decrementer is reloaded by its own exception, and no reload was found in the dispatcher `[RE]`. The tick is therefore a free-running clock, and a task that becomes running in the middle of a period gets only the rest `[Inferred]`. A measurement with two busy tasks of equal priority fits: their uninterrupted runs lasted from about 4 ms to 49.99 ms (emulated X5000, 53.89) `[Live]`. Do not take 50 ms for an upper limit: on a heavily loaded host, single runs with 54.30 lasted up to 67 ms on the X5000, 83 ms on the Pegasos II and 105 ms on the Sam460ex `[Live, emulated]`. Whether the emulator or the scheduler causes this was not examined.
 
 ### Signal() Preempts at Once, CreateTaskTags() Does Not
 
@@ -298,8 +310,7 @@ A task stack that is too small destroys the block below without any message. Ove
 
 ## Unknown or Not Tested
 
-- The scheduler code of exec 54.x, including any use of a second core. The boot log of 54.30 shows the same quantum value as 53.89, 0x001312D0 `[Live]`.
-- The quantum on machines with another decrementer frequency.
+- Any use of a second core in exec 54.x. The decision at the end of an exception was read in 54.30 (`kernel.debug`, 0x010085DC–0x01008998) and is the one described above `[RE]`; the rest of the scheduler of 54.x was not compared.
 - The effect of `TF_EXCEPT` signal exceptions on switching was read in the code only.
 
 ---
