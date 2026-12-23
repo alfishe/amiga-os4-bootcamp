@@ -127,21 +127,20 @@ A load from an unmapped address in a user program, on the X5000 with exec 54.57 
 ```mermaid
 sequenceDiagram
     participant P as Program
-    participant C as "CPU"
-    participant S as "Stub (HAL)"
-    participant H as "Trap table (HAL)"
-    participant E as "exec handler"
+    participant C as CPU
+    participant S as Stub (HAL)
+    participant H as Trap table (HAL)
+    participant E as exec handler
     P->>C: lwz from a bad address
-    C->>C: "SRR0 = ip, SRR1 = MSR, DEAR, ESR"
-    C->>S: "clear PR, EE, FP, then jump to IVOR2"
-    S->>S: "take 4 KB of exception stack"
-    S->>S: "fill ExceptionContext"
-    S->>H: "entry 1 of the table: data, code"
-    H->>E: "r3 = context, r4 = ExecBase, r5 = data"
-    E->>E: "debugger, task trap, or crash report"
-    E-->>S: "context, perhaps changed"
-    S->>C: "restore registers, rfi"
-    C->>P: "SRR1 to MSR, SRR0 to ip"
+    Note over C: SRR0 = ip, SRR1 = MSR,<br/>DEAR, ESR
+    C->>S: clear PR, EE, FP, then jump to IVOR2
+    Note over S: take 4 KB of<br/>exception stack,<br/>fill ExceptionContext
+    S->>H: entry 1 of the table: data, code
+    H->>E: r3 = context, r4 = ExecBase, r5 = data
+    Note over E: debugger hook,<br/>task trap handler,<br/>or crash report
+    E-->>S: context, perhaps changed
+    S->>C: restore registers, rfi
+    C->>P: SRR1 to MSR, SRR0 to ip
 ```
 
 1. **Hardware.** The CPU writes the address of the instruction to SRR0 and the MSR to SRR1. It loads an MSR in which only ME, CE, DE and RI survive: supervisor mode, no interrupts, **no floating point**. It does not touch the stack and saves no general register.
@@ -258,7 +257,28 @@ mr      r3,r0           ; old MSR
 blr
 ```
 
-In supervisor mode this runs as written. In user mode the *first* instruction raises a program exception. The stub at `0x700` compares SRR0 with the address of this routine before it looks at anything else. If they are equal, it applies the two masks to SRR1 and returns with `rfi` behind the routine. The program continues in supervisor mode on the same stack. If the address is a different one, the exception is a real privilege violation.
+In supervisor mode this runs as written. In user mode the *first* instruction raises a program exception. The stub at `0x700` compares SRR0 with the address of this routine before it looks at anything else. If they are equal, it applies the two masks to SRR1, puts the old MSR into r3, sets SRR0 to the final `blr` of the routine and executes `rfi` `[RE]` (same kernel, `0x01008ABC` to `0x01008B0C`). The program continues in supervisor mode on the same stack. If the address is a different one, the exception takes the normal path, for example as a real privilege violation.
+
+```mermaid
+sequenceDiagram
+    participant P as Program
+    participant R as Kernel routine
+    participant C as CPU
+    participant S as Stub at 0x700
+    Note over P,R: user mode, call of SuperState()
+    P->>R: set nothing, clear 0x4000
+    R->>C: mfmsr
+    C->>S: program exception, SRR0 = address of mfmsr
+    Note over S: SRR0 = address<br/>of the routine?
+    alt yes
+        Note over S: masks to SRR1,<br/>old MSR to r3,<br/>SRR0 = final blr
+        S->>C: rfi
+        C->>R: continue at blr, PR is 0
+        R-->>P: old MSR, now in supervisor mode
+    else no
+        Note over S: normal path,<br/>for example<br/>privilege violation
+    end
+```
 
 `SuperState()` calls the routine with "clear `0x4000`", `UserState()` with "set `0x4000`". All seven kernels work this way. Consequences:
 

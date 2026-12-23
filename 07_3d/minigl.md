@@ -40,7 +40,7 @@ MGLAPI void glBegin(GLenum mode)
 
 The inline function has no check for NULL. Calling a GL function before a context exists reads through a null pointer and crashes.
 
-**2. All vertex work happens on the CPU.** Warp3D draws triangles in screen coordinates. MiniGL multiplies matrices, computes lighting, clips against the view volume and up to six user planes, divides by w, and passes the result on. The cost of a scene is therefore CPU time. With AltiVec, vertex transformation and matrix multiplication use the vector unit; the environment variable `MiniGL/UseVectorUnit` set to `0` or `off` disables that [AutoDoc MiniGL README, 2.2]. The CPU cores of the X5000 (e5500) have no AltiVec unit, so this path does not help there.
+**2. All vertex work happens on the CPU.** Warp3D draws triangles in screen coordinates. MiniGL multiplies matrices, computes lighting, clips against the view volume and up to six user planes, divides by w, and passes the result on. The cost of a scene is therefore CPU time. With AltiVec, vertex transformation and matrix multiplication use the vector unit; the environment variable `MiniGl/UseVectorUnit` set to `0` or `off` disables that [AutoDoc MiniGL README, 2.2]. The CPU cores of the X5000 (e5500) have no AltiVec unit, so this path does not help there.
 
 **3. Specific variants are mapped to one general one.** `glVertex3f()`, `glVertex2i()` and the others all call `GLVertex4f` with floats; every color function ends in `GLColor4f`. The interface stays small, but `double` precision is lost at the first step.
 
@@ -264,15 +264,16 @@ Useful methods of the context, with their inline names:
 
 ## Locking
 
-Warp3D needs the hardware lock while it draws, and the lock can stop the whole system ([Warp3D](warp3d.md)). MiniGL hides it. The header names three modes: `MGL_LOCK_AUTOMATIC`, `MGL_LOCK_MANUAL` and `MGL_LOCK_SMART`. The library is built with "smart" preferred [SDK mgl/config.h]. The README mentions a watchdog task that belongs to it [AutoDoc MiniGL README, 2.1 and 2.7]. From the names and these remarks, the lock is kept across several draw calls and released after a time limit; the exact rules are not documented [Inferred].
+Warp3D needs the hardware lock while it draws, and the lock can stop the whole system ([Warp3D](warp3d.md)). MiniGL hides it. The header names three modes: `MGL_LOCK_AUTOMATIC`, `MGL_LOCK_MANUAL` and `MGL_LOCK_SMART`. The library is built with "smart" preferred [SDK mgl/config.h]. The README mentions a watchdog task, in the changes of 2.1 and 2.3, and possible deadlocks of the smart lock that 2.2 corrected [AutoDoc MiniGL README]. From the names and these remarks, the lock is kept across several draw calls and released after a time limit, a flush or the end of the frame; the exact rules are not documented [Inferred].
 
 ```mermaid
 stateDiagram-v2
     [*] --> Unlocked
     Unlocked --> Locked: first draw call
     Locked --> Locked: more draw calls in time
-    Locked --> Unlocked: time is up, flush, or a call that must not hold the lock
+    Locked --> Unlocked: time limit, flush, end of the frame
     Unlocked --> [*]: context deleted
+    note right of Locked: exact rules inferred, not documented
 ```
 
 For you this means: call `glFlush()` or finish the frame before long computations, and do not wait for user input between `glBegin()` and `glEnd()`.

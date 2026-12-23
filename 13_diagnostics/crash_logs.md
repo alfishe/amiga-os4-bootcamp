@@ -74,8 +74,8 @@ The value of DAR (or of IP for an ISI) usually gives the cause away:
 
 | Address | Likely cause |
 |---|---|
-| 0x00000000 to about 0x1000 | a NULL pointer; the value is the offset of the field. Here 0x0E |
-| IP = 0x00000000 | call through a NULL function pointer, often an interface that was never obtained |
+| 0x00000000 to about 0x1000 | a NULL pointer; the value is the offset of the field. Here 0x0E. If the instruction is an `lwz` shortly before `mtctr`, an interface was never obtained: the value is the [offset of the method](reverse_engineering_elf.md#step-2-the-call-pattern), 60 or more. Page 0 is not mapped, so this load already fails [Live], see [Address Map](../01_hardware/address_map.md) |
+| IP = 0x00000000 | call through a NULL function pointer, for example an empty slot of an interface [Inferred]. With kernel 54.28 or 54.30 on the X5000 also an illegal instruction or a `trap`: [K8](known_defects.md#k8-program-exceptions-jump-to-address-0) |
 | 0xDEADBEEF, 0xFEFEBEEF, or near them | freed memory, with the kernel option `munge` [Web]. The wiki contradicts itself about the release kernel; the code of the release kernel 53.89 has the option too [RE], see [Kernel Cold Start](../02_boot/kernel_coldstart.md). 0xDEADBEEF was confirmed for `FreeVec()` on exec 53.89 [Live]; memory freed with newlib's `free()` is not filled |
 | 0xABADCAFE, or near it | memory that was never initialized, with `munge` [Web], confirmed on exec 53.89 [Live] |
 | 0xCCCCCCCC, or near it | the links of a node that was already removed from its list, for example a second `WaitIO()` on one request; seen with the debug kernel [Live], see [AHI audio](../09_devices/ahi_audio.md) |
@@ -96,7 +96,7 @@ DSISR: 00800000  DAR: 0000000C
 >01871F50: 91D9000C   stw               r14,12(r25)
 ```
 
-The instruction is a **store**. All 14 DSI reports that were examined say "load", among them three with DSISR 0x00800000, which is the store bit of the Book E register ESR [Inferred]: the same value appears in the line "Exception Syndrome Register (ESR)" of the same report. In 9 of the 14 the text also claims "Access not allowed by page protection" next to "Page not found", which cannot both be the reason.
+The instruction is a **store**. All 14 DSI reports that were examined say "load", among them three with DSISR 0x00800000, which is the store bit of the Book E register ESR [Manual: e5500 Core Reference Manual Rev. 4, table 2-7]: the same value appears in the line "Exception Syndrome Register (ESR)" of the same report. In 9 of the 14 the text also claims "Access not allowed by page protection" next to "Page not found", which cannot both be the reason. The kernel 53.89 tests another bit; 54.30 and 54.57 test the right one [RE], and 54.57 reported a store as a store [Live]. The contradictory second text is still there: [K5](known_defects.md#k5-wrong-statements-in-crash-reports).
 
 The report of 54.30 depends on the machine `[Live]`, emulated:
 
@@ -139,7 +139,7 @@ lr : module LIBS:bsdsocket.library at 0x7FC1BBA4 (section 5 @ 0x40B80)
 RAM:program:_start()+0x1e0 (section 1 @ 0x1DC)
 ```
 
-The likely reason is that a DOS segment begins with a 4-byte link word and the log counts from there [Inferred]. The section number is no ELF section index either: the `debug` interface calls it "DOS segment number" [SDK: `exec/debug.h`]. In both system files the log says 5 for code, while `.text` is ELF section 1. **In 54.30 and 54.57 the difference depends on the section number.** In "section 1" and higher it is 4, as before. Where the report says "section **0**", it was 0x24 (36) in all three files that were compared: `C:ForEach` 53.4, `DEVS:USB/fd/hid.usbfd` 53.23 and `LIBS:locale.library` 54.2 [Live] [RE]. The reason was not traced. So check the result: the words in "Disassembly of crash site" must stand in the file at the address you computed.
+The likely reason is that a DOS segment begins with a 4-byte link word and the log counts from there [Inferred]. The section number is no ELF section index either: the `debug` interface calls it "DOS segment number" [SDK: `exec/debug.h`]. In both system files the log says 5 for code, while `.text` is ELF section 1. **In 54.30 and 54.57 the difference depends on the section number.** In "section 1" and higher it is 4, as before. Where the report says "section **0**", it was 0x24 (36) in all three files that were compared: `C:ForEach` 53.4, `DEVS:USB/fd/hid.usbfd` 53.23 and `LIBS:locale.library` 54.2 [Live] [RE]. The report said 0xB68 for `C:ForEach`, and the instruction is at 0xB8C. The reason was not traced. So check the result: the words in "Disassembly of crash site" must stand in the file at the address you computed.
 
 The offset alone does not identify the section, because each one counts from 0: in the same report r3 points to `section 4 @ 0x95C`, which is data. The lines for ip, lr and the stack trace are code, so they belong to `.text`.
 
@@ -152,6 +152,12 @@ ppc-amigaos-addr2line -f -e program.debug 0x10007a4 # 0x010000b4 + 0x6F0, see be
 
 - For **ip**, add offset + 4; with 54.x and "section 0", offset + 0x24.
 - For **lr and the stack trace**, add only the offset; with 54.x and "section 0", offset + 0x20. These are return addresses: they point behind the call. The missing 4 bytes lead to the call instruction itself, which is the line you want. In the test program below, 0x10007a4 gave `bt.c:20`, the call, and 0x10007a8 gave `bt.c:21`.
+
+The picture shows why these are not four rules but one. The log uses a ruler that is shifted by a fixed amount. For lr, reading the wrong ruler happens to do the step back to the call that you need anyway.
+
+<img src="assets/crash_log_offset_shift.svg" width="940" alt="The log prints 0x6F0 for the instruction at offset 0x6F4: adding 4 gives the instruction itself, adding nothing gives the call before it; with section 0 of a 54.x kernel the shift is 0x24">
+
+*Upper part: the test program below, exec 53.89, emulated X5000 [Live] [RE]. Lower part: `C:ForEach` 53.4 with a 54.x kernel [Live] [RE]; its report gave an ip, the lr arrow applies the same shift. The shifts are measured, their cause is not proven.*
 
 Compile with `-g` and keep that file; ship a copy that went through `ppc-amigaos-strip`. Stripping does not move the code, so the offsets of the shipped file are valid in the unstripped one.
 
@@ -353,6 +359,7 @@ There is no core file. The state exists only while the crashed task is in memory
 - Serial logs of 14 data and 4 instruction storage exceptions in the emulated X5000, debug kernel 53.89 [Live]
 - Strings of `SYS:System/GrimReaper` 53.19 and of the kernel 53.89 [RE]
 - [Debug Kernel, wiki.amigaos.net](https://wiki.amigaos.net/wiki/Debug_Kernel) for the values of `munge`
+- e5500 Core Reference Manual, Rev. 4, section 2.9.6 (ESR) [Manual]
 
 ## See Also
 

@@ -1,0 +1,171 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 980 470" font-family="'Menlo','Consolas','Courier New',monospace" font-size="12">
+<title>Rounds of compose.task at 50, 60 and 75 Hz</title>
+<desc>After each composition the task waits for a timer of 16.7 ms and then for the next vertical blank. At 50 Hz both fit into one frame, at 60 and 75 Hz they need two.</desc>
+<defs>
+<marker id="at" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#a6adc8"/></marker>
+<marker id="ay" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#f9e2af"/></marker>
+<marker id="ag" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#a6e3a1"/></marker>
+<marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#f38ba8"/></marker>
+<marker id="ab" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#89b4fa"/></marker>
+<marker id="as" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#89dceb"/></marker>
+<marker id="am" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#cba6f7"/></marker>
+<marker id="ap" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#fab387"/></marker>
+<marker id="ak" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#94e2d5"/></marker>
+</defs>
+<rect x="0" y="0" width="980" height="470" rx="6" fill="#1e1e2e"/>
+<text x="490.0" y="30.0" font-size="15" font-weight="bold" text-anchor="middle" fill="#cdd6f4">Compose, wait 16.7 ms, wait for a blank: one frame or two?</text>
+<text x="20.0" y="90.0" font-size="15" font-weight="bold" fill="#cdd6f4">50 Hz</text>
+<text x="20.0" y="108.0" fill="#a6adc8" font-size="11">predicted</text>
+<text x="20.0" y="123.0" fill="#a6adc8" font-size="11">[Inferred]</text>
+<line x1="130.0" y1="64.0" x2="130.0" y2="82.0" stroke="#cdd6f4" stroke-width="2"/>
+<line x1="130.0" y1="118.0" x2="130.0" y2="128.0" stroke="#cdd6f4" stroke-width="2"/>
+<line x1="274.0" y1="64.0" x2="274.0" y2="82.0" stroke="#cdd6f4" stroke-width="2"/>
+<line x1="274.0" y1="118.0" x2="274.0" y2="128.0" stroke="#cdd6f4" stroke-width="2"/>
+<line x1="418.0" y1="64.0" x2="418.0" y2="82.0" stroke="#cdd6f4" stroke-width="2"/>
+<line x1="418.0" y1="118.0" x2="418.0" y2="128.0" stroke="#cdd6f4" stroke-width="2"/>
+<line x1="562.0" y1="64.0" x2="562.0" y2="82.0" stroke="#cdd6f4" stroke-width="2"/>
+<line x1="562.0" y1="118.0" x2="562.0" y2="128.0" stroke="#cdd6f4" stroke-width="2"/>
+<line x1="706.0" y1="64.0" x2="706.0" y2="82.0" stroke="#cdd6f4" stroke-width="2"/>
+<line x1="706.0" y1="118.0" x2="706.0" y2="128.0" stroke="#cdd6f4" stroke-width="2"/>
+<line x1="850.0" y1="64.0" x2="850.0" y2="82.0" stroke="#cdd6f4" stroke-width="2"/>
+<line x1="850.0" y1="118.0" x2="850.0" y2="128.0" stroke="#cdd6f4" stroke-width="2"/>
+<rect x="130.0" y="84.0" width="10.8" height="32.0" fill="#fab387" fill-opacity="0.9" stroke="#fab387" stroke-dasharray="5,3"/>
+<rect x="140.8" y="84.0" width="120.0" height="32.0" fill="#89b4fa" fill-opacity="0.3" stroke="#89b4fa" stroke-dasharray="5,3"/>
+<text x="200.8" y="104.0" font-size="11" text-anchor="middle" fill="#cdd6f4">timer 16.7 ms</text>
+<rect x="260.8" y="84.0" width="13.2" height="32.0" fill="#7f849c" fill-opacity="0.3" stroke="#7f849c" stroke-dasharray="5,3"/>
+<polygon points="140.8,82.0 134.8,71.0 146.8,71.0" fill="#a6e3a1"/>
+<rect x="274.0" y="84.0" width="10.8" height="32.0" fill="#fab387" fill-opacity="0.9" stroke="#fab387" stroke-dasharray="5,3"/>
+<rect x="284.8" y="84.0" width="120.0" height="32.0" fill="#89b4fa" fill-opacity="0.3" stroke="#89b4fa" stroke-dasharray="5,3"/>
+<text x="344.8" y="104.0" font-size="11" text-anchor="middle" fill="#cdd6f4">timer 16.7 ms</text>
+<rect x="404.8" y="84.0" width="13.2" height="32.0" fill="#7f849c" fill-opacity="0.3" stroke="#7f849c" stroke-dasharray="5,3"/>
+<polygon points="284.8,82.0 278.8,71.0 290.8,71.0" fill="#a6e3a1"/>
+<rect x="418.0" y="84.0" width="10.8" height="32.0" fill="#fab387" fill-opacity="0.9" stroke="#fab387" stroke-dasharray="5,3"/>
+<rect x="428.8" y="84.0" width="120.0" height="32.0" fill="#89b4fa" fill-opacity="0.3" stroke="#89b4fa" stroke-dasharray="5,3"/>
+<text x="488.8" y="104.0" font-size="11" text-anchor="middle" fill="#cdd6f4">timer 16.7 ms</text>
+<rect x="548.8" y="84.0" width="13.2" height="32.0" fill="#7f849c" fill-opacity="0.3" stroke="#7f849c" stroke-dasharray="5,3"/>
+<polygon points="428.8,82.0 422.8,71.0 434.8,71.0" fill="#a6e3a1"/>
+<rect x="562.0" y="84.0" width="10.8" height="32.0" fill="#fab387" fill-opacity="0.9" stroke="#fab387" stroke-dasharray="5,3"/>
+<rect x="572.8" y="84.0" width="120.0" height="32.0" fill="#89b4fa" fill-opacity="0.3" stroke="#89b4fa" stroke-dasharray="5,3"/>
+<text x="632.8" y="104.0" font-size="11" text-anchor="middle" fill="#cdd6f4">timer 16.7 ms</text>
+<rect x="692.8" y="84.0" width="13.2" height="32.0" fill="#7f849c" fill-opacity="0.3" stroke="#7f849c" stroke-dasharray="5,3"/>
+<polygon points="572.8,82.0 566.8,71.0 578.8,71.0" fill="#a6e3a1"/>
+<rect x="706.0" y="84.0" width="10.8" height="32.0" fill="#fab387" fill-opacity="0.9" stroke="#fab387" stroke-dasharray="5,3"/>
+<rect x="716.8" y="84.0" width="120.0" height="32.0" fill="#89b4fa" fill-opacity="0.3" stroke="#89b4fa" stroke-dasharray="5,3"/>
+<text x="776.8" y="104.0" font-size="11" text-anchor="middle" fill="#cdd6f4">timer 16.7 ms</text>
+<rect x="836.8" y="84.0" width="13.2" height="32.0" fill="#7f849c" fill-opacity="0.3" stroke="#7f849c" stroke-dasharray="5,3"/>
+<polygon points="716.8,82.0 710.8,71.0 722.8,71.0" fill="#a6e3a1"/>
+<text x="870.0" y="96.0" font-size="16" font-weight="bold" fill="#a6e3a1">50</text>
+<text x="870.0" y="113.0" font-size="11" fill="#a6adc8">updates/s</text>
+<text x="130.0" y="144.0" fill="#a6adc8" font-size="11">The timer ends before the next blank: 3.3 ms remain for composition and copy.</text>
+<text x="20.0" y="196.0" font-size="15" font-weight="bold" fill="#cdd6f4">60 Hz</text>
+<text x="20.0" y="214.0" fill="#a6e3a1" font-size="11">measured</text>
+<text x="20.0" y="229.0" fill="#a6e3a1" font-size="11">[Live, emulated]</text>
+<line x1="130.0" y1="170.0" x2="130.0" y2="188.0" stroke="#cdd6f4" stroke-width="2"/>
+<line x1="130.0" y1="224.0" x2="130.0" y2="234.0" stroke="#cdd6f4" stroke-width="2"/>
+<line x1="250.0" y1="170.0" x2="250.0" y2="188.0" stroke="#cdd6f4" stroke-width="2"/>
+<line x1="250.0" y1="224.0" x2="250.0" y2="234.0" stroke="#cdd6f4" stroke-width="2"/>
+<line x1="370.0" y1="170.0" x2="370.0" y2="188.0" stroke="#cdd6f4" stroke-width="2"/>
+<line x1="370.0" y1="224.0" x2="370.0" y2="234.0" stroke="#cdd6f4" stroke-width="2"/>
+<line x1="490.0" y1="170.0" x2="490.0" y2="188.0" stroke="#cdd6f4" stroke-width="2"/>
+<line x1="490.0" y1="224.0" x2="490.0" y2="234.0" stroke="#cdd6f4" stroke-width="2"/>
+<line x1="610.0" y1="170.0" x2="610.0" y2="188.0" stroke="#cdd6f4" stroke-width="2"/>
+<line x1="610.0" y1="224.0" x2="610.0" y2="234.0" stroke="#cdd6f4" stroke-width="2"/>
+<line x1="730.0" y1="170.0" x2="730.0" y2="188.0" stroke="#cdd6f4" stroke-width="2"/>
+<line x1="730.0" y1="224.0" x2="730.0" y2="234.0" stroke="#cdd6f4" stroke-width="2"/>
+<line x1="850.0" y1="170.0" x2="850.0" y2="188.0" stroke="#cdd6f4" stroke-width="2"/>
+<line x1="850.0" y1="224.0" x2="850.0" y2="234.0" stroke="#cdd6f4" stroke-width="2"/>
+<rect x="130.0" y="190.0" width="10.8" height="32.0" fill="#fab387" fill-opacity="0.9" stroke="#fab387"/>
+<rect x="140.8" y="190.0" width="120.0" height="32.0" fill="#89b4fa" fill-opacity="0.3" stroke="#89b4fa"/>
+<text x="200.8" y="210.0" font-size="11" text-anchor="middle" fill="#cdd6f4">timer 16.7 ms</text>
+<rect x="260.8" y="190.0" width="109.2" height="32.0" fill="#7f849c" fill-opacity="0.3" stroke="#7f849c"/>
+<text x="315.4" y="210.0" font-size="11" text-anchor="middle" fill="#cdd6f4">WaitTOF()</text>
+<polygon points="140.8,188.0 134.8,177.0 146.8,177.0" fill="#a6e3a1"/>
+<rect x="370.0" y="190.0" width="10.8" height="32.0" fill="#fab387" fill-opacity="0.9" stroke="#fab387"/>
+<rect x="380.8" y="190.0" width="120.0" height="32.0" fill="#89b4fa" fill-opacity="0.3" stroke="#89b4fa"/>
+<text x="440.8" y="210.0" font-size="11" text-anchor="middle" fill="#cdd6f4">timer 16.7 ms</text>
+<rect x="500.8" y="190.0" width="109.2" height="32.0" fill="#7f849c" fill-opacity="0.3" stroke="#7f849c"/>
+<text x="555.4" y="210.0" font-size="11" text-anchor="middle" fill="#cdd6f4">WaitTOF()</text>
+<polygon points="380.8,188.0 374.8,177.0 386.8,177.0" fill="#a6e3a1"/>
+<rect x="610.0" y="190.0" width="10.8" height="32.0" fill="#fab387" fill-opacity="0.9" stroke="#fab387"/>
+<rect x="620.8" y="190.0" width="120.0" height="32.0" fill="#89b4fa" fill-opacity="0.3" stroke="#89b4fa"/>
+<text x="680.8" y="210.0" font-size="11" text-anchor="middle" fill="#cdd6f4">timer 16.7 ms</text>
+<rect x="740.8" y="190.0" width="109.2" height="32.0" fill="#7f849c" fill-opacity="0.3" stroke="#7f849c"/>
+<text x="795.4" y="210.0" font-size="11" text-anchor="middle" fill="#cdd6f4">WaitTOF()</text>
+<polygon points="620.8,188.0 614.8,177.0 626.8,177.0" fill="#a6e3a1"/>
+<text x="870.0" y="202.0" font-size="16" font-weight="bold" fill="#a6e3a1">30</text>
+<text x="870.0" y="219.0" font-size="11" fill="#a6adc8">updates/s</text>
+<text x="130.0" y="250.0" fill="#a6adc8" font-size="11">The timer ends just after a blank, late by the time of the composition. The task waits for the next one.</text>
+<text x="20.0" y="302.0" font-size="15" font-weight="bold" fill="#cdd6f4">75 Hz</text>
+<text x="20.0" y="320.0" fill="#a6adc8" font-size="11">predicted</text>
+<text x="20.0" y="335.0" fill="#a6adc8" font-size="11">[Inferred]</text>
+<line x1="130.0" y1="276.0" x2="130.0" y2="294.0" stroke="#cdd6f4" stroke-width="2"/>
+<line x1="130.0" y1="330.0" x2="130.0" y2="340.0" stroke="#cdd6f4" stroke-width="2"/>
+<line x1="226.0" y1="276.0" x2="226.0" y2="294.0" stroke="#cdd6f4" stroke-width="2"/>
+<line x1="226.0" y1="330.0" x2="226.0" y2="340.0" stroke="#cdd6f4" stroke-width="2"/>
+<line x1="322.0" y1="276.0" x2="322.0" y2="294.0" stroke="#cdd6f4" stroke-width="2"/>
+<line x1="322.0" y1="330.0" x2="322.0" y2="340.0" stroke="#cdd6f4" stroke-width="2"/>
+<line x1="418.0" y1="276.0" x2="418.0" y2="294.0" stroke="#cdd6f4" stroke-width="2"/>
+<line x1="418.0" y1="330.0" x2="418.0" y2="340.0" stroke="#cdd6f4" stroke-width="2"/>
+<line x1="514.0" y1="276.0" x2="514.0" y2="294.0" stroke="#cdd6f4" stroke-width="2"/>
+<line x1="514.0" y1="330.0" x2="514.0" y2="340.0" stroke="#cdd6f4" stroke-width="2"/>
+<line x1="610.0" y1="276.0" x2="610.0" y2="294.0" stroke="#cdd6f4" stroke-width="2"/>
+<line x1="610.0" y1="330.0" x2="610.0" y2="340.0" stroke="#cdd6f4" stroke-width="2"/>
+<line x1="706.0" y1="276.0" x2="706.0" y2="294.0" stroke="#cdd6f4" stroke-width="2"/>
+<line x1="706.0" y1="330.0" x2="706.0" y2="340.0" stroke="#cdd6f4" stroke-width="2"/>
+<line x1="802.0" y1="276.0" x2="802.0" y2="294.0" stroke="#cdd6f4" stroke-width="2"/>
+<line x1="802.0" y1="330.0" x2="802.0" y2="340.0" stroke="#cdd6f4" stroke-width="2"/>
+<rect x="130.0" y="296.0" width="10.8" height="32.0" fill="#fab387" fill-opacity="0.9" stroke="#fab387" stroke-dasharray="5,3"/>
+<rect x="140.8" y="296.0" width="120.0" height="32.0" fill="#89b4fa" fill-opacity="0.3" stroke="#89b4fa" stroke-dasharray="5,3"/>
+<text x="200.8" y="316.0" font-size="11" text-anchor="middle" fill="#cdd6f4">timer 16.7 ms</text>
+<rect x="260.8" y="296.0" width="61.2" height="32.0" fill="#7f849c" fill-opacity="0.3" stroke="#7f849c" stroke-dasharray="5,3"/>
+<polygon points="140.8,294.0 134.8,283.0 146.8,283.0" fill="#a6e3a1"/>
+<rect x="322.0" y="296.0" width="10.8" height="32.0" fill="#fab387" fill-opacity="0.9" stroke="#fab387" stroke-dasharray="5,3"/>
+<rect x="332.8" y="296.0" width="120.0" height="32.0" fill="#89b4fa" fill-opacity="0.3" stroke="#89b4fa" stroke-dasharray="5,3"/>
+<text x="392.8" y="316.0" font-size="11" text-anchor="middle" fill="#cdd6f4">timer 16.7 ms</text>
+<rect x="452.8" y="296.0" width="61.2" height="32.0" fill="#7f849c" fill-opacity="0.3" stroke="#7f849c" stroke-dasharray="5,3"/>
+<polygon points="332.8,294.0 326.8,283.0 338.8,283.0" fill="#a6e3a1"/>
+<rect x="514.0" y="296.0" width="10.8" height="32.0" fill="#fab387" fill-opacity="0.9" stroke="#fab387" stroke-dasharray="5,3"/>
+<rect x="524.8" y="296.0" width="120.0" height="32.0" fill="#89b4fa" fill-opacity="0.3" stroke="#89b4fa" stroke-dasharray="5,3"/>
+<text x="584.8" y="316.0" font-size="11" text-anchor="middle" fill="#cdd6f4">timer 16.7 ms</text>
+<rect x="644.8" y="296.0" width="61.2" height="32.0" fill="#7f849c" fill-opacity="0.3" stroke="#7f849c" stroke-dasharray="5,3"/>
+<polygon points="524.8,294.0 518.8,283.0 530.8,283.0" fill="#a6e3a1"/>
+<rect x="706.0" y="296.0" width="10.8" height="32.0" fill="#fab387" fill-opacity="0.9" stroke="#fab387" stroke-dasharray="5,3"/>
+<rect x="716.8" y="296.0" width="120.0" height="32.0" fill="#89b4fa" fill-opacity="0.3" stroke="#89b4fa" stroke-dasharray="5,3"/>
+<text x="776.8" y="316.0" font-size="11" text-anchor="middle" fill="#cdd6f4">timer 16.7 ms</text>
+<rect x="836.8" y="296.0" width="13.2" height="32.0" fill="#7f849c" fill-opacity="0.3" stroke="#7f849c" stroke-dasharray="5,3"/>
+<polygon points="716.8,294.0 710.8,283.0 722.8,283.0" fill="#a6e3a1"/>
+<text x="870.0" y="308.0" font-size="16" font-weight="bold" fill="#a6e3a1">37.5</text>
+<text x="870.0" y="325.0" font-size="11" fill="#a6adc8">updates/s</text>
+<text x="130.0" y="356.0" fill="#a6adc8" font-size="11">A frame is shorter than the timer: every second blank is lost.</text>
+<line x1="130.0" y1="378.0" x2="850.0" y2="378.0" stroke="#a6adc8"/>
+<line x1="130.0" y1="378.0" x2="130.0" y2="383.0" stroke="#a6adc8"/>
+<text x="130.0" y="397.0" font-size="11" fill="#a6adc8" text-anchor="middle">0</text>
+<line x1="202.0" y1="378.0" x2="202.0" y2="383.0" stroke="#a6adc8"/>
+<text x="202.0" y="397.0" font-size="11" fill="#a6adc8" text-anchor="middle">10</text>
+<line x1="274.0" y1="378.0" x2="274.0" y2="383.0" stroke="#a6adc8"/>
+<text x="274.0" y="397.0" font-size="11" fill="#a6adc8" text-anchor="middle">20</text>
+<line x1="346.0" y1="378.0" x2="346.0" y2="383.0" stroke="#a6adc8"/>
+<text x="346.0" y="397.0" font-size="11" fill="#a6adc8" text-anchor="middle">30</text>
+<line x1="418.0" y1="378.0" x2="418.0" y2="383.0" stroke="#a6adc8"/>
+<text x="418.0" y="397.0" font-size="11" fill="#a6adc8" text-anchor="middle">40</text>
+<line x1="490.0" y1="378.0" x2="490.0" y2="383.0" stroke="#a6adc8"/>
+<text x="490.0" y="397.0" font-size="11" fill="#a6adc8" text-anchor="middle">50</text>
+<line x1="562.0" y1="378.0" x2="562.0" y2="383.0" stroke="#a6adc8"/>
+<text x="562.0" y="397.0" font-size="11" fill="#a6adc8" text-anchor="middle">60</text>
+<line x1="634.0" y1="378.0" x2="634.0" y2="383.0" stroke="#a6adc8"/>
+<text x="634.0" y="397.0" font-size="11" fill="#a6adc8" text-anchor="middle">70</text>
+<line x1="706.0" y1="378.0" x2="706.0" y2="383.0" stroke="#a6adc8"/>
+<text x="706.0" y="397.0" font-size="11" fill="#a6adc8" text-anchor="middle">80</text>
+<line x1="778.0" y1="378.0" x2="778.0" y2="383.0" stroke="#a6adc8"/>
+<text x="778.0" y="397.0" font-size="11" fill="#a6adc8" text-anchor="middle">90</text>
+<line x1="850.0" y1="378.0" x2="850.0" y2="383.0" stroke="#a6adc8"/>
+<text x="850.0" y="397.0" font-size="11" fill="#a6adc8" text-anchor="middle">100</text>
+<text x="870.0" y="397.0" font-size="11" fill="#a6adc8">ms</text>
+<rect x="130.0" y="418.0" width="14.0" height="14.0" fill="#fab387" fill-opacity="0.9" stroke="#fab387"/>
+<text x="152.0" y="429.0" font-size="11" fill="#cdd6f4">compose and copy, not to scale</text>
+<polygon points="406.0,431.0 400.0,420.0 412.0,420.0" fill="#a6e3a1"/>
+<text x="420.0" y="429.0" font-size="11" fill="#cdd6f4">the screen bitmap changes</text>
+<line x1="640.0" y1="418.0" x2="640.0" y2="432.0" stroke="#cdd6f4" stroke-width="2"/>
+<text x="650.0" y="429.0" font-size="11" fill="#cdd6f4">vertical blank</text>
+<text x="130.0" y="452.0" font-size="11" fill="#a6adc8">Gray: WaitTOF(). Dashed: derived from the loop, not measured. A program draws without a pause.</text>
+</svg>

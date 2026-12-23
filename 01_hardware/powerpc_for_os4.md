@@ -19,11 +19,11 @@ This article explains what is common, what differs, how to ask, and which compil
 flowchart TD
     P["Program: 32-bit, big-endian, user mode"] --> C["Common part:<br/>integer, branch, load and store"]
     P --> Q["GetCPUInfo()"]
-    Q --> F["Floating point:<br/>FPU registers"]
     Q --> V["Vector unit:<br/>AltiVec or none"]
     Q --> L["Cache line size"]
-    F --> F1["Classic FPU:<br/>hardware"]
-    F --> F2["e500 (A1222):<br/>emulated through SPE"]
+    Q --> F["CPU family:<br/>the only hint about the FPU"]
+    F -->|"all but E500"| F1["Classic FPU:<br/>hardware"]
+    F -->|"E500 (A1222)"| F2["No classic FPU:<br/>emulated through SPE"]
     C --> X["Instruction missing in the core"]
     X --> K["Kernel, exec 53.89:<br/>emulates 4 string instructions"]
     X --> G["Anything else:<br/>exception, crash report"]
@@ -314,7 +314,11 @@ for (i = 0; i < size; i += 32)
     __asm__ volatile ("dcbz 0,%0" : : "r" (p + i));
 ```
 
-If the buffer starts on a 64-byte border and `size` is an odd multiple of 32, the last `dcbz` clears 32 bytes behind the end. Use `GCIT_CacheLineSize` as in the example, and require a size that is a multiple of it.
+<img src="assets/dcbz_line_size.svg" width="900" alt="A 96-byte buffer cleared by three dcbz: with 32-byte lines exactly the buffer, with 64-byte lines also the 32 bytes behind it">
+
+*Drawn from the definition of `dcbz` for a buffer of 96 bytes; the line sizes are under [Caches](#caches).*
+
+If the buffer starts on a 64-byte border and `size` is an odd multiple of 32, the last `dcbz` clears 32 bytes behind the end. With 96 bytes, that is the range from +96 to +127. Use `GCIT_CacheLineSize` as in the example, and require a size that is a multiple of it.
 
 ### Passing a 32-bit variable for a 64-bit answer
 

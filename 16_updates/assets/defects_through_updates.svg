@@ -1,0 +1,422 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 806" font-family="'Menlo','Consolas','Courier New',monospace" font-size="12">
+<title>Known defects through three updates</title>
+<desc>Matrix of 38 known defects against FE Update 1, 2 and 3. Rows with a yellow bar changed their state; the others stay open or are not fully examined.</desc>
+<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#a6adc8"/></marker></defs>
+<rect x="0" y="0" width="1000" height="806" rx="6" fill="#1e1e2e"/>
+<text x="500" y="28" font-size="15" text-anchor="middle" font-weight="bold" fill="#cdd6f4">38 known defects in FE Update 1, 2 and 3</text>
+<text x="313" y="56" font-size="12" text-anchor="middle" font-weight="bold" fill="#cdd6f4">FE U1</text>
+<text x="383" y="56" font-size="12" text-anchor="middle" font-weight="bold" fill="#cdd6f4">FE U2</text>
+<text x="453" y="56" font-size="12" text-anchor="middle" font-weight="bold" fill="#cdd6f4">FE U3</text>
+<text x="24" y="81" font-size="12" font-weight="bold" fill="#a6adc8">Kernel</text>
+<rect x="14" y="88" width="476" height="22" rx="2" fill="#1e1e2e"/>
+<text x="24" y="103" font-size="12" font-weight="bold" fill="#cdd6f4">K1</text>
+<text x="56" y="103" font-size="11" fill="#a6adc8">lock orders in the page layer</text>
+<rect x="280" y="90" width="66" height="18" rx="2" fill="#f38ba8" fill-opacity="0.13" stroke="#f38ba8" stroke-width="0.5"/>
+<text x="313" y="103" font-size="11" text-anchor="middle" fill="#f38ba8">present</text>
+<rect x="350" y="90" width="66" height="18" rx="2" fill="#f38ba8" fill-opacity="0.13" stroke="#f38ba8" stroke-width="0.5"/>
+<text x="383" y="103" font-size="11" text-anchor="middle" fill="#f38ba8">present</text>
+<rect x="420" y="90" width="66" height="18" rx="2" fill="#f38ba8" fill-opacity="0.13" stroke="#f38ba8" stroke-width="0.5"/>
+<text x="453" y="103" font-size="11" text-anchor="middle" fill="#f38ba8">present</text>
+<rect x="14" y="112" width="476" height="22" rx="2" fill="#1e1e2e"/>
+<text x="24" y="127" font-size="12" font-weight="bold" fill="#cdd6f4">K2</text>
+<text x="56" y="127" font-size="11" fill="#a6adc8">alert with the memory lock held</text>
+<rect x="280" y="114" width="66" height="18" rx="2" fill="#f38ba8" fill-opacity="0.13" stroke="#f38ba8" stroke-width="0.5"/>
+<text x="313" y="127" font-size="11" text-anchor="middle" fill="#f38ba8">present</text>
+<rect x="350" y="114" width="66" height="18" rx="2" fill="#f38ba8" fill-opacity="0.13" stroke="#f38ba8" stroke-width="0.5"/>
+<text x="383" y="127" font-size="11" text-anchor="middle" fill="#f38ba8">present</text>
+<rect x="420" y="114" width="66" height="18" rx="2" fill="#f38ba8" fill-opacity="0.13" stroke="#f38ba8" stroke-width="0.5"/>
+<text x="453" y="127" font-size="11" text-anchor="middle" fill="#f38ba8">present</text>
+<rect x="14" y="136" width="476" height="22" rx="2" fill="#1e1e2e"/>
+<text x="24" y="151" font-size="12" font-weight="bold" fill="#cdd6f4">K3</text>
+<text x="56" y="151" font-size="11" fill="#a6adc8">result 1 does not end a chain</text>
+<rect x="280" y="138" width="66" height="18" rx="2" fill="#f38ba8" fill-opacity="0.13" stroke="#f38ba8" stroke-width="0.5"/>
+<text x="313" y="151" font-size="11" text-anchor="middle" fill="#f38ba8">present</text>
+<rect x="350" y="138" width="66" height="18" rx="2" fill="#f38ba8" fill-opacity="0.13" stroke="#f38ba8" stroke-width="0.5"/>
+<text x="383" y="151" font-size="11" text-anchor="middle" fill="#f38ba8">present</text>
+<rect x="420" y="138" width="66" height="18" rx="2" fill="#f38ba8" fill-opacity="0.13" stroke="#f38ba8" stroke-width="0.5"/>
+<text x="453" y="151" font-size="11" text-anchor="middle" fill="#f38ba8">present</text>
+<rect x="14" y="160" width="476" height="22" rx="2" fill="#1e1e2e"/>
+<text x="24" y="175" font-size="12" font-weight="bold" fill="#cdd6f4">K4</text>
+<text x="56" y="175" font-size="11" fill="#a6adc8">Map() with EXTMEMPOLICY_ACCESS</text>
+<rect x="280" y="162" width="66" height="18" rx="2" fill="#f38ba8" fill-opacity="0.13" stroke="#f38ba8" stroke-width="0.5"/>
+<text x="313" y="175" font-size="11" text-anchor="middle" fill="#f38ba8">present</text>
+<rect x="350" y="162" width="66" height="18" rx="2" fill="#f38ba8" fill-opacity="0.13" stroke="#f38ba8" stroke-width="0.5"/>
+<text x="383" y="175" font-size="11" text-anchor="middle" fill="#f38ba8">present</text>
+<rect x="420" y="162" width="66" height="18" rx="2" fill="#f38ba8" fill-opacity="0.13" stroke="#f38ba8" stroke-width="0.5"/>
+<text x="453" y="175" font-size="11" text-anchor="middle" fill="#f38ba8">present</text>
+<rect x="14" y="184" width="476" height="22" rx="2" fill="#313244"/>
+<rect x="14" y="184" width="4" height="22" rx="1" fill="#f9e2af"/>
+<text x="24" y="199" font-size="12" font-weight="bold" fill="#f9e2af">K5</text>
+<text x="56" y="199" font-size="11" fill="#cdd6f4">store called a load</text>
+<rect x="280" y="186" width="66" height="18" rx="2" fill="#f38ba8" fill-opacity="0.32" stroke="#f38ba8" stroke-width="1"/>
+<text x="313" y="199" font-size="11" text-anchor="middle" fill="#f38ba8">present</text>
+<rect x="350" y="186" width="66" height="18" rx="2" fill="#a6e3a1" fill-opacity="0.32" stroke="#a6e3a1" stroke-width="1"/>
+<text x="383" y="199" font-size="11" text-anchor="middle" fill="#a6e3a1">fixed</text>
+<rect x="420" y="186" width="66" height="18" rx="2" fill="#a6e3a1" fill-opacity="0.32" stroke="#a6e3a1" stroke-width="1"/>
+<text x="453" y="199" font-size="11" text-anchor="middle" fill="#a6e3a1">fixed</text>
+<rect x="14" y="208" width="476" height="22" rx="2" fill="#1e1e2e"/>
+<text x="24" y="223" font-size="12" font-weight="bold" fill="#cdd6f4">K5</text>
+<text x="56" y="223" font-size="11" fill="#a6adc8">section offset too small</text>
+<rect x="280" y="210" width="66" height="18" rx="2" fill="#f38ba8" fill-opacity="0.13" stroke="#f38ba8" stroke-width="0.5"/>
+<text x="313" y="223" font-size="11" text-anchor="middle" fill="#f38ba8">present</text>
+<rect x="350" y="210" width="66" height="18" rx="2" fill="#f38ba8" fill-opacity="0.13" stroke="#f38ba8" stroke-width="0.5"/>
+<text x="383" y="223" font-size="11" text-anchor="middle" fill="#f38ba8">present</text>
+<rect x="420" y="210" width="66" height="18" rx="2" fill="#f38ba8" fill-opacity="0.13" stroke="#f38ba8" stroke-width="0.5"/>
+<text x="453" y="223" font-size="11" text-anchor="middle" fill="#f38ba8">present</text>
+<rect x="14" y="232" width="476" height="22" rx="2" fill="#313244"/>
+<rect x="14" y="232" width="4" height="22" rx="1" fill="#f9e2af"/>
+<text x="24" y="247" font-size="12" font-weight="bold" fill="#f9e2af">K6</text>
+<text x="56" y="247" font-size="11" fill="#cdd6f4">report ends after a jump to 0</text>
+<rect x="280" y="234" width="66" height="18" rx="2" fill="#f38ba8" fill-opacity="0.32" stroke="#f38ba8" stroke-width="1"/>
+<text x="313" y="247" font-size="11" text-anchor="middle" fill="#f38ba8">present</text>
+<rect x="350" y="234" width="66" height="18" rx="2" fill="#a6e3a1" fill-opacity="0.32" stroke="#a6e3a1" stroke-width="1"/>
+<text x="383" y="247" font-size="11" text-anchor="middle" fill="#a6e3a1">fixed</text>
+<rect x="420" y="234" width="66" height="18" rx="2" fill="#a6e3a1" fill-opacity="0.32" stroke="#a6e3a1" stroke-width="1"/>
+<text x="453" y="247" font-size="11" text-anchor="middle" fill="#a6e3a1">fixed</text>
+<rect x="14" y="256" width="476" height="22" rx="2" fill="#1e1e2e"/>
+<text x="24" y="271" font-size="12" font-weight="bold" fill="#cdd6f4">K7</text>
+<text x="56" y="271" font-size="11" fill="#a6adc8">full memory maps page 0</text>
+<rect x="280" y="258" width="66" height="18" rx="2" fill="#f38ba8" fill-opacity="0.13" stroke="#f38ba8" stroke-width="0.5"/>
+<text x="313" y="271" font-size="11" text-anchor="middle" fill="#f38ba8">present</text>
+<rect x="350" y="258" width="66" height="18" rx="2" fill="#f38ba8" fill-opacity="0.13" stroke="#f38ba8" stroke-width="0.5"/>
+<text x="383" y="271" font-size="11" text-anchor="middle" fill="#f38ba8">present</text>
+<rect x="420" y="258" width="66" height="18" rx="2" fill="#f38ba8" fill-opacity="0.13" stroke="#f38ba8" stroke-width="0.5"/>
+<text x="453" y="271" font-size="11" text-anchor="middle" fill="#f38ba8">present</text>
+<rect x="14" y="280" width="476" height="22" rx="2" fill="#313244"/>
+<rect x="14" y="280" width="4" height="22" rx="1" fill="#f9e2af"/>
+<text x="24" y="295" font-size="12" font-weight="bold" fill="#f9e2af">K8</text>
+<text x="56" y="295" font-size="11" fill="#cdd6f4">trap or illegal: jump to 0</text>
+<rect x="280" y="282" width="66" height="18" rx="2" fill="#94e2d5" fill-opacity="0.32" stroke="#94e2d5" stroke-width="1"/>
+<text x="313" y="295" font-size="11" text-anchor="middle" fill="#94e2d5">correct</text>
+<rect x="350" y="282" width="66" height="18" rx="2" fill="#f38ba8" fill-opacity="0.32" stroke="#f38ba8" stroke-width="1"/>
+<text x="383" y="295" font-size="11" text-anchor="middle" fill="#f38ba8">present</text>
+<rect x="420" y="282" width="66" height="18" rx="2" fill="#a6e3a1" fill-opacity="0.32" stroke="#a6e3a1" stroke-width="1"/>
+<text x="453" y="295" font-size="11" text-anchor="middle" fill="#a6e3a1">fixed</text>
+<rect x="14" y="304" width="476" height="22" rx="2" fill="#313244"/>
+<rect x="14" y="304" width="4" height="22" rx="1" fill="#f9e2af"/>
+<text x="24" y="319" font-size="12" font-weight="bold" fill="#f9e2af">K9</text>
+<text x="56" y="319" font-size="11" fill="#cdd6f4">return from a trap handler</text>
+<rect x="280" y="306" width="66" height="18" rx="2" fill="#94e2d5" fill-opacity="0.32" stroke="#94e2d5" stroke-width="1"/>
+<text x="313" y="319" font-size="11" text-anchor="middle" fill="#94e2d5">correct</text>
+<rect x="350" y="306" width="66" height="18" rx="2" fill="#cba6f7" fill-opacity="0.32" stroke="#cba6f7" stroke-width="1"/>
+<text x="383" y="319" font-size="11" text-anchor="middle" fill="#cba6f7">hidden</text>
+<rect x="420" y="306" width="66" height="18" rx="2" fill="#f38ba8" fill-opacity="0.32" stroke="#f38ba8" stroke-width="1"/>
+<text x="453" y="319" font-size="11" text-anchor="middle" fill="#f38ba8">present</text>
+<rect x="14" y="328" width="476" height="22" rx="2" fill="#313244"/>
+<rect x="14" y="328" width="4" height="22" rx="1" fill="#f9e2af"/>
+<text x="24" y="343" font-size="12" font-weight="bold" fill="#f9e2af">K10</text>
+<text x="56" y="343" font-size="11" fill="#cdd6f4">0 bytes of executable memory</text>
+<rect x="280" y="330" width="66" height="18" rx="2" fill="#f38ba8" fill-opacity="0.32" stroke="#f38ba8" stroke-width="1"/>
+<text x="313" y="343" font-size="11" text-anchor="middle" fill="#f38ba8">present</text>
+<rect x="350" y="330" width="66" height="18" rx="2" fill="#a6e3a1" fill-opacity="0.32" stroke="#a6e3a1" stroke-width="1"/>
+<text x="383" y="343" font-size="11" text-anchor="middle" fill="#a6e3a1">fixed</text>
+<rect x="420" y="330" width="66" height="18" rx="2" fill="#a6e3a1" fill-opacity="0.32" stroke="#a6e3a1" stroke-width="1"/>
+<text x="453" y="343" font-size="11" text-anchor="middle" fill="#a6e3a1">fixed</text>
+<rect x="14" y="352" width="476" height="22" rx="2" fill="#1e1e2e"/>
+<text x="24" y="367" font-size="12" font-weight="bold" fill="#cdd6f4">K11</text>
+<text x="56" y="367" font-size="11" fill="#a6adc8">CacheClearE(), ClearI only</text>
+<rect x="280" y="354" width="66" height="18" rx="2" fill="#f38ba8" fill-opacity="0.13" stroke="#f38ba8" stroke-width="0.5"/>
+<text x="313" y="367" font-size="11" text-anchor="middle" fill="#f38ba8">present</text>
+<rect x="350" y="354" width="66" height="18" rx="2" fill="#f38ba8" fill-opacity="0.13" stroke="#f38ba8" stroke-width="0.5"/>
+<text x="383" y="367" font-size="11" text-anchor="middle" fill="#f38ba8">present</text>
+<rect x="420" y="354" width="66" height="18" rx="2" fill="#f38ba8" fill-opacity="0.13" stroke="#f38ba8" stroke-width="0.5"/>
+<text x="453" y="367" font-size="11" text-anchor="middle" fill="#f38ba8">present</text>
+<rect x="14" y="376" width="476" height="22" rx="2" fill="#1e1e2e"/>
+<text x="24" y="391" font-size="12" font-weight="bold" fill="#cdd6f4">K12</text>
+<text x="56" y="391" font-size="11" fill="#a6adc8">FPU state of a new process</text>
+<rect x="280" y="378" width="66" height="18" rx="2" fill="#f38ba8" fill-opacity="0.13" stroke="#f38ba8" stroke-width="0.5"/>
+<text x="313" y="391" font-size="11" text-anchor="middle" fill="#f38ba8">present</text>
+<rect x="350" y="378" width="66" height="18" rx="2" fill="#f38ba8" fill-opacity="0.13" stroke="#f38ba8" stroke-width="0.5"/>
+<text x="383" y="391" font-size="11" text-anchor="middle" fill="#f38ba8">present</text>
+<rect x="420" y="378" width="66" height="18" rx="2" fill="#f38ba8" fill-opacity="0.13" stroke="#f38ba8" stroke-width="0.5"/>
+<text x="453" y="391" font-size="11" text-anchor="middle" fill="#f38ba8">present</text>
+<rect x="14" y="400" width="476" height="22" rx="2" fill="#313244"/>
+<rect x="14" y="400" width="4" height="22" rx="1" fill="#f9e2af"/>
+<text x="24" y="415" font-size="12" font-weight="bold" fill="#f9e2af">K13</text>
+<text x="56" y="415" font-size="11" fill="#cdd6f4">performancemonitor.resource*</text>
+<rect x="280" y="402" width="66" height="18" rx="2" fill="#94e2d5" fill-opacity="0.32" stroke="#94e2d5" stroke-width="1"/>
+<text x="313" y="415" font-size="11" text-anchor="middle" fill="#94e2d5">not there</text>
+<rect x="350" y="402" width="66" height="18" rx="2" fill="#94e2d5" fill-opacity="0.32" stroke="#94e2d5" stroke-width="1"/>
+<text x="383" y="415" font-size="11" text-anchor="middle" fill="#94e2d5">not there</text>
+<rect x="420" y="402" width="66" height="18" rx="2" fill="#f38ba8" fill-opacity="0.32" stroke="#f38ba8" stroke-width="1"/>
+<text x="453" y="415" font-size="11" text-anchor="middle" fill="#f38ba8">present</text>
+<text x="24" y="439" font-size="12" font-weight="bold" fill="#a6adc8">Loader</text>
+<rect x="14" y="446" width="476" height="22" rx="2" fill="#1e1e2e"/>
+<text x="24" y="461" font-size="12" font-weight="bold" fill="#cdd6f4">L1</text>
+<text x="56" y="461" font-size="11" fill="#a6adc8">missing shared object</text>
+<rect x="280" y="448" width="66" height="18" rx="2" fill="#f38ba8" fill-opacity="0.13" stroke="#f38ba8" stroke-width="0.5"/>
+<text x="313" y="461" font-size="11" text-anchor="middle" fill="#f38ba8">present</text>
+<rect x="350" y="448" width="66" height="18" rx="2" fill="#7f849c" fill-opacity="0.13" stroke="#7f849c" stroke-width="0.5"/>
+<text x="383" y="461" font-size="11" text-anchor="middle" fill="#7f849c">–</text>
+<rect x="420" y="448" width="66" height="18" rx="2" fill="#f9e2af" fill-opacity="0.13" stroke="#f9e2af" stroke-width="0.5"/>
+<text x="453" y="461" font-size="11" text-anchor="middle" fill="#f9e2af">not seen</text>
+<rect x="14" y="470" width="476" height="22" rx="2" fill="#313244"/>
+<rect x="14" y="470" width="4" height="22" rx="1" fill="#f9e2af"/>
+<text x="24" y="485" font-size="12" font-weight="bold" fill="#f9e2af">L2</text>
+<text x="56" y="485" font-size="11" fill="#cdd6f4">libz.so.1 missing</text>
+<rect x="280" y="472" width="66" height="18" rx="2" fill="#f38ba8" fill-opacity="0.32" stroke="#f38ba8" stroke-width="1"/>
+<text x="313" y="485" font-size="11" text-anchor="middle" fill="#f38ba8">present</text>
+<rect x="350" y="472" width="66" height="18" rx="2" fill="#a6e3a1" fill-opacity="0.32" stroke="#a6e3a1" stroke-width="1"/>
+<text x="383" y="485" font-size="11" text-anchor="middle" fill="#a6e3a1">stated</text>
+<rect x="420" y="472" width="66" height="18" rx="2" fill="#a6e3a1" fill-opacity="0.32" stroke="#a6e3a1" stroke-width="1"/>
+<text x="453" y="485" font-size="11" text-anchor="middle" fill="#a6e3a1">fixed</text>
+<text x="24" y="509" font-size="12" font-weight="bold" fill="#a6adc8">Network</text>
+<rect x="14" y="516" width="476" height="22" rx="2" fill="#313244"/>
+<rect x="14" y="516" width="4" height="22" rx="1" fill="#f9e2af"/>
+<text x="24" y="531" font-size="12" font-weight="bold" fill="#f9e2af">N1</text>
+<text x="56" y="531" font-size="11" fill="#cdd6f4">name functions without code</text>
+<rect x="280" y="518" width="66" height="18" rx="2" fill="#f38ba8" fill-opacity="0.32" stroke="#f38ba8" stroke-width="1"/>
+<text x="313" y="531" font-size="11" text-anchor="middle" fill="#f38ba8">present</text>
+<rect x="350" y="518" width="66" height="18" rx="2" fill="#f38ba8" fill-opacity="0.32" stroke="#f38ba8" stroke-width="1"/>
+<text x="383" y="531" font-size="11" text-anchor="middle" fill="#f38ba8">same file</text>
+<rect x="420" y="518" width="66" height="18" rx="2" fill="#a6e3a1" fill-opacity="0.32" stroke="#a6e3a1" stroke-width="1"/>
+<text x="453" y="531" font-size="11" text-anchor="middle" fill="#a6e3a1">fixed</text>
+<rect x="14" y="540" width="476" height="22" rx="2" fill="#1e1e2e"/>
+<text x="24" y="555" font-size="12" font-weight="bold" fill="#cdd6f4">N2</text>
+<text x="56" y="555" font-size="11" fill="#a6adc8">interface added again</text>
+<rect x="280" y="542" width="66" height="18" rx="2" fill="#f38ba8" fill-opacity="0.13" stroke="#f38ba8" stroke-width="0.5"/>
+<text x="313" y="555" font-size="11" text-anchor="middle" fill="#f38ba8">present</text>
+<rect x="350" y="542" width="66" height="18" rx="2" fill="#f38ba8" fill-opacity="0.13" stroke="#f38ba8" stroke-width="0.5"/>
+<text x="383" y="555" font-size="11" text-anchor="middle" fill="#f38ba8">same file</text>
+<rect x="420" y="542" width="66" height="18" rx="2" fill="#7f849c" fill-opacity="0.13" stroke="#7f849c" stroke-width="0.5"/>
+<text x="453" y="555" font-size="11" text-anchor="middle" fill="#7f849c">–</text>
+<rect x="14" y="564" width="476" height="22" rx="2" fill="#313244"/>
+<rect x="14" y="564" width="4" height="22" rx="1" fill="#f9e2af"/>
+<text x="24" y="579" font-size="12" font-weight="bold" fill="#f9e2af">N3</text>
+<text x="56" y="579" font-size="11" fill="#cdd6f4">service names, getaddrinfo()</text>
+<rect x="280" y="566" width="66" height="18" rx="2" fill="#94e2d5" fill-opacity="0.32" stroke="#94e2d5" stroke-width="1"/>
+<text x="313" y="579" font-size="11" text-anchor="middle" fill="#94e2d5">not there</text>
+<rect x="350" y="566" width="66" height="18" rx="2" fill="#94e2d5" fill-opacity="0.32" stroke="#94e2d5" stroke-width="1"/>
+<text x="383" y="579" font-size="11" text-anchor="middle" fill="#94e2d5">not there</text>
+<rect x="420" y="566" width="66" height="18" rx="2" fill="#f38ba8" fill-opacity="0.32" stroke="#f38ba8" stroke-width="1"/>
+<text x="453" y="579" font-size="11" text-anchor="middle" fill="#f38ba8">present</text>
+<text x="807" y="56" font-size="12" text-anchor="middle" font-weight="bold" fill="#cdd6f4">FE U1</text>
+<text x="877" y="56" font-size="12" text-anchor="middle" font-weight="bold" fill="#cdd6f4">FE U2</text>
+<text x="947" y="56" font-size="12" text-anchor="middle" font-weight="bold" fill="#cdd6f4">FE U3</text>
+<text x="518" y="81" font-size="12" font-weight="bold" fill="#a6adc8">DOS</text>
+<rect x="508" y="88" width="476" height="22" rx="2" fill="#1e1e2e"/>
+<text x="518" y="103" font-size="12" font-weight="bold" fill="#cdd6f4">F1</text>
+<text x="550" y="103" font-size="11" fill="#a6adc8">RAM: seek beyond 4 GiB</text>
+<rect x="774" y="90" width="66" height="18" rx="2" fill="#f38ba8" fill-opacity="0.13" stroke="#f38ba8" stroke-width="0.5"/>
+<text x="807" y="103" font-size="11" text-anchor="middle" fill="#f38ba8">present</text>
+<rect x="844" y="90" width="66" height="18" rx="2" fill="#f38ba8" fill-opacity="0.13" stroke="#f38ba8" stroke-width="0.5"/>
+<text x="877" y="103" font-size="11" text-anchor="middle" fill="#f38ba8">present</text>
+<rect x="914" y="90" width="66" height="18" rx="2" fill="#f38ba8" fill-opacity="0.13" stroke="#f38ba8" stroke-width="0.5"/>
+<text x="947" y="103" font-size="11" text-anchor="middle" fill="#f38ba8">same file</text>
+<rect x="508" y="112" width="476" height="22" rx="2" fill="#1e1e2e"/>
+<text x="518" y="127" font-size="12" font-weight="bold" fill="#cdd6f4">F2</text>
+<text x="550" y="127" font-size="11" fill="#a6adc8">ForEach without STEP</text>
+<rect x="774" y="114" width="66" height="18" rx="2" fill="#f38ba8" fill-opacity="0.13" stroke="#f38ba8" stroke-width="0.5"/>
+<text x="807" y="127" font-size="11" text-anchor="middle" fill="#f38ba8">present</text>
+<rect x="844" y="114" width="66" height="18" rx="2" fill="#f38ba8" fill-opacity="0.13" stroke="#f38ba8" stroke-width="0.5"/>
+<text x="877" y="127" font-size="11" text-anchor="middle" fill="#f38ba8">same file</text>
+<rect x="914" y="114" width="66" height="18" rx="2" fill="#f38ba8" fill-opacity="0.13" stroke="#f38ba8" stroke-width="0.5"/>
+<text x="947" y="127" font-size="11" text-anchor="middle" fill="#f38ba8">present</text>
+<rect x="508" y="136" width="476" height="22" rx="2" fill="#1e1e2e"/>
+<text x="518" y="151" font-size="12" font-weight="bold" fill="#cdd6f4">F3</text>
+<text x="550" y="151" font-size="11" fill="#a6adc8">SmartFilesystem above 2 TiB</text>
+<rect x="774" y="138" width="66" height="18" rx="2" fill="#f38ba8" fill-opacity="0.13" stroke="#f38ba8" stroke-width="0.5"/>
+<text x="807" y="151" font-size="11" text-anchor="middle" fill="#f38ba8">3rd party</text>
+<rect x="844" y="138" width="66" height="18" rx="2" fill="#7f849c" fill-opacity="0.13" stroke="#7f849c" stroke-width="0.5"/>
+<text x="877" y="151" font-size="11" text-anchor="middle" fill="#7f849c">no file</text>
+<rect x="914" y="138" width="66" height="18" rx="2" fill="#7f849c" fill-opacity="0.13" stroke="#7f849c" stroke-width="0.5"/>
+<text x="947" y="151" font-size="11" text-anchor="middle" fill="#7f849c">no file</text>
+<rect x="508" y="160" width="476" height="22" rx="2" fill="#1e1e2e"/>
+<text x="518" y="175" font-size="12" font-weight="bold" fill="#cdd6f4">F4</text>
+<text x="550" y="175" font-size="11" fill="#a6adc8">mounter, USB above 2 TiB</text>
+<rect x="774" y="162" width="66" height="18" rx="2" fill="#f38ba8" fill-opacity="0.13" stroke="#f38ba8" stroke-width="0.5"/>
+<text x="807" y="175" font-size="11" text-anchor="middle" fill="#f38ba8">present</text>
+<rect x="844" y="162" width="66" height="18" rx="2" fill="#7f849c" fill-opacity="0.13" stroke="#7f849c" stroke-width="0.5"/>
+<text x="877" y="175" font-size="11" text-anchor="middle" fill="#7f849c">–</text>
+<rect x="914" y="162" width="66" height="18" rx="2" fill="#7f849c" fill-opacity="0.13" stroke="#7f849c" stroke-width="0.5"/>
+<text x="947" y="175" font-size="11" text-anchor="middle" fill="#7f849c">–</text>
+<rect x="508" y="184" width="476" height="22" rx="2" fill="#313244"/>
+<rect x="508" y="184" width="4" height="22" rx="1" fill="#f9e2af"/>
+<text x="518" y="199" font-size="12" font-weight="bold" fill="#f9e2af">F5</text>
+<text x="550" y="199" font-size="11" fill="#cdd6f4">soft links in the root of RAM:</text>
+<rect x="774" y="186" width="66" height="18" rx="2" fill="#f38ba8" fill-opacity="0.32" stroke="#f38ba8" stroke-width="1"/>
+<text x="807" y="199" font-size="11" text-anchor="middle" fill="#f38ba8">present</text>
+<rect x="844" y="186" width="66" height="18" rx="2" fill="#a6e3a1" fill-opacity="0.32" stroke="#a6e3a1" stroke-width="1"/>
+<text x="877" y="199" font-size="11" text-anchor="middle" fill="#a6e3a1">fixed</text>
+<rect x="914" y="186" width="66" height="18" rx="2" fill="#a6e3a1" fill-opacity="0.32" stroke="#a6e3a1" stroke-width="1"/>
+<text x="947" y="199" font-size="11" text-anchor="middle" fill="#a6e3a1">fixed</text>
+<rect x="508" y="208" width="476" height="22" rx="2" fill="#1e1e2e"/>
+<text x="518" y="223" font-size="12" font-weight="bold" fill="#cdd6f4">F6</text>
+<text x="550" y="223" font-size="11" fill="#a6adc8">NGFS: changes lost</text>
+<rect x="774" y="210" width="66" height="18" rx="2" fill="#f38ba8" fill-opacity="0.13" stroke="#f38ba8" stroke-width="0.5"/>
+<text x="807" y="223" font-size="11" text-anchor="middle" fill="#f38ba8">present</text>
+<rect x="844" y="210" width="66" height="18" rx="2" fill="#f38ba8" fill-opacity="0.13" stroke="#f38ba8" stroke-width="0.5"/>
+<text x="877" y="223" font-size="11" text-anchor="middle" fill="#f38ba8">same file</text>
+<rect x="914" y="210" width="66" height="18" rx="2" fill="#f38ba8" fill-opacity="0.13" stroke="#f38ba8" stroke-width="0.5"/>
+<text x="947" y="223" font-size="11" text-anchor="middle" fill="#f38ba8">same file</text>
+<rect x="508" y="232" width="476" height="22" rx="2" fill="#1e1e2e"/>
+<text x="518" y="247" font-size="12" font-weight="bold" fill="#cdd6f4">F7</text>
+<text x="550" y="247" font-size="11" fill="#a6adc8">NGFS: invalid root directory</text>
+<rect x="774" y="234" width="66" height="18" rx="2" fill="#f38ba8" fill-opacity="0.13" stroke="#f38ba8" stroke-width="0.5"/>
+<text x="807" y="247" font-size="11" text-anchor="middle" fill="#f38ba8">present</text>
+<rect x="844" y="234" width="66" height="18" rx="2" fill="#f38ba8" fill-opacity="0.13" stroke="#f38ba8" stroke-width="0.5"/>
+<text x="877" y="247" font-size="11" text-anchor="middle" fill="#f38ba8">same file</text>
+<rect x="914" y="234" width="66" height="18" rx="2" fill="#f38ba8" fill-opacity="0.13" stroke="#f38ba8" stroke-width="0.5"/>
+<text x="947" y="247" font-size="11" text-anchor="middle" fill="#f38ba8">same file</text>
+<rect x="508" y="256" width="476" height="22" rx="2" fill="#1e1e2e"/>
+<text x="518" y="271" font-size="12" font-weight="bold" fill="#cdd6f4">F8</text>
+<text x="550" y="271" font-size="11" fill="#a6adc8">NGFCheck repairs only a part</text>
+<rect x="774" y="258" width="66" height="18" rx="2" fill="#f38ba8" fill-opacity="0.13" stroke="#f38ba8" stroke-width="0.5"/>
+<text x="807" y="271" font-size="11" text-anchor="middle" fill="#f38ba8">present</text>
+<rect x="844" y="258" width="66" height="18" rx="2" fill="#f38ba8" fill-opacity="0.13" stroke="#f38ba8" stroke-width="0.5"/>
+<text x="877" y="271" font-size="11" text-anchor="middle" fill="#f38ba8">same file</text>
+<rect x="914" y="258" width="66" height="18" rx="2" fill="#f38ba8" fill-opacity="0.13" stroke="#f38ba8" stroke-width="0.5"/>
+<text x="947" y="271" font-size="11" text-anchor="middle" fill="#f38ba8">same file</text>
+<rect x="508" y="280" width="476" height="22" rx="2" fill="#313244"/>
+<rect x="508" y="280" width="4" height="22" rx="1" fill="#f9e2af"/>
+<text x="518" y="295" font-size="12" font-weight="bold" fill="#f9e2af">F9</text>
+<text x="550" y="295" font-size="11" fill="#cdd6f4">hard link in the root of RAM:</text>
+<rect x="774" y="282" width="66" height="18" rx="2" fill="#94e2d5" fill-opacity="0.32" stroke="#94e2d5" stroke-width="1"/>
+<text x="807" y="295" font-size="11" text-anchor="middle" fill="#94e2d5">correct</text>
+<rect x="844" y="282" width="66" height="18" rx="2" fill="#f38ba8" fill-opacity="0.32" stroke="#f38ba8" stroke-width="1"/>
+<text x="877" y="295" font-size="11" text-anchor="middle" fill="#f38ba8">present</text>
+<rect x="914" y="282" width="66" height="18" rx="2" fill="#f38ba8" fill-opacity="0.32" stroke="#f38ba8" stroke-width="1"/>
+<text x="947" y="295" font-size="11" text-anchor="middle" fill="#f38ba8">same file</text>
+<rect x="508" y="304" width="476" height="22" rx="2" fill="#313244"/>
+<rect x="508" y="304" width="4" height="22" rx="1" fill="#f9e2af"/>
+<text x="518" y="319" font-size="12" font-weight="bold" fill="#f9e2af">F10</text>
+<text x="550" y="319" font-size="11" fill="#cdd6f4">WaitForChildExit()</text>
+<rect x="774" y="306" width="66" height="18" rx="2" fill="#94e2d5" fill-opacity="0.32" stroke="#94e2d5" stroke-width="1"/>
+<text x="807" y="319" font-size="11" text-anchor="middle" fill="#94e2d5">not there</text>
+<rect x="844" y="306" width="66" height="18" rx="2" fill="#f38ba8" fill-opacity="0.32" stroke="#f38ba8" stroke-width="1"/>
+<text x="877" y="319" font-size="11" text-anchor="middle" fill="#f38ba8">present</text>
+<rect x="914" y="306" width="66" height="18" rx="2" fill="#a6e3a1" fill-opacity="0.32" stroke="#a6e3a1" stroke-width="1"/>
+<text x="947" y="319" font-size="11" text-anchor="middle" fill="#a6e3a1">stated</text>
+<text x="518" y="343" font-size="12" font-weight="bold" fill="#a6adc8">USB</text>
+<rect x="508" y="350" width="476" height="22" rx="2" fill="#313244"/>
+<rect x="508" y="350" width="4" height="22" rx="1" fill="#f9e2af"/>
+<text x="518" y="365" font-size="12" font-weight="bold" fill="#f9e2af">U1</text>
+<text x="550" y="365" font-size="11" fill="#cdd6f4">long line in a description</text>
+<rect x="774" y="352" width="66" height="18" rx="2" fill="#7f849c" fill-opacity="0.32" stroke="#7f849c" stroke-width="1"/>
+<text x="807" y="365" font-size="11" text-anchor="middle" fill="#7f849c">–</text>
+<rect x="844" y="352" width="66" height="18" rx="2" fill="#94e2d5" fill-opacity="0.32" stroke="#94e2d5" stroke-width="1"/>
+<text x="877" y="365" font-size="11" text-anchor="middle" fill="#94e2d5">correct</text>
+<rect x="914" y="352" width="66" height="18" rx="2" fill="#f38ba8" fill-opacity="0.32" stroke="#f38ba8" stroke-width="1"/>
+<text x="947" y="365" font-size="11" text-anchor="middle" fill="#f38ba8">present</text>
+<rect x="508" y="374" width="476" height="22" rx="2" fill="#313244"/>
+<rect x="508" y="374" width="4" height="22" rx="1" fill="#f9e2af"/>
+<text x="518" y="389" font-size="12" font-weight="bold" fill="#f9e2af">U2</text>
+<text x="550" y="389" font-size="11" fill="#cdd6f4">HID without nonvolatile.library</text>
+<rect x="774" y="376" width="66" height="18" rx="2" fill="#7f849c" fill-opacity="0.32" stroke="#7f849c" stroke-width="1"/>
+<text x="807" y="389" font-size="11" text-anchor="middle" fill="#7f849c">–</text>
+<rect x="844" y="376" width="66" height="18" rx="2" fill="#94e2d5" fill-opacity="0.32" stroke="#94e2d5" stroke-width="1"/>
+<text x="877" y="389" font-size="11" text-anchor="middle" fill="#94e2d5">correct</text>
+<rect x="914" y="376" width="66" height="18" rx="2" fill="#f38ba8" fill-opacity="0.32" stroke="#f38ba8" stroke-width="1"/>
+<text x="947" y="389" font-size="11" text-anchor="middle" fill="#f38ba8">present</text>
+<text x="518" y="413" font-size="12" font-weight="bold" fill="#a6adc8">Input, windows</text>
+<rect x="508" y="420" width="476" height="22" rx="2" fill="#1e1e2e"/>
+<text x="518" y="435" font-size="12" font-weight="bold" fill="#cdd6f4">I1</text>
+<text x="550" y="435" font-size="11" fill="#a6adc8">nested LockScreen()</text>
+<rect x="774" y="422" width="66" height="18" rx="2" fill="#f38ba8" fill-opacity="0.13" stroke="#f38ba8" stroke-width="0.5"/>
+<text x="807" y="435" font-size="11" text-anchor="middle" fill="#f38ba8">present</text>
+<rect x="844" y="422" width="66" height="18" rx="2" fill="#f38ba8" fill-opacity="0.13" stroke="#f38ba8" stroke-width="0.5"/>
+<text x="877" y="435" font-size="11" text-anchor="middle" fill="#f38ba8">present</text>
+<rect x="914" y="422" width="66" height="18" rx="2" fill="#f38ba8" fill-opacity="0.13" stroke="#f38ba8" stroke-width="0.5"/>
+<text x="947" y="435" font-size="11" text-anchor="middle" fill="#f38ba8">present</text>
+<rect x="508" y="444" width="476" height="22" rx="2" fill="#1e1e2e"/>
+<text x="518" y="459" font-size="12" font-weight="bold" fill="#cdd6f4">I2</text>
+<text x="550" y="459" font-size="11" fill="#a6adc8">catalogs in UTF-8</text>
+<rect x="774" y="446" width="66" height="18" rx="2" fill="#f38ba8" fill-opacity="0.13" stroke="#f38ba8" stroke-width="0.5"/>
+<text x="807" y="459" font-size="11" text-anchor="middle" fill="#f38ba8">present</text>
+<rect x="844" y="446" width="66" height="18" rx="2" fill="#f38ba8" fill-opacity="0.13" stroke="#f38ba8" stroke-width="0.5"/>
+<text x="877" y="459" font-size="11" text-anchor="middle" fill="#f38ba8">same file</text>
+<rect x="914" y="446" width="66" height="18" rx="2" fill="#f38ba8" fill-opacity="0.13" stroke="#f38ba8" stroke-width="0.5"/>
+<text x="947" y="459" font-size="11" text-anchor="middle" fill="#f38ba8">present</text>
+<rect x="508" y="468" width="476" height="22" rx="2" fill="#1e1e2e"/>
+<text x="518" y="483" font-size="12" font-weight="bold" fill="#cdd6f4">I3</text>
+<text x="550" y="483" font-size="11" fill="#a6adc8">mouse axes</text>
+<rect x="774" y="470" width="66" height="18" rx="2" fill="#f38ba8" fill-opacity="0.13" stroke="#f38ba8" stroke-width="0.5"/>
+<text x="807" y="483" font-size="11" text-anchor="middle" fill="#f38ba8">present</text>
+<rect x="844" y="470" width="66" height="18" rx="2" fill="#f38ba8" fill-opacity="0.13" stroke="#f38ba8" stroke-width="0.5"/>
+<text x="877" y="483" font-size="11" text-anchor="middle" fill="#f38ba8">same file</text>
+<rect x="914" y="470" width="66" height="18" rx="2" fill="#f38ba8" fill-opacity="0.13" stroke="#f38ba8" stroke-width="0.5"/>
+<text x="947" y="483" font-size="11" text-anchor="middle" fill="#f38ba8">same file</text>
+<rect x="508" y="492" width="476" height="22" rx="2" fill="#1e1e2e"/>
+<text x="518" y="507" font-size="12" font-weight="bold" fill="#cdd6f4">I4</text>
+<text x="550" y="507" font-size="11" fill="#a6adc8">GetInterface(), keyboard.device</text>
+<rect x="774" y="494" width="66" height="18" rx="2" fill="#f38ba8" fill-opacity="0.13" stroke="#f38ba8" stroke-width="0.5"/>
+<text x="807" y="507" font-size="11" text-anchor="middle" fill="#f38ba8">present</text>
+<rect x="844" y="494" width="66" height="18" rx="2" fill="#f38ba8" fill-opacity="0.13" stroke="#f38ba8" stroke-width="0.5"/>
+<text x="877" y="507" font-size="11" text-anchor="middle" fill="#f38ba8">present</text>
+<rect x="914" y="494" width="66" height="18" rx="2" fill="#f38ba8" fill-opacity="0.13" stroke="#f38ba8" stroke-width="0.5"/>
+<text x="947" y="507" font-size="11" text-anchor="middle" fill="#f38ba8">present</text>
+<text x="518" y="531" font-size="12" font-weight="bold" fill="#a6adc8">Graphics</text>
+<rect x="508" y="538" width="476" height="22" rx="2" fill="#1e1e2e"/>
+<text x="518" y="553" font-size="12" font-weight="bold" fill="#cdd6f4">G1</text>
+<text x="550" y="553" font-size="11" fill="#a6adc8">start of video memory</text>
+<rect x="774" y="540" width="66" height="18" rx="2" fill="#f38ba8" fill-opacity="0.13" stroke="#f38ba8" stroke-width="0.5"/>
+<text x="807" y="553" font-size="11" text-anchor="middle" fill="#f38ba8">present</text>
+<rect x="844" y="540" width="66" height="18" rx="2" fill="#f38ba8" fill-opacity="0.13" stroke="#f38ba8" stroke-width="0.5"/>
+<text x="877" y="553" font-size="11" text-anchor="middle" fill="#f38ba8">present</text>
+<rect x="914" y="540" width="66" height="18" rx="2" fill="#f38ba8" fill-opacity="0.13" stroke="#f38ba8" stroke-width="0.5"/>
+<text x="947" y="553" font-size="11" text-anchor="middle" fill="#f38ba8">same file</text>
+<rect x="508" y="562" width="476" height="22" rx="2" fill="#1e1e2e"/>
+<text x="518" y="577" font-size="12" font-weight="bold" fill="#cdd6f4">G2</text>
+<text x="550" y="577" font-size="11" fill="#a6adc8">bus address used as a pointer</text>
+<rect x="774" y="564" width="66" height="18" rx="2" fill="#f38ba8" fill-opacity="0.13" stroke="#f38ba8" stroke-width="0.5"/>
+<text x="807" y="577" font-size="11" text-anchor="middle" fill="#f38ba8">present</text>
+<rect x="844" y="564" width="66" height="18" rx="2" fill="#cba6f7" fill-opacity="0.13" stroke="#cba6f7" stroke-width="0.5"/>
+<text x="877" y="577" font-size="11" text-anchor="middle" fill="#cba6f7">hidden</text>
+<rect x="914" y="564" width="66" height="18" rx="2" fill="#cba6f7" fill-opacity="0.13" stroke="#cba6f7" stroke-width="0.5"/>
+<text x="947" y="577" font-size="11" text-anchor="middle" fill="#cba6f7">hidden</text>
+<rect x="508" y="586" width="476" height="22" rx="2" fill="#1e1e2e"/>
+<text x="518" y="601" font-size="12" font-weight="bold" fill="#cdd6f4">G3</text>
+<text x="550" y="601" font-size="11" fill="#a6adc8">negative offsets, compositing</text>
+<rect x="774" y="588" width="66" height="18" rx="2" fill="#f38ba8" fill-opacity="0.13" stroke="#f38ba8" stroke-width="0.5"/>
+<text x="807" y="601" font-size="11" text-anchor="middle" fill="#f38ba8">present</text>
+<rect x="844" y="588" width="66" height="18" rx="2" fill="#f38ba8" fill-opacity="0.13" stroke="#f38ba8" stroke-width="0.5"/>
+<text x="877" y="601" font-size="11" text-anchor="middle" fill="#f38ba8">same file</text>
+<rect x="914" y="588" width="66" height="18" rx="2" fill="#f38ba8" fill-opacity="0.13" stroke="#f38ba8" stroke-width="0.5"/>
+<text x="947" y="601" font-size="11" text-anchor="middle" fill="#f38ba8">same file</text>
+<rect x="508" y="610" width="476" height="22" rx="2" fill="#1e1e2e"/>
+<text x="518" y="625" font-size="12" font-weight="bold" fill="#cdd6f4">G4</text>
+<text x="550" y="625" font-size="11" fill="#a6adc8">forced software composition</text>
+<rect x="774" y="612" width="66" height="18" rx="2" fill="#f38ba8" fill-opacity="0.13" stroke="#f38ba8" stroke-width="0.5"/>
+<text x="807" y="625" font-size="11" text-anchor="middle" fill="#f38ba8">present</text>
+<rect x="844" y="612" width="66" height="18" rx="2" fill="#7f849c" fill-opacity="0.13" stroke="#7f849c" stroke-width="0.5"/>
+<text x="877" y="625" font-size="11" text-anchor="middle" fill="#7f849c">–</text>
+<rect x="914" y="612" width="66" height="18" rx="2" fill="#f9e2af" fill-opacity="0.13" stroke="#f9e2af" stroke-width="0.5"/>
+<text x="947" y="625" font-size="11" text-anchor="middle" fill="#f9e2af">not seen</text>
+<rect x="14" y="652" width="972" height="144" rx="4" fill="#181825"/>
+<rect x="26" y="663" width="4" height="16" rx="1" fill="#f9e2af"/>
+<text x="38" y="675" font-size="11" fill="#cdd6f4">the state changes from one update to another; rows without the bar do not change or are not decided</text>
+<rect x="26" y="688" width="66" height="17" rx="2" fill="#f38ba8" fill-opacity="0.25" stroke="#f38ba8" stroke-width="1"/>
+<text x="59" y="700.5" font-size="11" text-anchor="middle" fill="#f38ba8">present</text>
+<text x="100" y="700.5" font-size="11" fill="#a6adc8">defect in the file or seen in a test</text>
+<rect x="348" y="688" width="66" height="17" rx="2" fill="#f38ba8" fill-opacity="0.25" stroke="#f38ba8" stroke-width="1"/>
+<text x="381" y="700.5" font-size="11" text-anchor="middle" fill="#f38ba8">same file</text>
+<text x="422" y="700.5" font-size="11" fill="#a6adc8">file unchanged, defect with it</text>
+<rect x="670" y="688" width="66" height="17" rx="2" fill="#a6e3a1" fill-opacity="0.25" stroke="#a6e3a1" stroke-width="1"/>
+<text x="703" y="700.5" font-size="11" text-anchor="middle" fill="#a6e3a1">fixed</text>
+<text x="744" y="700.5" font-size="11" fill="#a6adc8">repaired</text>
+<rect x="26" y="709" width="66" height="17" rx="2" fill="#a6e3a1" fill-opacity="0.25" stroke="#a6e3a1" stroke-width="1"/>
+<text x="59" y="721.5" font-size="11" text-anchor="middle" fill="#a6e3a1">stated</text>
+<text x="100" y="721.5" font-size="11" fill="#a6adc8">repair stated, not checked</text>
+<rect x="348" y="709" width="66" height="17" rx="2" fill="#94e2d5" fill-opacity="0.25" stroke="#94e2d5" stroke-width="1"/>
+<text x="381" y="721.5" font-size="11" text-anchor="middle" fill="#94e2d5">correct</text>
+<text x="422" y="721.5" font-size="11" fill="#a6adc8">code was right</text>
+<rect x="670" y="709" width="66" height="17" rx="2" fill="#94e2d5" fill-opacity="0.25" stroke="#94e2d5" stroke-width="1"/>
+<text x="703" y="721.5" font-size="11" text-anchor="middle" fill="#94e2d5">not there</text>
+<text x="744" y="721.5" font-size="11" fill="#a6adc8">function or resource did not exist</text>
+<rect x="26" y="730" width="66" height="17" rx="2" fill="#cba6f7" fill-opacity="0.25" stroke="#cba6f7" stroke-width="1"/>
+<text x="59" y="742.5" font-size="11" text-anchor="middle" fill="#cba6f7">hidden</text>
+<text x="100" y="742.5" font-size="11" fill="#a6adc8">in the code, without effect there</text>
+<rect x="348" y="730" width="66" height="17" rx="2" fill="#f9e2af" fill-opacity="0.25" stroke="#f9e2af" stroke-width="1"/>
+<text x="381" y="742.5" font-size="11" text-anchor="middle" fill="#f9e2af">not seen</text>
+<text x="422" y="742.5" font-size="11" fill="#a6adc8">not seen in a test, not proven</text>
+<rect x="670" y="730" width="66" height="17" rx="2" fill="#7f849c" fill-opacity="0.25" stroke="#7f849c" stroke-width="1"/>
+<text x="703" y="742.5" font-size="11" text-anchor="middle" fill="#7f849c">–</text>
+<text x="744" y="742.5" font-size="11" fill="#a6adc8">not examined</text>
+<rect x="26" y="751" width="66" height="17" rx="2" fill="#f38ba8" fill-opacity="0.25" stroke="#f38ba8" stroke-width="1"/>
+<text x="59" y="763.5" font-size="11" text-anchor="middle" fill="#f38ba8">3rd party</text>
+<text x="100" y="763.5" font-size="11" fill="#a6adc8">seen with a third-party file</text>
+<rect x="348" y="751" width="66" height="17" rx="2" fill="#7f849c" fill-opacity="0.25" stroke="#7f849c" stroke-width="1"/>
+<text x="381" y="763.5" font-size="11" text-anchor="middle" fill="#7f849c">no file</text>
+<text x="422" y="763.5" font-size="11" fill="#a6adc8">not in the package</text>
+<text x="26" y="786" font-size="11" fill="#a6adc8">* X5000. On other machines CounterControl() was wrong before: Classic with 53.70, Pegasos II with 54.30.</text>
+</svg>

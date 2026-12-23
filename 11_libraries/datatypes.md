@@ -85,7 +85,21 @@ The content decides for most formats, so a PNG file without `.png` is recognized
 2. `OpenLibrary()` for the class. The first JPEG took 33 ms, including the load of a 167 KB library; the 125 × 125 PNG, whose class was in memory, took 2 to 4 ms `[Live, emulated]`.
 3. `OM_NEW` of the decoder: fill in the `BitMapHeader`, set the colors, send lines with `PDTM_WRITEPIXELARRAY`.
 
-After that the pixels are inside the object in the format of the file. Now there are two ways out.
+After that the pixels are inside the object in the format of the file. Now there are two ways out, and only one of them is safe for alpha:
+
+```mermaid
+flowchart TD
+    N["NewDTObject()<br/>with PDTA_DestMode, PMODE_V43"] --> R["recognition, check of the group"]
+    R --> O["OpenLibrary() of the class"]
+    O --> D["OM_NEW: the decoder sends its lines"]
+    D --> X["pixels in the object,<br/>alpha intact"]
+    X -->|"way 1"| P["PDTM_READPIXELARRAY"]
+    P --> A["your own ARGB buffer,<br/>alpha intact"]
+    A --> C["bitmap for CompositeTags(),<br/>texture, own drawing"]
+    X -->|"way 2"| L["layout: GM_LAYOUT<br/>or DTM_PROCLAYOUT"]
+    L --> B["PDTA_DestBitMap: may already be blended,<br/>depends on version and screen"]
+    B --> W["DrawDTObject(), or<br/>gadget in a window"]
+```
 
 ### Way 1: Read the Pixels
 
@@ -244,9 +258,9 @@ The first is a PNG, the second a JPEG. For pictures without alpha the class sets
 
 ## Other Services of a Picture Object
 
-**Memory as source.** `DTA_SourceType, DTST_MEMORY` with `DTA_SourceAddress` and `DTA_SourceSize` decodes a block, for example a download. The block can be freed as soon as `NewDTObject()` returns; the picture was still correct afterwards `[Live]`, PNG only. A class that loads later, such as a streaming sound, may need the data longer.
+**Memory as source.** `DTA_SourceType, DTST_MEMORY` with `DTA_SourceAddress` and `DTA_SourceSize` decodes a block, for example a download. The block can be freed as soon as `NewDTObject()` returns; the picture was still correct afterward `[Live]`, PNG only. A class that loads later, such as a streaming sound, may need the data longer.
 
-**Scaling.** `PDTM_SCALE` changes the pixels in the object; `PDTA_ScaleQuality, 1` selects the better algorithm. The header and the alpha channel follow `[Live]`. The document allows it only before the first layout. In the test it also returned TRUE afterwards, and the pixel data had the new size.
+**Scaling.** `PDTM_SCALE` changes the pixels in the object; `PDTA_ScaleQuality, 1` selects the better algorithm. The header and the alpha channel follow `[Live]`. The document allows it only before the first layout. In the test it also returned TRUE after a layout, and the pixel data had the new size.
 
 **Saving.** `SaveDTObject()` with `DTWM_IFF` writes ILBM, with `DTWM_RAW` the format of the class, if it can write. The PNG with alpha was saved both ways and read back identical in the compared pixels: 14 KB as PNG, 50 KB as ILBM `[Live]`. The 32-bit ILBM keeps alpha here; whether other programs read it was not tested.
 
@@ -287,7 +301,7 @@ The attributes were measured with small sounds in memory, without playing. First
 | WAV, 16 bit mono, 40,000 samples, 44,100 Hz | **80000**, the number of bytes | **28603** | `SDTA_Sample`, converted to big-endian |
 | WAV, 16 bit stereo, 20,000 samples per channel, 44,100 Hz | **40000**, bytes per channel | **28603** | `SDTA_LeftSample`, `SDTA_RightSample`; `SDTA_Sample` is NULL |
 
-- The rate stops at 28,603 Hz. That is the clock of the Amiga sound chip, 3,546,895 Hz, divided by the period 124, its smallest value `[Inferred]`. The field `vh_SamplesPerSec` of `SDTA_VoiceHeader` has the right rate for the WAV sounds, 44,100.
+- The rate stops at 28,603 Hz. That is the clock of the Amiga sound chip, 3,546,895 Hz, divided by the period 124, its smallest value `[Inferred]`. The field `vh_SamplesPerSec` of `SDTA_VoiceHeader` has the right rate for the WAV sounds, for example 44,100.
 - `SDTA_ReplayPeriod` was wrong for all four sounds, for example 0.34 s instead of 0.73 s for the 8SVX file.
 
 Now the classes of **Enhancer Software**, sound.datatype 54.6 and wav.datatype 54.4 `[Live]`:

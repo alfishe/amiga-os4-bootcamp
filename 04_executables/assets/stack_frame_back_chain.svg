@@ -1,0 +1,73 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 940 510" font-family="'Menlo','Consolas','Courier New',monospace" font-size="12">
+<title>Two adjacent stack frames and the back chain</title>
+<desc>A called function stores its return address in the frame of its caller. The back chain at r1 points to the frame of the caller. On the right the same layout for a frame of 32 bytes.</desc>
+<defs>
+<marker id="aa6e3a1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="10" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#a6e3a1"/></marker>
+</defs>
+<rect x="0" y="0" width="940" height="510" rx="6" fill="#1e1e2e"/>
+<text x="470.0" y="28" text-anchor="middle" font-size="15" font-weight="bold" fill="#cdd6f4">The return address of a function lies in the frame of its caller</text>
+<text x="120" y="62" font-size="13" font-weight="bold" fill="#cdd6f4">any function (not to scale)</text>
+<text x="112" y="96" text-anchor="end" fill="#a6adc8">high</text>
+<rect x="120" y="76" width="330" height="30" rx="3" fill="#89dceb" fill-opacity="0.22" stroke="#89dceb" stroke-width="1.5"/>
+<text x="285.0" y="95.2" text-anchor="middle" fill="#cdd6f4">locals, saved registers</text>
+<rect x="120" y="106" width="330" height="30" rx="3" fill="#f9e2af" fill-opacity="0.22" stroke="#f9e2af" stroke-width="1.5"/>
+<text x="285.0" y="125.2" text-anchor="middle" fill="#cdd6f4">LR save word: return address of the callee</text>
+<text x="112" y="125.0" text-anchor="end" fill="#a6adc8">old r1 + 4</text>
+<rect x="120" y="136" width="330" height="30" rx="3" fill="#89dceb" fill-opacity="0.22" stroke="#89dceb" stroke-width="1.5"/>
+<text x="285.0" y="155.2" text-anchor="middle" fill="#cdd6f4">back chain of the caller</text>
+<text x="112" y="155.0" text-anchor="end" fill="#a6adc8">old r1</text>
+<line x1="16" y1="170" x2="512" y2="170" stroke="#cdd6f4" stroke-width="1.5" stroke-dasharray="6,4"/>
+<text x="518" y="122" fill="#89dceb">frame of</text>
+<text x="518" y="138" fill="#89dceb">the caller</text>
+<rect x="120" y="174" width="330" height="34" rx="3" fill="#cba6f7" fill-opacity="0.22" stroke="#cba6f7" stroke-width="1.5"/>
+<text x="285.0" y="195.2" text-anchor="middle" fill="#cdd6f4">saved f14 to f31</text>
+<rect x="120" y="208" width="330" height="34" rx="3" fill="#cba6f7" fill-opacity="0.22" stroke="#cba6f7" stroke-width="1.5"/>
+<text x="285.0" y="229.2" text-anchor="middle" fill="#cdd6f4">saved r14 to r31</text>
+<rect x="120" y="242" width="330" height="26" rx="3" fill="#cba6f7" fill-opacity="0.22" stroke="#cba6f7" stroke-width="1.5"/>
+<text x="285.0" y="259.2" text-anchor="middle" fill="#cdd6f4">saved CR</text>
+<rect x="120" y="268" width="330" height="44" rx="3" fill="#cba6f7" fill-opacity="0.22" stroke="#cba6f7" stroke-width="1.5"/>
+<text x="285.0" y="294.2" text-anchor="middle" fill="#cdd6f4">local variables</text>
+<rect x="120" y="312" width="330" height="34" rx="3" fill="#cba6f7" fill-opacity="0.22" stroke="#cba6f7" stroke-width="1.5"/>
+<text x="285.0" y="333.2" text-anchor="middle" fill="#cdd6f4">outgoing stack arguments</text>
+<text x="112" y="340" text-anchor="end" fill="#a6adc8">r1 + 8</text>
+<rect x="120" y="346" width="330" height="30" rx="3" fill="#cba6f7" fill-opacity="0.22" stroke="#cba6f7" stroke-width="1.5"/>
+<text x="285.0" y="365.2" text-anchor="middle" fill="#cdd6f4">LR save word for the next function</text>
+<text x="112" y="365.0" text-anchor="end" fill="#a6adc8">r1 + 4</text>
+<rect x="120" y="376" width="330" height="30" rx="3" fill="#a6e3a1" fill-opacity="0.22" stroke="#a6e3a1" stroke-width="1.5"/>
+<text x="285.0" y="395.2" text-anchor="middle" fill="#cdd6f4">back chain = old r1</text>
+<text x="112" y="395.0" text-anchor="end" fill="#a6adc8">r1</text>
+<text x="518" y="290" fill="#cba6f7">frame of</text>
+<text x="518" y="306" fill="#cba6f7">the callee</text>
+<rect x="120" y="412" width="330" height="44" rx="3" fill="#f38ba8" fill-opacity="0.1" stroke="#f38ba8" stroke-width="1.5" stroke-dasharray="5,4"/>
+<text x="285.0" y="438.2" text-anchor="middle" fill="#cdd6f4">below r1: content undefined</text>
+<text x="112" y="438" text-anchor="end" fill="#a6adc8">low</text>
+<path d="M450,391.0 C512,391.0 512,151.0 453,151.0" fill="none" stroke="#a6e3a1" stroke-width="2" marker-end="url(#aa6e3a1)"/>
+<text x="610" y="62" font-size="13" font-weight="bold" fill="#cdd6f4">the listing: 32 bytes (to scale)</text>
+<rect x="690" y="76.0" width="200" height="30" rx="3" fill="#f9e2af" fill-opacity="0.22" stroke="#f9e2af" stroke-width="1.5"/>
+<text x="790.0" y="95.2" text-anchor="middle" fill="#cdd6f4">LR of this function</text>
+<rect x="690" y="106.0" width="200" height="30" rx="3" fill="#89dceb" fill-opacity="0.22" stroke="#89dceb" stroke-width="1.5"/>
+<text x="790.0" y="125.2" text-anchor="middle" fill="#cdd6f4">back chain of caller</text>
+<line x1="610" y1="136.0" x2="900" y2="136.0" stroke="#cdd6f4" stroke-width="1.5" stroke-dasharray="6,4"/>
+<rect x="690" y="136.0" width="200" height="30" rx="3" fill="#cba6f7" fill-opacity="0.22" stroke="#cba6f7" stroke-width="1.5"/>
+<text x="790.0" y="155.2" text-anchor="middle" fill="#cdd6f4">saved r31</text>
+<rect x="690" y="166.0" width="200" height="150" rx="3" fill="#cba6f7" fill-opacity="0.1" stroke="#cba6f7" stroke-width="1.5"/>
+<text x="790.0" y="245.2" text-anchor="middle" fill="#cdd6f4">rest of the frame</text>
+<rect x="690" y="316.0" width="200" height="30" rx="3" fill="#cba6f7" fill-opacity="0.22" stroke="#cba6f7" stroke-width="1.5"/>
+<text x="790.0" y="335.2" text-anchor="middle" fill="#cdd6f4">LR word, next function</text>
+<rect x="690" y="346.0" width="200" height="30" rx="3" fill="#a6e3a1" fill-opacity="0.22" stroke="#a6e3a1" stroke-width="1.5"/>
+<text x="790.0" y="365.2" text-anchor="middle" fill="#cdd6f4">back chain</text>
+<text x="682" y="365.0" text-anchor="end" fill="#a6adc8">+0 r1</text>
+<text x="682" y="335.0" text-anchor="end" fill="#a6adc8">+4</text>
+<text x="682" y="305.0" text-anchor="end" fill="#a6adc8">+8</text>
+<text x="682" y="275.0" text-anchor="end" fill="#a6adc8">+12</text>
+<text x="682" y="245.0" text-anchor="end" fill="#a6adc8">+16</text>
+<text x="682" y="215.0" text-anchor="end" fill="#a6adc8">+20</text>
+<text x="682" y="185.0" text-anchor="end" fill="#a6adc8">+24</text>
+<text x="682" y="155.0" text-anchor="end" fill="#a6adc8">+28</text>
+<text x="682" y="125.0" text-anchor="end" fill="#a6adc8">+32</text>
+<text x="682" y="95.0" text-anchor="end" fill="#a6adc8">+36</text>
+<text x="610" y="400" fill="#cdd6f4">stwu r1,-32(r1)  writes +0</text>
+<text x="610" y="420" fill="#cdd6f4">stw  r0,36(r1)   writes +36</text>
+<text x="610" y="440" fill="#cdd6f4">stw  r31,28(r1)  writes +28</text>
+<text x="24" y="490" fill="#a6adc8">High addresses at the top. A stack trace follows the back chain and reads the word at +4 of each frame that it reaches.</text>
+</svg>

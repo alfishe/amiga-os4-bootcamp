@@ -173,12 +173,18 @@ Page is assigned to VMArea primary heap
 
 `addr2line` with 0x10007b4 answers `guard.c:66`, the line of the second `strcpy()` `[RE]`. The report also names the reason: the page is mapped, but "super state only".
 
+The addresses show the trick. DAR is the first byte of the guard page, 0x60857000. The body is the page before it, from 0x60856000 to 0x60856FFF, and the block of 16 bytes begins at 0x60856FF0 (both computed from DAR with the code above). A block of 9 bytes begins at the same place, and the 7 bytes behind it are not protected.
+
+<img src="assets/guard_page_layout.svg" width="900" alt="A 16-byte block fills the end of a page, so its 17th byte is the first byte of the closed guard page and raises a DSI; behind a 9-byte block 7 bytes stay unprotected">
+
+*Addresses of the 16-byte block: the run above, exec 53.89, emulated X5000 `[Live]`. The 9-byte block is computed from `guarded_alloc()`.*
+
 Notes:
 
 - **`SetMemoryAttrs()` needs supervisor mode**, therefore the pair `SuperState()` / `UserState()`. Keep that section as short as shown.
 - **Restore the attributes before `FreeVec()`.** The page goes back to the system, and the next owner would crash.
 - `AVT_Lock` prevents that the pager moves the page away.
-- 8-byte alignment leaves up to 7 bytes behind blocks whose size is not a multiple of 8. An overflow of that size is not found.
+- An overflow into the up to 7 bytes behind a block whose size is not a multiple of 8 is not found.
 - To find writes **before** a block, put the closed page in front.
 - Each block costs at least two pages. Use it for the suspected blocks, not for every allocation.
 - Attributes of memory are described in [Virtual Memory and the Pager](../03_exec/virtual_memory_pager.md).

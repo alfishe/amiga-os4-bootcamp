@@ -1,0 +1,116 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 406" font-family="'Menlo','Consolas','Courier New',monospace" font-size="12">
+<title>One fixed offset, four lengths of the exec interface table</title>
+<desc>The call to GetSystemInfoTags() uses offset 1104. It lies inside the table of the header, of exec 54.57 and, as the last entry, of 54.30. In exec 53.89 the table ends at 1060, so the call reads behind the table.</desc>
+<defs><marker id="aa6adc8" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#a6adc8"/></marker><marker id="af9e2af" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#f9e2af"/></marker><marker id="aa6e3a1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#a6e3a1"/></marker><marker id="af38ba8" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#f38ba8"/></marker><marker id="a89b4fa" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#89b4fa"/></marker><marker id="a89dceb" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#89dceb"/></marker><marker id="acba6f7" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#cba6f7"/></marker><marker id="afab387" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#fab387"/></marker><marker id="a94e2d5" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#94e2d5"/></marker><pattern id="hatch" width="8" height="8" patternUnits="userSpaceOnUse"><rect x="0" y="0" width="8" height="8" fill="#1e1e2e"/><path d="M-2,2 L2,-2 M0,8 L8,0 M6,10 L10,6" stroke="#f38ba8" stroke-width="1.2"/></pattern></defs>
+<rect x="0" y="0" width="900" height="406" rx="6" fill="#1e1e2e"/>
+<text x="450" y="28" text-anchor="middle" font-size="15" font-weight="bold" fill="#cdd6f4">IExec-&gt;GetSystemInfoTags(): the compiler has fixed the offset 1104</text>
+<text x="663.6" y="54" text-anchor="middle" font-weight="bold" fill="#f9e2af">offset 1104</text>
+<text x="24" y="101" font-size="13" font-weight="bold" fill="#cdd6f4">SDK 54.25 header</text>
+<text x="24" y="119" fill="#a6adc8">268 methods, 1132 bytes</text>
+<rect x="230" y="86" width="100" height="36" rx="3" fill="#89b4fa" fill-opacity="0.2" stroke="#89b4fa" stroke-width="1.5"/>
+<text x="280" y="108" text-anchor="middle" fill="#89b4fa">0 ... 1039</text>
+<text x="345" y="108" text-anchor="middle" font-size="14" fill="#a6adc8">~</text>
+<rect x="360" y="86" width="423.2" height="36" rx="3" fill="#89b4fa" fill-opacity="0.25" stroke="#89b4fa" stroke-width="1.5"/>
+<line x1="378.4" y1="87" x2="378.4" y2="121" stroke="#89b4fa" stroke-width="0.6"/>
+<line x1="396.8" y1="87" x2="396.8" y2="121" stroke="#89b4fa" stroke-width="0.6"/>
+<line x1="415.2" y1="87" x2="415.2" y2="121" stroke="#89b4fa" stroke-width="0.6"/>
+<line x1="433.6" y1="87" x2="433.6" y2="121" stroke="#89b4fa" stroke-width="0.6"/>
+<line x1="452" y1="87" x2="452" y2="121" stroke="#89b4fa" stroke-width="0.6"/>
+<line x1="470.4" y1="87" x2="470.4" y2="121" stroke="#89b4fa" stroke-width="0.6"/>
+<line x1="488.8" y1="87" x2="488.8" y2="121" stroke="#89b4fa" stroke-width="0.6"/>
+<line x1="507.2" y1="87" x2="507.2" y2="121" stroke="#89b4fa" stroke-width="0.6"/>
+<line x1="525.6" y1="87" x2="525.6" y2="121" stroke="#89b4fa" stroke-width="0.6"/>
+<line x1="544" y1="87" x2="544" y2="121" stroke="#89b4fa" stroke-width="0.6"/>
+<line x1="562.4" y1="87" x2="562.4" y2="121" stroke="#89b4fa" stroke-width="0.6"/>
+<line x1="580.8" y1="87" x2="580.8" y2="121" stroke="#89b4fa" stroke-width="0.6"/>
+<line x1="599.2" y1="87" x2="599.2" y2="121" stroke="#89b4fa" stroke-width="0.6"/>
+<line x1="617.6" y1="87" x2="617.6" y2="121" stroke="#89b4fa" stroke-width="0.6"/>
+<line x1="636" y1="87" x2="636" y2="121" stroke="#89b4fa" stroke-width="0.6"/>
+<line x1="654.4" y1="87" x2="654.4" y2="121" stroke="#89b4fa" stroke-width="0.6"/>
+<line x1="672.8" y1="87" x2="672.8" y2="121" stroke="#89b4fa" stroke-width="0.6"/>
+<line x1="691.2" y1="87" x2="691.2" y2="121" stroke="#89b4fa" stroke-width="0.6"/>
+<line x1="709.6" y1="87" x2="709.6" y2="121" stroke="#89b4fa" stroke-width="0.6"/>
+<line x1="728" y1="87" x2="728" y2="121" stroke="#89b4fa" stroke-width="0.6"/>
+<line x1="746.4" y1="87" x2="746.4" y2="121" stroke="#89b4fa" stroke-width="0.6"/>
+<line x1="764.8" y1="87" x2="764.8" y2="121" stroke="#89b4fa" stroke-width="0.6"/>
+<rect x="783.2" y="86" width="110.4" height="36" rx="0" fill="url(#hatch)" stroke="#f38ba8" stroke-width="1.5" stroke-dasharray="4,3"/>
+<rect x="654.4" y="84" width="18.4" height="40" rx="0" fill="#f9e2af" fill-opacity="0.9" stroke="#f9e2af" stroke-width="1.5"/>
+<text x="785.2" y="137" font-size="11" fill="#a6adc8">ends at 1132</text>
+<text x="24" y="163" font-size="13" font-weight="bold" fill="#cdd6f4">exec 54.57</text>
+<text x="24" y="181" fill="#a6adc8">268 methods, 1132 bytes</text>
+<rect x="230" y="148" width="100" height="36" rx="3" fill="#a6e3a1" fill-opacity="0.2" stroke="#a6e3a1" stroke-width="1.5"/>
+<text x="280" y="170" text-anchor="middle" fill="#a6e3a1">0 ... 1039</text>
+<text x="345" y="170" text-anchor="middle" font-size="14" fill="#a6adc8">~</text>
+<rect x="360" y="148" width="423.2" height="36" rx="3" fill="#a6e3a1" fill-opacity="0.25" stroke="#a6e3a1" stroke-width="1.5"/>
+<line x1="378.4" y1="149" x2="378.4" y2="183" stroke="#a6e3a1" stroke-width="0.6"/>
+<line x1="396.8" y1="149" x2="396.8" y2="183" stroke="#a6e3a1" stroke-width="0.6"/>
+<line x1="415.2" y1="149" x2="415.2" y2="183" stroke="#a6e3a1" stroke-width="0.6"/>
+<line x1="433.6" y1="149" x2="433.6" y2="183" stroke="#a6e3a1" stroke-width="0.6"/>
+<line x1="452" y1="149" x2="452" y2="183" stroke="#a6e3a1" stroke-width="0.6"/>
+<line x1="470.4" y1="149" x2="470.4" y2="183" stroke="#a6e3a1" stroke-width="0.6"/>
+<line x1="488.8" y1="149" x2="488.8" y2="183" stroke="#a6e3a1" stroke-width="0.6"/>
+<line x1="507.2" y1="149" x2="507.2" y2="183" stroke="#a6e3a1" stroke-width="0.6"/>
+<line x1="525.6" y1="149" x2="525.6" y2="183" stroke="#a6e3a1" stroke-width="0.6"/>
+<line x1="544" y1="149" x2="544" y2="183" stroke="#a6e3a1" stroke-width="0.6"/>
+<line x1="562.4" y1="149" x2="562.4" y2="183" stroke="#a6e3a1" stroke-width="0.6"/>
+<line x1="580.8" y1="149" x2="580.8" y2="183" stroke="#a6e3a1" stroke-width="0.6"/>
+<line x1="599.2" y1="149" x2="599.2" y2="183" stroke="#a6e3a1" stroke-width="0.6"/>
+<line x1="617.6" y1="149" x2="617.6" y2="183" stroke="#a6e3a1" stroke-width="0.6"/>
+<line x1="636" y1="149" x2="636" y2="183" stroke="#a6e3a1" stroke-width="0.6"/>
+<line x1="654.4" y1="149" x2="654.4" y2="183" stroke="#a6e3a1" stroke-width="0.6"/>
+<line x1="672.8" y1="149" x2="672.8" y2="183" stroke="#a6e3a1" stroke-width="0.6"/>
+<line x1="691.2" y1="149" x2="691.2" y2="183" stroke="#a6e3a1" stroke-width="0.6"/>
+<line x1="709.6" y1="149" x2="709.6" y2="183" stroke="#a6e3a1" stroke-width="0.6"/>
+<line x1="728" y1="149" x2="728" y2="183" stroke="#a6e3a1" stroke-width="0.6"/>
+<line x1="746.4" y1="149" x2="746.4" y2="183" stroke="#a6e3a1" stroke-width="0.6"/>
+<line x1="764.8" y1="149" x2="764.8" y2="183" stroke="#a6e3a1" stroke-width="0.6"/>
+<rect x="783.2" y="148" width="110.4" height="36" rx="0" fill="url(#hatch)" stroke="#f38ba8" stroke-width="1.5" stroke-dasharray="4,3"/>
+<rect x="654.4" y="146" width="18.4" height="40" rx="0" fill="#f9e2af" fill-opacity="0.9" stroke="#f9e2af" stroke-width="1.5"/>
+<text x="785.2" y="199" font-size="11" fill="#a6adc8">ends at 1132</text>
+<text x="24" y="225" font-size="13" font-weight="bold" fill="#cdd6f4">exec 54.30</text>
+<text x="24" y="243" fill="#a6adc8">262 methods, 1108 bytes</text>
+<rect x="230" y="210" width="100" height="36" rx="3" fill="#a6e3a1" fill-opacity="0.2" stroke="#a6e3a1" stroke-width="1.5"/>
+<text x="280" y="232" text-anchor="middle" fill="#a6e3a1">0 ... 1039</text>
+<text x="345" y="232" text-anchor="middle" font-size="14" fill="#a6adc8">~</text>
+<rect x="360" y="210" width="312.8" height="36" rx="3" fill="#a6e3a1" fill-opacity="0.25" stroke="#a6e3a1" stroke-width="1.5"/>
+<line x1="378.4" y1="211" x2="378.4" y2="245" stroke="#a6e3a1" stroke-width="0.6"/>
+<line x1="396.8" y1="211" x2="396.8" y2="245" stroke="#a6e3a1" stroke-width="0.6"/>
+<line x1="415.2" y1="211" x2="415.2" y2="245" stroke="#a6e3a1" stroke-width="0.6"/>
+<line x1="433.6" y1="211" x2="433.6" y2="245" stroke="#a6e3a1" stroke-width="0.6"/>
+<line x1="452" y1="211" x2="452" y2="245" stroke="#a6e3a1" stroke-width="0.6"/>
+<line x1="470.4" y1="211" x2="470.4" y2="245" stroke="#a6e3a1" stroke-width="0.6"/>
+<line x1="488.8" y1="211" x2="488.8" y2="245" stroke="#a6e3a1" stroke-width="0.6"/>
+<line x1="507.2" y1="211" x2="507.2" y2="245" stroke="#a6e3a1" stroke-width="0.6"/>
+<line x1="525.6" y1="211" x2="525.6" y2="245" stroke="#a6e3a1" stroke-width="0.6"/>
+<line x1="544" y1="211" x2="544" y2="245" stroke="#a6e3a1" stroke-width="0.6"/>
+<line x1="562.4" y1="211" x2="562.4" y2="245" stroke="#a6e3a1" stroke-width="0.6"/>
+<line x1="580.8" y1="211" x2="580.8" y2="245" stroke="#a6e3a1" stroke-width="0.6"/>
+<line x1="599.2" y1="211" x2="599.2" y2="245" stroke="#a6e3a1" stroke-width="0.6"/>
+<line x1="617.6" y1="211" x2="617.6" y2="245" stroke="#a6e3a1" stroke-width="0.6"/>
+<line x1="636" y1="211" x2="636" y2="245" stroke="#a6e3a1" stroke-width="0.6"/>
+<line x1="654.4" y1="211" x2="654.4" y2="245" stroke="#a6e3a1" stroke-width="0.6"/>
+<rect x="672.8" y="210" width="220.8" height="36" rx="0" fill="url(#hatch)" stroke="#f38ba8" stroke-width="1.5" stroke-dasharray="4,3"/>
+<rect x="654.4" y="208" width="18.4" height="40" rx="0" fill="#f9e2af" fill-opacity="0.9" stroke="#f9e2af" stroke-width="1.5"/>
+<text x="680.8" y="261" font-size="11" fill="#a6adc8">ends at 1108</text>
+<text x="24" y="287" font-size="13" font-weight="bold" fill="#cdd6f4">exec 53.89</text>
+<text x="24" y="305" fill="#a6adc8">250 methods, 1060 bytes</text>
+<rect x="230" y="272" width="100" height="36" rx="3" fill="#a6e3a1" fill-opacity="0.2" stroke="#a6e3a1" stroke-width="1.5"/>
+<text x="280" y="294" text-anchor="middle" fill="#a6e3a1">0 ... 1039</text>
+<text x="345" y="294" text-anchor="middle" font-size="14" fill="#a6adc8">~</text>
+<rect x="360" y="272" width="92" height="36" rx="3" fill="#a6e3a1" fill-opacity="0.25" stroke="#a6e3a1" stroke-width="1.5"/>
+<line x1="378.4" y1="273" x2="378.4" y2="307" stroke="#a6e3a1" stroke-width="0.6"/>
+<line x1="396.8" y1="273" x2="396.8" y2="307" stroke="#a6e3a1" stroke-width="0.6"/>
+<line x1="415.2" y1="273" x2="415.2" y2="307" stroke="#a6e3a1" stroke-width="0.6"/>
+<line x1="433.6" y1="273" x2="433.6" y2="307" stroke="#a6e3a1" stroke-width="0.6"/>
+<rect x="452" y="272" width="441.6" height="36" rx="0" fill="url(#hatch)" stroke="#f38ba8" stroke-width="1.5" stroke-dasharray="4,3"/>
+<rect x="654.4" y="270" width="18.4" height="40" rx="0" fill="#f38ba8" fill-opacity="0.9" stroke="#f38ba8" stroke-width="1.5"/>
+<text x="454" y="323" font-size="11" fill="#f38ba8">ends at 1060</text>
+<line x1="663.6" y1="60" x2="663.6" y2="82" stroke="#f9e2af" stroke-width="2" marker-end="url(#af9e2af)"/>
+<line x1="663.6" y1="125" x2="663.6" y2="144" stroke="#f9e2af" stroke-width="2" marker-end="url(#af9e2af)"/>
+<line x1="663.6" y1="187" x2="663.6" y2="206" stroke="#f9e2af" stroke-width="2" marker-end="url(#af9e2af)"/>
+<line x1="663.6" y1="249" x2="663.6" y2="268" stroke="#f38ba8" stroke-width="2" marker-end="url(#af38ba8)"/>
+<text x="667.6" y="325" fill="#f38ba8">jump to the word found here</text>
+<text x="24" y="354" fill="#a6adc8">One cell: one method, 4 bytes. To scale from byte 1040 on; the first 1040 bytes are shortened.</text>
+<text x="24" y="372" fill="#a6adc8">Hatched: memory behind the table. It is not part of the interface, and nothing checks the access.</text>
+<text x="24" y="390" fill="#a6adc8">With exec 54.30 the method is the last entry of the table.</text>
+</svg>

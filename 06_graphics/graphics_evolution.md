@@ -23,7 +23,7 @@ flowchart LR
     E --> R["System RTG<br/>CyberGraphX 1995<br/>Picasso96 1996"]
     R --> N["OS 4.0<br/>native PowerPC Picasso96<br/>2004"]
     N --> C["OS 4.1<br/>composited surfaces<br/>2008"]
-    C --> M["RadeonHD<br/>VRAM manager, GPU-only VRAM<br/>2011–2012"]
+    C --> M["RadeonHD<br/>VRAM manager with paging<br/>2012"]
     C --> U["Final Edition<br/>RTG inside graphics.library<br/>2014"]
 ```
 
@@ -146,6 +146,7 @@ The answers came in stages:
 | RadeonHD 0.53, 2012 | Driver-owned VRAM manager with paging: buffers can exceed the VRAM, the least used ones are kept in RAM. Shared with 3D drivers through `RadeonHD_RM.resource` | [Web 14] [Web 15] |
 | RadeonHD 2.9, 2015 | Least-recently-used policy for paging | RadeonHD 2.22, Readme |
 | graphics.library 54 | `GBD_InternalMemorySize`: size with VRAM "that is not CPU accessible", separate from `GBD_TotalMemory` | [AutoDoc graphics.doc/GetBoardDataTagList] |
+| RadeonHD 3.1, 2017 | The resource for 3D drivers can use all VRAM, including the part that only the GPU reaches | RadeonHD 3.7, Readme |
 | RadeonHD 3.x | "64-bit VRAM support" | [Web 16] |
 | RadeonRX 2.11 | Separate pools for visible and invisible VRAM, moved by GPU copies | [RE: RadeonRX.chip 2.11, x5000-emu `research/radeon-polaris`] |
 
@@ -289,7 +290,7 @@ This history has no equivalent of the kernel mode-setting and buffer-sharing wor
 - [Web 15] Hans de Ruiter, "RadeonHD_RM.resource Test 2 (VRAM paging)": <https://hdrlab.org.nz/projects/amiga-os-4-projects/radeonhd-driver/radeonhd-development-log/radeonhd-rm-resource-test-2-vram-paging>
 - [Web 16] Amiga wiki, "RadeonHD": <https://wiki.amiga.org/radeonhd>
 - SDK 54.25: `graphics/gfx.h`, `libraries/Picasso96.h`, `cybergraphx/cybergraphics.h`; autodocs `graphics.doc`, `Picasso96API.doc`
-- RadeonHD 2.22, Readme with version history (from Enhancer Software 1.3 to 1.5; the X5000 disc has 0.65)
+- RadeonHD 2.22, Readme with version history (from Enhancer Software 1.3 to 1.5; the X5000 disc has 0.65); RadeonHD 3.7, Readme
 - x5000-emu, `docs/os4-pcie.md` §4 and §6.5, `research/radeon-polaris`
 
 The dates before 2003 come from secondary sources; no contemporary primary source was checked.

@@ -1,0 +1,57 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 470" font-family="'Menlo','Consolas','Courier New',monospace" font-size="12">
+<title>Where a stack overflow ends: process and task</title>
+<desc>A process stack has 16 KiB of inaccessible guard pages below it, which stop an overflow unless a large array jumps over them. Two task stacks lie directly below each other, so an overflow of the upper one writes into the lower one.</desc>
+<defs>
+<marker id="t" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#cdd6f4"/></marker>
+<marker id="r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#f38ba8"/></marker>
+<marker id="g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#a6e3a1"/></marker>
+<marker id="s" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#a6adc8"/></marker>
+<marker id="y" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#f9e2af"/></marker>
+<marker id="b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#89b4fa"/></marker>
+</defs>
+<rect x="0" y="0" width="960" height="470" rx="6" fill="#1e1e2e"/>
+<text x="480.0" y="28" fill="#cdd6f4" text-anchor="middle" font-size="15" font-weight="bold">Where a stack overflow ends: process and task</text>
+<text x="240" y="62" fill="#cdd6f4" text-anchor="middle" font-size="13" font-weight="bold">Process: guard pages</text>
+<text x="720" y="62" fill="#cdd6f4" text-anchor="middle" font-size="13" font-weight="bold">Tasks: neighbors</text>
+<line x1="28" y1="90" x2="28" y2="420" stroke="#a6adc8" stroke-width="1.5" marker-start="url(#s)"/>
+<text x="38" y="96" fill="#a6adc8" font-size="11">high</text>
+<text x="38" y="424" fill="#a6adc8" font-size="11">low</text>
+<text x="38" y="112" fill="#a6adc8" font-size="11">addresses</text>
+<rect x="130" y="84" width="190" height="130" rx="3" fill="#a6e3a1" fill-opacity="0.25" stroke="#a6e3a1" stroke-width="1.5"/>
+<text x="225.0" y="106" fill="#a6e3a1" text-anchor="middle">process stack</text>
+<rect x="130" y="214" width="190" height="24" rx="3" fill="#f38ba8" fill-opacity="0.2" stroke="#f38ba8" stroke-width="1.5"/>
+<rect x="130" y="238" width="190" height="24" rx="3" fill="#f38ba8" fill-opacity="0.2" stroke="#f38ba8" stroke-width="1.5"/>
+<rect x="130" y="262" width="190" height="24" rx="3" fill="#f38ba8" fill-opacity="0.2" stroke="#f38ba8" stroke-width="1.5"/>
+<rect x="130" y="286" width="190" height="24" rx="3" fill="#f38ba8" fill-opacity="0.2" stroke="#f38ba8" stroke-width="1.5"/>
+<text x="225.0" y="254" fill="#f38ba8" text-anchor="middle">inaccessible</text>
+<rect x="130" y="310" width="190" height="100" rx="3" fill="#45475a" stroke="#585b70" stroke-width="1.5"/>
+<text x="225.0" y="364" fill="#a6adc8" text-anchor="middle">other memory</text>
+<line x1="164" y1="120" x2="164" y2="212" stroke="#f9e2af" stroke-width="2" marker-end="url(#y)"/>
+<text x="174" y="160" fill="#f9e2af">overflow</text>
+<text x="174" y="176" fill="#f9e2af">stops here</text>
+<path d="M320,150 C390,170 390,320 324,338" fill="none" stroke="#f38ba8" stroke-width="1.5" marker-end="url(#r)"/>
+<text x="384" y="236" fill="#f38ba8">a large</text>
+<text x="384" y="252" fill="#f38ba8">array can</text>
+<text x="384" y="268" fill="#f38ba8">jump over</text>
+<line x1="122" y1="215" x2="122" y2="309" stroke="#a6adc8" stroke-width="1.5" marker-end="url(#s)" marker-start="url(#s)"/>
+<text x="116" y="258" fill="#a6adc8" text-anchor="end" font-size="11">4 pages</text>
+<text x="116" y="274" fill="#a6adc8" text-anchor="end" font-size="11">16 KiB</text>
+<rect x="680" y="118" width="190" height="96" rx="3" fill="#a6e3a1" fill-opacity="0.25" stroke="#a6e3a1" stroke-width="1.5"/>
+<text x="775.0" y="140" fill="#a6e3a1" text-anchor="middle">stack of task 1</text>
+<rect x="680" y="214" width="190" height="96" rx="3" fill="#89b4fa" fill-opacity="0.25" stroke="#89b4fa" stroke-width="1.5"/>
+<text x="775.0" y="300" fill="#89b4fa" text-anchor="middle">stack of task 2</text>
+<rect x="680" y="236" width="190" height="2" rx="3" fill="#f38ba8"/>
+<line x1="714" y1="150" x2="714" y2="234" stroke="#f38ba8" stroke-width="2" marker-end="url(#r)"/>
+<text x="728" y="178" fill="#f38ba8">overflow</text>
+<text x="728" y="230" fill="#f38ba8">overwritten</text>
+<line x1="670" y1="118" x2="680" y2="118" stroke="#a6adc8" stroke-width="1.5"/>
+<text x="664" y="122" fill="#a6adc8" text-anchor="end">0x56EA3000</text>
+<line x1="670" y1="214" x2="680" y2="214" stroke="#a6adc8" stroke-width="1.5"/>
+<text x="664" y="218" fill="#a6adc8" text-anchor="end">0x56E9F000</text>
+<line x1="670" y1="310" x2="680" y2="310" stroke="#a6adc8" stroke-width="1.5"/>
+<text x="664" y="314" fill="#a6adc8" text-anchor="end">0x56E9B000</text>
+<text x="880" y="182" fill="#a6adc8" font-size="11">no gap,</text>
+<text x="880" y="198" fill="#a6adc8" font-size="11">no</text>
+<text x="880" y="214" fill="#a6adc8" font-size="11">message</text>
+<text x="24" y="452" fill="#a6adc8">Guard pages and task stacks to scale, one page is 4 KiB. The size of a process stack varies.</text>
+</svg>

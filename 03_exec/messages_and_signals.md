@@ -7,7 +7,7 @@
 
 ## Overview
 
-A server task calls `Wait()` for its port, takes one message with `GetMsg()`, answers it and waits again. With one client it works. With two clients it sometimes stops: a message sits in the port and the server sleeps. Two `PutMsg()` calls had set the same signal bit, and a bit can be set only once. `Wait()` cleared it, one message was fetched, and nothing will ever announce the second.
+A server task calls `Wait()` for its port, takes one message with `GetMsg()`, answers it and waits again. With one client it works. With two clients it sometimes stops: a message sits in the port and the server sleeps. Two `PutMsg()` calls had set the same signal bit, and a bit can be set only once. `Wait()` cleared it, one message was fetched, and nothing announces the second. If a third message arrives, the server fetches the second and is again one behind.
 
 The cause is that AmigaOS has two mechanisms where other systems have one. A **signal** is one bit in a task: "something happened", with no count and no data. A **message port** is a list plus an instruction what to do on arrival, normally "set this signal". The list carries the data and never loses anything; the signal only ends the sleep. Every rule in this article follows from that separation.
 
@@ -116,15 +116,15 @@ sequenceDiagram
     participant P as Server port
     participant S as Server task
     participant R as Reply port
-    C->>P: "PutMsg(): type = NT_MESSAGE, AddTail"
-    P-->>S: "Signal(1 << mp_SigBit)"
+    C->>P: PutMsg(): type = NT_MESSAGE, AddTail
+    P-->>S: Signal(1 << mp_SigBit)
     Note over C,S: message memory belongs to the server
-    S->>P: "GetMsg(): RemHead, repeat until NULL"
+    S->>P: GetMsg(): RemHead, repeat until NULL
     S->>S: work, write the result into the message
-    S->>R: "ReplyMsg(): type = NT_REPLYMSG, AddTail"
-    R-->>C: "Signal(1 << mp_SigBit)"
+    S->>R: ReplyMsg(): type = NT_REPLYMSG, AddTail
+    R-->>C: Signal(1 << mp_SigBit)
     Note over C,S: message memory belongs to the client
-    C->>R: "GetMsg()"
+    C->>R: GetMsg()
 ```
 
 The kernel code is short `[RE]` exec 53.89:
@@ -170,7 +170,7 @@ Nearly all of it is `Disable()` and `Enable()`, which enter supervisor mode; see
 
 `ln_Type` shows the state, but it is a debugging aid and not a lock. After `GetMsg()` the type is still `NT_MESSAGE`.
 
-There is no garbage collection for messages in flight. If the receiver ends without answering, the sender waits for ever. If the sender ends first, the reply is written into freed memory. Both sides therefore need a rule for the end, and the next example is mostly about that rule.
+There is no garbage collection for messages in flight. If the receiver ends without answering, the sender waits forever. If the sender ends first, the reply is written into freed memory. Both sides therefore need a rule for the end, and the next example is mostly about that rule.
 
 ---
 
@@ -398,6 +398,25 @@ for (;;) {
 }
 ```
 
+```mermaid
+sequenceDiagram
+    participant A as Client 1
+    participant B as Client 2
+    participant P as Server port
+    participant S as Server task
+    Note over S: busy with an earlier message
+    A->>P: PutMsg(), list length 1
+    P-->>S: Signal(), bit is set
+    B->>P: PutMsg(), list length 2
+    P-->>S: Signal(), bit was set already
+    S->>S: Wait() returns and clears the bit
+    S->>P: one GetMsg(), list length 1
+    S-->>A: ReplyMsg()
+    S->>S: Wait() sleeps, bit is clear
+    Note over P,S: one message is left, the server sleeps
+    Note over P,S: Right: GetMsg() until NULL, then Wait()
+```
+
 Two arrivals before the `Wait()` leave one message behind. The opposite also happens: the signal bit stays set after `GetMsg()`, so the next `Wait()` returns although the list is empty, and `ReplyMsg()` is called with `NULL`. Right: `while ((m = IExec->GetMsg(port)) != NULL)`.
 
 ### 2. "The Reply Port Can Be Shared by Two Tasks"
@@ -408,7 +427,7 @@ reply = IExec->AllocSysObjectTags(ASOT_PORT, TAG_DONE);     /* parent */
 IExec->WaitPort(reply);                                     /* child  */
 ```
 
-The port signals the parent. The child waits for a bit that was allocated in another task and sleeps for ever. The waiting task must create the port.
+The port signals the parent. The child waits for a bit that was allocated in another task and sleeps forever. The waiting task must create the port.
 
 ### 3. "Reading the Result After ReplyMsg() Is Safe for a Moment"
 
@@ -458,7 +477,7 @@ IExec->FreeSysObject(ASOT_PORT, port);
 ## Unknown or Not Tested
 
 - exec 54.57: the code was not read. In 54.30 (`kernel.debug`) `Signal`, `Wait`, `PutMsg`, `GetMsg`, `ReplyMsg` and `WaitPort` take the same steps as in 53.89 `[RE]`. In 54.30 and 54.57 these points were tested and match 53.89 `[Live]`: two ports with one name, a queued message that `FreeSysObject()` does not reply, and a new task of higher priority that does not run before `CreateTaskTags()` returns.
-- A `mp_Flags` action of 3 is not defined in the header. exec 53.89 and 54.30 call `mp_SigTask` as a function in this case `[RE]`. Do not use it.
+- An `mp_Flags` action of 3 is not defined in the header. exec 53.89 and 54.30 call `mp_SigTask` as a function in this case `[RE]`. Do not use it.
 - What the kernel uses `SIGB_NET` for is not documented in the SDK headers.
 
 ## References

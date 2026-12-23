@@ -134,7 +134,7 @@ On top of the block reads, amigaboot has its own read-only file system code: the
 5. Add extra list nodes: `BootDevice` if `os4_bootdevice` asks for it, and `dtb`, a small device tree with only a `/memory` node.
 6. Call the first byte of the `EXEC` file.
 
-The heap lies between T − 96 MiB and T − 64 MiB. Everything that is handed over lies in the last 64 MiB below T `[RE]`. The size of a Kickstart is therefore limited, though 48 files with less than 10 MiB in total are far from the limit `[Live]`.
+The heap lies between T − 96 MiB and T − 64 MiB. Everything that is handed over lies in the last 64 MiB below T `[RE]`; a [picture of the memory](kicklayout_and_loader.md#memory-layout) shows it together with the later stages. The size of a Kickstart is therefore limited, though 48 files with less than 10 MiB in total are far from the limit `[Live]`.
 
 ## The Contract with the Loader
 
@@ -214,7 +214,7 @@ The program was run in the emulated X5000 without a boot card. There it printed 
 | You want to | Use | Avoid when |
 |---|---|---|
 | select among several Kickstarts at each start | several `LABEL`s, `amigaboot_quiet N` | the machine must start unattended: rely on the countdown |
-| keep the DOS boot volume tied to the Kickstart | `os4_bootdevice auto` | a rescue Kickstart shall boot another partition |
+| keep the DOS boot volume tied to the Kickstart | `os4_bootdevice auto` | a rescue Kickstart must boot another partition |
 | tie one configuration to one device | `MODULE Kickstart/BootDevice` in the kicklayout | the disk moves between machines with other device names |
 | test kernel options once | `setenv` and `boota`, no `saveenv` | no serial or video console |
 | change a setting from a script | `NVSetVar` | the value is untested: a wrong `preboot` removes the menu |

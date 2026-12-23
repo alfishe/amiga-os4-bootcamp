@@ -169,6 +169,12 @@ Each `fmadd` needs the `s` of the one before. The loop cannot run faster than on
 
 *Latencies: [Cores Compared](cores_compared.md#latencies). Accumulators: latency divided by throughput `[Inferred]`.*
 
+In 28 cycles an e5500 starts 4 `fmadd` with one accumulator, 8 with two and 28 with seven. A 750 starts 7 with one and 14 with two, and more accumulators do not help it `[Inferred]`:
+
+<img src="assets/fmadd_accumulators.svg" width="980" alt="Timing of fmadd over 28 cycles: on the e5500 one accumulator leaves the unit idle for 6 of 7 cycles, two fill 2 of 7, seven start one operation in every cycle; on the 750 two accumulators already reach full speed">
+
+*Calculated from the latencies `[Manual]` in the table; loads, loop control and the limit on instructions per cycle are left out. Not measured.*
+
 What GCC 11 does with this loop at `-O2 -ffast-math -mcpu=e500mc`:
 
 | Added option | Result in the assembly |

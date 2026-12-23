@@ -1,4 +1,4 @@
-[← Home](../README.md) · [Section](README.md)
+[← Home](../README.md) · [Devices](README.md)
 
 # The USB Stack
 
@@ -59,17 +59,21 @@ Each driver instance has a process or task of its own. A driver may therefore bl
 
 ```mermaid
 sequenceDiagram
-    participant R as Residents
+    participant R as Boot sequence
     participant S as usbsys.device
     participant H as ehci.usbhcd
     participant F as Boot drivers
     participant D as Drivers on disk
-    R->>R: usbresource.library
-    R->>R: FDs and HCDs register, priority -46
+    R->>R: usbresource.library, then FDs<br/>and HCDs register, priority -46
     R->>S: init, priority -48
     S->>H: open units, init root hubs
     S->>F: start hub, keyboard, mouse drivers
-    R->>R: boot point delay waits, -49
+    activate R
+    Note over R: USB boot point delay,<br/>priority -49, holds the boot
+    F-->>S: USBIfcDriverRunning()
+    Note over S,F: A hub reports only after everything behind it was added
+    Note over R,S: The wait ends after the last report, or by timeout
+    deactivate R
     R->>R: boot menu, then DOS
     R->>S: USBCtrl START in the Startup-Sequence
     S->>S: USB stack Process, full boot
@@ -429,7 +433,7 @@ Reading it:
 
 ### Holding on to a device that has gone
 
-*Wrong*: ignoring the detach notification. *Why*: the claim keeps the structures of the stack in memory, and the port of the hub stays connected with a dead function. *Right*: reply the notification, stop the I/O, declaim.
+*Wrong*: ignoring the detach notification. *Why*: the claim keeps the structures of the stack in memory, and the port of the hub stays connected with a dead function. *Right*: reply to the notification, stop the I/O, declaim.
 
 ### Expecting all drivers to see the same truth
 

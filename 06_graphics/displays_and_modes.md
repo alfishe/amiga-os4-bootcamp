@@ -71,7 +71,7 @@ Test `DIPF_IS_RTG` (0x80000000) in `PropertyFlags` to leave out the old group, a
 | Refresh rate? | `MonitorInfo` (`DTAG_MNTR`): `TotalRows` × `TotalColorClocks` × 280 ns is the time of one frame | 828 × 57 for 1280 × 800: about 76 Hz; 525 × 113 for 640 × 480: about 60 Hz |
 | Name? | `NameInfo.Name` | empty for part of the old IDs |
 
-`[Live]`. The fields `HorTotal` and `PixelClock` of `DisplayInfo` are documented from V54.254; here they were 0. An exact refresh rate is thus not available in this version. The value from `MonitorInfo` is rounded, because `TotalColorClocks` counts whole units of 280 ns `[SDK: graphics/displayinfo.h]`; it was not compared with the timing that the driver programs.
+`[Live]`. The fields `HorTotal` and `PixelClock` of `DisplayInfo` are documented from V54.254; here they were 0. An exact refresh rate is thus not available in this version. The value from `MonitorInfo` is rounded, because `TotalColorClocks` counts whole units of 280 ns `[SDK: graphics/displayinfo.h]`; it was not compared with the timing that the driver programs. Do not take it for the measured rate either: on a screen like the Workbench, the emulated card gave a vertical blank every 16.7 ms, thus 60 Hz and not 76 ([Window to Screen](window_to_screen.md)) `[Live, emulated card]`. If the rate matters, measure the interval of `WaitTOF()`.
 
 Structures can grow. The return value of `GetDisplayInfoData()` is the number of bytes written; a program compiled with a newer header must not use fields beyond it.
 
@@ -99,7 +99,7 @@ Answers of `BestModeID()` `[Live]`:
 
 Rules that follow: always give the size **and** `BIDTAG_MinDepth`. Ask for 24 first, then for 15: on the emulated Sam460ex, 24 gave `INVALID_ID`, and 15 gave an RGB16 mode `[Live]`. Without a depth the smallest one wins, and small sizes can lead into the PAL group. The size without tags is 640 × 200 `[AutoDoc: graphics.doc/BestModeIDA]`.
 
-`BestModeID()` compares the aspect ratio first and size second. If you need "at least this size" exactly, scan the database yourself, as the example does.
+`BestModeID()` compares the aspect ratio first and the size second: the nominal size sets the ratio, and the desired size, which defaults to the nominal one, decides between modes of the same ratio `[AutoDoc: graphics.doc/BestModeIDA]`. If you need "at least this size" exactly, scan the database yourself, as the example does.
 
 ## Screens
 

@@ -113,18 +113,29 @@ sequenceDiagram
     participant A as Application
     participant W as Warp3D driver
     participant G as Graphics card
+    A->>A: transform vertices, load textures
     A->>W: W3D_LockHardware()
-    W-->>A: W3D_SUCCESS or W3D_NOTVISIBLE
-    A->>W: W3D_ClearBuffers()
-    loop for each batch
-        A->>W: W3D_BindTexture(), pointers
-        A->>W: W3D_DrawArray() or W3D_DrawElements()
-        W->>G: commands
+    alt W3D_NOTVISIBLE
+        W-->>A: no lock
+        A->>A: skip the frame, do not unlock
+    else W3D_SUCCESS
+        W-->>A: locked
+        activate W
+        Note over A,G: system may be frozen: no DOS calls, no waiting
+        A->>W: W3D_ClearBuffers()
+        loop for each batch
+            A->>W: W3D_BindTexture(), pointers
+            A->>W: W3D_DrawArray() or W3D_DrawElements()
+            W->>G: commands
+        end
+        A->>W: W3D_UnLockHardware()
+        deactivate W
+        A->>W: W3D_FlushFrame()
+        A->>A: copy the back buffer to the window
     end
-    A->>W: W3D_UnLockHardware()
-    A->>W: W3D_FlushFrame()
-    A->>A: copy the back buffer to the window
 ```
+
+The bar in the diagram is the time under the lock; everything that can be done outside it stands outside.
 
 **The lock.** Drawing and clearing need `W3D_LockHardware()`. It fixes the bitmap in video memory and gives the task exclusive access to the drawing engine. The documentation is blunt: depending on the driver, the function may forbid multitasking or even disable interrupts, and the system is frozen in the locked state [AutoDoc warp3d.doc/W3D_LockHardware]. From this follow the rules:
 
@@ -485,7 +496,7 @@ There is no view-volume clipping. `W3D_AUTOCLIP` and the scissor limit pixels, b
 
 - SDK 54.25: `warp3d/warp3d.h`, `interfaces/warp3d.h`; Autodoc `warp3d.doc`
 - Hans-Joerg Frieden and Thomas Frieden, *Warp3D V5 API Changes*, 2005 (in the Warp3D SDK as `w3d_multitexture_ext.pdf`), cited above as "Warp3D V5 paper"
-- x5000-emu, `docs/qemu-patches.md` §3.55, §3.146; `testdata/evidence/w3d-games/README.md`
+- x5000-emu, `docs/qemu-patches.md` §3.55, §3.146, §3.152; `testdata/evidence/w3d-games/README.md`
 - [UserDoc:Warp3D, AmigaOS wiki](https://wiki.amigaos.net/wiki/UserDoc:Warp3D): driver settings and card notes [Web]
 
 ## See Also

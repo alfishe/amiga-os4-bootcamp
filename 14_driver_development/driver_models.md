@@ -21,19 +21,33 @@ What all classes share is small, and it is the whole common layer:
 
 ```mermaid
 flowchart TB
-    APP["Application"]
-    DOS["dos.library"] --> FS["File system process"]
-    FS --> BLK["Block device<br/>p5020sata.device"]
-    GFX["graphics.library"] --> CARD["PCIGraphics.card"] --> CHIP["ATIRadeon.chip, RadeonHD.chip"]
-    AHI["ahi.device"] --> AUD["DEVS:AHI/*.audio"]
-    NET["TCP/IP stack"] --> ETH["DEVS:Networks/*.device"]
-    USB["usbsys.device"] --> HCD["*.usbhcd device"]
-    USB --> FD["*.usbfd library"]
-    APP --> DOS & GFX & AHI & NET
-    BLK & CHIP & AUD & ETH & HCD --> K["expansion.library, IExec, hardware"]
+    subgraph SVC["System services"]
+        DOS["dos.library"] --> FS["File system process"]
+        GFX["graphics.library"]
+        AHI["ahi.device"]
+        NET["TCP/IP stack"]
+    end
+    subgraph DRV["Drivers"]
+        SATA["p5020sata.device,<br/>block device"]
+        CARD["PCIGraphics.card"] --> CHIP["ATIRadeon.chip,<br/>RadeonHD.chip"]
+        AUD["DEVS:AHI/*.audio"]
+        ETH["DEVS:Networks/*.device"]
+    end
+    subgraph USBG["USB"]
+        UD["usbdisk.device,<br/>block device"] -->|"transfers"| USB["usbsys.device,<br/>the stack"]
+        USB <-->|"starts it /<br/>its transfers"| FD["*.usbfd library"]
+        FD -->|"massstorage<br/>creates"| UD
+        USB --> HCD["*.usbhcd device"]
+    end
+    K["Hardware access: expansion.library, IExec, registers"]
+    FS --> SATA & UD
+    GFX --> CARD
+    AHI --> AUD
+    NET --> ETH
+    SATA & CHIP & AUD & ETH & HCD --> K
 ```
 
-The arrows show who calls whom. `usbsys.device` is in the middle of its class: it calls the host controller driver below and it starts the function drivers above. `massstorage.usbfd` closes a loop: it creates `usbdisk.device` and needs mounter.library, so a USB disk appears to DOS as one more block device [RE: strings of `massstorage.usbfd` 53.83].
+The arrows show who calls whom, unless their label says something else. `usbsys.device` is in the middle of its class: it calls the host controller driver below it and starts the function drivers, which send their transfers back through it. `massstorage.usbfd` closes a loop: it creates `usbdisk.device` and needs mounter.library, so a USB disk appears to DOS as one more block device [RE: strings of `massstorage.usbfd` 53.83]. Its transfers go through the USB stack and not to a controller of its own: the task of `massstorage.usbfd` holds the claim on the interface ([The USB Stack](../09_devices/usb_stack.md)).
 
 ### The four module kinds
 
@@ -77,22 +91,36 @@ Drivers for a piece of hardware are plain command devices. The devices that have
 
 ## Who loads a driver, and when
 
-There are three loading times, and they decide what a driver may use.
+The time of loading decides what a driver may use. The bold arrow is the border: to the left of it there is no DOS, no process and no file.
 
 ```mermaid
-sequenceDiagram
-    participant K as Kernel residents
-    participant D as DOS boot
-    participant S as Startup-Sequence
-    participant U as First user
-    K->>K: graphics card and chip, priority 63
-    K->>K: SATA, USB host and boot function drivers, -46
-    K->>K: usbsys.device starts the stack, -48
-    D->>D: mounter starts file systems
-    S->>S: AHI mode files open each audio driver
-    S->>S: network stack opens its device
-    U->>U: serial, printer, Warp3D, AmigaInput
+flowchart LR
+    subgraph L1["Kernel: residents of the Kickstart"]
+        direction TB
+        A["63: graphics.library,<br/>card and chip"] --> B["-45: mounter.library"]
+        B --> C["-46: SATA driver,<br/>USB host drivers,<br/>USB boot function drivers"]
+        C --> D["-48: usbsys.device,<br/>starts the USB stack"]
+    end
+    subgraph L2["dos.library"]
+        direction TB
+        E["File system of the<br/>boot partition"]
+    end
+    subgraph L3["Startup scripts"]
+        direction TB
+        F["USBCtrl START:<br/>function drivers from disk"]
+        H["Network stack:<br/>its device"]
+        G["Start sound: AHI,<br/>audio drivers"]
+    end
+    subgraph L4["First user"]
+        direction TB
+        I["OpenDevice():<br/>serial, printer"]
+        J["Warp3D, AmigaInput:<br/>their drivers"]
+    end
+    L1 ==>|"from here on:<br/>DOS, processes, files"| L2
+    L2 --> L3 --> L4
 ```
+
+*Order and priorities: kernel 53.89 on the emulated X5000 [Live], see [Resident Modules](../02_boot/resident_modules.md) and [Startup to Workbench](../02_boot/startup_to_workbench.md). In FE Update 3 `ehci.usbhcd` has −45. The mounter finds the partitions on the left side; their file systems start on the right side.*
 
 **From the Kickstart.** The module is listed in the kicklayout. amigaboot reads the file, and `Kickstart/loader` links it into memory before the kernel starts. Its resident tag is initialized before dos.library exists. The boot log shows it plainly: `p5020sata.device` prints `Library "dos.library" not found` and carries on [Live]. Such a driver cannot read a preferences file, cannot start a process and must run from what is in the kicklayout. See [kicklayout and loader](../02_boot/kicklayout_and_loader.md) and [resident modules](../02_boot/resident_modules.md).
 
@@ -173,7 +201,7 @@ Both APIs repeat the pattern of a front library and private driver libraries. Th
 
 The driver is a library whose `main` interface has the `AHIsub_` functions, documented for third parties: `AHIsub_AllocAudio()`, `AHIsub_Start()`, `AHIsub_Update()`, `AHIsub_Stop()`, `AHIsub_GetAttr()`, `AHIsub_HardwareControl()` and a few more [AutoDoc: `ahi_sub.doc`]. The driver tells AHI in the return value of `AHIsub_AllocAudio()` how much it wants to do itself. With `AHISF_MIXING` AHI mixes the channels in software and calls back into its mixer through a hook in the control structure.
 
-The hardware is found by **library initialization failing or not**. At startup each mode file in `DEVS:AudioModes` causes its driver to be opened. The driver looks for its PCI IDs during its library init and gives up when there is no card. In the log this reads as a series of `Initializing native autoinit fm801.audio` followed by `Library "fm801.audio" not found` [Live]. With an emulated ES1370 added to the machine, `sb128.audio` printed `SB128 found!`, installed an interrupt server on virtual interrupt 57 and stayed loaded, before any program played a sound [Live].
+The hardware is found by **library initialization failing or not**. The first program that opens `ahi.device`, on a stock system the start sound, makes AHI read the mode files in `DEVS:AudioModes`, and each file causes its driver to be opened ([AHI](../09_devices/ahi_audio.md)). The driver looks for its PCI IDs during its library init and gives up when there is no card. In the log this reads as a series of `Initializing native autoinit fm801.audio` followed by `Library "fm801.audio" not found` [Live]. With an emulated ES1370 added to the machine, `sb128.audio` printed `SB128 found!`, installed an interrupt server on virtual interrupt 57 and stayed loaded [Live]. The scan comes before the first sound is played.
 
 The autodoc asks drivers not to mix in the hardware interrupt but to signal a task or cause a software interrupt, and it warns that the driver must clear the CPU caches when the card reads the buffer by DMA [AutoDoc: `ahi_sub.doc/AHIsub_Start`].
 

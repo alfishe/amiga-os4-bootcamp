@@ -100,6 +100,10 @@ word 1:  lowest bit 0 = valid; upper four bits 0 = address below 4 GiB
 physical address = 0x14A5E000 + 0xE34 = 0x14A5EE34
 ```
 
+<img src="assets/virtual_to_physical_walk.svg" width="800" alt="The digits 5D4C6 of the virtual address select a table entry that supplies the page 14A5E; the last three digits E34 pass unchanged into the physical address 14A5EE34">
+
+*The numbers of the example above, exec 53.89, emulated X5000 [Live]; meaning of the bits from the TLB miss handler [RE], see [The Page Table](../03_exec/virtual_memory_pager.md#the-page-table).*
+
 `gva2gpa` gave the same address while the page was in the TLB `[Live]`. The method is a property of this kernel and this machine. A Pegasos II or Sam460 has another MMU and another table: see [MMU](../17_powerpc/mmu.md).
 
 ## Step 2: The Lists With os4probe.py
@@ -138,7 +142,8 @@ What the script does, step by step:
 
 Limits:
 
-- The script knows exec 53.x on the X5000 only: ExecBase at address 4 and the flat table are properties of that combination.
+- The script knows the X5000 only: ExecBase at address 4 and the flat table are properties of its kernels. It was written for exec 53.89 and also read the lists of 54.30 and 54.57 `[Live]`.
+- `tasks` shows the running task, `TaskReady` and `TaskWait`. A crashed or suspended task is in none of them ([Kernel Locks and Deadlocks](../03_exec/kernel_locks_and_deadlocks.md#hang-2-an-alert-under-a-lock)). A task that is missing from the list is a finding.
 - It ignores the upper address bits in word 1 of the table, so it cannot read device memory by virtual address `[RE]` (its source).
 - It reads only. Changing a list from outside while the kernel uses it would be a way to crash the guest.
 - A stop of the guest is a stop of its clock. Network connections and time measurements notice it.
@@ -313,7 +318,7 @@ A typical use of both: run a test program inside, then look from outside why it 
 1. `screendump`. A requester or crash window may simply wait for an answer.
 2. The end of the serial log: a crash report? [Crash Logs](crash_logs.md).
 3. `info registers`, five times. Always the same loop outside idle: a program or driver runs without end.
-4. `os4probe.py ... tasks`. Look at **state** first: `crashed` and `suspended` name the culprit.
+4. `os4probe.py ... tasks`. Look first for a task that is **missing**: a crashed or suspended task is in neither list, and the serial log names it.
 5. `taskstack.py` for `input.device`, `Workbench` and your program. Who waits for 0x10?
 6. Follow the owners of the semaphores.
 7. Only now restart. Everything above is gone afterwards.

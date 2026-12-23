@@ -26,7 +26,7 @@ State "open" means: present in the newest version named in the second column. "U
 |---|---|---|---|---|
 | [K1](#k1-deadlock-in-the-pager) | kernel 53.89, 54.30, 54.57 | the whole desktop freezes, keyboard and mouse seem dead | code | open in all three; patch exists for the emulator |
 | [K2](#k2-alert-with-the-memory-lock-held) | kernel 53.89, 54.30, 54.57 | one bad `FreeVec()` in one program can freeze the system | code | open in all three; patch as K1 |
-| [K3](#k3-interrupt-chains-do-not-stop) | kernel 53.89, 54.30, 54.57 | an interrupt server's result 1 does not end the chain | likely | open |
+| [K3](#k3-interrupt-chains-do-not-stop) | kernel 53.89, 54.30, 54.57 | an interrupt server's result 1 does not end the chain | code | open |
 | [K4](#k4-extended-memory-policies) | kernel 53.89, 54.30, 54.57 | `Map()` crashes in the kernel | code | open |
 | [K5](#k5-wrong-statements-in-crash-reports) | kernel 53.89, 54.30, 54.57 | the crash report calls a store a load; offsets are too small by 4 or by 0x24 | code | text fixed in 54.30; offsets open in all three |
 | [K6](#k6-crash-report-cut-off) | kernel 53.89 | no disassembly and no stack trace after a jump to address 0 | likely | fixed in 54.30 (FE Update 2) |
@@ -45,7 +45,7 @@ State "open" means: present in the newest version named in the second column. "U
 | [F4](#f4-other-limits-above-2-tib) | mounter.library, usbdisk.device 53.83 | wrong partition geometry; read errors | likely | mounter: open, unchanged file; USB: 53.86 not tested |
 | [F5](#f5-relative-soft-links-in-the-root-of-ram) | dos.library 53.158 with ram-handler 53.172 | a relative soft link in the root of `RAM:` cannot be locked or opened | likely | fixed in FE Update 2 |
 | [F6](#f6-ngfs-loses-changes-at-dismount) | NGFileSystem 54.34 | a file is missing after `FlushVolume()` and `DismountDevice()`: **data loss** | code | open, unchanged file |
-| [F7](#f7-ngfs-with-an-invalid-root-directory) | NGFileSystem 54.34 | every program that touches the volume crashes or waits for ever | code | open, unchanged file |
+| [F7](#f7-ngfs-with-an-invalid-root-directory) | NGFileSystem 54.34 | every program that touches the volume crashes or waits forever | code | open, unchanged file |
 | [F8](#f8-ngfcheck-repairs-only-a-part) | `C:NGFCheck` 54.23 | after `Repair` blocks of a file are still marked as free: **data loss** later | likely | open, unchanged file |
 | [F9](#f9-hard-links-in-the-root-of-ram) | ram-handler 54.24 | `MakeLink()` for a hard link in the root of `RAM:` crashes the calling program and blocks `RAM:` | code | open; **new in FE Update 2**; easy way round |
 | [F10](#f10-waitforchildexit-misses-the-end-of-a-child) | dos.library 54.112 | `WaitForChildExit()` waits without a limit if the child ends within 0.2 s after the call | code | stated as fixed in 54.120 (FE Update 3); easy way round |
@@ -67,7 +67,7 @@ State "open" means: present in the newest version named in the second column. "U
 
 ### K1: Deadlock in the pager
 
-The functions that map and unmap pages take two locks in opposite orders. If one task allocates a stack while another frees one, both wait for ever, and every task that later needs memory joins them. The first visible sign is often dead input, which looks like a USB problem.
+The functions that map and unmap pages take two locks in opposite orders. If one task allocates a stack while another frees one, both wait forever, and every task that later needs memory joins them. The first visible sign is often dead input, which looks like a USB problem.
 
 | | |
 |---|---|
@@ -91,7 +91,7 @@ Explanation and diagram: [Kernel Locks and Deadlocks](../03_exec/kernel_locks_an
 
 ### K2: Alert with the memory lock held
 
-`FreeVec()` with an address that lies in a memory area but has no page leads to `Alert(AN_BadFreeAddr)`, number 0x0100000F. Two kernel functions raise this alert while they hold the semaphore of the memory areas. The alert suspends the task, the semaphore stays taken, and the next task that allocates memory waits for ever. The observed case is a free of a garbage address (L1). A second `FreeVec()` of one block takes this path if its page is already gone [Inferred]; that was not tested.
+`FreeVec()` with an address that lies in a memory area but has no page leads to `Alert(AN_BadFreeAddr)`, number 0x0100000F. Two kernel functions raise this alert while they hold the semaphore of the memory areas. The alert suspends the task, the semaphore stays taken, and the next task that allocates memory waits forever. The observed case is a free of a garbage address (L1). A second `FreeVec()` of one block takes this path if its page is already gone [Inferred]; that was not tested.
 
 **Same in 54.57.** Both functions are the same as in 54.30, instruction for instruction (0x010569F4 and 0x01056ED0 in the stock kernel) [RE]. A program that called `FreeVec()` with 0x74652031 stopped the report at the usual place, and soon afterwards Workbench, a file system and five other tasks waited, directly or in a chain, for the memory lock of the suspended program [Live].
 
@@ -109,7 +109,7 @@ What to do: find the bad free. Set pointers to NULL after freeing, see [Memory](
 
 ### K3: Interrupt chains do not stop
 
-The autodoc says that a server that returns 1 ends the processing of the chain. In a test with 53.89 the second server was still called in 46 of 46 cases on a hardware line and in 87 of 87 on the vertical blank chain. On that chain 54.30 and 54.57 do the same, 75 of 75 each [Live]. Each server must examine its own hardware and tolerate calls for nothing. Details: [Interrupts and exceptions](../03_exec/interrupts_and_exceptions.md).
+The autodoc says that a server that returns 1 ends the processing of the chain. In a test with 53.89 the second server was still called in 46 of 46 cases on a hardware line and in 87 of 87 on the vertical blank chain. On that chain 54.30 and 54.57 do the same, 75 of 75 each [Live]. The article linked below gives 112 of 112 and 109 of 109 for these two kernels: that is another run with a longer test, and the result is the same. In all three kernels one function walks the chains of all sources and never looks at the result [RE]. Each server must examine its own hardware and tolerate calls for nothing. Details: [Interrupts and exceptions](../03_exec/interrupts_and_exceptions.md).
 
 Whether the code or the documentation is wrong is a matter of opinion. For the author of a driver only the behavior counts.
 
@@ -187,7 +187,7 @@ Handlers for a data access (`TRAPNUM_DATA_SEGMENT_VIOLATION`) use another path a
 [HAL_SuspendTaskWithUpdate] Suspending 0x5BB8AC40 with state=2, DAR=0xC1E4022E, at IP=0x0181CAA8, LR=0x0182C9C4
 ```
 
-The report then broke off at "Registers pointing to code:", as in K2, and the guest did not recover. By the code, `AVT_Alignment` above 16 takes the same path; plain shared memory of size 0 gave a valid pointer. **54.30 and 54.57 return NULL** for every type [Live]. Test the size before the call, see [Memory](../03_exec/memory.md).
+The report then broke off at "Registers pointing to code:", as in K2, and the guest did not recover. By the code, `AVT_Alignment` above 16 takes the same path; plain shared memory of size 0 gave a valid pointer. **54.30 and 54.57 return NULL** forevery type [Live]. Test the size before the call, see [Memory](../03_exec/memory.md).
 
 ### K11: CacheClearE() for generated code
 

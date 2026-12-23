@@ -1,0 +1,76 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 520" font-family="'Menlo','Consolas','Courier New',monospace" font-size="12">
+<title>Who waits during an interrupt, 68k and PowerPC</title>
+<desc>68k: a level 5 interrupt suspends a level 1 handler. PowerPC under exec: bit EE is 0 from the first server to the task switch; server B, the soft interrupt and the woken task wait one after the other.</desc>
+<defs><marker id="aa6adc8" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#a6adc8"/></marker><marker id="af9e2af" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#f9e2af"/></marker><marker id="aa6e3a1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#a6e3a1"/></marker><marker id="af38ba8" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#f38ba8"/></marker><marker id="a89b4fa" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#89b4fa"/></marker><marker id="a89dceb" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#89dceb"/></marker><marker id="acba6f7" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#cba6f7"/></marker><marker id="afab387" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#fab387"/></marker><marker id="a94e2d5" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#94e2d5"/></marker><pattern id="hatch" width="8" height="8" patternUnits="userSpaceOnUse"><rect x="0" y="0" width="8" height="8" fill="#1e1e2e"/><path d="M-2,2 L2,-2 M0,8 L8,0 M6,10 L10,6" stroke="#f38ba8" stroke-width="1.2"/></pattern></defs>
+<rect x="0" y="0" width="900" height="520" rx="6" fill="#1e1e2e"/>
+<text x="24" y="30" font-size="14" font-weight="bold" fill="#cdd6f4">68k: a higher level interrupts a lower one</text>
+<text x="24" y="63" fill="#cdd6f4">serial receive, level 5</text>
+<line x1="210" y1="77" x2="876" y2="77" stroke="#45475a" stroke-width="1"/>
+<text x="24" y="97" fill="#cdd6f4">disk block, level 1</text>
+<line x1="210" y1="111" x2="876" y2="111" stroke="#45475a" stroke-width="1"/>
+<text x="24" y="131" fill="#cdd6f4">interrupted task</text>
+<line x1="210" y1="145" x2="876" y2="145" stroke="#45475a" stroke-width="1"/>
+<rect x="420" y="46" width="110" height="26" rx="3" fill="#cba6f7" fill-opacity="0.25" stroke="#cba6f7" stroke-width="1.5"/>
+<text x="475" y="63" text-anchor="middle" fill="#cba6f7">handler runs</text>
+<rect x="290" y="80" width="130" height="26" rx="3" fill="#89dceb" fill-opacity="0.25" stroke="#89dceb" stroke-width="1.5"/>
+<text x="355" y="97" text-anchor="middle" fill="#89dceb">handler runs</text>
+<rect x="420" y="80" width="110" height="26" rx="3" fill="none" stroke="#9399b2" stroke-width="1.5" stroke-dasharray="5,4"/>
+<text x="475" y="97" text-anchor="middle" fill="#a6adc8">interrupted</text>
+<rect x="530" y="80" width="110" height="26" rx="3" fill="#89dceb" fill-opacity="0.25" stroke="#89dceb" stroke-width="1.5"/>
+<text x="585" y="97" text-anchor="middle" fill="#89dceb">goes on</text>
+<rect x="210" y="114" width="80" height="26" rx="3" fill="#a6e3a1" fill-opacity="0.25" stroke="#a6e3a1" stroke-width="1.5"/>
+<text x="250" y="131" text-anchor="middle" fill="#a6e3a1">runs</text>
+<rect x="290" y="114" width="350" height="26" rx="3" fill="none" stroke="#9399b2" stroke-width="1.5" stroke-dasharray="5,4"/>
+<text x="465" y="131" text-anchor="middle" fill="#a6adc8">interrupted</text>
+<rect x="640" y="114" width="236" height="26" rx="3" fill="#a6e3a1" fill-opacity="0.25" stroke="#a6e3a1" stroke-width="1.5"/>
+<text x="758" y="131" text-anchor="middle" fill="#a6e3a1">runs</text>
+<line x1="24" y1="166" x2="876" y2="166" stroke="#585b70" stroke-width="1"/>
+<text x="24" y="194" font-size="14" font-weight="bold" fill="#cdd6f4">PowerPC and ExecSG: no nesting, everybody waits in one queue</text>
+<text x="298" y="224" font-size="11" fill="#89dceb">A: interrupt</text>
+<line x1="290" y1="210" x2="290" y2="231" stroke="#89dceb" stroke-width="1.5" marker-end="url(#a89dceb)"/>
+<text x="423" y="224" font-size="11" fill="#cba6f7">B: interrupt</text>
+<line x1="415" y1="210" x2="415" y2="231" stroke="#cba6f7" stroke-width="1.5" marker-end="url(#acba6f7)"/>
+<text x="24" y="249" fill="#cdd6f4">bit EE</text>
+<line x1="210" y1="263" x2="876" y2="263" stroke="#45475a" stroke-width="1"/>
+<rect x="210" y="232" width="80" height="26" rx="3" fill="#a6e3a1" fill-opacity="0.25" stroke="#a6e3a1" stroke-width="1.5"/>
+<text x="250" y="249" text-anchor="middle" fill="#a6e3a1">EE = 1</text>
+<rect x="290" y="232" width="440" height="26" rx="3" fill="#f38ba8" fill-opacity="0.35" stroke="#f38ba8" stroke-width="1.5"/>
+<text x="510" y="249" text-anchor="middle" font-weight="bold" fill="#cdd6f4">EE = 0: no other interrupt, no timer tick</text>
+<rect x="730" y="232" width="146" height="26" rx="3" fill="#a6e3a1" fill-opacity="0.25" stroke="#a6e3a1" stroke-width="1.5"/>
+<text x="803" y="249" text-anchor="middle" fill="#a6e3a1">EE = 1</text>
+<text x="24" y="289" fill="#cdd6f4">server of source A</text>
+<line x1="210" y1="303" x2="876" y2="303" stroke="#45475a" stroke-width="1"/>
+<text x="24" y="323" fill="#cdd6f4">server of source B</text>
+<line x1="210" y1="337" x2="876" y2="337" stroke="#45475a" stroke-width="1"/>
+<text x="24" y="357" fill="#cdd6f4">soft interrupt</text>
+<line x1="210" y1="371" x2="876" y2="371" stroke="#45475a" stroke-width="1"/>
+<text x="24" y="391" fill="#cdd6f4">woken task</text>
+<line x1="210" y1="405" x2="876" y2="405" stroke="#45475a" stroke-width="1"/>
+<text x="24" y="425" fill="#cdd6f4">interrupted task</text>
+<line x1="210" y1="439" x2="876" y2="439" stroke="#45475a" stroke-width="1"/>
+<rect x="290" y="272" width="190" height="26" rx="3" fill="#89dceb" fill-opacity="0.25" stroke="#89dceb" stroke-width="1.5"/>
+<text x="385" y="289" text-anchor="middle" fill="#89dceb">runs, calls Cause()</text>
+<rect x="415" y="306" width="65" height="26" rx="3" fill="none" stroke="#9399b2" stroke-width="1.5" stroke-dasharray="5,4"/>
+<text x="447.5" y="323" text-anchor="middle" fill="#a6adc8">waits</text>
+<rect x="480" y="306" width="160" height="26" rx="3" fill="#cba6f7" fill-opacity="0.25" stroke="#cba6f7" stroke-width="1.5"/>
+<text x="560" y="323" text-anchor="middle" fill="#cba6f7">runs, calls Signal()</text>
+<rect x="400" y="340" width="240" height="26" rx="3" fill="none" stroke="#9399b2" stroke-width="1.5" stroke-dasharray="5,4"/>
+<text x="520" y="357" text-anchor="middle" fill="#a6adc8">queued</text>
+<rect x="640" y="340" width="90" height="26" rx="3" fill="#f9e2af" fill-opacity="0.25" stroke="#f9e2af" stroke-width="1.5"/>
+<text x="685" y="357" text-anchor="middle" fill="#f9e2af">runs</text>
+<rect x="590" y="374" width="140" height="26" rx="3" fill="none" stroke="#9399b2" stroke-width="1.5" stroke-dasharray="5,4"/>
+<text x="660" y="391" text-anchor="middle" fill="#a6adc8">ready, waits</text>
+<rect x="730" y="374" width="146" height="26" rx="3" fill="#fab387" fill-opacity="0.25" stroke="#fab387" stroke-width="1.5"/>
+<text x="803" y="391" text-anchor="middle" fill="#fab387">runs</text>
+<rect x="210" y="408" width="80" height="26" rx="3" fill="#a6e3a1" fill-opacity="0.25" stroke="#a6e3a1" stroke-width="1.5"/>
+<text x="250" y="425" text-anchor="middle" fill="#a6e3a1">runs</text>
+<rect x="290" y="408" width="440" height="26" rx="3" fill="none" stroke="#9399b2" stroke-width="1.5" stroke-dasharray="5,4"/>
+<text x="510" y="425" text-anchor="middle" fill="#a6adc8">interrupted</text>
+<rect x="730" y="408" width="146" height="26" rx="3" fill="none" stroke="#9399b2" stroke-width="1.5" stroke-dasharray="5,4"/>
+<text x="803" y="425" text-anchor="middle" fill="#a6adc8">waits its turn</text>
+<line x1="290" y1="260" x2="290" y2="438" stroke="#f38ba8" stroke-width="1" stroke-dasharray="3,4"/>
+<line x1="730" y1="260" x2="730" y2="438" stroke="#f38ba8" stroke-width="1" stroke-dasharray="3,4"/>
+<text x="24" y="468" fill="#a6adc8">Filled: runs. Dashed: has to wait. Not to scale: no durations of the single stages were measured.</text>
+<text x="24" y="486" fill="#a6adc8">Left out: saving and restoring registers, and masking the source in the interrupt controller.</text>
+<text x="24" y="504" fill="#a6adc8">Assumed: the woken task has a higher priority than the interrupted one, and nobody holds Forbid().</text>
+</svg>

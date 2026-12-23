@@ -27,10 +27,13 @@ flowchart TB
     PG --> BE["Page backend<br/>pool of physical pages"]
     PG --> PT["Page table<br/>one entry per virtual page"]
     PG -->|"page is swapped out"| PAGER["Pager<br/>RAM or disk"]
-    PT -->|"refill on a miss"| TLB["TLB in the CPU"]
-    TLB -->|"invalid entry"| FAULT["Page fault handler"]
+    PT --> MISS["TLB miss handler<br/>reads the entry"]
+    MISS -->|"valid entry"| TLB["TLB in the CPU"]
+    MISS -->|"invalid entry"| FAULT["Page fault handler"]
     FAULT --> VMA
 ```
+
+The path from the page table to the TLB is that of the X5000, where the kernel fills the TLB `[RE]`. The G4 of the Pegasos II searches its table in hardware `[Web]`, see [MMU](../17_powerpc/mmu.md#hash-table-machines).
 
 | Layer | Question it answers | Evidence |
 |---|---|---|
@@ -86,7 +89,7 @@ The meaning of the bits follows from the TLB miss handler, which copies them int
           0x00000001   1 = entry is invalid: go to the fault handler
 ```
 
-The handler tests the lowest bit of word 1 first. If it is set, control passes to the data storage exception at vector 0x300 and nothing is loaded into the TLB. A page can therefore keep its old physical address and rights in word 0 and still be inaccessible.
+The handler tests the lowest bit of word 1 first. If it is set, control passes to the data storage exception at vector 0x300 and nothing is loaded into the TLB. A page can therefore keep its old physical address and rights in word 0 and still be inaccessible. [Live Inspection](../13_diagnostics/live_inspection.md#translating-by-hand) shows the walk for one address as a picture.
 
 Entries as found `[Live]`:
 
@@ -232,6 +235,7 @@ read back 0x22222222 at 0xe00000
 ### Rules for Windows
 
 - Base address and offset must be multiples of the page size `[AutoDoc]`. Pass NULL as the base and let exec choose.
+- An address that you pass is only a wish: if it is not free, exec moves the window. With `EXTMEMF_FAIL_UNAVAIL` the call returns NULL instead `[AutoDoc]`. Always test the result, and use only the address that `Map()` returns.
 - **Do not hand a window to anything that does DMA.** The autodoc explicitly includes device I/O and dos.library calls like `Read()` `[AutoDoc]`. Read into a normal buffer and copy.
 - The address may lie anywhere. Windows were mapped at 0x00010000 and at 0xF8020000 `[Live]`, outside both heaps and also above 2 GiB. Code that treats a pointer as a signed integer fails here.
 - A second window onto pages that are mapped already returned NULL, both with and without `EXTMEMF_READONLY` `[Live]`. Do not use two windows as an alias of the same data.
@@ -278,6 +282,8 @@ The page layer is protected by several semaphores. Three matter here: a page loc
 
 `PageMap` alone takes only the backend lock. The wrong order arises because `PageGet` still holds the page lock when it calls the refill `[RE]` exec 54.30, `PageGet` at 0x0104CB18–0x0104CB5C, `PageMap` at 0x0104D118. 54.57 has the same code.
 
+The function that allocates pages for an extended memory object adds one more pair: it takes the backend lock and then the allocator lock, while a refill takes them the other way round. This pair hung 54.57 once `[Live]` `[RE]`, see [Hang 1](kernel_locks_and_deadlocks.md#hang-1-page-lock-against-backend-lock).
+
 ```mermaid
 sequenceDiagram
     participant A as Shell: allocates a stack
@@ -286,8 +292,8 @@ sequenceDiagram
     participant C as Ending command: frees a stack
     A->>P: obtain (PageGet)
     C->>B: obtain (PageUnmap)
-    A->>B: obtain (refill, PageMap): waits for C
-    C->>P: obtain: waits for A
+    A->>B: obtain (refill, PageMap): waits for the command
+    C->>P: obtain: waits for the Shell
     Note over A,C: both wait forever
     Note over P,B: every task that allocates<br/>pages now queues up behind them
 ```

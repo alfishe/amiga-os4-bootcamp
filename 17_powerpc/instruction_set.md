@@ -73,7 +73,7 @@ bit   0    4    8    12   16   20   24   28  31
        └ set by integer instructions with a dot, and by stwcx.
 ```
 
-A compare names its field, `cmpwi cr7,r9,0`; without a name it is CR0. The branch names it again: `beq cr7,target`. Between the two any number of instructions can stand, because **loads, moves and plain arithmetic do not change CR**. Only the form with a dot does: `mr.`, `andi.`, `add.`. In the 68k almost every instruction overwrites the condition codes, so a test has to stand directly before its branch. Here it usually does not, and in a listing you look upwards for the last compare *of the same field*.
+A compare names its field, `cmpwi cr7,r9,0`; without a name it is CR0. The branch names it again: `beq cr7,target`. Between the two any number of instructions can stand, because **loads, moves and plain arithmetic do not change CR**. Only the form with a dot does: `mr.`, `andi.`, `add.`. AltiVec compares with a dot set CR6 `[Manual]` (EREF 2.0, §4.6). In the 68k almost every instruction overwrites the condition codes, so a test has to stand directly before its branch. Here it usually does not, and in a listing you look upwards for the last compare *of the same field*.
 
 `cmpwi` and `cmpw` compare signed, `cmplwi` and `cmplw` ("logical") unsigned. The branch does not know the difference; the compare tells you the C type.
 
@@ -133,7 +133,13 @@ There is no signed byte load. `lbz` followed by `extsb` means `signed char` or `
 | – | `rlwinm r3,r3,27,24,31` | `(x >> 5) & 0xFF` |
 | `insrwi r3,r4,8,16` | `rlwimi r3,r4,8,16,23` | replaces bits: `x = (x & ~0xFF00) \| ((y & 0xFF) << 8)` |
 
-To read one: `ME` = 31 means "a field, right-aligned", and its width is 32 − `MB`. The start is 32 − `SH` bits from the right end. The last two rows are what GCC made of the C expression on the right `[RE]`. `objdump -M raw` prints the middle column.
+To read one: `ME` = 31 means "a field, right-aligned", and its width is 32 − `MB`. The start is 32 − `SH` bits from the right end. The last two rows are what GCC made of the C expression on the right `[RE]`. `objdump -M raw` prints the middle column. If `MB` is greater than `ME`, the mask wraps around: it keeps the bits from `MB` to 31 and from 0 to `ME` `[Manual]` (EREF 2.0, Table 5-3).
+
+The picture follows each bit through the fifth and the first row of the table:
+
+<img src="assets/rlwinm_rotate_mask.svg" width="1000" alt="Three rows of 32 bits: source bits 19 to 26 move to positions 24 to 31 by a rotation left by 27, then the mask clears positions 0 to 23. Below, slwi by 2: source bits 2 to 31 move to positions 0 to 29">
+
+*Drawn from the definition of `rlwinm` (EREF 2.0, §5, and Appendix C.3 for `slwi`) `[Manual]`; it holds for all cores.*
 
 ### Sequences That Are One Operation
 

@@ -25,6 +25,22 @@ The name of the assign shows the split:
 | Callable from 68k code | possible | no |
 | Can export variables by name | no, only fields of the library base | yes |
 
+Two programs that use the same object and the same library show the difference in memory:
+
+```mermaid
+flowchart LR
+    FILE["SOBJS:plug.so"] -->|"loaded by A"| C1
+    FILE -->|"loaded by B"| C2
+    subgraph P1["Program A"]
+        C1["plug.so, copy 1:<br/>code and data,<br/>listed at ELF handle A"]
+    end
+    subgraph P2["Program B"]
+        C2["plug.so, copy 2:<br/>code and data,<br/>listed at ELF handle B"]
+    end
+    P1 -->|"OpenLibrary()"| L["x.library:<br/>one copy of the code,<br/>one library base"]
+    P2 -->|"OpenLibrary()"| L
+```
+
 Hans-Jörg Frieden, one of the authors of AmigaOS 4, lists the same drawbacks in the AmigaOS wiki and recommends shared objects for ported software and for plug-ins of one application, and libraries for nearly everything else `[Web]`.
 
 ## What Uses Them
@@ -60,14 +76,14 @@ A static program is one without a `.dynamic` section. The GCC default is static 
 ```mermaid
 flowchart TB
     A["LoadSeg(program)"] --> B["Load sections"]
-    B --> C{"DT_NEEDED entries?"}
-    C -->|"each name"| D{"Already in this program?"}
-    D -->|"yes"| E["Count one more user"]
+    B --> C{"DT_NEEDED name left?"}
+    C -->|"yes: next name"| D{"Already in this program?"}
     D -->|"no"| F["Search and load the file"]
-    F --> C
     F -->|"not found"| X["Requester, load fails"]
-    E --> G["Relocate, bind symbols"]
-    C -->|"done"| G
+    F -->|"loaded: walk its own<br/>DT_NEEDED names too"| C
+    D -->|"yes"| E["Count one more user"]
+    E --> C
+    C -->|"no"| G["Relocate, bind symbols"]
     G --> H["Constructors, then main()"]
 ```
 
@@ -113,21 +129,6 @@ A test with `dlopen()` in the emulated X5000 gave this result `[Live]`:
 | `dlsym()` for a missing name | NULL |
 | Function address in the parent and in a child process | 0x7F70F538 and 0x7F6D7538 |
 | Counter in the object after the child used its copy | unchanged in the parent |
-
-```mermaid
-flowchart LR
-    subgraph P1["Program A"]
-        H1["ELF handle A"] --> C1["plug.so code and data, copy 1"]
-    end
-    subgraph P2["Program B"]
-        H2["ELF handle B"] --> C2["plug.so code and data, copy 2"]
-    end
-    FILE["SObjs/plug.so"] --> C1
-    FILE --> C2
-    LIBF["LIBS:x.library"] --> L["one library base"]
-    H1 -.->|"OpenLibrary"| L
-    H2 -.->|"OpenLibrary"| L
-```
 
 ## Example: A Plug-In Without the POSIX Layer
 

@@ -9,7 +9,7 @@
 
 The machine seems frozen: the pointer stands still, no key does anything, not even Ctrl-Amiga-Amiga. Yet a serial Shell may still answer. Nothing has crashed. One task waits, and everything that you type or move has to pass through it.
 
-That task is `input.device`. A key press crosses three processes before the program sees it:
+That task is `input.device`. A key press passes three stations; the program is the last one:
 
 1. **`HID Keyboard`**, a process of the USB keyboard driver, turns the report into key events and sends them to input.device *one at a time*, waiting for each.
 2. **`input.device`**, a task, calls a chain of handlers for each event. Intuition is one of them. Commodities are another.
@@ -513,6 +513,6 @@ A handler there sees keys only when Intuition does not use them, that is, almost
 - [The USB Stack](../09_devices/usb_stack.md) — what happens before the report reaches the driver
 - [Intuition in AmigaOS 4](intuition_os4.md) — windows, wheel messages, extended keys
 - [BOOPSI on PowerPC](boopsi_on_ppc.md) — gadget methods that run in input.device
-- [Kernel Locks and Deadlocks](../03_exec/kernel_locks_and_deadlocks.md) — why input.device can wait for ever
+- [Kernel Locks and Deadlocks](../03_exec/kernel_locks_and_deadlocks.md) — why input.device can wait forever
 - [Known Defects](../13_diagnostics/known_defects.md#i1-nested-lockscreen) — a crash inside input.device
 - [System Processes](../03_exec/system_processes.md) — the tasks named here in the list of all tasks

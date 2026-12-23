@@ -90,6 +90,10 @@ struct EmuTrap
     uint32  Instruction;                 /* TRAPINST, see below    */
     uint16  Type;                        /* TRAPTYPE or TRAPTYPENR */
     uint32  (*Function)(uint32 *Reg68K); /* PPC function address,
+                                          * also see "enRegConst" below
+                                          * but watch out byteoffsets!
+                                          */
+};
 ```
 
 `Instruction` is 0x4EF80000, the 68k code for "jump to absolute address 0". No sane program does that, so the emulator takes it as the signal to switch. It then calls `Function` as PowerPC code. The parameter is a pointer to the 68k registers, with `d0` at byte offset 0, `a0` at 32, and `a6` at 56. `Type` 4 stores the result in `d0`; type 5 has no result. The header packs the structure to 2 bytes, so a record has 10 bytes.
@@ -110,6 +114,12 @@ lwz   r9,84(r3)       # method pointer
 mtctr r9
 bctr                  # the method returns directly to the emulator
 ```
+
+Together, slot, record, stub, and interface form one chain of pointers:
+
+<img src="assets/emutrap_call_path.svg" width="980" alt="A 68k call jumps through the slot of the jump table to the EmuTrap record; the record names the PowerPC stub; the stub reads the 68k registers and MainIFace behind the library base and jumps to the native method, whose result goes back to d0">
+
+*Record from `exec/emulation.h` `[SDK]`; path through the stub from elf.library 53.27 `[RE]`; the slot and the record were checked with the exec base of 53.89 `[Live]`.*
 
 This is why `struct ExtendedLibrary` has the field `MainIFace` with the comment "For 68k cross-calls", and why `CreateLibrary()` has the tags `CLT_Vector68K`, `CLT_Legacy`, and `CLT_NoLegacyIFace`. A library without a 68k vector table offers 68k programs only the four standard functions.
 

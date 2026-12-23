@@ -130,7 +130,7 @@ The header calls them "misc internal system flags". Meaning in exec 53.89 `[RE]`
 | 13 | 0x2000 | a soft interrupt is queued |
 | 14 | 0x4000 | the quantum has expired |
 
-A value of 0x0001 or 0x4001 that *stays* in a dump, together with a `TDNestCnt` of 0 or more, shows a task that sits in `Forbid()`.
+A value of 0x0001 or 0x4001 that *stays* in a dump, together with a `TDNestCnt` of 0 or more, shows a task that sits in `Forbid()`. With an `IDNestCnt` of 0 or more it sits in `Disable()`: the switch waits for the end of both ([Tasks and Scheduling](tasks_and_scheduling.md#how-the-next-task-is-chosen)) `[RE]`.
 
 ### AttnFlags
 
@@ -151,7 +151,7 @@ A value of 0x0001 or 0x4001 that *stays* in a dump, together with a `TDNestCnt` 
 |---|---|---|---|---|
 | 0 | 0x00 | 14 | `tc_Node` | type 1 = task, 13 = process; priority at +9, name at +10 |
 | 14 | 0x0E | 1 | `tc_Flags` | 0x08 `TF_ETASK` set (live), 0x20 `TF_EXCEPT` = exception pending |
-| 15 | 0x0F | 1 | `tc_State` | 2 running, 3 ready, 4 waiting, 7 crashed, 8 suspended |
+| 15 | 0x0F | 1 | `tc_State` | 1 added, 2 running, 3 ready, 4 waiting, 5 exception, 6 removed, 7 crashed, 8 suspended `[SDK]` `exec/tasks.h` |
 | 16 | 0x10 | 1 | `tc_IDNestCnt` | saved counter of a task that is not running |
 | 17 | 0x11 | 1 | `tc_TDNestCnt` | same |
 | 18 | 0x12 | 4 | `tc_SigAlloc` | |
@@ -263,7 +263,7 @@ The tag that announces a module. The kernel finds it by the word 0x4AFC followed
 
 An empty list is recognized by `lh_TailPred` pointing to the list itself. A free semaphore has `ss_QueueCount` −1 and `ss_Owner` 0.
 
-Node types most often seen in dumps `[SDK]` `exec/nodes.h`: 1 task, 2 68k interrupt server, 3 device, 4 port, 5 message pending, 6 message without reply port, 7 message replied, 8 resource, 9 library, 13 process, 15 semaphore, 20 native interrupt, 21 queued native soft interrupt, 25 interface.
+Node types most often seen in dumps `[SDK]` `exec/nodes.h`: 1 task, 2 68k interrupt server, 3 device, 4 port, 5 message pending, 6 message without reply port, 7 message replied, 8 resource, 9 library, 13 process, 15 semaphore, 20 native interrupt, 21 queued native soft interrupt, 25 interface, 28 vector port of a file system.
 
 ## ExceptionContext
 

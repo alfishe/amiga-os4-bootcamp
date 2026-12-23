@@ -1,0 +1,133 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 486" font-family="'Menlo','Consolas','Courier New',monospace" font-size="12">
+<title>A 16-byte block at the end of a page, with a guard page behind it</title>
+<desc>Two pages of 4096 bytes. The block fills the last 16 bytes of the first page. The 17th byte is the first byte of the guard page, which only the supervisor may use, so writing it raises a DSI. A block of 9 bytes leaves 7 unprotected bytes between its end and the guard page.</desc>
+<defs>
+<marker id="acdd6f4" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#cdd6f4"/></marker>
+<marker id="aa6adc8" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#a6adc8"/></marker>
+<marker id="af9e2af" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#f9e2af"/></marker>
+<marker id="aa6e3a1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#a6e3a1"/></marker>
+<marker id="af38ba8" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#f38ba8"/></marker>
+<marker id="a89b4fa" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#89b4fa"/></marker>
+<marker id="a89dceb" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#89dceb"/></marker>
+<marker id="acba6f7" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#cba6f7"/></marker>
+<marker id="afab387" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#fab387"/></marker>
+<marker id="a94e2d5" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#94e2d5"/></marker>
+<marker id="a7f849c" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#7f849c"/></marker>
+</defs>
+<rect x="0" y="0" width="900" height="486" rx="6" fill="#1e1e2e"/>
+<text x="450" y="28" fill="#cdd6f4" text-anchor="middle" font-size="15" font-weight="bold">The block ends where the closed page begins</text>
+<text x="40" y="60" fill="#cdd6f4" font-size="13" font-weight="bold">Two pages of 4096 bytes, to scale</text>
+<rect x="40" y="72" width="410" height="48" rx="3" fill="#89b4fa" fill-opacity="0.22" stroke="#89b4fa" stroke-width="1.5"/>
+<text x="245" y="92" fill="#89b4fa" text-anchor="middle">body: user and supervisor</text>
+<text x="245" y="110" fill="#a6adc8" text-anchor="middle">0x60856000 to 0x60856FFF</text>
+<rect x="450" y="72" width="410" height="48" rx="3" fill="#f38ba8" fill-opacity="0.22" stroke="#f38ba8" stroke-width="1.5"/>
+<text x="655" y="92" fill="#f38ba8" text-anchor="middle">guard page: supervisor only</text>
+<text x="655" y="110" fill="#a6adc8" text-anchor="middle">from 0x60857000</text>
+<polyline points="446,122 76,166" fill="none" stroke="#7f849c" stroke-width="1" stroke-dasharray="4,3"/>
+<polyline points="454,122 824,166" fill="none" stroke="#7f849c" stroke-width="1" stroke-dasharray="4,3"/>
+<text x="450" y="152" fill="#cdd6f4" text-anchor="middle" font-size="13" font-weight="bold">Magnified, one box = 1 byte</text>
+<text x="76" y="184" fill="#cdd6f4" font-weight="bold">16 bytes</text>
+<rect x="76" y="196" width="17" height="30" rx="0" fill="#585b70" fill-opacity="0.15" stroke="#585b70" stroke-width="1"/>
+<rect x="93" y="196" width="17" height="30" rx="0" fill="#585b70" fill-opacity="0.15" stroke="#585b70" stroke-width="1"/>
+<rect x="110" y="196" width="17" height="30" rx="0" fill="#585b70" fill-opacity="0.15" stroke="#585b70" stroke-width="1"/>
+<rect x="127" y="196" width="17" height="30" rx="0" fill="#585b70" fill-opacity="0.15" stroke="#585b70" stroke-width="1"/>
+<rect x="144" y="196" width="17" height="30" rx="0" fill="#585b70" fill-opacity="0.15" stroke="#585b70" stroke-width="1"/>
+<rect x="161" y="196" width="17" height="30" rx="0" fill="#585b70" fill-opacity="0.15" stroke="#585b70" stroke-width="1"/>
+<rect x="178" y="196" width="17" height="30" rx="0" fill="#585b70" fill-opacity="0.15" stroke="#585b70" stroke-width="1"/>
+<rect x="195" y="196" width="17" height="30" rx="0" fill="#585b70" fill-opacity="0.15" stroke="#585b70" stroke-width="1"/>
+<rect x="212" y="196" width="17" height="30" rx="0" fill="#585b70" fill-opacity="0.15" stroke="#585b70" stroke-width="1"/>
+<rect x="229" y="196" width="17" height="30" rx="0" fill="#585b70" fill-opacity="0.15" stroke="#585b70" stroke-width="1"/>
+<rect x="246" y="196" width="17" height="30" rx="0" fill="#585b70" fill-opacity="0.15" stroke="#585b70" stroke-width="1"/>
+<rect x="263" y="196" width="17" height="30" rx="0" fill="#585b70" fill-opacity="0.15" stroke="#585b70" stroke-width="1"/>
+<rect x="280" y="196" width="17" height="30" rx="0" fill="#585b70" fill-opacity="0.15" stroke="#585b70" stroke-width="1"/>
+<rect x="297" y="196" width="17" height="30" rx="0" fill="#585b70" fill-opacity="0.15" stroke="#585b70" stroke-width="1"/>
+<rect x="314" y="196" width="17" height="30" rx="0" fill="#585b70" fill-opacity="0.15" stroke="#585b70" stroke-width="1"/>
+<rect x="331" y="196" width="17" height="30" rx="0" fill="#585b70" fill-opacity="0.15" stroke="#585b70" stroke-width="1"/>
+<rect x="348" y="196" width="17" height="30" rx="0" fill="#a6e3a1" fill-opacity="0.3" stroke="#a6e3a1" stroke-width="1"/>
+<rect x="365" y="196" width="17" height="30" rx="0" fill="#a6e3a1" fill-opacity="0.3" stroke="#a6e3a1" stroke-width="1"/>
+<rect x="382" y="196" width="17" height="30" rx="0" fill="#a6e3a1" fill-opacity="0.3" stroke="#a6e3a1" stroke-width="1"/>
+<rect x="399" y="196" width="17" height="30" rx="0" fill="#a6e3a1" fill-opacity="0.3" stroke="#a6e3a1" stroke-width="1"/>
+<rect x="416" y="196" width="17" height="30" rx="0" fill="#a6e3a1" fill-opacity="0.3" stroke="#a6e3a1" stroke-width="1"/>
+<rect x="433" y="196" width="17" height="30" rx="0" fill="#a6e3a1" fill-opacity="0.3" stroke="#a6e3a1" stroke-width="1"/>
+<rect x="450" y="196" width="17" height="30" rx="0" fill="#a6e3a1" fill-opacity="0.3" stroke="#a6e3a1" stroke-width="1"/>
+<rect x="467" y="196" width="17" height="30" rx="0" fill="#a6e3a1" fill-opacity="0.3" stroke="#a6e3a1" stroke-width="1"/>
+<rect x="484" y="196" width="17" height="30" rx="0" fill="#a6e3a1" fill-opacity="0.3" stroke="#a6e3a1" stroke-width="1"/>
+<rect x="501" y="196" width="17" height="30" rx="0" fill="#a6e3a1" fill-opacity="0.3" stroke="#a6e3a1" stroke-width="1"/>
+<rect x="518" y="196" width="17" height="30" rx="0" fill="#a6e3a1" fill-opacity="0.3" stroke="#a6e3a1" stroke-width="1"/>
+<rect x="535" y="196" width="17" height="30" rx="0" fill="#a6e3a1" fill-opacity="0.3" stroke="#a6e3a1" stroke-width="1"/>
+<rect x="552" y="196" width="17" height="30" rx="0" fill="#a6e3a1" fill-opacity="0.3" stroke="#a6e3a1" stroke-width="1"/>
+<rect x="569" y="196" width="17" height="30" rx="0" fill="#a6e3a1" fill-opacity="0.3" stroke="#a6e3a1" stroke-width="1"/>
+<rect x="586" y="196" width="17" height="30" rx="0" fill="#a6e3a1" fill-opacity="0.3" stroke="#a6e3a1" stroke-width="1"/>
+<rect x="603" y="196" width="17" height="30" rx="0" fill="#a6e3a1" fill-opacity="0.3" stroke="#a6e3a1" stroke-width="1"/>
+<rect x="620" y="196" width="17" height="30" rx="0" fill="#f38ba8" fill-opacity="0.3" stroke="#f38ba8" stroke-width="1"/>
+<rect x="637" y="196" width="17" height="30" rx="0" fill="#f38ba8" fill-opacity="0.3" stroke="#f38ba8" stroke-width="1"/>
+<rect x="654" y="196" width="17" height="30" rx="0" fill="#f38ba8" fill-opacity="0.3" stroke="#f38ba8" stroke-width="1"/>
+<rect x="671" y="196" width="17" height="30" rx="0" fill="#f38ba8" fill-opacity="0.3" stroke="#f38ba8" stroke-width="1"/>
+<rect x="688" y="196" width="17" height="30" rx="0" fill="#f38ba8" fill-opacity="0.3" stroke="#f38ba8" stroke-width="1"/>
+<rect x="705" y="196" width="17" height="30" rx="0" fill="#f38ba8" fill-opacity="0.3" stroke="#f38ba8" stroke-width="1"/>
+<rect x="722" y="196" width="17" height="30" rx="0" fill="#f38ba8" fill-opacity="0.3" stroke="#f38ba8" stroke-width="1"/>
+<rect x="739" y="196" width="17" height="30" rx="0" fill="#f38ba8" fill-opacity="0.3" stroke="#f38ba8" stroke-width="1"/>
+<rect x="756" y="196" width="17" height="30" rx="0" fill="#f38ba8" fill-opacity="0.3" stroke="#f38ba8" stroke-width="1"/>
+<rect x="773" y="196" width="17" height="30" rx="0" fill="#f38ba8" fill-opacity="0.3" stroke="#f38ba8" stroke-width="1"/>
+<rect x="790" y="196" width="17" height="30" rx="0" fill="#f38ba8" fill-opacity="0.3" stroke="#f38ba8" stroke-width="1"/>
+<rect x="807" y="196" width="17" height="30" rx="0" fill="#f38ba8" fill-opacity="0.3" stroke="#f38ba8" stroke-width="1"/>
+<polyline points="620,188 620,234" fill="none" stroke="#cdd6f4" stroke-width="2"/>
+<text x="484" y="184" fill="#a6e3a1" text-anchor="middle">block, 16 bytes</text>
+<text x="348" y="246" fill="#a6adc8" text-anchor="middle">0x60856FF0</text>
+<text x="620" y="246" fill="#a6adc8" text-anchor="middle">0x60857000</text>
+<text x="628.5" y="216" fill="#f38ba8" text-anchor="middle" font-size="14" font-weight="bold">!</text>
+<polyline points="628.5,270 628.5,252" fill="none" stroke="#f38ba8" stroke-width="1.6" marker-end="url(#af38ba8)"/>
+<text x="628.5" y="286" fill="#f38ba8" text-anchor="middle" font-weight="bold">17th byte: DSI, DAR=0x60857000</text>
+<text x="76" y="332" fill="#cdd6f4" font-weight="bold">9 bytes</text>
+<rect x="76" y="344" width="17" height="30" rx="0" fill="#585b70" fill-opacity="0.15" stroke="#585b70" stroke-width="1"/>
+<rect x="93" y="344" width="17" height="30" rx="0" fill="#585b70" fill-opacity="0.15" stroke="#585b70" stroke-width="1"/>
+<rect x="110" y="344" width="17" height="30" rx="0" fill="#585b70" fill-opacity="0.15" stroke="#585b70" stroke-width="1"/>
+<rect x="127" y="344" width="17" height="30" rx="0" fill="#585b70" fill-opacity="0.15" stroke="#585b70" stroke-width="1"/>
+<rect x="144" y="344" width="17" height="30" rx="0" fill="#585b70" fill-opacity="0.15" stroke="#585b70" stroke-width="1"/>
+<rect x="161" y="344" width="17" height="30" rx="0" fill="#585b70" fill-opacity="0.15" stroke="#585b70" stroke-width="1"/>
+<rect x="178" y="344" width="17" height="30" rx="0" fill="#585b70" fill-opacity="0.15" stroke="#585b70" stroke-width="1"/>
+<rect x="195" y="344" width="17" height="30" rx="0" fill="#585b70" fill-opacity="0.15" stroke="#585b70" stroke-width="1"/>
+<rect x="212" y="344" width="17" height="30" rx="0" fill="#585b70" fill-opacity="0.15" stroke="#585b70" stroke-width="1"/>
+<rect x="229" y="344" width="17" height="30" rx="0" fill="#585b70" fill-opacity="0.15" stroke="#585b70" stroke-width="1"/>
+<rect x="246" y="344" width="17" height="30" rx="0" fill="#585b70" fill-opacity="0.15" stroke="#585b70" stroke-width="1"/>
+<rect x="263" y="344" width="17" height="30" rx="0" fill="#585b70" fill-opacity="0.15" stroke="#585b70" stroke-width="1"/>
+<rect x="280" y="344" width="17" height="30" rx="0" fill="#585b70" fill-opacity="0.15" stroke="#585b70" stroke-width="1"/>
+<rect x="297" y="344" width="17" height="30" rx="0" fill="#585b70" fill-opacity="0.15" stroke="#585b70" stroke-width="1"/>
+<rect x="314" y="344" width="17" height="30" rx="0" fill="#585b70" fill-opacity="0.15" stroke="#585b70" stroke-width="1"/>
+<rect x="331" y="344" width="17" height="30" rx="0" fill="#585b70" fill-opacity="0.15" stroke="#585b70" stroke-width="1"/>
+<rect x="348" y="344" width="17" height="30" rx="0" fill="#a6e3a1" fill-opacity="0.3" stroke="#a6e3a1" stroke-width="1"/>
+<rect x="365" y="344" width="17" height="30" rx="0" fill="#a6e3a1" fill-opacity="0.3" stroke="#a6e3a1" stroke-width="1"/>
+<rect x="382" y="344" width="17" height="30" rx="0" fill="#a6e3a1" fill-opacity="0.3" stroke="#a6e3a1" stroke-width="1"/>
+<rect x="399" y="344" width="17" height="30" rx="0" fill="#a6e3a1" fill-opacity="0.3" stroke="#a6e3a1" stroke-width="1"/>
+<rect x="416" y="344" width="17" height="30" rx="0" fill="#a6e3a1" fill-opacity="0.3" stroke="#a6e3a1" stroke-width="1"/>
+<rect x="433" y="344" width="17" height="30" rx="0" fill="#a6e3a1" fill-opacity="0.3" stroke="#a6e3a1" stroke-width="1"/>
+<rect x="450" y="344" width="17" height="30" rx="0" fill="#a6e3a1" fill-opacity="0.3" stroke="#a6e3a1" stroke-width="1"/>
+<rect x="467" y="344" width="17" height="30" rx="0" fill="#a6e3a1" fill-opacity="0.3" stroke="#a6e3a1" stroke-width="1"/>
+<rect x="484" y="344" width="17" height="30" rx="0" fill="#a6e3a1" fill-opacity="0.3" stroke="#a6e3a1" stroke-width="1"/>
+<rect x="501" y="344" width="17" height="30" rx="0" fill="#f9e2af" fill-opacity="0.3" stroke="#f9e2af" stroke-width="1"/>
+<rect x="518" y="344" width="17" height="30" rx="0" fill="#f9e2af" fill-opacity="0.3" stroke="#f9e2af" stroke-width="1"/>
+<rect x="535" y="344" width="17" height="30" rx="0" fill="#f9e2af" fill-opacity="0.3" stroke="#f9e2af" stroke-width="1"/>
+<rect x="552" y="344" width="17" height="30" rx="0" fill="#f9e2af" fill-opacity="0.3" stroke="#f9e2af" stroke-width="1"/>
+<rect x="569" y="344" width="17" height="30" rx="0" fill="#f9e2af" fill-opacity="0.3" stroke="#f9e2af" stroke-width="1"/>
+<rect x="586" y="344" width="17" height="30" rx="0" fill="#f9e2af" fill-opacity="0.3" stroke="#f9e2af" stroke-width="1"/>
+<rect x="603" y="344" width="17" height="30" rx="0" fill="#f9e2af" fill-opacity="0.3" stroke="#f9e2af" stroke-width="1"/>
+<rect x="620" y="344" width="17" height="30" rx="0" fill="#f38ba8" fill-opacity="0.3" stroke="#f38ba8" stroke-width="1"/>
+<rect x="637" y="344" width="17" height="30" rx="0" fill="#f38ba8" fill-opacity="0.3" stroke="#f38ba8" stroke-width="1"/>
+<rect x="654" y="344" width="17" height="30" rx="0" fill="#f38ba8" fill-opacity="0.3" stroke="#f38ba8" stroke-width="1"/>
+<rect x="671" y="344" width="17" height="30" rx="0" fill="#f38ba8" fill-opacity="0.3" stroke="#f38ba8" stroke-width="1"/>
+<rect x="688" y="344" width="17" height="30" rx="0" fill="#f38ba8" fill-opacity="0.3" stroke="#f38ba8" stroke-width="1"/>
+<rect x="705" y="344" width="17" height="30" rx="0" fill="#f38ba8" fill-opacity="0.3" stroke="#f38ba8" stroke-width="1"/>
+<rect x="722" y="344" width="17" height="30" rx="0" fill="#f38ba8" fill-opacity="0.3" stroke="#f38ba8" stroke-width="1"/>
+<rect x="739" y="344" width="17" height="30" rx="0" fill="#f38ba8" fill-opacity="0.3" stroke="#f38ba8" stroke-width="1"/>
+<rect x="756" y="344" width="17" height="30" rx="0" fill="#f38ba8" fill-opacity="0.3" stroke="#f38ba8" stroke-width="1"/>
+<rect x="773" y="344" width="17" height="30" rx="0" fill="#f38ba8" fill-opacity="0.3" stroke="#f38ba8" stroke-width="1"/>
+<rect x="790" y="344" width="17" height="30" rx="0" fill="#f38ba8" fill-opacity="0.3" stroke="#f38ba8" stroke-width="1"/>
+<rect x="807" y="344" width="17" height="30" rx="0" fill="#f38ba8" fill-opacity="0.3" stroke="#f38ba8" stroke-width="1"/>
+<polyline points="620,336 620,382" fill="none" stroke="#cdd6f4" stroke-width="2"/>
+<text x="424.5" y="332" fill="#a6e3a1" text-anchor="middle">block, 9 bytes</text>
+<text x="560.5" y="332" fill="#f9e2af" text-anchor="middle">7 bytes</text>
+<text x="560.5" y="394" fill="#f9e2af" text-anchor="middle">an error here stays unseen</text>
+<text x="40" y="428" fill="#a6adc8">The start of the block must be a multiple of 8. If the size is not, up to 7 bytes behind the</text>
+<text x="40" y="446" fill="#a6adc8">block remain open. Gray: unused bytes of the body. The magnified part is not to scale with</text>
+<text x="40" y="464" fill="#a6adc8">the pages above.</text>
+</svg>

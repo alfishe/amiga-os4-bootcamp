@@ -28,6 +28,12 @@ Three limits:
 
 ## Known Defects Through Three Releases
 
+The picture shows the state of every entry at each level; versions and evidence are in the tables below it.
+
+<img src="assets/defects_through_updates.svg" width="1000" alt="38 known defects at the levels FE Update 1, 2 and 3: most rows stay present in all three; rows with a yellow bar were repaired, appeared or changed; cells that were not examined are marked">
+
+*Drawn from the three tables of this section; the evidence of each cell is there. K5 has two rows, because only one half of it was repaired. K8, K9 and K13 describe the X5000. All tests ran in emulated machines.*
+
 ### Kernel
 
 | ID | Defect | FE U1, 53.89 | FE U2, 54.30 | FE U3, 54.57 | Verdict |
@@ -89,7 +95,7 @@ flowchart LR
 | [F6](../13_diagnostics/known_defects.md#f6-ngfs-loses-changes-at-dismount), [F7](../13_diagnostics/known_defects.md#f7-ngfs-with-an-invalid-root-directory) | NGFS: changes lost at dismount; crash with an invalid root directory | present, 54.34 `[Live]` | same file | same file | **open**; the file came with the X5000 disc |
 | [F8](../13_diagnostics/known_defects.md#f8-ngfcheck-repairs-only-a-part) | incomplete repair by `NGFCheck` | present, 54.23 `[Live]` | same file | same file | **open** |
 | [F9](../13_diagnostics/known_defects.md#f9-hard-links-in-the-root-of-ram) | hard link in the root of `RAM:` crashes the caller | correct, 53.172 `[RE]` | **present**, 54.24, `[RE]` `[Live]` | same file | **regression of FE U2**, open |
-| [F10](../13_diagnostics/known_defects.md#f10-waitforchildexit-misses-the-end-of-a-child) | `WaitForChildExit()` misses the end of a child | function is a stub | **present**, 54.112, `[RE]` `[Live]` | not tested, 54.136 | new with the function; stated as fixed in 54.120 `[AutoDoc]` |
+| [F10](../13_diagnostics/known_defects.md#f10-waitforchildexit-misses-the-end-of-a-child) | `WaitForChildExit()` misses the end of a child | function is a stub | **present**, 54.112, `[RE]` `[Live]` | stated: repaired in 54.120; 54.136 not tested | new with the function; stated as fixed in 54.120 `[AutoDoc]` |
 | [N1](../13_diagnostics/known_defects.md#n1-name-functions-without-code) | name functions without code | present, 4.307 | present, same file | **fixed**, 4.370 | fixed in FE U3 `[Live]`, not in its change log |
 | [N2](../13_diagnostics/known_defects.md#n2-network-interface-added-again) | interface added again | seen, 4.307 | same file | – | unknown |
 | [N3](../13_diagnostics/known_defects.md#n3-service-names-in-getaddrinfo) | service name gives port 0; no socket type gives an error | function had no code | the same | **present** `[Live]` | new, came with the repair of N1 |
@@ -109,7 +115,7 @@ flowchart LR
 | [G3](../13_diagnostics/known_defects.md#g3-negative-offsets-in-compositing) | ATIRadeon.chip ignores negative offsets | present, 53.29 | same file | same file | **open** |
 | [G4](../13_diagnostics/known_defects.md#g4-forced-software-composition) | forced software composition | present, 54.226 | – | each source format alone works, 54.256 `[Live]` | unknown |
 
-**Summary of the first part.** Of the 38 entries, FE Update 2 repaired F5, K6, K10 and the first half of K5, and brought K8, F9 and F10. FE Update 3 repaired N1 and K8, by the autodoc also F10, and brought N3, U1, U2 and, with a resource that is new on the X5000, K13; K9 takes effect only there. L1 is probably gone. L2 was a matter of missing files. The two defects that freeze the whole system, K1 and K2, have survived both updates.
+**Summary of the first part.** Of the 38 entries, FE Update 2 repaired F5, K6, K10 and the first half of K5, and brought K8, F9 and F10. FE Update 3 repaired N1 and K8, by the autodoc also F10, and brought N3, U1, U2 and, with a resource that is new on the X5000, K13; K9 takes effect only there. L1 is probably gone. L2 was a matter of missing files. The three defects that can stop the whole system, K1, K2 and K7, have survived both updates.
 
 ## Proven Regressions
 
@@ -203,7 +209,7 @@ Notes:
 - **The macro is compiled into programs.** A program that was built with the old SDK keeps the error; the library only hides it. Build again.
 - **`listbrowser.gadget` 53.81** accepts the Tab key in inline editing "again?", with the question mark in the log. In which version it was lost is not known.
 
-Errors that older updates introduced and that were found in the code, for example the wrong loop bounds in the kernels of 4.1 Update 3 and 4, are in [From 4.0 to 4.1 Update 6](os40_to_update6.md#three-kernels-and-one-memory-lock). Files that a later package replaced by an **older** version are in [Release Matrix](release_matrix.md#downgrades-by-installation).
+Errors that older updates introduced and that were found in the code, for example the wrong loop bounds in the examined kernels from 4.0 to 4.1 Update 3, are in [From 4.0 to 4.1 Update 6](os40_to_update6.md#three-kernels-and-one-memory-lock). Files that a later package replaced by an **older** version are in [Release Matrix](release_matrix.md#downgrades-by-installation).
 
 ## Suspicions, Not Proven
 

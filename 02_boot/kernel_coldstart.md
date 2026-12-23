@@ -61,23 +61,20 @@ The stack is not allocated. It is the first 64 KiB of the kernel's own data sect
 
 The board support code is compiled into the kernel. The device tree is not used to find devices, so the X5000 kernel starts on no other board. Its first result is a map of the **effective** (virtual) address space `[Live]`:
 
-```text
- 0xFFFFFFFF  +-------------------------------------+
-             | I/O area                            |  registers, PCI Express windows,
-             |                                     |  kernel heap at 0xE0000000
- 0x80000000  +-------------------------------------+
-             | executable memory, 256 MiB          |  code loaded from disk
- 0x70000000  +-------------------------------------+
-             | page memory, 1.5 GiB                |  heaps, stacks, library bases,
-             |                                     |  everything allocated at run time
- 0x10000000  +-------------------------------------+
-             | low memory, mapped one to one       |  vectors, page table, Kickstart
- 0x00000000  +-------------------------------------+
-```
+| Range | Name in the log | Content |
+|---|---|---|
+| 0x80000000 to 0xFFFFFFFF | IO area | registers, PCI Express windows, kernel heap from 0xE0000000 |
+| 0x70000000 to 0x7FFFFFFF | executable memory, 256 MiB | code loaded from disk |
+| 0x10000000 to 0x6FFFFFFF | page memory, 1.5 GiB | heaps, stacks, library bases, everything allocated at run time |
+| below 0x10000000 | | low memory, mapped one to one: vectors, page table, Kickstart |
+
+<img src="assets/effective_address_space.svg" width="980" alt="The 4 GiB address space to scale with the places of main(), an allocation and the stack, next to a zoom of the Kickstart region with SysBase, IExec and Forbid(); user mode can write to Kickstart data and constants, not to code, page table and vectors">
+
+*Emulated X5000 with 2 GiB, debug kernel 53.89. The six addresses are the output of the [example](#example-check-the-results-of-the-cold-start), the write rights are explained in [phase 3](#3-mmu) `[Live]`.*
 
 These are address ranges, not RAM. The machine has 2 GiB of RAM, and the two ranges for programs cover 1.75 GiB. Where a page of RAM appears in them is decided when it is mapped.
 
-Keep the picture in mind for debugging. A pointer 0x6FFAxxxx is allocated memory, 0x7Fxxxxxx is code of a program or a disk-based library, 0x01xxxxxx is Kickstart code. A pointer below 0x10000000 that is not in the Kickstart is suspicious, unless it points into a [window of an extended memory object](../03_exec/virtual_memory_pager.md#rules-for-windows).
+Keep the picture in mind for debugging; more ranges are in the [Address Map](../01_hardware/address_map.md#reading-a-pointer). A pointer 0x6FFAxxxx is allocated memory, 0x7Fxxxxxx is code of a program or a disk-based library, 0x01xxxxxx is Kickstart code. A pointer below 0x10000000 that is not in the Kickstart is suspicious, unless it points into a [window of an extended memory object](../03_exec/virtual_memory_pager.md#rules-for-windows).
 
 ### 3. MMU
 
@@ -103,7 +100,7 @@ Five mappings make stage 1 `[Live]`. The attribute values are those of `exec/mem
     MEMATTRF_RW_MASK          = (3l<< 6),
 ```
 
-Read the last two rows of the table together. Kickstart **code is write-protected**, so a stray write there causes an exception. Kickstart **data, including ExecBase, is writable by every program**. AmigaOS 4 is not a protected operating system; it is a system with some protected areas. This is not only a property of stage 1. In the page table of the running system the page of ExecBase still has the access bits 0x0F (read and write for supervisor and user), while Kickstart code and constants have 0x03 (read only) `[Live]`.
+Read the rows for code and data together. Kickstart **code is write-protected**, so a stray write there causes an exception. Kickstart **data, including ExecBase, is writable by every program**. AmigaOS 4 is not a protected operating system; it is a system with some protected areas. This is not only a property of stage 1. In the page table of the running system the page of ExecBase still has the access bits 0x0F (read and write for supervisor and user), while Kickstart code and constants have 0x03 (read only) `[Live]`.
 
 For the **constants** the attribute has no effect in the running system. Fixed TLB1 entries cover the Kickstart, and those from 0x02000000 on, for constants and data alike, allow writing in user mode. A program stored a word at 0x02000000, 0x02100000 and 0x0213FFFC without an exception; stores to 0x01800000 and 0x01C00000 were refused `[Live]`.
 
@@ -146,7 +143,7 @@ The kernel also registers areas that exist to be hit: interceptors for the **cus
 
 ### 6. Residents
 
-The kernel scans 0x02000000 to 0x0239FFFF, the areas for constants and data, for RomTags and finds 87. It does not scan the code area: the tags lie among the constants and only point into the code.
+The kernel scans 0x02000000 to 0x0239FFFF, the areas for constants and data, for RomTags and finds 87. The range ends where the stage 1 mapping of the Kickstart data ends. The kernel does not scan the code area: the tags lie among the constants and only point into the code.
 
 Then it initializes the residents with the flag `RTF_SINGLETASK`. There are five. The fourth in order is exec.library itself, and its init function is `StartExec`.
 
@@ -232,7 +229,7 @@ The wiki contradicts itself about `munge` on the release kernel: it says that th
 
 ## Example: Check the Results of the Cold Start
 
-The program reads back what this article describes: clocks, page size, and the place of ExecBase and `IExec`. The speeds are 64-bit values, so 32-bit variables would be overwritten.
+The program reads back what this article describes: clocks, page size, and the place of ExecBase and `IExec`. `GetCPUInfoTags()` stores the speeds as 64-bit values. If you pass the address of a 32-bit variable, the function also overwrites the four bytes after the variable.
 
 ```c
 #include <exec/exectags.h>
@@ -333,7 +330,7 @@ The boundaries in `range_name()` are those of this kernel on this board. They ar
 
 - The first memory node is printed as `0x023A0000 - 0x0205FFFF`, with the end below the start. It appears in every boot, and the Pegasos II and Sam460ex kernels print a range of the same kind `[Live]`. Whether that is an error in the output or a coded meaning is not known.
 - The first argument block (r3) and the constant 0x1111 (r4) are not read by `HAL_start`. The kernel uses the copy in `HAL_BootArea` `[RE]`.
-- The blocks at 0x00BF0000, 0x00DA0000 and 0x00F80000 are marked as used after `StartExec` `[Live]`. They are the interceptors for CIA, custom chips and Kickstart ROM from step 5; what their fault handler does with an access was not examined.
+- The blocks at 0x00BF0000, 0x00DA0000 and 0x00F80000 are marked as used after `StartExec` `[Live]`. They are the interceptors for CIA, custom chips and Kickstart ROM from [phase 5](#5-memory-systems); what their fault handler does with an access was not examined.
 
 ## References
 

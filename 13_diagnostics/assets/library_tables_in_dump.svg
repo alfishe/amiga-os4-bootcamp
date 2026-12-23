@@ -1,0 +1,167 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 990 746" font-family="'Menlo','Consolas','Courier New',monospace" font-size="12">
+<title>The tables of a stripped library in its .rodata section</title>
+<desc>Ten rows of a hex dump. Arrows lead from rt_Init in the Resident structure to the tag list, from CLT_Interfaces to the interface array, from its second entry to the tags of the interface main, and from MIT_VectorTable to the vector table with the function addresses.</desc>
+<defs>
+<marker id="acdd6f4" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#cdd6f4"/></marker>
+<marker id="aa6adc8" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#a6adc8"/></marker>
+<marker id="af9e2af" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#f9e2af"/></marker>
+<marker id="aa6e3a1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#a6e3a1"/></marker>
+<marker id="af38ba8" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#f38ba8"/></marker>
+<marker id="a89b4fa" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#89b4fa"/></marker>
+<marker id="a89dceb" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#89dceb"/></marker>
+<marker id="acba6f7" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#cba6f7"/></marker>
+<marker id="afab387" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#fab387"/></marker>
+<marker id="a94e2d5" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#94e2d5"/></marker>
+<marker id="a7f849c" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#7f849c"/></marker>
+</defs>
+<rect x="0" y="0" width="990" height="746" rx="6" fill="#1e1e2e"/>
+<text x="495" y="28" fill="#cdd6f4" text-anchor="middle" font-size="15" font-weight="bold">From the Resident structure to every method: the pointers in the dump</text>
+<text x="24" y="75" fill="#a6adc8">1001060</text>
+<rect x="584" y="50" width="140" height="40" rx="3" fill="#f9e2af" fill-opacity="0.2" stroke="#f9e2af" stroke-width="1.5"/>
+<text x="654" y="67" fill="#cdd6f4" text-anchor="middle" font-size="13">00004afc</text>
+<text x="654" y="83" fill="#f9e2af" text-anchor="middle" font-size="11">rt_MatchWord 4AFC</text>
+<text x="24" y="139" fill="#a6adc8">1001070</text>
+<rect x="110" y="114" width="140" height="40" rx="3" fill="#f9e2af" fill-opacity="0.2" stroke="#f9e2af" stroke-width="1.5"/>
+<text x="180" y="131" fill="#cdd6f4" text-anchor="middle" font-size="13">0100106e</text>
+<text x="180" y="147" fill="#f9e2af" text-anchor="middle" font-size="11">rt_MatchTag: itself</text>
+<rect x="268" y="114" width="140" height="40" rx="3" fill="#f9e2af" fill-opacity="0.2" stroke="#f9e2af" stroke-width="1.5"/>
+<text x="338" y="131" fill="#cdd6f4" text-anchor="middle" font-size="13">01001088</text>
+<text x="338" y="147" fill="#f9e2af" text-anchor="middle" font-size="11">rt_EndSkip</text>
+<rect x="426" y="114" width="140" height="40" rx="3" fill="#f9e2af" fill-opacity="0.2" stroke="#f9e2af" stroke-width="1.5"/>
+<text x="496" y="131" fill="#cdd6f4" text-anchor="middle" font-size="13">a0010900</text>
+<text x="496" y="147" fill="#f9e2af" text-anchor="middle" font-size="11">flags, v1, type 9</text>
+<rect x="584" y="114" width="140" height="40" rx="3" fill="#f9e2af" fill-opacity="0.2" stroke="#f9e2af" stroke-width="1.5"/>
+<text x="654" y="131" fill="#cdd6f4" text-anchor="middle" font-size="13">01001000</text>
+<text x="654" y="147" fill="#f9e2af" text-anchor="middle" font-size="11">rt_Name</text>
+<text x="24" y="203" fill="#a6adc8">1001080</text>
+<rect x="110" y="178" width="140" height="40" rx="3" fill="#f9e2af" fill-opacity="0.2" stroke="#f9e2af" stroke-width="1.5"/>
+<text x="180" y="195" fill="#cdd6f4" text-anchor="middle" font-size="13">0100104b</text>
+<text x="180" y="211" fill="#f9e2af" text-anchor="middle" font-size="11">rt_IdString</text>
+<rect x="268" y="178" width="140" height="40" rx="3" fill="#f9e2af" fill-opacity="0.2" stroke="#f9e2af" stroke-width="1.5"/>
+<text x="338" y="195" fill="#cdd6f4" text-anchor="middle" font-size="13">01001088</text>
+<text x="338" y="211" fill="#f9e2af" text-anchor="middle" font-size="11">rt_Init</text>
+<rect x="426" y="178" width="140" height="40" rx="3" fill="#89b4fa" fill-opacity="0.2" stroke="#89b4fa" stroke-width="1.5"/>
+<text x="496" y="195" fill="#cdd6f4" text-anchor="middle" font-size="13">8000000a</text>
+<text x="496" y="211" fill="#89b4fa" text-anchor="middle" font-size="11">CLT_DataSize</text>
+<rect x="584" y="178" width="140" height="40" rx="3" fill="#89b4fa" fill-opacity="0.2" stroke="#89b4fa" stroke-width="1.5"/>
+<text x="654" y="195" fill="#cdd6f4" text-anchor="middle" font-size="13">00000034</text>
+<text x="654" y="211" fill="#89b4fa" text-anchor="middle" font-size="11">52 bytes</text>
+<text x="24" y="267" fill="#a6adc8">1001090</text>
+<rect x="110" y="242" width="140" height="40" rx="3" fill="#89b4fa" fill-opacity="0.2" stroke="#89b4fa" stroke-width="1.5"/>
+<text x="180" y="259" fill="#cdd6f4" text-anchor="middle" font-size="13">80000003</text>
+<text x="180" y="275" fill="#89b4fa" text-anchor="middle" font-size="11">CLT_InitFunc</text>
+<rect x="268" y="242" width="140" height="40" rx="3" fill="#89b4fa" fill-opacity="0.2" stroke="#89b4fa" stroke-width="1.5"/>
+<text x="338" y="259" fill="#cdd6f4" text-anchor="middle" font-size="13">01000274</text>
+<text x="338" y="275" fill="#89b4fa" text-anchor="middle" font-size="11">init function</text>
+<rect x="426" y="242" width="140" height="40" rx="3" fill="#89b4fa" fill-opacity="0.2" stroke="#89b4fa" stroke-width="1.5"/>
+<text x="496" y="259" fill="#cdd6f4" text-anchor="middle" font-size="13">80000009</text>
+<text x="496" y="275" fill="#89b4fa" text-anchor="middle" font-size="11">CLT_Interfaces</text>
+<rect x="584" y="242" width="140" height="40" rx="3" fill="#89b4fa" fill-opacity="0.2" stroke="#89b4fa" stroke-width="1.5"/>
+<text x="654" y="259" fill="#cdd6f4" text-anchor="middle" font-size="13">010010b0</text>
+<text x="654" y="275" fill="#89b4fa" text-anchor="middle" font-size="11">array</text>
+<text x="24" y="331" fill="#a6adc8">10010a0</text>
+<rect x="110" y="306" width="140" height="40" rx="3" fill="#89b4fa" fill-opacity="0.2" stroke="#89b4fa" stroke-width="1.5"/>
+<text x="180" y="323" fill="#cdd6f4" text-anchor="middle" font-size="13">8000000c</text>
+<text x="180" y="339" fill="#89b4fa" text-anchor="middle" font-size="11">CLT_NoLegacyIFace</text>
+<rect x="268" y="306" width="140" height="40" rx="3" fill="#89b4fa" fill-opacity="0.2" stroke="#89b4fa" stroke-width="1.5"/>
+<text x="338" y="323" fill="#cdd6f4" text-anchor="middle" font-size="13">00000001</text>
+<text x="338" y="339" fill="#89b4fa" text-anchor="middle" font-size="11">TRUE</text>
+<rect x="426" y="306" width="140" height="40" rx="3" fill="#89b4fa" fill-opacity="0.2" stroke="#89b4fa" stroke-width="1.5"/>
+<text x="496" y="323" fill="#cdd6f4" text-anchor="middle" font-size="13">00000000</text>
+<text x="496" y="339" fill="#89b4fa" text-anchor="middle" font-size="11">TAG_DONE</text>
+<rect x="584" y="306" width="140" height="40" rx="3" fill="#89b4fa" fill-opacity="0.2" stroke="#89b4fa" stroke-width="1.5"/>
+<text x="654" y="331" fill="#cdd6f4" text-anchor="middle" font-size="13">00000000</text>
+<text x="24" y="395" fill="#a6adc8">10010b0</text>
+<rect x="110" y="370" width="140" height="40" rx="3" fill="#fab387" fill-opacity="0.2" stroke="#fab387" stroke-width="1.5"/>
+<text x="180" y="387" fill="#cdd6f4" text-anchor="middle" font-size="13">010010fc</text>
+<text x="180" y="403" fill="#fab387" text-anchor="middle" font-size="11">1st interface</text>
+<rect x="268" y="370" width="140" height="40" rx="3" fill="#fab387" fill-opacity="0.2" stroke="#fab387" stroke-width="1.5"/>
+<text x="338" y="387" fill="#cdd6f4" text-anchor="middle" font-size="13">010010bc</text>
+<text x="338" y="403" fill="#fab387" text-anchor="middle" font-size="11">2nd interface</text>
+<rect x="426" y="370" width="140" height="40" rx="3" fill="#fab387" fill-opacity="0.2" stroke="#fab387" stroke-width="1.5"/>
+<text x="496" y="387" fill="#cdd6f4" text-anchor="middle" font-size="13">00000000</text>
+<text x="496" y="403" fill="#fab387" text-anchor="middle" font-size="11">end of the array</text>
+<rect x="584" y="370" width="140" height="40" rx="3" fill="#cba6f7" fill-opacity="0.2" stroke="#cba6f7" stroke-width="1.5"/>
+<text x="654" y="387" fill="#cdd6f4" text-anchor="middle" font-size="13">80000009</text>
+<text x="654" y="403" fill="#cba6f7" text-anchor="middle" font-size="11">MIT_Name</text>
+<text x="24" y="459" fill="#a6adc8">10010c0</text>
+<rect x="110" y="434" width="140" height="40" rx="3" fill="#cba6f7" fill-opacity="0.2" stroke="#cba6f7" stroke-width="1.5"/>
+<text x="180" y="451" fill="#cdd6f4" text-anchor="middle" font-size="13">01001030</text>
+<text x="180" y="467" fill="#cba6f7" text-anchor="middle" font-size="11">"main"</text>
+<rect x="268" y="434" width="140" height="40" rx="3" fill="#cba6f7" fill-opacity="0.2" stroke="#cba6f7" stroke-width="1.5"/>
+<text x="338" y="451" fill="#cdd6f4" text-anchor="middle" font-size="13">80000001</text>
+<text x="338" y="467" fill="#cba6f7" text-anchor="middle" font-size="11">MIT_VectorTable</text>
+<rect x="426" y="434" width="140" height="40" rx="3" fill="#cba6f7" fill-opacity="0.2" stroke="#cba6f7" stroke-width="1.5"/>
+<text x="496" y="451" fill="#cdd6f4" text-anchor="middle" font-size="13">010010dc</text>
+<text x="496" y="467" fill="#cba6f7" text-anchor="middle" font-size="11">table</text>
+<rect x="584" y="434" width="140" height="40" rx="3" fill="#cba6f7" fill-opacity="0.2" stroke="#cba6f7" stroke-width="1.5"/>
+<text x="654" y="451" fill="#cdd6f4" text-anchor="middle" font-size="13">80000006</text>
+<text x="654" y="467" fill="#cba6f7" text-anchor="middle" font-size="11">MIT_Version</text>
+<text x="24" y="523" fill="#a6adc8">10010d0</text>
+<rect x="110" y="498" width="140" height="40" rx="3" fill="#cba6f7" fill-opacity="0.2" stroke="#cba6f7" stroke-width="1.5"/>
+<text x="180" y="515" fill="#cdd6f4" text-anchor="middle" font-size="13">00000001</text>
+<text x="180" y="531" fill="#cba6f7" text-anchor="middle" font-size="11">1</text>
+<rect x="268" y="498" width="140" height="40" rx="3" fill="#cba6f7" fill-opacity="0.2" stroke="#cba6f7" stroke-width="1.5"/>
+<text x="338" y="515" fill="#cdd6f4" text-anchor="middle" font-size="13">00000000</text>
+<text x="338" y="531" fill="#cba6f7" text-anchor="middle" font-size="11">TAG_DONE</text>
+<rect x="426" y="498" width="140" height="40" rx="3" fill="#cba6f7" fill-opacity="0.2" stroke="#cba6f7" stroke-width="1.5"/>
+<text x="496" y="523" fill="#cdd6f4" text-anchor="middle" font-size="13">00000000</text>
+<rect x="584" y="498" width="140" height="40" rx="3" fill="#a6e3a1" fill-opacity="0.2" stroke="#a6e3a1" stroke-width="1.5"/>
+<text x="654" y="515" fill="#cdd6f4" text-anchor="middle" font-size="13">01000094</text>
+<text x="654" y="531" fill="#a6e3a1" text-anchor="middle" font-size="11">Obtain()</text>
+<text x="24" y="587" fill="#a6adc8">10010e0</text>
+<rect x="110" y="562" width="140" height="40" rx="3" fill="#a6e3a1" fill-opacity="0.2" stroke="#a6e3a1" stroke-width="1.5"/>
+<text x="180" y="579" fill="#cdd6f4" text-anchor="middle" font-size="13">010000a8</text>
+<text x="180" y="595" fill="#a6e3a1" text-anchor="middle" font-size="11">Release()</text>
+<rect x="268" y="562" width="140" height="40" rx="3" fill="#a6e3a1" fill-opacity="0.2" stroke="#a6e3a1" stroke-width="1.5"/>
+<text x="338" y="579" fill="#cdd6f4" text-anchor="middle" font-size="13">00000000</text>
+<text x="338" y="595" fill="#a6e3a1" text-anchor="middle" font-size="11">empty slot</text>
+<rect x="426" y="562" width="140" height="40" rx="3" fill="#a6e3a1" fill-opacity="0.2" stroke="#a6e3a1" stroke-width="1.5"/>
+<text x="496" y="579" fill="#cdd6f4" text-anchor="middle" font-size="13">00000000</text>
+<text x="496" y="595" fill="#a6e3a1" text-anchor="middle" font-size="11">empty slot</text>
+<rect x="584" y="562" width="140" height="40" rx="3" fill="#a6e3a1" fill-opacity="0.2" stroke="#a6e3a1" stroke-width="1.5"/>
+<text x="654" y="579" fill="#cdd6f4" text-anchor="middle" font-size="13">01000120</text>
+<text x="654" y="595" fill="#a6e3a1" text-anchor="middle" font-size="11">own method 1</text>
+<text x="24" y="651" fill="#a6adc8">10010f0</text>
+<rect x="110" y="626" width="140" height="40" rx="3" fill="#a6e3a1" fill-opacity="0.2" stroke="#a6e3a1" stroke-width="1.5"/>
+<text x="180" y="643" fill="#cdd6f4" text-anchor="middle" font-size="13">01000330</text>
+<text x="180" y="659" fill="#a6e3a1" text-anchor="middle" font-size="11">own method 2</text>
+<rect x="268" y="626" width="140" height="40" rx="3" fill="#a6e3a1" fill-opacity="0.2" stroke="#a6e3a1" stroke-width="1.5"/>
+<text x="338" y="643" fill="#cdd6f4" text-anchor="middle" font-size="13">0100015c</text>
+<text x="338" y="659" fill="#a6e3a1" text-anchor="middle" font-size="11">own method 3</text>
+<rect x="426" y="626" width="140" height="40" rx="3" fill="#a6e3a1" fill-opacity="0.2" stroke="#a6e3a1" stroke-width="1.5"/>
+<text x="496" y="643" fill="#cdd6f4" text-anchor="middle" font-size="13">ffffffff</text>
+<text x="496" y="659" fill="#a6e3a1" text-anchor="middle" font-size="11">end mark</text>
+<rect x="584" y="626" width="140" height="40" rx="3" fill="#7f849c" fill-opacity="0.2" stroke="#7f849c" stroke-width="1.5"/>
+<text x="654" y="643" fill="#cdd6f4" text-anchor="middle" font-size="13">80000009</text>
+<text x="654" y="659" fill="#a6adc8" text-anchor="middle" font-size="11">MIT_Name, cut off</text>
+<polyline points="408,198 425,198" fill="none" stroke="#f9e2af" stroke-width="2" marker-end="url(#af9e2af)"/>
+<polyline points="724,262 738,262 738,358 180,358 180,369" fill="none" stroke="#89b4fa" stroke-width="2" marker-end="url(#a89b4fa)"/>
+<polyline points="338,410 338,422 654,422 654,411" fill="none" stroke="#fab387" stroke-width="2" marker-end="url(#afab387)"/>
+<polyline points="496,474 496,486 654,486 654,497" fill="none" stroke="#cba6f7" stroke-width="2" marker-end="url(#acba6f7)"/>
+<polyline points="110,390 100,390 100,614 654,614 654,625" fill="none" stroke="#7f849c" stroke-width="2" stroke-dasharray="4,3" marker-end="url(#a7f849c)"/>
+<rect x="764" y="52" width="10" height="10" rx="3" fill="#f9e2af" fill-opacity="0.5" stroke="#f9e2af" stroke-width="1.5"/>
+<text x="782" y="62" fill="#f9e2af" font-weight="bold">Resident</text>
+<text x="782" y="79" fill="#a6adc8" font-size="11">found by 4AFC and</text>
+<text x="782" y="95" fill="#a6adc8" font-size="11">its own address</text>
+<rect x="764" y="180" width="10" height="10" rx="3" fill="#89b4fa" fill-opacity="0.5" stroke="#89b4fa" stroke-width="1.5"/>
+<text x="782" y="190" fill="#89b4fa" font-weight="bold">Library tags</text>
+<text x="782" y="207" fill="#a6adc8" font-size="11">size, init function,</text>
+<text x="782" y="223" fill="#a6adc8" font-size="11">list of interfaces</text>
+<rect x="764" y="372" width="10" height="10" rx="3" fill="#fab387" fill-opacity="0.5" stroke="#fab387" stroke-width="1.5"/>
+<text x="782" y="382" fill="#fab387" font-weight="bold">Interface array</text>
+<text x="782" y="399" fill="#a6adc8" font-size="11">one pointer for each</text>
+<rect x="764" y="436" width="10" height="10" rx="3" fill="#cba6f7" fill-opacity="0.5" stroke="#cba6f7" stroke-width="1.5"/>
+<text x="782" y="446" fill="#cba6f7" font-weight="bold">Tags of "main"</text>
+<text x="782" y="463" fill="#a6adc8" font-size="11">name, table, version</text>
+<rect x="764" y="500" width="10" height="10" rx="3" fill="#a6e3a1" fill-opacity="0.5" stroke="#a6e3a1" stroke-width="1.5"/>
+<text x="782" y="510" fill="#a6e3a1" font-weight="bold">Vector table</text>
+<text x="782" y="527" fill="#a6adc8" font-size="11">in the order of the</text>
+<text x="782" y="543" fill="#a6adc8" font-size="11">header structure</text>
+<rect x="764" y="628" width="10" height="10" rx="3" fill="#7f849c" fill-opacity="0.5" stroke="#7f849c" stroke-width="1.5"/>
+<text x="782" y="638" fill="#7f849c" font-weight="bold">First interface</text>
+<text x="782" y="655" fill="#a6adc8" font-size="11">its tags continue</text>
+<text x="782" y="671" fill="#a6adc8" font-size="11">behind the dump</text>
+<text x="24" y="704" fill="#a6adc8">Boxes are 32-bit words at rising addresses, four in a row. The upper line gives the bytes of the dump,</text>
+<text x="24" y="722" fill="#a6adc8">the lower line its meaning. Arrows: a pointer and the place it points to. Dashed: target cut off.</text>
+</svg>

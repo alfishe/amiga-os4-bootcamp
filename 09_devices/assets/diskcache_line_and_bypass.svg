@@ -1,0 +1,97 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 560" font-family="'Menlo','Consolas','Courier New',monospace" font-size="12">
+<title>Which reads go through diskcache.library and which bypass it</title>
+<desc>Four reads of 4 KiB cost one disk command of 16 KiB. 1 MiB costs 16 direct commands of 64 KiB. An unaligned read of 100,001 bytes costs two direct commands and two cache lines.</desc>
+<rect x="0" y="0" width="960" height="560" rx="6" fill="#1e1e2e"/>
+<text x="480.0" y="28.0" text-anchor="middle" font-size="15" font-weight="bold" fill="#cdd6f4">What the program reads, and what the disk is asked for</text>
+<text x="24.0" y="62.0" text-anchor="start" font-size="13" font-weight="bold" fill="#cdd6f4">a) Four reads of 4 KiB: one command</text>
+<text x="24.0" y="92.0" text-anchor="start" font-size="12" fill="#a6adc8">Program</text>
+<rect x="150.0" y="74.0" width="184.0" height="28.0" rx="3" fill="#f9e2af" fill-opacity="0.2" stroke="#f9e2af" stroke-width="1.5"/>
+<text x="242.0" y="92.0" text-anchor="middle" font-size="12" fill="#f9e2af">read 1, 4 KiB</text>
+<rect x="334.0" y="74.0" width="184.0" height="28.0" rx="3" fill="#f9e2af" fill-opacity="0.2" stroke="#f9e2af" stroke-width="1.5"/>
+<text x="426.0" y="92.0" text-anchor="middle" font-size="12" fill="#f9e2af">read 2, 4 KiB</text>
+<rect x="518.0" y="74.0" width="184.0" height="28.0" rx="3" fill="#f9e2af" fill-opacity="0.2" stroke="#f9e2af" stroke-width="1.5"/>
+<text x="610.0" y="92.0" text-anchor="middle" font-size="12" fill="#f9e2af">read 3, 4 KiB</text>
+<rect x="702.0" y="74.0" width="184.0" height="28.0" rx="3" fill="#f9e2af" fill-opacity="0.2" stroke="#f9e2af" stroke-width="1.5"/>
+<text x="794.0" y="92.0" text-anchor="middle" font-size="12" fill="#f9e2af">read 4, 4 KiB</text>
+<text x="24.0" y="130.0" text-anchor="start" font-size="12" fill="#a6adc8">Disk, cached</text>
+<rect x="150.0" y="112.0" width="736.0" height="28.0" rx="3" fill="#89b4fa" fill-opacity="0.25" stroke="#89b4fa" stroke-width="1.5"/>
+<text x="518.0" y="130.0" text-anchor="middle" font-size="12" fill="#89b4fa">one command of 16 KiB: a cache line. Reads 2 to 4 are copies from it</text>
+<text x="24.0" y="172.0" text-anchor="start" font-size="13" font-weight="bold" fill="#cdd6f4">b) One read of 1 MiB: 16 commands, past the cache</text>
+<text x="24.0" y="202.0" text-anchor="start" font-size="12" fill="#a6adc8">Program</text>
+<rect x="150.0" y="184.0" width="736.0" height="28.0" rx="3" fill="#f9e2af" fill-opacity="0.2" stroke="#f9e2af" stroke-width="1.5"/>
+<text x="518.0" y="202.0" text-anchor="middle" font-size="12" fill="#f9e2af">Read() of 1 MiB</text>
+<text x="24.0" y="240.0" text-anchor="start" font-size="12" fill="#a6adc8">Disk, direct</text>
+<rect x="150.0" y="222.0" width="46.0" height="28.0" rx="3" fill="#94e2d5" fill-opacity="0.25" stroke="#94e2d5" stroke-width="1.5"/>
+<text x="173.0" y="240.0" text-anchor="middle" font-size="12" fill="#94e2d5">64</text>
+<rect x="196.0" y="222.0" width="46.0" height="28.0" rx="3" fill="#94e2d5" fill-opacity="0.25" stroke="#94e2d5" stroke-width="1.5"/>
+<text x="219.0" y="240.0" text-anchor="middle" font-size="12" fill="#94e2d5">64</text>
+<rect x="242.0" y="222.0" width="46.0" height="28.0" rx="3" fill="#94e2d5" fill-opacity="0.25" stroke="#94e2d5" stroke-width="1.5"/>
+<text x="265.0" y="240.0" text-anchor="middle" font-size="12" fill="#94e2d5">64</text>
+<rect x="288.0" y="222.0" width="46.0" height="28.0" rx="3" fill="#94e2d5" fill-opacity="0.25" stroke="#94e2d5" stroke-width="1.5"/>
+<text x="311.0" y="240.0" text-anchor="middle" font-size="12" fill="#94e2d5">64</text>
+<rect x="334.0" y="222.0" width="46.0" height="28.0" rx="3" fill="#94e2d5" fill-opacity="0.25" stroke="#94e2d5" stroke-width="1.5"/>
+<text x="357.0" y="240.0" text-anchor="middle" font-size="12" fill="#94e2d5">64</text>
+<rect x="380.0" y="222.0" width="46.0" height="28.0" rx="3" fill="#94e2d5" fill-opacity="0.25" stroke="#94e2d5" stroke-width="1.5"/>
+<text x="403.0" y="240.0" text-anchor="middle" font-size="12" fill="#94e2d5">64</text>
+<rect x="426.0" y="222.0" width="46.0" height="28.0" rx="3" fill="#94e2d5" fill-opacity="0.25" stroke="#94e2d5" stroke-width="1.5"/>
+<text x="449.0" y="240.0" text-anchor="middle" font-size="12" fill="#94e2d5">64</text>
+<rect x="472.0" y="222.0" width="46.0" height="28.0" rx="3" fill="#94e2d5" fill-opacity="0.25" stroke="#94e2d5" stroke-width="1.5"/>
+<text x="495.0" y="240.0" text-anchor="middle" font-size="12" fill="#94e2d5">64</text>
+<rect x="518.0" y="222.0" width="46.0" height="28.0" rx="3" fill="#94e2d5" fill-opacity="0.25" stroke="#94e2d5" stroke-width="1.5"/>
+<text x="541.0" y="240.0" text-anchor="middle" font-size="12" fill="#94e2d5">64</text>
+<rect x="564.0" y="222.0" width="46.0" height="28.0" rx="3" fill="#94e2d5" fill-opacity="0.25" stroke="#94e2d5" stroke-width="1.5"/>
+<text x="587.0" y="240.0" text-anchor="middle" font-size="12" fill="#94e2d5">64</text>
+<rect x="610.0" y="222.0" width="46.0" height="28.0" rx="3" fill="#94e2d5" fill-opacity="0.25" stroke="#94e2d5" stroke-width="1.5"/>
+<text x="633.0" y="240.0" text-anchor="middle" font-size="12" fill="#94e2d5">64</text>
+<rect x="656.0" y="222.0" width="46.0" height="28.0" rx="3" fill="#94e2d5" fill-opacity="0.25" stroke="#94e2d5" stroke-width="1.5"/>
+<text x="679.0" y="240.0" text-anchor="middle" font-size="12" fill="#94e2d5">64</text>
+<rect x="702.0" y="222.0" width="46.0" height="28.0" rx="3" fill="#94e2d5" fill-opacity="0.25" stroke="#94e2d5" stroke-width="1.5"/>
+<text x="725.0" y="240.0" text-anchor="middle" font-size="12" fill="#94e2d5">64</text>
+<rect x="748.0" y="222.0" width="46.0" height="28.0" rx="3" fill="#94e2d5" fill-opacity="0.25" stroke="#94e2d5" stroke-width="1.5"/>
+<text x="771.0" y="240.0" text-anchor="middle" font-size="12" fill="#94e2d5">64</text>
+<rect x="794.0" y="222.0" width="46.0" height="28.0" rx="3" fill="#94e2d5" fill-opacity="0.25" stroke="#94e2d5" stroke-width="1.5"/>
+<text x="817.0" y="240.0" text-anchor="middle" font-size="12" fill="#94e2d5">64</text>
+<rect x="840.0" y="222.0" width="46.0" height="28.0" rx="3" fill="#94e2d5" fill-opacity="0.25" stroke="#94e2d5" stroke-width="1.5"/>
+<text x="863.0" y="240.0" text-anchor="middle" font-size="12" fill="#94e2d5">64</text>
+<text x="150.0" y="266.0" text-anchor="start" font-size="12" fill="#a6adc8">16 commands of 64 KiB, one after the other, straight into the buffer of the program</text>
+<text x="24.0" y="300.0" text-anchor="start" font-size="13" font-weight="bold" fill="#cdd6f4">c) One read of 100,001 bytes from offset 1: both ways at once</text>
+<text x="24.0" y="330.0" text-anchor="start" font-size="12" fill="#a6adc8">Program</text>
+<rect x="150.0" y="312.0" width="641.7" height="28.0" rx="3" fill="#f9e2af" fill-opacity="0.2" stroke="#f9e2af" stroke-width="1.5"/>
+<text x="470.9" y="330.0" text-anchor="middle" font-size="12" fill="#f9e2af">Read() of 100,001 bytes</text>
+<text x="24.0" y="368.0" text-anchor="start" font-size="12" fill="#a6adc8">Disk, direct</text>
+<rect x="153.3" y="350.0" width="420.6" height="28.0" rx="3" fill="#94e2d5" fill-opacity="0.25" stroke="#94e2d5" stroke-width="1.5"/>
+<text x="363.6" y="368.0" text-anchor="middle" font-size="12" fill="#94e2d5">2nd command: 64 KiB</text>
+<rect x="573.9" y="350.0" width="216.9" height="28.0" rx="3" fill="#94e2d5" fill-opacity="0.25" stroke="#94e2d5" stroke-width="1.5"/>
+<text x="682.3" y="368.0" text-anchor="middle" font-size="12" fill="#94e2d5">3rd: 33 KiB</text>
+<text x="24.0" y="406.0" text-anchor="start" font-size="12" fill="#a6adc8">Disk, cached</text>
+<rect x="150.0" y="388.0" width="105.1" height="28.0" rx="3" fill="#89b4fa" fill-opacity="0.25" stroke="#89b4fa" stroke-width="1.5"/>
+<text x="202.6" y="406.0" text-anchor="middle" font-size="12" fill="#89b4fa">1st: 16 KiB</text>
+<rect x="780.9" y="388.0" width="105.1" height="28.0" rx="3" fill="#89b4fa" fill-opacity="0.25" stroke="#89b4fa" stroke-width="1.5"/>
+<text x="841.0" y="406.0" text-anchor="middle" font-size="12" fill="#89b4fa">4th: 16 KiB</text>
+<rect x="150.0" y="388.0" width="3.3" height="28.0" rx="0" fill="#fab387" fill-opacity="1" stroke="#fab387" stroke-width="0"/>
+<rect x="790.7" y="388.0" width="1.5" height="28.0" rx="0" fill="#fab387" fill-opacity="1" stroke="#fab387" stroke-width="0"/>
+<line x1="151.6" y1="416.0" x2="151.6" y2="430.0" stroke="#fab387" stroke-width="1"/>
+<text x="150.0" y="444.0" text-anchor="start" font-size="12" fill="#fab387">used: 511 bytes, the rest of the first sector</text>
+<line x1="791.2" y1="416.0" x2="791.2" y2="430.0" stroke="#fab387" stroke-width="1"/>
+<text x="886.0" y="444.0" text-anchor="end" font-size="12" fill="#fab387">used: 162 bytes, the start of the last sector</text>
+<line x1="150.0" y1="454.0" x2="150.0" y2="460.0" stroke="#a6adc8" stroke-width="1"/>
+<text x="150.0" y="474.0" text-anchor="middle" font-size="12" fill="#a6adc8">0</text>
+<line x1="255.1" y1="454.0" x2="255.1" y2="460.0" stroke="#a6adc8" stroke-width="1"/>
+<text x="255.1" y="474.0" text-anchor="middle" font-size="12" fill="#a6adc8">16</text>
+<line x1="360.3" y1="454.0" x2="360.3" y2="460.0" stroke="#a6adc8" stroke-width="1"/>
+<text x="360.3" y="474.0" text-anchor="middle" font-size="12" fill="#a6adc8">32</text>
+<line x1="465.4" y1="454.0" x2="465.4" y2="460.0" stroke="#a6adc8" stroke-width="1"/>
+<text x="465.4" y="474.0" text-anchor="middle" font-size="12" fill="#a6adc8">48</text>
+<line x1="570.6" y1="454.0" x2="570.6" y2="460.0" stroke="#a6adc8" stroke-width="1"/>
+<text x="570.6" y="474.0" text-anchor="middle" font-size="12" fill="#a6adc8">64</text>
+<line x1="675.7" y1="454.0" x2="675.7" y2="460.0" stroke="#a6adc8" stroke-width="1"/>
+<text x="675.7" y="474.0" text-anchor="middle" font-size="12" fill="#a6adc8">80</text>
+<line x1="780.9" y1="454.0" x2="780.9" y2="460.0" stroke="#a6adc8" stroke-width="1"/>
+<text x="780.9" y="474.0" text-anchor="middle" font-size="12" fill="#a6adc8">96</text>
+<line x1="886.0" y1="454.0" x2="886.0" y2="460.0" stroke="#a6adc8" stroke-width="1"/>
+<text x="886.0" y="474.0" text-anchor="middle" font-size="12" fill="#a6adc8">112</text>
+<line x1="150.0" y1="454.0" x2="886.0" y2="454.0" stroke="#a6adc8" stroke-width="1"/>
+<text x="24.0" y="474.0" text-anchor="start" font-size="12" fill="#a6adc8">File, KiB</text>
+<text x="24.0" y="506.0" text-anchor="start" font-size="12" fill="#a6adc8">511 + 99,328 (= 64 KiB + 33 KiB) + 162 = 100,001 bytes. Each panel has its own scale and is to scale in itself.</text>
+<text x="24.0" y="526.0" text-anchor="start" font-size="12" fill="#a6adc8">Drawn for a file that starts on the border of a cache line.</text>
+</svg>

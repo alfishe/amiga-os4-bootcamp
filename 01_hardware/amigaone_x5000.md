@@ -39,7 +39,7 @@ flowchart LR
 | Property | X5000/20 | X5000/40 | Source |
 |---|---|---|---|
 | SoC | P5020, 2 cores, 2.0 GHz | P5040, 4 cores, 2.2 GHz | `[Web]` wiki.amiga.org |
-| Level 2 cache per core | 512 KiB | not checked | `[Web]` P5020 data sheet, `[Live]` |
+| Level 2 cache per core | 512 KiB | 512 KiB | `[Web]` P5020 data sheet, `[Live]`; P5040: [Cores Compared](../17_powerpc/cores_compared.md) |
 | Memory | 2 DDR3 DIMMs, 1333 MHz or faster | 2 DDR3 DIMMs, 1600 MHz or faster | `[Web]` wiki.amiga.org |
 | Frame Managers | 1 | 2 | `[RE]` x5000-emu, `docs/x5000-peripherals.md` §10 |
 | Machine type | 9 | 10 | `[SDK]` `expansion/expansion.h` |
@@ -67,7 +67,7 @@ Byte order differs from block to block. The interrupt controller, GPIO and Ether
 | Interrupt controller (MPIC) | 0x040000 | all | kernel | |
 | Time base, decrementer | in the core | none | kernel, `timer.device` | |
 | UART 1 to 4 (DUART 1, 2) | 0x11C500, 0x11D500 | 52, 53 | kernel (debug output, polled); `serial.device` 54.1 (disk) | the driver uses port A of each pair; port B: no user found |
-| I²C 1 to 4 | 0x118000 to 0x119100 | none, polled | `i2c.resource` 53.2 | |
+| I²C 1 to 4 | 0x118000 to 0x119100 | none, polled | `i2c.resource` 53.2 | AmigaOS numbers them as buses 0 to 3 |
 | SD card controller | 0x114000 | none, polled | `bootsd.resource` 54.5, `nonvolatile.library` 54.2 | firmware variables only; not a disk |
 | GPIO | 0x130000 | none | kernel, `p5020sata.device` | reset, power off, disk LED |
 | USB 2.0, two controllers | 0x210000, 0x211000 | 60, 61 | `ehci.usbhcd` 53.24 | see [USB Stack](../09_devices/usb_stack.md) |
@@ -316,7 +316,7 @@ The emulated board has no switch, no PCI bridge, no EEPROM contents of a real ma
 - What is connected to the two chip selects of the local bus, for which the firmware opens windows. The board logic that drives the status LEDs is one candidate; no access by AmigaOS was seen.
 - Which USB connector belongs to which of the two controllers.
 - The purpose of GPIO 4 and 29, which the firmware sets as outputs.
-- Whether kernels of Update 3 serve blocks that 53.89 ignores.
+- Whether the kernels of Update 3 serve more of the blocks that 53.89 ignores than the [DMA engines](#unused-hardware).
 
 ## References
 

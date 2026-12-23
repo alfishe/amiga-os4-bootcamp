@@ -58,7 +58,7 @@ sequenceDiagram
 2. **The interrupt server** of the driver acknowledges the card and calls `Cause()`. It does no mixing: the driver autodoc asks for exactly that `[AutoDoc ahi_sub.doc/AHIsub_Start]`.
 3. **A software interrupt** calls the client's `PlayerFunc`, then AHI's mixer. The mixer writes 16-bit or 32-bit big-endian frames.
 4. **The driver converts** the frames for the card. PCI cards read little-endian samples, so the usual driver swaps bytes and then flushes the data cache, because samples that are still in a write-back cache may not reach the DMA engine `[RE: x5000-emu, research/ahi-drivers, CMI8738 5.18 and sb128 5.23]`.
-5. **For a device unit**, the client is the unit process of ahi.device. It replies finished requests and starts linked ones.
+5. **For a device unit**, the client is the unit process of ahi.device. It replies to finished requests and starts linked ones. Its name is `ahi.device Unit Process`, and ahi.device creates it with `NP_Priority` 50 `[RE: ahi.device 6.6, .text+0x2398]`, above input.device at 20.
 
 The context of step 3 was measured. A `PlayerFunc` that recorded `FindTask(NULL)` saw whatever task had been interrupted (`idle.task`, or an unrelated Shell), and its stack pointer was outside the stack of the program that installed the hook `[Live: ahi.device 6.6, sb128.audio 5.23]`. Hooks therefore run in interrupt context and obey its rules: no `Wait()`, no memory allocation, no DOS. A few drivers mix in a task instead (`oxygenhd.audio` 4.1, priority 20), so a hook must not rely on running above all tasks either `[RE: x5000-emu, research/ahi-drivers/oxygenhd]`.
 
@@ -234,7 +234,7 @@ static void start(struct AHIRequest *io, int16 *data, struct AHIRequest *after)
     io->ahir_Type           = AHIST_S16S;
     io->ahir_Frequency      = RATE;
     io->ahir_Volume         = 0x10000;       /* 1.0 */
-    io->ahir_Position       = 0x8000;        /* centre */
+    io->ahir_Position       = 0x8000;        /* center */
     io->ahir_Link           = after;         /* begin when this one has ended */
     IExec->SendIO((struct IORequest *)io);
 }
@@ -420,7 +420,7 @@ AmigaOS for Classic Amigas has audio.device 53.2, which still programs Paula; se
 | Test | Measured | Expected from the period |
 |---|---|---|
 | 8000 samples, period 443 | 983 ms | 999 ms |
-| 8000 samples, period 124 | 277 ms | 279 ms |
+| 8000 samples, period 124 | 277 ms | 280 ms |
 | 8000 samples, period 60 | 140 ms | 135 ms |
 
 *`[Live, emulated]`. Paula itself cannot play period 60 by DMA; the wrapper can.*

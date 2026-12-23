@@ -1,0 +1,74 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 560" font-family="'Menlo','Consolas','Courier New',monospace" font-size="12">
+<title>Two slab layouts, and what a freed slot looks like</title>
+<desc>Slots of up to 512 bytes share their page with the slab header, and a freed slot begins with four pointers. Slabs with slots of 624 bytes and more hold no marks, the description lies in two other caches, and freed content stays unchanged.</desc>
+<defs>
+<marker id="t" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#cdd6f4"/></marker>
+<marker id="r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#f38ba8"/></marker>
+<marker id="g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#a6e3a1"/></marker>
+<marker id="s" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#a6adc8"/></marker>
+<marker id="y" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#f9e2af"/></marker>
+<marker id="b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#89b4fa"/></marker>
+</defs>
+<rect x="0" y="0" width="960" height="560" rx="6" fill="#1e1e2e"/>
+<text x="480.0" y="28" fill="#cdd6f4" text-anchor="middle" font-size="15" font-weight="bold">Two slab layouts, and what a freed slot looks like</text>
+<text x="240" y="60" fill="#cdd6f4" text-anchor="middle" font-size="13" font-weight="bold">Slots up to 512 bytes</text>
+<text x="605" y="60" fill="#cdd6f4" text-anchor="middle" font-size="13" font-weight="bold">Slots of 624 bytes and more</text>
+<text x="82" y="86" fill="#a6adc8" text-anchor="end">0x000</text>
+<rect x="90" y="76" width="330" height="28" rx="3" fill="#313244" stroke="#585b70" stroke-width="1.5" stroke-dasharray="4,3"/>
+<text x="255.0" y="94" fill="#a6adc8" text-anchor="middle">gap for coloring</text>
+<rect x="90" y="104" width="330" height="48" rx="3" fill="#89b4fa" fill-opacity="0.25" stroke="#89b4fa" stroke-width="1.5"/>
+<text x="255.0" y="132" fill="#89b4fa" text-anchor="middle">used slot</text>
+<rect x="90" y="152" width="330" height="146" rx="3" fill="#f38ba8" fill-opacity="0.12" stroke="#f38ba8" stroke-width="1.5"/>
+<text x="255.0" y="171" fill="#f38ba8" text-anchor="middle" font-weight="bold">freed slot</text>
+<rect x="104" y="180" width="150" height="20" rx="0" fill="#f38ba8" fill-opacity="0.25" stroke="#f38ba8" stroke-width="1"/>
+<text x="114" y="194" fill="#f38ba8">6af91fe0</text>
+<text x="266" y="194" fill="#cdd6f4">next</text>
+<rect x="104" y="200" width="150" height="20" rx="0" fill="#f38ba8" fill-opacity="0.25" stroke="#f38ba8" stroke-width="1"/>
+<text x="114" y="214" fill="#f38ba8">6af91fdc</text>
+<text x="266" y="214" fill="#cdd6f4">previous</text>
+<rect x="104" y="220" width="150" height="20" rx="0" fill="#f38ba8" fill-opacity="0.25" stroke="#f38ba8" stroke-width="1"/>
+<text x="114" y="234" fill="#f38ba8">6af91fd0</text>
+<text x="266" y="234" fill="#cdd6f4">slab</text>
+<rect x="104" y="240" width="150" height="20" rx="0" fill="#f38ba8" fill-opacity="0.25" stroke="#f38ba8" stroke-width="1"/>
+<text x="114" y="254" fill="#f38ba8">6af91680</text>
+<text x="266" y="254" fill="#cdd6f4">itself</text>
+<rect x="104" y="260" width="150" height="30" rx="0" fill="#45475a" stroke="#585b70" stroke-width="1"/>
+<text x="114" y="279" fill="#a6adc8">55555555 ...</text>
+<text x="266" y="279" fill="#a6adc8">old content</text>
+<rect x="90" y="298" width="330" height="48" rx="3" fill="#89b4fa" fill-opacity="0.25" stroke="#89b4fa" stroke-width="1.5"/>
+<text x="255.0" y="326" fill="#89b4fa" text-anchor="middle">used slot</text>
+<rect x="90" y="346" width="330" height="34" rx="3" fill="#313244" stroke="#585b70" stroke-width="1.5"/>
+<text x="255.0" y="367" fill="#a6adc8" text-anchor="middle">more slots</text>
+<rect x="90" y="380" width="330" height="50" rx="3" fill="#f9e2af" fill-opacity="0.2" stroke="#f9e2af" stroke-width="1.5"/>
+<text x="255.0" y="400" fill="#f9e2af" text-anchor="middle">slab header, 48 bytes</text>
+<text x="255.0" y="418" fill="#f9e2af" text-anchor="middle">cache, free list, used slots, time</text>
+<text x="82" y="390" fill="#a6adc8" text-anchor="end">0xFD0</text>
+<text x="82" y="430" fill="#a6adc8" text-anchor="end">0xFFF</text>
+<text x="255.0" y="450" fill="#a6adc8" text-anchor="middle">one page of 4096 bytes</text>
+<rect x="500" y="76" width="210" height="86" rx="3" fill="#89b4fa" fill-opacity="0.25" stroke="#89b4fa" stroke-width="1.5"/>
+<text x="605.0" y="124" fill="#89b4fa" text-anchor="middle">used slot</text>
+<rect x="500" y="162" width="210" height="136" rx="3" fill="#f38ba8" fill-opacity="0.12" stroke="#f38ba8" stroke-width="1.5"/>
+<text x="605.0" y="181" fill="#f38ba8" text-anchor="middle" font-weight="bold">freed slot</text>
+<rect x="514" y="192" width="182" height="94" rx="0" fill="#45475a" stroke="#585b70" stroke-width="1"/>
+<text x="605.0" y="214" fill="#a6adc8" text-anchor="middle">55555555 55555555</text>
+<text x="605.0" y="232" fill="#a6adc8" text-anchor="middle">55555555 55555555</text>
+<text x="605.0" y="250" fill="#a6adc8" text-anchor="middle">55555555 55555555</text>
+<text x="605.0" y="274" fill="#cdd6f4" text-anchor="middle">unchanged</text>
+<rect x="500" y="298" width="210" height="86" rx="3" fill="#89b4fa" fill-opacity="0.25" stroke="#89b4fa" stroke-width="1.5"/>
+<text x="605.0" y="346" fill="#89b4fa" text-anchor="middle">used slot</text>
+<rect x="500" y="384" width="210" height="46" rx="3" fill="#313244" stroke="#585b70" stroke-width="1.5"/>
+<text x="605.0" y="411" fill="#a6adc8" text-anchor="middle">more slots</text>
+<text x="605.0" y="450" fill="#a6adc8" text-anchor="middle">pages without any marks</text>
+<rect x="764" y="104" width="172" height="64" rx="3" fill="#f9e2af" fill-opacity="0.2" stroke="#f9e2af" stroke-width="1.5"/>
+<text x="850" y="130" fill="#f9e2af" text-anchor="middle">kern_SlabCache</text>
+<text x="850" y="150" fill="#cdd6f4" text-anchor="middle">the slab</text>
+<rect x="764" y="206" width="172" height="64" rx="3" fill="#f9e2af" fill-opacity="0.2" stroke="#f9e2af" stroke-width="1.5"/>
+<text x="850" y="232" fill="#f9e2af" text-anchor="middle">kern_BufCtrlCache</text>
+<text x="850" y="252" fill="#cdd6f4" text-anchor="middle">its free slots</text>
+<line x1="764" y1="136" x2="714" y2="136" stroke="#f9e2af" stroke-width="1.5" marker-end="url(#y)"/>
+<line x1="764" y1="230" x2="714" y2="230" stroke="#f9e2af" stroke-width="1.5" marker-end="url(#y)"/>
+<text x="850" y="92" fill="#a6adc8" text-anchor="middle">outside the slab</text>
+<text x="24" y="486" fill="#cdd6f4">Read a dump: four pointers at the start mean &quot;freed, small slot&quot;.</text>
+<text x="24" y="506" fill="#cdd6f4">Old data that still looks right proves nothing for a slot of 624 bytes or more.</text>
+<text x="24" y="536" fill="#a6adc8">Freed blocks were filled with 0x55 before FreeVec(). Not to scale.</text>
+</svg>

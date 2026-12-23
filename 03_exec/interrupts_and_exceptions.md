@@ -18,7 +18,7 @@ Four different mechanisms are easy to confuse:
 | Interrupt server | hardware | supervisor mode, interrupts off | `AddIntServer()` |
 | Soft interrupt | `Cause()` | supervisor mode, interrupts off | `Cause()` itself |
 | Trap handler | an instruction of this task that fails | supervisor mode, interrupts off | `SetTaskTrap()` |
-| Task exception | a signal to this task | **user mode, normal task context** | `SetExcept()` |
+| Task exception | a signal to this task | **user mode, normal task context** | the field `tc_ExceptCode` and `SetExcept()` |
 
 ---
 
@@ -51,7 +51,11 @@ The steps in detail `[RE]` exec 53.89 kernel.debug:
 4. exec reads the source from the MPIC and masks it. It walks the chain, unmasks the source, writes the end-of-interrupt register, and asks again until no source is left.
 5. On the way out it runs queued soft interrupts, then performs a pending task switch. That is how `Signal()` in a server wakes a task: the switch comes when the last handler has returned.
 
-Interrupts do not nest. EE stays off from step 1 to the end, for hardware servers, soft interrupts and traps. In all three the machine state register read `0x00003032`, in which bit EE (`0x8000`) is 0 `[Live]`. On the 68k a serial interrupt could interrupt a disk interrupt. Here a slow server delays **every** other device and the timer.
+Interrupts do not nest. EE stays off from step 1 to the end, for hardware servers, soft interrupts and traps. In all three the machine state register read `0x00003032`, in which bit EE (`0x8000`) is 0 `[Live]`. On the 68k a received serial byte (level 5) could interrupt the handler for a finished disk block (level 1) `[Web]` (Amiga Hardware Reference Manual, figure 7-4). Here a slow server delays **every** other device and the timer. The picture shows who waits for whom:
+
+<img src="assets/interrupt_servers_wait_in_line.svg" width="900" alt="On the 68k a level 5 handler interrupts a level 1 handler. Under ExecSG bit EE is 0 from the first server to the task switch, and server B, the soft interrupt and the woken task wait one after the other">
+
+*Lower part: drawn from the steps above, `[RE]` and `[Live]` with exec 53.89 on the emulated X5000. Upper part: from the levels in the hardware manual. Not to scale.*
 
 The time from `Signal()` in a server until the task ran was 449 µs on average and 12 ms at worst, for a task of priority 0 in a system with other activity `[Live, emulated]`. The average is a property of the emulator. The large spread is real in principle: the task still competes by [priority](tasks_and_scheduling.md).
 
@@ -250,6 +254,7 @@ On 3.x there was one `tc_TrapCode` for everything, with 68k exception frames. Th
 | `TRAPNUM_ALIGNMENT` | an access that the CPU cannot do unaligned | `Context->dar` `[Inferred]` |
 | `TRAPNUM_ILLEGAL_INSTRUCTION`, `TRAPNUM_PRIVILEGE_VIOLATION`, `TRAPNUM_TRAP` | opcode, supervisor instruction in user mode, `trap` | – |
 | `TRAPNUM_BUS_ERROR` | bus error or machine check | – |
+| `TRAPNUM_FPU`, `TRAPNUM_TRACE`, `TRAPNUM_DATA_BREAKPOINT`, `TRAPNUM_INST_BREAKPOINT`, `TRAPNUM_ALTIVEC_ASSIST` | floating point, single step, breakpoints, AltiVec assist `[SDK]` `exec/interrupts.h`; not tested here | – |
 
 exec refuses `TRAPNUM_THERMAL` with the result 0 in all three versions. On the X5000, 53.89 accepts `TRAPNUM_PERFORMANCE`, and 54.30 and 54.57 refuse it `[Live]`. The answer depends on the machine: with 54.30 the Pegasos II accepts it and the Sam460ex refuses it, and Classic with 53.70 refuses it `[Live]`. The header marks both as "System use only".
 
@@ -364,7 +369,7 @@ struct ExceptionContext
 
 ## Task Exceptions
 
-`SetExcept(mask, mask)` marks signals that shall *interrupt* the task instead of waiting for `Wait()`. exec then calls `tc_ExceptCode` with three arguments, `SysBase`, the signals and `tc_ExceptData`; the return value is the set of signals to enable again `[AutoDoc]` `exec.doc/SetExcept`. This is the closest relative of a POSIX signal handler.
+A program stores the address of its handler in `tc_ExceptCode` of its own task. `SetExcept(mask, mask)` then marks signals that shall *interrupt* the task instead of waiting for `Wait()`. When one arrives, exec calls `tc_ExceptCode` with three arguments, `SysBase`, the signals and `tc_ExceptData`; the return value is the set of signals to enable again `[AutoDoc]` `exec.doc/SetExcept`. This is the closest relative of a POSIX signal handler.
 
 Tested in 53.89 `[Live]`: the handler ran in user mode, on the stack of the task, with task switching and interrupts enabled. The received bit was cleared, and the exception signal stayed enabled because the handler returned it. `Permit()` and `Enable()` also deliver a pending exception `[RE]`, so `Forbid()` holds it back.
 
@@ -443,6 +448,7 @@ It "will always return 0 from V50 upward" `[AutoDoc]`, confirmed `[Live]`. The f
 - SDK 54.25 autodocs: `exec.doc` (`AddIntServer`, `RemIntServer`, `Cause`, `SetIntVector`, `SetTaskTrap`, `SetExcept`, `ObtainQuickVector`, `AllocTrap`, `ASOT_INTERRUPT`, `Disable`)
 - exec 53.89 kernel.debug, disassembly and boot log
 - x5000-emu, `docs/x5000-peripherals.md` §2 (interrupt numbers, MPIC)
+- [Amiga Hardware Reference Manual, figure 7-4: Interrupt Priorities](http://amigadev.elowar.com/read/ADCD_2.1/Hardware_Manual_guide/node016F.html) (68k levels)
 
 ## See Also
 

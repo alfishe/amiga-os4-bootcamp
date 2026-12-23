@@ -1,0 +1,80 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 500" font-family="'Menlo','Consolas','Courier New',monospace" font-size="12">
+<title>One call with standard and with linear variable arguments</title>
+<desc>With standard C the three variable arguments are in r4 to r6. With linear arguments they are on the stack at r1 plus 8, 12 and 16, and the address of that block can be used as a tag list.</desc>
+<rect x="0" y="0" width="920" height="500" rx="6" fill="#1e1e2e"/>
+<text x="460.0" y="28" text-anchor="middle" font-size="15" font-weight="bold" fill="#cdd6f4">f(3, 10, 20, 30) with both conventions</text>
+<rect x="24" y="46" width="424" height="262" rx="3" fill="#313244" stroke="#585b70"/>
+<text x="40" y="70" font-size="13" font-weight="bold" fill="#cdd6f4">Standard C</text>
+<text x="40" y="96" fill="#a6adc8">registers</text>
+<text x="238" y="96" fill="#a6adc8">stack</text>
+<text x="40" y="126" fill="#a6adc8">r3</text>
+<rect x="68" y="106" width="130" height="28" rx="3" fill="#89b4fa" fill-opacity="0.22" stroke="#89b4fa" stroke-width="1.5"/>
+<text x="133.0" y="124.2" text-anchor="middle" fill="#cdd6f4">3 (fixed)</text>
+<text x="40" y="160" fill="#a6adc8">r4</text>
+<rect x="68" y="140" width="130" height="28" rx="3" fill="#a6e3a1" fill-opacity="0.22" stroke="#a6e3a1" stroke-width="1.5"/>
+<text x="133.0" y="158.2" text-anchor="middle" fill="#cdd6f4">10</text>
+<text x="40" y="194" fill="#a6adc8">r5</text>
+<rect x="68" y="174" width="130" height="28" rx="3" fill="#a6e3a1" fill-opacity="0.22" stroke="#a6e3a1" stroke-width="1.5"/>
+<text x="133.0" y="192.2" text-anchor="middle" fill="#cdd6f4">20</text>
+<text x="40" y="228" fill="#a6adc8">r6</text>
+<rect x="68" y="208" width="130" height="28" rx="3" fill="#a6e3a1" fill-opacity="0.22" stroke="#a6e3a1" stroke-width="1.5"/>
+<text x="133.0" y="226.2" text-anchor="middle" fill="#cdd6f4">30</text>
+<text x="238" y="160" fill="#a6adc8">16(r1)</text>
+<rect x="296" y="140" width="110" height="28" rx="3" fill="#7f849c" fill-opacity="0.08" stroke="#7f849c" stroke-width="1.5"/>
+<text x="351.0" y="158.2" text-anchor="middle" fill="#a6adc8">not used</text>
+<text x="238" y="194" fill="#a6adc8">12(r1)</text>
+<rect x="296" y="174" width="110" height="28" rx="3" fill="#7f849c" fill-opacity="0.08" stroke="#7f849c" stroke-width="1.5"/>
+<text x="351.0" y="192.2" text-anchor="middle" fill="#a6adc8">not used</text>
+<text x="238" y="228" fill="#a6adc8">8(r1)</text>
+<rect x="296" y="208" width="110" height="28" rx="3" fill="#7f849c" fill-opacity="0.08" stroke="#7f849c" stroke-width="1.5"/>
+<text x="351.0" y="226.2" text-anchor="middle" fill="#a6adc8">not used</text>
+<text x="40" y="268" fill="#cdd6f4">condition bit 6: cleared</text>
+<text x="40" y="292" fill="#a6e3a1">the callee reads r4, r5, r6, then the stack</text>
+<rect x="472" y="46" width="424" height="262" rx="3" fill="#313244" stroke="#585b70"/>
+<text x="488" y="70" font-size="13" font-weight="bold" fill="#cdd6f4">Linear (VARARGS68K, APICALL)</text>
+<text x="488" y="96" fill="#a6adc8">registers</text>
+<text x="686" y="96" fill="#a6adc8">stack</text>
+<text x="488" y="126" fill="#a6adc8">r3</text>
+<rect x="516" y="106" width="130" height="28" rx="3" fill="#89b4fa" fill-opacity="0.22" stroke="#89b4fa" stroke-width="1.5"/>
+<text x="581.0" y="124.2" text-anchor="middle" fill="#cdd6f4">3 (fixed)</text>
+<text x="488" y="160" fill="#a6adc8">r4</text>
+<rect x="516" y="140" width="130" height="28" rx="3" fill="#f38ba8" fill-opacity="0.08" stroke="#f38ba8" stroke-width="1.5" stroke-dasharray="5,4"/>
+<text x="581.0" y="158.2" text-anchor="middle" fill="#f38ba8">old value</text>
+<text x="488" y="194" fill="#a6adc8">r5</text>
+<rect x="516" y="174" width="130" height="28" rx="3" fill="#f38ba8" fill-opacity="0.08" stroke="#f38ba8" stroke-width="1.5" stroke-dasharray="5,4"/>
+<text x="581.0" y="192.2" text-anchor="middle" fill="#f38ba8">old value</text>
+<text x="488" y="228" fill="#a6adc8">r6</text>
+<rect x="516" y="208" width="130" height="28" rx="3" fill="#f38ba8" fill-opacity="0.08" stroke="#f38ba8" stroke-width="1.5" stroke-dasharray="5,4"/>
+<text x="581.0" y="226.2" text-anchor="middle" fill="#f38ba8">old value</text>
+<text x="686" y="160" fill="#a6adc8">16(r1)</text>
+<rect x="744" y="140" width="110" height="28" rx="3" fill="#a6e3a1" fill-opacity="0.22" stroke="#a6e3a1" stroke-width="1.5"/>
+<text x="799.0" y="158.2" text-anchor="middle" fill="#cdd6f4">30</text>
+<text x="686" y="194" fill="#a6adc8">12(r1)</text>
+<rect x="744" y="174" width="110" height="28" rx="3" fill="#a6e3a1" fill-opacity="0.22" stroke="#a6e3a1" stroke-width="1.5"/>
+<text x="799.0" y="192.2" text-anchor="middle" fill="#cdd6f4">20</text>
+<text x="686" y="228" fill="#a6adc8">8(r1)</text>
+<rect x="744" y="208" width="110" height="28" rx="3" fill="#a6e3a1" fill-opacity="0.22" stroke="#a6e3a1" stroke-width="1.5"/>
+<text x="799.0" y="226.2" text-anchor="middle" fill="#cdd6f4">10</text>
+<text x="488" y="268" fill="#cdd6f4">condition bit 6: set</text>
+<text x="488" y="292" fill="#a6e3a1">address of 8(r1) = address of the tag list</text>
+<path d="M860,141 L872,141 L872,235 L860,235" fill="none" stroke="#a6e3a1" stroke-width="2"/>
+<text x="24" y="340" font-size="13" font-weight="bold" fill="#cdd6f4">Linear arguments 0x11111111, 2.0, 0x44444444: five words, not four</text>
+<rect x="24" y="356" width="164" height="36" rx="3" fill="#a6e3a1" fill-opacity="0.22" stroke="#a6e3a1" stroke-width="1.5"/>
+<text x="106.0" y="378.2" text-anchor="middle" fill="#cdd6f4">0x11111111</text>
+<text x="24" y="410" fill="#a6adc8">+0</text>
+<rect x="188" y="356" width="164" height="36" rx="3" fill="#f38ba8" fill-opacity="0.08" stroke="#f38ba8" stroke-width="1.5" stroke-dasharray="5,4"/>
+<text x="270.0" y="378.2" text-anchor="middle" fill="#cdd6f4">unused</text>
+<text x="188" y="410" fill="#a6adc8">+4</text>
+<rect x="352" y="356" width="164" height="36" rx="3" fill="#fab387" fill-opacity="0.22" stroke="#fab387" stroke-width="1.5"/>
+<text x="434.0" y="378.2" text-anchor="middle" fill="#cdd6f4">2.0, high word</text>
+<text x="352" y="410" fill="#a6adc8">+8</text>
+<rect x="516" y="356" width="164" height="36" rx="3" fill="#fab387" fill-opacity="0.22" stroke="#fab387" stroke-width="1.5"/>
+<text x="598.0" y="378.2" text-anchor="middle" fill="#cdd6f4">2.0, low word</text>
+<text x="516" y="410" fill="#a6adc8">+12</text>
+<rect x="680" y="356" width="164" height="36" rx="3" fill="#a6e3a1" fill-opacity="0.22" stroke="#a6e3a1" stroke-width="1.5"/>
+<text x="762.0" y="378.2" text-anchor="middle" fill="#cdd6f4">0x44444444</text>
+<text x="680" y="410" fill="#a6adc8">+16</text>
+<text x="388" y="410" fill="#fab387">8-byte border</text>
+<text x="24" y="444" fill="#a6adc8">A callee without VARARGS68K reads r4 to r6 although the caller filled the stack: it gets old values.</text>
+<text x="24" y="464" fill="#a6adc8">Upper part: high addresses at the top, one box = one word. Lower part: addresses grow to the right.</text>
+</svg>

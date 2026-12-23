@@ -25,7 +25,7 @@ This article covers the two ways to start code, your own function as a child and
 | Runs | a function | a function or a segment list | a command line |
 | Use for | small drivers without DOS | own threads | other programs |
 
-A process must never be removed with `DeleteTask()`: its locks and files would stay open for ever `[AutoDoc: dos.doc/CreateNewProc]`. It ends by returning from its start function. Scheduling is described in [Tasks and Scheduling](../03_exec/tasks_and_scheduling.md).
+A process must never be removed with `DeleteTask()`: its locks and files would stay open forever `[AutoDoc: dos.doc/CreateNewProc]`. It ends by returning from its start function. Scheduling is described in [Tasks and Scheduling](../03_exec/tasks_and_scheduling.md).
 
 All ways lead to the same code inside DOS `[AutoDoc: dos.doc/RunCommand]`:
 
@@ -33,19 +33,20 @@ All ways lead to the same code inside DOS `[AutoDoc: dos.doc/RunCommand]`:
 flowchart TD
     S["SystemTags(): command line"] --> C["CreateNewProcTags()"]
     O["old: Execute(), CreateProc()"] --> C
-    C --> E["new process: NP_EntryCode"]
+    C --> E["new process: enters the<br/>process list, NP_EntryCode"]
     E --> I["Internal_RunCommand():<br/>allocate the user stack"]
     R["RunCommand(): same process"] --> I
     I --> F["start function(args, length, SysBase)"]
-    F -->|"return code"| X["NP_ExitCode, then NP_FinalCode"]
-    X --> K["DOS cleanup: streams, locks, variables"]
-    K --> W{"children made with NP_Child<br/>still running?"}
-    W -->|"yes"| W2["wait"]
-    W2 --> D
-    W -->|"no"| D["death message, then death signal"]
+    F -->|"RunCommand()"| B["return code to the caller,<br/>the process goes on"]
+    F -->|"new process"| X["NP_ExitCode, then NP_FinalCode"]
+    X --> Q["leaves the process list"]
+    Q --> K["DOS cleanup: streams, locks, variables"]
+    K --> W["wait until no child made<br/>with NP_Child is left"]
+    W --> U["unload the code"]
+    U --> D["death message, then death signal"]
 ```
 
-The position of the wait relative to the cleanup is what makes `NP_Child` insufficient; see below. That the wait comes after closing the streams follows from the autodoc's warning that the tag does not protect them `[Inferred]`.
+`RunCommand()` shares only the middle part: it returns to its caller, and nothing of the process is cleaned up. The order of the steps after `NP_FinalCode` was read in dos.library 54.112 `[RE]`; [Inside dos.library](dos_internals.md#the-order-of-the-cleanup) has the complete list. Two points of it matter in this article. The process is missing in the process list before its streams are closed. And the wait for the children comes so late that `NP_Child` alone is not enough; see [below](#what-np_child-does-and-does-not-do).
 
 ## What a New Process Gets
 
@@ -119,7 +120,28 @@ The death message is the right default. It has one more advantage: it can be the
 1. A parent that terminates is held back by DOS until its children are gone, from 51.71 on. The code stays in memory.
 2. With newlib the child uses the parent's C library context: `printf()`, `malloc()` and the open streams.
 
-It does **not** hold back the parent's own cleanup. The C library closes files and libraries, frees `malloc()` memory and drops interfaces when `main()` returns. A child that then calls `IDOS->Write()` uses a dropped interface. The tag is a safety net for the code only. Always wait before leaving `main()`.
+It does **not** hold back the parent's own cleanup. The C library closes files and libraries, frees `malloc()` memory and drops interfaces when `main()` returns. A child that then calls `IDOS->Write()` uses a dropped interface. The wait of DOS begins only after that:
+
+```mermaid
+sequenceDiagram
+    participant C as Child
+    participant M as main() of the parent
+    participant L as its C library
+    participant D as dos.library in the parent
+    Note over C: still working
+    M->>L: return
+    L->>L: close files, free malloc() memory
+    L->>L: drop interfaces
+    C-xL: IDOS->Write() through a dropped interface
+    Note over C,L: failure: nothing protects the child here
+    L->>D: end of the process
+    D->>D: close streams, free variables
+    Note over D: only now: wait until<br/>no child is left
+    C-->>D: child has ended
+    D->>D: unload the code
+```
+
+The tag is a safety net for the code only. Always wait before leaving `main()`.
 
 ## Complete Example: A Worker Pool
 
@@ -243,7 +265,7 @@ Points to copy:
 
 ## Starting Other Programs
 
-Do not load a foreign program with `LoadSeg()` and start it with `CreateNewProcTags()`. Programs expect either a CLI structure or a Workbench startup message; the function provides neither, and startup code without a CLI waits for a message for ever. Choose:
+Do not load a foreign program with `LoadSeg()` and start it with `CreateNewProcTags()`. Programs expect either a CLI structure or a Workbench startup message; the function provides neither, and startup code without a CLI waits for a message forever. Choose:
 
 | Task | Way |
 |---|---|

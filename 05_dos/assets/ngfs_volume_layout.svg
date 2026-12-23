@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 440" font-family="'Menlo','Consolas','Courier New',monospace" font-size="12">
+<title>Layout of an NGFS volume of 200 MiB with blocks of 1 KiB</title>
+<desc>Three fixed blocks at the start, a copy of the root block in the last block, and bitmap, journal and root directory in 61 blocks in the middle. The root block points to these three.</desc>
+<defs>
+<marker id="ay" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#f9e2af"/></marker>
+<marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#f38ba8"/></marker>
+<marker id="as" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#a6adc8"/></marker>
+</defs>
+<rect x="0" y="0" width="900" height="440" rx="6" fill="#1e1e2e"/>
+<text x="450.0" y="28.0" text-anchor="middle" font-size="15" font-weight="bold" fill="#cdd6f4">NGFS volume of 200 MiB: 204,800 blocks of 1 KiB</text>
+<rect x="106.0" y="84.0" width="732.0" height="40.0" rx="2" fill="#7f849c" fill-opacity="0.15" stroke="#7f849c" stroke-width="1.5"/>
+<rect x="40.0" y="84.0" width="22.0" height="40.0" rx="2" fill="#89dceb" fill-opacity="0.3" stroke="#89dceb" stroke-width="1.5"/>
+<text x="51.0" y="109.0" text-anchor="middle" font-size="12" font-weight="bold" fill="#89dceb">0</text>
+<rect x="62.0" y="84.0" width="22.0" height="40.0" rx="2" fill="#7f849c" fill-opacity="0.3" stroke="#7f849c" stroke-width="1.5"/>
+<text x="73.0" y="109.0" text-anchor="middle" font-size="12" font-weight="bold" fill="#cdd6f4">1</text>
+<rect x="84.0" y="84.0" width="22.0" height="40.0" rx="2" fill="#f9e2af" fill-opacity="0.3" stroke="#f9e2af" stroke-width="1.5"/>
+<text x="95.0" y="109.0" text-anchor="middle" font-size="12" font-weight="bold" fill="#f9e2af">2</text>
+<text x="40.0" y="70.0" font-size="12" fill="#cdd6f4">0 signature, 1 filler, 2 root block</text>
+<rect x="439.8" y="84.0" width="14.0" height="40.0" rx="2" fill="#a6e3a1" fill-opacity="0.6" stroke="#a6e3a1" stroke-width="1.5"/>
+<text x="272.9" y="109.0" text-anchor="middle" font-size="12" fill="#a6adc8">data</text>
+<text x="645.9" y="109.0" text-anchor="middle" font-size="12" fill="#a6adc8">data</text>
+<rect x="838.0" y="84.0" width="22.0" height="40.0" rx="2" fill="#f9e2af" fill-opacity="0.3" stroke="#f9e2af" stroke-width="1.5"/>
+<text x="860.0" y="70.0" text-anchor="end" font-size="12" fill="#cdd6f4">last block: copy of the root block</text>
+<text x="860.0" y="142.0" text-anchor="end" font-size="12" fill="#a6adc8">204,799</text>
+<rect x="130.0" y="190.0" width="750.0" height="150.0" rx="4" fill="#313244" stroke="#585b70"/>
+<line x1="439.8" y1="124.0" x2="130.0" y2="190.0" stroke="#a6adc8" stroke-width="1" stroke-dasharray="4,3"/>
+<line x1="453.8" y1="124.0" x2="880.0" y2="190.0" stroke="#a6adc8" stroke-width="1" stroke-dasharray="4,3"/>
+<text x="446.8" y="178.0" text-anchor="middle" font-size="12" fill="#cdd6f4">61 blocks in the middle, enlarged</text>
+<rect x="150.0" y="252.0" width="314.3" height="46.0" rx="2" fill="#94e2d5" fill-opacity="0.25" stroke="#94e2d5" stroke-width="1.5"/>
+<text x="307.1" y="272.0" text-anchor="middle" font-size="12" font-weight="bold" fill="#94e2d5">bitmap</text>
+<text x="307.1" y="288.0" text-anchor="middle" font-size="12" fill="#94e2d5">27 blocks</text>
+<rect x="464.3" y="252.0" width="372.5" height="46.0" rx="2" fill="#a6e3a1" fill-opacity="0.25" stroke="#a6e3a1" stroke-width="1.5"/>
+<text x="650.5" y="272.0" text-anchor="middle" font-size="12" font-weight="bold" fill="#a6e3a1">journal: copy area</text>
+<text x="650.5" y="288.0" text-anchor="middle" font-size="12" fill="#a6e3a1">32 blocks</text>
+<rect x="836.7" y="252.0" width="11.6" height="46.0" rx="2" fill="#fab387" fill-opacity="0.5" stroke="#fab387" stroke-width="1.5"/>
+<rect x="848.4" y="252.0" width="11.6" height="46.0" rx="2" fill="#f38ba8" fill-opacity="0.5" stroke="#f38ba8" stroke-width="1.5"/>
+<text x="150.0" y="244.0" font-size="12" fill="#a6adc8">99,843</text>
+<text x="464.3" y="244.0" font-size="12" fill="#a6adc8">99,870</text>
+<text x="830.7" y="244.0" text-anchor="end" font-size="12" fill="#fab387">journal head 99,902</text>
+<polyline points="833.7,240.0 842.5,240.0 842.5,252.0" fill="none" stroke="#fab387" stroke-width="1"/>
+<text x="854.0" y="220.0" text-anchor="end" font-size="12" fill="#f38ba8">root directory 99,903: only one copy</text>
+<polyline points="857.0,216.0 857.0,252.0" fill="none" stroke="#f38ba8" stroke-width="1"/>
+<polyline points="95.0,124.0 95.0,370.0 854.2,370.0" fill="none" stroke="#f9e2af" stroke-width="1.5"/>
+<line x1="155.8" y1="370.0" x2="155.8" y2="300.0" stroke="#f9e2af" stroke-width="1.5" marker-end="url(#ay)"/>
+<line x1="470.1" y1="370.0" x2="470.1" y2="300.0" stroke="#f9e2af" stroke-width="1.5" marker-end="url(#ay)"/>
+<line x1="854.2" y1="370.0" x2="854.2" y2="300.0" stroke="#f9e2af" stroke-width="1.5" marker-end="url(#ay)"/>
+<text x="180.0" y="390.0" font-size="12" fill="#f9e2af">The root block holds the block numbers of bitmap, journal and root directory.</text>
+<text x="40.0" y="420.0" font-size="12" fill="#a6adc8">Upper strip: position of the middle part to scale, small areas widened. Enlarged part: to scale.</text>
+</svg>

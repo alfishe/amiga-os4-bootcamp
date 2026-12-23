@@ -1,0 +1,85 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 980 580" font-family="'Menlo','Consolas','Courier New',monospace" font-size="12">
+<title>The pointers between a 68k library call and the native method</title>
+<desc>The jump table slot leads to a 10-byte EmuTrap record, the record to a PowerPC stub. The stub takes arguments from the 68k register block and the interface from the extended library structure, and jumps to the method.</desc>
+<defs>
+<marker id="a89dceb" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="10" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#89dceb"/></marker>
+<marker id="aa6e3a1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="10" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#a6e3a1"/></marker>
+<marker id="acba6f7" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="10" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#cba6f7"/></marker>
+<marker id="af9e2af" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="10" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#f9e2af"/></marker>
+<marker id="afab387" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="10" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#fab387"/></marker>
+</defs>
+<rect x="0" y="0" width="980" height="580" rx="6" fill="#1e1e2e"/>
+<text x="490.0" y="28" text-anchor="middle" font-size="15" font-weight="bold" fill="#cdd6f4">From jsr -x(a6) to the native method</text>
+<rect x="24" y="50" width="250" height="40" rx="3" fill="#fab387" fill-opacity="0.22" stroke="#fab387" stroke-width="1.5"/>
+<text x="149.0" y="66.2" text-anchor="middle" fill="#cdd6f4">68k program</text>
+<text x="149.0" y="82.2" text-anchor="middle" fill="#a6adc8">jsr -x(a6)</text>
+<path d="M149.0,90 L149.0,146" fill="none" stroke="#fab387" stroke-width="2" marker-end="url(#afab387)"/>
+<text x="159.0" y="122" fill="#fab387">1  call</text>
+<text x="24" y="122" fill="#a6adc8">library</text>
+<rect x="24" y="148" width="250" height="40" rx="3" fill="#fab387" fill-opacity="0.22" stroke="#fab387" stroke-width="1.5"/>
+<text x="149.0" y="164.2" text-anchor="middle" fill="#cdd6f4">-x  jump table slot</text>
+<text x="149.0" y="180.2" text-anchor="middle" fill="#a6adc8">jmp &lt;address of the record&gt;</text>
+<rect x="24" y="188" width="250" height="26" rx="3" fill="#7f849c" fill-opacity="0.08" stroke="#7f849c" stroke-width="1.5"/>
+<text x="149.0" y="205.2" text-anchor="middle" fill="#a6adc8">more slots</text>
+<rect x="24" y="214" width="250" height="56" rx="3" fill="#f9e2af" fill-opacity="0.22" stroke="#f9e2af" stroke-width="1.5"/>
+<text x="149.0" y="238.2" text-anchor="middle" fill="#cdd6f4">a6 = library base</text>
+<text x="149.0" y="254.2" text-anchor="middle" fill="#a6adc8">lib_PosSize at +18</text>
+<rect x="24" y="270" width="250" height="36" rx="3" fill="#7f849c" fill-opacity="0.08" stroke="#7f849c" stroke-width="1.5"/>
+<text x="149.0" y="292.2" text-anchor="middle" fill="#a6adc8">rest of the library base</text>
+<rect x="24" y="306" width="250" height="60" rx="3" fill="#f9e2af" fill-opacity="0.22" stroke="#f9e2af" stroke-width="1.5"/>
+<text x="149.0" y="332.2" text-anchor="middle" fill="#cdd6f4">base + lib_PosSize</text>
+<text x="149.0" y="348.2" text-anchor="middle" fill="#a6adc8">ExtendedLibrary: MainIFace at +32</text>
+<text x="356" y="124" fill="#a6adc8">struct EmuTrap, 10 bytes</text>
+<rect x="384" y="136" width="222" height="38" rx="3" fill="#cba6f7" fill-opacity="0.22" stroke="#cba6f7" stroke-width="1.5"/>
+<text x="495.0" y="159.2" text-anchor="middle" fill="#cdd6f4">Instruction 0x4EF80000</text>
+<text x="378" y="150" text-anchor="end" fill="#a6adc8">+0</text>
+<rect x="384" y="174" width="222" height="19" rx="3" fill="#cba6f7" fill-opacity="0.22" stroke="#cba6f7" stroke-width="1.5"/>
+<text x="495.0" y="187.3" text-anchor="middle" font-size="11" fill="#cdd6f4">Type 4 or 5</text>
+<text x="378" y="188" text-anchor="end" fill="#a6adc8">+4</text>
+<rect x="384" y="193" width="222" height="38" rx="3" fill="#cba6f7" fill-opacity="0.22" stroke="#cba6f7" stroke-width="1.5"/>
+<text x="495.0" y="216.2" text-anchor="middle" fill="#cdd6f4">Function</text>
+<text x="378" y="207" text-anchor="end" fill="#a6adc8">+6</text>
+<path d="M274,162 L382,162" fill="none" stroke="#fab387" stroke-width="2" marker-end="url(#afab387)"/>
+<text x="282" y="152" fill="#fab387">2  jmp</text>
+<path d="M495.0,231 L495.0,298" fill="none" stroke="#cba6f7" stroke-width="2" marker-end="url(#acba6f7)"/>
+<text x="505.0" y="268" fill="#cba6f7">3  call</text>
+<rect x="356" y="300" width="250" height="72" rx="3" fill="#89dceb" fill-opacity="0.22" stroke="#89dceb" stroke-width="1.5"/>
+<text x="481.0" y="332.2" text-anchor="middle" fill="#cdd6f4">stub, PowerPC code</text>
+<text x="481.0" y="348.2" text-anchor="middle" fill="#a6adc8">r3 = address of the 68k registers</text>
+<path d="M356,336 L276,336" fill="none" stroke="#89dceb" stroke-width="2" marker-end="url(#a89dceb)"/>
+<text x="282" y="326" fill="#89dceb">5  read</text>
+<text x="688" y="64" fill="#a6adc8">68k registers in memory</text>
+<rect x="724" y="76" width="214" height="32" rx="3" fill="#a6e3a1" fill-opacity="0.22" stroke="#a6e3a1" stroke-width="1.5"/>
+<text x="831.0" y="96.2" text-anchor="middle" fill="#cdd6f4">d0</text>
+<text x="718" y="96" text-anchor="end" fill="#a6adc8">+0</text>
+<text x="831.0" y="117" text-anchor="middle" fill="#a6adc8">...</text>
+<rect x="724" y="120" width="214" height="32" rx="3" fill="#89dceb" fill-opacity="0.22" stroke="#89dceb" stroke-width="1.5"/>
+<text x="831.0" y="140.2" text-anchor="middle" fill="#cdd6f4">a0, first argument</text>
+<text x="718" y="140" text-anchor="end" fill="#a6adc8">+32</text>
+<rect x="724" y="152" width="214" height="32" rx="3" fill="#89dceb" fill-opacity="0.22" stroke="#89dceb" stroke-width="1.5"/>
+<text x="831.0" y="172.2" text-anchor="middle" fill="#cdd6f4">a1, second argument</text>
+<text x="718" y="172" text-anchor="end" fill="#a6adc8">+36</text>
+<text x="831.0" y="193" text-anchor="middle" fill="#a6adc8">...</text>
+<rect x="724" y="196" width="214" height="32" rx="3" fill="#89dceb" fill-opacity="0.22" stroke="#89dceb" stroke-width="1.5"/>
+<text x="831.0" y="216.2" text-anchor="middle" fill="#cdd6f4">a6, library base</text>
+<text x="718" y="216" text-anchor="end" fill="#a6adc8">+56</text>
+<path d="M606,320 L758,320 L758,230" fill="none" stroke="#89dceb" stroke-width="2" marker-end="url(#a89dceb)"/>
+<text x="614" y="312" fill="#89dceb">4  read a0, a1, a6</text>
+<path d="M149.0,366 L149.0,458 L354,458" fill="none" stroke="#f9e2af" stroke-width="2" marker-end="url(#af9e2af)"/>
+<text x="159.0" y="448" fill="#f9e2af">MainIFace</text>
+<path d="M456,372 L456,426" fill="none" stroke="#89dceb" stroke-width="2" marker-end="url(#a89dceb)"/>
+<text x="466" y="404" fill="#89dceb">6  r3 = MainIFace</text>
+<rect x="356" y="428" width="250" height="60" rx="3" fill="#f9e2af" fill-opacity="0.22" stroke="#f9e2af" stroke-width="1.5"/>
+<text x="481.0" y="454.2" text-anchor="middle" fill="#cdd6f4">interface "main"</text>
+<text x="481.0" y="470.2" text-anchor="middle" fill="#a6adc8">method pointer, here at +84</text>
+<path d="M606,458 L686,458" fill="none" stroke="#89dceb" stroke-width="2" marker-end="url(#a89dceb)"/>
+<text x="614" y="448" fill="#89dceb">7  bctr</text>
+<rect x="688" y="428" width="250" height="60" rx="3" fill="#a6e3a1" fill-opacity="0.22" stroke="#a6e3a1" stroke-width="1.5"/>
+<text x="813.0" y="454.2" text-anchor="middle" fill="#cdd6f4">native method</text>
+<text x="813.0" y="470.2" text-anchor="middle" fill="#a6adc8">result in r3</text>
+<path d="M938,458 L960,458 L960,92 L940,92" fill="none" stroke="#a6e3a1" stroke-width="2" marker-end="url(#aa6e3a1)"/>
+<text x="952" y="404" text-anchor="end" fill="#a6e3a1">8  Type 4: r3 to d0</text>
+<text x="24" y="520" fill="#a6adc8">The offsets 18, 32, 36, 56 and 84 are those of the stub for CloseElfPPC() in the listing.</text>
+<text x="24" y="560" fill="#a6adc8">The method returns directly to the emulator, not to the stub.</text>
+<text x="24" y="540" fill="#a6adc8">The library is drawn with low addresses at the top, not to scale.</text>
+</svg>

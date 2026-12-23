@@ -16,6 +16,12 @@ How to read the tables:
 - The numbers hold for a hit in the first cache and no other delay.
 - Nothing here was measured. In particular nothing comes from the emulated X5000, which does not model any of it.
 
+What decides about code, on one screen:
+
+<img src="assets/machines_code_properties.svg" width="1000" alt="Eight machines and their cores against cache line, FPU, vector unit, page table search, L2 cache and string instructions. X1000 and X5000 have 64-byte lines, only G4 machines and the X1000 have AltiVec, the A1222 has no FPU">
+
+*Collected from the tables of this article, where the sources are; software or hardware search: [Address Translation](#address-translation). The 74xx can also search by software. The L2 of the 460EX lies between the core and the processor bus. "Emulated": the X5000 kernel completes string instructions after an exception.*
+
 ---
 
 ## Which Kernel for Which Core

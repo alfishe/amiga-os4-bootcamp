@@ -1,0 +1,174 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 600" font-family="'Menlo','Consolas','Courier New',monospace" font-size="12">
+<title>Properties of the machines that decide about code</title>
+<desc>Matrix of eight machines against cache line, FPU, vector unit, page table search, L2 cache on the chip and string instructions.</desc>
+<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#a6adc8"/></marker></defs>
+<rect x="0" y="0" width="1000" height="600" rx="6" fill="#1e1e2e"/>
+<text x="500" y="28" font-size="15" text-anchor="middle" font-weight="bold" fill="#cdd6f4">What differs for a program, machine by machine</text>
+<text x="270" y="62" font-size="12" text-anchor="middle" font-weight="bold" fill="#cdd6f4">Cache line</text>
+<text x="380" y="62" font-size="12" text-anchor="middle" font-weight="bold" fill="#cdd6f4">FPU</text>
+<text x="495" y="62" font-size="12" text-anchor="middle" font-weight="bold" fill="#cdd6f4">Vector unit</text>
+<text x="625" y="62" font-size="12" text-anchor="middle" font-weight="bold" fill="#cdd6f4">Page table search</text>
+<text x="775" y="62" font-size="12" text-anchor="middle" font-weight="bold" fill="#cdd6f4">L2 on the chip</text>
+<text x="915" y="62" font-size="12" text-anchor="middle" font-weight="bold" fill="#cdd6f4">String instr.</text>
+<rect x="10" y="72" width="980" height="76" rx="4" fill="#313244"/>
+<text x="20" y="114" font-size="13" font-weight="bold" fill="#cdd6f4">Classic</text>
+<text x="212" y="97" font-size="12" text-anchor="end" fill="#a6adc8">603e</text>
+<rect x="223" y="78" width="94" height="30" rx="3" fill="#9399b2" fill-opacity="0.12" stroke="#9399b2" stroke-width="1.5"/>
+<text x="270" y="97.32" font-size="12" text-anchor="middle" fill="#9399b2">32 bytes</text>
+<rect x="323" y="78" width="114" height="30" rx="3" fill="#a6e3a1" fill-opacity="0.28" stroke="#a6e3a1" stroke-width="1.5"/>
+<text x="380" y="97.32" font-size="12" text-anchor="middle" fill="#a6e3a1">yes</text>
+<rect x="443" y="78" width="104" height="30" rx="3" fill="#9399b2" fill-opacity="0.12" stroke="#9399b2" stroke-width="1.5"/>
+<text x="495" y="97.32" font-size="12" text-anchor="middle" fill="#9399b2">none</text>
+<rect x="553" y="78" width="144" height="30" rx="3" fill="#fab387" fill-opacity="0.28" stroke="#fab387" stroke-width="1.5"/>
+<text x="625" y="97.32" font-size="12" text-anchor="middle" fill="#fab387">software</text>
+<rect x="703" y="78" width="144" height="30" rx="3" fill="#9399b2" fill-opacity="0.12" stroke="#9399b2" stroke-width="1.5"/>
+<text x="775" y="97.32" font-size="12" text-anchor="middle" fill="#9399b2">none</text>
+<rect x="853" y="78" width="124" height="30" rx="3" fill="#a6e3a1" fill-opacity="0.28" stroke="#a6e3a1" stroke-width="1.5"/>
+<text x="915" y="97.32" font-size="12" text-anchor="middle" fill="#a6e3a1">yes</text>
+<text x="212" y="131" font-size="12" text-anchor="end" fill="#a6adc8">604e</text>
+<rect x="223" y="112" width="94" height="30" rx="3" fill="#9399b2" fill-opacity="0.12" stroke="#9399b2" stroke-width="1.5"/>
+<text x="270" y="131.32" font-size="12" text-anchor="middle" fill="#9399b2">32 bytes</text>
+<rect x="323" y="112" width="114" height="30" rx="3" fill="#a6e3a1" fill-opacity="0.28" stroke="#a6e3a1" stroke-width="1.5"/>
+<text x="380" y="131.32" font-size="12" text-anchor="middle" fill="#a6e3a1">yes</text>
+<rect x="443" y="112" width="104" height="30" rx="3" fill="#9399b2" fill-opacity="0.12" stroke="#9399b2" stroke-width="1.5"/>
+<text x="495" y="131.32" font-size="12" text-anchor="middle" fill="#9399b2">none</text>
+<rect x="553" y="112" width="144" height="30" rx="3" fill="#a6e3a1" fill-opacity="0.28" stroke="#a6e3a1" stroke-width="1.5"/>
+<text x="625" y="131.32" font-size="12" text-anchor="middle" fill="#a6e3a1">hardware</text>
+<rect x="703" y="112" width="144" height="30" rx="3" fill="#9399b2" fill-opacity="0.12" stroke="#9399b2" stroke-width="1.5"/>
+<text x="775" y="131.32" font-size="12" text-anchor="middle" fill="#9399b2">none</text>
+<rect x="853" y="112" width="124" height="30" rx="3" fill="#a6e3a1" fill-opacity="0.28" stroke="#a6e3a1" stroke-width="1.5"/>
+<text x="915" y="131.32" font-size="12" text-anchor="middle" fill="#a6e3a1">yes</text>
+<rect x="10" y="153" width="980" height="76" rx="4" fill="#313244"/>
+<text x="20" y="195" font-size="13" font-weight="bold" fill="#cdd6f4">AmigaOne (A1)</text>
+<text x="212" y="178" font-size="12" text-anchor="end" fill="#a6adc8">750</text>
+<rect x="223" y="159" width="94" height="30" rx="3" fill="#9399b2" fill-opacity="0.12" stroke="#9399b2" stroke-width="1.5"/>
+<text x="270" y="178.32" font-size="12" text-anchor="middle" fill="#9399b2">32 bytes</text>
+<rect x="323" y="159" width="114" height="30" rx="3" fill="#a6e3a1" fill-opacity="0.28" stroke="#a6e3a1" stroke-width="1.5"/>
+<text x="380" y="178.32" font-size="12" text-anchor="middle" fill="#a6e3a1">yes</text>
+<rect x="443" y="159" width="104" height="30" rx="3" fill="#9399b2" fill-opacity="0.12" stroke="#9399b2" stroke-width="1.5"/>
+<text x="495" y="178.32" font-size="12" text-anchor="middle" fill="#9399b2">none</text>
+<rect x="553" y="159" width="144" height="30" rx="3" fill="#a6e3a1" fill-opacity="0.28" stroke="#a6e3a1" stroke-width="1.5"/>
+<text x="625" y="178.32" font-size="12" text-anchor="middle" fill="#a6e3a1">hardware</text>
+<rect x="703" y="159" width="144" height="30" rx="3" fill="#89b4fa" fill-opacity="0.28" stroke="#89b4fa" stroke-width="1.5"/>
+<text x="775" y="178.32" font-size="12" text-anchor="middle" fill="#89b4fa">256 KB to 1 MB</text>
+<rect x="853" y="159" width="124" height="30" rx="3" fill="#a6e3a1" fill-opacity="0.28" stroke="#a6e3a1" stroke-width="1.5"/>
+<text x="915" y="178.32" font-size="12" text-anchor="middle" fill="#a6e3a1">yes</text>
+<text x="212" y="212" font-size="12" text-anchor="end" fill="#a6adc8">74xx</text>
+<rect x="223" y="193" width="94" height="30" rx="3" fill="#9399b2" fill-opacity="0.12" stroke="#9399b2" stroke-width="1.5"/>
+<text x="270" y="212.32" font-size="12" text-anchor="middle" fill="#9399b2">32 bytes</text>
+<rect x="323" y="193" width="114" height="30" rx="3" fill="#a6e3a1" fill-opacity="0.28" stroke="#a6e3a1" stroke-width="1.5"/>
+<text x="380" y="212.32" font-size="12" text-anchor="middle" fill="#a6e3a1">yes</text>
+<rect x="443" y="193" width="104" height="30" rx="3" fill="#cba6f7" fill-opacity="0.28" stroke="#cba6f7" stroke-width="1.5"/>
+<text x="495" y="212.32" font-size="12" text-anchor="middle" fill="#cba6f7">AltiVec</text>
+<rect x="553" y="193" width="144" height="30" rx="3" fill="#a6e3a1" fill-opacity="0.28" stroke="#a6e3a1" stroke-width="1.5"/>
+<text x="625" y="212.32" font-size="12" text-anchor="middle" fill="#a6e3a1">hardware</text>
+<rect x="703" y="193" width="144" height="30" rx="3" fill="#89b4fa" fill-opacity="0.28" stroke="#89b4fa" stroke-width="1.5"/>
+<text x="775" y="212.32" font-size="12" text-anchor="middle" fill="#89b4fa">256 or 512 KB</text>
+<rect x="853" y="193" width="124" height="30" rx="3" fill="#a6e3a1" fill-opacity="0.28" stroke="#a6e3a1" stroke-width="1.5"/>
+<text x="915" y="212.32" font-size="12" text-anchor="middle" fill="#a6e3a1">yes</text>
+<rect x="10" y="234" width="980" height="76" rx="4" fill="#313244"/>
+<text x="20" y="276" font-size="13" font-weight="bold" fill="#cdd6f4">Pegasos II</text>
+<text x="212" y="259" font-size="12" text-anchor="end" fill="#a6adc8">750CXe</text>
+<rect x="223" y="240" width="94" height="30" rx="3" fill="#9399b2" fill-opacity="0.12" stroke="#9399b2" stroke-width="1.5"/>
+<text x="270" y="259.32" font-size="12" text-anchor="middle" fill="#9399b2">32 bytes</text>
+<rect x="323" y="240" width="114" height="30" rx="3" fill="#a6e3a1" fill-opacity="0.28" stroke="#a6e3a1" stroke-width="1.5"/>
+<text x="380" y="259.32" font-size="12" text-anchor="middle" fill="#a6e3a1">yes</text>
+<rect x="443" y="240" width="104" height="30" rx="3" fill="#9399b2" fill-opacity="0.12" stroke="#9399b2" stroke-width="1.5"/>
+<text x="495" y="259.32" font-size="12" text-anchor="middle" fill="#9399b2">none</text>
+<rect x="553" y="240" width="144" height="30" rx="3" fill="#a6e3a1" fill-opacity="0.28" stroke="#a6e3a1" stroke-width="1.5"/>
+<text x="625" y="259.32" font-size="12" text-anchor="middle" fill="#a6e3a1">hardware</text>
+<rect x="703" y="240" width="144" height="30" rx="3" fill="#89b4fa" fill-opacity="0.28" stroke="#89b4fa" stroke-width="1.5"/>
+<text x="775" y="259.32" font-size="12" text-anchor="middle" fill="#89b4fa">256 KB</text>
+<rect x="853" y="240" width="124" height="30" rx="3" fill="#a6e3a1" fill-opacity="0.28" stroke="#a6e3a1" stroke-width="1.5"/>
+<text x="915" y="259.32" font-size="12" text-anchor="middle" fill="#a6e3a1">yes</text>
+<text x="212" y="293" font-size="12" text-anchor="end" fill="#a6adc8">7447</text>
+<rect x="223" y="274" width="94" height="30" rx="3" fill="#9399b2" fill-opacity="0.12" stroke="#9399b2" stroke-width="1.5"/>
+<text x="270" y="293.32" font-size="12" text-anchor="middle" fill="#9399b2">32 bytes</text>
+<rect x="323" y="274" width="114" height="30" rx="3" fill="#a6e3a1" fill-opacity="0.28" stroke="#a6e3a1" stroke-width="1.5"/>
+<text x="380" y="293.32" font-size="12" text-anchor="middle" fill="#a6e3a1">yes</text>
+<rect x="443" y="274" width="104" height="30" rx="3" fill="#cba6f7" fill-opacity="0.28" stroke="#cba6f7" stroke-width="1.5"/>
+<text x="495" y="293.32" font-size="12" text-anchor="middle" fill="#cba6f7">AltiVec</text>
+<rect x="553" y="274" width="144" height="30" rx="3" fill="#a6e3a1" fill-opacity="0.28" stroke="#a6e3a1" stroke-width="1.5"/>
+<text x="625" y="293.32" font-size="12" text-anchor="middle" fill="#a6e3a1">hardware</text>
+<rect x="703" y="274" width="144" height="30" rx="3" fill="#89b4fa" fill-opacity="0.28" stroke="#89b4fa" stroke-width="1.5"/>
+<text x="775" y="293.32" font-size="12" text-anchor="middle" fill="#89b4fa">512 KB</text>
+<rect x="853" y="274" width="124" height="30" rx="3" fill="#a6e3a1" fill-opacity="0.28" stroke="#a6e3a1" stroke-width="1.5"/>
+<text x="915" y="293.32" font-size="12" text-anchor="middle" fill="#a6e3a1">yes</text>
+<rect x="10" y="315" width="980" height="42" rx="4" fill="#313244"/>
+<text x="20" y="340" font-size="13" font-weight="bold" fill="#cdd6f4">Sam440</text>
+<text x="212" y="340" font-size="12" text-anchor="end" fill="#a6adc8">440EP</text>
+<rect x="223" y="321" width="94" height="30" rx="3" fill="#9399b2" fill-opacity="0.12" stroke="#9399b2" stroke-width="1.5"/>
+<text x="270" y="340.32" font-size="12" text-anchor="middle" fill="#9399b2">32 bytes</text>
+<rect x="323" y="321" width="114" height="30" rx="3" fill="#a6e3a1" fill-opacity="0.28" stroke="#a6e3a1" stroke-width="1.5"/>
+<text x="380" y="340.32" font-size="12" text-anchor="middle" fill="#a6e3a1">yes</text>
+<rect x="443" y="321" width="104" height="30" rx="3" fill="#9399b2" fill-opacity="0.12" stroke="#9399b2" stroke-width="1.5"/>
+<text x="495" y="340.32" font-size="12" text-anchor="middle" fill="#9399b2">none</text>
+<rect x="553" y="321" width="144" height="30" rx="3" fill="#fab387" fill-opacity="0.28" stroke="#fab387" stroke-width="1.5"/>
+<text x="625" y="340.32" font-size="12" text-anchor="middle" fill="#fab387">software</text>
+<rect x="703" y="321" width="144" height="30" rx="3" fill="#9399b2" fill-opacity="0.12" stroke="#9399b2" stroke-width="1.5"/>
+<text x="775" y="340.32" font-size="12" text-anchor="middle" fill="#9399b2">none</text>
+<rect x="853" y="321" width="124" height="30" rx="3" fill="#f9e2af" fill-opacity="0.28" stroke="#f9e2af" stroke-width="1.5"/>
+<text x="915" y="340.32" font-size="12" text-anchor="middle" fill="#f9e2af">?</text>
+<rect x="10" y="362" width="980" height="42" rx="4" fill="#313244"/>
+<text x="20" y="387" font-size="13" font-weight="bold" fill="#cdd6f4">Sam460</text>
+<text x="212" y="387" font-size="12" text-anchor="end" fill="#a6adc8">460EX</text>
+<rect x="223" y="368" width="94" height="30" rx="3" fill="#9399b2" fill-opacity="0.12" stroke="#9399b2" stroke-width="1.5"/>
+<text x="270" y="387.32" font-size="12" text-anchor="middle" fill="#9399b2">32 bytes</text>
+<rect x="323" y="368" width="114" height="30" rx="3" fill="#a6e3a1" fill-opacity="0.28" stroke="#a6e3a1" stroke-width="1.5"/>
+<text x="380" y="387.32" font-size="12" text-anchor="middle" fill="#a6e3a1">yes</text>
+<rect x="443" y="368" width="104" height="30" rx="3" fill="#9399b2" fill-opacity="0.12" stroke="#9399b2" stroke-width="1.5"/>
+<text x="495" y="387.32" font-size="12" text-anchor="middle" fill="#9399b2">none</text>
+<rect x="553" y="368" width="144" height="30" rx="3" fill="#fab387" fill-opacity="0.28" stroke="#fab387" stroke-width="1.5"/>
+<text x="625" y="387.32" font-size="12" text-anchor="middle" fill="#fab387">software</text>
+<rect x="703" y="368" width="144" height="30" rx="3" fill="#89b4fa" fill-opacity="0.28" stroke="#89b4fa" stroke-width="1.5"/>
+<text x="775" y="387.32" font-size="12" text-anchor="middle" fill="#89b4fa">256 KB</text>
+<rect x="853" y="368" width="124" height="30" rx="3" fill="#f9e2af" fill-opacity="0.28" stroke="#f9e2af" stroke-width="1.5"/>
+<text x="915" y="387.32" font-size="12" text-anchor="middle" fill="#f9e2af">?</text>
+<rect x="10" y="409" width="980" height="42" rx="4" fill="#313244"/>
+<text x="20" y="434" font-size="13" font-weight="bold" fill="#cdd6f4">X1000</text>
+<text x="212" y="434" font-size="12" text-anchor="end" fill="#a6adc8">PA6T</text>
+<rect x="223" y="415" width="94" height="30" rx="3" fill="#fab387" fill-opacity="0.28" stroke="#fab387" stroke-width="1.5"/>
+<text x="270" y="434.32" font-size="12" text-anchor="middle" fill="#fab387">64 bytes</text>
+<rect x="323" y="415" width="114" height="30" rx="3" fill="#a6e3a1" fill-opacity="0.28" stroke="#a6e3a1" stroke-width="1.5"/>
+<text x="380" y="434.32" font-size="12" text-anchor="middle" fill="#a6e3a1">yes</text>
+<rect x="443" y="415" width="104" height="30" rx="3" fill="#cba6f7" fill-opacity="0.28" stroke="#cba6f7" stroke-width="1.5"/>
+<text x="495" y="434.32" font-size="12" text-anchor="middle" fill="#cba6f7">AltiVec</text>
+<rect x="553" y="415" width="144" height="30" rx="3" fill="#a6e3a1" fill-opacity="0.28" stroke="#a6e3a1" stroke-width="1.5"/>
+<text x="625" y="434.32" font-size="12" text-anchor="middle" fill="#a6e3a1">hardware</text>
+<rect x="703" y="415" width="144" height="30" rx="3" fill="#89b4fa" fill-opacity="0.28" stroke="#89b4fa" stroke-width="1.5"/>
+<text x="775" y="434.32" font-size="12" text-anchor="middle" fill="#89b4fa">2 MB, shared</text>
+<rect x="853" y="415" width="124" height="30" rx="3" fill="#f9e2af" fill-opacity="0.28" stroke="#f9e2af" stroke-width="1.5"/>
+<text x="915" y="434.32" font-size="12" text-anchor="middle" fill="#f9e2af">?</text>
+<rect x="10" y="456" width="980" height="42" rx="4" fill="#313244"/>
+<text x="20" y="481" font-size="13" font-weight="bold" fill="#cdd6f4">X5000</text>
+<text x="212" y="481" font-size="12" text-anchor="end" fill="#a6adc8">e5500</text>
+<rect x="223" y="462" width="94" height="30" rx="3" fill="#fab387" fill-opacity="0.28" stroke="#fab387" stroke-width="1.5"/>
+<text x="270" y="481.32" font-size="12" text-anchor="middle" fill="#fab387">64 bytes</text>
+<rect x="323" y="462" width="114" height="30" rx="3" fill="#a6e3a1" fill-opacity="0.28" stroke="#a6e3a1" stroke-width="1.5"/>
+<text x="380" y="481.32" font-size="12" text-anchor="middle" fill="#a6e3a1">yes, gaps</text>
+<rect x="443" y="462" width="104" height="30" rx="3" fill="#9399b2" fill-opacity="0.12" stroke="#9399b2" stroke-width="1.5"/>
+<text x="495" y="481.32" font-size="12" text-anchor="middle" fill="#9399b2">none</text>
+<rect x="553" y="462" width="144" height="30" rx="3" fill="#fab387" fill-opacity="0.28" stroke="#fab387" stroke-width="1.5"/>
+<text x="625" y="481.32" font-size="12" text-anchor="middle" fill="#fab387">software</text>
+<rect x="703" y="462" width="144" height="30" rx="3" fill="#89b4fa" fill-opacity="0.28" stroke="#89b4fa" stroke-width="1.5"/>
+<text x="775" y="481.32" font-size="12" text-anchor="middle" fill="#89b4fa">512 KB per core</text>
+<rect x="853" y="462" width="124" height="30" rx="3" fill="#f38ba8" fill-opacity="0.28" stroke="#f38ba8" stroke-width="1.5"/>
+<text x="915" y="481.32" font-size="12" text-anchor="middle" fill="#f38ba8">emulated</text>
+<rect x="10" y="503" width="980" height="42" rx="4" fill="#313244"/>
+<text x="20" y="528" font-size="13" font-weight="bold" fill="#cdd6f4">A1222 *</text>
+<text x="212" y="528" font-size="12" text-anchor="end" fill="#a6adc8">e500v2</text>
+<rect x="223" y="509" width="94" height="30" rx="3" fill="#9399b2" fill-opacity="0.12" stroke="#9399b2" stroke-width="1.5"/>
+<text x="270" y="528.32" font-size="12" text-anchor="middle" fill="#9399b2">32 bytes</text>
+<rect x="323" y="509" width="114" height="30" rx="3" fill="#f38ba8" fill-opacity="0.28" stroke="#f38ba8" stroke-width="1.5"/>
+<text x="380" y="528.32" font-size="12" text-anchor="middle" fill="#f38ba8">NONE</text>
+<rect x="443" y="509" width="104" height="30" rx="3" fill="#94e2d5" fill-opacity="0.28" stroke="#94e2d5" stroke-width="1.5"/>
+<text x="495" y="528.32" font-size="12" text-anchor="middle" fill="#94e2d5">SPE</text>
+<rect x="553" y="509" width="144" height="30" rx="3" fill="#fab387" fill-opacity="0.28" stroke="#fab387" stroke-width="1.5"/>
+<text x="625" y="528.32" font-size="12" text-anchor="middle" fill="#fab387">software</text>
+<rect x="703" y="509" width="144" height="30" rx="3" fill="#89b4fa" fill-opacity="0.28" stroke="#89b4fa" stroke-width="1.5"/>
+<text x="775" y="528.32" font-size="12" text-anchor="middle" fill="#89b4fa">256 KB</text>
+<rect x="853" y="509" width="124" height="30" rx="3" fill="#f38ba8" fill-opacity="0.28" stroke="#f38ba8" stroke-width="1.5"/>
+<text x="915" y="528.32" font-size="12" text-anchor="middle" fill="#f38ba8">no</text>
+<text x="20" y="566" font-size="12" fill="#a6adc8">? = no source found.   * The core only: no kernel for the A1222 was seen.</text>
+<text x="20" y="584" font-size="12" fill="#a6adc8">Orange, red: a program must take care or pays more.</text>
+</svg>

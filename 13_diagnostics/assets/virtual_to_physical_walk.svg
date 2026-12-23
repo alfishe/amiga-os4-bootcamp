@@ -1,0 +1,111 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 546" font-family="'Menlo','Consolas','Courier New',monospace" font-size="12">
+<title>Translating the virtual address 0x5D4C6E34 with the page table</title>
+<desc>The upper 20 bits, 0x5D4C6, select an 8-byte entry at 0x012EA630. Its first word supplies the page 0x14A5E and the rights 0x0F, its second word says that the entry is valid. The lower 12 bits, 0xE34, pass unchanged into the physical address 0x14A5EE34.</desc>
+<defs>
+<marker id="acdd6f4" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#cdd6f4"/></marker>
+<marker id="aa6adc8" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#a6adc8"/></marker>
+<marker id="af9e2af" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#f9e2af"/></marker>
+<marker id="aa6e3a1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#a6e3a1"/></marker>
+<marker id="af38ba8" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#f38ba8"/></marker>
+<marker id="a89b4fa" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#89b4fa"/></marker>
+<marker id="a89dceb" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#89dceb"/></marker>
+<marker id="acba6f7" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#cba6f7"/></marker>
+<marker id="afab387" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#fab387"/></marker>
+<marker id="a94e2d5" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#94e2d5"/></marker>
+<marker id="a7f849c" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#7f849c"/></marker>
+</defs>
+<rect x="0" y="0" width="800" height="546" rx="6" fill="#1e1e2e"/>
+<text x="400" y="28" fill="#cdd6f4" text-anchor="middle" font-size="15" font-weight="bold">Five digits are looked up, three pass through</text>
+<text x="24" y="84" fill="#cdd6f4" font-weight="bold">virtual address</text>
+<text x="24" y="101" fill="#a6adc8" font-size="11">0x5D4C6E34</text>
+<rect x="190" y="66" width="44" height="38" rx="0" fill="#89b4fa" fill-opacity="0.25" stroke="#89b4fa" stroke-width="1.5"/>
+<text x="212" y="91" fill="#cdd6f4" text-anchor="middle" font-size="17" font-weight="bold">5</text>
+<rect x="234" y="66" width="44" height="38" rx="0" fill="#89b4fa" fill-opacity="0.25" stroke="#89b4fa" stroke-width="1.5"/>
+<text x="256" y="91" fill="#cdd6f4" text-anchor="middle" font-size="17" font-weight="bold">D</text>
+<rect x="278" y="66" width="44" height="38" rx="0" fill="#89b4fa" fill-opacity="0.25" stroke="#89b4fa" stroke-width="1.5"/>
+<text x="300" y="91" fill="#cdd6f4" text-anchor="middle" font-size="17" font-weight="bold">4</text>
+<rect x="322" y="66" width="44" height="38" rx="0" fill="#89b4fa" fill-opacity="0.25" stroke="#89b4fa" stroke-width="1.5"/>
+<text x="344" y="91" fill="#cdd6f4" text-anchor="middle" font-size="17" font-weight="bold">C</text>
+<rect x="366" y="66" width="44" height="38" rx="0" fill="#89b4fa" fill-opacity="0.25" stroke="#89b4fa" stroke-width="1.5"/>
+<text x="388" y="91" fill="#cdd6f4" text-anchor="middle" font-size="17" font-weight="bold">6</text>
+<rect x="620" y="66" width="44" height="38" rx="0" fill="#a6e3a1" fill-opacity="0.25" stroke="#a6e3a1" stroke-width="1.5"/>
+<text x="642" y="91" fill="#cdd6f4" text-anchor="middle" font-size="17" font-weight="bold">E</text>
+<rect x="664" y="66" width="44" height="38" rx="0" fill="#a6e3a1" fill-opacity="0.25" stroke="#a6e3a1" stroke-width="1.5"/>
+<text x="686" y="91" fill="#cdd6f4" text-anchor="middle" font-size="17" font-weight="bold">3</text>
+<rect x="708" y="66" width="44" height="38" rx="0" fill="#a6e3a1" fill-opacity="0.25" stroke="#a6e3a1" stroke-width="1.5"/>
+<text x="730" y="91" fill="#cdd6f4" text-anchor="middle" font-size="17" font-weight="bold">4</text>
+<text x="300" y="58" fill="#89b4fa" text-anchor="middle">index: upper 20 bits</text>
+<text x="686" y="58" fill="#a6e3a1" text-anchor="middle">lower 12 bits</text>
+<polyline points="300,106 300,138" fill="none" stroke="#89b4fa" stroke-width="2" marker-end="url(#a89b4fa)"/>
+<text x="24" y="162" fill="#cdd6f4" font-weight="bold">entry address</text>
+<rect x="190" y="140" width="390" height="34" rx="3" fill="#89b4fa" fill-opacity="0.12" stroke="#89b4fa" stroke-width="1.5"/>
+<text x="385" y="162" fill="#cdd6f4" text-anchor="middle" font-size="13">0x01000000 + 0x5D4C6 * 8 = 0x012EA630</text>
+<polyline points="300,175 300,234" fill="none" stroke="#89b4fa" stroke-width="2" marker-end="url(#a89b4fa)"/>
+<text x="24" y="260" fill="#cdd6f4" font-weight="bold">word 0</text>
+<text x="24" y="277" fill="#a6adc8" font-size="11">0x14A5E00F</text>
+<text x="314" y="226" fill="#fab387">page</text>
+<text x="476" y="226" fill="#f9e2af" text-anchor="middle">rights 0x0F</text>
+<rect x="190" y="236" width="44" height="38" rx="0" fill="#fab387" fill-opacity="0.25" stroke="#fab387" stroke-width="1.5"/>
+<text x="212" y="261" fill="#cdd6f4" text-anchor="middle" font-size="17" font-weight="bold">1</text>
+<rect x="234" y="236" width="44" height="38" rx="0" fill="#fab387" fill-opacity="0.25" stroke="#fab387" stroke-width="1.5"/>
+<text x="256" y="261" fill="#cdd6f4" text-anchor="middle" font-size="17" font-weight="bold">4</text>
+<rect x="278" y="236" width="44" height="38" rx="0" fill="#fab387" fill-opacity="0.25" stroke="#fab387" stroke-width="1.5"/>
+<text x="300" y="261" fill="#cdd6f4" text-anchor="middle" font-size="17" font-weight="bold">A</text>
+<rect x="322" y="236" width="44" height="38" rx="0" fill="#fab387" fill-opacity="0.25" stroke="#fab387" stroke-width="1.5"/>
+<text x="344" y="261" fill="#cdd6f4" text-anchor="middle" font-size="17" font-weight="bold">5</text>
+<rect x="366" y="236" width="44" height="38" rx="0" fill="#fab387" fill-opacity="0.25" stroke="#fab387" stroke-width="1.5"/>
+<text x="388" y="261" fill="#cdd6f4" text-anchor="middle" font-size="17" font-weight="bold">E</text>
+<rect x="410" y="236" width="44" height="38" rx="0" fill="#f9e2af" fill-opacity="0.25" stroke="#f9e2af" stroke-width="1.5"/>
+<text x="432" y="261" fill="#cdd6f4" text-anchor="middle" font-size="17" font-weight="bold">0</text>
+<rect x="454" y="236" width="44" height="38" rx="0" fill="#f9e2af" fill-opacity="0.25" stroke="#f9e2af" stroke-width="1.5"/>
+<text x="476" y="261" fill="#cdd6f4" text-anchor="middle" font-size="17" font-weight="bold">0</text>
+<rect x="498" y="236" width="44" height="38" rx="0" fill="#f9e2af" fill-opacity="0.25" stroke="#f9e2af" stroke-width="1.5"/>
+<text x="520" y="261" fill="#cdd6f4" text-anchor="middle" font-size="17" font-weight="bold">F</text>
+<text x="550" y="250" fill="#f9e2af" font-size="11">read</text>
+<text x="550" y="265" fill="#f9e2af" font-size="11">write</text>
+<text x="24" y="336" fill="#cdd6f4" font-weight="bold">word 1</text>
+<text x="24" y="353" fill="#a6adc8" font-size="11">0x00000000</text>
+<rect x="190" y="312" width="44" height="38" rx="0" fill="#cba6f7" fill-opacity="0.25" stroke="#cba6f7" stroke-width="1.5"/>
+<text x="212" y="337" fill="#cdd6f4" text-anchor="middle" font-size="17" font-weight="bold">0</text>
+<rect x="234" y="312" width="44" height="38" rx="0" fill="#7f849c" fill-opacity="0.12" stroke="#7f849c" stroke-width="1.5"/>
+<text x="256" y="337" fill="#cdd6f4" text-anchor="middle" font-size="17" font-weight="bold">0</text>
+<rect x="278" y="312" width="44" height="38" rx="0" fill="#7f849c" fill-opacity="0.12" stroke="#7f849c" stroke-width="1.5"/>
+<text x="300" y="337" fill="#cdd6f4" text-anchor="middle" font-size="17" font-weight="bold">0</text>
+<rect x="322" y="312" width="44" height="38" rx="0" fill="#7f849c" fill-opacity="0.12" stroke="#7f849c" stroke-width="1.5"/>
+<text x="344" y="337" fill="#cdd6f4" text-anchor="middle" font-size="17" font-weight="bold">0</text>
+<rect x="366" y="312" width="44" height="38" rx="0" fill="#7f849c" fill-opacity="0.12" stroke="#7f849c" stroke-width="1.5"/>
+<text x="388" y="337" fill="#cdd6f4" text-anchor="middle" font-size="17" font-weight="bold">0</text>
+<rect x="410" y="312" width="44" height="38" rx="0" fill="#7f849c" fill-opacity="0.12" stroke="#7f849c" stroke-width="1.5"/>
+<text x="432" y="337" fill="#cdd6f4" text-anchor="middle" font-size="17" font-weight="bold">0</text>
+<rect x="454" y="312" width="44" height="38" rx="0" fill="#7f849c" fill-opacity="0.12" stroke="#7f849c" stroke-width="1.5"/>
+<text x="476" y="337" fill="#cdd6f4" text-anchor="middle" font-size="17" font-weight="bold">0</text>
+<rect x="498" y="312" width="44" height="38" rx="0" fill="#89dceb" fill-opacity="0.25" stroke="#89dceb" stroke-width="1.5"/>
+<text x="520" y="337" fill="#cdd6f4" text-anchor="middle" font-size="17" font-weight="bold">0</text>
+<text x="184" y="368" fill="#cba6f7">0: address below 4 GiB</text>
+<text x="546" y="368" fill="#89dceb" text-anchor="end">lowest bit 0: valid</text>
+<polyline points="190,255 172,255 172,396 300,396 300,424" fill="none" stroke="#fab387" stroke-width="2" marker-end="url(#afab387)"/>
+<polyline points="686,106 686,424" fill="none" stroke="#a6e3a1" stroke-width="2" marker-end="url(#aa6e3a1)"/>
+<text x="698" y="262" fill="#a6e3a1">unchanged</text>
+<text x="24" y="444" fill="#cdd6f4" font-weight="bold">physical address</text>
+<text x="24" y="461" fill="#a6adc8" font-size="11">0x14A5EE34</text>
+<rect x="190" y="426" width="44" height="38" rx="0" fill="#fab387" fill-opacity="0.25" stroke="#fab387" stroke-width="1.5"/>
+<text x="212" y="451" fill="#cdd6f4" text-anchor="middle" font-size="17" font-weight="bold">1</text>
+<rect x="234" y="426" width="44" height="38" rx="0" fill="#fab387" fill-opacity="0.25" stroke="#fab387" stroke-width="1.5"/>
+<text x="256" y="451" fill="#cdd6f4" text-anchor="middle" font-size="17" font-weight="bold">4</text>
+<rect x="278" y="426" width="44" height="38" rx="0" fill="#fab387" fill-opacity="0.25" stroke="#fab387" stroke-width="1.5"/>
+<text x="300" y="451" fill="#cdd6f4" text-anchor="middle" font-size="17" font-weight="bold">A</text>
+<rect x="322" y="426" width="44" height="38" rx="0" fill="#fab387" fill-opacity="0.25" stroke="#fab387" stroke-width="1.5"/>
+<text x="344" y="451" fill="#cdd6f4" text-anchor="middle" font-size="17" font-weight="bold">5</text>
+<rect x="366" y="426" width="44" height="38" rx="0" fill="#fab387" fill-opacity="0.25" stroke="#fab387" stroke-width="1.5"/>
+<text x="388" y="451" fill="#cdd6f4" text-anchor="middle" font-size="17" font-weight="bold">E</text>
+<rect x="620" y="426" width="44" height="38" rx="0" fill="#a6e3a1" fill-opacity="0.25" stroke="#a6e3a1" stroke-width="1.5"/>
+<text x="642" y="451" fill="#cdd6f4" text-anchor="middle" font-size="17" font-weight="bold">E</text>
+<rect x="664" y="426" width="44" height="38" rx="0" fill="#a6e3a1" fill-opacity="0.25" stroke="#a6e3a1" stroke-width="1.5"/>
+<text x="686" y="451" fill="#cdd6f4" text-anchor="middle" font-size="17" font-weight="bold">3</text>
+<rect x="708" y="426" width="44" height="38" rx="0" fill="#a6e3a1" fill-opacity="0.25" stroke="#a6e3a1" stroke-width="1.5"/>
+<text x="730" y="451" fill="#cdd6f4" text-anchor="middle" font-size="17" font-weight="bold">4</text>
+<polyline points="418,445 612,445" fill="none" stroke="#7f849c" stroke-width="1.6" stroke-dasharray="4,3"/>
+<text x="515" y="438" fill="#a6adc8" text-anchor="middle">join</text>
+<text x="24" y="504" fill="#a6adc8">One box = one hexadecimal digit, 4 bits. Rights are the lowest 6 bits of word 0, the invalid mark is</text>
+<text x="24" y="522" fill="#a6adc8">the lowest bit of word 1. The gray digits also hold the cache attributes, all 0 here.</text>
+</svg>

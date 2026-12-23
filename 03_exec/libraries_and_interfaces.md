@@ -110,7 +110,13 @@ bctrl
 - The C source does not show `Self`. Methods are declared `APICALL`, which is `__attribute__((libcall))` for GCC `[SDK]` `amiga_compiler.h`. The attribute makes the compiler pass the interface pointer as a hidden first argument, so the source looks like a C++ method call. A function that you install with `SetMethod()` must declare `Self` explicitly.
 - The tag version and the varargs version of a function are two different slots.
 
-The base is not involved in the call. The method can find it in `Self->Data.LibBase`.
+The base is not involved in the call. The method can find it in `Self->Data.LibBase`, at offset 16 `[SDK]`.
+
+In 3.x the base was everything. `A6` pointed to it, and the jump table lay directly below: 6 bytes per entry, first four standard entries, then the first function of the library at −30 `[Inferred]` ([SDK Layout](../12_toolchain/sdk_layout.md#interface-descriptions)). OS 4 has turned the table around and moved it into the second object:
+
+<img src="assets/jump_table_and_interface.svg" width="980" alt="Left: A6 points to the library base, 68k jump instructions lie at negative offsets below it. Right: r3 points to an interface with function pointers at positive offsets, and its field LibBase points back to the library">
+
+*Left: 3.x offsets as above. Right: `struct InterfaceData` `[SDK]` and the compiler output quoted above `[RE]`. The numbers 1 to 3 belong to the four instructions.*
 
 ---
 
@@ -141,7 +147,7 @@ Three observations:
 
 - **Interface versions are not library versions.** `OpenLibrary()` accepts "this version or newer"; `GetInterface()` accepts an exact match. An interface with version 2 is a different, possibly incompatible, table. application.library 53.12 exports `application` and `prefsobjects` in both version 1 and version 2 `[Live]`, so old and new programs each get the layout they were compiled for.
 - **The name lookup ignores case** in exec 53.89, 54.30 and 54.57 `[Live]`, because it uses the case-insensitive list search `[RE]` 53.89. The autodoc says that names are case sensitive `[AutoDoc]` `exec.doc/GetInterface`. Write the name in the documented case; a later kernel may follow the documentation.
-- **New methods are appended without a new interface version.** The `main` interface of exec is version 1 with 250 methods in 53.89, 262 in 54.30, and 268 in 54.57 and in the SDK 54.25 header `[Live]` `[SDK]` `interfaces/exec.h`. The interface version therefore says nothing about the presence of a method.
+- **New methods are appended without a new interface version.** The `main` interface of exec is version 1 with 250 methods in 53.89, 262 in 54.30, and 268 in 54.57 and in the SDK 54.25 header, each number including the four standard methods `[Live]` `[SDK]` `interfaces/exec.h`. The interface version therefore says nothing about the presence of a method.
 
 ### Foreign Interfaces: Native Calls into 68k Libraries
 
@@ -155,7 +161,7 @@ The other direction, 68k programs that call native libraries, uses the old jump 
 
 ## Reference Counts
 
-There are two counters, and both must be balanced:
+There are two counters, and both must be balanced. Give an interface back with the partner of the call that got it: `DropInterface()` after `GetInterface()`, `Release()` after `Obtain()` `[AutoDoc]` `exec.doc/DropInterface`.
 
 | Counter | Up | Down | Protects |
 |---|---|---|---|
@@ -295,7 +301,13 @@ iface = IExec->GetInterface(base, "main", 53, NULL);
 IExec->GetSystemInfoTags(TAG_DONE);
 ```
 
-The slot offset is valid in the header and beyond `PositiveSize` on the running system. The program calls whatever word follows the table. Correct:
+The slot offset is valid in the header and beyond `PositiveSize` on the running system. `GetSystemInfoTags()` has the offset 1104 `[SDK]` `interfaces/exec.h`. The table of `IExec` ends at 1132 bytes in the header and in 54.57, at 1108 in 54.30 and at 1060 in 53.89 `[SDK]` `[Live]` ([ExecBase and Structures](execbase_and_structures.md#interfacedata)). On 53.89 the program calls whatever word follows the table:
+
+<img src="assets/fixed_offset_shorter_table.svg" width="900" alt="Four bars for the exec interface table. Offset 1104 lies inside the table of the header, of exec 54.57 and of 54.30, but behind the end of the table of 53.89">
+
+*Sizes: `PositiveSize` read on the emulated X5000 `[Live]` and computed from the header `[SDK]`.*
+
+Correct:
 
 ```c fragment
 /* Excerpt: V54.27 is the version given by the autodoc. */

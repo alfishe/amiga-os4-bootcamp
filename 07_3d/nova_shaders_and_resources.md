@@ -109,17 +109,13 @@ Ask for the log always, not only after a failure. `W3DNTag_Log` returns a string
 
 One VBO can hold several **arrays**, among them the index array. The size, the usage hint and the maximum number of arrays are fixed at creation.
 
-```mermaid
-graph TD
-    subgraph VBO["One VBO: 80 + 24 bytes"]
-        A0["array 0: position, 3 floats, offset 0, stride 20"]
-        A1["array 1: texture coordinate, 2 floats, offset 12, stride 20"]
-        A2["array 2: indices, 1 uint32, offset 80, stride 4"]
-    end
-    A0 -->|"BindVertexAttribArray(rso, 0, vbo, 0)"| L0["location 0"]
-    A1 -->|"BindVertexAttribArray(rso, 1, vbo, 1)"| L1["location 1"]
-    A2 -->|"argument of DrawElements()"| DE["index fetch"]
-```
+The example needs 104 bytes: four vertices of 20 bytes, then six 32-bit indices. A vertex holds the position, three floats from offset 0, and the texture coordinate, two floats from offset 12. Position and coordinate are therefore two arrays in the same 80 bytes, both with a stride of 20. The indices start at offset 80 with a stride of 4.
+
+<img src="assets/nova_vbo_layout.svg" width="980" alt="104 bytes of a vertex buffer: four vertices with x, y, z, u, v, then six indices; array 0 takes x, y, z with stride 20, array 1 takes u, v from offset 12 with stride 20, array 2 takes the indices from offset 80">
+
+*Computed from `struct vertex` and `make_geometry()` in the [complete unit](#the-complete-unit).*
+
+`BindVertexAttribArray(rso, 0, vbo, 0)` connects array 0 to shader location 0, and `BindVertexAttribArray(rso, 1, vbo, 1)` array 1 to location 1. Array 2 is not bound; it is an argument of `DrawElements()`.
 
 **Order matters: `VBOSetArray()` before `VBOLock()`.** The CPU is big-endian and the GPU little-endian. The driver swaps the data when you unlock, and it takes the element size from the array description [AutoDoc Warp3DNova.doc/VBOLock]. If you describe the layout afterwards, the driver cannot know how to swap.
 

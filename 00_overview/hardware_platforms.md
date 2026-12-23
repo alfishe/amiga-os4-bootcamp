@@ -20,19 +20,11 @@ The article lists the machines, what is inside, and which AmigaOS version came f
 
 ## Timeline
 
-```mermaid
-flowchart TD
-    A["1997: phase5 PowerPC cards<br/>for A1200, A3000, A4000"] --> OS40C["OS 4.0 for Classic<br/>end of 2007"]
-    B["2002: AmigaOne SE, XE<br/>2004: Micro-A1<br/>Mai Teron design"] --> OS40["OS 4.0 pre-release 2004<br/>final December 2006"]
-    P["Pegasos II<br/>until 2006"] --> OS41P["OS 4.1<br/>January 2009"]
-    S1["2007: Sam440ep"] --> OS41S["OS 4.1<br/>autumn 2008"]
-    S2["2010: Sam460ex<br/>2011: AmigaOne 500"] --> OS41S2["OS 4.1<br/>January 2011"]
-    X1["AmigaOne X1000"] --> U5["OS 4.1 Update 5<br/>January 2012"]
-    X5["AmigaOne X5000"] --> FE1["Final Edition Update 1<br/>pre-release, 30 November 2016"]
-    T["A1222 Plus"] --> FE2["Final Edition for A1222<br/>2023 to 2024"]
-```
+<img src="assets/platform_timeline.svg" width="1000" alt="Time axis from 1997 to 2025 with one lane per machine: PowerPC cards waited ten years for AmigaOS 4, the AmigaOne one to two; the Pegasos II got it after its production had ended; X1000, X5000 and A1222 appeared together with their release">
 
-Two periods had no new hardware at all. Eyetech left the market in 2005 after its supplier Mai Logic went bankrupt, and the Pegasos II ended in 2006. AmigaOS 4.0 was finished in December 2006 for machines that could no longer be bought. The Sam440ep ended this gap `[Web]` ([AmigaOne](https://en.wikipedia.org/wiki/AmigaOne), [Sam440](https://en.wikipedia.org/wiki/Sam440ep)).
+*Dates and sources `[Web]`: the sections about the machines below. The articles cited for the Pegasos II do not say when its sale began.*
+
+For a time no machine for AmigaOS 4 was on sale. Eyetech left the market in 2005 after its supplier Mai Logic went bankrupt, and the Pegasos II ended in 2006. AmigaOS 4.0 was finished in December 2006 for machines that could no longer be bought. The Sam440ep ended this gap `[Web]` ([AmigaOne](https://en.wikipedia.org/wiki/AmigaOne), [Sam440](https://en.wikipedia.org/wiki/Sam440ep)).
 
 ## The Machines
 
@@ -71,7 +63,7 @@ The Final Edition for Classic needs a PowerPC accelerator and 128 MB of memory. 
 
 ### AmigaOne SE, XE and Micro-A1
 
-Eyetech licensed the Teron board of Mai Logic and sold it from 2002 as the AmigaOne SE, with a soldered 600 MHz G3, then as the XE with a CPU module. The boards have four PCI slots and an AGP slot. The Micro-A1 of 2004 is a Mini-ITX board with a Radeon 7000 on it and one PCI slot `[Web]` ([AmigaOne](https://en.wikipedia.org/wiki/AmigaOne)).
+Eyetech licensed the Teron board of Mai Logic and sold it from 2002 as the AmigaOne SE, with a soldered 600 MHz G3, and from 2003 as the XE with a CPU module. The boards have four PCI slots and an AGP slot. The Micro-A1 of 2004 is a Mini-ITX board with a Radeon 7000 on it and one PCI slot `[Web]` ([AmigaOne](https://en.wikipedia.org/wiki/AmigaOne)).
 
 The chipset is the Articia S north bridge with a VIA 686B south bridge `[Web]` ([QEMU: AmigaNG boards](https://www.qemu.org/docs/master/system/ppc/amigang.html)). It became known for problems: conflicts between on-board IDE and Ethernet, and USB devices that were not detected `[Web]` ([AmigaOne](https://en.wikipedia.org/wiki/AmigaOne)).
 
@@ -115,7 +107,7 @@ This explains two things in the system examined in this knowledge base: its kern
 
 ### A1222
 
-The A1222, code name Tabor, was announced in 2015 as the affordable model. The sources disagree about its appearance: production was announced on 29 June 2023, and general availability is dated to early or March 2024. One source calls the board Mini-ITX, another microATX `[Web]` ([Intuition Base](https://intuitionbase.com/articles/a1222-plus-amiga-one-plus), [AmigaOne](https://en.wikipedia.org/wiki/AmigaOne), [Epsilon's World](https://www.epsilonsworld.com/2024/03/looking-at-new-amigaone-a1222-part-1.html)).
+The A1222, code name Tabor, was announced in 2015 as the affordable model. The sources disagree about its appearance: production was announced on 29 June 2023, and general availability is dated to early or March 2024. One source calls the board Mini-ITX, another microATX `[Web]` ([Intuition Base](https://intuitionbase.com/articles/a1222-plus-amiga-one-plus), [AmigaOne](https://en.wikipedia.org/wiki/AmigaOne), [Epsilon's World](https://www.epsilonsworld.com/2024/03/looking-at-new-amigaone-a1222-part-1.html)). It is delivered with Final Edition Update 2 and additional drivers for the board `[Web]` ([Epsilon's World](https://www.epsilonsworld.com/2024/03/looking-at-new-amigaone-a1222-part-1.html), [AmigaOne](https://en.wikipedia.org/wiki/AmigaOne)).
 
 Its P1022 has two e500v2 cores, one PCI Express slot with 4 lanes and memory of up to 8 GB. The cores have no classic floating-point registers. AmigaOS translates or emulates such code, and the speed of a program depends on how much floating-point code it has. [PowerPC for AmigaOS 4](../01_hardware/powerpc_for_os4.md#floating-point) explains what a developer must do.
 
@@ -135,7 +127,7 @@ Its P1022 has two e500v2 cores, one PCI Express slot with 4 lanes and memory of 
 
 `[Web]` ([version history](https://en.wikipedia.org/wiki/AmigaOS_4_version_history); Hyperion's [announcements](https://hyperion-entertainment.com/index.php/news/36-amigaos-4x) for Update 2 and [Update 3](https://hyperion-entertainment.com/index.php/news/36-amigaos-4x/325-update-3-for-amigaos-41-final-edition-available)).
 
-The A1222 is missing in both lists of Hyperion. Its system license went through another company, AAA Technology `[Web]` ([Intuition Base](https://intuitionbase.com/articles/a1222-plus-amiga-one-plus)). Whether Update 3 supports it was not found.
+The A1222 is missing in both lists of Hyperion. Its system license went through another company, AAA Technology `[Web]` ([Intuition Base](https://intuitionbase.com/articles/a1222-plus-amiga-one-plus)). The archive of Update 3 contains a newlib.library of its own for the A1222 but no kernel, and its change log marks the exec entry as not applicable for this machine `[RE]` ([Final Edition Update 3](../16_updates/update3.md)).
 
 ## What the Differences Mean for Programs
 

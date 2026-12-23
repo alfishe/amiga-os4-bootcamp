@@ -19,25 +19,34 @@ This article follows the boot from the first Shell to the programs of the deskto
 sequenceDiagram
     participant S as Initial CLI
     participant I as IPrefs
-    participant U as drivers (USB, mounter)
+    participant U as USB stack Process
     participant N as network shell
     participant W as Workbench
-    S->>S: AFTERDOS residents, basic assigns
-    S->>S: SetPatch, assigns, monitors, datatypes
-    S->>I: IPrefs starts as a process
-    I-->>I: timezone, datatypes, fonts
-    S->>U: USBCtrl START
-    U-->>U: function drivers from disk
-    S->>S: Mount DEVS:DOSDrivers, one after another
-    S->>S: ConClip, RexxMast, User-Startup
-    S->>N: Run Network-Startup
-    S->>W: LoadWB returns at once
-    N-->>N: AddNetInterface, TCP/IP
-    S->>S: EndCLI: the process ends
-    W->>W: wbstartup.library, then its programs
+    Note over S: AFTERDOS residents, basic assigns
+    Note over S: SetPatch, assigns,<br/>monitors, datatypes
+    S->>I: IPrefs
+    Note over I: timezone, datatypes, fonts
+    Note over S,I: when IPrefs returns<br/>to the script is not known
+    S->>U: USBCtrl START, returns at once
+    par script
+        Note over S: Mount, one entry<br/>after another
+    and USB
+        Note over U: function drivers from disk<br/>replace the simple ones
+    end
+    Note over S: ConClip, RexxMast
+    Note over S: User-Startup:<br/>the script waits for its end
+    S->>N: Run Network-Startup, returns at once
+    S->>W: LoadWB, returns at once
+    par network
+        Note over N: four TCP/IP processes,<br/>then the Ethernet driver
+    and desktop
+        Note over W: wbstartup.library,<br/>then its programs
+    and script
+        Note over S: Run SoundPlayer,<br/>EndCLI ends the process
+    end
 ```
 
-Solid arrows are steps that the script waits for or triggers. Dashed arrows run at the same time as the script. *Order from the boot log of exec 54.30 `[Live]`.*
+Blocks marked `par` run at the same time, so the order between their parts can change from boot to boot. In the log, the four TCP/IP processes appeared before `Workbench`, and the task of the Ethernet driver after it. *Order from the boot log of exec 54.30, emulated X5000 `[Live]`. The picture shows no durations.*
 
 ## Phase 1: Before the First Command
 

@@ -138,7 +138,7 @@ Sources conflict on the composition slot. The static analysis reads that it acce
 
 [RE: ATIRadeon.chip 53.29, x5000-emu, `docs/graphics-drivers.md` §7, `docs/radeon.md` §3.1] [RE: RadeonRX.chip 2.11, x5000-emu, `research/radeon-polaris`]
 
-The FIFO model is simple and synchronous: when the FIFO is full, the CPU polls. The ring model lets the CPU continue and needs completion interrupts and coherent memory in exchange. RadeonRX.chip 2.11 tests for this: strings in the file say that the address table for system memory (GART) is disabled when the platform is not fully coherent, and that command buffers go to VRAM when no GART space can be had [RE: RadeonRX.chip 2.11, strings]. RadeonHD.chip 3.7 has no such test; its strings say that its memory manager does not support GART yet [RE: RadeonHD.chip 3.7, strings].
+The FIFO model is simple and synchronous: when the FIFO is full, the CPU polls. The ring model lets the CPU continue. In exchange it needs fences, numbers that the GPU writes to memory when a job is done, and it is fast only if the CPU sees these writes in its own cache. Both ring drivers [poll the fences](radeon_hd_and_rx_drivers.md#rings-fences-and-coherence); they do not use a completion interrupt. RadeonRX.chip 2.11 decides by the platform: strings in the file say that the address table for system memory (GART) is disabled when the platform is not fully coherent, and that command buffers go to VRAM when no GART space can be had [RE: RadeonRX.chip 2.11, strings]. RadeonHD.chip 3.7 has no such test; its strings say that its memory manager does not support GART yet [RE: RadeonHD.chip 3.7, strings].
 
 ### Sharing the GPU with 3D
 

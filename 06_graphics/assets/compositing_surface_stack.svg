@@ -1,0 +1,76 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 980 560" font-family="'Menlo','Consolas','Courier New',monospace" font-size="12">
+<title>Surfaces, back buffer and screen bitmap of a composited screen</title>
+<desc>Backdrop, window A and window B are separate bitmaps above each other. The compositor multiplies each surface by its mask and its opaqueness, blends them into the back buffer and copies only the damaged rectangle into the screen bitmap.</desc>
+<defs>
+<marker id="at" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#a6adc8"/></marker>
+<marker id="ay" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#f9e2af"/></marker>
+<marker id="ag" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#a6e3a1"/></marker>
+<marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#f38ba8"/></marker>
+<marker id="ab" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#89b4fa"/></marker>
+<marker id="as" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#89dceb"/></marker>
+<marker id="am" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#cba6f7"/></marker>
+<marker id="ap" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#fab387"/></marker>
+<marker id="ak" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#94e2d5"/></marker>
+</defs>
+<rect x="0" y="0" width="980" height="560" rx="6" fill="#1e1e2e"/>
+<text x="490.0" y="30.0" font-size="15" font-weight="bold" text-anchor="middle" fill="#cdd6f4">Programs draw into surfaces; the monitor shows another bitmap</text>
+<polygon points="20.0,505.0 340.0,505.0 450.0,425.0 130.0,425.0" fill="#7f849c" fill-opacity="0.3" stroke="#7f849c" stroke-width="2"/>
+<line x1="66.5" y1="353.0" x2="66.5" y2="493.0" stroke="#7f849c" stroke-dasharray="3,4"/>
+<line x1="226.5" y1="353.0" x2="226.5" y2="493.0" stroke="#7f849c" stroke-dasharray="3,4"/>
+<line x1="281.5" y1="313.0" x2="281.5" y2="453.0" stroke="#7f849c" stroke-dasharray="3,4"/>
+<line x1="121.5" y1="313.0" x2="121.5" y2="453.0" stroke="#7f849c" stroke-dasharray="3,4"/>
+<line x1="208.5" y1="187.0" x2="208.5" y2="477.0" stroke="#7f849c" stroke-dasharray="3,4"/>
+<line x1="348.5" y1="187.0" x2="348.5" y2="477.0" stroke="#7f849c" stroke-dasharray="3,4"/>
+<line x1="409.0" y1="143.0" x2="409.0" y2="433.0" stroke="#7f849c" stroke-dasharray="3,4"/>
+<line x1="269.0" y1="143.0" x2="269.0" y2="433.0" stroke="#7f849c" stroke-dasharray="3,4"/>
+<polygon points="66.5,353.0 226.5,353.0 281.5,313.0 121.5,313.0" fill="#89b4fa" fill-opacity="0.5" stroke="#89b4fa" stroke-width="2"/>
+<polygon points="94.8,347.0 174.8,347.0 202.2,327.0 122.2,327.0" fill="#f9e2af" fill-opacity="0.8" stroke="#f9e2af" stroke-width="2"/>
+<polygon points="208.5,187.0 348.5,187.0 409.0,143.0 269.0,143.0" fill="#cba6f7" fill-opacity="0.5" stroke="#cba6f7" stroke-width="2"/>
+<text x="30.0" y="535.0" fill="#a6adc8">backdrop: a surface, too</text>
+<rect x="69.5" y="358.0" width="144.0" height="18.0" fill="#1e1e2e"/>
+<text x="72.5" y="371.0" fill="#89b4fa">surface of window A</text>
+<rect x="205.5" y="192.0" width="144.0" height="18.0" fill="#1e1e2e"/>
+<text x="208.5" y="205.0" fill="#cba6f7">surface of window B</text>
+<text x="24.0" y="205.0" fill="#f9e2af">a program draws here,</text>
+<text x="24.0" y="221.0" fill="#f9e2af">visible or not</text>
+<path d="M70 228 L124.5 331.0" fill="none" stroke="#f9e2af" stroke-width="2" marker-end="url(#ay)"/>
+<rect x="470.0" y="52.0" width="490.0" height="142.0" rx="5" fill="#313244" stroke="#585b70"/>
+<text x="486.0" y="74.0" font-weight="bold" fill="#cdd6f4">How window B enters the picture</text>
+<path d="M382.8 165.0 L466 165.0" fill="none" stroke="#cba6f7" stroke-width="2" stroke-dasharray="5,4" marker-end="url(#am)"/>
+<rect x="490.0" y="92.0" width="92.0" height="58.0" fill="#cba6f7" fill-opacity="0.5" stroke="#cba6f7" stroke-width="2"/>
+<text x="536.0" y="172.0" fill="#a6adc8" text-anchor="middle">color</text>
+<text x="604.0" y="127.0" font-size="20" text-anchor="middle" fill="#cdd6f4">×</text>
+<rect x="626.0" y="92.0" width="92.0" height="58.0" fill="#11111b" stroke="#a6adc8"/>
+<rect x="630.0" y="96.0" width="84.0" height="50.0" rx="12" fill="#cdd6f4"/>
+<text x="672.0" y="172.0" fill="#a6adc8" text-anchor="middle">8-bit mask</text>
+<text x="740.0" y="127.0" font-size="20" text-anchor="middle" fill="#cdd6f4">×</text>
+<rect x="762.0" y="92.0" width="92.0" height="58.0" fill="#45475a" stroke="#585b70"/>
+<text x="808.0" y="127.0" font-size="18" font-weight="bold" text-anchor="middle" fill="#cdd6f4">230</text>
+<text x="808.0" y="172.0" fill="#a6adc8" text-anchor="middle">opaqueness</text>
+<text x="868.0" y="118.0" fill="#a6adc8">of 255,</text>
+<text x="868.0" y="134.0" fill="#a6adc8">90 percent</text>
+<rect x="500.0" y="270.0" width="210.0" height="131.0" fill="#7f849c" fill-opacity="0.3" stroke="#7f849c" stroke-width="2"/>
+<rect x="519.7" y="315.9" width="105.0" height="65.6" fill="#89b4fa" fill-opacity="0.5" stroke="#89b4fa"/>
+<rect x="532.8" y="338.9" width="52.5" height="32.8" fill="#f9e2af" fill-opacity="0.8" stroke="#f9e2af" stroke-width="2"/>
+<rect x="598.4" y="283.1" width="91.9" height="72.2" fill="#cba6f7" fill-opacity="0.5" stroke="#cba6f7" rx="5"/>
+<rect x="756.0" y="270.0" width="210.0" height="131.0" fill="#7f849c" fill-opacity="0.3" stroke="#7f849c" stroke-width="2"/>
+<rect x="775.7" y="315.9" width="105.0" height="65.6" fill="#89b4fa" fill-opacity="0.5" stroke="#89b4fa"/>
+<rect x="788.8" y="338.9" width="52.5" height="32.8" fill="#f9e2af" fill-opacity="0.8" stroke="#f9e2af" stroke-width="2"/>
+<rect x="854.4" y="283.1" width="91.9" height="72.2" fill="#cba6f7" fill-opacity="0.5" stroke="#cba6f7" rx="5"/>
+<text x="605.0" y="242.0" font-weight="bold" text-anchor="middle" fill="#cdd6f4">back buffer</text>
+<text x="605.0" y="259.0" fill="#a6adc8" text-anchor="middle">not visible</text>
+<text x="861.0" y="242.0" font-weight="bold" fill="#a6e3a1" text-anchor="middle">screen bitmap</text>
+<text x="861.0" y="259.0" fill="#a6e3a1" text-anchor="middle">read by the display engine</text>
+<rect x="752.0" y="266.0" width="218.0" height="139.0" fill="none" stroke="#a6e3a1" stroke-width="2" rx="3"/>
+<path d="M452 205 H460 V500 H452" fill="none" stroke="#fab387" stroke-width="2"/>
+<path d="M690 194 L690 268" fill="none" stroke="#cba6f7" stroke-width="2" stroke-dasharray="5,4" marker-end="url(#am)"/>
+<line x1="460.0" y1="332.0" x2="494.0" y2="332.0" stroke="#fab387" stroke-width="2" marker-end="url(#ap)"/>
+<line x1="587.3" y1="363.7" x2="785.8" y2="363.7" stroke="#f9e2af" stroke-width="2" marker-end="url(#ay)"/>
+<text x="500.0" y="432.0" fill="#fab387">1. blend the layers over the</text>
+<text x="500.0" y="448.0" fill="#fab387">area, back to front:</text>
+<text x="500.0" y="464.0" fill="#fab387">3D engine</text>
+<text x="756.0" y="432.0" fill="#f9e2af">2. copy only the damaged</text>
+<text x="756.0" y="448.0" fill="#f9e2af">rectangle: 2D engine</text>
+<text x="500.0" y="502.0" fill="#a6adc8">Window B hides a part of A on the screen, but the</text>
+<text x="500.0" y="518.0" fill="#a6adc8">surface of A stays complete. Not to scale.</text>
+</svg>

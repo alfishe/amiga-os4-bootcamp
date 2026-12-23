@@ -70,7 +70,7 @@ All of this is `[RE]` from timer.device 53.2:
 
 1. **Start.** The kernel has a simple decrementer handler of its own. When timer.device is initialized, it replaces that handler by copying a small stub over the vector code. The system time is set from the battery-backed clock.
 2. **Request.** `BeginIO` runs in the caller's context. It converts the time to ticks of the time base, inserts the request in a sorted list within `Disable()`, and if the new request is the earliest one, forces an early decrementer exception.
-3. **Exception.** The handler reads the time base, replies every request whose time has come, and checks whether the quantum of the running task is over. Then it loads the decrementer with the distance to the next event. There is no periodic tick. With nothing to do the next exception comes at the end of the quantum: 50 ms on the X5000, 29 ms on the emulated Sam460ex, see [Tasks and Scheduling](../03_exec/tasks_and_scheduling.md).
+3. **Exception.** The handler reads the time base, replies to every request whose time has come, and checks whether the quantum of the running task is over. Then it loads the decrementer with the distance to the next event. There is no periodic tick. With nothing to do the next exception comes at the end of the quantum: 50 ms on the X5000, 29 ms on the emulated Sam460ex, see [Tasks and Scheduling](../03_exec/tasks_and_scheduling.md).
 4. **Reply.** `ReplyMsg()` is called directly in the exception. There is no timer task in between that could be delayed.
 
 `UNIT_WAITUNTIL` needs its own list because `TR_SETSYSTIME` moves the system time against the time base. The other list is in time base units and does not care.

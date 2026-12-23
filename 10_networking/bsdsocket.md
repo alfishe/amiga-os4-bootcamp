@@ -25,16 +25,20 @@ The stack on AmigaOS 4 is **Roadshow** by Olaf Barthel, derived from the 4.4BSD-
 flowchart TB
     subgraph P1["Process A"]
         A1["ISocket A"] --> B1["base A<br/>256 descriptors<br/>errno, signal masks"]
-        N["newlib socket()"] --> B1
+        N["newlib socket()"]
     end
     subgraph P2["Process B"]
         A2["ISocket B"] --> B2["base B<br/>256 descriptors<br/>errno, signal masks"]
     end
+    N --> NL["newlib.library<br/>its own descriptor numbers"]
     T["TCP: handler"] --> ST
     B1 --> ST["Stack inside bsdsocket.library<br/>sockets, routes, resolver"]
     B2 --> ST
+    NL -.->|"path inferred"| ST
     ST -->|"queued I/O requests"| DR["SANA-II driver<br/>p50x0_eth.device"]
 ```
+
+A program can use both interfaces, but they do not share descriptors; what is known about the way through newlib.library is in [newlib Sockets](#newlib-sockets).
 
 The library is loaded from `LIBS:` when something opens it first. On the test system the first opener appears before the Workbench, and the network driver is loaded a little later by `AddNetInterface` in `S:Network-Startup` `[Live]`. The library starts four processes, all at priority 0 `[Live]`:
 
@@ -136,7 +140,7 @@ sequenceDiagram
 
 Measured with 4.307 `[Live]`:
 
-| Situation | Return | `*signals` afterwards |
+| Situation | Return | `*signals` afterward |
 |---|---|---|
 | Timeout | 0 | 0 |
 | User signal only | 0 | the signal; it is cleared in the task |
@@ -181,8 +185,37 @@ Three consequences. An event reports a change, not a state, so read until `EWOUL
 Three designs work, in order of preference.
 
 1. **One process, one loop.** No hand-over, no shared state.
-2. **One base per process, sockets handed over.** The owner calls `ReleaseSocket(fd, UNIQUE_ID)` and gets a number. It passes the number to the worker, which calls `ObtainSocket(id, AF_INET, SOCK_STREAM, 0)` on its own base. In a test the descriptor became invalid in the sender (`EBADF`), the receiver got it as its descriptor 0, data sent in between was not lost, and a second `ObtainSocket()` with the same number failed `[Live]`. `ReleaseCopyOfSocket()` keeps the original open. A released socket that nobody picks up is owned by nobody, so handle the case that the worker does not start `[Inferred]`.
+2. **One base per process, sockets handed over.** The owner calls `ReleaseSocket(fd, UNIQUE_ID)` and gets a number. It passes the number to the worker, which calls `ObtainSocket(id, AF_INET, SOCK_STREAM, 0)` on its own base. In a test the descriptor became invalid in the sender (`EBADF`), the receiver got it as its descriptor 0, data sent in between was not lost, and a second `ObtainSocket()` with the same number failed `[Live]`. `ReleaseCopyOfSocket()` keeps the original open. A released socket that nobody picks up is owned by nobody, so handle the case that the worker does not start `[Inferred]`. Both calls return −1 on failure: `ReleaseSocket()` with `ENOMEM` or `EBADF`, `ObtainSocket()` for example with `EBADF` if no socket has this number, or `EMFILE` if the table of the worker is full `[AutoDoc]` `bsdsocket.doc/ReleaseSocket`, `bsdsocket.doc/ObtainSocket`. The [diagram](#the-hand-over) shows the steps.
 3. **A shared base.** `SBTC_CAN_SHARE_LIBRARY_BASES` allows calls from any process. There is still one error number for all, and signals go only to the process that configured them `[AutoDoc]`. `SBTC_ERROR_HOOK` is called in the context of the caller and can deliver errors per process.
+
+### The Hand-Over
+
+What travels between the processes is the number, never a descriptor:
+
+```mermaid
+sequenceDiagram
+    participant R as Peer
+    participant S as Stack
+    participant O as Owner, base A
+    participant W as Worker, base B
+    R->>S: connect()
+    O->>S: accept()
+    S-->>O: descriptor in base A
+    O->>S: ReleaseSocket(fd, UNIQUE_ID)
+    S-->>O: number of the socket
+    Note over O: fd is invalid now, EBADF
+    Note over S: from here nobody<br/>owns the socket
+    O->>W: the number, by message or as entry data
+    R->>S: send(), the data is kept
+    W->>S: OpenLibrary() creates base B
+    W->>S: ObtainSocket(number, AF_INET, SOCK_STREAM, 0)
+    S-->>W: descriptor in base B
+    Note over S,W: the worker owns the socket
+    W->>S: recv()
+    S-->>W: the data
+```
+
+### Servers on Demand
 
 Servers can also be started on demand. The superserver runs the program named in `DEVS:Internet/servers`; the program tests `ProcessIsServer(NULL)` and takes its connection with `ObtainServerSocket()` `[AutoDoc]`.
 

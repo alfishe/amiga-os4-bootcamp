@@ -1,0 +1,85 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 940 524" font-family="'Menlo','Consolas','Courier New',monospace" font-size="12">
+<title>The offset in a crash log is shifted against the offset in .text</title>
+<desc>Rulers over the same instructions. The log prints 0x6F0 for the instruction at offset 0x6F4. Adding 4 gives that instruction, which is right for ip. Read without a correction, 0x6F0 is the call before it, which is right for lr. With kernel 54.x and section 0 the shift is 0x24.</desc>
+<defs>
+<marker id="acdd6f4" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#cdd6f4"/></marker>
+<marker id="aa6adc8" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#a6adc8"/></marker>
+<marker id="af9e2af" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#f9e2af"/></marker>
+<marker id="aa6e3a1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#a6e3a1"/></marker>
+<marker id="af38ba8" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#f38ba8"/></marker>
+<marker id="a89b4fa" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#89b4fa"/></marker>
+<marker id="a89dceb" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#89dceb"/></marker>
+<marker id="acba6f7" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#cba6f7"/></marker>
+<marker id="afab387" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#fab387"/></marker>
+<marker id="a94e2d5" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#94e2d5"/></marker>
+<marker id="a7f849c" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#7f849c"/></marker>
+</defs>
+<rect x="0" y="0" width="940" height="524" rx="6" fill="#1e1e2e"/>
+<text x="470" y="28" fill="#cdd6f4" text-anchor="middle" font-size="15" font-weight="bold">One shifted ruler, two rules</text>
+<text x="24" y="62" fill="#cdd6f4" font-size="13" font-weight="bold">Kernel 53.89, and 54.x with "section 1" or higher: shifted by 4</text>
+<text x="216" y="100" fill="#7f849c" text-anchor="end">instruction</text>
+<rect x="230" y="78" width="160" height="34" rx="0" fill="#7f849c" fill-opacity="0.1" stroke="#7f849c" stroke-width="1.2"/>
+<text x="310" y="100" fill="#cdd6f4" text-anchor="middle">...</text>
+<rect x="390" y="78" width="160" height="34" rx="0" fill="#7f849c" fill-opacity="0.1" stroke="#7f849c" stroke-width="1.2"/>
+<text x="470" y="100" fill="#cdd6f4" text-anchor="middle">call, bt.c:20</text>
+<rect x="550" y="78" width="160" height="34" rx="0" fill="#7f849c" fill-opacity="0.3" stroke="#7f849c" stroke-width="1.2"/>
+<text x="630" y="100" fill="#cdd6f4" text-anchor="middle" font-weight="bold">next, bt.c:21</text>
+<rect x="710" y="78" width="160" height="34" rx="0" fill="#7f849c" fill-opacity="0.1" stroke="#7f849c" stroke-width="1.2"/>
+<text x="790" y="100" fill="#cdd6f4" text-anchor="middle">...</text>
+<text x="216" y="134" fill="#89b4fa" text-anchor="end">ELF address</text>
+<rect x="230" y="112" width="160" height="34" rx="0" fill="#89b4fa" fill-opacity="0.1" stroke="#89b4fa" stroke-width="1.2"/>
+<text x="310" y="134" fill="#cdd6f4" text-anchor="middle">0x10007A0</text>
+<rect x="390" y="112" width="160" height="34" rx="0" fill="#89b4fa" fill-opacity="0.1" stroke="#89b4fa" stroke-width="1.2"/>
+<text x="470" y="134" fill="#cdd6f4" text-anchor="middle">0x10007A4</text>
+<rect x="550" y="112" width="160" height="34" rx="0" fill="#89b4fa" fill-opacity="0.3" stroke="#89b4fa" stroke-width="1.2"/>
+<text x="630" y="134" fill="#cdd6f4" text-anchor="middle" font-weight="bold">0x10007A8</text>
+<rect x="710" y="112" width="160" height="34" rx="0" fill="#89b4fa" fill-opacity="0.1" stroke="#89b4fa" stroke-width="1.2"/>
+<text x="790" y="134" fill="#cdd6f4" text-anchor="middle">0x10007AC</text>
+<text x="216" y="168" fill="#cba6f7" text-anchor="end">true offset in .text</text>
+<rect x="230" y="146" width="160" height="34" rx="0" fill="#cba6f7" fill-opacity="0.1" stroke="#cba6f7" stroke-width="1.2"/>
+<text x="310" y="168" fill="#cdd6f4" text-anchor="middle">0x6EC</text>
+<rect x="390" y="146" width="160" height="34" rx="0" fill="#cba6f7" fill-opacity="0.3" stroke="#cba6f7" stroke-width="1.2"/>
+<text x="470" y="168" fill="#cdd6f4" text-anchor="middle">0x6F0</text>
+<rect x="550" y="146" width="160" height="34" rx="0" fill="#cba6f7" fill-opacity="0.3" stroke="#cba6f7" stroke-width="1.2"/>
+<text x="630" y="168" fill="#cdd6f4" text-anchor="middle" font-weight="bold">0x6F4</text>
+<rect x="710" y="146" width="160" height="34" rx="0" fill="#cba6f7" fill-opacity="0.1" stroke="#cba6f7" stroke-width="1.2"/>
+<text x="790" y="168" fill="#cdd6f4" text-anchor="middle">0x6F8</text>
+<text x="216" y="260" fill="#f9e2af" text-anchor="end">offset in the log</text>
+<rect x="230" y="238" width="160" height="34" rx="0" fill="#f9e2af" fill-opacity="0.1" stroke="#f9e2af" stroke-width="1.2"/>
+<text x="310" y="260" fill="#cdd6f4" text-anchor="middle">0x6E8</text>
+<rect x="390" y="238" width="160" height="34" rx="0" fill="#f9e2af" fill-opacity="0.1" stroke="#f9e2af" stroke-width="1.2"/>
+<text x="470" y="260" fill="#cdd6f4" text-anchor="middle">0x6EC</text>
+<rect x="550" y="238" width="160" height="34" rx="0" fill="#f9e2af" fill-opacity="0.3" stroke="#f9e2af" stroke-width="1.2"/>
+<text x="630" y="260" fill="#cdd6f4" text-anchor="middle" font-weight="bold">0x6F0</text>
+<rect x="710" y="238" width="160" height="34" rx="0" fill="#f9e2af" fill-opacity="0.1" stroke="#f9e2af" stroke-width="1.2"/>
+<text x="790" y="260" fill="#cdd6f4" text-anchor="middle">0x6F4</text>
+<polyline points="650,238 650,182" fill="none" stroke="#94e2d5" stroke-width="2.2" marker-end="url(#a94e2d5)"/>
+<polyline points="610,238 470,182" fill="none" stroke="#fab387" stroke-width="2.2" marker-end="url(#afab387)"/>
+<text x="660" y="213" fill="#94e2d5" font-weight="bold">ip: add 4</text>
+<text x="444" y="213" fill="#fab387" text-anchor="end" font-weight="bold">lr: add nothing</text>
+<text x="24" y="314" fill="#cdd6f4" font-size="13" font-weight="bold">Kernel 54.x with "section 0": shifted by 0x24</text>
+<text x="216" y="352" fill="#cba6f7" text-anchor="end">true offset in .text</text>
+<rect x="230" y="330" width="160" height="34" rx="0" fill="#cba6f7" fill-opacity="0.1" stroke="#cba6f7" stroke-width="1.2"/>
+<text x="310" y="352" fill="#cdd6f4" text-anchor="middle">0xB84</text>
+<rect x="390" y="330" width="160" height="34" rx="0" fill="#cba6f7" fill-opacity="0.3" stroke="#cba6f7" stroke-width="1.2"/>
+<text x="470" y="352" fill="#cdd6f4" text-anchor="middle">0xB88</text>
+<rect x="550" y="330" width="160" height="34" rx="0" fill="#cba6f7" fill-opacity="0.3" stroke="#cba6f7" stroke-width="1.2"/>
+<text x="630" y="352" fill="#cdd6f4" text-anchor="middle" font-weight="bold">0xB8C</text>
+<rect x="710" y="330" width="160" height="34" rx="0" fill="#cba6f7" fill-opacity="0.1" stroke="#cba6f7" stroke-width="1.2"/>
+<text x="790" y="352" fill="#cdd6f4" text-anchor="middle">0xB90</text>
+<text x="216" y="444" fill="#f9e2af" text-anchor="end">offset in the log</text>
+<rect x="230" y="422" width="160" height="34" rx="0" fill="#f9e2af" fill-opacity="0.1" stroke="#f9e2af" stroke-width="1.2"/>
+<text x="310" y="444" fill="#cdd6f4" text-anchor="middle">0xB60</text>
+<rect x="390" y="422" width="160" height="34" rx="0" fill="#f9e2af" fill-opacity="0.1" stroke="#f9e2af" stroke-width="1.2"/>
+<text x="470" y="444" fill="#cdd6f4" text-anchor="middle">0xB64</text>
+<rect x="550" y="422" width="160" height="34" rx="0" fill="#f9e2af" fill-opacity="0.3" stroke="#f9e2af" stroke-width="1.2"/>
+<text x="630" y="444" fill="#cdd6f4" text-anchor="middle" font-weight="bold">0xB68</text>
+<rect x="710" y="422" width="160" height="34" rx="0" fill="#f9e2af" fill-opacity="0.1" stroke="#f9e2af" stroke-width="1.2"/>
+<text x="790" y="444" fill="#cdd6f4" text-anchor="middle">0xB6C</text>
+<polyline points="650,422 650,366" fill="none" stroke="#94e2d5" stroke-width="2.2" marker-end="url(#a94e2d5)"/>
+<polyline points="610,422 470,366" fill="none" stroke="#fab387" stroke-width="2.2" marker-end="url(#afab387)"/>
+<text x="660" y="397" fill="#94e2d5" font-weight="bold">ip: add 0x24</text>
+<text x="444" y="397" fill="#fab387" text-anchor="end" font-weight="bold">lr: add 0x20</text>
+<text x="24" y="484" fill="#a6adc8">ip points to the faulting instruction itself. lr points behind the call: one instruction</text>
+<text x="24" y="502" fill="#a6adc8">back is the line you want. One box = one instruction of 4 bytes.</text>
+</svg>

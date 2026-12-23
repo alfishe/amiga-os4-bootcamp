@@ -7,7 +7,7 @@
 
 ## Overview
 
-A program reads 4 KiB of a file on an SFS partition. On AmigaOS 3.x this meant a packet to the file system process, a task switch, an I/O request from there to the driver, and the same way back. On the examined OS 4 system the file system process is not involved. The request that reaches the SATA driver names the *program* as the task to wake: the code of the file system, of the cache library and of the driver's entry point all ran as function calls inside `Read()` `[Live]`.
+A program reads 4 KiB of a file on a SmartFilesystem (SFS) partition. On AmigaOS 3.x this meant a packet to the file system process, a task switch, an I/O request from there to the driver, and the same way back. On the examined OS 4 system the file system process is not involved. The request that reaches the SATA driver names the *program* as the task to wake: the code of the file system, of the cache library and of the driver's entry point all ran as function calls inside `Read()` `[Live]`.
 
 The first task switch happens at the driver. One task per SATA port takes requests from a queue, builds a command for the controller, and sleeps until the interrupt. In between lies a cache with a sharp edge: reads up to a little under 64 KiB go through it, reads of 64 KiB and more bypass it and go to the disk each time `[RE]` `[Live]`.
 
@@ -69,6 +69,12 @@ Traces of single `Read()` calls on a file that had not been read before `[Live]`
 | 1 MiB | 16 of 64 KiB, one after the other | the same again |
 | 100,001 bytes from offset 1 | 16 KiB, then 64 KiB and 33 KiB, then 16 KiB | not tested |
 
+<img src="assets/diskcache_line_and_bypass.svg" width="960" alt="Three reads and their disk commands: four reads of 4 KiB share one cached command of 16 KiB; 1 MiB becomes 16 direct commands of 64 KiB; 100,001 bytes from offset 1 become a cache line, two direct commands and another cache line">
+
+*Commands from the traces above `[Live, emulated]`: SmartFilesystem 1.293, diskcache.library 3.31. The split of case c) into bytes is calculated.*
+
+Case c) asks for 100,001 bytes and moves 129 KiB, because only whole sectors can bypass the cache. The 511 bytes up to the first sector border and the 162 bytes after the last one go through a cache line of 16 KiB each. The 194 sectors between them, 99,328 bytes, are read directly as 64 KiB and 33 KiB `[Inferred: from the line and sector size, for a file that starts on a sector border]`.
+
 Consequences:
 
 - **There is no read-ahead** beyond the line. A program that reads sequentially in 4 KiB steps waits for the disk every fourth time.
@@ -89,15 +95,15 @@ What did **not** appear in the trace is a FLUSH CACHE command. `FlushVolume()` e
 
 ```mermaid
 flowchart TB
-    U0["Unit 0"] --> Q0["Port 0 task"]
-    U1["Unit 1"] --> Q1["Port 1 task"]
-    Q0 --> W["Work list: requests and events"]
+    U["Unit"] -->|"request, by PutMsg()"| Q["Port task, priority 12"]
+    Q -->|"one work item per request"| W["Work list: requests and events"]
     W --> C["libata core: command, retry, error handling"]
     C --> D["Descriptor: slot 0 to 15"]
-    D --> HW0["Controller 0, interrupt 84"]
-    Q1 --> HW1["Controller 1, interrupt 85"]
-    HW0 -->|"signal"| Q0
+    D --> HW["SATA controller"]
+    HW -->|"interrupt handler, signal"| Q
 ```
+
+The diagram shows one port; the other one has the same parts. The tasks are named `p5020sata.device Port 0` and `Port 1` and have priority 12. Port 0 uses the first controller with the virtual interrupt 84, port 1 the second with 85 `[Live: task list and boot log]`.
 
 **A port is not a unit.** The port task belongs to the hardware. A unit is attached to it when a medium is found and detached when the medium goes away. That is what makes numbers change on removable media `[RE]`.
 

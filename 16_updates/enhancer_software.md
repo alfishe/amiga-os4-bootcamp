@@ -306,7 +306,7 @@ Errors in the script `[RE]`:
 **No FE update contains RadeonHD.chip, RadeonRX.chip, SmartFilesystem, diskcache.library, Nova or ogles2.library.** An FE update never replaces the drivers of this package.
 
 ```mermaid
-graph TD
+flowchart TD
     A{"Which was installed last?"}
     A -->|Enhancer 2.2| B["Installer compares numbers"]
     B --> C["54.15 replaces 54.9 with its fixes of 2025"]

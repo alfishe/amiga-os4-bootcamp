@@ -19,7 +19,7 @@ The consequence for new code: use tags and attributes, never the fields of `stru
 
 | Area | AmigaOS 3.x | AmigaOS 4 |
 |---|---|---|
-| Screens, windows, gadgets, IDCMP, requesters | V36 to V40 | Same functions, structures and tags |
+| Screens, windows, gadgets, requesters, messages (IDCMP, Intuition Direct Communications Message Port) | V36 to V40 | Same functions, structures and tags |
 | Change window properties later | `SetWindowTitles()`, `WindowLimits()`, `ModifyIDCMP()`, ... | The same, plus `SetWindowAttrs()` (V50) |
 | Hide a window | close and reopen | `HideWindow()`, `ShowWindow()`, `WA_Hidden` (V50) |
 | Several windows on one port | `CloseWindowSafely()`, copied from the autodoc | `WA_UserPort` (V50) |
@@ -42,16 +42,23 @@ The development went both ways: AmigaOS 3.2 has `IDCMP_EXTENDEDMOUSE`, `WA_Hidde
 Intuition is mostly not a task. It is code that runs in two places:
 
 ```mermaid
-flowchart LR
-    HID["Mouse and keyboard drivers"] --> ID["input.device task, priority 20"]
-    ID --> IH["Intuition input handler<br/>state machine: drag, menu, gadget"]
+flowchart TB
+    HID["Mouse and keyboard drivers"] --> ID
+    subgraph ID["input.device task, priority 20"]
+        IH["Intuition input handler<br/>state machine: drag, menu, gadget"]
+        IH -->|"BOOPSI methods"| GI["Gadget class code"]
+    end
+    subgraph AT["Application task"]
+        APP["Program"] -->|"OpenWindow, SetWindowAttrs"| LIB["Intuition library code"]
+        LIB -->|"BOOPSI methods"| GA["Gadget class code"]
+    end
     IH -->|"IntuiMessage"| PORT["UserPort of the window"]
-    IH -->|"BOOPSI methods"| GAD["Gadget class code"]
-    PORT --> APP["Application task"]
-    APP -->|"OpenWindow, SetWindowAttrs"| LIB["Intuition library code"]
-    LIB --> LOCK["Locks shared by both sides"]
-    IH --> LOCK
+    PORT --> AT
+    IH --> LOCK["Locks shared by both sides"]
+    LIB --> LOCK
 ```
+
+The gadget class code appears twice because it is the same code, called by whichever task needs it at the moment.
 
 The input handler runs inside the task of input.device `[RE: x5000-emu, docs/os4-internals.md §6]`. Two rules follow, both valid since 1.x and still the cause of most freezes:
 
@@ -60,7 +67,7 @@ The input handler runs inside the task of input.device `[RE: x5000-emu, docs/os4
 
 ### Requests are asynchronous
 
-`SizeWindow()`, `ActivateWindow()` and similar calls ask for a change. The confirmation comes as a message. One call `SizeWindow(w, 20, 20)` produced, in this order: `IDCMP_NEWSIZE` with code 0, `IDCMP_CHANGEWINDOW`, `IDCMP_REFRESHWINDOW` `[Live]`.
+`SizeWindow()`, `ActivateWindow()` and similar calls ask for a change. The confirmation comes as a message. One call `SizeWindow(w, 20, 20)` produced, in this order: `IDCMP_NEWSIZE` with code 0 (`NSCODE_FINAL`), `IDCMP_CHANGEWINDOW`, `IDCMP_REFRESHWINDOW` `[Live]`.
 
 ---
 

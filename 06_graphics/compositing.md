@@ -14,7 +14,7 @@ Compositing in AmigaOS 4.1 has two sides that share one engine:
 - **The system compositor.** Each window draws into a surface of its own. A system task, `compose.task` of intuition.library, blends the surfaces into the picture on the screen; [From Window to Screen](window_to_screen.md) follows it in detail. Windows can be transparent, have shadows and arbitrary shapes, and need no refresh when uncovered.
 - **`CompositeTags()`**, the same operation for applications: blend, scale, tint and map triangles from one bitmap to another, in hardware when the card can.
 
-Both use the 3D engine of the graphics chip, and both have a software path. On an emulated Pegasos II and an emulated Sam460ex, whose drivers offer no hardware composition, a screen with `SA_Compositing` still gave its windows surfaces, and the CPU did the blending. On an emulated Classic with AGA a window had no surface [Live: graphics.library 54.248, 54.148 on the Classic]. AmigaOS 4.1 introduced them in 2008 for Radeon R100 and R200 cards [Web 1]; support for Radeon HD came in January 2012 with RadeonHD.chip 0.32 (RadeonHD 2.22, Readme).
+Both use the 3D engine of the graphics chip, and both have a software path. On an emulated Pegasos II and an emulated Sam460ex, whose drivers offer no hardware composition, a screen with `SA_Compositing` still gave its windows surfaces, and the CPU did the blending. On an emulated Classic with AGA a window had no surface [Live: graphics.library 54.248, 54.148 on the Classic]. AmigaOS 4.1 introduced both sides in 2008 for Radeon R100 and R200 cards [Web 1]; support for Radeon HD came in January 2012 with RadeonHD.chip 0.32 (RadeonHD 2.22, Readme).
 
 ---
 
@@ -32,6 +32,12 @@ Both use the 3D engine of the graphics chip, and both have a software path. On a
 On the composited Workbench of the test system, every layer had a 32-bit ARGB bitmap of its own: windows, the title bar and the backdrop. The bitmaps are in video memory (VRAM) unless the card ran full; then surfaces can be found in system RAM. Each layer had a single `ClipRect`, whatever covered it. Opaqueness values were 255, 230 for windows with 90 percent opacity, and 0 [Live].
 
 `window->RPort->BitMap` still names the screen bitmap. The drawing functions find the surface through the layer. This keeps old programs working that only pass the `RastPort` on, and breaks those that take the bitmap out of it.
+
+The picture shows how these surfaces, the mask and opaqueness of a window, and the two bitmaps of the next section belong together. A program draws into the bitmap at the left; the monitor shows the one at the right.
+
+<img src="assets/compositing_surface_stack.svg" width="980" alt="Backdrop, window A and window B as separate surfaces above each other; window B is multiplied by its 8-bit mask and an opaqueness of 230; the layers are blended into the back buffer, and only the damaged rectangle is copied into the screen bitmap">
+
+*Drawn from the layer bitmaps and opaqueness values measured with graphics.library 54.226 [Live, emulated X5000] and from the command stream of ATIRadeon.chip 53.29 [RE: x5000-emu, `docs/amigaos-compositing.md` §3]. Window positions are examples, not to scale.*
 
 ### One update of the screen
 
@@ -82,8 +88,8 @@ A hidden window costs the same as a visible one. An application with many large 
 | Window | `WA_FadeTime` | Duration of an opaqueness change, in microseconds |
 | Window | `WA_OverrideOpaqueness` | The user's global setting does not apply |
 | Window | `WA_AlphaClips`, `WA_AlphaHook` | Alpha map of the window, fixed or computed |
-| Window | `WA_NoHitThreshold` | Pixels up to this opaqueness let mouse clicks pass |
-| Window | `WA_DropShadows` | Per window |
+| Window | `WA_NoHitThreshold` | Pixels up to this opaqueness let mouse clicks pass. Default 16; −1 makes the whole window tangible |
+| Window | `WA_DropShadows` | FALSE: never; TRUE: always allowed; −1, the default: only with a visible border |
 
 [SDK intuition/intuition.h, intuition/screens.h; all V53]
 
@@ -103,7 +109,11 @@ A hidden window costs the same as a visible one. An application with many large 
 
 [AutoDoc graphics.doc/CompositeTagList]
 
-Note the names: `DestX` is a clip boundary, `OffsetX` is the position. Setting only `DestX` shows a different part of the source instead of moving it.
+Note the names: `DestX` is a clip boundary, `OffsetX` is the position. The picture uses these example values: the source rectangle starts at 40, 20 and has 80 × 60 pixels; a scale of 2.0 makes it 160 × 120; `OffsetX` 90 and `OffsetY` 50 place it; the destination rectangle starts at 140, 80 and has 160 × 80 pixels. Setting only `DestX` and `DestY` does not move the picture: it stays at the origin and loses its left and upper part.
+
+<img src="assets/compositetags_offset_and_clip.svg" width="980" alt="A rectangle is cut from the source, doubled in size, placed in the destination bitmap by OffsetX and OffsetY, and cut by the destination rectangle; below, setting only DestX and DestY leaves the picture at the origin and cuts it, while OffsetX and OffsetY move it">
+
+*Drawn from the autodoc entry of `CompositeTagList()` [AutoDoc graphics.doc]; the coordinates are examples, to scale.*
 
 ### Operators
 
@@ -156,11 +166,11 @@ The autodoc does not list codes 6 and 7 and names `COMPERR_Value` for an unknown
 
 ### Triangles
 
-With `COMPTAG_VertexArray` the source becomes a texture on a list of triangles, with `s`, `t`, `w` coordinates for perspective. This is the only 2D way to rotate a bitmap. It worked in hardware on the test driver [Live]. The autodoc states that, as of 4.1 Update 3, there is no software fallback for it, and that indices are not checked: a wrong index can lock the system [AutoDoc graphics.doc/CompositeTagList].
+With `COMPTAG_VertexArray` the source becomes a texture on a list of triangles, with `s`, `t`, `w` coordinates for perspective. The tags for the source rectangle, the scale and the offset are ignored in this mode: the vertices hold positions in the destination bitmap [AutoDoc graphics.doc/CompositeTagList]. This is the only 2D way to rotate a bitmap. It worked in hardware on the test driver [Live]. The autodoc states that, as of 4.1 Update 3, there is no software fallback for it, and that indices are not checked: a wrong index can lock the system [AutoDoc graphics.doc/CompositeTagList].
 
 ### YUV sources
 
-Drivers can accept video formats as a source and convert to RGB, with `COMPTAG_SrcYUVStandard` for the color matrix. RadeonHD.chip has this since version 2.1 (Readme); the Radeon 9000 driver refused all YUV formats [Live]. The SDK contains the example `CompositeYUV`.
+Drivers can accept video formats as a source and convert to RGB, with `COMPTAG_SrcYUVStandard` for the color standard, or `COMPTAG_SrcYUVMatrix` for a matrix of your own [AutoDoc graphics.doc/CompositeTagList]. RadeonHD.chip has this since version 2.1 (Readme); the Radeon 9000 driver refused all YUV formats [Live]. The SDK contains the example `CompositeYUV`.
 
 ---
 

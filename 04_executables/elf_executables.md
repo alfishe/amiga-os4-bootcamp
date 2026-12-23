@@ -121,7 +121,7 @@ sequenceDiagram
     D->>E: OpenElf(file)
     E->>E: check magic, read headers
     D->>E: ElfLoadSeg(handle)
-    E->>M: allocate one block per PT_LOAD
+    E->>M: allocate blocks for PT_LOAD headers and single sections
     E->>E: read SHF_ALLOC sections
     E->>E: apply SHT_RELA sections
     E->>M: make code and constants read-only
@@ -148,7 +148,13 @@ This is a real difference from 3.x. A string constant or a `const` table is in m
 
 ## The Seglist in Memory
 
-3.x programs know a segment as "a BPTR to the next segment, then code". Every AmigaOS 4 segment instead starts with a 28-byte header, defined in `dos/dosextens.h`:
+3.x programs know a segment as "a BPTR to the next segment, then code". The segments of a native program instead start with a 28-byte header. What follows the header has changed between the versions of dos.library:
+
+<img src="assets/seglist_three_layouts.svg" width="980" alt="Three segment layouts side by side: in the old one code follows the link directly; in dos 53.158 and 54.112 the same place holds ps_Jump; in 54.112 the section image lies outside the segment">
+
+*Emulated X5000: dos 53.158 with elf.library 53.27, dos 54.112 with elf.library 53.30 `[Live]`; header from `dos/dosextens.h` `[SDK]`; reference to the image `[AutoDoc dos/GetSegListInfo]`.*
+
+The header is defined in `dos/dosextens.h`:
 
 ```c sdk=dos/dosextens.h
 struct PseudoSegList
@@ -177,7 +183,7 @@ The value in `ps_Jump` is the compatibility trick. Old software converts the BPT
 A small program produced eight segments, and only some of them hold program sections. elf.library puts its own bookkeeping into the same list: the handle, the section headers, the program headers, and the section table `[Live]`. `UnLoadSeg()` can therefore release everything by walking one list `[Inferred]`. It also means that **the number and the order of segments say nothing about the number of sections**.
 
 > [!IMPORTANT]
-> The table and the eight segments describe dos 53.158 with elf.library 53.27. Since V54.40 the section image is no longer inside the segment `[AutoDoc dos/GetSegListInfo]`. With dos 54.112 and elf.library 53.30 (emulated X5000 and Pegasos II) the list has one segment of 60 bytes for each loaded section that is not empty, and `ps_Entry` is `_start` in all of them `[Live]`. Ask `GetSegListInfo()` for `GSLI_SectionData` and `GSLI_SectionSize`. These tags work in 54.112; dos 53.158 does not know them, and a query matched none `[Live]`.
+> The table and the eight segments describe dos 53.158 with elf.library 53.27. Since V54.40 the section image is no longer inside the segment, which only holds a reference to it `[AutoDoc dos/GetSegListInfo]`. With dos 54.112 and elf.library 53.30 (emulated X5000 and Pegasos II) the list has one segment of 60 bytes for each loaded section that is not empty, and `ps_Entry` is `_start` in all of them `[Live]`. Ask `GetSegListInfo()` for `GSLI_SectionData` and `GSLI_SectionSize`. These tags work in 54.112; dos 53.158 does not know them, and a query matched none `[Live]`.
 
 ## Starting the Program
 

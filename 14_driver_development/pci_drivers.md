@@ -19,18 +19,33 @@ This guide builds the core that every PCI driver needs: find the card, claim it,
 
 ## Steps
 
+Left, downwards: what a driver acquires. Right, upwards: what it gives back. A dotted line joins each step to the one that undoes it. This is the order of the example below, in which each transfer has its own `StartDMA()` and `EndDMA()`; [step 7](#step-7-shut-down-in-reverse) names the difference for an engine that runs all the time.
+
 ```mermaid
 flowchart TB
-    A["OpenLibrary, GetInterface pci"] --> B["FindDeviceTags"]
-    B --> C["Lock exclusive"]
-    C --> D["Command register:<br/>memory, bus master on"]
-    D --> E["GetResourceRange"]
-    E --> F["Reset chip, mask its interrupts"]
-    F --> G["MapInterrupt, AddIntServer"]
-    G --> H["Unmask interrupts in the chip"]
-    H --> I["StartDMA, run, EndDMA"]
-    I --> J["Mask, stop DMA, RemIntServer"]
-    J --> K["FreeResourceRange, Unlock,<br/>FreeDevice"]
+    R1["DropInterface, CloseLibrary"]
+    R2["FreeDevice"]
+    R3["Unlock"]
+    R4["Restore PCI_COMMAND"]
+    R5["FreeResourceRange"]
+    R6["Mask, RemIntServer"]
+    R7["Stop engine, read back,<br/>EndDMA"]
+    R1 ~~~ R2 ~~~ R3 ~~~ R4 ~~~ R5 ~~~ R6 ~~~ R7 ~~~ RUN
+    A1["OpenLibrary, GetInterface"] --> A2["FindDeviceTags"]
+    A2 --> A3["Lock exclusive"]
+    A3 --> A4["Save and set PCI_COMMAND"]
+    A4 --> A5["GetResourceRange"]
+    A5 --> A6["Reset and mask,<br/>AddIntServer, unmask"]
+    A6 --> A7["StartDMA,<br/>start engine"]
+    A7 --> RUN["Transfer"]
+    RUN --> R7 --> R6 --> R5 --> R4 --> R3 --> R2 --> R1
+    A1 -.- R1
+    A2 -.- R2
+    A3 -.- R3
+    A4 -.- R4
+    A5 -.- R5
+    A6 -.- R6
+    A7 -.- R7
 ```
 
 ### Step 1: Find the card
@@ -104,7 +119,7 @@ static uint32 card_irq(struct ExceptionContext *ctx, struct ExecBase *sysBase, A
 }
 ```
 
-By the autodoc a non-zero result ends the chain [AutoDoc: `exec.doc/AddIntServer`]. exec 53.89 ignores the value and calls all servers, see [known defect K3](../13_diagnostics/known_defects.md#k3-interrupt-chains-do-not-stop). Follow the documented rule anyway: it is correct for a server that did its work, because if a second card also has a reason, the level stays active and the chain runs again. On a kernel that obeys the rule, returning non-zero without checking starves the other cards.
+By the autodoc a non-zero result ends the chain [AutoDoc: `exec.doc/AddIntServer`]. exec 53.89, 54.30 and 54.57 ignore the value and call all servers, see [known defect K3](../13_diagnostics/known_defects.md#k3-interrupt-chains-do-not-stop). Follow the documented rule anyway: it is correct for a server that did its work, because if a second card also has a reason, the level stays active and the chain runs again. On a kernel that obeys the rule, returning non-zero without checking starves the other cards.
 
 `ln_Pri` sorts the servers on a line and `ln_Name` helps in debug output, so set both. On the test system the graphics driver uses 100, and SATA and USB use 10 [Live].
 
@@ -143,7 +158,11 @@ Rules from the autodocs that are easy to miss [AutoDoc: `exec.doc/StartDMA`, `Ge
 
 ### Step 7: Shut down in reverse
 
-Stop the card first, then take away what it uses: mask the interrupts in the chip, stop its DMA engine, read a register to push the writes out, `RemIntServer()`, `EndDMA()`, free the memory. A card that is still a running bus master writes into memory that by then belongs to somebody else. AmigaOS does not reset cards at the end of a program.
+Stop the card first, then take away what it uses: mask the interrupts in the chip, stop its DMA engine, read a register to push the writes out, `RemIntServer()`, `EndDMA()`, free the memory. This order is for a driver whose engine and buffers stay active until the end. If each transfer has its own `StartDMA()`, as in the example, `EndDMA()` has already been called before the interrupts are masked. In both cases the engine stops **before** `EndDMA()`.
+
+Then give back the rest: `FreeResourceRange()`, the old value of the command register, `Unlock()`, `FreeDevice()`, `DropInterface()` and `CloseLibrary()`. After the command register has its old value, do not touch the card any more: memory decoding may be off again.
+
+A card that is still a running bus master writes into memory that by then belongs to somebody else. AmigaOS does not reset cards at the end of a program.
 
 ## Complete Example
 

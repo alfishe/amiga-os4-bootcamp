@@ -143,10 +143,36 @@ Rules for examples:
 
 ## Diagrams
 
-- Mermaid for structure, sequence and state. ASCII boxes (`┌─┐`) for byte layouts and memory maps.
+A diagram earns its place when it shows order, parallelism, structure, proportion or change that the prose needs many sentences for. A picture of a table or of a three-step list does not.
+
+| The reader asks | Use |
+|---|---|
+| What are the parts, and who calls whom? | component diagram: Mermaid `flowchart` with `subgraph` for libraries, tasks, privilege levels or hardware |
+| What happens next, what is decided? | Mermaid `flowchart` |
+| Who sends what to whom, and who waits? | Mermaid `sequenceDiagram`, with `activate`, `par`, `alt` and `Note` |
+| Which states exist, what changes them? | Mermaid `stateDiagram-v2` |
+| Who is responsible for which step of a longer process? | swimlane (business process style): `flowchart` with one `subgraph` per role |
+| When did it happen? | Mermaid `timeline` |
+| Where does it lie, how large is it, which bits, what overlaps in time? | SVG illustration: memory maps, disk and structure layouts, bit fields, timing, layer stacks, before and after |
+| Which of many differs where? | SVG infographic: matrix of versions, machines or features |
+
+Mermaid rules:
+
 - Every `concept` article has at least one diagram that carries information the prose does not repeat word by word.
 - At most about 15 nodes. Quote labels that contain parentheses, slashes or colons: `A["OpenLibrary()"]`.
-- Do not set colors that only work on a light background. Default theme only.
+- Default theme only, no colors, no `classDef`. Only the types named above.
+
+SVG rules:
+
+- One file per picture in `NN_section/assets/`, included as `<img src="assets/name.svg" width="W" alt="...">`. The alternative text says what the picture shows, not that it is one.
+- Catppuccin Mocha palette on its dark canvas `#1e1e2e`, as in the sister bases: panels `#313244`, blocks `#45475a`, borders `#585b70`, text `#cdd6f4`, secondary text `#a6adc8`; yellow `#f9e2af` for a source, green `#a6e3a1` for a destination or "works", red `#f38ba8` for danger, blue `#89b4fa`, sky `#89dceb`, mauve `#cba6f7`, peach `#fab387` and teal `#94e2d5` to tell groups apart. Color is never the only carrier of a meaning.
+- Font stack `'Menlo','Consolas','Courier New',monospace`, nothing below 11 px, width at most 1000.
+- Sizes are proportional, or the picture says "not to scale".
+- Every number in a picture stands in the article with its evidence tag; the line below the picture names source and machine.
+- Self-contained: no scripts, no external files, no embedded bitmaps.
+- Look at the rendered picture (`tools/kb_svg.py --png DIR`) before you call it done.
+
+ASCII boxes (`┌─┐`) remain for small byte layouts next to code.
 
 ---
 
@@ -166,7 +192,7 @@ An article is **done** only when gates 1–5 pass.
 |---|---|---|
 | 1. Lint | Skeleton, links, anchors, index, orphans, notation, privacy | `python3 tools/kb_lint.py` |
 | 2. Symbols | Every `IFoo->Method`, SDK quote and SDK constant exists | `python3 tools/kb_symbols.py` |
-| 3. Diagrams | Every Mermaid block renders | `python3 tools/kb_mermaid.py` |
+| 3. Diagrams | Every Mermaid block renders; every illustration is readable, self-contained and used | `python3 tools/kb_mermaid.py`, `python3 tools/kb_svg.py` |
 | 4. Code | Every ` ```c ` block compiles | `python3 tools/kb_compile.py` |
 | 5. Review | An independent reviewer, not the author, scores the article | Rubric below |
 

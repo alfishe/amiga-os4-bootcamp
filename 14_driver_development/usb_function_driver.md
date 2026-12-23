@@ -158,7 +158,7 @@ ppc-amigaos-gcc -mcrt=newlib -std=gnu99 -O2 -Wall -Wextra -nostartfiles \
     -o kbinquiry.usbfd kbinquiry.c
 ```
 
-Copy the driver and the descriptor file to `DEVS:USB/fd` and `DEVS:USB/fdclasses`. The stack reads descriptor files only when it starts. After copying, use `USBCtrl RESTART` and confirm the requester, or reboot. All USB devices disappear for a moment, including the mouse and keyboard [Live].
+Copy the driver to `DEVS:USB/fd` and the descriptor file to `DEVS:USB/fdclasses`. Put nothing else into the second drawer, no icons either: the stack reads every file there, and in `usbsys.device` 53.31 of FE Update 3 a line of 2051 characters or more overwrites foreign memory; a third-party icon there crashed the stack at each start [RE] [Live], see [U1](../13_diagnostics/known_defects.md#u1-long-lines-in-usb-driver-descriptions). The stack reads descriptor files only when it starts. After copying, use `USBCtrl RESTART` and confirm the requester, or reboot. All USB devices disappear for a moment, including the mouse and keyboard [Live].
 
 For a test without a restart, register the driver from a small program. The entry works at once for the next device that is plugged in [Live]:
 

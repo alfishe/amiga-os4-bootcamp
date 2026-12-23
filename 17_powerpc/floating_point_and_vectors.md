@@ -191,9 +191,9 @@ sequenceDiagram
     participant K as Kernel
     T->>C: first floating-point instruction
     Note over C: MSR bit FP is 0
-    C->>K: exception 0x800, "FPU unavailable"
+    C->>K: exception 0x800, FPU unavailable
     K->>C: set FP in the saved MSR, return
-    Note over K: six instructions, no register is loaded
+    Note over K: six instructions,<br/>no register is loaded
     C->>T: the same instruction runs, with old register contents
     Note over T,K: from now on every switch saves and restores f0-f31 and FPSCR
 ```
@@ -326,7 +326,7 @@ Offset 176 is where `f1` lies in `struct ExceptionContext` (`fpr[0]` at 168). So
 
 ```mermaid
 flowchart LR
-    P["Program compiled for the FPU"] -->|"fadd, fmul, lfd"| E["Emulation:<br/>replaced at load time<br/>or handled by exception"]
+    P["Program compiled for the FPU"] -->|"fadd, fmul, lfd"| E["Emulation:<br/>replaced at load time<br/>by elf.library"]
     P -->|"sin(x), printf()"| S["Stub in newlib"]
     E --> B["Register block in memory:<br/>f0 to f31"]
     S --> B
@@ -334,6 +334,8 @@ flowchart LR
 ```
 
 Documented by the change log of FE Update 2 (stated, not verified here): elf.library 53.30 replaces FPU opcodes by code fragments when a program is loaded; exec 54.30 fixed a scheduler error that destroyed SPE registers at task switches; newlib gained the native build. In the change log of FE Update 3 only the section on exec is marked "not applicable" for the A1222; elf.library, newlib and other parts name changes for this machine, and the archive has a newlib but no kernel for it.
+
+A second, slower emulator for programs that the replacement cannot handle is reported `[Web]` ([Intuition Base](https://intuitionbase.com/articles/a1222-plus-amiga-one-plus)); the user selects it per program in the Compatibility preferences. How it works inside was not examined here, so the diagram leaves it out.
 
 Advice for programs that shall run there:
 
@@ -513,6 +515,7 @@ It cannot run there: the first vector instruction is illegal. A handler for ille
 - IBM, [AIX vector programming](https://www.ibm.com/docs/en/ssw_aix_72/generalprogramming/vector_prog.html): `VRSAVE`, Java mode
 - GCC: [mailing list on `lvx`](https://gcc.gnu.org/legacy-ml/gcc/2015-03/msg00140.html); [options for floating point](https://gcc.gnu.org/onlinedocs/gcc-11.5.0/gcc/Optimize-Options.html)
 - SDK 54.25: `exec/exectags.h`, `exec/interrupts.h`; autodoc `exec.doc` (`GetCPUInfo`)
+- Intuition Base, [A1222 Plus](https://intuitionbase.com/articles/a1222-plus-amiga-one-plus): the two FPU emulators in use
 - FE Update 2 archive: kernels of seven machines, ChangeLog; FE Update 3 archive: newlib 53.87 in four builds, ChangeLog
 
 ## See Also

@@ -1,0 +1,64 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 500" font-family="'Menlo','Consolas','Courier New',monospace" font-size="12">
+<title>Reach of each layer on a 5 TiB disk</title>
+<desc>A partition at 3 TiB is written at 1 TiB by SmartFilesystem 1.293. Seven bars show that only the SATA driver and the GPT scanner reach beyond 2 TiB.</desc>
+<defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#f38ba8"/></marker></defs>
+<rect x="0" y="0" width="960" height="500" rx="6" fill="#1e1e2e"/>
+<text x="480.0" y="28.0" text-anchor="middle" font-size="15" font-weight="bold" fill="#cdd6f4">5 TiB disk: the partition begins at 3 TiB, the data lands at 1 TiB</text>
+<text x="24.0" y="132.0" text-anchor="start" font-size="13" font-weight="bold" fill="#cdd6f4">Disk</text>
+<rect x="270.0" y="112.0" width="650.0" height="32.0" rx="3" fill="#313244" fill-opacity="1" stroke="#585b70" stroke-width="1.5"/>
+<rect x="660.0" y="112.0" width="2.5" height="32.0" rx="0" fill="#f9e2af" fill-opacity="1" stroke="#f9e2af" stroke-width="0"/>
+<rect x="400.0" y="112.0" width="2.5" height="32.0" rx="0" fill="#f38ba8" fill-opacity="1" stroke="#f38ba8" stroke-width="0"/>
+<path d="M 661.0 110 C 608.0 66 452.0 66 404.0 109" fill="none" stroke="#f38ba8" stroke-width="2" marker-end="url(#ar)"/>
+<text x="530.0" y="68.0" text-anchor="middle" font-size="12" fill="#f38ba8">the block number loses its 33rd bit</text>
+<text x="670.0" y="102.0" text-anchor="start" font-size="12" fill="#f9e2af">partition RHIGH, 20 GiB</text>
+<text x="392.0" y="102.0" text-anchor="end" font-size="12" fill="#f38ba8">written here</text>
+<line x1="270.0" y1="144.0" x2="270.0" y2="152.0" stroke="#a6adc8" stroke-width="1"/>
+<text x="270.0" y="166.0" text-anchor="middle" font-size="12" fill="#cdd6f4">0</text>
+<line x1="400.0" y1="144.0" x2="400.0" y2="152.0" stroke="#a6adc8" stroke-width="1"/>
+<text x="400.0" y="166.0" text-anchor="middle" font-size="12" fill="#cdd6f4">1 TiB</text>
+<line x1="530.0" y1="144.0" x2="530.0" y2="152.0" stroke="#a6adc8" stroke-width="1"/>
+<text x="530.0" y="166.0" text-anchor="middle" font-size="12" fill="#cdd6f4">2 TiB</text>
+<line x1="660.0" y1="144.0" x2="660.0" y2="152.0" stroke="#a6adc8" stroke-width="1"/>
+<text x="660.0" y="166.0" text-anchor="middle" font-size="12" fill="#cdd6f4">3 TiB</text>
+<line x1="790.0" y1="144.0" x2="790.0" y2="152.0" stroke="#a6adc8" stroke-width="1"/>
+<text x="790.0" y="166.0" text-anchor="middle" font-size="12" fill="#cdd6f4">4 TiB</text>
+<line x1="920.0" y1="144.0" x2="920.0" y2="152.0" stroke="#a6adc8" stroke-width="1"/>
+<text x="920.0" y="166.0" text-anchor="middle" font-size="12" fill="#cdd6f4">5 TiB</text>
+<text x="400.0" y="182.0" text-anchor="middle" font-size="11" fill="#f38ba8">block 2,147,483,648</text>
+<text x="660.0" y="182.0" text-anchor="middle" font-size="11" fill="#f9e2af">block 6,442,450,944</text>
+<text x="24.0" y="212.0" text-anchor="start" font-size="13" font-weight="bold" fill="#cdd6f4">What each layer reaches</text>
+<text x="24.0" y="242.0" text-anchor="start" font-size="12" fill="#cdd6f4">p5020sata.device 54.69</text>
+<rect x="270.0" y="226.0" width="650.0" height="22.0" rx="3" fill="#a6e3a1" fill-opacity="0.25" stroke="#a6e3a1" stroke-width="1.5"/>
+<text x="595.0" y="241.0" text-anchor="middle" font-size="12" fill="#a6e3a1">whole disk</text>
+<text x="24.0" y="272.0" text-anchor="start" font-size="12" fill="#cdd6f4">mounter 53.19, GPT entries</text>
+<rect x="270.0" y="256.0" width="650.0" height="22.0" rx="3" fill="#a6e3a1" fill-opacity="0.25" stroke="#a6e3a1" stroke-width="1.5"/>
+<text x="595.0" y="271.0" text-anchor="middle" font-size="12" fill="#a6e3a1">whole disk (on SATA: wrong start, see text)</text>
+<text x="24.0" y="302.0" text-anchor="start" font-size="12" fill="#cdd6f4">mounter 53.19, RDB entries</text>
+<rect x="270.0" y="286.0" width="260.0" height="22.0" rx="3" fill="#a6e3a1" fill-opacity="0.25" stroke="#a6e3a1" stroke-width="1.5"/>
+<text x="400.0" y="301.0" text-anchor="middle" font-size="12" fill="#a6e3a1">up to 2 TiB</text>
+<rect x="530.0" y="286.0" width="390.0" height="22.0" rx="3" fill="#f38ba8" fill-opacity="0.08" stroke="#f38ba8" stroke-width="1"/>
+<text x="725.0" y="301.0" text-anchor="middle" font-size="12" fill="#f38ba8">range calculated with 32 bits</text>
+<text x="24.0" y="332.0" text-anchor="start" font-size="12" fill="#cdd6f4">usbdisk.device 53.83</text>
+<rect x="270.0" y="316.0" width="260.0" height="22.0" rx="3" fill="#a6e3a1" fill-opacity="0.25" stroke="#a6e3a1" stroke-width="1.5"/>
+<text x="400.0" y="331.0" text-anchor="middle" font-size="12" fill="#a6e3a1">up to 2 TiB</text>
+<rect x="530.0" y="316.0" width="390.0" height="22.0" rx="3" fill="#f38ba8" fill-opacity="0.08" stroke="#f38ba8" stroke-width="1"/>
+<text x="725.0" y="331.0" text-anchor="middle" font-size="12" fill="#f38ba8">read returns error -5</text>
+<text x="24.0" y="362.0" text-anchor="start" font-size="12" fill="#cdd6f4">TD_GETGEOMETRY</text>
+<rect x="270.0" y="346.0" width="260.0" height="22.0" rx="3" fill="#a6e3a1" fill-opacity="0.25" stroke="#a6e3a1" stroke-width="1.5"/>
+<text x="400.0" y="361.0" text-anchor="middle" font-size="12" fill="#a6e3a1">up to 2 TiB</text>
+<rect x="530.0" y="346.0" width="390.0" height="22.0" rx="3" fill="#f38ba8" fill-opacity="0.08" stroke="#f38ba8" stroke-width="1"/>
+<text x="725.0" y="361.0" text-anchor="middle" font-size="12" fill="#f38ba8">sector count stops at 2^32 - 1</text>
+<text x="24.0" y="392.0" text-anchor="start" font-size="12" fill="#cdd6f4">SmartFilesystem 1.293</text>
+<rect x="270.0" y="376.0" width="260.0" height="22.0" rx="3" fill="#a6e3a1" fill-opacity="0.25" stroke="#a6e3a1" stroke-width="1.5"/>
+<text x="400.0" y="391.0" text-anchor="middle" font-size="12" fill="#a6e3a1">up to 2 TiB</text>
+<rect x="530.0" y="376.0" width="390.0" height="22.0" rx="3" fill="#f38ba8" fill-opacity="0.35" stroke="#f38ba8" stroke-width="1.5"/>
+<text x="725.0" y="391.0" text-anchor="middle" font-size="12" font-weight="bold" fill="#f38ba8">WRAPS: overwrites blocks below</text>
+<text x="24.0" y="422.0" text-anchor="start" font-size="12" fill="#cdd6f4">MBR table</text>
+<rect x="270.0" y="406.0" width="260.0" height="22.0" rx="3" fill="#a6e3a1" fill-opacity="0.25" stroke="#a6e3a1" stroke-width="1.5"/>
+<text x="400.0" y="421.0" text-anchor="middle" font-size="12" fill="#a6e3a1">up to 2 TiB</text>
+<rect x="530.0" y="406.0" width="390.0" height="22.0" rx="3" fill="#f38ba8" fill-opacity="0.08" stroke="#f38ba8" stroke-width="1"/>
+<text x="725.0" y="421.0" text-anchor="middle" font-size="12" fill="#f38ba8">cannot be described</text>
+<line x1="530.0" y1="281.0" x2="530.0" y2="440.0" stroke="#f9e2af" stroke-width="2" stroke-dasharray="6,4"/>
+<text x="530.0" y="456.0" text-anchor="middle" font-size="12" fill="#f9e2af">2 TiB = 2^32 blocks of 512 bytes: the common limit</text>
+<text x="24.0" y="484.0" text-anchor="start" font-size="12" fill="#a6adc8">Ruler, bars and the 20 GiB partition (a thin line) are to scale. Green: reached. Red: not reached or wrong.</text>
+</svg>

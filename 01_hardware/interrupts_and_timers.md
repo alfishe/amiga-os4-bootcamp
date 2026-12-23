@@ -27,13 +27,20 @@ sequenceDiagram
     D->>M: raise line of source 68
     M->>C: external interrupt
     C->>K: vector 0x500
-    K->>M: read acknowledge, get 68
-    K->>M: mask source 68
-    K->>S: walk the chain of virtual IRQ 84
-    S->>D: read and clear the cause
-    K->>M: unmask source 68, end of interrupt
-    K->>M: read acknowledge again
-    M-->>K: spurious: nothing left
+    K->>M: read acknowledge
+    M-->>K: 68
+    loop until the vector is spurious
+        K->>M: mask source 68
+        K->>S: walk the chain of virtual IRQ 84
+        S->>D: serve the device
+        K->>M: unmask source 68, end of interrupt
+        K->>M: read acknowledge again
+        alt cause cleared, no other source pending
+            M-->>K: spurious, leave the loop
+        else cause still set in the device
+            M-->>K: 68 again, the loop never ends
+        end
+    end
     K->>C: return, maybe to another task
 ```
 
@@ -87,7 +94,7 @@ Ranges: `[RE]` (`kernel.debug` 53.89, 0x0100B4AC to 0x0100B4B4); 300 returned `F
 | Virtual IRQ | MPIC source | Device | Server found in a running system |
 |---|---|---|---|
 | 5 | none | vertical blank (`INTB_VERTB`) | graphics.library |
-| 17, 18, 19 | external 1, 2, 3 | PCIe 1 INTB, INTC, INTD | 19: also the Ethernet PHY |
+| 17, 18, 19 | external 1, 2, 3 | PCIe 1 INTB, INTC, INTD | 19: also the PHY of the first Ethernet port. 17: that of the second, seen only in the code of the driver `[RE]` |
 | 20 | external 4 | power button | kernel "Shutdown Handler" |
 | 21, 22, 23 | external 5, 6, 7 | PCIe 2 INTB, INTC, INTD | |
 | 32 | 16 | bus and memory errors | none |
@@ -145,16 +152,16 @@ How often servers were called in one second, on an otherwise idle Workbench `[Li
 
 ```mermaid
 flowchart TD
-    P["Platform clock 800 MHz / 32"] --> TB["Time base<br/>64 bits, counts up at 25 MHz"]
-    P --> DEC["Decrementer<br/>32 bits, counts down at 25 MHz"]
-    P --> WD["Watchdog<br/>tap of the time base"]
+    P["Platform clock / 32<br/>800 MHz / 32 = 25 MHz"] --> TB["Time base<br/>64 bits, counts up"]
+    P --> DEC["Decrementer<br/>32 bits, counts down"]
     TB --> RE["ReadEClock(), system time"]
+    TB -->|"one bit, every 84 ms"| WD["Watchdog"]
     DEC -->|"exception 0x900"| H["Hook of timer.device"]
     H --> R["Reply expired requests"]
     H --> Q["End of quantum:<br/>request a reschedule"]
     H -->|"load next deadline"| DEC
-    WD -->|"exception 0x1000"| W["Kernel restarts<br/>a stopped decrementer"]
-    M["8 MPIC timers"] --> N["programmed, masked,<br/>not used"]
+    WD -->|"exception 0x1000"| W["Kernel checks<br/>the decrementer"]
+    W -->|"if stopped: load 50"| DEC
 ```
 
 ### Time Base

@@ -30,32 +30,26 @@ The observations below come from an emulated X5000 that enters the chain at the 
 | 5 | Kickstart modules (46 other files in the examined list, 54 on the X5000 disc) | boot partition | exec, by priority | `strap` hands over to dos.library |
 | 6 | dos.library, `S:Startup-Sequence`, Workbench | boot partition | `strap` | the user stops it |
 
-Stages 0 to 2 belong to the board, not to the operating system. They live on a microSD card inside the case, which has no file system and does not appear in a disk tool `[RE]`. Stages 3 to 6 belong to the installation, so two partitions can hold two complete and different Kickstarts.
+Stages 0 to 2 belong to the board, not to the operating system. Stage 0 is part of the processor. Stages 1 and 2 live on a microSD card inside the case, which has no file system and does not appear in a disk tool `[RE]`. Stages 3 to 6 belong to the installation, so two partitions can hold two complete and different Kickstarts.
 
 ```mermaid
 flowchart TB
+    ROM["P5020 pre-boot loader"] -->|"copies U-Boot to SRAM"| CARD
     subgraph CARD["microSD boot card"]
-        UB["U-Boot"]
-        AB["amigaboot"]
+        direction LR
+        UB["U-Boot"] -->|"boota"| AB["amigaboot"]
     end
-    subgraph DISK["Boot partition"]
-        KL["Kickstart/kicklayout"]
-        LD["Kickstart/loader"]
-        KE["Kickstart/kernel"]
-        MO["Kickstart modules"]
-        SY["S:Startup-Sequence, LIBS:, C:"]
+    CARD -->|"amigaboot parses the kicklayout<br/>and reads all files raw"| KS
+    subgraph KS["Boot partition, drawer Kickstart"]
+        KL["kicklayout"]
+        LD["loader"] -->|"links and relocates"| MO["modules"]
+        LD -->|"links, relocates, calls"| KE["kernel"]
+        KE -->|"RomTag scan,<br/>start by priority"| MO
     end
-    ROM["P5020 pre-boot loader"] -->|"copies to SRAM"| UB
-    UB -->|"boota"| AB
-    AB -->|"parses"| KL
-    AB -->|"reads raw files"| LD
-    LD -->|"links and relocates"| KE
-    LD -->|"links and relocates"| MO
-    KE -->|"RomTag scan, start by priority"| MO
-    MO -->|"dos.library runs"| SY
+    KS -->|"dos.library runs"| SY["Boot partition, the rest:<br/>S:Startup-Sequence, LIBS:, C:"]
 ```
 
-One detail of the diagram surprises most readers. amigaboot loads **all** Kickstart files but understands none of them. It copies them into RAM as raw bytes, builds a list, and jumps to byte 0 of the file named by the `EXEC` line `[RE]`. The ELF parsing happens in the loader. This split lets a new loader or a new file format ship with the operating system, without a firmware update.
+One detail in the diagram surprises most readers. amigaboot loads **all** Kickstart files but understands none of them. It copies them into RAM as raw bytes, builds a list, and jumps to byte 0 of the file named by the `EXEC` line `[RE]`. The ELF parsing happens in the loader. This split lets a new loader or a new file format ship with the operating system, without a firmware update.
 
 ## The Time Line
 
@@ -83,7 +77,7 @@ What each phase leaves for the next:
 
 1. **Firmware.** RAM works, the MMU maps it one to one, PCI Express is enumerated and the base address registers are assigned. AmigaOS relies on all of that and never repeats it `[RE]`. See [Firmware and amigaboot](firmware_and_amigaboot.md).
 2. **amigaboot.** The Kickstart files sit in the top 64 MiB of usable RAM, described by an Exec-style list `[RE]`.
-3. **Loader.** Code, read-only data and data of all modules are collected in three areas that start at 0x01800000 and 0x02000000. A module table at 0x3200 describes them `[RE]`. See [Kicklayout and Loader](kicklayout_and_loader.md).
+3. **Loader.** Code, read-only data and data of all modules are collected in three areas: code from 0x01800000, read-only data from 0x02000000, and the data behind it. A module table at 0x3200 describes them `[RE]`. See [Kicklayout and Loader](kicklayout_and_loader.md).
 4. **Kernel.** New page table, memory lists, ExecBase, the list of residents, and at the end the first tasks. See [Kernel Cold Start](kernel_coldstart.md).
 5. **Residents.** 58 modules start in the COLDSTART pass of the observed system. They bring up graphics, USB, SATA and the file systems `[Live]`. See [Resident Modules](resident_modules.md).
 6. **DOS.** The boot volume is mounted, 9 more residents start, and the first shell runs the Startup-Sequence `[Live]`. See [The DOS Boot](dos_boot.md).

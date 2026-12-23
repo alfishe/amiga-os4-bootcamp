@@ -49,7 +49,7 @@ SmartFilesystem and NGFS do not come with every edition. Four Final Edition disc
 | Hard links | yes | no (209) | no (209) | yes | no (209) |
 | Soft links | yes | yes | yes | yes | no (209) |
 
-`[Live, emulated]`. Sizes were set with `ChangeFileSize()`. On SFS\2 and NGFS, different data written at offset 16 and at 4 GiB + 16 could be told apart afterwards. The number in parentheses is `ERROR_ACTION_NOT_KNOWN`. For FFS the maximum was derived from the growth of the used blocks, because the test program did not return its result.
+`[Live, emulated]`. Sizes were set with `ChangeFileSize()`. On SFS\2 and NGFS, different data written at offset 16 and at 4 GiB + 16 could be told apart afterward. The number in parentheses is `ERROR_ACTION_NOT_KNOWN`. For FFS the maximum was derived from the growth of the used blocks, because the test program did not return its result.
 
 1. The file was created, but not found again under the long name.
 2. `ChangeFileSize()` and `ChangeFilePosition()` fail above 2 GiB with `ERROR_OBJECT_TOO_LARGE` (207). Appending with `Write()` works: a file grew to 0x80001000 bytes. A program that only copies from start to end can therefore produce a file that others cannot seek in.

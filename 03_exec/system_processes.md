@@ -29,7 +29,8 @@ flowchart TD
     E --> D["dos service processes<br/>PID 1 to 5"]
     E --> I["Initial CLI, PID 6<br/>(temporary)"]
     I --> F["file systems and handlers"]
-    I --> R["reaper.task, ramlib,<br/>ramlib.support"]
+    I --> R["ramlib"]
+    I --> X["reaper.task,<br/>ramlib.support"]
     I --> P["IPrefs, ConClip,<br/>RexxMaster"]
     I --> W["Workbench"]
     I --> N["shell of Network-Startup<br/>(temporary)"]
@@ -224,6 +225,10 @@ They have the ended Shell of `Network-Startup` as their parent. With the driver 
 
 `[Live]`. The rest of the update is in [What Update 2 Changed](../00_overview/update2_changes.md).
 
+### Update 3
+
+One list was taken from a system with Update 3 (exec 54.57, emulated X5000) and compared with Update 2 by name and priority only `[Live]`. Two processes have a new priority: `ELF Collector` −5 instead of 0, and `dos_filedir_notify` 4 instead of 5. The other tasks of the kernel, of dos.library and of the desktop are the same. In this boot the full USB stack had crashed ([U1](../13_diagnostics/known_defects.md#u1-long-lines-in-usb-driver-descriptions)). `USB stack Process`, `hid.usbfd`, `HID Keyboard` and `HID Mouse` were therefore missing from the list, and the simple drivers `bootkeyboard.usbfd` (priority 5) and `bootmouse.usbfd` (15) were still at work. These two tasks are a sign that the full stack did not take over `[Inferred]`.
+
 ## Looking for Yourself
 
 - The example in [From Startup to Workbench](../02_boot/startup_to_workbench.md) prints all processes in the order of their creation, with the parents.
@@ -236,7 +241,7 @@ They have the ended Shell of `Network-Startup` as their parent. With the driver 
 - What happens when `USB stack`, an `EHCI` task or a TCP/IP process crashes.
 - Who changes the priority of `Workbench` in the Update 1 guest.
 - The purpose planned for `Exec Command and Control`.
-- Kernels newer than 54.30.
+- What the tasks wait for and what they block with 54.57. Only names and priorities were compared, see [Update 3](#update-3).
 - Other machines were not compared in full. Two names are missing here on purpose: the process `pager` (priority 9) and the task `page_sweep` (12) run on the emulated Pegasos II and Sam460ex, but the X5000 kernel does not start them `[Live]` `[RE]`; see [Memory System Internals](memory_system_internals.md#descriptors).
 
 ## References

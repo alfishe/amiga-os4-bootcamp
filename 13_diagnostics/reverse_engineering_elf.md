@@ -235,11 +235,15 @@ A library has no `main()`, but it has tables that lead to every function. The pa
  10010f0 01000330 0100015c ffffffff 80000009
 ```
 
-Follow the pointers:
+Follow the pointers, in the dump or in the picture of the same bytes:
+
+<img src="assets/library_tables_in_dump.svg" width="990" alt="Arrows on the hex dump: rt_Init leads to the library tags, CLT_Interfaces to the interface array, its second entry to the tags of main, and MIT_VectorTable to the function addresses">
+
+*The dump above, `kbdemo.library`, built with GCC 11.5.0 [RE]; names from `exec/resident.h`, `exec/exectags.h` and `exec/interfaces.h` [SDK].*
 
 1. **0x0100106E**: `4AFC`, and the next longword is its own address. That is `rt_MatchWord` and `rt_MatchTag`. The kernel finds modules the same way.
 2. Then the end, flags 0xA0, version 1, type 9 (`NT_LIBRARY`), priority 0, name (0x01001000 = `kbdemo.library`), version string, and `rt_Init` = 0x01001088.
-3. **0x01001088** is a tag list: 0x8000000A = `CLT_DataSize`, 52 bytes; 0x80000003 = `CLT_InitFunc`, **the init function is at 0x01000274**; 0x80000009 = `CLT_Interfaces`, at 0x010010B0.
+3. **0x01001088** is a tag list: 0x8000000A = `CLT_DataSize`, 52 bytes; 0x80000003 = `CLT_InitFunc`, **the init function is at 0x01000274**; 0x80000009 = `CLT_Interfaces`, at 0x010010B0; 0x8000000C = `CLT_NoLegacyIFace`, no jump table for 68k programs. The same number means something else in another list: 0x80000009 is `MIT_Name` in step 5.
 4. **0x010010B0**: pointers to one tag list per interface, ending with 0. There are two here; the first, at 0x010010FC, is cut off in the dump.
 5. **0x010010BC**: `MIT_Name` = 0x01001030 `"main"`; `MIT_VectorTable` = 0x010010DC; `MIT_Version` = 1.
 6. **0x010010DC**: the functions: `Obtain` 0x01000094, `Release` 0x010000A8, two empty slots, then the library's **own methods** at 0x01000120, 0x01000330, 0x0100015C. 0xFFFFFFFF ends the table.

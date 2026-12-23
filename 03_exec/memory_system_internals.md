@@ -110,21 +110,13 @@ The kernel can also ask for the first layout with larger objects, as it does for
 
 All pages of a slab are mapped as locked, with or without `AVT_Lock` `[RE]`. Only blocks that have pages of their own could ever be paged out.
 
-The page of a small cache looks like this:
+The first slot of a page may start behind a gap. This *coloring* spreads the slabs over different cache lines.
 
-```text
- 0x000 ┌──────────────┐  the first slot may start later: "coloring"
-       │ slot 0       │  spreads slabs over different cache lines
-       ├──────────────┤
-       │ slot 1 free  │  {next, previous, slab, itself}: 4 words
-       ├──────────────┤
-       │ ...          │
- 0xFD0 ├──────────────┤
-       │ slab header  │  cache, free list, number of used slots, time
- 0xFFF └──────────────┘
-```
+<img src="assets/slab_layouts.svg" width="960" alt="Left, a page with slots of up to 512 bytes: a coloring gap, used slots, a freed slot that begins with the four pointers next, previous, slab and itself, and the slab header at 0xFD0. Right, slots of 624 bytes and more: no marks in the pages, the description lies in kern_SlabCache and kern_BufCtrlCache, and the freed slot still holds its old content">
 
-The difference can be seen from outside. A block was filled with 0x55, freed, and read again under `Forbid()` `[Live]` exec 54.30; 53.89 gave the same picture:
+*Emulated X5000, exec 54.30 `[RE]` `[Live]`. The contents of the freed slots are the lines for 64 and 624 bytes of the dump below.*
+
+The slab header at 0xFD0 holds the cache, the free list, the number of used slots and a time `[RE]`. The difference can be seen from outside. A block was filled with 0x55, freed, and read again under `Forbid()` `[Live]` exec 54.30; 53.89 gave the same picture:
 
 ```text
    64 6af91680: 6af91fe0 6af91fdc 6af91fd0 6af91680 55555555 55555555  next 6af91680
@@ -186,7 +178,7 @@ Every page of virtual memory that is in use has a descriptor of 48 bytes `[RE]`:
 | +28 | area |
 | +32 | flags: 0x02 heap page that may be paged when unlocked, 0x04 start of an allocation, 0x08 addresses came from the aligned allocator (alignment above 4096), 0x100 mapped, 0x400 swapped out |
 
-`FreeVec()` uses it to find out what it is dealing with. It finds the area by address, then the descriptor through the page hash. If flag 0x04 is set, the block consists of whole pages. If not, the field at +20 names the slab cache. **There is no header in front of a block, so `FreeVec()` cannot check that your pointer is the start of one.** An address without a descriptor ends in alert 0x0100000F, `AN_BadFreeAddr` `[SDK]` `exec/alerts.h` `[RE]`.
+`FreeVec()` uses it to find out what it is dealing with. It finds the area by address, then the descriptor through the page hash. If flag 0x04 is set, the block consists of whole pages. If not, the field at +20 names the slab cache. **There is no header in front of a block, so `FreeVec()` cannot check that your pointer is the start of one.** An address without a descriptor ends in alert 0x0100000F, `AN_BadFreeAddr` `[SDK]` `exec/alerts.h` `[RE]`. The alert comes while the VM area semaphore is held and can stop the whole system, see [Hang 2](kernel_locks_and_deadlocks.md#hang-2-an-alert-under-a-lock).
 
 Each descriptor is in one of four lists `[Live]` exec 54.30:
 
@@ -354,7 +346,7 @@ Slab caches keep empty slabs until memory is short. Run the test twice in the sa
 
 ### 3. "The Debugger Shows Valid Data, So It Is Not Freed"
 
-True only for blocks of up to 512 bytes, and only for their first 16 bytes. Fill a block with a pattern before you free it while you look for such an error.
+Only a freed block of up to 512 bytes shows that it is free, and only in its first 16 bytes. Everything behind them, and every larger slot, keeps its old content. Fill a block with a pattern before you free it while you look for such an error.
 
 ### 4. "FreeVec() Would Have Complained"
 
@@ -362,7 +354,7 @@ A second free of a small block is not detected by the stock kernel: the slot ent
 
 ### 5. "My Low-Memory Handler Can Save Its Data First"
 
-It runs under `Forbid()` with a kernel lock held. No DOS calls, no messages, no semaphores of other tasks. Free something that is ready to be freed, and return `MEM_ALL_DONE` or `MEM_DID_NOTHING`.
+It runs under `Forbid()` with a kernel lock held. No DOS calls, no messages, no semaphores of other tasks. Free something that is ready to be freed, and return `MEM_ALL_DONE`, or `MEM_DID_NOTHING` if there was nothing. With `MEM_TRY_AGAIN` exec calls the same handler again `[AutoDoc]` `exec.doc/AddMemHandler`, so return it only if the next call can free more. The change log of 54.28 lists as repaired that such a handler was called only once: do not rely on the second call in 53.89.
 
 ---
 

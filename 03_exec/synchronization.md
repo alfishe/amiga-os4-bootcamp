@@ -29,7 +29,7 @@ Semaphores, `Forbid()` and `Disable()` keep the meaning they have in 3.x. New ar
 | Situation | Use | Why not the others |
 |---|---|---|
 | Data shared by your own tasks | mutex | opaque object, detects nesting errors if not recursive. Not the faster one in 54.x, see [Cost](#cost) |
-| Many readers, few writers | `SignalSemaphore`, shared | a mutex has no shared mode. Mind [writer starvation](#4-readers-can-lock-out-a-writer-for-ever) |
+| Many readers, few writers | `SignalSemaphore`, shared | a mutex has no shared mode. Mind [writer starvation](#4-readers-can-lock-out-a-writer-forever) |
 | Wait for a lock *or* a break signal | `MutexAttemptWithSignal()` or `AttemptSemaphoreWithSignal()` (V53.77) | a blocking call cannot be interrupted |
 | Wait for several locks and messages at once | `Procure()` | result comes as a message |
 | A lock that other programs find by name | public semaphore, `ASOSEM_Name` | mutexes have no name tag `[AutoDoc]` |
@@ -78,7 +78,7 @@ A byte in ExecBase counts. The code is one load, one addition and one store `[RE
 
 ### Disable()
 
-On the 68k `Disable()` was a write to a hardware register. On PowerPC the interrupt switch is bit EE (External Interrupt Enable) of the machine state register, and user mode cannot change it. So `Disable()` enters supervisor mode, clears EE, returns and increments `IDNestCnt`. It does so on every call, also when nested. `Enable()` decrements, and at the outermost level sets EE again, runs soft interrupts that have queued up, and then a pending task switch `[RE]`.
+On the 68k `Disable()` was a write to a hardware register. On PowerPC the interrupt switch is bit EE (External Interrupt Enable) of the machine state register, and user mode cannot change it. So `Disable()` enters supervisor mode, clears EE, returns and increments `IDNestCnt`. It does so on every call, also when nested `[RE]` exec 53.89, and the stock X5000 kernels 54.30 (0x010371A8) and 54.57 (0x0103A588). The change log of 54.28 announces a "delayed disable" for the multicore scheduler that avoids this ([Kernel and DOS History](../16_updates/kernel_dos_history.md#other-kernel-changes)); these two kernels do not use it in `Disable()`. `Enable()` decrements, and at the outermost level sets EE again, runs soft interrupts that have queued up, and then a pending task switch `[RE]`.
 
 `Disable()` does not touch the `Forbid()` counter: within it `IDNestCnt` read 0 and `TDNestCnt` still −1 `[Live]`. It still implies `Forbid()`, because the switch code tests both.
 
@@ -114,15 +114,15 @@ sequenceDiagram
     participant L as Task L, priority 0
     participant S as Semaphore
     participant H as Task H, priority 1
-    L->>S: "ObtainSemaphore(): owner = L"
-    H->>S: "ObtainSemaphore(): request into queue"
-    H->>H: "Wait(SIGF_SINGLE)"
-    L->>S: "ReleaseSemaphore(): owner = H"
-    S-->>H: "Signal(SIGF_SINGLE)"
-    Note over L: "Permit() finds a pending switch"
+    L->>S: ObtainSemaphore(): owner = L
+    H->>S: ObtainSemaphore(): request into queue
+    H->>H: Wait(SIGF_SINGLE)
+    L->>S: ReleaseSemaphore(): owner = H
+    S-->>H: Signal(SIGF_SINGLE)
+    Note over L: Permit() finds a pending switch
     H->>H: runs as the owner
-    H->>S: "ReleaseSemaphore(): free"
-    Note over L: "ReleaseSemaphore() returns only now"
+    H->>S: ReleaseSemaphore(): free
+    Note over L: ReleaseSemaphore() returns only now
 ```
 
 Properties that follow from the code:
@@ -133,13 +133,13 @@ Properties that follow from the code:
 - **Nesting by owner.** The same task may obtain repeatedly and must release as often.
 - **Shared to exclusive is a deadlock.** A reader that asks for exclusive access waits for itself; the autodoc forbids it `[AutoDoc]` `exec.doc/ObtainSemaphoreShared`. Exclusive to shared works and just nests.
 
-`Procure()` puts a message into the same queue. When the lock is granted, the message comes to its reply port with `ssm_Semaphore` set.
+`Procure()` puts a message into the same queue. When the lock is granted, the message comes to its reply port with `ssm_Semaphore` set. Before the call, `ln_Name` of the message must be 0 for exclusive or 1 for shared access; other values are not valid `[AutoDoc]` `exec.doc/Procure`. `Vacate()` withdraws a request that has not been granted, and the message then comes back with `ssm_Semaphore` = `NULL` `[AutoDoc]` `exec.doc/Vacate`.
 
 ---
 
 ## Mutex
 
-A mutex is an opaque object from `AllocSysObject(ASOT_MUTEX)`. It is recursive by default; `ASOMUTEX_Recursive` set to `FALSE` changes that `[AutoDoc]` `exec.doc/ASOT_MUTEX`. A non-recursive mutex helps to find errors: `MutexAttempt()` by the owner then returned 0 `[Live]`, while `MutexObtain()` would block the task for ever.
+A mutex is an opaque object from `AllocSysObject(ASOT_MUTEX)`. It is recursive by default; `ASOMUTEX_Recursive` set to `FALSE` changes that `[AutoDoc]` `exec.doc/ASOT_MUTEX`. A non-recursive mutex helps to find errors: `MutexAttempt()` by the owner then returned 0 `[Live]`, while `MutexObtain()` would block the task forever.
 
 exec keeps a lock word, a nesting count, a waiter list and the owner in it, at the same offsets in 53.89 and 54.30 `[RE]`. `MutexObtain()` in 53.89:
 
@@ -154,7 +154,11 @@ The autodoc says the uncontended case works "without the use of Forbid/Permit lo
 
 ### The Late Wake-Up in exec 53.89
 
-The autodoc says that a release "might result in a reschedule". In 54.30 and 54.57 it does: the waiter ran before the return in 6 of 6 tests, 8 to 164 µs after the release `[Live, emulated]`. In exec 53.89 the release leaves the request pending. Three variants, five runs each, waiter one priority level above the releasing task `[Live, emulated]`:
+The autodoc says that a release "might result in a reschedule". In 54.30 and 54.57 it does: the waiter ran before the return in 6 of 6 tests, 8 to 164 µs after the release `[Live, emulated]`. In exec 53.89 the release leaves the request pending. Three variants, five runs each, waiter one priority level above the releasing task `[Live, emulated]`. In each of them the waiter *owns* the lock from the release on; the question is when it *runs*:
+
+<img src="assets/mutex_release_late_wakeup.svg" width="960" alt="Three releases of a mutex with bars for the lock owner and for the running task. In exec 53.89 the waiter owns the lock but does not run for 1710 to 50,104 microseconds. With Forbid() and Permit() around the release, and in 54.30 and 54.57, it runs before the call returns">
+
+*Emulated X5000 `[Live, emulated]`. Upper two rows: five runs each with exec 53.89; lowest row: the six tests with 54.30 and 54.57 above. The third variant, with `Reschedule()`, is in the table only.*
 
 | Release with | Waiter ran before the release returned | Delay |
 |---|---|---|
@@ -299,12 +303,12 @@ The data stayed consistent. The distribution did not: in this run one task did 7
 
 ## Lock Order
 
-Two tasks, two locks, opposite order: each holds what the other needs, and both wait for ever. exec has no detection for that, and `ObtainSemaphore()` has no time limit. The kernel itself is an example, see [The Known Deadlock](virtual_memory_pager.md#the-known-deadlock) in the page layer.
+Two tasks, two locks, opposite order: each holds what the other needs, and both wait forever. exec has no detection for that, and `ObtainSemaphore()` has no time limit. The kernel itself is an example, see [The Known Deadlock](virtual_memory_pager.md#the-known-deadlock) in the page layer.
 
 1. **Fix one order** for all locks of a program and write it down next to the declaration.
 2. **Do not call foreign code with a lock held**: no hooks, no `DoMethod()`, no DOS functions that may open a requester. You do not know which locks they take.
 3. **If the order cannot be kept, do not wait.** Hold A, try B with `MutexAttempt()`. If that fails, release A and start again.
-4. `ObtainSemaphoreList()` locks a list of semaphores, but only one task at a time may do so. The autodoc requires a further lock around it `[AutoDoc]`.
+4. `ObtainSemaphoreList()` locks a list of semaphores, but only one task at a time may do so. The autodoc requires a further lock around it, also for a task that wants several but not all locks of the list `[AutoDoc]` `exec.doc/ObtainSemaphoreList`.
 5. **Ending is a lock order too.** Do not wait for the end of a worker while you hold a lock that it needs.
 
 A task that crashes or is removed keeps its locks. Nothing releases them, and the waiters stay asleep. The same holds for a task suspended by the crash handler ([ExecSG Overview](execsg_overview.md)).
@@ -347,7 +351,7 @@ IExec->Permit();
 
 Other tasks change `table` while the file system reads it. Use a mutex, which stays locked while its owner waits.
 
-### 4. Readers Can Lock Out a Writer for Ever
+### 4. Readers Can Lock Out a Writer Forever
 
 Shared access is granted when the semaphore has no exclusive owner, even if a writer is already waiting `[RE]`. Two readers with overlapping access kept a writer of *higher* priority out for the whole duration of the test, 1.4 s and 182,085 read accesses, until they stopped `[Live, emulated]`. If the data has readers all the time, use exclusive access, or let readers check a "writer waiting" flag.
 

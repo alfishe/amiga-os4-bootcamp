@@ -1,0 +1,122 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 980 676" font-family="'Menlo','Consolas','Courier New',monospace" font-size="12">
+<title>Who runs my code</title>
+<desc>Ten kinds of callbacks with the context they run in, the processor mode, whether they may wait or call DOS, and what stops if they block.</desc>
+<defs><marker id="aa6adc8" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#a6adc8"/></marker><marker id="af9e2af" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#f9e2af"/></marker><marker id="aa6e3a1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#a6e3a1"/></marker><marker id="af38ba8" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#f38ba8"/></marker><marker id="a89b4fa" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#89b4fa"/></marker><marker id="a89dceb" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#89dceb"/></marker><marker id="acba6f7" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#cba6f7"/></marker><marker id="afab387" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#fab387"/></marker><marker id="a94e2d5" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#94e2d5"/></marker><pattern id="hatch" width="8" height="8" patternUnits="userSpaceOnUse"><rect x="0" y="0" width="8" height="8" fill="#1e1e2e"/><path d="M-2,2 L2,-2 M0,8 L8,0 M6,10 L10,6" stroke="#f38ba8" stroke-width="1.2"/></pattern></defs>
+<rect x="0" y="0" width="980" height="676" rx="6" fill="#1e1e2e"/>
+<text x="490" y="30" text-anchor="middle" font-size="15" font-weight="bold" fill="#cdd6f4">Who runs my code, and who stands still if it blocks?</text>
+<rect x="20" y="50" width="940" height="28" rx="0" fill="#45475a"/>
+<text x="28" y="68" font-weight="bold" fill="#cdd6f4">Your code</text>
+<text x="198" y="68" font-weight="bold" fill="#cdd6f4">runs in</text>
+<text x="430" y="68" font-weight="bold" fill="#cdd6f4">mode</text>
+<text x="530" y="68" font-weight="bold" fill="#cdd6f4">may wait?</text>
+<text x="624" y="68" font-weight="bold" fill="#cdd6f4">DOS calls?</text>
+<text x="718" y="68" font-weight="bold" fill="#cdd6f4">stands still if it blocks</text>
+<rect x="20" y="84" width="940" height="22" rx="0" fill="#f38ba8" fill-opacity="0.9"/>
+<text x="28" y="99" font-weight="bold" fill="#1e1e2e">Interrupt context</text>
+<rect x="20" y="110" width="940" height="41" rx="0" fill="#313244"/>
+<rect x="20" y="110" width="5" height="41" rx="0" fill="#f38ba8"/>
+<text x="32" y="134" fill="#cdd6f4">Interrupt server</text>
+<text x="198" y="127" fill="#a6adc8">whatever was interrupted,</text>
+<text x="198" y="143" fill="#a6adc8">exec&#x27;s interrupt stack</text>
+<text x="430" y="134" fill="#f38ba8">supervisor</text>
+<text x="530" y="134" fill="#f38ba8">no</text>
+<text x="624" y="134" fill="#f38ba8">no</text>
+<text x="718" y="127" fill="#f38ba8">every device, the timer,</text>
+<text x="718" y="143" fill="#f38ba8">all tasks</text>
+<rect x="20" y="154" width="940" height="41" rx="0" fill="#313244"/>
+<rect x="20" y="154" width="5" height="41" rx="0" fill="#f38ba8"/>
+<text x="32" y="178" fill="#cdd6f4">Soft interrupt</text>
+<text x="198" y="171" fill="#a6adc8">whatever was interrupted,</text>
+<text x="198" y="187" fill="#a6adc8">stack not stated</text>
+<text x="430" y="178" fill="#f38ba8">supervisor</text>
+<text x="530" y="178" fill="#f38ba8">no</text>
+<text x="624" y="178" fill="#f38ba8">no</text>
+<text x="718" y="171" fill="#f38ba8">every device, the timer,</text>
+<text x="718" y="187" fill="#f38ba8">all tasks</text>
+<rect x="20" y="198" width="940" height="41" rx="0" fill="#313244"/>
+<rect x="20" y="198" width="5" height="41" rx="0" fill="#f38ba8"/>
+<text x="32" y="222" fill="#cdd6f4">Trap handler</text>
+<text x="198" y="215" fill="#a6adc8">task that failed,</text>
+<text x="198" y="231" fill="#a6adc8">stack not stated</text>
+<text x="430" y="222" fill="#f38ba8">supervisor</text>
+<text x="530" y="222" fill="#f38ba8">no</text>
+<text x="624" y="222" fill="#f38ba8">no</text>
+<text x="718" y="215" fill="#f38ba8">every device, the timer,</text>
+<text x="718" y="231" fill="#f38ba8">all tasks</text>
+<rect x="20" y="242" width="940" height="41" rx="0" fill="#313244"/>
+<rect x="20" y="242" width="5" height="41" rx="0" fill="#f38ba8"/>
+<text x="32" y="266" fill="#cdd6f4">AHI PlayerFunc</text>
+<text x="198" y="259" fill="#a6adc8">soft interrupt of the driver;</text>
+<text x="198" y="275" fill="#a6adc8">a few drivers: a task</text>
+<text x="430" y="266" fill="#f38ba8">supervisor</text>
+<text x="530" y="266" fill="#f38ba8">no</text>
+<text x="624" y="266" fill="#f38ba8">no</text>
+<text x="718" y="259" fill="#f38ba8">every device, the timer,</text>
+<text x="718" y="275" fill="#f38ba8">all tasks</text>
+<rect x="20" y="286" width="940" height="22" rx="0" fill="#fab387" fill-opacity="0.9"/>
+<text x="28" y="301" font-weight="bold" fill="#1e1e2e">A foreign task</text>
+<rect x="20" y="312" width="940" height="41" rx="0" fill="#313244"/>
+<rect x="20" y="312" width="5" height="41" rx="0" fill="#fab387"/>
+<text x="32" y="336" fill="#cdd6f4">Input handler</text>
+<text x="198" y="329" fill="#a6adc8">input.device,</text>
+<text x="198" y="345" fill="#a6adc8">priority 20</text>
+<text x="430" y="336" fill="#cdd6f4">user</text>
+<text x="530" y="336" fill="#f38ba8">no</text>
+<text x="624" y="336" fill="#f38ba8">no</text>
+<text x="718" y="329" fill="#cdd6f4">keyboard and mouse of</text>
+<text x="718" y="345" fill="#cdd6f4">the whole system</text>
+<rect x="20" y="356" width="940" height="41" rx="0" fill="#313244"/>
+<rect x="20" y="356" width="5" height="41" rx="0" fill="#fab387"/>
+<text x="32" y="373" fill="#cdd6f4">BOOPSI method,</text>
+<text x="32" y="389" fill="#cdd6f4">resize or click</text>
+<text x="198" y="373" fill="#a6adc8">input.device,</text>
+<text x="198" y="389" fill="#a6adc8">priority 20</text>
+<text x="430" y="380" fill="#cdd6f4">user</text>
+<text x="530" y="380" fill="#f38ba8">no</text>
+<text x="624" y="380" fill="#f38ba8">no</text>
+<text x="718" y="373" fill="#cdd6f4">keyboard and mouse of</text>
+<text x="718" y="389" fill="#cdd6f4">the whole system</text>
+<rect x="20" y="400" width="940" height="41" rx="0" fill="#313244"/>
+<rect x="20" y="400" width="5" height="41" rx="0" fill="#fab387"/>
+<text x="32" y="424" fill="#cdd6f4">Notification hook</text>
+<text x="198" y="417" fill="#a6adc8">dos_filedir_notify,</text>
+<text x="198" y="433" fill="#a6adc8">a process, priority 5 or 4</text>
+<text x="430" y="424" fill="#cdd6f4">user</text>
+<text x="530" y="424" fill="#fab387">avoid</text>
+<text x="624" y="424" fill="#a6adc8">not stated</text>
+<text x="718" y="417" fill="#cdd6f4">file notification for</text>
+<text x="718" y="433" fill="#cdd6f4">all programs</text>
+<rect x="20" y="444" width="940" height="41" rx="0" fill="#313244"/>
+<rect x="20" y="444" width="5" height="41" rx="0" fill="#fab387"/>
+<text x="32" y="468" fill="#cdd6f4">Device BeginIO</text>
+<text x="198" y="461" fill="#a6adc8">the caller, on its stack;</text>
+<text x="198" y="477" fill="#a6adc8">may be an interrupt</text>
+<text x="430" y="468" fill="#cdd6f4">the caller&#x27;s</text>
+<text x="530" y="468" fill="#f38ba8">no</text>
+<text x="624" y="468" fill="#f38ba8">no</text>
+<text x="718" y="468" fill="#cdd6f4">the caller</text>
+<rect x="20" y="488" width="940" height="41" rx="0" fill="#313244"/>
+<rect x="20" y="488" width="5" height="41" rx="0" fill="#fab387"/>
+<text x="32" y="505" fill="#cdd6f4">Vector-port file</text>
+<text x="32" y="521" fill="#cdd6f4">system function</text>
+<text x="198" y="505" fill="#a6adc8">the calling process,</text>
+<text x="198" y="521" fill="#a6adc8">on its stack</text>
+<text x="430" y="512" fill="#cdd6f4">user</text>
+<text x="530" y="512" fill="#a6e3a1">yes, a lock</text>
+<text x="624" y="512" fill="#a6adc8">not stated</text>
+<text x="718" y="512" fill="#cdd6f4">the calling program</text>
+<rect x="20" y="532" width="940" height="22" rx="0" fill="#a6e3a1" fill-opacity="0.9"/>
+<text x="28" y="547" font-weight="bold" fill="#1e1e2e">Your own task</text>
+<rect x="20" y="558" width="940" height="41" rx="0" fill="#313244"/>
+<rect x="20" y="558" width="5" height="41" rx="0" fill="#a6e3a1"/>
+<text x="32" y="582" fill="#cdd6f4">Task exception</text>
+<text x="198" y="575" fill="#a6adc8">your task, on its stack,</text>
+<text x="198" y="591" fill="#a6adc8">at any instruction</text>
+<text x="430" y="582" fill="#cdd6f4">user</text>
+<text x="530" y="582" fill="#a6adc8">not stated</text>
+<text x="624" y="582" fill="#a6adc8">not stated</text>
+<text x="718" y="582" fill="#cdd6f4">your task</text>
+<text x="24" y="624" fill="#a6adc8">&quot;Not stated&quot;: the sources used here do not say it, and it was not tested.</text>
+<text x="24" y="642" fill="#a6adc8">Interrupt context also means interrupts off: nothing else runs until the code returns.</text>
+<text x="24" y="660" fill="#a6adc8">AHI PlayerFunc: the columns from &quot;mode&quot; on describe the soft interrupt, not the few drivers with a task.</text>
+</svg>

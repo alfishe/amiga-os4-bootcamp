@@ -21,19 +21,30 @@ All `[Live]` values here come from one system: AmigaOS 4.1 FE, graphics.library 
 
 ```mermaid
 flowchart TD
-    APP["Application"] --> INT["intuition.library<br/>screens, windows"]
-    APP --> GFX["graphics.library<br/>drawing, bitmaps, CompositeTags()"]
-    APP --> W3D["Warp3D / Warp3D Nova"]
-    INT --> LAY["layers.library<br/>one surface per layer"]
+    APP["Application"] --> INT
+    APP --> GFX
+    APP --> W3D["Warp3D, Warp3D Nova"]
+    subgraph INTL["intuition.library"]
+        INT["screens, windows"]
+        COMP["compose.task"]
+    end
+    subgraph KMOD["graphics.library.kmod"]
+        LAY["layers.library<br/>one surface per layer"]
+        GFX["graphics.library<br/>drawing, bitmaps, CompositeTags()"]
+        RTG["rtg.library<br/>board memory, software fallback"]
+    end
+    INT --> LAY
     LAY --> GFX
-    COMP["compose.task"] --> GFX
-    GFX --> RTG["rtg.library<br/>board memory, software fallback"]
+    COMP --> GFX
+    GFX --> RTG
     RTG --> CARD["PCIGraphics.card<br/>finds the board"]
-    RTG --> CHIP["ATIRadeon.chip / RadeonHD.chip"]
+    RTG --> CHIP["ATIRadeon.chip, RadeonHD.chip<br/>or RadeonRX.chip"]
     CARD --> CHIP
-    CHIP --> HW["GPU registers, command FIFO"]
-    RTG --> VRAM["VRAM through the PCI aperture"]
-    W3D --> HW
+    CHIP --> HW["GPU registers, command FIFO or ring"]
+    RTG -->|"CPU access"| VRAM["VRAM through the PCI aperture"]
+    W3D -->|"pins the bitmap"| GFX
+    W3D -->|"commands, shared chip"| CHIP
+    W3D -->|"some registers, R200"| HW
 ```
 
 | Layer | Module | Version seen | Task |
@@ -57,7 +68,7 @@ The consequence for the API is that the P96 functions moved into graphics.librar
 
 ### Where 3D is attached
 
-Warp3D drivers do not go through graphics.library to draw. They need its help in two places only: to pin a bitmap in video memory, with `LockBitMapToBoardTagList()`, which the autodoc reserves for 3D drivers [AutoDoc graphics.doc/LockBitMapToBoardTagList], and to share the chip with the 2D driver. For the 3D side see [3D Overview](../07_3d/3d_overview.md).
+Warp3D drivers do not go through graphics.library to draw. They need the 2D side in two places only: to pin a bitmap in video memory, with `LockBitMapToBoardTagList()`, which the autodoc reserves for 3D drivers [AutoDoc graphics.doc/LockBitMapToBoardTagList], and to share the chip with the 2D driver. On the R200, the command packets of the 3D driver go through ATIRadeon.chip, while W3D_R200 writes the surface registers itself; see [Warp3D](../07_3d/warp3d.md#architecture) [RE: x5000-emu, `docs/qemu-patches.md` §3.55 and §3.152]. The Nova drivers submit their work through the resource of the RadeonHD or RadeonRX driver; see [Graphics Drivers](graphics_drivers.md#sharing-the-gpu-with-3d). For the 3D side see [3D Overview](../07_3d/3d_overview.md).
 
 ---
 
@@ -78,26 +89,28 @@ If no driver accepts the card, graphics.library has the message "cannot configur
 ```mermaid
 sequenceDiagram
     participant A as Application
+    participant K as compose.task
     participant G as graphics.library
     participant C as Chip driver
     participant V as VRAM
-    participant K as compose.task
     A->>G: RectFill(window RastPort)
     G->>G: clip against the layer
     G->>C: FillRect(BoardInfo, layer bitmap)
     C->>V: 2D engine fills the window surface
     G-->>A: return, screen still old
-    K->>C: compose damaged area, 3D engine
-    C->>V: blend surfaces into a back buffer
-    K->>C: copy to the front buffer, 2D engine
-    C->>V: visible bitmap updated
+    K->>G: CompositeTags(), damaged area
+    G->>C: compose
+    C->>V: 3D engine blends surfaces into a back buffer
+    K->>G: BltBitMap() to the screen bitmap
+    G->>C: copy
+    C->>V: 2D engine updates the visible bitmap
 ```
 
 1. The application passes a `RastPort`. With compositing active, `window->RPort->BitMap` is the **screen** bitmap, for every window. The real target is found through `RPort->Layer->BitMap`, described in the header as the "layer's own off-screen bitmap" [SDK graphics/clip.h] [Live].
 2. graphics.library clips. Each composited layer had exactly one `ClipRect`, regardless of how many windows covered it, so an obscured window is still drawn completely [Live].
 3. The RTG core checks: is the bitmap in VRAM, is the pixel format supported, does the chip driver provide this operation? If all three are true, the chip draws. Otherwise the CPU does. [Acceleration](acceleration.md) has the measured list.
 4. The call returns. Reading the pixel back through the window's `RastPort` gives the new color; the front buffer still has the old one [Live].
-5. The compositor redraws the changed area. In the test the front buffer had the new color after two `WaitTOF()` calls [Live, emulated: the number of frames is not a hardware value].
+5. The compositor redraws the changed area. It uses the same two public functions as a program, `CompositeTags()` and `BltBitMap()`. See [From Window to Screen](window_to_screen.md#phase-1-and-2-drawing-and-damage). In the test the front buffer had the new color after two `WaitTOF()` calls [Live, emulated: the number of frames is not a hardware value].
 
 Without compositing, steps 1, 2 and 5 change: the layer draws into the screen bitmap directly, as on 3.x. The active mode is a property of the screen; see [Compositing](compositing.md).
 
@@ -239,6 +252,7 @@ There is no kernel and user split here, no `/dev/dri`, no context per process an
 - [Framebuffers and VRAM](framebuffers_and_vram.md) — where bitmaps live
 - [Acceleration](acceleration.md) — which call is done by which engine
 - [Compositing](compositing.md) — window surfaces and `CompositeTags()`
+- [Window to Screen](window_to_screen.md) — the compositor step by step, with measured times
 - [Graphics Drivers](graphics_drivers.md) — card, chip and `BoardInfo`
 - [Driver Models](../14_driver_development/driver_models.md) — the contracts of other device classes
 - [Module Versions](../15_references/module_versions.md)

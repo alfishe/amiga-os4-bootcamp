@@ -1,0 +1,135 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 560" font-family="'Menlo','Consolas','Courier New',monospace" font-size="12">
+<title>Hardware date and first AmigaOS 4 release of each machine, 1997 to 2025</title>
+<desc>Eight lanes. The PowerPC cards of 1997 waited until the end of 2007 for AmigaOS 4. AmigaOne 2002 to 2004, Pegasos II until 2006 to January 2009, Sam440ep 2007 to autumn 2008, Sam460ex 2010 to January 2011, X1000 January 2012, X5000 October and November 2016, A1222 2023 to 2024.</desc>
+<defs><marker id="am" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="#cba6f7"/></marker><marker id="ap" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="#fab387"/></marker><marker id="at" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="#a6adc8"/></marker><marker id="ag" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="#a6e3a1"/></marker><marker id="ay" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="#f9e2af"/></marker><pattern id="hy" width="8" height="8" patternUnits="userSpaceOnUse"><path d="M0,8 L8,0" stroke="#f9e2af" stroke-width="2"/></pattern></defs>
+<rect x="0" y="0" width="1000" height="560" rx="6" fill="#1e1e2e"/>
+<text x="500" y="28" fill="#cdd6f4" text-anchor="middle" font-size="15" font-weight="bold">From the hardware to the first AmigaOS 4 release</text>
+<rect x="407.4" y="62" width="57.2" height="406" rx="3" fill="#f38ba8" fill-opacity="0.13" stroke="#f38ba8" stroke-width="1" stroke-dasharray="3,3"/>
+<line x1="150" y1="62" x2="150" y2="468" stroke="#585b70" stroke-width="1"/>
+<text x="150" y="56" fill="#a6adc8" text-anchor="middle" font-size="11">1997</text>
+<line x1="178.6" y1="62" x2="178.6" y2="69" stroke="#585b70" stroke-width="1"/>
+<line x1="207.2" y1="62" x2="207.2" y2="69" stroke="#585b70" stroke-width="1"/>
+<line x1="235.8" y1="62" x2="235.8" y2="468" stroke="#585b70" stroke-width="1"/>
+<text x="235.8" y="56" fill="#a6adc8" text-anchor="middle" font-size="11">2000</text>
+<line x1="264.4" y1="62" x2="264.4" y2="69" stroke="#585b70" stroke-width="1"/>
+<line x1="293" y1="62" x2="293" y2="69" stroke="#585b70" stroke-width="1"/>
+<line x1="321.6" y1="62" x2="321.6" y2="69" stroke="#585b70" stroke-width="1"/>
+<line x1="350.2" y1="62" x2="350.2" y2="69" stroke="#585b70" stroke-width="1"/>
+<line x1="378.8" y1="62" x2="378.8" y2="468" stroke="#585b70" stroke-width="1"/>
+<text x="378.8" y="56" fill="#a6adc8" text-anchor="middle" font-size="11">2005</text>
+<line x1="407.4" y1="62" x2="407.4" y2="69" stroke="#585b70" stroke-width="1"/>
+<line x1="436" y1="62" x2="436" y2="69" stroke="#585b70" stroke-width="1"/>
+<line x1="464.6" y1="62" x2="464.6" y2="69" stroke="#585b70" stroke-width="1"/>
+<line x1="493.2" y1="62" x2="493.2" y2="69" stroke="#585b70" stroke-width="1"/>
+<line x1="521.8" y1="62" x2="521.8" y2="468" stroke="#585b70" stroke-width="1"/>
+<text x="521.8" y="56" fill="#a6adc8" text-anchor="middle" font-size="11">2010</text>
+<line x1="550.4" y1="62" x2="550.4" y2="69" stroke="#585b70" stroke-width="1"/>
+<line x1="579" y1="62" x2="579" y2="69" stroke="#585b70" stroke-width="1"/>
+<line x1="607.6" y1="62" x2="607.6" y2="69" stroke="#585b70" stroke-width="1"/>
+<line x1="636.2" y1="62" x2="636.2" y2="69" stroke="#585b70" stroke-width="1"/>
+<line x1="664.8" y1="62" x2="664.8" y2="468" stroke="#585b70" stroke-width="1"/>
+<text x="664.8" y="56" fill="#a6adc8" text-anchor="middle" font-size="11">2015</text>
+<line x1="693.4" y1="62" x2="693.4" y2="69" stroke="#585b70" stroke-width="1"/>
+<line x1="722" y1="62" x2="722" y2="69" stroke="#585b70" stroke-width="1"/>
+<line x1="750.6" y1="62" x2="750.6" y2="69" stroke="#585b70" stroke-width="1"/>
+<line x1="779.2" y1="62" x2="779.2" y2="69" stroke="#585b70" stroke-width="1"/>
+<line x1="807.8" y1="62" x2="807.8" y2="468" stroke="#585b70" stroke-width="1"/>
+<text x="807.8" y="56" fill="#a6adc8" text-anchor="middle" font-size="11">2020</text>
+<line x1="836.4" y1="62" x2="836.4" y2="69" stroke="#585b70" stroke-width="1"/>
+<line x1="865" y1="62" x2="865" y2="69" stroke="#585b70" stroke-width="1"/>
+<line x1="893.6" y1="62" x2="893.6" y2="69" stroke="#585b70" stroke-width="1"/>
+<line x1="922.2" y1="62" x2="922.2" y2="69" stroke="#585b70" stroke-width="1"/>
+<line x1="950.8" y1="62" x2="950.8" y2="468" stroke="#585b70" stroke-width="1"/>
+<text x="950.8" y="56" fill="#a6adc8" text-anchor="middle" font-size="11">2025</text>
+<line x1="979.4" y1="62" x2="979.4" y2="69" stroke="#585b70" stroke-width="1"/>
+<line x1="12" y1="66" x2="988" y2="66" stroke="#585b70" stroke-width="0.7"/>
+<text x="14" y="86" fill="#cdd6f4" font-weight="bold">PowerPC cards</text>
+<text x="14" y="103" fill="#a6adc8" font-size="11">Classic Amiga</text>
+<line x1="12" y1="116" x2="988" y2="116" stroke="#585b70" stroke-width="0.7"/>
+<text x="14" y="136" fill="#cdd6f4" font-weight="bold">AmigaOne</text>
+<text x="14" y="153" fill="#a6adc8" font-size="11">SE, XE, Micro-A1</text>
+<line x1="12" y1="166" x2="988" y2="166" stroke="#585b70" stroke-width="0.7"/>
+<text x="14" y="194" fill="#cdd6f4" font-weight="bold">Pegasos II</text>
+<line x1="12" y1="216" x2="988" y2="216" stroke="#585b70" stroke-width="0.7"/>
+<text x="14" y="244" fill="#cdd6f4" font-weight="bold">Sam440ep</text>
+<line x1="12" y1="266" x2="988" y2="266" stroke="#585b70" stroke-width="0.7"/>
+<text x="14" y="286" fill="#cdd6f4" font-weight="bold">Sam460ex</text>
+<text x="14" y="303" fill="#a6adc8" font-size="11">AmigaOne 500</text>
+<line x1="12" y1="316" x2="988" y2="316" stroke="#585b70" stroke-width="0.7"/>
+<text x="14" y="344" fill="#cdd6f4" font-weight="bold">AmigaOne X1000</text>
+<line x1="12" y1="366" x2="988" y2="366" stroke="#585b70" stroke-width="0.7"/>
+<text x="14" y="394" fill="#cdd6f4" font-weight="bold">AmigaOne X5000</text>
+<line x1="12" y1="416" x2="988" y2="416" stroke="#585b70" stroke-width="0.7"/>
+<text x="14" y="444" fill="#cdd6f4" font-weight="bold">A1222 Plus</text>
+<line x1="12" y1="466" x2="988" y2="466" stroke="#585b70" stroke-width="0.7"/>
+<rect x="150" y="71" width="28.6" height="13" rx="3" fill="#89b4fa" fill-opacity="0.55" stroke="#89b4fa" stroke-width="1.2"/>
+<rect x="181.6" y="71" width="32.488" height="14" fill="#1e1e2e" fill-opacity="0.9"/>
+<text x="184.6" y="82" fill="#89b4fa" font-size="11">1997</text>
+<line x1="178.6" y1="97.5" x2="457.833" y2="97.5" stroke="#f9e2af" stroke-width="2" stroke-dasharray="5,4"/>
+<rect x="459.833" y="91" width="4.76667" height="13" rx="3" fill="#a6e3a1" fill-opacity="0.75" stroke="#a6e3a1" stroke-width="1.2"/>
+<rect x="467.6" y="91" width="217.904" height="14" fill="#1e1e2e" fill-opacity="0.9"/>
+<text x="470.6" y="102" fill="#a6e3a1" font-size="11">4.0 for Classic, Nov or Dec 2007</text>
+<rect x="293" y="121" width="28.6" height="13" rx="3" fill="#89b4fa" fill-opacity="0.55" stroke="#89b4fa" stroke-width="1.2"/>
+<rect x="321.6" y="121" width="28.6" height="13" rx="3" fill="#89b4fa" fill-opacity="0.55" stroke="#89b4fa" stroke-width="1.2"/>
+<rect x="178.048" y="121" width="111.952" height="14" fill="#1e1e2e" fill-opacity="0.9"/>
+<text x="287" y="132" fill="#89b4fa" text-anchor="end" font-size="11">SE 2002, XE 2003</text>
+<rect x="350.2" y="121" width="28.6" height="13" rx="3" fill="#89b4fa" fill-opacity="0.55" stroke="#89b4fa" stroke-width="1.2"/>
+<rect x="381.8" y="121" width="251.014" height="14" fill="#1e1e2e" fill-opacity="0.9"/>
+<text x="384.8" y="132" fill="#89b4fa" font-size="11">Micro-A1 2004; Eyetech leaves in 2005</text>
+<line x1="321.6" y1="147.5" x2="355.35" y2="147.5" stroke="#f9e2af" stroke-width="2" stroke-dasharray="5,4"/>
+<rect x="357.35" y="141" width="4" height="13" rx="3" fill="#a6e3a1" fill-opacity="0.75" stroke="#a6e3a1" stroke-width="1.2"/>
+<rect x="435.142" y="141" width="4" height="13" rx="3" fill="#a6e3a1" fill-opacity="0.75" stroke="#a6e3a1" stroke-width="1.2"/>
+<rect x="442.142" y="141" width="270.88" height="14" fill="#1e1e2e" fill-opacity="0.9"/>
+<text x="445.142" y="152" fill="#a6e3a1" font-size="11">pre-release Apr 2004, 4.0 final Dec 2006</text>
+<rect x="407.4" y="171" width="28.6" height="13" rx="3" fill="#89b4fa" fill-opacity="0.55" stroke="#89b4fa" stroke-width="1.2"/>
+<rect x="439" y="171" width="105.33" height="14" fill="#1e1e2e" fill-opacity="0.9"/>
+<text x="442" y="182" fill="#89b4fa" font-size="11">sold until 2006</text>
+<line x1="407.4" y1="177.5" x2="335.9" y2="177.5" stroke="#89b4fa" stroke-width="2" stroke-dasharray="2,4"/>
+<rect x="194.46" y="171" width="138.44" height="14" fill="#1e1e2e" fill-opacity="0.9"/>
+<text x="329.9" y="182" fill="#a6adc8" text-anchor="end" font-size="11">start not dated here</text>
+<line x1="436" y1="197.5" x2="492.63" y2="197.5" stroke="#f9e2af" stroke-width="2" stroke-dasharray="5,4"/>
+<rect x="494.63" y="191" width="4" height="13" rx="3" fill="#a6e3a1" fill-opacity="0.75" stroke="#a6e3a1" stroke-width="1.2"/>
+<rect x="501.63" y="191" width="111.952" height="14" fill="#1e1e2e" fill-opacity="0.9"/>
+<text x="504.63" y="202" fill="#a6e3a1" font-size="11">4.1, 31 Jan 2009</text>
+<rect x="436" y="221" width="28.6" height="13" rx="3" fill="#89b4fa" fill-opacity="0.55" stroke="#89b4fa" stroke-width="1.2"/>
+<rect x="467.6" y="221" width="32.488" height="14" fill="#1e1e2e" fill-opacity="0.9"/>
+<text x="470.6" y="232" fill="#89b4fa" font-size="11">2007</text>
+<line x1="464.6" y1="247.5" x2="482.62" y2="247.5" stroke="#f9e2af" stroke-width="2" stroke-dasharray="5,4"/>
+<rect x="484.62" y="241" width="4" height="13" rx="3" fill="#a6e3a1" fill-opacity="0.75" stroke="#a6e3a1" stroke-width="1.2"/>
+<rect x="491.62" y="241" width="138.44" height="14" fill="#1e1e2e" fill-opacity="0.9"/>
+<text x="494.62" y="252" fill="#a6e3a1" font-size="11">4.1, Sep or Oct 2008</text>
+<rect x="521.8" y="271" width="28.6" height="13" rx="3" fill="#89b4fa" fill-opacity="0.55" stroke="#89b4fa" stroke-width="1.2"/>
+<rect x="553.4" y="271" width="217.904" height="14" fill="#1e1e2e" fill-opacity="0.9"/>
+<text x="556.4" y="282" fill="#89b4fa" font-size="11">2010; AmigaOne 500 in Sept. 2011</text>
+<rect x="550.4" y="291" width="4" height="13" rx="3" fill="#a6e3a1" fill-opacity="0.75" stroke="#a6e3a1" stroke-width="1.2"/>
+<rect x="557.4" y="291" width="92.086" height="14" fill="#1e1e2e" fill-opacity="0.9"/>
+<text x="560.4" y="302" fill="#a6e3a1" font-size="11">4.1, Jan 2011</text>
+<rect x="580.144" y="321" width="4" height="13" rx="3" fill="#89b4fa" fill-opacity="0.55" stroke="#89b4fa" stroke-width="1.2"/>
+<rect x="585.432" y="321" width="290.746" height="14" fill="#1e1e2e" fill-opacity="0.9"/>
+<text x="588.432" y="332" fill="#89b4fa" font-size="11">first customers Jan 2012 (one source: 2011)</text>
+<rect x="580.144" y="341" width="4" height="13" rx="3" fill="#a6e3a1" fill-opacity="0.75" stroke="#a6e3a1" stroke-width="1.2"/>
+<rect x="587.144" y="341" width="118.574" height="14" fill="#1e1e2e" fill-opacity="0.9"/>
+<text x="590.144" y="352" fill="#a6e3a1" font-size="11">with 4.1 Update 5</text>
+<rect x="714.85" y="371" width="4" height="13" rx="3" fill="#89b4fa" fill-opacity="0.55" stroke="#89b4fa" stroke-width="1.2"/>
+<rect x="720.138" y="371" width="158.306" height="14" fill="#1e1e2e" fill-opacity="0.9"/>
+<text x="723.138" y="382" fill="#89b4fa" font-size="11">sale announced Oct 2016</text>
+<rect x="718.568" y="391" width="4" height="13" rx="3" fill="#a6e3a1" fill-opacity="0.75" stroke="#a6e3a1" stroke-width="1.2"/>
+<rect x="725.568" y="391" width="224.526" height="14" fill="#1e1e2e" fill-opacity="0.9"/>
+<text x="728.568" y="402" fill="#a6e3a1" font-size="11">FE Update 1 pre-release, Nov 2016</text>
+<rect x="906.47" y="421" width="22.88" height="13" rx="3" fill="#89b4fa" fill-opacity="0.55" stroke="#89b4fa" stroke-width="1.2"/>
+<rect x="612.724" y="421" width="290.746" height="14" fill="#1e1e2e" fill-opacity="0.9"/>
+<text x="900.47" y="432" fill="#89b4fa" text-anchor="end" font-size="11">production June 2023, on sale by March 2024</text>
+<rect x="906.47" y="441" width="22.88" height="13" rx="3" fill="#a6e3a1" fill-opacity="0.75" stroke="#a6e3a1" stroke-width="1.2"/>
+<rect x="798.14" y="441" width="105.33" height="14" fill="#1e1e2e" fill-opacity="0.9"/>
+<text x="900.47" y="452" fill="#a6e3a1" text-anchor="end" font-size="11">4.1 FE Update 2</text>
+<rect x="14" y="488" width="24" height="13" rx="3" fill="#89b4fa" fill-opacity="0.55" stroke="#89b4fa" stroke-width="1.2"/>
+<text x="46" y="499" fill="#cdd6f4">hardware</text>
+<rect x="144" y="488" width="24" height="13" rx="3" fill="#a6e3a1" fill-opacity="0.75" stroke="#a6e3a1" stroke-width="1.2"/>
+<text x="176" y="499" fill="#cdd6f4">first AmigaOS 4 release</text>
+<line x1="372" y1="495" x2="412" y2="495" stroke="#f9e2af" stroke-width="2" stroke-dasharray="5,4"/>
+<text x="420" y="499" fill="#cdd6f4">waiting</text>
+<rect x="506" y="488" width="24" height="13" rx="3" fill="#f38ba8" fill-opacity="0.13" stroke="#f38ba8" stroke-width="1" stroke-dasharray="3,3"/>
+<text x="538" y="499" fill="#cdd6f4">the gap without a machine on sale lies in these years</text>
+<text x="14" y="526" fill="#a6adc8">The width of a mark is the uncertainty of the date: a full year when the sources give only the year.</text>
+<text x="14" y="544" fill="#a6adc8">Time axis to scale.</text>
+</svg>

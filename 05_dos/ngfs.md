@@ -11,7 +11,7 @@ NGFileSystem (NGFS) is a file system of the AmigaOne X5000, and it has a journal
 
 It need not be. In a test, a file of 100,000 bytes was written, and the machine was "switched off" in the middle of the disk writes. On the next start NGFS replayed its journal without a complaint. The file was in the directory with the right size, 64 KiB of its content were missing, and its blocks were marked as **free**. The next file that was written to the volume got these blocks: its header landed on the first data block of the first file `[Live]`.
 
-The reason is the unit of the journal. It protects one group of 32 blocks against a half finished write. It does not protect an operation, and a new file changed at least three groups in the tests: header, directory and bitmap. This article shows the layout on the disk, the way of a write, what the journal does and does not do, and how to work with the consequences.
+The reason is the unit of the journal. It protects one group of 32 blocks against a half-finished write. It does not protect an operation, and a new file changed at least three groups in the tests: header, directory and bitmap. This article shows the layout on the disk, the way of a write, what the journal does and does not do, and how to work with the consequences.
 
 What was examined and how:
 
@@ -27,19 +27,13 @@ Limits and features beside other file systems are in the [File System Catalog](f
 
 All numbers are big-endian. A block is 512 bytes to 16 KiB by default, and the documentation of NGFS allows 32 KiB when it is set by hand; every pointer is a 64-bit block number relative to the start of the partition.
 
-```mermaid
-flowchart LR
-    S["block 0<br/>signature,<br/>parameters as text"] --> P["block 1<br/>filler"]
-    P --> R["block 2<br/>root block"]
-    R --> D1["data"]
-    D1 --> B["bitmap blocks"]
-    B --> J["journal<br/>33 blocks"]
-    J --> RD["root<br/>directory"]
-    RD --> D2["data"]
-    D2 --> C["last block<br/>copy of the root block"]
-```
+The picture shows the volume from the test, 200 MiB with blocks of 1 KiB:
 
-Bitmap, journal and root directory are in the **middle** of the volume. The volume from the test (200 MiB, 1 KiB blocks) had its bitmap at 99,843, the journal at 99,870 and the root directory at 99,903 of 204,800 blocks.
+<img src="assets/ngfs_volume_layout.svg" width="900" alt="NGFS volume of 204,800 blocks: signature, filler and root block at the start, a copy of the root block in the last block, and in the middle only 61 blocks with bitmap, journal and the single root directory, to which the root block points">
+
+*Source: root block of the test volume and recorded write commands of its formatting `[Live]`, NGFileSystem 54.34 on the emulated X5000.*
+
+Bitmap, journal and root directory are in the **middle** of the volume. Of 204,800 blocks the bitmap took 27, from 99,843 on. The 33 blocks of the journal began at 99,870, and the root directory was block 99,903. Block 0 holds a signature and the parameters as text, block 1 is only a filler. All other blocks are for files and directories.
 
 The root block does not describe the root directory. It holds the volume name and the geometry: number of blocks, positions of bitmap, journal and root directory. If one of the two copies is damaged, the other is used `[RE]`. The root directory itself exists only once.
 
@@ -159,7 +153,7 @@ So the journal guarantees one thing: **a cluster is never left half old and half
 
 ### The Order of the Clusters
 
-The documentation says that user data are written first and metadata afterwards, and that metadata are consistent after a crash. The recording shows something else. These are the groups of the 100,000-byte file, in the order of the disk commands `[Live]`:
+The documentation says that user data are written first and metadata afterward, and that metadata are consistent after a crash. The recording shows something else. These are the groups of the 100,000-byte file, in the order of the disk commands `[Live]`:
 
 | Step | Group | Contents |
 |---|---|---|
@@ -186,15 +180,21 @@ Each state is a prefix of the recording, with the journal applied:
 
 `[Live]` for the recording and for the second line, which was mounted in the guest; the others were judged with the read-only checker of x5000-emu.
 
-Lines 1 and 5 are harmless. Lines 2 and 4 are not, because the damage grows. The free blocks belong to a file. In the test the next new file could not be created at the first attempt, later attempts succeeded, and then the listing showed the header block of the new file in the place of the old one's data `[Live]`. The first file was destroyed minutes *after* the crash, by a system that worked normally. Nobody would connect the two events.
+Lines 1 and 5 are harmless. Line 3 loses the file at once, but no more than that, because its blocks stay marked as used `[Inferred]`. Lines 2 and 4 are the dangerous ones, because the damage grows. The free blocks belong to a file. In the test the next new file could not be created at the first attempt, later attempts succeeded, and then the listing showed the header block of the new file in the place of the old one's data `[Live]`. The first file was destroyed minutes *after* the crash, by a system that worked normally. Nobody would connect the two events.
 
 ### The Journal Overwrites Itself
 
-There is one more hole, and it is in the arithmetic. The journal is 33 blocks long, clusters are 32 blocks long, and the root directory is the first block behind the journal. **The cluster of the root directory therefore contains the end of the journal**, unless the root directory happens to start a cluster. In the test volume it was 31 blocks. The number depends on the size of the partition: with the layout shown under [Complete Example](#complete-example) it is 3.
+There is one more hole, and it is in the arithmetic. The journal is 33 blocks long, clusters are 32 blocks long, and the root directory is the first block behind the journal. **The cluster of the root directory therefore contains the end of the journal**, unless the root directory happens to start a cluster. In the test volume the cluster went from 99,872 to 99,903, and 31 of its 32 blocks belonged to the journal. The number depends on the size of the partition: with the layout shown under [Complete Example](#complete-example) it is 3.
 
-When the root directory is saved, its copy is written to the journal, and then the group is written in place, over the journal. If this second command is interrupted between the copy of the last blocks and the head, the head is still valid, but part of the copy is already overwritten. The replay then writes wrong blocks.
+When the root directory is saved, its copy is written to the journal, and then the group is written in place, over the journal. If this second command is interrupted between the copy of the last blocks and the head, the head is still valid, but part of the copy is already overwritten. The replay then writes wrong blocks. In the test volume the one that counts is the last copy block, 99,901: it belongs to the root directory. The other 31 blocks of the cluster are the journal itself.
 
-This state was constructed by cutting the command after 60 of 64 sectors. The replay overwrote the root directory with zeros `[Live]`. A drive that writes a command completely or not at all does not produce the state. Whether an SSD in a real X5000 can do so is not known.
+<img src="assets/ngfs_journal_overlap.svg" width="900" alt="Three rows of blocks from 99,870 to 99,903: the journal with its copy and head, the group written in place over 31 journal blocks and cut before the head, and the result, in which the replay copies an overwritten block over the root directory">
+
+*Source: block numbers of the test volume `[Live]`, NGFileSystem 54.34 on the emulated X5000. The cut is a constructed state.*
+
+This state was constructed by cutting the command after 60 of 64 sectors, that is, after block 99,901. The replay overwrote the root directory with zeros `[Live]`. A drive that writes a command completely or not at all does not produce the state. Whether an SSD in a real X5000 can do so is not known.
+
+**The start of the journal has the same problem, and no torn command is needed.** The cluster of the bitmap, 99,840 to 99,871, covers the first two journal blocks. When it has been written in place, the head is still valid until the next command, but the first two copy blocks, those for 99,840 and 99,841, are already overwritten with old journal contents. The replay was calculated from the recorded formatting for a cut at exactly this point: it would write a stale journal block to block 99,840 `[Inferred]`. The second block was empty and did no harm. Block 99,840 was free at this time. If such a block is in use, its content is lost. The bitmap is saved with every new file, but the window is only as long as the gap between two commands. This state was not mounted.
 
 What happened next is worth knowing for every NGFS problem:
 
@@ -412,7 +412,7 @@ int main(int argc, char **argv)
 }
 ```
 
-Output for a system partition of 1 GiB `[Live]`, Update 2:
+Output for a system partition of slightly more than 1 GiB, hence blocks of 2 KiB `[Live]`, Update 2:
 
 ```text
 > ngfsinfo DH0:
@@ -471,7 +471,7 @@ The tests used `DMDF_REMOVEDEVICE`. `DMDF_KEEPDEVICE` was not tried.
 /* WRONG: excerpt */
 StartWorker(IExec->FindTask(NULL));      /* will send SIGF_SINGLE */
 size = LoadConfig("DH0:config");         /* any DOS call on NGFS */
-IExec->Wait(SIGF_SINGLE);                /* may wait for ever */
+IExec->Wait(SIGF_SINGLE);                /* may wait forever */
 ```
 
 **Why it fails**: NGFS uses the caller's task for its disk I/O. It lends its reply port to this task, with `SIGF_SINGLE` as the signal, and clears the bit first `[RE]`. A signal that has already arrived is lost. Test: the bit was set, one `Lock()` on an NGFS volume followed, the bit was gone. With `RAM:`, `ENV:` and SFS it survived `[Live]`, dos 54.112 and 53.158.

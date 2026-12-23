@@ -9,6 +9,39 @@
 
 Two tasks added 1 to the same counter, 3,000,000 times each. The counter ended at 4,474,230 instead of 6,000,000 `[Live]` exec 54.30. There was one CPU core and no second bus master. Each increment is a load, an addition and a store, and a task switch between the load and the store lets one task write back a stale value. A second counter in the same loop, updated with the instruction pair `lwarx` and `stwcx.`, ended at exactly 6,000,000.
 
+One lost update and its cure, step by step:
+
+```mermaid
+sequenceDiagram
+    participant A as Task A
+    participant M as Counter
+    participant B as Task B
+    Note over A,B: Plain load, add, store
+    A->>M: load
+    M-->>A: 5
+    Note over A,B: task switch
+    B->>M: load
+    M-->>B: 5
+    B->>M: store 6
+    Note over A,B: task switch back
+    A->>M: store 6
+    Note over A,B: two increments, counter 6, one update lost
+    Note over A,B: The same with lwarx and stwcx.
+    A->>M: lwarx
+    M-->>A: 5, reserved
+    Note over A,B: task switch, the kernel drops the reservation
+    B->>M: lwarx
+    M-->>B: 5, reserved
+    B->>M: stwcx. 6, stored
+    Note over A,B: task switch back
+    A-xM: stwcx. 6, nothing stored
+    A->>M: lwarx again
+    M-->>A: 6, reserved
+    A->>M: stwcx. 7, stored
+```
+
+*The values 5, 6 and 7 are examples, not a measurement. How the kernel drops the reservation is described under [What Happens at a Task Switch](#what-happens-at-a-task-switch).*
+
 That is one of two separate problems, and they need different tools:
 
 - **Atomicity**: nobody may come between the load and the store. Tools: `lwarx`/`stwcx.`, a mutex, `Forbid()`, `Disable()`.
@@ -90,15 +123,15 @@ The page table marks heap memory with none of them, on the emulated X5000, Pegas
 
 ```mermaid
 stateDiagram-v2
+    direction LR
+    state "Free: stwcx. stores nothing, EQ clear" as Free
     [*] --> Free
-    Free --> Reserved: "lwarx"
-    Reserved --> Reserved: "lwarx, new address replaces old"
-    Reserved --> Free: "stwcx. to the reserved word: stored, EQ set"
-    Reserved --> Free: "stwcx. of another task or to another address"
-    Reserved --> Free: "another master writes into the granule, page has M"
-    Reserved --> Free: "asynchronous interrupt, possible"
-    Free --> Free: "stwcx.: nothing stored, EQ clear"
+    Free --> Reserved: lwarx
+    Reserved --> Free: stwcx. stores, EQ set
+    Reserved --> Free: reservation lost
 ```
+
+The reservation is lost through a `stwcx.` of another task or to another address, through a write of another master into the granule if the page has the attribute M, and possibly through an asynchronous interrupt. A new `lwarx` in the state Reserved moves the reservation to the new address `[Manual]` (sections below).
 
 Properties that matter `[Manual]` (EREF 2.0, §4.6.1.16; e5500 Core Reference Manual Rev. 4, §3.4.9 and Table 3-35):
 

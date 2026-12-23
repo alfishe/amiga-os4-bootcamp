@@ -69,6 +69,12 @@ In dos.library 54.136 (FE Update 3) all 14 have a function of their own `[Live]`
 
 In 53.158 the shared function calls `IExec->Alert()` with 0x000C8007, which is `AG_Obsolete | AO_DOSLib` `[RE]` dos.library 53.158 `[SDK]` `exec/alerts.h`. In 54.112 it is silent: `GetContext()` returned 0 and left `IoErr()` unchanged `[Live]`. `DupCmdPathList` (slot 240, V54.81) is worse in 53.158: its slot holds the same address as `OBSOLETESeek` `[Live]`, so a call would run the old seek function with the wrong arguments `[Inferred]`. 54.112 and 54.136 have a function of its own there. For all these methods only the library version gives the right answer.
 
+The picture puts the three systems side by side. The table became shorter in FE Update 2 and longer in FE Update 3. `SubLock()`, slot 313, is a stub, then missing, then a function: in the first case a check of the size alone says "yes" and is wrong.
+
+<img src="assets/dos_interface_slots.svg" width="980" alt="dos.library has 313 slots in FE Update 1, 309 in Update 2 and 319 in Update 3; the last 12 slots are alert stubs in Update 1, partly silent stubs or missing in Update 2, and filled in Update 3">
+
+*Slots of dos 53.158, 54.112 and 54.136 on the emulated X5000 `[Live]`; names, numbers and reserved slots from `interfaces/dos.h` `[SDK]`. A filled slot does not prove that the function works. The upper bars mark only the slots of the table above and slot 240.*
+
 In the `main` interfaces of exec, utility, graphics, intuition, layers, elf, usbresource, expansion, icon, workbench, locale, cybergraphics, rexxsyslib, gadtools, datatypes and diskfont of FE Update 1, no public method was NULL or shared its address with another slot `[Live]`; only `Expunge`, `Clone` and slots named as reserved or obsolete were NULL.
 
 ### Checking at Run Time

@@ -1,0 +1,50 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 452" font-family="'Menlo','Consolas','Courier New',monospace" font-size="12">
+<title>The cluster of the root directory covers the journal that protects it</title>
+<desc>Journal copy in blocks 99,870 to 99,901, head in 99,902, root directory in 99,903. The cluster 99,872 to 99,903 is written in place over 31 journal blocks. After a cut behind 60 of 64 sectors the head is still valid, but the last copy block, that of the root directory, is overwritten.</desc>
+<defs>
+<marker id="ay" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#f9e2af"/></marker>
+<marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#f38ba8"/></marker>
+<marker id="as" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#a6adc8"/></marker>
+</defs>
+<rect x="0" y="0" width="900" height="452" rx="6" fill="#1e1e2e"/>
+<text x="450.0" y="28.0" text-anchor="middle" font-size="15" font-weight="bold" fill="#cdd6f4">Saving the root directory: the group lies on its own journal</text>
+<text x="24.0" y="62.0" font-size="13" font-weight="bold" fill="#cdd6f4">1. The journal is written: copy of blocks 99,872 to 99,903, then the head</text>
+<rect x="62.0" y="92.0" width="713.0" height="40.0" rx="2" fill="#a6e3a1" fill-opacity="0.25" stroke="#a6e3a1" stroke-width="1.5"/>
+<text x="418.5" y="117.0" text-anchor="middle" font-size="12" fill="#a6e3a1">copy of 99,872 to 99,902</text>
+<rect x="775.0" y="92.0" width="23.0" height="40.0" rx="2" fill="#a6e3a1" fill-opacity="0.6" stroke="#a6e3a1" stroke-width="1.5"/>
+<rect x="798.0" y="92.0" width="23.0" height="40.0" rx="2" fill="#fab387" fill-opacity="0.5" stroke="#fab387" stroke-width="1.5"/>
+<rect x="821.0" y="92.0" width="23.0" height="40.0" rx="2" fill="#89b4fa" fill-opacity="0.5" stroke="#89b4fa" stroke-width="1.5"/>
+<text x="786.5" y="117.0" text-anchor="middle" font-size="12" font-weight="bold" fill="#cdd6f4">c</text>
+<text x="809.5" y="117.0" text-anchor="middle" font-size="12" font-weight="bold" fill="#cdd6f4">h</text>
+<text x="832.5" y="117.0" text-anchor="middle" font-size="12" font-weight="bold" fill="#cdd6f4">R</text>
+<text x="62.0" y="84.0" font-size="12" fill="#a6adc8">99,870</text>
+<text x="775.0" y="84.0" text-anchor="end" font-size="12" fill="#a6adc8">99,901</text>
+<text x="844.0" y="84.0" text-anchor="end" font-size="12" fill="#a6adc8">99,903</text>
+<text x="24.0" y="156.0" font-size="13" font-weight="bold" fill="#cdd6f4">2. The group is written in place: 31 of its 32 blocks belong to the journal</text>
+<rect x="108.0" y="186.0" width="690.0" height="40.0" rx="2" fill="#89b4fa" fill-opacity="0.25" stroke="#89b4fa" stroke-width="1.5"/>
+<text x="453.0" y="211.0" text-anchor="middle" font-size="12" fill="#89b4fa">30 blocks = 60 sectors written</text>
+<rect x="798.0" y="186.0" width="46.0" height="40.0" rx="2" fill="#7f849c" fill-opacity="0.1" stroke="#7f849c" stroke-width="1.5" stroke-dasharray="4,3"/>
+<text x="108.0" y="178.0" font-size="12" fill="#a6adc8">99,872</text>
+<text x="844.0" y="178.0" text-anchor="end" font-size="12" fill="#a6adc8">99,903</text>
+<line x1="798.0" y1="166.0" x2="798.0" y2="292.0" stroke="#f38ba8" stroke-width="2" stroke-dasharray="4,3"/>
+<polyline points="108.0,232.0 108.0,236.0 821.0,236.0 821.0,232.0" fill="none" stroke="#a6adc8" stroke-width="1"/>
+<text x="384.0" y="252.0" text-anchor="middle" font-size="12" fill="#a6adc8">overlap with the journal: 31 blocks</text>
+<text x="790.0" y="270.0" text-anchor="end" font-size="12" font-weight="bold" fill="#f38ba8">write cut here</text>
+<text x="24.0" y="292.0" font-size="13" font-weight="bold" fill="#cdd6f4">3. What the next start finds</text>
+<rect x="62.0" y="314.0" width="46.0" height="40.0" rx="2" fill="#a6e3a1" fill-opacity="0.25" stroke="#a6e3a1" stroke-width="1.5"/>
+<rect x="108.0" y="314.0" width="690.0" height="40.0" rx="2" fill="#f38ba8" fill-opacity="0.25" stroke="#f38ba8" stroke-width="1.5"/>
+<text x="441.5" y="339.0" text-anchor="middle" font-size="12" fill="#f38ba8">copy overwritten</text>
+<rect x="775.0" y="314.0" width="23.0" height="40.0" rx="2" fill="#f38ba8" fill-opacity="0.6" stroke="#f38ba8" stroke-width="1.5"/>
+<rect x="798.0" y="314.0" width="23.0" height="40.0" rx="2" fill="#fab387" fill-opacity="0.5" stroke="#fab387" stroke-width="1.5"/>
+<rect x="821.0" y="314.0" width="23.0" height="40.0" rx="2" fill="#89b4fa" fill-opacity="0.5" stroke="#89b4fa" stroke-width="1.5"/>
+<text x="786.5" y="339.0" text-anchor="middle" font-size="12" font-weight="bold" fill="#cdd6f4">c</text>
+<text x="809.5" y="339.0" text-anchor="middle" font-size="12" font-weight="bold" fill="#cdd6f4">h</text>
+<text x="832.5" y="339.0" text-anchor="middle" font-size="12" font-weight="bold" fill="#cdd6f4">R</text>
+<polyline points="786.5,354.0 786.5,370.0 832.5,370.0" fill="none" stroke="#f38ba8" stroke-width="1.5"/>
+<line x1="832.5" y1="370.0" x2="832.5" y2="356.0" stroke="#f38ba8" stroke-width="1.5" marker-end="url(#ar)"/>
+<text x="775.0" y="374.0" text-anchor="end" font-size="12" fill="#f38ba8">the head is valid, so the replay copies c over R</text>
+<text x="24.0" y="408.0" font-size="12" fill="#cdd6f4">h: journal head 99,902</text>
+<text x="230.0" y="408.0" font-size="12" fill="#cdd6f4">R: root directory 99,903</text>
+<text x="450.0" y="408.0" font-size="12" fill="#cdd6f4">c: its copy in the journal, block 99,901</text>
+<text x="24.0" y="430.0" font-size="12" fill="#a6adc8">One cell = one block of 1 KiB = two sectors. To scale.</text>
+</svg>

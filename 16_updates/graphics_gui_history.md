@@ -105,7 +105,7 @@ The low limit for reading is plausible: a CPU read from the card waits for each 
 
 - **Every failure ends in the CPU copy.** The reasons can be: a failed `StartDMA()`, no memory for the descriptor list, or no free channel. For a plain copy the CPU then does the whole job. A rectangle falls back to the row functions of the table, and these try DMA again for every row that reaches their limit: 4096 bytes for writing, 256 bytes for reading (loop at 0x01072F50). So a rectangle whose DMA fails can cost one failed attempt per row. The caller is not told `[RE]`.
 - **One transfer at a time.** `fsldma.resource` offers eight channels, but all callers share one handler task `[RE]`. Two programs that upload textures wait for each other.
-- **The caller sleeps.** It gives the CPU free, which is the gain. The price is two task switches per copy, and that is the likely reason for the limits in the table `[Inferred]`.
+- **The caller sleeps.** The CPU is free for other tasks in the meantime, which is the gain. The price is two task switches per copy, and that is the likely reason for the limits in the table `[Inferred]`.
 - **Priority inversion is possible.** The handler has priority 0, and no code was found that raises it for an urgent caller `[RE]`. A task at priority 10 that copies a bitmap can be delayed by any busy task at priority 1 `[Inferred]`. Not observed; the emulator cannot show it.
 - **No timing was measured.** The emulated X5000 has no DMA controller: there the start-up reports that DMA is not available `[Live]`. This says nothing about a real X5000.
 
@@ -268,7 +268,7 @@ Two of these changes can break a program that relied on the old behavior: the re
 | `icon.library` | 52.4; 53.12; U3: 53.13; FE: 53.16; FE U2: 54.6 | FE U2: resolves the path of the icon, needed for `APPDIR:` |
 | `asl.library` | 52.5; 53.38; U3: 53.45; U5: 53.46; FE: 53.49; FE U2: 53.54 | FE U2: multi-assigns in the file requester; screen could not close after a requester; selection lost when the directory changed |
 | `application.library` | 52.1; 53.10; U3: 53.12; FE U2: 53.29, hotfix 53.30 | U3: "Improved notifications support", without a module name. FE U2: notifications without the program Ringhio; ARexx port renamed to `NOTIFYA`, which breaks old scripts; notifications stay while the user is away |
-| `diskfont.library` | 52.5; 53.4; FE: 53.5; FE U1: 53.9; FE U2: 53.13 | FE U1: duplicated `.otag` files; FE U2: vertical position of outline fonts. Both logs demand to run `SYS:System/FixFonts` once |
+| `diskfont.library` | 52.5; 53.4; FE: 53.5; FE U1: 53.9; FE U2: 53.13 | FE U1: duplicated `.otag` files; FE U2: vertical position of outline fonts. Both logs tell the user to run `SYS:System/FixFonts` once |
 | `datatypes.library` | 52.3; 53.4; FE U1: 54.6; FE U2: 54.7; FE U3: 54.9 | FE U1 announces 54.7 and contains 54.6; FE U3: memory corruption if opened before `AddDataTypes` ran |
 | ScreenMode preferences | 52.5; 53.20; U5: 53.23; FE: 53.24; FE U2: 53.27; FE U3: 53.30 | FE U2: 30 Hz as the lowest rate; FE U3: exact frequencies, crash when the last resolution is deleted |
 | ContextMenus | 52.3; 53.1; FE: 54.22; FE U1: 54.24; FE U2: 54.25; FE U3: 54.29 | FE U3 announces "53.29"; crash in copy and paste |

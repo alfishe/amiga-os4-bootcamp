@@ -11,7 +11,7 @@ Insert a data CD, and it appears as `CD1:`. Replace it with another one, and `CD
 
 The reason is that on OS 4 an optical drive is not a DOS device. The mounter treats a disc as it treats a USB stick: as a medium that comes and goes. It recognizes media by their layout, and for a disc the layout is its size.
 
-The rest follows a short chain. A block driver passes SCSI commands to the drive, the mounter detects the disc, and **CDFileSystem** turns it into files, including audio tracks, which appear as AIFF files. There is no `cd.device`. The SDK still contains its autodoc, but that describes the CD32.
+The rest follows a short chain. A block driver passes SCSI commands to the drive, on SATA with the packet commands of ATAPI (ATA Packet Interface); the mounter detects the disc, and **CDFileSystem** turns it into files, including audio tracks, which appear as AIFF files. There is no `cd.device`. The SDK still contains its autodoc, but that describes the CD32.
 
 This article covers the discovery of a drive, the commands on the wire, the rules by which CDFileSystem picks a format, audio, and booting. The general path of a read is in [Block Storage](block_storage.md).
 
@@ -145,13 +145,18 @@ sequenceDiagram
     participant F as CDFileSystem process
     participant D as Driver
     participant C as Drive
-    P->>F: Read("CD1:Track01"), packet
+    P->>F: packet: Read() of CD1:Track01
     F->>D: HD_SCSICMD, READ CD MSF (0xB9)
     D->>C: ATAPI packet
-    C-->>D: sectors of 2352 bytes
-    D-->>F: raw samples, little-endian
-    alt drive rejects the command
-        F->>D: READ CD-DA (0xD8), then MODE SELECT + READ(10)
+    alt drive accepts the command
+        C-->>D: sectors of 2352 bytes
+        D-->>F: raw samples, little-endian
+    else drive rejects the command
+        C-->>D: error
+        D-->>F: io_Error
+        F->>D: READ CD-DA (0xD8)
+        Note over F,D: If this fails too: MODE SELECT<br/>to 2352 bytes, then READ(10)
+        D-->>F: raw samples, little-endian
     end
     F->>F: swap bytes, add the header at offset 0
     F-->>P: AIFF data

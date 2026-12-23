@@ -66,19 +66,24 @@ The rest holds the pointers for exception and trap code, the stack bounds `tc_SP
 
 ```mermaid
 stateDiagram-v2
+    direction LR
     [*] --> Ready: CreateTaskTags()
-    Ready --> Running: highest priority, first in list
-    Running --> Ready: preempted or quantum used up
+    Ready --> Running: head of the list
+    Running --> Ready: preempted
     Running --> Waiting: Wait()
     Waiting --> Ready: Signal() with an awaited bit
     Running --> Crashed: exception without handler
     Running --> Suspended: SuspendTask()
-    Suspended --> Ready: RestartTask()
+    Ready --> Suspended: SuspendTask()
+    Waiting --> Suspended: SuspendTask()
+    Suspended --> Ready: RestartTask(), was running or ready
     Suspended --> Waiting: RestartTask(), was waiting
     Running --> [*]: entry function returns
 ```
 
-`SuspendTask()` also works on a ready or waiting task; a restart puts a task that was waiting back into the waiting list `[AutoDoc]` `exec.doc/RestartTask`.
+"Preempted" means that a task of higher priority is ready, or that the quantum has ended and a task of equal priority is ready.
+
+A suspended task still receives signals, but they do not wake it `[AutoDoc]` `exec.doc/SuspendTask`. They are not lost: a server that was suspended while requests arrived answered them after the restart `[Live]` exec 53.89 and 54.30, see [System Processes](system_processes.md#how-this-list-was-made). `RestartTask()` does nothing for a crashed task `[AutoDoc]` `exec.doc/RestartTask`. Such a task stays in memory with all its locks and open files until the Grim Reaper window continues or removes it, see [Reading Crash Logs](../13_diagnostics/crash_logs.md#step-1-get-the-log).
 
 `tc_State` uses the values `TS_RUN` 2, `TS_READY` 3, `TS_WAIT` 4, `TS_CRASHED` 7 and `TS_SUSPENDED` 8 `[SDK]` `exec/tasks.h`. A task of another program can disappear between two instructions of yours. To test a stored task pointer, use `GetTaskAttrsTags()` with `GTATAG_IsValidTask` `[SDK]` `exec/exectags.h`.
 
@@ -114,7 +119,11 @@ The number of ticks follows the clock of the machine, with one exception:
 
 *`ex_EClockFrequency` and the private quantum field of ExecBase `[Live]`; exec 54.30, Classic 53.70.* The Classic kernel measures the clock at each boot; the two values are products of the emulator. The kernels for the Sam440 and the Sam460ex use 33,333,333 as a constant `[RE]` 54.30 and 54.57. That is 50 ms only at 667 MHz, so the time shrinks with a faster processor `[Inferred]`.
 
-On the X5000, 50 ms is the period of the tick and not a guaranteed run time. The decrementer is reloaded by its own exception, and no reload was found in the dispatcher `[RE]`. The tick is therefore a free-running clock, and a task that becomes running in the middle of a period gets only the rest `[Inferred]`. A measurement with two busy tasks of equal priority fits: their uninterrupted runs lasted from about 4 ms to 49.99 ms (emulated X5000, 53.89) `[Live]`. Do not take 50 ms for an upper limit: on a heavily loaded host, single runs with 54.30 lasted up to 67 ms on the X5000, 83 ms on the Pegasos II and 105 ms on the Sam460ex `[Live, emulated]`. Whether the emulator or the scheduler causes this was not examined.
+On the X5000, 50 ms is the period of the tick and not a guaranteed run time. The decrementer is reloaded by its own exception, and no reload was found in the dispatcher `[RE]`. The tick is therefore a free-running clock, and a task that becomes running in the middle of a period gets only the rest `[Inferred]`. The upper half of the picture shows this case. A measurement with two busy tasks of equal priority fits: their uninterrupted runs lasted from about 4 ms to 49.99 ms (emulated X5000, 53.89) `[Live]`. Do not take 50 ms for an upper limit: on a heavily loaded host, single runs with 54.30 lasted up to 67 ms on the X5000, 83 ms on the Pegasos II and 105 ms on the Sam460ex `[Live, emulated]`. Whether the emulator or the scheduler causes this was not examined.
+
+<img src="assets/tick_and_preemption.svg" width="960" alt="Time axis with a tick every 50 ms. Of two busy tasks of equal priority, one that starts between two ticks runs only to the next tick. A child of priority +1 waits for the next tick after CreateTaskTags(), 5 to 49 ms, but runs 2 to 26 microseconds after Signal()">
+
+*Emulated X5000, exec 53.89. The delays are measured `[Live, emulated]`, see the next section. That a task gets only the rest of a period is `[Inferred]` from the code.*
 
 ### Signal() Preempts at Once, CreateTaskTags() Does Not
 
@@ -126,14 +135,15 @@ A task with a higher priority than its creator was started, then signaled severa
 | `Signal()`, child priority +1 | yes, 15 of 15 | 2 to 26 µs |
 | `Signal()`, child priority −1 | no, 15 of 15 | only after the creator waited |
 
-So a new task is placed in the ready list, but nobody asks for a reschedule. This contradicts the autodoc, which says of `AddTask()` that "a reschedule will be run" `[AutoDoc]` `exec.doc/AddTask`. Do not rely on either behavior. If the child must have started before you continue, let it send a signal and wait for it.
+So a new task is placed in the ready list, but nobody asks for a reschedule. This contradicts the autodoc, which says of `AddTask()` that "a reschedule will be run" `[AutoDoc]` `exec.doc/AddTask`. The lower half of the picture above shows both calls. Do not rely on either behavior. If the child must have started before you continue, let it send a signal and wait for it.
 
 ### Priorities in a Running System
 
-Measured on an idle Workbench `[Live]`:
+A selection from a running Workbench `[Live]` exec 53.89; the row for priority 30 was seen in 54.30 and 54.57 only:
 
 | Priority | Who |
 |---|---|
+| 30 | `Exec Command and Control`, which [does nothing yet](system_processes.md#kernel) |
 | 21 | ClickToFront |
 | 20 | input.device, Ethernet driver |
 | 18 | USB stack |
@@ -141,7 +151,7 @@ Measured on an idle Workbench `[Live]`:
 | 5–10 | file system handlers, reaper.task |
 | 1 | Workbench |
 | 0 | Shell and applications |
-| −1 | background Shell |
+| −1 | ramlib.support, `Mounter Task` |
 | −128 | idle.task |
 
 Practical ranges `[Inferred]` from this table: applications stay at 0; calculation tasks go to −1 or lower, so that the desktop stays responsive; an audio or stream task that runs for microseconds may use 5 to 10. Above 20 you compete with the mouse pointer.
@@ -157,7 +167,13 @@ Practical ranges `[Inferred]` from this table: applications stay at 0; calculati
 | `NewStackRunTags()`, DOS processes, Shell commands | size rounded up to 4 KiB pages | 4 inaccessible guard pages (16 KiB) |
 | `CreateTaskTags()` | page aligned, size as requested | **ordinary memory of somebody else** |
 
-The table comes from the page table entries below the stacks of all tasks `[Live]` and from the code of `__alloc_stack` `[RE]` exec 53.89; in 54.30 and 54.57, four guard pages below process stacks and adjacent task stacks were found as well `[Live]`. The hub.usbfd tasks are plain tasks with guard pages: what counts is how the stack was made, not the node type. The difference has serious effects:
+The table comes from the page table entries below the stacks of all tasks `[Live]` and from the code of `__alloc_stack` `[RE]` exec 53.89; in 54.30 and 54.57, four guard pages below process stacks and adjacent task stacks were found as well `[Live]`.
+
+<img src="assets/stack_overflow_guard_pages.svg" width="960" alt="Two address columns. Left, a process stack with four inaccessible guard pages below it: an overflow stops there, a large array can jump over them. Right, two task stacks directly below each other: the overflow of the upper one overwrites the lower one">
+
+*Left: exec 53.89, guard pages also seen in 54.30 and 54.57 `[RE]` `[Live]`. The addresses on the right are those of two worker tasks in a test, emulated X5000, exec 53.89 `[Live]`.*
+
+The hub.usbfd tasks are plain tasks with guard pages: what counts is how the stack was made, not the node type. The difference has serious effects:
 
 - A **process** that overflows its stack hits a guard page, and the debug kernel reports "Task hit stack guard page" `[RE]` (string and fault handler in `kernel.debug`). A large array can jump over 16 KiB of guard area.
 - A **task** that overflows writes into the neighbor. In the test two worker tasks had stacks at 0x56E9B000–0x56E9F000 and 0x56E9F000–0x56EA3000, one directly below the other `[Live]`.
@@ -166,7 +182,7 @@ The autodoc recommends `CreateTask()` for features "like automatic stack enlarge
 
 PowerPC code needs more stack than 68k code: every function has a frame that is a multiple of 16 bytes, and exec and library code run on your stack too. Interrupts have a [stack of their own](interrupts_and_exceptions.md). 16 KiB is a sensible minimum for a task, 64 KiB or more for a process that uses the C library `[Inferred]` from the live system, where handlers use 16 to 64 KiB.
 
-To run one function with a large stack, for example a recursive parser, use `NewStackRunTags()` (V52.6). It allocates a guarded stack, calls the function in the same task and returns its result; −1 means failure. If memory is short, it reduces the size, by default down to one page. Set `NSR_MinStackSize` to the size you really need `[AutoDoc]` `exec.doc/NewStackRun`.
+To run one function with a large stack, for example a recursive parser, use `NewStackRunTags()` (V52.6). It allocates a guarded stack, calls the function in the same task and returns its result; −1 means failure. Your function should therefore return no negative values, or the caller cannot tell the two apart. The default size is only 8 KiB. If memory is short, it reduces the size, by default down to one page. Set `NSR_MinStackSize` to the size you really need `[AutoDoc]` `exec.doc/NewStackRun`.
 
 ---
 
@@ -251,7 +267,7 @@ int main(void)
 
 ## Multiple Cores
 
-The P5020 processor of the X5000 has two cores. exec 53.89 has one ready list and one running task `[RE]`, so it uses one of them `[Inferred]`. The 54.x headers prepare for more: `SetTaskAffinityTags()` and `GetSystemInfoTags()` exist from V54.48 and V54.27, and the autodoc says that the affinity call has no effect on a single-core system `[AutoDoc]` `exec.doc/SetTaskAffinity`. Neither method exists in 53.89, and 54.30 has only the second; 54.57 has both `[Live]`. Calling a missing one jumps past the end of the interface. The [Interface Catalog](../15_references/interface_catalog.md) shows the check.
+The P5020 processor of the X5000 has two cores. exec 53.89 has one ready list and one running task `[RE]`, so it uses one of them `[Inferred]`. The 54.x headers prepare for more: `SetTaskAffinityTags()` and `GetSystemInfoTags()` exist from V54.48 and V54.27, and the autodoc says that the affinity call has no effect on a single-core system `[AutoDoc]` `exec.doc/SetTaskAffinity`. Neither method exists in 53.89, and 54.30 has only the second; 54.57 has both `[Live]`. Calling a missing one jumps past the end of the interface. The [Interface Catalog](../15_references/interface_catalog.md) shows the check. As of V54 a new task is to go to the core that created it, unless the tag `AT_Core` says otherwise `[AutoDoc]` `exec.doc/AddTask`.
 
 Code that uses `Forbid()` as a lock depends on there being one core. Use a mutex or a semaphore in new code.
 
@@ -270,7 +286,28 @@ static void worker(struct Job *job)
 }   /* <- this return may be fetched from freed memory */
 ```
 
-If the worker has a lower priority than the parent, `Signal()` switches to the parent at once. The parent exits, the code is unloaded, and the worker continues in freed memory. In the test the result was an instruction fault that froze the system. Call `Forbid()` before the signal, as above. For processes, dos.library offers death messages and child tags, which are the better tool.
+If the worker has a lower priority than the parent, `Signal()` switches to the parent at once. With equal priorities the same happens when a tick falls between the signal and the end of the worker, which is rare and therefore worse to find `[Inferred]` from rule 3 above.
+
+```mermaid
+sequenceDiagram
+    participant P as Parent
+    participant W as Worker, lower priority
+    participant C as Program code in memory
+    alt Wrong: Signal() alone
+        W->>P: Signal(done_mask), the parent runs at once
+        P->>C: exits, the program is unloaded
+        W->>C: fetches its return from freed memory
+    else Right: Forbid() first
+        W->>W: Forbid()
+        W->>P: Signal(done_mask)
+        Note over P: ready, but held back
+        W->>C: executes its return
+        Note over W: task removed, Forbid() ends
+        P->>C: exits, the program is unloaded
+    end
+```
+
+In the test the result was an instruction fault that froze the system. Call `Forbid()` before the signal, as above. For processes, dos.library offers death messages and child tags, which are the better tool.
 
 ### 2. "Busy Waiting Is Harmless at Priority 0"
 

@@ -4,12 +4,12 @@
 here=$(cd "$(dirname "$0")" && pwd)
 tmp=$(mktemp -d) || exit 1
 trap 'rm -rf "$tmp"' EXIT
-for g in lint symbols mermaid compile; do
+for g in lint symbols mermaid svg compile; do
     ( python3 "$here/kb_$g.py" "$@" >"$tmp/$g.out" 2>&1; echo $? >"$tmp/$g.rc" ) &
 done
 wait
 status=0
-for g in lint symbols mermaid compile; do
+for g in lint symbols mermaid svg compile; do
     cat "$tmp/$g.out"
     rc=$(cat "$tmp/$g.rc")
     case $rc in

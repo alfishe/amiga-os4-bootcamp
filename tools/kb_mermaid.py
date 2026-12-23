@@ -10,6 +10,7 @@ are remembered by hash in tools/.cache/.  --keep DIR stores the SVG files.
 import concurrent.futures as cf
 import hashlib
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -54,17 +55,20 @@ def main():
         print('mermaid: SKIPPED, mmdc not found (npm i -g @mermaid-js/mermaid-cli)')
         sys.exit(2)
     os.makedirs(CACHE, exist_ok=True)
-    todo, total = [], 0
+    todo, total, err = [], 0, []
     for p in targets(argv):
         for info, n, lines in blocks(read(p)):
             if info.split()[:1] != ['mermaid']:
                 continue
             total += 1
             s = '\n'.join(lines)
+            if s.lstrip().startswith('sequenceDiagram'):
+                for k, text in enumerate(lines):
+                    if re.search(r'(?:->>|-->>|->|-->|-x|-\)|[Nn]ote\s.*?)[^:]*:\s*"|^\s*(?:participant|actor)\s.*\bas\s+"', text):
+                        err.append('%s:%d: quotation marks are printed literally in a sequence diagram' % (rel(p), n + k + 1))
             h = hashlib.sha256(s.encode()).hexdigest()[:24]
             if keep or not os.path.exists(os.path.join(CACHE, h)):
                 todo.append(('%s-%d' % (rel(p).replace('/', '_')[:-3], n), s, h, '%s:%d' % (rel(p), n)))
-    err = []
     batches = [b for b in (todo[i::WORKERS] for i in range(WORKERS)) if b]
     with cf.ThreadPoolExecutor(WORKERS) as ex:
         results = list(ex.map(lambda b: render([(x[0], x[1]) for x in b], keep), batches))

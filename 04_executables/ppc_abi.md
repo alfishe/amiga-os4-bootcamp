@@ -37,19 +37,13 @@ The P5020 CPU of the AmigaOne X5000 has no AltiVec unit. With `-maltivec -mabi=a
 
 ## Stack Frame
 
-The stack grows down. The diagram shows the frame of a function that saves registers and calls others `[Web]`.
+The stack grows down. The picture shows two adjacent frames: on the left the general order for a function that saves registers and calls others `[Web]`, on the right the frame of the function listed below.
 
-```mermaid
-flowchart TB
-    A["Caller frame: LR save word at old r1 + 4"] --- B["Back chain target: old r1"]
-    B --- C["Saved f14 to f31"]
-    C --- D["Saved r14 to r31"]
-    D --- E["Saved CR"]
-    E --- F["Local variables"]
-    F --- G["Outgoing stack arguments, from r1 + 8"]
-    G --- H["r1 + 4: LR save word for the next function"]
-    H --- I["r1 + 0: back chain = old r1"]
-```
+<img src="assets/stack_frame_back_chain.svg" width="940" alt="The frame of a called function below the frame of its caller: the back chain at r1 points to the old r1, and the return address of the called function is stored at old r1 + 4, inside the frame of the caller">
+
+*Left: System V supplement of September 1995 `[Web]`. Right: offsets from the output of GCC 11.5.0 `[RE]`.*
+
+A function leaves out the parts that it does not need.
 
 | Offset from `r1` | Content |
 |---|---|
@@ -123,6 +117,12 @@ bl    f                             stw   r9,8(r1)
                                     bl    f
 ```
 
+<img src="assets/standard_and_linear_varargs.svg" width="920" alt="The same call twice: standard C puts 10, 20 and 30 into r4 to r6 and leaves the stack unused; the linear form puts them on the stack at 8(r1) to 16(r1) and leaves old values in r4 to r6; a double among linear arguments leaves one word unused">
+
+*Upper part: output of GCC 11.5.0 `[RE]`. Lower part: test in the emulated X5000 `[Live]`.*
+
+A `double` among linear arguments is aligned to 8 bytes. In a test the values `0x11111111, 2.0, 0x44444444` occupied five words, the second one unused `[Live]`. Do not walk such a list as an array of longwords.
+
 This example forwards its variable arguments as a tag list:
 
 ```c
@@ -145,8 +145,6 @@ APTR VARARGS68K alloc_cleared(uint32 size, ...)
     return memory;
 }
 ```
-
-A `double` among linear arguments is aligned to 8 bytes. In a test the values `0x11111111, 2.0, 0x44444444` occupied five words, the second one unused `[Live]`. Do not walk such a list as an array of longwords.
 
 ## Interface Calls
 

@@ -1,4 +1,4 @@
-[← Home](../README.md) · [Section](README.md)
+[← Home](../README.md) · [Hardware](README.md)
 
 # PCI Express on the X5000
 
@@ -40,6 +40,10 @@ The layout on the X5000 [RE: x5000-emu, `docs/os4-pcie.md` §4, §5]:
 | Memory window, bus | 0xE0000000 | 0xE0000000 |
 | Memory window, size | 512 MiB | 512 MiB |
 | I/O window, EA | 0xF8000000 | 0xF8010000 |
+
+<img src="assets/pcie_address_spaces.svg" width="960" alt="The 512 MiB windows of both controllers in three address spaces: one after the other in effective and physical addresses, but with the same range 0xE0000000 to 0xFFFFFFFF on two separate buses; the Radeon registers at 0x88000000, 0xC_08000000 and 0xE8000000">
+
+*Windows: the table above `[RE]`. Register window of a Radeon behind PEX1: emulated X5000, exec 53.89 `[Live]`.*
 
 Note that both controllers use the *same* bus addresses. A bus address identifies a device only together with its controller. In the test machine a Radeon on PEX1 and a network card on PEX2 both had 0xE0000000 in a BAR, and the driver saw them at 0x80000000 and 0xA0000000 [Live].
 
@@ -159,6 +163,14 @@ One register of the RTL8139 (TxConfig, value 0x74860000) read in four ways [Live
 | `lwbrx` (load word byte-reversed) | 0x74860000 |
 | `InLong()` with the default mode | 0x74860000 |
 | `InLong()` after `SetEndian(PCI_MODE_REVERSE_ENDIAN)` | 0x00008674 |
+
+The register starts at offset +0 with its least significant byte, 0x00. The plain load puts that byte into the most significant place of the CPU register; `lwbrx` turns the four lanes round:
+
+<img src="assets/pci_byte_lanes.svg" width="920" alt="The bytes 00 00 86 74 at offsets 0 to 3: a plain load carries them straight into the register and gives 0x00008674, lwbrx crosses the four lanes and gives 0x74860000">
+
+*Values: TxConfig of the RTL8139, emulated X5000 `[Live]`.*
+
+Who has to swap depends on the border:
 
 | Border | Who swaps |
 |---|---|

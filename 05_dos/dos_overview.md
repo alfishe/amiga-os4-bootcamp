@@ -82,7 +82,7 @@ What this looks like, with a file of 10 bytes and a jump to 4 GiB + 5 `[Live]`:
 | SmartFilesystem 1.293 | fails, `ERROR_SEEK_ERROR` (219), position unchanged |
 | ram-handler 53.172, vector port | **succeeds, position is 5** |
 
-The last row is a defect of the RAM handler, still present in 54.24 ([F1](../13_diagnostics/known_defects.md#f1-ram-disk-and-4-gib-offsets)): it uses only the low 32 bits. A jump to 0x80000000 or 0xFFFFFFFF failed correctly there. Do not test 64-bit code on `RAM:`, and check `GetFilePosition()` after a jump if a wrong position would destroy data.
+The last row is a defect of the RAM handler, still present in 54.24, the version of FE Update 2 and 3 ([F1](../13_diagnostics/known_defects.md#f1-ram-disk-and-4-gib-offsets)): it uses only the low 32 bits. A jump to 0x80000000 or 0xFFFFFFFF failed correctly there. Do not test 64-bit code on `RAM:`, and check `GetFilePosition()` after a jump if a wrong position would destroy data.
 
 ## Results and Errors
 
@@ -357,7 +357,6 @@ int64 size = IDOS->GetFileSize(fh);
 
 ## What Is Not Known
 
-- Whether the RAM handler's 32-bit jump was corrected in a later version.
 - The behavior of files above 4 GiB in the buffered functions; not tested here.
 - Real timing of buffered and direct I/O on an X5000.
 

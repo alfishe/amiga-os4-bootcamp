@@ -8,6 +8,7 @@
 | [kb_lint.py](kb_lint.py) | Gate 1: skeleton, links, anchors, index entries, orphans, notation, private data |
 | [kb_symbols.py](kb_symbols.py) | Gate 2: interface methods, SDK quotations and constants exist in the headers |
 | [kb_mermaid.py](kb_mermaid.py) | Gate 3: every Mermaid block renders |
+| [kb_svg.py](kb_svg.py) | Gate 3: illustrations are self-contained, use the palette, and no text leaves its box or covers other text; `--png DIR` renders them |
 | [kb_compile.py](kb_compile.py) | Gate 4: every complete C example compiles for `ppc-amigaos` |
 | [kb_index.py](kb_index.py) | Rebuilds the documentation map in the root README from the section READMEs |
 | [os4probe.py](os4probe.py) | Reads the library, interface, device, resident and task lists of a running guest through a QEMU monitor socket |

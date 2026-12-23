@@ -26,6 +26,10 @@ Processors and clocks: `[Web]`, sources in [Hardware Platforms](hardware_platfor
 
 The most important row is the last one. dos, elf, graphics, Intuition, ReAction except for two gadget classes, Warp3D, MUI, the USB stack and the network stack are byte for byte the same files on the discs of 2014 for Classic, Pegasos II and Sam460ex `[RE]` ([comparison](../16_updates/final_edition_and_update1.md#the-three-discs-of-2014-are-not-the-same)). The differences sit in the kernel, in drivers and in the start.
 
+<img src="assets/classic_native_layers.svg" width="960" alt="Layers of AmigaOS 4: programs, ReAction, MUI, Intuition, graphics.library, Warp3D, dos, elf, USB and network stack are common to Classic and native machines; kernel, drivers, start and hardware are separate">
+
+*Common files: compared on the discs of 2014 for Classic, Pegasos II and Sam460ex `[RE]`, not on every native machine. Lower half: the tables below, which go through the subsystems one by one.*
+
 ## Boot
 
 | Aspect | The same | Classic | Native |

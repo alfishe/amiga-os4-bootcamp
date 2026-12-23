@@ -141,7 +141,7 @@ If TLB1 covers an address, there is no miss, and the page table is never asked. 
 
 ### The Page Table
 
-One flat array: 2^20 entries of 8 bytes at 0x01000000, one for each page of the 4 GiB. No hash and no search; the entry for an address is at `0x01000000 + (address >> 12) * 8`. The debug kernel still prints the names of the old design in its log (`g_htaborg`, `SR[0]` to `SR[15]`), but nothing uses them for translation `[RE]`. The layout is described in [Virtual Memory](../03_exec/virtual_memory_pager.md#the-page-table).
+One flat array: 2^20 entries of 8 bytes at 0x01000000, one for each page of the 4 GiB. No hash and no search; the entry for an address is at `0x01000000 + (address >> 12) * 8`. The debug kernel still prints the names of the old design in its log (`g_htaborg`, `SR[0]` to `SR[15]`), but nothing uses them for translation `[RE]`. The layout is described in [Virtual Memory](../03_exec/virtual_memory_pager.md#the-page-table). A picture of the walk with the numbers of a real address is in [Live Inspection](../13_diagnostics/live_inspection.md#translating-by-hand).
 
 The price is a fixed 8 MiB. The gain is a miss handler without a loop:
 

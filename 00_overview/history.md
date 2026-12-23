@@ -133,8 +133,8 @@ Company names in version strings, headers and news articles change over the year
 | 26 April 2007 | Amiga, Inc. files suit against Hyperion in the US District Court in Seattle |
 | 30 September 2009 | Settlement. Hyperion is recognized as owner of AmigaOS 4 except for the parts from AmigaOS 3.1, for which it receives a license |
 | 27 January 2015 | A court in Brussels declares Hyperion bankrupt; the decision is lifted on 2 April 2015 |
-| 1 February 2019 | Amiga, Inc. transfers its Amiga trademarks to C-A Acquisition Corp., later renamed Amiga Corporation |
 | December 2017 to 2026 | Lawsuits between Cloanto and related companies and Hyperion, mainly about trademarks |
+| 1 February 2019 | Amiga, Inc. transfers its Amiga trademarks to C-A Acquisition Corp., later renamed Amiga Corporation |
 | 5 June 2026 | New settlement between Amiga Corporation and Hyperion, made public on 3 or 4 August; it replaces the one of 2009 |
 
 `[Web]` ([agreement of 2009](https://www.amiga-news.de/files/hyperion_vs_cloanto/2009-12-11_amiga-hyperion_settlement-agreement.pdf) and [of 2026](https://www.amiga-news.de/files/2026-06-05_hyperion-amiga_settlement-agreement.pdf); [announcement of April 2004](https://www.hyperion-entertainment.com/index.php/news/36-amigaos-4x/90-amigaos-40-developer-pre-release-goes-gold); amiga-news.de of [April 2007](https://www.amiga-news.de/de/news/AN-2007-04-00110-DE.html), [February 2015](https://www.amiga-news.de/en/news/AN-2015-02-00018-EN.html), [April 2015](https://www.amiga-news.de/de/news/AN-2015-04-00006-DE.html), [December 2017](https://www.amiga-news.de/en/news/AN-2017-12-00038-EN.html), [February 2019](https://www.amiga-news.de/en/news/AN-2019-02-00009-EN.html), [July 2020](https://amiga-news.de/en/news/AN-2020-07-00032-EN.html), [August 2026](https://www.amiga-news.de/en/news/AN-2026-08-00028-EN.html))

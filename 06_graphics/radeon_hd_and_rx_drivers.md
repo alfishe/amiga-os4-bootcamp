@@ -185,9 +185,42 @@ The practical rule is the same for both: **do not make the CPU read or lock what
 
 ## What a Lock Costs, and What a Hang Does
 
-A buffer can only be moved or handed to the CPU when the GPU does not use it. So the lock function of the render manager takes the RTG core's board lock (`LockBoards()`), waits for the GPU, possibly moves the buffer, and only then releases the board lock [RE: RadeonHD.chip 3.7 debug build, 0x0109EC44]. graphics.library takes the same lock at more than 50 places of its own [RE: graphics.library 54.248, callers of 0x0104F454 and 0x0104F464], so other tasks that draw stop there.
+A buffer can only be moved or handed to the CPU when the GPU does not use it. So the lock function of the render manager takes the RTG core's board lock (`LockBoards()`). If the buffer must move, it waits until the chip is idle and moves the buffer; only then does it release the board lock [RE: RadeonHD.chip 3.7 debug build, 0x0109EC44, idle wait 0x01094600]. RadeonRX.chip 2.11 does the same [RE: x5000-emu, `research/radeon-polaris/re`, reconstruction of 2.11]. graphics.library takes the same lock at more than 50 places of its own [RE: graphics.library 54.248, callers of 0x0104F454 and 0x0104F464], so other tasks that draw stop there.
 
-What the wait does when the GPU never finishes is the biggest difference between the drivers.
+What the wait does when the GPU never finishes is the biggest difference between the drivers. The diagram follows one lock of task A, while task B only wants to draw:
+
+```mermaid
+sequenceDiagram
+    participant A as Task A
+    participant R as Render manager<br/>of the driver
+    participant L as Board lock<br/>of the RTG core
+    participant G as GPU
+    participant B as Task B
+    A->>R: lock a buffer that must move
+    R->>L: LockBoards()
+    activate L
+    R->>G: wait until the chip is idle
+    B->>L: LockBoards(), to draw
+    Note over B: waits
+    alt RadeonHD, the GPU hangs
+        Note over R: about 2 s: wait idle failed
+        R->>G: poll the last fence without end
+        Note over A,B: A spins, the lock stays taken, B waits forever
+    else RadeonRX, the GPU hangs
+        Note over R: 0.2 s: timed out, GPU busy
+        Note over R: about 3 s: ring hung
+        R->>G: soft reset, then wait again
+    else the GPU finishes
+        G-->>R: idle, last fence reached
+        R->>R: move the buffer
+        R->>L: UnlockBoards()
+        L-->>B: lock granted, B draws
+        deactivate L
+        R-->>A: address
+    end
+```
+
+The bar is the time in which the driver holds the board lock. The messages are those of the idle wait; for RadeonRX they read "Wait idle timed out. GPU busy" and "GFX ring hung. Performing a GPU reset" [RE: RadeonHD.chip 3.7 debug build, 0x01093008; RadeonRX.chip 2.11, strings, and x5000-emu, `research/radeon-polaris/re`, reconstruction of 2.11]. What follows the soft reset on a real card is not known. The table compares the waits for a single fence:
 
 | | RadeonHD 2.22 and 3.7 | RadeonRX 2.11 |
 |---|---|---|

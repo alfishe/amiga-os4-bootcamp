@@ -1,0 +1,82 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 700" font-family="'Menlo','Consolas','Courier New',monospace" font-size="12">
+<title>Address map of the emulated Amiga 4000 with CyberStormPPC</title>
+<desc>Real memory, virtual ranges and registers share 32 bits. The two virtual ranges are backed by accelerator RAM, and the Zorro III board is visible at 0x40000000 and, for the pager, at 0x80000000.</desc>
+<defs><marker id="am" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="#cba6f7"/></marker><marker id="ap" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="#fab387"/></marker><marker id="at" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="#a6adc8"/></marker><marker id="ag" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="#a6e3a1"/></marker><marker id="ay" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="#f9e2af"/></marker><pattern id="hy" width="8" height="8" patternUnits="userSpaceOnUse"><path d="M0,8 L8,0" stroke="#f9e2af" stroke-width="2"/></pattern></defs>
+<rect x="0" y="0" width="960" height="700" rx="6" fill="#1e1e2e"/>
+<text x="480" y="28" fill="#cdd6f4" text-anchor="middle" font-size="15" font-weight="bold">Memory, virtual ranges and registers in one 32-bit space</text>
+<rect x="140" y="50" width="340" height="572" rx="3" fill="#313244" fill-opacity="0.25" stroke="#585b70" stroke-width="1"/>
+<rect x="140" y="56" width="340" height="34" rx="3" fill="#cba6f7" fill-opacity="0.22" stroke="#cba6f7" stroke-width="1.5" stroke-dasharray="4,3"/>
+<text x="152" y="70" fill="#cdd6f4">kernel heap</text>
+<text x="152" y="86" fill="#a6adc8" font-size="11">virtual, supervisor only</text>
+<text x="130" y="87" fill="#a6adc8" text-anchor="end" font-size="11">0xC0000000</text>
+<rect x="140" y="112" width="340" height="48" rx="3" fill="#fab387" fill-opacity="0.22" stroke="#fab387" stroke-width="1.5"/>
+<text x="152" y="133" fill="#cdd6f4">second view of the Zorro board</text>
+<text x="152" y="149" fill="#a6adc8" font-size="11">for the pager, write-through cache</text>
+<text x="130" y="157" fill="#a6adc8" text-anchor="end" font-size="11">0x80000000</text>
+<rect x="140" y="182" width="340" height="48" rx="3" fill="#a6e3a1" fill-opacity="0.22" stroke="#a6e3a1" stroke-width="1.5"/>
+<text x="152" y="203" fill="#cdd6f4">Zorro III board, 256 MB</text>
+<text x="152" y="219" fill="#a6adc8" font-size="11">swap space of the RAM pager</text>
+<text x="130" y="227" fill="#a6adc8" text-anchor="end" font-size="11">0x40000000</text>
+<rect x="140" y="236" width="340" height="52" rx="3" fill="#cba6f7" fill-opacity="0.22" stroke="#cba6f7" stroke-width="1.5" stroke-dasharray="4,3"/>
+<text x="152" y="259" fill="#cdd6f4">virtual: everything else</text>
+<text x="152" y="275" fill="#a6adc8" font-size="11">512 MiB of addresses</text>
+<text x="130" y="285" fill="#a6adc8" text-anchor="end" font-size="11">0x20000000</text>
+<rect x="140" y="294" width="340" height="40" rx="3" fill="#cba6f7" fill-opacity="0.22" stroke="#cba6f7" stroke-width="1.5" stroke-dasharray="4,3"/>
+<text x="152" y="311" fill="#cdd6f4">virtual: MEMF_EXECUTABLE</text>
+<text x="152" y="327" fill="#a6adc8" font-size="11">256 MiB of addresses</text>
+<text x="130" y="331" fill="#a6adc8" text-anchor="end" font-size="11">0x10000000</text>
+<rect x="140" y="352" width="340" height="56" rx="3" fill="#a6e3a1" fill-opacity="0.22" stroke="#a6e3a1" stroke-width="1.5"/>
+<text x="152" y="377" fill="#cdd6f4">pages for all allocations</text>
+<text x="152" y="393" fill="#a6adc8" font-size="11">accelerator RAM</text>
+<text x="130" y="405" fill="#a6adc8" text-anchor="end" font-size="11">0x092B0000</text>
+<rect x="140" y="408" width="340" height="30" rx="3" fill="#a6e3a1" fill-opacity="0.22" stroke="#a6e3a1" stroke-width="1.5"/>
+<text x="152" y="427" fill="#cdd6f4">kernel code, constants, data</text>
+<text x="130" y="435" fill="#a6adc8" text-anchor="end" font-size="11">0x08800000</text>
+<rect x="140" y="438" width="340" height="30" rx="3" fill="#a6e3a1" fill-opacity="0.22" stroke="#a6e3a1" stroke-width="1.5"/>
+<text x="152" y="457" fill="#cdd6f4">page table, 8 MiB</text>
+<text x="130" y="465" fill="#a6adc8" text-anchor="end" font-size="11">0x08000000</text>
+<rect x="140" y="478" width="340" height="40" rx="3" fill="#a6e3a1" fill-opacity="0.22" stroke="#a6e3a1" stroke-width="1.5"/>
+<text x="152" y="495" fill="#cdd6f4">mainboard RAM, 64 MB</text>
+<text x="152" y="511" fill="#a6adc8" font-size="11">idle by default</text>
+<text x="130" y="515" fill="#a6adc8" text-anchor="end" font-size="11">0x04000000</text>
+<rect x="140" y="528" width="340" height="30" rx="3" fill="#f9e2af" fill-opacity="0.22" stroke="#f9e2af" stroke-width="1.5"/>
+<text x="152" y="547" fill="#cdd6f4">CIAs, custom chips, board registers</text>
+<text x="130" y="555" fill="#a6adc8" text-anchor="end" font-size="11">0x00BFE000</text>
+<rect x="140" y="562" width="340" height="28" rx="3" fill="#a6e3a1" fill-opacity="0.22" stroke="#a6e3a1" stroke-width="1.5"/>
+<text x="152" y="580" fill="#cdd6f4">chip RAM, 2 MB</text>
+<text x="130" y="587" fill="#a6adc8" text-anchor="end" font-size="11">0x00003000</text>
+<rect x="140" y="594" width="340" height="24" rx="3" fill="#f38ba8" fill-opacity="0.22" stroke="#f38ba8" stroke-width="1.5" stroke-dasharray="4,3"/>
+<text x="152" y="610" fill="#cdd6f4">three pages: not mapped</text>
+<text x="130" y="615" fill="#a6adc8" text-anchor="end" font-size="11">0x00000000</text>
+<path d="M480,136 C550,136 550,206 484,206" fill="none" stroke="#fab387" stroke-width="2" marker-end="url(#ap)"/>
+<path d="M480,262 C590,262 590,380 484,372" fill="none" stroke="#cba6f7" stroke-width="2" marker-end="url(#am)"/>
+<path d="M480,314 C550,314 550,394 484,392" fill="none" stroke="#cba6f7" stroke-width="2" marker-end="url(#am)"/>
+<text x="585" y="168" fill="#fab387">one board, two addresses:</text>
+<text x="585" y="186" fill="#a6adc8">programs can read both</text>
+<text x="585" y="306" fill="#cba6f7">the pages behind these ranges lie</text>
+<text x="585" y="324" fill="#cba6f7">in accelerator RAM; some move to</text>
+<text x="585" y="342" fill="#cba6f7">swap space when memory is short</text>
+<rect x="136" y="348" width="348" height="124" rx="4" fill="none" stroke="#a6adc8" stroke-width="2"/>
+<text x="585" y="430" fill="#a6adc8">accelerator board, 128 MB</text>
+<text x="585" y="448" fill="#a6adc8">(copy of the ROM in the top 512 KB)</text>
+<line x1="485" y1="430" x2="578" y2="430" stroke="#a6adc8" stroke-width="1.5"/>
+<text x="585" y="502" fill="#a6adc8">mapped up to 0x06FFFFFF only</text>
+<line x1="488" y1="498" x2="578" y2="498" stroke="#a6adc8" stroke-width="1"/>
+<text x="585" y="540" fill="#f9e2af">open to every program,</text>
+<text x="585" y="556" fill="#f9e2af">read and write</text>
+<line x1="488" y1="543" x2="578" y2="543" stroke="#f9e2af" stroke-width="1"/>
+<text x="585" y="582" fill="#a6adc8">not cached; the only memory</text>
+<text x="585" y="598" fill="#a6adc8">that the custom chips reach</text>
+<line x1="488" y1="578" x2="578" y2="578" stroke="#a6adc8" stroke-width="1"/>
+<rect x="20" y="642" width="22" height="13" rx="3" fill="#a6e3a1" fill-opacity="0.3" stroke="#a6e3a1" stroke-width="1.5"/>
+<text x="50" y="653" fill="#cdd6f4">real memory</text>
+<rect x="170" y="642" width="22" height="13" rx="3" fill="#cba6f7" fill-opacity="0.3" stroke="#cba6f7" stroke-width="1.5" stroke-dasharray="4,3"/>
+<text x="200" y="653" fill="#cdd6f4">virtual, no memory of its own</text>
+<rect x="440" y="642" width="22" height="13" rx="3" fill="#fab387" fill-opacity="0.3" stroke="#fab387" stroke-width="1.5"/>
+<text x="470" y="653" fill="#cdd6f4">second mapping</text>
+<rect x="610" y="642" width="22" height="13" rx="3" fill="#f9e2af" fill-opacity="0.3" stroke="#f9e2af" stroke-width="1.5"/>
+<text x="640" y="653" fill="#cdd6f4">registers</text>
+<rect x="740" y="642" width="22" height="13" rx="3" fill="#f38ba8" fill-opacity="0.3" stroke="#f38ba8" stroke-width="1.5" stroke-dasharray="4,3"/>
+<text x="770" y="653" fill="#cdd6f4">not mapped</text>
+<text x="20" y="682" fill="#a6adc8">Not to scale: small ranges are enlarged. Registers lie at several addresses, the first is given.</text>
+</svg>

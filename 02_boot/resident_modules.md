@@ -62,10 +62,10 @@ flowchart LR
 Within a pass:
 
 1. The **higher priority** starts first. The full range is −128 to 127.
-2. **Equal priority: the lower address of the RomTag** starts first. In the array of this system the rule holds without exception `[Live]`. The address depends on two things: the loader places modules in the order of the kicklayout, but all read-only sections come before all data sections. A RomTag in `.data` therefore follows every equal one in `.rodata`. `p5020sata.device launch` shows it: its file stands **before** the USB modules in the kicklayout, its tag is at 0x02398B80 in the data area, and it starts after them.
+2. **Equal priority: the lower address of the RomTag** starts first. In the array of this system the rule holds without exception `[Live]`. The address depends on two things: the loader places modules in the order of the kicklayout, but all read-only sections come before all data sections ([picture](kicklayout_and_loader.md#what-the-loader-does)). A RomTag in `.data` therefore follows every equal one in `.rodata`. `p5020sata.device launch` shows it: its file stands **before** the USB modules in the kicklayout, its tag is at 0x02398B80 in the data area, and it starts after them.
 3. For two tags with the **same name**, only one stays in the array: the one with the higher version, then the higher priority, then the later one `[AutoDoc]`.
 
-If a function in the list crashes, the last `Initializing` line of the boot log names it.
+If an init function crashes, the last `Initializing` line of the boot log names it.
 
 ## SINGLETASK Pass
 

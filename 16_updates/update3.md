@@ -46,7 +46,7 @@ Two consequences:
 
 | Module | Before | After | Stated | In the code or tested |
 |---|---|---|---|---|
-| `kernel` (exec) | 54.30 (1.1.2021) | 54.57 (29.7.2023) | better cache handling and DMA; errors in task management, memory allocation, debug interrupts; possible races | six more interface slots; DMA copy that is off by default; driver for the performance counters. **K1 and K2 are not repaired**, see below |
+| `kernel` (exec) | 54.30 (1.1.2021) | 54.57 (29.7.2023) | better cache handling and DMA; errors in task management, memory allocation, debug interrupts; possible races | six more interface slots; DMA copy that is off by default; driver for the performance counters. **K1, K2 and K7 are not repaired**, see below |
 | `loader` | 54.2 (7.5.2020) | 54.3 (25.4.2022) | nothing | – |
 | `bootimage` | 53.4 | 53.4, same date | the line "pre-release" is gone | the code is identical, only data changed |
 | `dos.library` | 54.112 (4.1.2021) | 54.136 (24.9.2025) | new functions; process list, soft links, error codes, memory leak | ten more working functions, tested |
@@ -55,7 +55,7 @@ Two consequences:
 
 What the short lines hide:
 
-- **The kernel lines of the change log name no function and no symptom.** Two causes of complete freezes that are known from FE Update 2 are still in 54.57. The page layer still takes two locks in opposite orders ([K1](../13_diagnostics/known_defects.md#k1-deadlock-in-the-pager)), and a wrong `FreeVec()` still raises an alert while the memory lock is held ([K2](../13_diagnostics/known_defects.md#k2-alert-with-the-memory-lock-held)). Both were compared in the code, and a hang of each kind was seen with the 54.57 debug kernel, once each `[RE]` `[Live]`.
+- **The kernel lines of the change log name no function and no symptom.** Three causes of complete freezes that are known from FE Update 2 are still in 54.57. The page layer still takes two locks in opposite orders ([K1](../13_diagnostics/known_defects.md#k1-deadlock-in-the-pager)), and a wrong `FreeVec()` still raises an alert while the memory lock is held ([K2](../13_diagnostics/known_defects.md#k2-alert-with-the-memory-lock-held)). Both were compared in the code, and a hang of each kind was seen with the 54.57 debug kernel, once each `[RE]` `[Live]`. The third is memory that runs out while a file in `RAM:` grows ([K7](../13_diagnostics/known_defects.md#k7-extended-memory-when-no-page-is-left)), see [Pitfalls](#the-known-hangs-are-not-repaired).
 - **DMA in `CopyMem()` must be switched on** with a command after each start. See [DMA in CopyMem](kernel_dos_history.md#dma-in-copymem-is-off-by-default).
 - **Replace kernel and elf.library together.** The change log says under elf.library that kernels from 54.48 on use a relocation type, ADDR24, that older versions of the library do not know.
 - **C++ destructors that are registered with `__cxa_atexit()`** need newlib 53.87 and elf.library 54.2 (stated).

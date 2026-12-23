@@ -83,15 +83,16 @@ Then set the firmware variable `amigaboot_quiet` to `N`, so amigaboot shows the 
 ```mermaid
 flowchart TD
     A["Entry: copy itself<br/>to 0x01000000"] --> B["Collect: one table entry per file<br/>at 0x3200, 0xE6 bytes each"]
+    B -->|"no module found"| X
     B --> C["Preload: read the headers,<br/>add up the section sizes"]
     C --> D["Layout: choose the size of<br/>code, rodata and data areas"]
     D --> E["Load: copy the sections,<br/>apply the relocations"]
     E --> F["Look up four symbols<br/>in the kernel"]
     F --> G["Fill HAL_BootArea<br/>inside the kernel data"]
     G --> H["Call HAL_start"]
-    C -->|"any error"| X["Print a message,<br/>loop forever"]
-    E -->|"any error"| X
-    F -->|"any error"| X
+    C -->|"damaged file, wrong CPU"| X["Print a message,<br/>loop forever"]
+    E -->|"area overflow,<br/>bad relocation"| X
+    F -->|"symbol missing"| X
 ```
 
 1. **Move itself.** amigaboot may put the raw file anywhere. The first instructions find out where they run and copy the image to 0x01000000, the address for which it was linked `[RE]`.
@@ -99,10 +100,14 @@ flowchart TD
 3. **Preload.** The first 32-bit word decides the kind of file (next section). Sizes are summed up, nothing is copied yet.
 4. **Layout.** Now all sizes are known, and the areas can be placed.
 5. **Load.** Sections are copied and relocated.
-6. **Symbols.** The loader needs `HAL_start` (or `_start`), `HAL_serial_putchar`, `HAL_serial_getchar` and `HAL_BootArea` from the kernel's ELF symbol table `[RE]`.
+6. **Symbols.** The loader needs `HAL_start` (or `_start`), `HAL_serial_putchar`, `HAL_serial_getchar` and `HAL_BootArea` from the kernel's ELF symbol table. If the kernel also has the optional symbol `HAL_RODataSize`, the loader stores the size of the read-only area there `[RE]`.
 7. **Hand-over.** It fills a structure in the kernel's data and jumps.
 
-The two passes over the files are necessary because code and constants of **all** modules are gathered in common areas, and the read-only area starts where the code area ends. The benefit comes later: the kernel sets the rights of each area with one mapping, see [Kernel Cold Start](kernel_coldstart.md).
+<img src="assets/loader_sections_to_areas.svg" width="980" alt="Four files in list order on the left; their code goes to the area at 0x01800000, their constants to 0x02000000, their data and the wrapped text file to 0x02120000, so the kernel's three sections move by three different distances">
+
+*Four of the 47 modules, kernel 53.89 (not the debug kernel). Sections, order and distances from the files and the simulated loader 53.8 `[RE]`.*
+
+The two passes over the files are necessary because code and constants of **all** modules are gathered in common areas, and the read-only area starts where the code area ends. Not every module has all kinds of sections: `diskboot.kmod` has no `.data`, only `.sbss` and `.bss`, and `p5020sata.device.kmod` keeps a RomTag in `.data` `[RE]`. Within each area the order is that of the list, which decides the [start order of residents with equal priority](resident_modules.md#the-three-passes). The benefit of common areas comes later: the kernel sets the rights of each area with one mapping, see [Kernel Cold Start](kernel_coldstart.md).
 
 ### Three Kinds of File
 
@@ -141,40 +146,34 @@ The flags are 0, so exec never tries to run it. Any later module finds the file 
 
 ## Memory Layout
 
-The addresses are those of the examined kicklayout with its 47 modules; sizes grow with the modules `[RE]`:
+The Kickstart image is built between memory that is already in use and memory that is used again soon after:
 
-```text
- 0x00000000  +------------------------------------------+
-             | exception vectors (kernel, later)        |
- 0x00003200  +------------------------------------------+
-             | module table, 47 entries of 0xE6 bytes   |
- 0x00005C3A  +------------------------------------------+
-             | free; loader scratch grows down from     |
-             | 0x00FFFFF0                               |
- 0x01000000  +------------------------------------------+
-             | loader image; dead after the hand-over,  |
-             | reused by the kernel for its page table  |
- 0x01800000  +==========================================+
-             | CODE area, 8 MiB (0x5C35E0 used)         |
-             |   kernel, then the modules in list order |
- 0x02000000  +==========================================+
-             | RODATA area, 0x120000                    |
-             |   constants, strings, most RomTags       |
- 0x02120000  +------------------------------------------+
-             | DATA area                                |
-             |   .data, .sdata, .sbss, .bss             |
- 0x02400000  +==========================================+
-             | free                                     |
-             +------------------------------------------+
-```
+<img src="assets/low_memory_three_moments.svg" width="980" alt="Physical memory in three columns: raw files at the top of RAM after amigaboot; module table, loader, code, read-only and data areas after the loader; vectors, page table over the dead loader and Kickstart areas when the kernel runs, everything else free">
+
+*Column 1 from amigaboot 53.21, column 2 from the simulated loader 53.8 with 47 modules `[RE]`; column 3 from the log of the debug kernel 53.89 with 48 modules, emulated X5000 `[Live]`.*
+
+- **amigaboot** runs at 0x200000. Its heap lies between T − 96 MiB and T − 64 MiB and the raw files above that, where T is the top of the RAM that a loader may use `[RE]`, see [Firmware and amigaboot](firmware_and_amigaboot.md#steps). So the files cannot lie where the image will be built.
+- **The loader** at 0x01000000 is dead after the hand-over. The kernel puts its [page table](kernel_coldstart.md#3-mmu) of 8 MiB there.
+- **The kernel** gives all memory outside its own areas to the page pool, the raw files and the module table included.
+
+The numbers of the loader, for the examined kicklayout with its 47 modules `[RE]`:
+
+| Start | Content | Used |
+|---|---|---|
+| 0x00003200 | module table, 47 entries of 0xE6 bytes | up to 0x00005C3A |
+| 0x00FFFFF0, downward | scratch memory of the loader | |
+| 0x01000000 | loader image | 26 KiB |
+| 0x01800000 | code area, 8 MiB: the kernel, then the modules in list order | 0x5C35E0 bytes |
+| 0x02000000 | read-only area, 0x120000 bytes: constants, strings, most RomTags | 0x11E3E0 bytes |
+| 0x02120000 | data area up to 0x02400000: `.data`, `.sdata`, `.sbss`, `.bss` | 0x259A20 bytes |
 
 The rules behind the numbers `[RE]`:
 
-- The **code area** starts at 0x01800000. Its size is the smallest of 512 KiB, 1, 2, 4 or 8 MiB that is large enough. **8 MiB is the maximum**; more code gives `Loader: Code Area overflow`. The examined set already uses 5.8 MiB.
+- The **code area** starts at 0x01800000. Its size is the smallest of 512 KiB, 1, 2, 4 or 8 MiB that is large enough. **8 MiB is the maximum**. The layout step does not check whether more is needed; the message `Loader: Code Area overflow` comes from the next step, when a section no longer fits. The examined set already uses 5.8 MiB.
 - The **read-only area** follows directly and is rounded up to 64 KiB.
 - **Read-only plus data** together take a power of two of at least 1 MiB, here 4 MiB.
 
-The live system shows the result. The RomTag of the kernel is at 0x02000000, the one of dos.library at 0x02028ED4, both in the read-only area. The wrapped `diskboot.config` is at 0x02389800 in the data area `[Live]`. The observed system loads 48 modules, among them the larger debug kernel, so its numbers differ from the table.
+The live system shows the result. The RomTag of the kernel is at 0x02000000, the one of dos.library at 0x02028ED4, both in the read-only area. The wrapped `diskboot.config` is at 0x02389800 in the data area `[Live]`. The observed system loads 48 modules, among them the larger debug kernel, so its data area starts at 0x02140000 instead of 0x02120000.
 
 ## Relocation
 
@@ -232,7 +231,9 @@ No message appears in a normal boot. Each of these except the first is followed 
 | `Loader: Module ... is no PPC module` | ELF file for another CPU |
 | `Loader: Cannot load 68k module ...` | HUNK file with 68k code |
 | `Loader: Code Area overflow` | more than 8 MiB of code |
+| `Loader: Read-only Data Area overflow ...`, `Loader: Data Area overflow` | a section does not fit into its area |
 | `xLoader: Reloc out of range` | a relocation does not fit its field |
+| `Loader: Error loading module ...`, `Loader: Loading of modules failed` | a module could not be copied or relocated; the first message names the module and the reason |
 | `Loader: Error while searching for symbols` | no kernel in the list, or a stripped one |
 | `Loader: Launch() returned!?!` | the kernel returned from `HAL_start` |
 

@@ -138,7 +138,7 @@ The memory layout that a program sees under a lock, for the color 0x80112233:
 ```mermaid
 flowchart TD
     A["AllocBitMapTags()"] --> UP{"BMATags_UserPrivate?"}
-    UP -- yes --> RAM["System RAM, for ever"]
+    UP -- yes --> RAM["System RAM, forever"]
     UP -- no --> F{"Friend on a board<br/>or DisplayID?"}
     F -- no --> P{"PixelFormat given?"}
     P -- yes --> RAMF["System RAM,<br/>requested format"]
@@ -181,15 +181,27 @@ The victims need not belong to the program that causes the eviction. In one run 
 
 ```mermaid
 stateDiagram-v2
-    [*] --> InRAM: allocated without friend, or card full
-    [*] --> InVRAM: allocated with friend
-    InRAM --> InVRAM: used as blit source, or must be displayed
-    InVRAM --> InRAM: evicted for a screen or a board lock
-    InVRAM --> Locked: LockBitMapTags()
-    InRAM --> Locked: LockBitMapTags()
-    Locked --> InVRAM: UnlockBitMap()
-    Locked --> InRAM: UnlockBitMap()
+    direction LR
+    InRAM: in system RAM
+    InVRAM: in VRAM
+    LockedRAM: locked in RAM
+    LockedVRAM: locked in VRAM
+    Board: board lock, in VRAM
+    Private: user private, never moves
+    [*] --> InRAM: no friend, or card full
+    [*] --> InVRAM: with friend
+    [*] --> Private: BMATags_UserPrivate
+    InRAM --> InVRAM: blit source, or shown
+    InVRAM --> InRAM: evicted
+    InRAM --> LockedRAM: LockBitMapTags()
+    LockedRAM --> InRAM: UnlockBitMap()
+    InVRAM --> LockedVRAM: LockBitMapTags()
+    LockedVRAM --> InVRAM: UnlockBitMap()
+    InRAM --> Board: LockBitMapToBoardTags()
+    Board --> InVRAM: UnlockBitMapFromBoard()
 ```
+
+The lock of a program leaves the bitmap where it is. Only the board lock for 3D drivers brings it into VRAM first, if it is not there already; `UnlockBitMapFromBoard()` ends that lock [AutoDoc graphics.doc/LockBitMapToBoardTagList].
 
 First come, first served has an unpleasant effect: the bitmaps that a program allocates last, often the ones it needs most, are the ones in system memory. An application with a large image cache should allocate its rendering target first.
 
@@ -211,7 +223,7 @@ A lock does five things: it waits for the blitter, prevents relocation, sets the
 
 `LockBitMapToBoardTagList()` is a different function for 3D drivers. It pins the bitmap in VRAM, but does **not** wait for the blitter and does not prepare CPU access [AutoDoc graphics.doc/LockBitMapToBoardTagList].
 
-A `BMATags_UserPrivate` bitmap never moves, so its address may be kept. It is the right type for a software renderer. The price: `CompositeTags()` cannot use it in hardware, neither as source nor as destination [Live].
+A `BMATags_UserPrivate` bitmap never moves, so its address may be kept. From V54.233 on, `GetBitMapAttr()` returns it with `BMA_BASEADDRESS`, and the row length with `BMA_BYTESPERROW`. For older versions the autodocs disagree: the entry of `LockBitMapTagList()` offers the lock as the way to get address and row length, the one of `AllocBitMapTagList()` says that the lock should not be used on such a bitmap [AutoDoc graphics.doc]. It is the right type for a software renderer. The price: `CompositeTags()` cannot use it in hardware, neither as source nor as destination [Live].
 
 ### Example: a gradient, written correctly into any format
 

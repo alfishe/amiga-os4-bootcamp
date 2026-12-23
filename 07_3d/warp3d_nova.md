@@ -316,7 +316,7 @@ Check **every** draw call in debug builds. Mistakes in the setup, such as a miss
 
 The first four come from the readme that is installed with Nova [AutoDoc Warp3D Nova Readme], in the versions for 1.58 and for 54.16. The newer one lists the second and third as limits of both drivers, W3DN_SI and W3DN_GCN, and no longer has the first.
 
-Version numbers jump: the 1.x series ends with 1.85, and the edition in Enhancer Software 2.2 is 54.16 [RE module version strings]. The two lines overlap: 54.1 (3.3.2021) is older than 1.85 (28.4.2021) [AutoDoc Warp3D Nova Readme for 54.16]. The versions release by release: [Enhancer Software](../16_updates/enhancer_software.md). `OpenLibrary("Warp3DNova.library", 1)` accepts all of them. For a fix that came with 1.71, test `lib_Version > 1 || lib_Revision >= 71`. For the correction for RX 570/580, 54.1 to 54.3 must fail the test too.
+Version numbers jump: the 1.x series ends with 1.85, which was announced in June 2021 [Web 1], and the edition in Enhancer Software 2.2 is 54.16 [RE module version strings]. The two lines overlap: 54.1 (3.3.2021) is older than 1.85 (28.4.2021) [AutoDoc Warp3D Nova Readme for 54.16]. The versions release by release: [Enhancer Software](../16_updates/enhancer_software.md). `OpenLibrary("Warp3DNova.library", 1)` accepts all of them. For a fix that came with 1.71, test `lib_Version > 1 || lib_Revision >= 71`. For the correction for RX 570/580, 54.1 to 54.3 must fail the test too.
 
 ---
 

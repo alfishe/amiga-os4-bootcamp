@@ -66,10 +66,10 @@ Three kinds of statement are kept apart:
 | [K2](../13_diagnostics/known_defects.md#k2-alert-with-the-memory-lock-held): alert while the memory lock is held | yes | yes | **yes** | in the code: both functions are the same, instruction for instruction |
 | [K3](../13_diagnostics/known_defects.md#k3-interrupt-chains-do-not-stop): result 1 does not end an interrupt chain | yes | yes | **yes** | tested in all three |
 | [K4](../13_diagnostics/known_defects.md#k4-extended-memory-policies): `Map()` stores to address 12 when a page is missing under a policy other than DELAYED | yes | yes | **yes** | in the code for 54.30 and 54.57; crash seen in 53.89 and 54.57 |
-| [K7](../13_diagnostics/known_defects.md#k7-extended-memory-when-no-page-is-left): a page that cannot be allocated is mapped to physical address 0 | yes | yes | **yes** | in the code of all three; seen with 54.57 |
+| [K7](../13_diagnostics/known_defects.md#k7-extended-memory-when-no-page-is-left): a page that cannot be allocated is mapped to physical address 0 | yes | yes | **yes** | in the code of all three; page 0 overwritten in a test with 54.57; the same kind of test also hung 53.89 and 54.30, once each |
 | [F1](../13_diagnostics/known_defects.md#f1-ram-disk-and-4-gib-offsets): `RAM:` accepts a seek beyond 4 GiB at a wrong position | yes | yes | **yes** | tested; FE Update 3 contains no new ram-handler |
 
-The change log of FE Update 3 says for exec that possible races in kernel subsystems and some memory allocation problems were resolved. It does not say which. **The two known causes of a complete freeze are not among them.** K1 was compared in the code, and the 54.57 debug kernel hung once in a circle of the same family, between the backend lock and an allocator lock `[Live]`. What the freeze looks like and what a program can do: [Kernel Locks and Deadlocks](../03_exec/kernel_locks_and_deadlocks.md).
+The change log of FE Update 3 says for exec that possible races in kernel subsystems and some memory allocation problems were resolved. It does not say which. **The known causes of a complete freeze, K1, K2 and K7, are not among them.** K1 was compared in the code, and the 54.57 debug kernel hung once in a circle of the same family, between the backend lock and an allocator lock `[Live]`. What the freeze looks like and what a program can do: [Kernel Locks and Deadlocks](../03_exec/kernel_locks_and_deadlocks.md).
 
 ### Regressions and Traps
 
@@ -353,7 +353,7 @@ Files in `C:` per package. An update contains only what it replaces:
 |---|---|---|---|---|---|---|---|---|---|---|
 | Files | 118 | 149 | 8 | 9 | 7 | 0 | 163 | 11 | 69 | 45 |
 
-*Counted in the common part of each package `[RE]`; 26 of the 45 files of FE Update 3 belong to the network stack Roadshow.*
+*Counted in the common part of each package `[RE]`; 26 of the 45 files of FE Update 3 belong to the network stack Roadshow, `wget` included.*
 
 | Command | 4.0 | 4.1 U2 | Updates 3 to 5 | FE | FE U2 | FE U3 |
 |---|---|---|---|---|---|---|

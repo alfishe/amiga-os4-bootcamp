@@ -39,6 +39,35 @@ Every diagram is rendered and every complete C example is compiled by the [quali
 
 ## Documentation Map
 
+The system from the outside in. The numbers are the sections of this base that describe each part:
+
+```mermaid
+flowchart TB
+    P["Programs, native<br/>and emulated 68k<br/>(04, 12)"]
+    GUI["Intuition, ReAction<br/>(08)"]
+    G3["Warp3D, Nova,<br/>OpenGL ES 2<br/>(07)"]
+    DOS["dos.library, file systems<br/>(05)"]
+    NET["Network stack<br/>(10)"]
+    LIB["Other libraries<br/>(11)"]
+    G2["graphics.library<br/>(06)"]
+    DEV["Devices: disk, sound,<br/>USB, timer<br/>(09)"]
+    DRV["Hardware drivers<br/>(14)"]
+    EX["Kernel: exec and HAL<br/>(03)"]
+    HW["PowerPC and boards<br/>(17, 01)"]
+    FW["Firmware, loader<br/>(02)"]
+    P --> GUI
+    GUI --> G2
+    P --> G2 & G3 & LIB & NET & DEV & DOS
+    DOS --> DEV
+    G2 & G3 & NET & DEV --> DRV
+    DRV --> EX
+    EX --> HW
+    HW -.->|"runs first"| FW
+    FW -.->|"loads and starts"| EX
+```
+
+Only the main direction of the calls is drawn. Every part also calls exec directly, and drivers access their hardware themselves. What changed from release to release is in 16, diagnosis in 13, tables in 15, the way from 3.x in 00.
+
 <!-- kb-index:begin -->
 
 ### 00 — [Overview](00_overview/README.md)

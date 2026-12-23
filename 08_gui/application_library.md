@@ -67,7 +67,7 @@ The identifier is `<name>[_counter][.URLIdentifier]`. Two registrations of `KbDe
 | `APPLIBMT_Unique` | Someone started the program again | Come to front |
 | `APPLIBMT_ToFront`, `APPLIBMT_Hide`, `APPLIBMT_Unhide` | Window control | Screen and window to front; iconify; open |
 | `APPLIBMT_OpenDoc`, `APPLIBMT_PrintDoc` | `struct ApplicationOpenPrintDocMsg` with the file name | Open, print without questions |
-| `APPLIBMT_NewBlankDoc`, `APPLIBMT_OpenPrefs` | | New document, preferences window |
+| `APPLIBMT_NewBlankDoc`, `APPLIBMT_OpenPrefs` | A new document or the preferences are wanted | Open a blank document; open the preferences window |
 | `APPLIBMT_ConfirmClose` | A notification was closed | Stop waiting for its answer |
 | `APPLIBMT_CustomMsg` | Text by agreement (V53.2) | Your own |
 | `APPLIBMT_GameModeEntered`, `APPLIBMT_GameModeLeft` | Do not disturb | No windows, no sounds |
@@ -237,7 +237,7 @@ Exception: arrays returned by `GetAppLibAttrs()`, such as `APPLIBATTR_LastUsedDo
 
 `ReadPrefs()` and `WritePrefs()` work with a dictionary and a file name. They return 0 for success, otherwise a set of error flags; a missing file gave `ALPOEF_FILEERROR` (0x8000) `[Live]`. For such a call, unlike registration, `WRITEPREFS_WriteENVARC` is FALSE by default `[SDK libraries/application.h]`.
 
-Default values belong into the getters: `DictGetIntegerForKey(dict, "Width", 640)` returns 640 if the key is missing. So a new version of the program can add keys without a conversion.
+Default values belong in the getters: `DictGetIntegerForKey(dict, "Width", 640)` returns 640 if the key is missing. So a new version of the program can add keys without a conversion.
 
 ---
 

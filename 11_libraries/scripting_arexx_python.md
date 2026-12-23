@@ -38,9 +38,9 @@ sequenceDiagram
     participant P as Program with arexx.class
     participant R as RexxMast, port REXX
     participant S as Script process
-    P->>R: RexxMsg "macro.rexx" (AM_EXECUTE)
+    P->>R: RexxMsg macro.rexx (AM_EXECUTE)
     R->>S: starts a process for the script
-    S->>P: RexxMsg "ADD 5" to port KBCOUNT
+    S->>P: RexxMsg ADD 5 to port KBCOUNT
     P->>P: AM_HANDLEEVENT: ReadArgs, ac_Func()
     P-->>S: reply with rm_Result1, rm_Result2
     S->>S: RC and RESULT are set, next line

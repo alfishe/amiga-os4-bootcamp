@@ -43,6 +43,8 @@ def targets(argv):
         p = os.path.abspath(n)
         if os.path.isdir(p):
             out += [f for f in all_docs() if f.startswith(p + os.sep)]
+        elif p.endswith('.svg') and os.path.exists(p):
+            continue                    # checked by kb_svg.py
         elif os.path.exists(p):
             out.append(p)
         else:

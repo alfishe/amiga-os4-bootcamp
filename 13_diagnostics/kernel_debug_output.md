@@ -253,7 +253,7 @@ With the stock kernel only the mark appeared, because `status` prints nothing th
 | A program crashes | stock; the crash report is complete | – | buffer, or the Grim Reaper window |
 | A driver or resident does not start | debug | 5 to 7 | serial, or the buffer if the desktop comes up |
 | Suspected use of freed memory | debug, with `munge` | 5 | buffer |
-| The machine freezes | debug | 7 | serial: the buffer cannot be read any more |
+| The machine freezes | stock first, because it keeps the normal timing; then debug | –; 5 to 7 | serial: the buffer cannot be read any more. Method: [Diagnosing Hangs](diagnosing_hangs.md) |
 | Measuring speed | stock | – | none |
 
 That the stock kernel writes the complete crash report was seen in a run of x5000-emu (`docs/os4-defects.md` §2.5).

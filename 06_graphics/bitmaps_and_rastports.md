@@ -99,7 +99,7 @@ The friend also passes on its **palette**. That is the real reason why pens work
 | pen 2 | 0xFFFFFFFF | 0x00000000 |
 | pen 3 | 0xFF4A8ABD | 0x00000000 |
 
-`[Live]`. The connection to the palette is a conclusion from these numbers `[Inferred]`. In a private bitmap use colors only.
+`[Live]`. The connection to the palette is a conclusion from these numbers `[Inferred]`. In a private bitmap use colors only. `BMATags_Clear` gave the same gray as pen 0 there, but with another alpha byte: 0xAAAAAAAA instead of 0xFFAAAAAA `[Live]`.
 
 A new bitmap without `BMATags_Clear` holds whatever was in the memory before. Fill it yourself with `RectFillColor()`, then the value is known.
 

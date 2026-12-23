@@ -40,7 +40,7 @@ Two of the values need explaining.
 
 **`TypeOfMem()` does not return the type of the block.** 0x180F is `MEMF_PUBLIC | MEMF_CHIP | MEMF_FAST | MEMF_VIRTUAL | MEMF_PRIVATE | MEMF_SHARED`. The function returns the attribute word of the *area* that contains the address, which lists every type the area may serve `[RE]` exec 53.89, `kernel.debug`. A test such as `if (TypeOfMem(p) & MEMF_CHIP)` is true for ordinary heap memory. What the function can still tell you: zero means "not in a heap", and `MEMF_EXECUTABLE` separates the two heaps. The reverse is not true: an address in the kernel code returns 0x0010 `[Live]`.
 
-**The default type is not certain.** The autodoc gives `MEMF_PRIVATE` as the default of `AVT_Type`. The code of 53.89 and 54.30 starts with 0x1000, which is `MEMF_SHARED` `[RE]`. The live system cannot decide between the two, because both types give the same result. Always write the type.
+**The default type is not certain.** The autodoc gives `MEMF_PRIVATE` as the default of `AVT_Type`. The code of 53.89, 54.30 and 54.57 starts with 0x1000, which is `MEMF_SHARED` `[RE]` (stock kernel 54.57: 0x0103906C). The live system cannot decide between the two, because both types give the same result. Always write the type.
 
 ### Why Private Memory Is Not Private
 
@@ -68,7 +68,7 @@ flowchart TB
 
 1. The size is rounded up to a multiple of 16 bytes (`MEM_BLOCKSIZE` `[SDK]` `exec/memory.h`).
 2. The semaphore step means that **an allocation can wait**. Waiting inside `Forbid()` lets other tasks run. The autodoc says so for `AVT_Wait` `[AutoDoc]`.
-3. If memory is short, exec calls the handlers installed with `AddMemHandler()`. One of them, at priority 0, expunges unused libraries and devices `[AutoDoc]` `exec.doc/AddMemHandler`.
+3. If memory is short, exec calls the handlers installed with `AddMemHandler()`. One of them, at priority 0, expunges unused libraries and devices `[AutoDoc]` `exec.doc/AddMemHandler`. A handler of your own must not break the `Forbid()` under which it is called, so it cannot wait `[AutoDoc]`; the kernel also holds the lock of the memory areas at that moment `[RE]` 54.30 ([Memory System Internals](memory_system_internals.md#when-memory-runs-out)).
 
 Small blocks come from slab caches (x5000-emu, `docs/os4-internals.md` §2) `[RE]`, large ones are whole pages. To see the slot sizes, 500 to 4000 blocks of one size were allocated and their addresses sorted `[Live]`:
 
@@ -85,7 +85,9 @@ Small blocks come from slab caches (x5000-emu, `docs/os4-internals.md` §2) `[RE
 | 4000 and 4096 bytes | 4096 bytes, page aligned |
 | 5000 bytes | 5920 bytes |
 | 6000 and 7000 bytes | 7104 bytes |
-| 8192 bytes and more | whole pages, page aligned |
+| more than 8192 bytes | whole pages, page aligned |
+
+A request of 8192 bytes still gets a slot: the boot log of the debug kernel lists slot sizes up to 8192 and then says `MaxAlloc = 8192`. The list of sizes is the same in 53.89, 54.30 and 54.57 `[Live]`; it is complete in [Memory System Internals](memory_system_internals.md#buckets).
 
 There is no header in front of a small block, so small allocations waste little memory. What they cost is time (see [Pools](#pools)).
 
@@ -309,7 +311,6 @@ A bad `FreeVec()` can stop more than your program. If the address lies in a memo
 
 ## Unknown or Not Tested
 
-- The slab sizes and the default of `AVT_Type` in exec 54.57.
 - Whether an unlocked block is ever paged out on this system: see [Virtual Memory and Pager](virtual_memory_pager.md).
 
 ---

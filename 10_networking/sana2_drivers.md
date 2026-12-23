@@ -79,6 +79,34 @@ The following sequence was logged by a version of the example driver that prints
 | 9 | `CMD_WRITE` | any process that sends | |
 | 10 | `CMD_READ` | `TCP/IP Control` | each answered read comes back at once |
 
+Steps 6 and 10 are the main idea of SANA-II as a cycle. The usual direction is reversed: the request is there first, and the hardware answers it later. The diagram shows a driver that copies in its task, like `p50x0_eth.device` and the example below. `TCP/IP Control` is the process of Roadshow; `ConfigureNetInterface` is the command that takes the interface down and up again, and in the log it sent the new reads itself [Live]:
+
+```mermaid
+sequenceDiagram
+    participant N as Network card
+    participant I as Interrupt server
+    participant U as Unit task
+    participant R as TCP/IP Control
+    participant C as ConfigureNetInterface
+    Note over U,R: 32 IP and 4 ARP reads wait in the driver
+    loop each frame
+        N->>I: interrupt, frame received
+        I->>U: Signal()
+        alt CMD_READ of this type waits
+            U->>R: copy hook, data into the buffer of the stack
+            U-->>R: ReplyMsg(), read is answered
+            R->>U: the same CMD_READ again
+        else only S2_READORPHAN waits
+            Note over U: the orphan read<br/>gets the frame
+        else no read waits
+            Note over U: the frame is lost
+        end
+    end
+    C->>U: S2_OFFLINE
+    U-->>R: all 36 reads back with an error
+    C->>U: S2_ONLINE, then 32 + 4 new reads
+```
+
 Two consequences for a driver:
 
 - `BeginIO()` runs in the context of arbitrary processes. In the log a `ping` command called it directly. State that it shares with the driver's own task needs a lock or, better, belongs to the task alone.
@@ -539,7 +567,7 @@ void begin_io(struct Base *b, struct IOSana2Req *io)
 
 The complete module was run in two ways [Live, emulated X5000]:
 
-- **With a test program as the only user**: errors for a write before configuration, a second configuration, a frame that is too long and a hook table without `S2_CopyFromBuff`; an ARP exchange; `S2_OFFLINE` with a pending read, an orphan read and an event request; `CMD_FLUSH`; and 2000 reads that were aborted right after `SendIO()`. All 2000 returned `IOERR_ABORTED`. `RemDevice()` afterwards unloaded the module.
+- **With a test program as the only user**: errors for a write before configuration, a second configuration, a frame that is too long and a hook table without `S2_CopyFromBuff`; an ARP exchange; `S2_OFFLINE` with a pending read, an orphan read and an event request; `CMD_FLUSH`; and 2000 reads that were aborted right after `SendIO()`. All 2000 returned `IOERR_ABORTED`. `RemDevice()` afterward unloaded the module.
 - **With Roadshow**, using an interface file with `device=RAM:softpeer.device`, `address=10.9.9.1` and `netmask=255.255.255.0`. `ping -c 3 10.9.9.2` reported "3 packets transmitted, 3 packets received, 0% packet loss", and again after `OFFLINE` and `ONLINE`. In these runs Roadshow used the hook. The path through `EmulateTags()` compiles, but no stack that needs it was available, so it is untested.
 
 **An open problem.** With an earlier build, the first `ping` directly after `AddNetInterface` hung once in an endless loop inside `bsdsocket.library`, in the function that frees packet buffers. A similar failure also occurs without this driver: after `RemoveNetInterface … FORCE` and a second `AddNetInterface` for the stock `rtl8139.device`, the next `ping` crashed in the same function (observed once). The cause was not found; see [Known defects](../13_diagnostics/known_defects.md#n2-network-interface-added-again). Test a driver on a machine that may crash, and restart instead of adding an interface again.

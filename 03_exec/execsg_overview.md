@@ -93,6 +93,20 @@ Supervisor mode is entered in two ways:
 
 `SuperState()` asks for no permission. Any program can call it `[Live]` (the example below does). User mode on OS 4 is a guard against accidents, not a security border.
 
+### Who Runs My Code
+
+"In the context of the caller" has a reverse side: code that you hand to the system runs in the context of whoever calls it. That is seldom your own task, and code that waits there stops more than your program.
+
+<img src="assets/who_runs_my_code.svg" width="980" alt="Ten kinds of callbacks in three groups, interrupt context, a foreign task and your own task, each with the context it runs in, the processor mode, whether it may wait or call DOS, and what stands still if it blocks">
+
+*Compiled from the articles named below; machines and versions are given there. The mode "user" is `[Inferred]` for all code that runs in a task and was measured only for the task exception.*
+
+- **Interrupt context.** Interrupt servers, soft interrupts and trap handlers run in supervisor mode with interrupts off `[Live]`; servers have a stack of their own ([Interrupts and Exceptions](interrupts_and_exceptions.md)). An AHI `PlayerFunc` is called from a soft interrupt of the sound driver `[Live]`, except by a few drivers that mix in a task `[RE]` ([AHI](../09_devices/ahi_audio.md#the-path-of-a-sample)).
+- **input.device**, a task with priority 20 and not a process. It runs every input handler `[RE]` ([Input Path](../08_gui/input_path.md#the-handler-chain)) and the methods of a BOOPSI gadget at a click and, depending on the class, at a resize `[Live]` ([BOOPSI](../08_gui/boopsi_on_ppc.md#which-task-runs-your-method)). A method that waits there stops keyboard and mouse.
+- **`dos_filedir_notify`**, a process with priority 5, with FE Update 3 priority 4 ([System Processes](system_processes.md#update-3)). It calls the hooks of `NRF_CALL_HOOK` `[Live]` and serves all programs, so a slow hook holds up everybody's notifications ([Examining Objects](../05_dos/examining_objects.md#which-method), [DOS Internals](../05_dos/dos_internals.md)).
+- **The caller.** `BeginIO()` of a device runs in the task that sends the request, because exec passes the request directly to the device `[AutoDoc]` `exec.doc/BeginIO`, and that may be an interrupt: queue the work and return ([Exec Device Skeleton](../14_driver_development/exec_device_skeleton.md#waiting-in-beginio)). The functions of a vector-port file system run in the calling process, on its stack. Many callers can be inside at once, so these functions do take locks `[AutoDoc]` `dos.dospackets.doc` ([Handlers and File Systems](../05_dos/handlers_and_filesystems.md#way-2-vector-ports)).
+- **Your own task.** Only a task exception runs there, in user mode and on your stack `[Live]`, but between any two instructions. Whether it may wait or call DOS is not documented; not tested here. Set a flag and return.
+
 ---
 
 ## What Is Protected and What Is Not
@@ -209,6 +223,8 @@ constant           0x57230124  0x0c0  all read-only
 variable           0x5c8fb670  0x080  user read/write
 private block      0x58612000  0x080  user read/write
 ```
+
+exec 53.89 does not set `MEMATTRF_NOT_MAPPED`. It returns 0 for an unmapped address, and the program would print that as "user none" ([Virtual Memory and Pager](virtual_memory_pager.md#the-mmu-interface)) `[Live]`. All six addresses above are mapped.
 
 The interesting lines are the first two: the kernel's root structure and its jump table are as writable as the program's own variable.
 

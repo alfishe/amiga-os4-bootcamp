@@ -11,7 +11,7 @@ Put a 5 TiB disk into the machine and create a partition at 3 TiB in its Rigid D
 
 This is the state of large disks on AmigaOS 4.1: every layer has its own idea of how wide a block number is, and the layers do not check each other. The driver is 64-bit clean, the partition scanner nearly so, and the tested SmartFilesystem is not. The limit that is safe with everything is 2 TiB.
 
-On AmigaOS 3.x the question of partitions was simpler, because only one format existed and each disk driver read it by itself, from its own ROM. OS 4 moved this work into one library, **mounter.library**. It understands four layouts, gives names, chooses file systems by content, survives unplugging, and creates the boot nodes. The drivers only tell it that a unit exists.
+On AmigaOS 3.x the question of partitions was simpler, because only one format existed and each disk driver read it by itself, from its own ROM. OS 4 moved this work into one library, **mounter.library**. It understands four layouts (RDB, the Master Boot Record (MBR) and the GUID Partition Table (GPT) of the PC, and a medium without a table), gives names, chooses file systems by content, survives unplugging, and creates the boot nodes. The drivers only tell it that a unit exists.
 
 This article explains what the mounter does with a disk and where the limits are. How the boot nodes lead to a running system is told in [The DOS Boot](../02_boot/dos_boot.md); how blocks travel is told in [Block Storage](block_storage.md).
 
@@ -188,7 +188,13 @@ A block number of 32 bits and blocks of 512 bytes give 2 TiB. This is what each 
 | SmartFilesystem 1.293 | **Wraps.** A partition at block 6,442,450,944 was formatted and written at block 2,147,483,648 |
 | MBR | Cannot describe it: 32-bit start and size fields |
 
-And one trap that hits *all* GPT partitions of such a disk on SATA. The driver describes a disk above 2^32 sectors with 8 sectors per track, a smaller one with 1. The mounter calculates the cylinders of a GPT partition for its own track size, but the DOS device got the value 8. The first partition was looked for at 8 MiB instead of 1 MiB and appeared as "Uninitialized", with a warning of the FAT file system that the partition is larger than the disk. The same image on a USB port, where the driver always reports one sector per track, was mounted correctly `[Live]`.
+<img src="assets/large_disk_2tib_limit.svg" width="960" alt="A 5 TiB disk to scale: the partition at 3 TiB is written at 1 TiB. Bars below show that only the SATA driver and the GPT scanner reach the whole disk; five other layers end or go wrong at 2 TiB">
+
+*Drawn from the table and the output of `rdbinfo` [below](#a-complete-example) `[Live, emulated]`; the RDB row `[RE]`. The partition is `RHIGH`, 20 GiB.*
+
+The two block numbers differ by exactly 2^32, that is 2 TiB.
+
+And one trap hits *all* GPT partitions of such a disk on SATA: the driver describes a disk above 2^32 sectors with 8 sectors per track, a smaller one with 1. The mounter calculates the cylinders of a GPT partition for its own track size, but the DOS device got the value 8. The first partition was looked for at 8 MiB instead of 1 MiB and appeared as "Uninitialized", with a warning of the FAT file system that the partition is larger than the disk. The same image on a USB port, where the driver always reports one sector per track, was mounted correctly `[Live]`.
 
 A click on "Format" at this point would write into the wrong place.
 

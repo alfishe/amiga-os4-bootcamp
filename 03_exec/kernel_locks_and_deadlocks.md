@@ -40,7 +40,7 @@ None of them has a name. To identify one in a hung system, compare the address w
 
 ### Who Takes the VM Area Lock
 
-A search of the kernel for code that loads the address of this lock and obtains it gives this list for both versions `[RE]`:
+A search of the kernel for code that loads the address of this lock and obtains it gives this list for 53.89 and 54.30 `[RE]`:
 
 `AllocVecTagList`, `FreeMem` (also reached through `FreeVec`), `AvailMem`, `TypeOfMem`, `LockMem`, `UnlockMem`, `CachePreDMA`, `CachePostDMA`, `StartDMA`, `EndDMA`, `GetDMAList`, the paging code, and a few internal helpers.
 
@@ -56,18 +56,20 @@ An `AllocVecTags()` that needs a new slab passes through most of the locks:
 flowchart TB
     VM["VM area lock"] --> CA["cache lock"]
     CA --> BE["backend lock<br/>held while the slab grows"]
+    BE --> PL["page lock"]
     BE --> AR["area lock"]
     AR --> RM["resource map lock"]
     AR --> PH["page hash lock"]
     RM --> SA["struct allocator lock"]
     PH --> SA
-    BE --> PL["page lock"]
     PL -.->|"get, refill, PageMap"| BE
     PL -.->|"PageDrop: put"| SA
     SA -.->|"refill: PageGet"| PL
+    SA -.->|"refill: PageGet"| AR
+    SA -.->|"refill: PageMap"| BE
 ```
 
-Solid arrows show a consistent order. The dotted arrows are the problem: together with the others they close circles. The refill closes one more that is not drawn: its `PageGet` also takes the area lock of the heap it allocates from, while the allocator lock is held `[RE]`. A circle in this graph is a *possible* deadlock. It becomes a real one when two tasks are on different sides of it at the same moment, and nothing else keeps them apart.
+An arrow means: the first lock is held while the second is requested. The solid arrows alone have no circle. The dotted arrows are the problem: together with the others they close circles. Three of them start at the struct allocator lock, because the refill of an allocator runs with this lock held: its `PageGet` takes the page lock and the area lock of the heap it allocates from, its `PageMap` takes the backend lock `[RE]`. Each of the pairs page and backend, page and allocator, allocator and backend has already stopped a system, see [Hang 1](#hang-1-page-lock-against-backend-lock). The candidate C5 [below](#in-the-kernel) is not drawn. A circle in this graph is a *possible* deadlock. It becomes a real one when two tasks are on different sides of it at the same moment, and nothing else keeps them apart.
 
 The outer lock often does keep them apart. As long as both tasks come through `AllocVecTagList()`, the VM area lock lets only one of them in, and the order below does not matter. The trouble comes from callers that use the page layer directly: `NewStackRun()`, task creation, the refill of a struct allocator, extended memory objects.
 
@@ -118,11 +120,24 @@ The counts of hung and clean boots are in [Known Defects](../13_diagnostics/know
 
 Here only one task is involved, and there is no circle.
 
-1. A program passes a wrong address to `FreeVec()`. The address lies in a heap, but no page belongs to it.
-2. `FreeMem()` takes the VM area lock and calls the page-free function.
-3. That function finds no descriptor and calls `Alert(0x0100000F)`.
-4. `Alert()` suspends the calling task with `SuspendTask()`, so that the user can decide what to do with it.
-5. The task sleeps **with the lock**. The reporter, `reaper.task`, starts to write its report, needs the lock, and waits.
+```mermaid
+sequenceDiagram
+    participant P as Program
+    participant L as VM area lock
+    participant O as reaper.task, others
+    P->>L: FreeVec(wrong address): obtain
+    activate L
+    L-->>P: granted
+    Note over P: no page descriptor:<br/>Alert(0x0100000F)<br/>calls SuspendTask()
+    Note over P: sleeps,<br/>still the owner
+    Note over O: the report starts
+    O->>L: reaper.task: obtain, waits
+    O->>L: every task that allocates or frees: obtain, waits
+    Note over O: all of them<br/>wait forever
+    deactivate L
+```
+
+The wrong address lies in a heap, but no page belongs to it. `FreeMem()`, which does the work of `FreeVec()`, takes the VM area lock and calls the page-free function, and this function raises the alert. `Alert()` suspends the task so that the user can decide what to do with it, and the task sleeps **with the lock**. The bar shows how long the lock is held: to the end. The first victim is the reporter itself.
 
 Both page-free functions have this error, in 53.89, 54.30 and 54.57 `[RE]`; a freeze of this kind was seen with 54.57, too `[Live]`. With a program that made such a free, the stock kernel froze and the serial log ended here `[Live]` (x5000-emu, `docs/os4-defects.md` §2):
 
@@ -192,7 +207,7 @@ A partial reordering moved the deadlock to another pair. Clean boots alone did n
 
 ## Candidates
 
-The following places were found by reading the 54.30 code and in the reports of the lock checker (x5000-emu, `tools/os4-lockdep`). **Only C1 has been seen to stop a system, once.** The others are possibilities. They are listed so that someone who meets a freeze that is neither hang 1 nor hang 2 knows where to look.
+The following places were found by reading the 54.30 code and in the reports of the lock checker (x5000-emu, `tools/os4-lockdep`). "Both versions" means 53.89 and 54.30. **Only C1 has been seen to stop a system, once.** The others are possibilities. They are listed so that someone who meets a freeze that is neither hang 1 nor hang 2 knows where to look.
 
 ### In the Kernel
 
@@ -219,7 +234,7 @@ C2 to C4 have a common condition: memory is short or paging is active. A machine
 
 ### Outside the Kernel
 
-The lock checker reported 31 pairs of locks taken in both orders during a boot of 54.30 with some work in the Shell, none of them in the page layer `[Live]` (debug kernel, patched). The addresses were assigned to modules for this article by comparing the code in memory with the module files. Two groups matter; of the other five pairs, three are locks of graphics.library and intuition.library during start-up and two are in newlib.library.
+The lock checker reported 31 pairs of locks taken in both orders during a boot of 54.30 with some work in the Shell, none of them in the page layer `[Live]` (debug kernel, patched). The addresses were assigned to modules for this article by comparing the code in memory with the module files. Two groups matter, with 20 and 6 pairs; of the other five, three are locks of graphics.library and intuition.library during start-up and two are in newlib.library.
 
 **File handles and environment variables: probably harmless.** 20 of the 31 pairs consist of one fixed lock and many different ones. The fixed lock belongs to env-handler. The others are the optional locks inside dos.library file handles: the code checks for the word "FILE" in the object before it takes the lock at offset 64 `[RE]`. A program holds the lock of its handle while it calls the handler of `ENV:`; the handler holds its own lock while it closes a file that *it* has opened. These are two different handles. They look like one because the memory of a closed handle is used again at the same address (last freed, first reused). The checker compares addresses, not lifetimes `[Inferred]`.
 

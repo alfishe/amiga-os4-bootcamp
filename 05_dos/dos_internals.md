@@ -99,7 +99,7 @@ A file system that waits for the list can stop the machine: the holder of the li
 2. **Lower** the priority of the caller to −30 and try ten times more, with a pause of 5 ticks (0.1 s) after each attempt. Then restore the priority.
 3. Give up on the lock and go on under `Forbid()`:
    - **Add or remove**: look for a name conflict, or for the node, in the list as it is now. If this check fails, return `FALSE`. Otherwise send a message to `dos_nbmd_process` and return success. This process waits for the lock, works through **all** waiting messages under one lock, and frees them.
-   - **Rename**: change the name directly, **without the lock**. A reader that sleeps while it holds the list can find a different name afterwards.
+   - **Rename**: change the name directly, **without the lock**. A reader that sleeps while it holds the list can find a different name afterward.
 
 With a reader that held the list for 1.5 seconds, the call returned after 1002 ms, and the entry appeared later `[Live]`, 54.112. In 53.158 the same test took 1.6 s, until the reader had gone. So "non-blocking" means "does not wait forever". A handler that calls the function from its own process answers no packets during this second. And with priority −30 it gets the processor only when nothing else wants to run: beside a program that calculates at priority 0, the second can become as long as the calculation `[Inferred]`. A volume that appears late or a handler that is dead for a while on a busy system fits this pattern; it was not observed here.
 
@@ -142,6 +142,12 @@ When your function returns, `CleanupProcess()` runs. The order in 54.112 `[RE]`:
 | 9 | Death message, then death signal |
 | 10 | Workbench message is replied; the task ends |
 
+The bars show what still exists at each step:
+
+<img src="assets/process_cleanup.svg" width="900" alt="Bars over the ten cleanup steps: the process leaves the list at step 4, its streams close at step 5, it waits for children at step 7, its code stays until step 8, the death message comes at step 9 and the task ends at step 10; from step 5 to 8 the process is invisible but still busy">
+
+*Source: `CleanupProcess()` in dos.library 54.112 `[RE]`. The axis is the order of the steps, not time.*
+
 Steps 1 and 10 also explain what a program sees that starts another one with a Workbench message: the reply is the very last action, after the code is gone.
 
 Between steps 4 and 9 the process is invisible, but still busy with files and locks. For the parent there are thus two different ends. One is "not in the list any more", the other is "the death message has arrived". Only the second one says that the streams are closed.
@@ -154,7 +160,7 @@ A test confirmed the grid. The child of a process ended 1.9 s after its parent h
 
 ### WaitForChildExit() and CheckForChildExit()
 
-Both are real functions in 54.112 and stubs in 53.158 (see [Interface Catalog](../15_references/interface_catalog.md)). `CheckForChildExit()` calls `ProcessScan()` with a hook that looks for a process that was started as a child (`NP_Child`) and whose `pr_ParentID` is yours. `WaitForChildExit()` repeats that until nothing is found. Between two checks it first pauses for 10 ticks with `Delay()` and then sleeps in `Wait(0x100)` until the process list changes `[RE]`.
+Both are real functions in 54.112 and stubs in 53.158 (see [Interface Catalog](../15_references/interface_catalog.md)). From 54.94 to 54.106 `WaitForChildExit()` accepted only 0, for "all children", as its argument `[AutoDoc: dos.doc/WaitForChildExit]`. `CheckForChildExit()` calls `ProcessScan()` with a hook that looks for a process that was started as a child (`NP_Child`) and whose `pr_ParentID` is yours. `WaitForChildExit()` repeats that until nothing is found. Between two checks it first pauses for 10 ticks with `Delay()` and then sleeps in `Wait(0x100)` until the process list changes `[RE]`.
 
 **The wait has a gap before 54.120, and it is 0.2 seconds wide.** The autodoc says in its BUGS section that a child that ends between the check and the `Wait()` is missed, and that the parent then sleeps until some other process starts or ends `[AutoDoc: dos.doc/WaitForChildExit]`. It calls this "remotely possible". But the pause of 10 ticks lies in exactly this place, and in 54.112 a child that ends during the pause is missed nearly every time. In this test the process list was quiet, the parent told its child to end, and another process ended 3.5 s later `[Live]`, emulated Pegasos II and Sam460ex with the same result:
 
@@ -465,7 +471,7 @@ IDOS->UnLockDosList(LDF_VOLUMES | LDF_READ);
 
 - What `Close()` with a running request does to the asynchronous process in the end.
 - Whether later versions report the result of a change made by `dos_nbmd_process`.
-- The behavior of 54.121 and newer; the change in `CreateNewProc()` is taken from the autodoc only.
+- Most of the behavior of 54.121 and newer. Measured was only that 54.136 waits correctly directly after `CreateNewProcTags()` ([Processes](processes.md#how-a-process-ends)); the closing of the gap in 54.120 is taken from the autodoc.
 
 ## References
 

@@ -48,7 +48,10 @@ sequenceDiagram
     S-->>C: result
     C->>I: DoRender(object, ginfo)
     I->>C: GM_RENDER with RastPort
-    C-->>P: result
+    C-->>I: gadget is drawn
+    I-->>C: DoRender() returns
+    C-->>I: result of OM_SET
+    I-->>P: result
 ```
 
 1. A class is a `struct IClass` that starts with a `struct Hook`, the dispatcher.
@@ -102,13 +105,33 @@ The table comes from a test class that recorded the current task in each call. T
 |---|---|---|---|
 | Open, refresh, set attribute | `OM_SET`, `GM_RENDER`: application | `GM_DOMAIN`, `GM_LAYOUT`, `GM_EXTENT`, `GM_RENDER`: application | the same: application |
 | Resize | `GM_EXTENT`, `GM_RENDER`: **input.device** | `GM_LAYOUT`: **input.device**; `GM_EXTENT`, `GM_RENDER`: application, inside `WM_HANDLEINPUT` | `GM_LAYOUT`, `GM_EXTENT`, `GM_RENDER`: **input.device** |
-| Click | `GM_HITTEST`, `GM_GOACTIVE`, `GM_HANDLEINPUT`, `GM_GOINACTIVE` and the redraws: **input.device** | the same: **input.device** | not recorded |
+| Click | `GM_HITTEST`, `GM_GOACTIVE`, `GM_HANDLEINPUT`, `GM_GOINACTIVE` and the redraws: **input.device** | the same: **input.device** | the same: **input.device** |
 
-`[Live: intuition.library 54.26, layout.gadget 54.2, window.class 54.7]`. The first two rows are the same with 54.28, 54.8 and 54.14; the entry for opening with FALSE comes from there.
+`[Live: intuition.library 54.26, layout.gadget 54.2, window.class 54.7]`. The first two rows are the same with 54.28, 54.8 and 54.14.
+
+The diagram shows the two lower rows of the table. Only one arrow leaves the task of input.device: with a deferred layout the drawing moves to the application, `GM_LAYOUT` does not.
+
+```mermaid
+flowchart LR
+    subgraph ID["input.device task, priority 20"]
+        R(["Window is resized"])
+        N["GM_EXTENT, GM_RENDER"]
+        F["GM_LAYOUT, GM_EXTENT,<br/>GM_RENDER"]
+        D["GM_LAYOUT"]
+        R -->|"normal window"| N
+        R -->|"window.class,<br/>DeferLayout FALSE"| F
+        R -->|"window.class,<br/>DeferLayout TRUE"| D
+        C(["Gadget is clicked"]) --> H["GM_HITTEST"] --> A["GM_GOACTIVE,<br/>GM_HANDLEINPUT,<br/>GM_GOINACTIVE,<br/>with redraws"]
+    end
+    subgraph AP["Application task"]
+        W["WM_HANDLEINPUT:<br/>GM_EXTENT, GM_RENDER"]
+    end
+    D -->|"drawing deferred"| W
+```
 
 The task of input.device has priority 20. While your method runs there, no mouse and no keyboard event is processed for the whole system.
 
-The autodoc of layout.gadget says that deferring moves `GM_LAYOUT` to the application too. The measurement shows it in input.device. Follow the measurement: treat `GM_LAYOUT` as unsafe for DOS calls.
+The autodoc of layout.gadget says that deferring moves `GM_LAYOUT` to the application too. The measurement shows it in input.device. Follow the measurement: treat `GM_LAYOUT` as unsafe for DOS calls. Deferring works only in smart refresh windows (`WA_SmartRefresh`), and a program without window.class must handle the notifications `LAYOUT_RequestLayout` and `LAYOUT_RequestRefresh` itself `[AutoDoc layout_gc.doc]`.
 
 ### Consequences
 
@@ -332,7 +355,7 @@ level 80
 
 `GetAttr()` returned 80 as well, and `SetGadgetAttrs()` with 65 redrew the bar.
 
-What the example leaves out: the disabled state (`GFLG_DISABLED`, draw with `EmbossDisableRect()`), the keyboard, and restoring the old value when the right mouse button cancels the drag.
+What the example leaves out: the disabled state (`GFLG_DISABLED`, draw with `EmbossDisableRect()`), the keyboard (`GM_KEYTEST`, `GM_KEYGOACTIVE` and `GM_KEYGOINACTIVE` `[SDK intuition/gadgetclass.h]`), and restoring the old value when the right mouse button cancels the drag.
 
 ---
 

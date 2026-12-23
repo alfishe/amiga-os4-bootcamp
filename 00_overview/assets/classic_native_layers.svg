@@ -1,0 +1,62 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 590" font-family="'Menlo','Consolas','Courier New',monospace" font-size="12">
+<title>AmigaOS 4 on Classic and native machines as a stack of layers</title>
+<desc>Programs, ReAction, MUI, Intuition, graphics.library, Warp3D, dos, elf, USB stack and network stack are the same files for both. Kernel, drivers, start and hardware are separate for Classic and native machines.</desc>
+<defs><marker id="am" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="#cba6f7"/></marker><marker id="ap" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="#fab387"/></marker><marker id="at" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="#a6adc8"/></marker><marker id="ag" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="#a6e3a1"/></marker><marker id="ay" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="#f9e2af"/></marker><pattern id="hy" width="8" height="8" patternUnits="userSpaceOnUse"><path d="M0,8 L8,0" stroke="#f9e2af" stroke-width="2"/></pattern></defs>
+<rect x="0" y="0" width="960" height="590" rx="6" fill="#1e1e2e"/>
+<text x="480" y="30" fill="#cdd6f4" text-anchor="middle" font-size="15" font-weight="bold">The same system files, other ground below them</text>
+<text x="16" y="74" fill="#cdd6f4" font-weight="bold">Programs</text>
+<rect x="130" y="52" width="800" height="34" rx="3" fill="#a6e3a1" fill-opacity="0.22" stroke="#a6e3a1" stroke-width="1.5"/>
+<text x="530" y="73" fill="#cdd6f4" text-anchor="middle">one PowerPC binary for both, built for the common instruction set</text>
+<text x="16" y="126" fill="#cdd6f4" font-weight="bold">System</text>
+<text x="16" y="143" fill="#a6adc8" font-size="11">same files</text>
+<rect x="130" y="96" width="192.5" height="42" rx="3" fill="#a6e3a1" fill-opacity="0.22" stroke="#a6e3a1" stroke-width="1.5"/>
+<text x="226.25" y="113" fill="#cdd6f4" text-anchor="middle">ReAction</text>
+<text x="226.25" y="129" fill="#a6adc8" text-anchor="middle" font-size="11">except 2 gadget classes</text>
+<rect x="332.5" y="96" width="192.5" height="42" rx="3" fill="#a6e3a1" fill-opacity="0.22" stroke="#a6e3a1" stroke-width="1.5"/>
+<text x="428.75" y="121" fill="#cdd6f4" text-anchor="middle">MUI</text>
+<rect x="535" y="96" width="192.5" height="42" rx="3" fill="#a6e3a1" fill-opacity="0.22" stroke="#a6e3a1" stroke-width="1.5"/>
+<text x="631.25" y="121" fill="#cdd6f4" text-anchor="middle">Intuition</text>
+<rect x="737.5" y="96" width="192.5" height="42" rx="3" fill="#a6e3a1" fill-opacity="0.22" stroke="#a6e3a1" stroke-width="1.5"/>
+<text x="833.75" y="121" fill="#cdd6f4" text-anchor="middle">graphics.library</text>
+<rect x="130" y="148" width="192.5" height="42" rx="3" fill="#a6e3a1" fill-opacity="0.22" stroke="#a6e3a1" stroke-width="1.5"/>
+<text x="226.25" y="173" fill="#cdd6f4" text-anchor="middle">dos, elf</text>
+<rect x="332.5" y="148" width="192.5" height="42" rx="3" fill="#a6e3a1" fill-opacity="0.22" stroke="#a6e3a1" stroke-width="1.5"/>
+<text x="428.75" y="173" fill="#cdd6f4" text-anchor="middle">Warp3D</text>
+<rect x="535" y="148" width="192.5" height="42" rx="3" fill="#a6e3a1" fill-opacity="0.22" stroke="#a6e3a1" stroke-width="1.5"/>
+<text x="631.25" y="173" fill="#cdd6f4" text-anchor="middle">USB stack</text>
+<rect x="737.5" y="148" width="192.5" height="42" rx="3" fill="#a6e3a1" fill-opacity="0.22" stroke="#a6e3a1" stroke-width="1.5"/>
+<text x="833.75" y="173" fill="#cdd6f4" text-anchor="middle">network stack</text>
+<line x1="16" y1="212" x2="944" y2="212" stroke="#f9e2af" stroke-width="1.5" stroke-dasharray="6,4"/>
+<text x="480" y="234" fill="#f9e2af" text-anchor="middle">below this line the two sides differ</text>
+<text x="325" y="262" fill="#fab387" text-anchor="middle" font-size="14" font-weight="bold">Classic</text>
+<text x="735" y="262" fill="#89b4fa" text-anchor="middle" font-size="14" font-weight="bold">Native</text>
+<text x="16" y="298" fill="#cdd6f4" font-weight="bold">Kernel</text>
+<rect x="130" y="274" width="390" height="40" rx="3" fill="#fab387" fill-opacity="0.22" stroke="#fab387" stroke-width="1.5"/>
+<text x="142" y="298" fill="#cdd6f4">one kernel, &quot;Classic PowerPC&quot;</text>
+<rect x="540" y="274" width="390" height="40" rx="3" fill="#89b4fa" fill-opacity="0.22" stroke="#89b4fa" stroke-width="1.5"/>
+<text x="552" y="298" fill="#cdd6f4">another kernel file for each machine</text>
+<text x="16" y="366" fill="#cdd6f4" font-weight="bold">Drivers</text>
+<rect x="130" y="324" width="390" height="76" rx="3" fill="#fab387" fill-opacity="0.22" stroke="#fab387" stroke-width="1.5"/>
+<text x="142" y="349" fill="#cdd6f4">custom chips, floppy, on-board IDE</text>
+<text x="142" y="366" fill="#cdd6f4">Zorro cards, some drivers 68k code</text>
+<text x="142" y="383" fill="#cdd6f4">PCI cards behind a bus board</text>
+<rect x="540" y="324" width="390" height="76" rx="3" fill="#89b4fa" fill-opacity="0.22" stroke="#89b4fa" stroke-width="1.5"/>
+<text x="552" y="349" fill="#cdd6f4">PCI, AGP and PCI Express cards</text>
+<text x="552" y="366" fill="#cdd6f4">SoC: SATA, USB 2.0, network port</text>
+<text x="552" y="383" fill="#cdd6f4">(which of them: depends on the machine)</text>
+<text x="16" y="444" fill="#cdd6f4" font-weight="bold">Start</text>
+<rect x="130" y="410" width="390" height="60" rx="3" fill="#fab387" fill-opacity="0.22" stroke="#fab387" stroke-width="1.5"/>
+<text x="142" y="435.5" fill="#cdd6f4">68k with the Kickstart 3.x ROM,</text>
+<text x="142" y="452.5" fill="#cdd6f4">then C:BootLoader</text>
+<rect x="540" y="410" width="390" height="60" rx="3" fill="#89b4fa" fill-opacity="0.22" stroke="#89b4fa" stroke-width="1.5"/>
+<text x="552" y="435.5" fill="#cdd6f4">PowerPC with firmware,</text>
+<text x="552" y="452.5" fill="#cdd6f4">then amigaboot and the loader</text>
+<text x="16" y="514" fill="#cdd6f4" font-weight="bold">Hardware</text>
+<rect x="130" y="480" width="390" height="60" rx="3" fill="#fab387" fill-opacity="0.22" stroke="#fab387" stroke-width="1.5"/>
+<text x="142" y="505.5" fill="#cdd6f4">603e or 604e, the 68k held in reset</text>
+<text x="142" y="522.5" fill="#cdd6f4">custom chips, chip memory, Zorro</text>
+<rect x="540" y="480" width="390" height="60" rx="3" fill="#89b4fa" fill-opacity="0.22" stroke="#89b4fa" stroke-width="1.5"/>
+<text x="552" y="505.5" fill="#cdd6f4">G3 and G4, 440EP, 460EX, PA6T, e5500, e500</text>
+<text x="552" y="522.5" fill="#cdd6f4">no custom chips</text>
+<text x="16" y="570" fill="#a6adc8">&quot;Same files&quot;: compared on the discs of 2014 for Classic, Pegasos II and Sam460ex. Not to scale.</text>
+</svg>

@@ -153,7 +153,7 @@ struct SamplerUnit
     struct SamplerBase *base;
     struct Task        *task;
     struct Task        *waiter;      /* task that starts or stops the unit */
-    volatile uint32     state;       /* one of the values below */
+    volatile uint32     state;       /* one of the values above */
     volatile BOOL       quit;
     volatile uint8      seed;        /* first sample, set with CMD_WRITE */
 };

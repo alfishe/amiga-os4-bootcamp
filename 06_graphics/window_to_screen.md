@@ -114,14 +114,11 @@ In step 1, before it takes the first rectangle, the task calls `WaitTOF()` if ve
 
 ### Why this gives 30 updates per second
 
-```text
-vertical blank   |0        |16.7     |33.3     |50.0     |66.7   ms
-compose + copy    ##                  ##                  ##
-timer 16.7 ms       ---------          ---------           -----
-WaitTOF()                    ---------          ---------
-```
+<img src="assets/compose_task_rhythm.svg" width="980" alt="Timing of compose.task over 100 ms: at 50 Hz composition and the 16.7 ms timer fit into one frame and give 50 updates per second; at 60 Hz the timer ends just after a blank and the task waits for the next one, 30 updates; at 75 Hz every second blank is lost, 37.5 updates">
 
-The timer starts after the composition, so it ends just *after* the next vertical blank. `WaitTOF()` then waits for the one after that.
+*Loop: [RE: intuition.library 54.28]. The row for 60 Hz agrees with the measurement below [Live, emulated card]; the rows for 50 and 75 Hz are [Inferred] from the loop. The width of the composition is not measured and not to scale.*
+
+The timer starts after the composition, so at 60 Hz it ends just *after* the next vertical blank. `WaitTOF()` then waits for the one after that. A frame of 20.0 ms leaves room for both waits, a frame of 13.3 ms does not.
 
 | Setting | Updates of the screen | Interval, median |
 |---|---|---|
@@ -189,7 +186,7 @@ The display engine of the card reads the screen bitmap line by line. A change of
 
 The mouse pointer is not part of the composition. It is a separate layer of the display engine; the driver sets position and image by registers ([Graphics Drivers](graphics_drivers.md#boardinfo-the-real-interface)). In the screen bitmap no pixel differed under the pointer [Live, emulated card]. Two things follow:
 
-- The pointer moves smoothly at the full refresh rate, windows follow at half of it.
+- The pointer moves smoothly at the full refresh rate, windows follow at the rate of `compose.task`: half of it at 60 Hz.
 - **A moving pointer does not show that the graphics system is alive.** If `compose.task` or the GPU hangs, the pointer can still move, because input.device updates it [Inferred].
 
 ### Moving a window

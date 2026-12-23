@@ -88,22 +88,32 @@ The driver for a Radeon HD on the 2D side says nothing about 3D. A 2D driver can
 
 ## Bridges and Newer Paths
 
-**Old programs on new cards.** Two commercial Warp3D drivers fill the gap for Radeon HD cards. `W3D_SI` (2015) implements Warp3D for Southern Islands. **NovaBridge** (first release in the Nova change log: 54.1, March 2021; on sale in 2022) is a Warp3D hardware driver that issues Nova calls, so Warp3D and MiniGL programs run on every card Nova supports [Web 4]. Both are placed in `LIBS:Warp3D/HWdrivers/`; an application sees an ordinary Warp3D driver and needs no change. Neither was available for tests here.
+**Old programs on new cards.** Two commercial Warp3D drivers fill the gap for Radeon HD cards. `W3D_SI` (2015) implements Warp3D for Southern Islands. **NovaBridge** (first release in the Nova change log: 54.1, March 2021; on sale in 2022) is a Warp3D hardware driver that issues Nova calls, so Warp3D and MiniGL programs run on every card Nova supports [Web 4]. Both are placed in `LIBS:Warp3D/HWdrivers/`; an application sees an ordinary Warp3D driver and needs no change. The readme of Nova 54.16 names three limits of NovaBridge: no chroma test, no line stippling and no logic operations [AutoDoc Warp3D Nova Readme for 54.16]. Neither driver was available for tests here.
 
 **OpenGL 2.x programs.** GL4ES translates desktop OpenGL up to about 2.1 to OpenGL ES 2 [Web 5]. It is not part of SDK 54.25; the cross-compiler image used here ([Image and Installer](../12_toolchain/sdk_layout.md#image-and-installer)) adds its headers, a shared object `libGL.so.1` for the clib4 C library, and ported examples in `Examples/GL4ES` [SDK].
 
 **Mesa.** In August 2026 a port of Mesa 26.1.5 was released. Its author states OpenGL up to 4.6 and OpenGL ES up to 3.2, on Southern Islands and Polaris cards, and says that it bypasses both ogles2.library and Warp3DNova.library and talks to the Radeon drivers directly [Web 6]. The headers of its `mesa.library` are not in SDK 54.25 but in the cross-compiler image, including `MesaIFace` with its `MesaCreateContext` [SDK interfaces/mesa.h]. The package needs the RadeonHD 3.x or 5.x, or the RadeonRX 2.x driver; none of them can be tested on the reference machine. The performance claims in its readme are the author's.
 
+The diagram shows the ways side by side. GL4ES and NovaBridge meet in Nova; `W3D_SI` and Mesa pass it by.
+
 ```mermaid
 graph LR
-    subgraph old["Old cards"]
-        W1["Warp3D"] --> C1["R200 and older"]
+    subgraph prog["Programs"]
+        W1["Warp3D, MiniGL"]
+        GL["OpenGL 2.x"]
+        G4["OpenGL up to 4.6"]
     end
-    subgraph new["New cards"]
-        W2["Warp3D"] --> NB["NovaBridge"] --> NV["Nova"]
-        NV --> C2["Southern Islands, Polaris"]
-        MS["mesa.library"] --> C2
-    end
+    W1 --> WL["Warp3D.library"]
+    GL --> GE["GL4ES"] --> OE["ogles2.library"] --> NV["Warp3DNova.library"]
+    G4 --> MS["mesa.library"]
+    WL --> OD["drivers for old cards"] --> C1["R200 and older"]
+    WL --> SI["W3D_SI"] --> C2["Southern Islands"]
+    WL --> NB["NovaBridge"] --> NV
+    NV --> C2
+    NV --> C3["Polaris"]
+    MS --> RD["RadeonHD or RadeonRX driver"]
+    RD --> C2
+    RD --> C3
 ```
 
 ---

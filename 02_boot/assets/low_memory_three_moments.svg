@@ -1,0 +1,115 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 980 700" font-family="'Menlo','Consolas','Courier New',monospace" font-size="12">
+<title>Physical memory at three moments of the boot</title>
+<desc>amigaboot puts the raw files at the top of memory. The loader builds the Kickstart from 0x01800000. The kernel then overwrites the loader with its page table and frees everything else.</desc>
+<defs>
+<marker id="a89b4fa" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="10" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#89b4fa"/></marker>
+</defs>
+<rect x="0" y="0" width="980" height="700" rx="6" fill="#1e1e2e"/>
+<text x="490.0" y="28" text-anchor="middle" font-size="15" font-weight="bold" fill="#cdd6f4">The same RAM at three moments</text>
+<text x="248.0" y="58" text-anchor="middle" font-size="13" font-weight="bold" fill="#cdd6f4">1  amigaboot has loaded</text>
+<text x="248.0" y="75" text-anchor="middle" fill="#a6adc8">before the jump to the loader</text>
+<text x="538.0" y="58" text-anchor="middle" font-size="13" font-weight="bold" fill="#cdd6f4">2  the loader has finished</text>
+<text x="538.0" y="75" text-anchor="middle" fill="#a6adc8">before the call of HAL_start</text>
+<text x="828.0" y="58" text-anchor="middle" font-size="13" font-weight="bold" fill="#cdd6f4">3  the kernel runs</text>
+<text x="828.0" y="75" text-anchor="middle" fill="#a6adc8">phase 4 of the cold start</text>
+<text x="112" y="92" text-anchor="end" fill="#a6adc8">T</text>
+<line x1="114" y1="88" x2="120" y2="88" stroke="#7f849c" stroke-width="1" stroke-dasharray="2,3"/>
+<line x1="376" y1="88" x2="410" y2="88" stroke="#7f849c" stroke-width="1" stroke-dasharray="2,3"/>
+<line x1="666" y1="88" x2="700" y2="88" stroke="#7f849c" stroke-width="1" stroke-dasharray="2,3"/>
+<text x="112" y="142" text-anchor="end" fill="#a6adc8">T - 64 MiB</text>
+<line x1="114" y1="138" x2="120" y2="138" stroke="#7f849c" stroke-width="1" stroke-dasharray="2,3"/>
+<line x1="376" y1="138" x2="410" y2="138" stroke="#7f849c" stroke-width="1" stroke-dasharray="2,3"/>
+<line x1="666" y1="138" x2="700" y2="138" stroke="#7f849c" stroke-width="1" stroke-dasharray="2,3"/>
+<text x="112" y="182" text-anchor="end" fill="#a6adc8">T - 96 MiB</text>
+<line x1="114" y1="178" x2="120" y2="178" stroke="#7f849c" stroke-width="1" stroke-dasharray="2,3"/>
+<line x1="376" y1="178" x2="410" y2="178" stroke="#7f849c" stroke-width="1" stroke-dasharray="2,3"/>
+<line x1="666" y1="178" x2="700" y2="178" stroke="#7f849c" stroke-width="1" stroke-dasharray="2,3"/>
+<text x="112" y="242" text-anchor="end" fill="#a6adc8">0x02400000</text>
+<line x1="114" y1="238" x2="120" y2="238" stroke="#7f849c" stroke-width="1" stroke-dasharray="2,3"/>
+<line x1="376" y1="238" x2="410" y2="238" stroke="#7f849c" stroke-width="1" stroke-dasharray="2,3"/>
+<line x1="666" y1="238" x2="700" y2="238" stroke="#7f849c" stroke-width="1" stroke-dasharray="2,3"/>
+<text x="112" y="292" text-anchor="end" fill="#a6adc8">0x02120000</text>
+<line x1="114" y1="288" x2="120" y2="288" stroke="#7f849c" stroke-width="1" stroke-dasharray="2,3"/>
+<line x1="376" y1="288" x2="410" y2="288" stroke="#7f849c" stroke-width="1" stroke-dasharray="2,3"/>
+<line x1="666" y1="288" x2="700" y2="288" stroke="#7f849c" stroke-width="1" stroke-dasharray="2,3"/>
+<text x="112" y="332" text-anchor="end" fill="#a6adc8">0x02000000</text>
+<line x1="114" y1="328" x2="120" y2="328" stroke="#7f849c" stroke-width="1" stroke-dasharray="2,3"/>
+<line x1="376" y1="328" x2="410" y2="328" stroke="#7f849c" stroke-width="1" stroke-dasharray="2,3"/>
+<line x1="666" y1="328" x2="700" y2="328" stroke="#7f849c" stroke-width="1" stroke-dasharray="2,3"/>
+<text x="112" y="382" text-anchor="end" fill="#a6adc8">0x01800000</text>
+<line x1="114" y1="378" x2="120" y2="378" stroke="#7f849c" stroke-width="1" stroke-dasharray="2,3"/>
+<line x1="376" y1="378" x2="410" y2="378" stroke="#7f849c" stroke-width="1" stroke-dasharray="2,3"/>
+<line x1="666" y1="378" x2="700" y2="378" stroke="#7f849c" stroke-width="1" stroke-dasharray="2,3"/>
+<text x="112" y="442" text-anchor="end" fill="#a6adc8">0x01000000</text>
+<line x1="114" y1="438" x2="120" y2="438" stroke="#7f849c" stroke-width="1" stroke-dasharray="2,3"/>
+<line x1="376" y1="438" x2="410" y2="438" stroke="#7f849c" stroke-width="1" stroke-dasharray="2,3"/>
+<line x1="666" y1="438" x2="700" y2="438" stroke="#7f849c" stroke-width="1" stroke-dasharray="2,3"/>
+<text x="112" y="562" text-anchor="end" fill="#a6adc8">0x00200000</text>
+<line x1="114" y1="558" x2="120" y2="558" stroke="#7f849c" stroke-width="1" stroke-dasharray="2,3"/>
+<line x1="376" y1="558" x2="410" y2="558" stroke="#7f849c" stroke-width="1" stroke-dasharray="2,3"/>
+<line x1="666" y1="558" x2="700" y2="558" stroke="#7f849c" stroke-width="1" stroke-dasharray="2,3"/>
+<text x="112" y="592" text-anchor="end" fill="#a6adc8">0x00005C3A</text>
+<line x1="114" y1="588" x2="120" y2="588" stroke="#7f849c" stroke-width="1" stroke-dasharray="2,3"/>
+<line x1="376" y1="588" x2="410" y2="588" stroke="#7f849c" stroke-width="1" stroke-dasharray="2,3"/>
+<line x1="666" y1="588" x2="700" y2="588" stroke="#7f849c" stroke-width="1" stroke-dasharray="2,3"/>
+<text x="112" y="616" text-anchor="end" fill="#a6adc8">0x00003200</text>
+<line x1="114" y1="612" x2="120" y2="612" stroke="#7f849c" stroke-width="1" stroke-dasharray="2,3"/>
+<line x1="376" y1="612" x2="410" y2="612" stroke="#7f849c" stroke-width="1" stroke-dasharray="2,3"/>
+<line x1="666" y1="612" x2="700" y2="612" stroke="#7f849c" stroke-width="1" stroke-dasharray="2,3"/>
+<text x="112" y="648" text-anchor="end" fill="#a6adc8">0x00000000</text>
+<line x1="114" y1="644" x2="120" y2="644" stroke="#7f849c" stroke-width="1" stroke-dasharray="2,3"/>
+<line x1="376" y1="644" x2="410" y2="644" stroke="#7f849c" stroke-width="1" stroke-dasharray="2,3"/>
+<line x1="666" y1="644" x2="700" y2="644" stroke="#7f849c" stroke-width="1" stroke-dasharray="2,3"/>
+<rect x="120" y="88" width="256" height="50" rx="3" fill="#fab387" fill-opacity="0.22" stroke="#fab387" stroke-width="1.5"/>
+<text x="248.0" y="109.2" text-anchor="middle" fill="#cdd6f4">raw files, module list,</text>
+<text x="248.0" y="125.2" text-anchor="middle" fill="#a6adc8">boot information block</text>
+<rect x="120" y="138" width="256" height="40" rx="3" fill="#f9e2af" fill-opacity="0.22" stroke="#f9e2af" stroke-width="1.5"/>
+<text x="248.0" y="162.2" text-anchor="middle" fill="#cdd6f4">heap of amigaboot</text>
+<rect x="120" y="178" width="256" height="350" rx="3" fill="#7f849c" fill-opacity="0.06" stroke="#7f849c" stroke-width="1.5"/>
+<text x="248.0" y="357.2" text-anchor="middle" fill="#a6adc8">free</text>
+<rect x="120" y="528" width="256" height="30" rx="3" fill="#f9e2af" fill-opacity="0.22" stroke="#f9e2af" stroke-width="1.5"/>
+<text x="248.0" y="547.2" text-anchor="middle" fill="#cdd6f4">amigaboot</text>
+<rect x="120" y="558" width="256" height="86" rx="3" fill="#7f849c" fill-opacity="0.06" stroke="#7f849c" stroke-width="1.5"/>
+<text x="248.0" y="605.2" text-anchor="middle" fill="#a6adc8">free</text>
+<rect x="410" y="88" width="256" height="50" rx="3" fill="#fab387" fill-opacity="0.1" stroke="#fab387" stroke-width="1.5" stroke-dasharray="5,4"/>
+<text x="538.0" y="109.2" text-anchor="middle" fill="#cdd6f4">raw files</text>
+<text x="538.0" y="125.2" text-anchor="middle" fill="#a6adc8">read, no longer needed</text>
+<rect x="410" y="138" width="256" height="100" rx="3" fill="#7f849c" fill-opacity="0.06" stroke="#7f849c" stroke-width="1.5"/>
+<text x="538.0" y="192.2" text-anchor="middle" fill="#a6adc8">free</text>
+<rect x="410" y="238" width="256" height="50" rx="3" fill="#a6e3a1" fill-opacity="0.22" stroke="#a6e3a1" stroke-width="1.5"/>
+<text x="538.0" y="267.2" text-anchor="middle" fill="#cdd6f4">data area</text>
+<rect x="410" y="288" width="256" height="40" rx="3" fill="#a6e3a1" fill-opacity="0.22" stroke="#a6e3a1" stroke-width="1.5"/>
+<text x="538.0" y="312.2" text-anchor="middle" fill="#cdd6f4">read-only area</text>
+<rect x="410" y="328" width="256" height="50" rx="3" fill="#a6e3a1" fill-opacity="0.22" stroke="#a6e3a1" stroke-width="1.5"/>
+<text x="538.0" y="357.2" text-anchor="middle" fill="#cdd6f4">code area</text>
+<rect x="410" y="378" width="256" height="60" rx="3" fill="#f9e2af" fill-opacity="0.22" stroke="#f9e2af" stroke-width="1.5"/>
+<text x="538.0" y="404.2" text-anchor="middle" fill="#cdd6f4">loader at 0x01000000</text>
+<text x="538.0" y="420.2" text-anchor="middle" fill="#a6adc8">in use until the hand-over</text>
+<rect x="410" y="438" width="256" height="150" rx="3" fill="#7f849c" fill-opacity="0.06" stroke="#7f849c" stroke-width="1.5"/>
+<text x="538.0" y="509.2" text-anchor="middle" fill="#a6adc8">free; loader scratch</text>
+<text x="538.0" y="525.2" text-anchor="middle" fill="#a6adc8">grows down from 0x00FFFFF0</text>
+<rect x="410" y="588" width="256" height="24" rx="3" fill="#a6e3a1" fill-opacity="0.22" stroke="#a6e3a1" stroke-width="1.5"/>
+<text x="538.0" y="604.2" text-anchor="middle" fill="#cdd6f4">module table</text>
+<rect x="410" y="612" width="256" height="32" rx="3" fill="#7f849c" fill-opacity="0.06" stroke="#7f849c" stroke-width="1.5"/>
+<text x="538.0" y="632.2" text-anchor="middle" fill="#a6adc8">free</text>
+<rect x="700" y="88" width="256" height="150" rx="3" fill="#7f849c" fill-opacity="0.06" stroke="#7f849c" stroke-width="1.5"/>
+<text x="828.0" y="159.2" text-anchor="middle" fill="#a6adc8">free page pool</text>
+<text x="828.0" y="175.2" text-anchor="middle" fill="#a6adc8">raw files are gone</text>
+<rect x="700" y="238" width="256" height="50" rx="3" fill="#a6e3a1" fill-opacity="0.22" stroke="#a6e3a1" stroke-width="1.5"/>
+<text x="828.0" y="267.2" text-anchor="middle" fill="#cdd6f4">data, from 0x02140000 *</text>
+<rect x="700" y="288" width="256" height="40" rx="3" fill="#a6e3a1" fill-opacity="0.22" stroke="#a6e3a1" stroke-width="1.5"/>
+<text x="828.0" y="312.2" text-anchor="middle" fill="#cdd6f4">constants</text>
+<rect x="700" y="328" width="256" height="50" rx="3" fill="#a6e3a1" fill-opacity="0.22" stroke="#a6e3a1" stroke-width="1.5"/>
+<text x="828.0" y="357.2" text-anchor="middle" fill="#cdd6f4">code, write-protected</text>
+<rect x="700" y="378" width="256" height="60" rx="3" fill="#89b4fa" fill-opacity="0.22" stroke="#89b4fa" stroke-width="1.5"/>
+<text x="828.0" y="404.2" text-anchor="middle" fill="#cdd6f4">page table, 8 MiB</text>
+<text x="828.0" y="420.2" text-anchor="middle" fill="#a6adc8">overwrites the loader</text>
+<rect x="700" y="438" width="256" height="174" rx="3" fill="#7f849c" fill-opacity="0.06" stroke="#7f849c" stroke-width="1.5"/>
+<text x="828.0" y="521.2" text-anchor="middle" fill="#a6adc8">free page pool</text>
+<text x="828.0" y="537.2" text-anchor="middle" fill="#a6adc8">module table was copied</text>
+<rect x="700" y="612" width="256" height="32" rx="3" fill="#89b4fa" fill-opacity="0.22" stroke="#89b4fa" stroke-width="1.5"/>
+<text x="828.0" y="632.2" text-anchor="middle" fill="#cdd6f4">vectors, to 0x00002FFF</text>
+<path d="M666,408 L697,408" fill="none" stroke="#89b4fa" stroke-width="2" marker-end="url(#a89b4fa)"/>
+<text x="24" y="672" fill="#a6adc8">* Column 2: stock kernel, 47 modules. Column 3: debug kernel, 48 modules; its data area ends at 0x0239FFFF.</text>
+<text x="24" y="690" fill="#a6adc8">T = top of the RAM that a loader may use. Not to scale; a left label names the lower edge of the band above it.</text>
+</svg>

@@ -58,11 +58,34 @@ The mounter understands four layouts: GPT, MBR, RDB, and media without partition
 
 ### Three Finders
 
+Both generations fill the same list. Nothing after it knows how a node got there:
+
+```mermaid
+flowchart LR
+    subgraph PULL["Pull: Pegasos II, Sam460ex"]
+        CFG["diskboot.config"] -->|"driver names"| DB["diskboot, -45:<br/>opens drivers,<br/>tries units"]
+    end
+    subgraph PUSH["Push: X5000"]
+        SATA["p5020sata.device"] -->|"AnnounceDevice()"| MNT["mounter.library, -45:<br/>reads GPT, MBR, RDB"]
+        USB["massstorage.usbfd"] -->|"AnnounceDevice()"| MNT
+    end
+    CFG -.->|"only without<br/>diskboot"| MB["mediaboot, -46:<br/>opens drivers,<br/>tries units"]
+    DB -->|"AddBootNode()"| ML["MountList of<br/>expansion.library"]
+    MNT -->|"AddBootNode()"| ML
+    ML --> BM["bootmenu, -50:<br/>preferred device"]
+    BM --> ST["strap, -60:<br/>picks a node"]
+    ST --> DOS["dos.library"]
+```
+
+*Numbers are resident priorities. The X5000 contains both paths, but `diskboot` finds none of its drivers there. Emulated machines `[Live]`; calls of `massstorage.usbfd` 53.83 and `mediaboot` 53.19 `[RE]`.*
+
+`mediaboot` has no arrow to the list. Its code opens and closes each unit and adds no node itself `[RE]`. The drivers probably announce their disks at that moment `[Inferred]`; the path was not observed.
+
 | Resident | Priority | Method | On the observed X5000 |
 |---|---|---|---|
 | `diskboot` | −45 | opens the drivers named in `diskboot.config` | none of them is present |
 | `mounter.library` | −45 | waits for announcements | mounts the SATA disk |
-| `mediaboot` | −46 | mounts static devices without diskboot | `Diskboot is present. Skip mounting static devices.` |
+| `mediaboot` | −46 | only without `diskboot`: opens the drivers of the same list | `Diskboot is present. Skip mounting static devices.` |
 
 A line in `diskboot.config` has the form `device units flags`, for example `sii3114ide.device 16 3`. Flag 1 means hard disks, 2 optical drives, 3 both. Values from 4 up include logical units. The file is a data module of the Kickstart, so a change needs a reboot. For an older PCI controller, both the driver and `diskboot.config` must be in the kicklayout. See [Kicklayout and Loader](kicklayout_and_loader.md).
 
@@ -101,12 +124,13 @@ The name is short for bootstrap. For each node in the list, 53.4 does the follow
 
 ```mermaid
 flowchart TD
-    A["next node in MountList"] --> B{"ln_Type is<br/>NT_BOOTNODE?"}
+    A["next node in MountList"] -->|"no more nodes"| N["No boot device found:<br/>picture that asks for a disk"]
+    A --> B{"ln_Type is<br/>NT_BOOTNODE?"}
     B -->|"no"| A
     B -->|"yes"| J{"boot blocks declared<br/>in the DosEnvec?"}
+    J -->|"no"| C{"ln_Name =<br/>ConfigDev?"}
     J -->|"yes"| K["read them; if valid,<br/>boot from their code"]
     K -->|"invalid"| A
-    J -->|"no"| C{"ln_Name =<br/>ConfigDev?"}
     C -->|"0"| A
     C -->|"1"| F["move the node to the head<br/>of the list"]
     C -->|"pointer"| D{"board has a valid<br/>DiagArea with boot code?"}
@@ -119,7 +143,7 @@ flowchart TD
     H --> I["InitResident:<br/>does not return on success"]
 ```
 
-**Boot blocks come first.** If the environment vector of a node has more than 18 entries and `de_BootSectors` is not 0, `strap` treats the partition as a boot block device. It opens the driver, reads the blocks and checks for `BOOT` or `DOS` and for the checksum. An invalid block means "next node", not "start dos.library". This holds for a hard disk partition as well as for a floppy. Partitions that shall start dos.library directly need 0 there.
+**Boot blocks come first.** If the environment vector of a node has more than 18 entries and `de_BootSectors` is not 0, `strap` treats the partition as a boot block device. It opens the driver, reads the blocks and checks for `BOOT` or `DOS` and for the checksum. An invalid block means "next node", not "start dos.library". This holds for a hard disk partition as well as for a floppy. Partitions that are meant to start dos.library directly need 0 there.
 
 Read the first step in the disassembly together with a strange line in the log: `Skipping non-boot node 0x6FFA83E2 (type = 111)`. No driver added such a node. The address is expansion.library's base plus 0x4A, which is the offset of `MountList` in `struct ExpansionBase` (74). So `strap` starts its walk **at the list header itself** and treats it as the first node. The "type" 111 is 0x6F, the first byte of the pointer in `lh_TailPred`. The check for `NT_BOOTNODE` (16) rejects it. The line is harmless `[Inferred]`, from the address arithmetic and the live values. The logs of other machines agree: the Pegasos II and Sam460ex print the same address, and Classic, whose heap ends at 0x3FFFFFFF, prints `0x3FFA83E2 (type = 63)`, which is 0x3F `[Live]`.
 
@@ -172,7 +196,7 @@ EndIf
 
 The two hooks differ. `User-Startup` runs **in the foreground**: a command there that waits stops the boot before the Workbench. `Network-Startup` runs in the background, so nothing after it can assume that the network is up.
 
-In the log, the tasks appear in this order: `IPrefs`, the USB stack process, `Mounter Companion Process`, `ConClip`, `RexxMaster`, `Workbench`, then the network programs `[Live]`. The last two are a race: both sides run in the background, and another start can show another order `[Inferred]`. `LoadWB` starts the Workbench process and returns. The Workbench then starts the programs in the list of the `WBStartup` preferences. It opens the drawer `SYS:WBStartup` only if that list cannot be read `[RE]` workbench.library 53.53 and 53.62. Details: [From Startup-Sequence to Workbench](startup_to_workbench.md).
+In the log, the tasks appear in this order: `IPrefs`, the USB stack process, `Mounter Companion Process`, `ConClip`, `RexxMaster`, `TCP/IP Log`, `Workbench`, then the other three TCP/IP processes `[Live]`. Network and Workbench are a race: both run beside the script, and with dos 54.112 all four TCP/IP processes appeared before `Workbench` `[Live]`. `LoadWB` starts the Workbench process and returns. The Workbench then starts the programs in the list of the `WBStartup` preferences. It opens the drawer `SYS:WBStartup` only if that list cannot be read `[RE]` workbench.library 53.53 and 53.62. Details: [From Startup to Workbench](startup_to_workbench.md).
 
 ## Example: Show the Mounted Partitions and Their Boot Priority
 

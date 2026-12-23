@@ -1,0 +1,53 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 560" font-family="'Menlo','Consolas','Courier New',monospace" font-size="12">
+<title>Effective, physical and bus addresses of both PCI Express controllers</title>
+<desc>Each controller has a window of 512 MiB. The effective and physical windows lie one after the other, the two bus ranges have the same numbers. The register window of the Radeon is 0x88000000, 0xC_08000000 and 0xE8000000.</desc>
+<defs><marker id="am" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="#cba6f7"/></marker><marker id="ap" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="#fab387"/></marker><marker id="at" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="#a6adc8"/></marker><marker id="ag" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="#a6e3a1"/></marker><marker id="ay" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="#f9e2af"/></marker><pattern id="hy" width="8" height="8" patternUnits="userSpaceOnUse"><path d="M0,8 L8,0" stroke="#f9e2af" stroke-width="2"/></pattern></defs>
+<rect x="0" y="0" width="960" height="560" rx="6" fill="#1e1e2e"/>
+<text x="480" y="28" fill="#cdd6f4" text-anchor="middle" font-size="15" font-weight="bold">One access, three addresses; two controllers, one bus range</text>
+<text x="185" y="56" fill="#a6adc8" text-anchor="middle" font-size="13" font-weight="bold">Effective (EA)</text>
+<text x="485" y="56" fill="#a6adc8" text-anchor="middle" font-size="13" font-weight="bold">Physical, 36 bits</text>
+<text x="795" y="56" fill="#a6adc8" text-anchor="middle" font-size="13" font-weight="bold">PCI bus</text>
+<polygon points="260,74 410,74 410,266 260,266" fill="#89b4fa" fill-opacity="0.13" stroke="#89b4fa" stroke-opacity="0.5"/>
+<polygon points="260,266 410,266 410,458 260,458" fill="#94e2d5" fill-opacity="0.13" stroke="#94e2d5" stroke-opacity="0.5"/>
+<polygon points="560,74 720,70 720,262 560,266" fill="#89b4fa" fill-opacity="0.13" stroke="#89b4fa" stroke-opacity="0.5"/>
+<polygon points="560,266 720,286 720,478 560,458" fill="#94e2d5" fill-opacity="0.13" stroke="#94e2d5" stroke-opacity="0.5"/>
+<rect x="110" y="74" width="150" height="192" rx="3" fill="#89b4fa" fill-opacity="0.2" stroke="#89b4fa" stroke-width="1.5"/>
+<text x="185" y="104" fill="#89b4fa" text-anchor="middle" font-weight="bold">PEX2</text>
+<text x="185" y="122" fill="#a6adc8" text-anchor="middle" font-size="11">512 MiB</text>
+<text x="104" y="86" fill="#a6adc8" text-anchor="end" font-size="11">0xBFFFFFFF</text>
+<text x="104" y="263" fill="#a6adc8" text-anchor="end" font-size="11">0xA0000000</text>
+<rect x="110" y="266" width="150" height="192" rx="3" fill="#94e2d5" fill-opacity="0.2" stroke="#94e2d5" stroke-width="1.5"/>
+<text x="185" y="296" fill="#94e2d5" text-anchor="middle" font-weight="bold">PEX1</text>
+<text x="185" y="314" fill="#a6adc8" text-anchor="middle" font-size="11">512 MiB</text>
+<text x="104" y="278" fill="#a6adc8" text-anchor="end" font-size="11">0x9FFFFFFF</text>
+<text x="104" y="455" fill="#a6adc8" text-anchor="end" font-size="11">0x80000000</text>
+<rect x="410" y="74" width="150" height="192" rx="3" fill="#89b4fa" fill-opacity="0.2" stroke="#89b4fa" stroke-width="1.5"/>
+<text x="485" y="104" fill="#89b4fa" text-anchor="middle" font-weight="bold">PEX2</text>
+<text x="485" y="122" fill="#a6adc8" text-anchor="middle" font-size="11">512 MiB</text>
+<text x="404" y="86" fill="#a6adc8" text-anchor="end" font-size="11">0xC_3FFFFFFF</text>
+<text x="404" y="263" fill="#a6adc8" text-anchor="end" font-size="11">0xC_20000000</text>
+<rect x="410" y="266" width="150" height="192" rx="3" fill="#94e2d5" fill-opacity="0.2" stroke="#94e2d5" stroke-width="1.5"/>
+<text x="485" y="296" fill="#94e2d5" text-anchor="middle" font-weight="bold">PEX1</text>
+<text x="485" y="314" fill="#a6adc8" text-anchor="middle" font-size="11">512 MiB</text>
+<text x="404" y="278" fill="#a6adc8" text-anchor="end" font-size="11">0xC_1FFFFFFF</text>
+<text x="404" y="455" fill="#a6adc8" text-anchor="end" font-size="11">0xC_00000000</text>
+<rect x="720" y="70" width="150" height="192" rx="3" fill="#89b4fa" fill-opacity="0.2" stroke="#89b4fa" stroke-width="1.5"/>
+<text x="795" y="100" fill="#89b4fa" text-anchor="middle" font-weight="bold">PEX2</text>
+<text x="795" y="118" fill="#a6adc8" text-anchor="middle" font-size="11">512 MiB</text>
+<text x="876" y="82" fill="#a6adc8" font-size="11">0xFFFFFFFF</text>
+<text x="876" y="259" fill="#a6adc8" font-size="11">0xE0000000</text>
+<rect x="720" y="286" width="150" height="192" rx="3" fill="#94e2d5" fill-opacity="0.2" stroke="#94e2d5" stroke-width="1.5"/>
+<text x="795" y="316" fill="#94e2d5" text-anchor="middle" font-weight="bold">PEX1</text>
+<text x="795" y="334" fill="#a6adc8" text-anchor="middle" font-size="11">512 MiB</text>
+<text x="876" y="298" fill="#a6adc8" font-size="11">0xFFFFFFFF</text>
+<text x="876" y="475" fill="#a6adc8" font-size="11">0xE0000000</text>
+<line x1="110" y1="410" x2="560" y2="410" stroke="#fab387" stroke-width="2.5"/>
+<line x1="560" y1="410" x2="720" y2="430" stroke="#fab387" stroke-width="2.5"/>
+<line x1="720" y1="430" x2="870" y2="430" stroke="#fab387" stroke-width="2.5"/>
+<text x="185" y="403" fill="#fab387" text-anchor="middle" font-weight="bold">0x88000000</text>
+<text x="485" y="403" fill="#fab387" text-anchor="middle" font-weight="bold">0xC_08000000</text>
+<text x="795" y="423" fill="#fab387" text-anchor="middle" font-weight="bold">0xE8000000</text>
+<text x="20" y="508" fill="#fab387">Orange: the register window of the Radeon (BAR 2), 0x08000000 above the start of the window in every space.</text>
+<text x="20" y="528" fill="#cdd6f4">The bus address 0xE0000000 exists twice: it names a card only together with its controller.</text>
+<text x="20" y="547" fill="#a6adc8">Window sizes and the position of the register window are to scale.</text>
+</svg>

@@ -188,17 +188,13 @@ Why is the cache cleaned a second time after the transfer? Between the two calls
 
 ### Whole Lines Only
 
-The start and the end of the buffer are rounded **outward** to whole lines. If the buffer begins in the middle of a line, the first line also holds somebody else's data:
+The start and the end of the buffer are rounded **outward** to whole lines. If the buffer begins in the middle of a line, the first line also holds somebody else's data, for example a list header that the CPU modifies. While the device works, this line can exist twice, in the cache and in memory, with different contents:
 
-```text
-        line n                             line n+1
-┌──────────────────┬────────────┬────────────────────────────┐
-│ list header      │ DMA buffer │ DMA buffer                 │
-└──────────────────┴────────────┴────────────────────────────┘
-        ▲ modified by the CPU         ▲ written by the device
-```
+<img src="assets/shared_cache_line_dma.svg" width="980" alt="Cache copy and memory copy of one line in three steps: with dcbi before the transfer the modified header is discarded; with dcbf after the transfer the old buffer bytes overwrite the data of the device">
 
-- `dcbi` before the transfer (A1, Classic, Sam) discards the modified header. A store has disappeared.
+*Case 1 is drawn for the kernels of A1, Pegasos II, Classic and Sam, case 2 for the X5000 `[RE]` 54.57. The course of both cases is `[Inferred]` from the instructions, not reproduced.*
+
+- `dcbi` before the transfer (A1, Pegasos II, Classic, Sam) discards the modified header. A store has disappeared.
 - `dcbf` after the transfer (X5000), with the header modified in the meantime, writes the *whole* line back, together with the old bytes of the buffer. Data from the device has disappeared.
 
 Both follow from the instructions in the kernels and were not reproduced `[Inferred]`. The autodoc of `CachePreDMA()` says the opposite: care has been taken that activities on overlapping cache lines do not harm data `[AutoDoc]` `exec.doc/CachePreDMA`. The HAL functions examined for A1, Sam460, X1000 and X5000 contain no special treatment of the first and last line `[RE]` 54.57.

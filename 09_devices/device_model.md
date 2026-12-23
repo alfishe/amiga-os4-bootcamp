@@ -59,11 +59,12 @@ stateDiagram-v2
     Idle --> Busy: SendIO, or quick refused
     Busy --> Busy: AbortIO ignored
     Busy --> Done: ReplyMsg by the device
+    Busy --> Done: AbortIO honored, error -2
     Done --> Idle: WaitIO
     Idle --> [*]: CloseDevice, FreeSysObject
 ```
 
-The two states "Idle" and "Done" look the same to `CheckIO()`: both say "finished". The difference is that in the second one the request is still linked into the port's list. `WaitIO()` is the step that unlinks it, which is why it must follow every `SendIO()`, also when `CheckIO()` already reported the end.
+The two states "Idle" and "Done" look the same to `CheckIO()`: both say "finished". The difference is that in the second one the request is still linked into the port's list. `WaitIO()` is the step that unlinks it, which is why it must follow every `SendIO()`, also when `CheckIO()` already reported the end. Whether `AbortIO()` is honored or ignored is up to the device: see [What `AbortIO()` Is Worth](#what-abortio-is-worth).
 
 ### What one command does
 
@@ -72,6 +73,30 @@ The two states "Idle" and "Done" look the same to `CheckIO()`: both say "finishe
 3. **The device chooses.** Either it finishes the command now, or it clears `IOF_QUICK`, marks the request `NT_MESSAGE` and passes it on, usually to the message port of a unit task.
 4. **Completion.** If `IOF_QUICK` is still set, the device returns and that is the completion: no message, no signal. Otherwise it calls `ReplyMsg()`, which signals the owner of the reply port.
 5. **The caller collects the result** with `WaitIO()`. `DoIO()` includes this step.
+
+```mermaid
+sequenceDiagram
+    participant C as Caller
+    participant B as BeginIO of the device
+    participant U as Unit task
+    participant P as Reply port
+    C->>B: function call, in the context of the caller
+    Note over B,U: From here the request belongs to the device
+    alt IOF_QUICK was set and the device finishes at once, for example NSCMD_DEVICEQUERY
+        B->>B: finish the command, IOF_QUICK stays set
+        B-->>C: return: no message, no signal
+    else queued, for example a read
+        B->>B: clear IOF_QUICK, set NT_MESSAGE
+        B->>U: request to the port of the unit task
+        B-->>C: return
+        Note over C: works, or sleeps in Wait()
+        U->>U: perform the command
+        U->>P: ReplyMsg(), sets NT_REPLYMSG
+        P-->>C: signal
+        C->>P: WaitIO() unlinks the request
+    end
+    Note over C,B: Now the request belongs to the caller again
+```
 
 `p5020sata.device` shows the choice clearly `[RE: 54.69, BeginIO]`:
 
@@ -172,7 +197,7 @@ Positive numbers belong to the class, for example `TDERR_*` for disks. `io_Actua
 The program queries a device and reads the first 4 KiB of a disk with a time limit. The function `DoIOTimeout()` is the general pattern for "wait, but not forever".
 
 ```c
-/* devinfo DEVICE UNIT: query a device, then read one sector with a time limit */
+/* devinfo DEVICE UNIT: query a device, then read 4 KiB with a time limit */
 #include <proto/exec.h>
 #include <proto/dos.h>
 #include <devices/newstyle.h>

@@ -172,11 +172,17 @@ The kernel's page table has one entry for each page of 4 KiB. All its valid entr
 
 Rights are bits with the value `1<<n`: 0x01 supervisor read, 0x02 user read, 0x04 supervisor write, 0x08 user write, 0x10 supervisor execute, 0x20 user execute.
 
+The picture joins this table with the physical side, which is listed under [Physical Addresses](#physical-addresses):
+
+<img src="assets/x5000_address_spaces.svg" width="960" alt="Effective addresses on the left, 36-bit physical addresses on the right: page table and Kickstart are mapped one to one, heap, code and kernel heap are scattered over RAM pages, PCI Express windows and SoC registers come from above 4 GiB">
+
+*Emulated X5000 with 2 GiB, exec 53.89 debug kernel `[Live]`; TLB1 entries `[RE]`. The mapping at 0xFE114000 is an error of the kernel and is left out, see the remarks.*
+
 Remarks:
 
 - **The numbers of heap pages change** with every program that starts. The other rows are fixed by the kernel and by the cards in the machine.
 - **Page 0 is not mapped.** The entries for 0x0000 to 0x2FFF are invalid, so an access through a NULL pointer is caught. The log shows that the kernel maps this range at first, for the vectors.
-- **SoC registers are missing in the table.** The window at 0xFE000000 is translated by one large entry of 16 MiB in the CPU (TLB1), which the kernel writes at start-up. The same is done for Kickstart code and data, with entries of 64 KiB to 4 MiB; for them the page table has entries too, but the CPU does not need to ask it `[RE]` (x5000-emu, `docs/os4-boot-chain.md` §2.2).
+- **SoC registers are missing in the table.** The window at 0xFE000000 is translated by one large entry of 16 MiB in the CPU (TLB1), which the kernel writes at start-up. The same is done for the page table and for Kickstart code and data, with entries of 64 KiB to 4 MiB; for them the page table has entries too, but the CPU does not need to ask it `[RE]` (x5000-emu, `docs/os4-boot-chain.md` §2.2).
 - **Where both exist, TLB1 decides.** The page table allows user programs to read the page table (0x07). The TLB1 entry for that range is supervisor only. Reads by a program at 0x01000000 and 0x017FFFFC raised a data storage exception, vector 0x300 `[Live]` (53.89, 54.30). In 54.57 the kernel gives the TLB1 entry the right to read for programs too `[RE]`; a read was not tested there. See [MMU](../17_powerpc/mmu.md#tlb1-what-is-mapped-for-good). The opposite holds for the Kickstart constants from 0x02000000 on: the page table says read-only (0x03), the TLB1 entries allow writing, and a program could store there `[Live]`.
 - **One mapping is wrong.** The kernel log contains `Trying to map 0xFE114000 to 0xFE114000, length 0x1000000`, at the time when bootsd.resource starts. The physical address lacks its upper four bits, and the length is 16 MiB for a block of 4 KiB. The error has no effect as long as the large TLB1 entry covers the block `[Inferred]`. A driver that copies this call for a block outside CCSR gets a mapping to nowhere. See [PCI Express](pcie.md) for the 36-bit problem.
 
@@ -207,7 +213,7 @@ These ranges are reserved in the kernel's resource map and have a fault handler 
 
 `[RE]` (x5000-emu, `docs/os4-boot-chain.md` §2.1; `docs/x5000-peripherals.md` §13).
 
-Two limits follow. Only main memory lies below 4 GiB, so a 32-bit physical address, for example from `GetPhysicalAddress()`, cannot name a device. And EA 0x80000000 and above is not available for memory, so RAM beyond 2 GiB has no fixed effective address. The kernel uses it only when the boot option `moremem` is given (x5000-emu, `docs/os4-boot-chain.md` §6.6) `[RE]`.
+Two limits follow. Only main memory lies below 4 GiB, so a 32-bit physical address, for example from `GetPhysicalAddress()`, cannot name a device. And EA 0x80000000 and above belongs to devices and the kernel heap, so RAM beyond 2 GiB has no fixed effective address. The kernel uses it only when the boot option `moremem` is given (x5000-emu, `docs/os4-boot-chain.md` §6.6) `[RE]`.
 
 ## Registers of the SoC (CCSR)
 
@@ -222,7 +228,7 @@ EA = 0xFE000000 + offset. "User" is the AmigaOS component that accesses the bloc
 | 0x0E0000 | global utilities; System Version Register at 0x0E00A4 | big | `p50x0_eth.device` |
 | 0x0E2000 | clocks and power; time base source at 0x0E208C | big | kernel, reads |
 | 0x0EA000 | SerDes lanes | big | firmware only |
-| 0x100300, 0x101300 | DMA engines | big | none found |
+| 0x100300, 0x101300 | DMA engines | big | none found in 53.89; `fsldma.resource` in the kernels 54.30 and 54.57, see [AmigaOne X5000](amigaone_x5000.md#unused-hardware) |
 | 0x110000 | SPI | big | none found |
 | 0x114000 | SD card controller | big | `bootsd.resource` |
 | 0x118000, 0x118100, 0x119000, 0x119100 | I²C 1 to 4 | byte registers | `i2c.resource` |

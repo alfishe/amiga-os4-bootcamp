@@ -73,19 +73,28 @@ This is the sequence of BootLoader 53.2 (FE Update 1) and kernel 53.16 (4.1 Upda
 ```mermaid
 sequenceDiagram
     participant M as 68k
-    participant R as Shadow ROM
+    participant R as Memory
     participant B as Board registers
     participant P as PowerPC
-    M->>M: BootLoader loads kernel and modules
+    Note over P: held in reset
+    activate M
+    M->>R: BootLoader loads kernel and modules
     M->>R: copy the ROM, patch its reset code
-    M->>P: write a reset vector to 0xFFF00100
+    M->>R: write the reset vector at 0xFFF00100
+    M->>R: move the kernel to its final address
     M->>B: reset the Amiga
-    B->>M: 68k starts in the patched ROM
+    B->>M: start again, in the patched ROM
     M->>B: release the PowerPC
+    B->>P: leave reset
+    activate P
     M->>M: endless STOP loop
-    P->>P: reset vector: check, jump to the kernel
+    P->>R: reset vector: check the kernel, jump to it
     P->>B: put the 68k into reset
+    B->>M: reset
+    deactivate M
+    Note over M: held in reset
     P->>P: silence custom chips, set up the MMU
+    deactivate P
 ```
 
 1. **Load.** BootLoader chooses a Kicklayout by model, for example `KickLayout-A1200`, and reads the modules. It arranges them from the start of the accelerator memory: 8 MB for the hash table of the memory management unit (MMU), then kernel code, constants, data. The top 512 KB are reserved for a copy of the ROM.
@@ -135,7 +144,14 @@ The map of the running system `[Live]` (53.70; 128 MB on the accelerator, 64 MB 
 | 0x10000000–0x1FFFFFFF | virtual: `MEMF_EXECUTABLE` | execute allowed |
 | 0x20000000–0x3FFFFFFF | virtual: everything else | 0x80: read and write |
 | 0x40000000–0x4FFFFFFF | the Zorro III board | 0x8A: read and write, **also for programs** |
+| 0x80000000–0x8FFFFFFF | the Zorro III board again, for the [RAM pager](#slow-memory-as-swap-space) | 0x81: read and write, write-through cache |
 | 0xC0000000–0xC7FFFFFF | kernel heap | supervisor |
+
+Real memory, virtual ranges and registers lie mixed in this one space. The virtual ranges have no memory of their own, and the Zorro board appears twice:
+
+<img src="assets/classic_address_map.svg" width="960" alt="Vertical address map from 0x00000000 to 0xC0000000: chip RAM, registers, mainboard and accelerator RAM, two virtual ranges backed by accelerator RAM, the Zorro III board at 0x40000000 and again at 0x80000000, kernel heap">
+
+*Emulated Amiga 4000 with CyberStormPPC, exec 53.70 `[Live]`; numbers as in the table.*
 
 The copy of the ROM is in the top 512 KB of the accelerator memory, at 0x0FF80000, as BootLoader reports with its option `VERBOSE` `[Live]`.
 

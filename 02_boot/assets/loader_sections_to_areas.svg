@@ -1,0 +1,83 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 980 615" font-family="'Menlo','Consolas','Courier New',monospace" font-size="12">
+<title>The loader gathers equal sections of all modules</title>
+<desc>The code of all modules goes to the area at 0x01800000, the constants to 0x02000000 and the data to 0x02120000, each in list order. Therefore each section of one module moves by its own distance.</desc>
+<defs>
+<marker id="a89dceb" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="10" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#89dceb"/></marker>
+<marker id="a94e2d5" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="10" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#94e2d5"/></marker>
+<marker id="acba6f7" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="10" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#cba6f7"/></marker>
+<marker id="afab387" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="10" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#fab387"/></marker>
+</defs>
+<rect x="0" y="0" width="980" height="615" rx="6" fill="#1e1e2e"/>
+<text x="490.0" y="28" text-anchor="middle" font-size="15" font-weight="bold" fill="#cdd6f4">Files in list order become three areas</text>
+<text x="24" y="60" font-size="13" font-weight="bold" fill="#cdd6f4">files, order of the kicklayout</text>
+<text x="590" y="60" font-size="13" font-weight="bold" fill="#cdd6f4">RAM after the loader</text>
+<rect x="24" y="76" width="250" height="111" rx="3" fill="#313244" stroke="#585b70"/>
+<text x="36" y="96" font-weight="bold" fill="#cdd6f4">kernel</text>
+<rect x="36" y="104" width="226" height="23" rx="3" fill="#89dceb" fill-opacity="0.22" stroke="#89dceb" stroke-width="1.5"/>
+<text x="149.0" y="119.7" text-anchor="middle" fill="#cdd6f4">.text</text>
+<rect x="36" y="131" width="226" height="23" rx="3" fill="#cba6f7" fill-opacity="0.22" stroke="#cba6f7" stroke-width="1.5"/>
+<text x="149.0" y="146.7" text-anchor="middle" fill="#cdd6f4">.rodata</text>
+<rect x="36" y="158" width="226" height="23" rx="3" fill="#fab387" fill-opacity="0.22" stroke="#fab387" stroke-width="1.5"/>
+<text x="149.0" y="173.7" text-anchor="middle" fill="#cdd6f4">.data to .bss</text>
+<rect x="24" y="203" width="250" height="111" rx="3" fill="#313244" stroke="#585b70"/>
+<text x="36" y="223" font-weight="bold" fill="#cdd6f4">diskboot.kmod</text>
+<rect x="36" y="231" width="226" height="23" rx="3" fill="#89dceb" fill-opacity="0.22" stroke="#89dceb" stroke-width="1.5"/>
+<text x="149.0" y="246.7" text-anchor="middle" fill="#cdd6f4">.text</text>
+<rect x="36" y="258" width="226" height="23" rx="3" fill="#cba6f7" fill-opacity="0.22" stroke="#cba6f7" stroke-width="1.5"/>
+<text x="149.0" y="273.7" text-anchor="middle" fill="#cdd6f4">.rodata</text>
+<rect x="36" y="285" width="226" height="23" rx="3" fill="#fab387" fill-opacity="0.22" stroke="#fab387" stroke-width="1.5"/>
+<text x="149.0" y="300.7" text-anchor="middle" fill="#cdd6f4">.sbss, .bss</text>
+<rect x="24" y="330" width="250" height="57" rx="3" fill="#313244" stroke="#585b70"/>
+<text x="36" y="350" font-weight="bold" fill="#cdd6f4">diskboot.config</text>
+<rect x="36" y="358" width="226" height="23" rx="3" fill="#94e2d5" fill-opacity="0.22" stroke="#94e2d5" stroke-width="1.5"/>
+<text x="149.0" y="373.7" text-anchor="middle" fill="#cdd6f4">text file</text>
+<rect x="24" y="403" width="250" height="111" rx="3" fill="#313244" stroke="#585b70"/>
+<text x="36" y="423" font-weight="bold" fill="#cdd6f4">p5020sata.device.kmod</text>
+<rect x="36" y="431" width="226" height="23" rx="3" fill="#89dceb" fill-opacity="0.22" stroke="#89dceb" stroke-width="1.5"/>
+<text x="149.0" y="446.7" text-anchor="middle" fill="#cdd6f4">.text</text>
+<rect x="36" y="458" width="226" height="23" rx="3" fill="#cba6f7" fill-opacity="0.22" stroke="#cba6f7" stroke-width="1.5"/>
+<text x="149.0" y="473.7" text-anchor="middle" fill="#cdd6f4">.rodata</text>
+<rect x="36" y="485" width="226" height="23" rx="3" fill="#fab387" fill-opacity="0.22" stroke="#fab387" stroke-width="1.5"/>
+<text x="149.0" y="500.7" text-anchor="middle" fill="#cdd6f4">.data to .bss</text>
+<rect x="590" y="76" width="366" height="124" rx="3" fill="#313244" stroke="#585b70"/>
+<text x="602" y="96" font-weight="bold" fill="#89dceb">0x01800000</text>
+<text x="944" y="96" text-anchor="end" fill="#a6adc8">code</text>
+<rect x="602" y="104" width="342" height="26" rx="3" fill="#89dceb" fill-opacity="0.22" stroke="#89dceb" stroke-width="1.5"/>
+<text x="773.0" y="121.2" text-anchor="middle" fill="#cdd6f4">kernel, moved by +0x007FFF80</text>
+<path d="M262,115.5 C426.0,115.5 426.0,117 599,117" fill="none" stroke="#89dceb" stroke-width="1.8" marker-end="url(#a89dceb)"/>
+<rect x="602" y="134" width="342" height="26" rx="3" fill="#89dceb" fill-opacity="0.22" stroke="#89dceb" stroke-width="1.5"/>
+<text x="773.0" y="151.2" text-anchor="middle" fill="#cdd6f4">diskboot.kmod</text>
+<path d="M262,242.5 C426.0,242.5 426.0,147 599,147" fill="none" stroke="#89dceb" stroke-width="1.8" marker-end="url(#a89dceb)"/>
+<rect x="602" y="164" width="342" height="26" rx="3" fill="#89dceb" fill-opacity="0.22" stroke="#89dceb" stroke-width="1.5"/>
+<text x="773.0" y="181.2" text-anchor="middle" fill="#cdd6f4">p5020sata.device.kmod</text>
+<path d="M262,442.5 C426.0,442.5 426.0,177 599,177" fill="none" stroke="#89dceb" stroke-width="1.8" marker-end="url(#a89dceb)"/>
+<rect x="590" y="222" width="366" height="124" rx="3" fill="#313244" stroke="#585b70"/>
+<text x="602" y="242" font-weight="bold" fill="#cba6f7">0x02000000</text>
+<text x="944" y="242" text-anchor="end" fill="#a6adc8">read-only</text>
+<rect x="602" y="250" width="342" height="26" rx="3" fill="#cba6f7" fill-opacity="0.22" stroke="#cba6f7" stroke-width="1.5"/>
+<text x="773.0" y="267.2" text-anchor="middle" fill="#cdd6f4">kernel, moved by +0x00F97000</text>
+<path d="M262,142.5 C426.0,142.5 426.0,263 599,263" fill="none" stroke="#cba6f7" stroke-width="1.8" marker-end="url(#acba6f7)"/>
+<rect x="602" y="280" width="342" height="26" rx="3" fill="#cba6f7" fill-opacity="0.22" stroke="#cba6f7" stroke-width="1.5"/>
+<text x="773.0" y="297.2" text-anchor="middle" fill="#cdd6f4">diskboot.kmod</text>
+<path d="M262,269.5 C426.0,269.5 426.0,293 599,293" fill="none" stroke="#cba6f7" stroke-width="1.8" marker-end="url(#acba6f7)"/>
+<rect x="602" y="310" width="342" height="26" rx="3" fill="#cba6f7" fill-opacity="0.22" stroke="#cba6f7" stroke-width="1.5"/>
+<text x="773.0" y="327.2" text-anchor="middle" fill="#cdd6f4">p5020sata.device.kmod</text>
+<path d="M262,469.5 C426.0,469.5 426.0,323 599,323" fill="none" stroke="#cba6f7" stroke-width="1.8" marker-end="url(#acba6f7)"/>
+<rect x="590" y="368" width="366" height="154" rx="3" fill="#313244" stroke="#585b70"/>
+<text x="602" y="388" font-weight="bold" fill="#fab387">0x02120000</text>
+<text x="944" y="388" text-anchor="end" fill="#a6adc8">data</text>
+<rect x="602" y="396" width="342" height="26" rx="3" fill="#fab387" fill-opacity="0.22" stroke="#fab387" stroke-width="1.5"/>
+<text x="773.0" y="413.2" text-anchor="middle" fill="#cdd6f4">kernel, moved by +0x0109D000</text>
+<path d="M262,169.5 C426.0,169.5 426.0,409 599,409" fill="none" stroke="#fab387" stroke-width="1.8" marker-end="url(#afab387)"/>
+<rect x="602" y="426" width="342" height="26" rx="3" fill="#fab387" fill-opacity="0.22" stroke="#fab387" stroke-width="1.5"/>
+<text x="773.0" y="443.2" text-anchor="middle" fill="#cdd6f4">diskboot.kmod</text>
+<path d="M262,296.5 C426.0,296.5 426.0,439 599,439" fill="none" stroke="#fab387" stroke-width="1.8" marker-end="url(#afab387)"/>
+<rect x="602" y="456" width="342" height="26" rx="3" fill="#94e2d5" fill-opacity="0.22" stroke="#94e2d5" stroke-width="1.5"/>
+<text x="773.0" y="473.2" text-anchor="middle" fill="#cdd6f4">RomTag + diskboot.config</text>
+<path d="M262,369.5 C426.0,369.5 426.0,469 599,469" fill="none" stroke="#94e2d5" stroke-width="1.8" marker-end="url(#a94e2d5)"/>
+<rect x="602" y="486" width="342" height="26" rx="3" fill="#fab387" fill-opacity="0.22" stroke="#fab387" stroke-width="1.5"/>
+<text x="773.0" y="503.2" text-anchor="middle" fill="#cdd6f4">p5020sata.device.kmod, with RomTag</text>
+<path d="M262,496.5 C426.0,496.5 426.0,499 599,499" fill="none" stroke="#fab387" stroke-width="1.8" marker-end="url(#afab387)"/>
+<text x="24" y="576" fill="#a6adc8">Two passes: the read-only area starts where the code area ends, so all sizes must be known before the first byte is copied.</text>
+<text x="24" y="596" fill="#a6adc8">A new module moves everything behind it in each area. Four of 47 modules are drawn; not to scale.</text>
+</svg>

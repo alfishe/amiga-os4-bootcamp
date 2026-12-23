@@ -198,7 +198,9 @@ flowchart TB
     Q3 -->|"no"| K1["Pager deadlock<br/>likely: class A"]
     Q2 -->|"no"| Q4{"A crash report<br/>in the log?"}
     Q4 -->|"yes"| CR["Crash of a system<br/>task: class C"]
-    Q4 -->|"no"| GUI["input STOPPED: a GUI<br/>lock: class F"]
+    Q4 -->|"no"| Q5{"input STOPPED?"}
+    Q5 -->|"yes"| GUI["A GUI lock:<br/>class F"]
+    Q5 -->|"no"| ONE["The system runs: look<br/>at the single program"]
 ```
 
 ### Class A: Nothing, and Memory BUSY
@@ -231,7 +233,7 @@ These three lines come from the debug kernel; the stock kernel does not contain 
 
 ### Class D: The Heartbeat Stops Too
 
-Now nothing runs any more. Known software causes are few: code that runs with interrupts off, or an interrupt that is never acknowledged `[Inferred]`. That is the territory of drivers and interrupt servers. A single task in an endless loop does *not* give this picture unless its priority is above 5. The known deadlocks normally do not either; the exception is a heartbeat that gets caught itself, see step 2. If the classes A and D alternate, think of that first.
+Now nothing runs any more. Two defects of the system lead here. A file in `RAM:` that uses up the memory destroys the exception vectors, and the machine stands still: [K7](known_defects.md#k7-extended-memory-when-no-page-is-left). The last line in the log of the debug kernels 54.30 and 54.57 was then `[_impl_PageBackendAlloc] ***Warning: Hit high reserve` `[Live]`. And kernel 54.28 leaves task switching off after a failed `MutexAttempt()` `[RE]`, so that no other task runs until the caller waits `[Inferred]`, see [below](#what-the-updates-changed). Otherwise the cause is code that runs with interrupts off, or an interrupt that is never acknowledged `[Inferred]`. That is the territory of drivers and interrupt servers. A single task in an endless loop does *not* give this picture unless its priority is above 5. The known deadlocks normally do not either; the exception is a heartbeat that gets caught itself, see step 2. If the classes A and D alternate, think of that first.
 
 This class is also the only one that a hardware fault explains as well as software does. The method cannot tell the two apart.
 
@@ -247,6 +249,10 @@ Something holds a lock of the graphical system, or input.device waits for a prog
 
 **A dead Ctrl-Amiga-Amiga does not prove a dead kernel.** The USB keyboard driver evaluates the reset only after input.device has taken the keys. With input.device stalled for 11 s, the reset came when the stall ended `[Live, emulated]`. [Input Path](../08_gui/input_path.md#telling-the-cases-apart) has a table that tells the cases of dead input apart.
 
+### No Class: Input Alive, Memory Free
+
+The heartbeat arrives, both indicators are good, and the log has no report. Then the system runs, and one program waits or loops. Find out what it waits for: [Live Inspection](live_inspection.md#step-3-what-does-a-task-wait-for) from outside, [Debugging Programs](../12_toolchain/debugging_programs.md) from inside.
+
 ---
 
 ## Step 4: Look Closer
@@ -257,7 +263,7 @@ Something holds a lock of the graphical system, or input.device waits for a prog
 | A | own programs: allocate once, keep worker tasks | [What a Program Can Do](../03_exec/kernel_locks_and_deadlocks.md#what-a-program-can-do) |
 | B | the program that makes the bad free; `munge` with the debug kernel | [Debugging Programs](../12_toolchain/debugging_programs.md) |
 | C | module, section and offset of the first report | [Reading Crash Logs](crash_logs.md) |
-| D | interrupt servers and code under `Disable()` | [Interrupts and Exceptions](../03_exec/interrupts_and_exceptions.md) |
+| D | large files in `RAM:` before the hang; interrupt servers and code under `Disable()` | [Interrupts and Exceptions](../03_exec/interrupts_and_exceptions.md) |
 | F | input handlers, gadget methods, screen and layer locks | [Input Path](../08_gui/input_path.md) |
 
 **A Shell on the serial port.** In the classes C and F the system still runs, and `NewShell AUX:` from `S:User-Startup` could answer `Status` or `DumpDebugBuffer`. On the X5000 the kernel messages and unit 0 of `serial.device` share one port `[RE]`, so both appear mixed. It was not tested here. In the classes A and B it cannot help, because every command that is loaded needs memory.
