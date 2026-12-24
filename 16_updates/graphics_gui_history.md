@@ -160,7 +160,7 @@ The fourth gadget has the type 0x8295 and stands left of the depth gadget.
 
 ## Card and Chip Drivers
 
-If you use a Radeon HD or RX card, this section is not about your driver. The RadeonHD versions on the discs are only a start; the drivers in use are products of their own and newer than any package here, see [RadeonHD and RadeonRX](../06_graphics/radeon_hd_and_rx_drivers.md). The read-me files of Updates 5 and 6 already recommended RadeonHD 0.32 or later from another vendor, because older ones could corrupt the display.[^versions]
+If you use a Radeon HD or RX card, this section is not about your driver. The RadeonHD versions on the discs are only a start; the drivers in use are products of their own and newer than any package here, see [RadeonHD and RadeonRX](../06_graphics/radeon_hd_and_rx_drivers.md). The read-me files of Updates 5 and 6 already recommended RadeonHD 0.32 or later, which ACube and A-EON supplied, because older ones could corrupt the display.[^versions]
 
 A driver has two halves. `PCIGraphics.card` finds the PCI card and opens the chip driver, and each chip driver serves one family of graphics chips:
 

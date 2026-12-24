@@ -19,7 +19,7 @@ This article lists what changed between AmigaOS 4.0 for Classic Amigas (2007) an
 | [4.0 for Classic](#40-classic-to-41-update-2) | November 2007 | 52.15 | 52.22 | complete system for Classic Amigas with a PowerPC card |
 | [4.1 with Update 2](#40-classic-to-41-update-2), Classic | May 2011 | 53.16 | 53.58 | complete system: paging to disk and Zorro memory, compositing, notifications, JXFS |
 | [Update 3](#update-3-august-2011) | August 2011 | 53.22 | 53.76 | USB 2.0, I2C on the Sam boards, argument checks in DOS |
-| [Update 4](#update-4-december-2011) | December 2011 | 53.25 | 53.90 | DOS calls file systems through vector ports, 3.x ROM files for UAE, fixes |
+| [Update 4](#update-4-december-2011) | December 2011 | 53.25 | 53.90 | DOS calls file systems through vector ports, ROM files of old Amigas for UAE, fixes |
 | [Update 5](#update-5-august-2012) | August 2012 | 53.34 | 53.112 | DMA copy on two Sam boards, UDMA by default, camd.library |
 | [Update 6](#update-6-november-2012) | November 2012 | 53.34 | 53.112 | online updates with AmiUpdate |
 
@@ -27,7 +27,7 @@ The packages came with a few lines of text, Update 6 with no list of fixes at al
 
 ## Package by Package
 
-The following tables put two things next to each other. "Stated" paraphrases the read-me and is a claim of the publisher. "In the code" is a difference found by comparing the two files; a dash there means that nothing was identified, not that nothing changed. "Rebuilt" marks a module made with another compiler: nearly all its functions differ, and the count says nothing about real changes.[^method]
+The following tables put two things next to each other. "Stated" paraphrases the read-me and is a claim of the publisher. The read-me files list features and almost never name a module or a version, and each calls its list "not necessarily complete"; which module an entry belongs to is therefore often our assignment, for example for "Faster 2D graphics support". "In the code" is a difference found by comparing the two files; a dash there means that nothing was identified, not that nothing changed. "Rebuilt" marks a module made with another compiler: nearly all its functions differ, and the count says nothing about real changes.[^method]
 
 None of the systems before the Final Edition was run for this article.
 
@@ -72,8 +72,8 @@ The repair of `UnlockMem()` is one of six changed functions in the Classic kerne
 | usbsys, usbresource | 53.6 | 53.11 | USB 2.0 | `USBLogPrintf`, `USBScan`, `USBScanA` |
 | ehci, ohci, uhci | – | 53.15, 53.18, 53.7 | USB 2.0 (EHCI) | the OHCI and UHCI drivers are new names in the archive too |
 | massstorage | 53.6 | 53.13 | – | messages for SCSI sense keys; two variables, `usb_massstorage_limit_64` and `usb_massstorage_ignore`; needs usbsys 53.9 |
-| keyboard.device | 52.1 | 53.5 | AmigaOne keyboards with key swap | says "non Classic Amiga release"; reads `kbddev_*` variables from the firmware |
-| keymap | 53.1 | 53.3 | Finnish keyboard | – |
+| keyboard.device | 52.1 | 53.5 | AmigaOne keyboards | says "non Classic Amiga release"; reads `kbddev_*` variables from the firmware |
+| keymap | 53.1 | 53.3 | Finnish keyboard; the firmware variable `keymap_swapaltamiga`, set to `on`, turns on the Boing key swap for AmigaOne keyboards | the name of the variable is in this library, not in keyboard.device |
 | IDE and SATA drivers | 53.3 | 53.8 | updated | – |
 | i2c.resource, Sam440 and Sam460 | – | 53.2 | I2C support | new file |
 | SiliconMotion502.chip, Sam460ex | – | 53.9 | better Sam460ex support | new file |
@@ -86,7 +86,13 @@ The repair of `UnlockMem()` is one of six changed functions in the Classic kerne
 | version.library | 53.2 | 53.7 | one consistent release string with the update number | `GetReleaseString` gets a new implementation; localized variants appear |
 | MUI | 20.2309 | 20.2328 | prepared for MUI 4.0 programs | – |
 
-Two limits are stated and stayed true through Update 6. Classic Amigas get no USB 2.0, and on the Sam460ex the EHCI driver switches the OHCI driver off, because both cannot run at once on that chip.
+The read-me also names new AmiSSL certificates, and a sound driver for the Sam460ex that is not in the archive; the first one came with Update 5.
+
+Three limits are stated, and the read-me files repeat them up to Update 6:[^readme]
+
+- Classic Amigas get no USB 2.0.
+- On the Sam460ex the EHCI driver switches the OHCI driver off, because an error in the chip prevents both from running at once.
+- An AmigaOne keyboard on an Amiga 1200 with a Lyra adapter may need the adapter reset to its factory defaults. The key swap of the adapter is then off, and that of AmigaOS takes its place.
 
 ### Update 4 (December 2011)
 
@@ -109,7 +115,7 @@ Two limits are stated and stayed true through Update 6. Classic Amigas get no US
 | WBRun | 53.2 | 53.4 | inconsistent behavior fixed | – |
 | scsi.device patch, Classic | – | 1.4 | swap on SCSI drives | PowerPC modules for A1200, A4000 and A4000T |
 
-The archive also has the drawer `Emulation` with ROM and Workbench files of AmigaOS 3.x, and RunInUAE.
+The archive also has RunInUAE, `NoDriveClick` for Classic Amigas, a new MUI, and the drawer `Emulation` with files for UAE: a part of Workbench 3.1 and four ROM files, namely Kickstart 34.4, 40.68 for the Amiga 1200, and 40.60 with its extension for the CD32. The read-me promises ROMs for "all classic Amiga models", which is more than the drawer holds.[^readme]
 
 ### Update 5 (August 2012)
 
@@ -134,11 +140,13 @@ The archive also has the drawer `Emulation` with ROM and Workbench files of Amig
 | sm502.audio, Mixer | – | 6.3, 1.32 | sound on the AmigaOne 500 | new file |
 | Startup-Sequence, Network-Startup | | 53.10, 53.2 | network starts in the background | new script |
 
+The read-me also lists a complete Workbench 3.1 for UAE (Update 4 had only a part of it), eight photographs as Workbench backgrounds, and a new MUI. It adds a warning that Update 6 repeats: with a Radeon HD card use RadeonHD 0.32 or later, because older versions can corrupt the display.[^readme]
+
 UDMA by default has one exception, in the read-me and in the documentation of the same archive: `a1ide.device` uses the best PIO mode unless the firmware variable `a1ide_xfer` asks for more.
 
 ### Update 6 (November 2012)
 
-The last package before the Final Edition brought the means to do without packages: AmiUpdate fetches single components online. Of its twelve program files, two are the Installation Utility; there is no kernel.
+The last package before the Final Edition brought the means to do without packages: AmiUpdate fetches single components online, from a server of its own and only for registered users.[^readme] Of its twelve program files, two are the Installation Utility; there is no kernel.
 
 | Module | Version | Purpose |
 |---|---|---|
@@ -255,6 +263,7 @@ When a program behaves differently after one of these updates, look here before 
 - [Block Storage](../09_devices/block_storage.md)
 
 [^glance]: Public dates and versions from the [Release Matrix](release_matrix.md#releases), which names the sources. The public date of the 4.1 disc is disputed there.
+[^readme]: `ReadMe.txt` of Update 3 (chapters 4 and 5) and `ReadMe.guide` of Updates 4, 5 and 6 (chapters "Known Limitations", "What's New in This Update" and, in Update 6, "Software Updates"), compared with the file lists of the archives.
 [^unlock]: Disassembly of `vmarea_unlockmemory`, the name in the symbol table, in the kernels of the table; the page counts are calculated from the loop bounds, not observed. That the read-me of Update 4 means this edit is our conclusion. The kernels of the Final Edition have no symbols, and the function was not followed there.
 [^silent]: Disassembly of kernels 53.25 and 53.34. Checked on running systems with exec 53.89, 54.30 and 54.57: `Obtain()` returned 32 when the count went from 31 to 32, and in 200 hooks of 256 bytes no byte behind `struct Hook` was set, while `AllocVecTags()` without a clear tag returned old contents 200 times out of 200.
 [^fsvp]: Disassembly of dos.library 53.90; node type from SDK `exec/nodes.h`. The fallback to a packet is concluded from the code around the call in `Open`.

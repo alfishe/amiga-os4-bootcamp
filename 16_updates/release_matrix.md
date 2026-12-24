@@ -56,7 +56,7 @@ The release string is less precise than the number. It does not contain the word
 | 4.0 for Classic | 30 Nov 2007 | disc 52.21 (19.11.2007) | 52.15 (20.9.2007) | 52.2 | – | complete system for BlizzardPPC and CyberStormPPC |
 | 4.1 with Update 2, Classic | 17 or 18 May 2011 | disc 53.46 (13.4.2011) | 53.16 (21.2.2011) | **53.2** | – | complete system; paging to disk and Zorro memory, notifications, JXFS |
 | 4.1 Update 3 | 29 Aug 2011 | archive | 53.22 (22.8.2011) | 53.7 | Update 2 | USB 2.0, I2C on the Sam boards, DOS with argument checks |
-| 4.1 Update 4 | 22 Dec 2011 | archive | 53.25 (9.12.2011) | 53.8 | Update 3 | 3.x ROM files for UAE, vector-port file systems in DOS, fixes |
+| 4.1 Update 4 | 22 Dec 2011 | archive | 53.25 (9.12.2011) | 53.8 | Update 3 | ROM files of old Amigas for UAE, vector-port file systems in DOS, fixes |
 | 4.1 Update 5 | 16 Aug 2012; X1000 disc January 2012 (press release of 25 January) | archive | 53.34 (15.7.2012) | 53.10 | Update 4 | DMA copy on the 440EP and 460EX, UDMA by default, camd.library |
 | 4.1 Update 6 | 30 Nov 2012 | archive | none | 53.11 | Update 5 | AmiUpdate and its preferences; 12 program files in total |
 | 4.1 Final Edition | 18 Dec 2014 | discs for Pegasos II, Sam460ex and Classic | 53.70 (16.10.2014) | 53.14 (8.10.2014) | – | complete system; one graphics.library, new console, extended memory |

@@ -76,12 +76,12 @@ Version 4.1 was announced on 11 July 2008 with four main features. Two of them s
 | 30 April 2010 | Update 2 | "a minor update which contains mostly bugfixes": Python, Cairo 1.8.10, Ringhio, AmiDock; needs Update 1 |
 | 17 or 18 May 2011 | 4.1 for Classic | at the level of Update 2; paging to disk and Zorro memory, Mediator PCI boards |
 | 29 August 2011 | Update 3 | USB 2.0, I2C on the Sam boards, one baseline for all machines |
-| 22 December 2011 | Update 4 | Emulation drawer with AmigaOS 3.x ROM files |
+| 22 December 2011 | Update 4 | drawer with ROM and Workbench files of old Amigas for emulators, better DHCP, repairs |
 | 25 January 2012 | Update 5 for the X1000 | the CD "has gone gold", a special version for the first customers; delivery of the machines has begun (press release, published on 28 January) |
 | 16 August 2012 | Update 5 | DMA copy on 440EP and 460EX, camd.library |
-| 30 November 2012 | Update 6 | the updater AmiUpdate; no bug fixes |
+| 30 November 2012 | Update 6 | the updater AmiUpdate; the read-me lists no repairs |
 
-Update 6 fixed no bugs, but it changed how the system is versioned. With AmiUpdate, single components were delivered when they were ready instead of waiting for the next package, and Hyperion counted "at least 88 smaller updates" up to October 2014.[^amiupdate] Since then the name of a release no longer tells which modules a machine has.
+Update 6 lists no repairs, but it changed how the system is versioned. With AmiUpdate, single components were delivered when they were ready instead of waiting for the next package, and Hyperion counted "at least 88 smaller updates" up to October 2014.[^amiupdate] Since then the name of a release no longer tells which modules a machine has.
 
 ## Since 2014: The Final Edition
 

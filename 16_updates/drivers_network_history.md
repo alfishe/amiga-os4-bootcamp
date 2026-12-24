@@ -273,7 +273,7 @@ A touch screen, or the tablet of a virtual machine, may behave differently after
 | Module | Course | Stated |
 |---|---|---|
 | `input.device` | 52.2; 53.3; U5: 53.4; FE: 53.5; FE U2: 53.6 | – |
-| `keyboard.device` | 52.1; U3: 53.5; U5: 53.10; FE: 53.11; X5000 disc: 53.12 | U3: keyboards of the AmigaOne with exchangeable Alt and Amiga keys |
+| `keyboard.device` | 52.1; U3: 53.5; U5: 53.10; FE: 53.11; X5000 disc: 53.12 | U3: keyboards of the AmigaOne; the exchange of the Alt and Amiga keys is in `keymap.library` 53.3, with the firmware variable `keymap_swapaltamiga` |
 | `AmigaInput.library` | 52.2; 4.1 U2: 53.1; FE: 53.3; FE U2: 53.4 | – |
 | `Generic_USB.driver` | 52.1; 4.1 U2: 53.3; FE U3: 53.9 | devices with an unequal number of X and Y axes; several buttons or axes with one number; crash with an empty product name |
 | `Generic_Mouse.driver` | 52.1 in all packages | – |
