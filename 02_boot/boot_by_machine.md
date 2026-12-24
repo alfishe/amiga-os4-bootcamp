@@ -219,7 +219,7 @@ On the emulated Sam460ex the kernel 54.30 prints its banner on the same serial p
 
 ## Pegasos II: Open Firmware and a File Named amigaboot.of
 
-The Pegasos II has Open Firmware, in an implementation based on SmartFirmware in a ROM of 512 KiB. Open Firmware is a Forth system with a prompt, a tree that describes all devices, and a `boot` command that loads a file from a disk. That last ability removes the need for boot blocks: the AmigaOS boot program is a file, `amigaboot.of`.[^peg]
+The Pegasos II has Open Firmware, in an implementation based on SmartFirmware; its image has 512 KiB. Open Firmware is a Forth system with a prompt, a tree that describes all devices, and a `boot` command that loads a file from a disk. That last ability removes the need for boot blocks: the AmigaOS boot program is a file, `amigaboot.of`.[^peg]
 
 ```mermaid
 flowchart TD
@@ -291,10 +291,10 @@ They show the main property of CFE: **it does not detect file systems**. The com
 
 | Question | Answer on the X1000 |
 |---|---|
-| Which drives CFE can boot from | only those at the connectors labeled SATA 0 and SATA 2. Other drives work under AmigaOS and are invisible to the firmware. Which drive belongs where is told in two ways: the vendor's guide wants the optical drive at SATA 0 and the hard disk at SATA 2, while the wiki explains its menu commands, the ones above, by a hard disk at SATA 0. The unit in the menu command must match the cabling |
+| Which drives CFE can boot from | only those at the connectors labeled SATA 0 and SATA 2. Other drives work under AmigaOS and are invisible to the firmware. Which drive belongs where is told in two ways: the vendor's guide wants the optical drive at SATA 0 and the hard disk at SATA 2, while the wiki explains its menu commands, the ones above, by a hard disk at SATA 0. Firmware listings of two machines show one arrangement each, so both work, and the unit in the menu command must match the cabling: [AmigaOne X1000](../01_hardware/amigaone_x1000.md#pitfalls) |
 | What `amigaboot.of` searches | by the wiki, the SATA optical drive, the SATA disk and IDE devices for bootable partitions with FFS2 or SFS that hold a system, and it takes the Kickstart from the partition with the highest boot priority. The same page and the vendor's guide add a limit: only the first drive that has one is used |
 | Where `amigaboot.of` lies | on an FFS partition that CFE can read. Usually this is a small partition of its own, not bootable and not mounted, which users call `BHD0`; the installer of FE Update 1 asks for the destination. Users also report a copy on the system partition; whether CFE can start that one when the partition uses SFS is disputed among them |
-| Settings | CFE variables. `setenv -p` makes a variable permanent; without `-p` it lasts until the next reset. The `saveenv` of U-Boot is not used. Where CFE keeps the variables is not documented |
+| Settings | CFE variables. `setenv -p` makes a variable permanent; without `-p` it lasts until the next reset. The `saveenv` of U-Boot is not used. Where CFE keeps the variables is not documented; the firmware flash and its parts are described in [AmigaOne X1000](../01_hardware/amigaone_x1000.md#what-is-on-the-board) |
 | Keyboard | must be plugged directly into the USB port next to the audio connectors, or CFE does not see it. The vendor's guide calls it the bottom port; the wiki adds that a keyboard with a built-in hub does not work there |
 | Serial port | header "RS232 #0" on the board; the second header carries no debug output. 115200 baud, 8 data bits, no parity, 1 stop bit. An AmigaOS developer states that CFE cannot change the speed |
 | Kernel options | the CFE variable `os4_commandline`, which `amigaboot.of` reads and passes on. A user's list shows `DEBUGLEVEL=0 SERIAL`, and a beta tester calls that the default |

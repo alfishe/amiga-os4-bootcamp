@@ -434,6 +434,7 @@ The card is the ROM of the machine and has no file system. Firmware, its variabl
 - [Interrupts and Timers](interrupts_and_timers.md): the interrupt numbers of the tables
 - [Driver Models](../14_driver_development/driver_models.md): how drivers are bound to such devices
 - [Hardware Platforms](../00_overview/hardware_platforms.md): the other AmigaOS 4 machines
+- [AmigaOne X1000](amigaone_x1000.md), [Sam460ex](sam460ex.md), [Pegasos II](pegasos2.md): the same view of three other boards
 - [Diagnosing Hangs](../13_diagnostics/diagnosing_hangs.md): which part of a hung system still runs
 
 [^fixed]: Disassembly of kernel and drivers; x5000-emu, `docs/x5000-peripherals.md` §1.2.

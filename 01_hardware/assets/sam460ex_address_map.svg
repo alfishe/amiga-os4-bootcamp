@@ -1,0 +1,79 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 980 570" font-family="'Menlo','Consolas','Courier New',monospace" font-size="12">
+<title>Physical address map of the Sam460ex</title>
+<desc>The 460EX has 36-bit physical addresses, 64 GiB in sixteen slices of 4 GiB. Memory fills the lowest slices, the devices of the chip and the external bus lie in slice 4, PCI in slice C and PCI Express in slice D. The firmware maps parts of them into the 32-bit effective address space.</desc>
+<rect x="0" y="0" width="980" height="570" rx="6" fill="#1e1e2e" stroke="#1e1e2e" stroke-width="1"/>
+<text x="490" y="28" fill="#cdd6f4" font-size="15" text-anchor="middle" font-weight="bold">36 bits in the chip, 32 bits for a program</text>
+<text x="152" y="60" fill="#a6adc8" font-size="13" text-anchor="middle" font-weight="bold">Physical: 16 slices of 4 GiB</text>
+<text x="152" y="76" fill="#a6adc8" font-size="11" text-anchor="middle">first digit of 9; to scale</text>
+<rect x="24" y="84" width="256" height="110" rx="3" fill="#a6e3a1" fill-opacity="0.22" stroke="#a6e3a1" stroke-width="1"/>
+<text x="34" y="127" fill="#cdd6f4">0x0 to 0x3: memory</text>
+<text x="34" y="143" fill="#a6adc8" font-size="11">16 GiB of space</text>
+<text x="34" y="159" fill="#a6adc8" font-size="11">bar at right: 2 GiB, board limit</text>
+<rect x="258" y="84" width="14" height="14" rx="0" fill="#a6e3a1" stroke="#a6e3a1" stroke-width="1"/>
+<rect x="24" y="196" width="256" height="26" rx="3" fill="#89b4fa" fill-opacity="0.22" stroke="#89b4fa" stroke-width="1"/>
+<text x="34" y="213" fill="#cdd6f4">0x4: chip devices, ROM</text>
+<rect x="24" y="224" width="256" height="82" rx="3" fill="#45475a" fill-opacity="0.22" stroke="#585b70" stroke-width="1"/>
+<text x="34" y="269" fill="#cdd6f4">0x5 to 0x7: reserved</text>
+<rect x="24" y="308" width="256" height="110" rx="3" fill="#a6e3a1" fill-opacity="0.22" stroke="#a6e3a1" stroke-width="1"/>
+<text x="34" y="359" fill="#cdd6f4">0x8 to 0xB: the memory again</text>
+<text x="34" y="375" fill="#a6adc8" font-size="11">second view for PCI and DMA</text>
+<rect x="24" y="420" width="256" height="26" rx="3" fill="#fab387" fill-opacity="0.22" stroke="#fab387" stroke-width="1"/>
+<text x="34" y="437" fill="#cdd6f4">0xC: PCI, registers</text>
+<rect x="24" y="448" width="256" height="26" rx="3" fill="#cba6f7" fill-opacity="0.22" stroke="#cba6f7" stroke-width="1"/>
+<text x="34" y="465" fill="#cdd6f4">0xD: PCI Express</text>
+<rect x="24" y="476" width="256" height="54" rx="3" fill="#cba6f7" fill-opacity="0.22" stroke="#cba6f7" stroke-width="1"/>
+<text x="34" y="499" fill="#cdd6f4">0xE, 0xF: PCI and PCIe memory</text>
+<text x="34" y="515" fill="#a6adc8" font-size="11">not used by this firmware</text>
+<text x="645" y="60" fill="#a6adc8" font-size="13" text-anchor="middle" font-weight="bold">What the firmware of the Sam460ex uses there</text>
+<text x="342" y="76" fill="#a6adc8" font-size="11">physical</text>
+<text x="462" y="76" fill="#a6adc8" font-size="11">what lies there (not to scale)</text>
+<text x="948" y="76" fill="#a6adc8" font-size="11" text-anchor="end">effective, in U-Boot</text>
+<rect x="330" y="84" width="630" height="158" rx="3" fill="#313244" stroke="#89b4fa" stroke-width="1"/>
+<polygon points="280,196 330,84 330,242 280,222" fill="#89b4fa" fill-opacity="0.15" stroke="#89b4fa" stroke-opacity="0.5"/>
+<text x="342" y="105" fill="#89b4fa">0x4_0000_0000</text>
+<text x="462" y="105" fill="#cdd6f4">L2 cache as memory 256 KiB, on-chip memory 64 KiB</text>
+<text x="948" y="105" fill="#a6adc8" text-anchor="end">movable</text>
+<text x="342" y="130" fill="#89b4fa">0x4_0010_0000</text>
+<text x="462" y="130" fill="#cdd6f4">I2O and fast DMA, random numbers, crypto</text>
+<text x="948" y="130" fill="#a6adc8" text-anchor="end">not mapped</text>
+<text x="342" y="155" fill="#89b4fa">0x4_BFF0_0000</text>
+<text x="462" y="155" fill="#cdd6f4">AHB: USB OTG, USB host, SATA and its DMA</text>
+<text x="948" y="155" fill="#a6adc8" text-anchor="end">0xE2000000</text>
+<text x="342" y="180" fill="#89b4fa">0x4_EF60_0000</text>
+<text x="462" y="180" fill="#cdd6f4">OPB: UARTs, I2C, SPI, GPIO, Ethernet MACs</text>
+<text x="948" y="180" fill="#a6adc8" text-anchor="end">0xEF600000</text>
+<text x="342" y="205" fill="#89b4fa">0x4_FF00_0000</text>
+<text x="462" y="205" fill="#cdd6f4">external bus, bank 2: FPGA, 2 MiB</text>
+<text x="948" y="205" fill="#a6adc8" text-anchor="end">0xFF000000</text>
+<text x="342" y="230" fill="#89b4fa">0x4_FFF0_0000</text>
+<text x="462" y="230" fill="#cdd6f4">external bus, bank 0: flash with U-Boot, 1 MiB</text>
+<text x="948" y="230" fill="#a6adc8" text-anchor="end">0xFFF00000</text>
+<rect x="330" y="264" width="630" height="108" rx="3" fill="#313244" stroke="#fab387" stroke-width="1"/>
+<polygon points="280,420 330,264 330,372 280,446" fill="#fab387" fill-opacity="0.15" stroke="#fab387" stroke-opacity="0.5"/>
+<text x="342" y="285" fill="#fab387">0xC_0800_0000</text>
+<text x="462" y="285" fill="#cdd6f4">PCI I/O ports, 64 KiB</text>
+<text x="948" y="285" fill="#a6adc8" text-anchor="end">0xD8000000</text>
+<text x="342" y="310" fill="#fab387">0xC_0801_0000</text>
+<text x="462" y="310" fill="#cdd6f4">registers of the two PCI Express ports</text>
+<text x="948" y="310" fill="#a6adc8" text-anchor="end">0xE4000000</text>
+<text x="342" y="335" fill="#fab387">0xC_0EC0_0000</text>
+<text x="462" y="335" fill="#cdd6f4">PCI configuration access</text>
+<text x="948" y="335" fill="#a6adc8" text-anchor="end">in 0xD0000000</text>
+<text x="342" y="360" fill="#fab387">0xC_8000_0000</text>
+<text x="462" y="360" fill="#cdd6f4">PCI memory, 2 x 256 MiB: SM502, PCI cards</text>
+<text x="948" y="360" fill="#a6adc8" text-anchor="end">0x80000000</text>
+<rect x="330" y="394" width="630" height="83" rx="3" fill="#313244" stroke="#cba6f7" stroke-width="1"/>
+<polygon points="280,448 330,394 330,477 280,474" fill="#cba6f7" fill-opacity="0.15" stroke="#cba6f7" stroke-opacity="0.5"/>
+<text x="342" y="415" fill="#cba6f7">0xD_0000_0000</text>
+<text x="462" y="415" fill="#cdd6f4">PCIe port 0 (1 lane): configuration space</text>
+<text x="948" y="415" fill="#a6adc8" text-anchor="end">0xE0000000</text>
+<text x="342" y="440" fill="#cba6f7">0xD_2000_0000</text>
+<text x="462" y="440" fill="#cdd6f4">PCIe port 1 (4 lanes): configuration space</text>
+<text x="948" y="440" fill="#a6adc8" text-anchor="end">0xE1000000</text>
+<text x="342" y="465" fill="#cba6f7">0xD_A000_0000</text>
+<text x="462" y="465" fill="#cdd6f4">PCIe memory, 3 x 256 MiB</text>
+<text x="948" y="465" fill="#a6adc8" text-anchor="end">0xA0000000</text>
+<text x="330" y="507" fill="#a6adc8" font-size="11">AmigaOS 4 keeps two of these windows where U-Boot put them:</text>
+<text x="330" y="523" fill="#a6adc8" font-size="11">PCI memory at 0x80000000 and the OPB devices at 0xEF600000.</text>
+<text x="330" y="539" fill="#a6adc8" font-size="11">Where it maps the other ranges was not examined.</text>
+</svg>

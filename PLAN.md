@@ -41,6 +41,9 @@ Order of work. Priority is the machine from the inside: boot, kernel, drivers by
 | ✅ | `01_hardware/interrupts_and_timers.md` | concept | MPIC, vector numbers, decrementer, time base | x5000-emu `x5000-peripherals.md` §2; `interrupts.h` |
 | ✅ | `01_hardware/classic_powerpc.md` | concept | OS 4 on BlizzardPPC and CyberStormPPC: two processors, start from the 68k side, memory classes and Zorro memory, board registers, address map | Classic discs 52.21, 53.46, 53.71; Classic kernels; Kicklayouts |
 | ✅ | `01_hardware/classic_hardware_access.md` | concept | Custom chips and Paula under a PowerPC kernel: chip memory, interrupts, 68k and native drivers, Zorro and PCI buses, how a program asks for the chips | Classic disc 53.71; Classic kernels; Classic FAQ; `expansion.doc`, `exec.doc` |
+| ✅ | `01_hardware/amigaone_x1000.md` | concept | PA6T-1682M board ("Nemo"): block diagram at bus level, bridges, slots, on-board devices and the drivers that serve them, Xena/XMOS, CFE hand-over | Linux PA Semi and Nemo sources and device tree; A-EON and Varisys documents; PA6T documents; wiki.amigaos.net; kernel and driver files of the X1000 packages |
+| ✅ | `01_hardware/sam460ex.md` | concept | AMCC 460EX board: block diagram at bus level, PLB/OPB/EBC, PCI and PCIe, SATA, USB, SM502, on-board devices and their drivers | ACube manual; AMCC 460EX manual; Linux canyonlands and QEMU sam460ex sources; emulated Sam460ex; Sam460 Kickstart files |
+| ✅ | `01_hardware/pegasos2.md` | concept | Pegasos II: Marvell MV64361 system controller and VIA VT8231 south bridge, CPU cards, PCI and AGP, on-board devices and their drivers | bPlan documents and Open Firmware device tree; Linux chrp and QEMU pegasos2 sources; emulated Pegasos II; Pegasos Kickstart files |
 
 ## 02 — Boot Sequence
 
@@ -238,7 +241,7 @@ Order of work. Priority is the machine from the inside: boot, kernel, drivers by
 
 Third pass over all sections: every passage that describes order, parallelism, hand-over, layering, state or layout gets a diagram or an illustration, by the table "Diagrams" in AGENTS.md. Boot comes first. ✅ here means: drawn, then every diagram compared with its sources and looked at as a rendered picture by a second reviewer.
 
-Still open for lack of sourced data: block diagrams of the X1000, Sam440, Sam460 and Pegasos II at device level (bus topology); transitions of Intuition's state machine; a time line of the boot with durations on hardware.
+Still open for lack of sourced data: block diagram of the Sam440ep at device level; lane assignment of the X1000 slots; transitions of Intuition's state machine; a time line of the boot with durations on hardware.
 
 | Status | Sections | Expected at least |
 |---|---|---|

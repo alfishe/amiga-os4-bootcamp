@@ -69,7 +69,7 @@ flowchart TB
     BR ~~~ SO
 ```
 
-*The X1000 is not in the picture: the sources used here name its processor and its slots, but not the chips between them. The X5000 is drawn in detail in [AmigaOne X5000](../01_hardware/amigaone_x5000.md#what-is-on-the-board), a Classic Amiga in [Classic PowerPC Cards](../01_hardware/classic_powerpc.md#what-is-in-the-machine).*
+*The X1000 is not in the picture: its processor carries most devices itself and reaches a south bridge through PCI Express, which fits none of the three designs cleanly. Each board is drawn at bus level in an article of its own: [AmigaOne X1000](../01_hardware/amigaone_x1000.md), [AmigaOne X5000](../01_hardware/amigaone_x5000.md#what-is-on-the-board), [Sam460ex](../01_hardware/sam460ex.md), [Pegasos II](../01_hardware/pegasos2.md), and a Classic Amiga in [Classic PowerPC Cards](../01_hardware/classic_powerpc.md#what-is-in-the-machine).*
 
 ### Classic Amigas with PowerPC Cards
 
@@ -117,7 +117,7 @@ The X1000 became public in January 2010, and on 20 February Hyperion announced a
 
 It was the first supported machine with two cores and with a 64-bit processor, and AmigaOS uses neither: the second core stays idle, and the system is a 32-bit system.
 
-Its processor was an orphan from the start. Apple had bought the maker P.A. Semi in April 2008, before the X1000 was announced, and the price of the remaining chips rose to 500 and later 1000 dollars. When they were gone, so was the machine. In November 2015 a blog reported it as sold out.[^x1000end]
+Its processor was an orphan from the start. Apple had bought the maker P.A. Semi in April 2008, before the X1000 was announced, and the price of the remaining chips rose to 500 and later 1000 dollars. When they were gone, so was the machine. In October 2015 a blog reported it as sold out.[^x1000end]
 
 ### AmigaOne X5000
 
