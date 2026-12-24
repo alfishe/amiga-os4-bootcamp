@@ -16,7 +16,7 @@ Only the connection to the operating system is special. Other systems use EGL to
 
 The library sits on top of [Warp3D Nova](warp3d_nova.md), so it needs a graphics card that Nova supports, a Radeon of the Southern Islands or Polaris generation. It does **not** work with the R200 and older cards that [MiniGL](minigl.md) uses. It was written by Daniel Müßener for A-EON Technology and is part of the [Enhancer Software](../16_updates/enhancer_software.md), not of AmigaOS.
 
-This article explains what is special on AmigaOS. For the `gl` functions themselves use the specification under [References](#references). If you are not sure which API fits, start with the [3D Graphics Overview](3d_overview.md).
+This article explains what is special on AmigaOS. For the `gl` functions themselves use the specification under [References](#references). The build line, a frame loop with events, textures, limits and full screen are in the companion guide [OpenGL ES 2 in Practice](opengl_es2_in_practice.md); programs that reach the library through SDL or GL4ES are covered in [SDL, GL4ES and Mesa](sdl_gl4es_mesa.md). If you are not sure which API fits, start with the [3D Graphics Overview](3d_overview.md).
 
 ---
 
@@ -79,7 +79,7 @@ Nova is stricter and more primitive than OpenGL ES 2, and the library fills the 
 |---|---|---|
 | `glVertexAttribPointer()` with a pointer into RAM | only buffers | copies into internal VBOs; hashes the data and skips the upload if nothing changed |
 | `glUniform*()` one by one | a memory block | collects the values and writes them into data buffers |
-| GLSL `texture2D()`, no `#version` line | rejected by the compiler | patches the source (tag `OGLES2_CCT_SHADER_COMPAT_PATCH`, on by default) |
+| GLSL `texture2D()`, no `#version` line | rejected by the compiler | patches the source (tag `OGLES2_CCT_SHADER_COMPAT_PATCH`, on by default); [what the patch covers](opengl_es2_in_practice.md#shaders-versions-the-patch-precision) |
 | RGB textures with 3 bytes | not on Southern Islands | converts to RGBA |
 | origin bottom left | top left | flips viewport and scissor, also for texture targets |
 | binding points for textures | read-only sampler units in the shader | rebinds textures from logical to physical units |
@@ -123,11 +123,11 @@ The tag that names the target also chooses the GPU. The others are options:[^tag
 | Tag | Meaning |
 |---|---|
 | `OGLES2_CCT_WINDOW` | render for this Intuition window; the GPU is chosen by the window's screen |
-| `OGLES2_CCT_MODEID` | the library opens a full screen in this mode |
+| `OGLES2_CCT_MODEID` | the library opens a full screen in this mode, given as a display ID ([Choosing a Mode](../06_graphics/displays_and_modes.md#choosing-a-mode)). It gives the program no window for input; see [Full Screen](opengl_es2_in_practice.md#full-screen) for the better way |
 | `OGLES2_CCT_BITMAP` | render into your own bitmap; you do the display |
 | `OGLES2_CCT_CONTEXT_FOR_MODEID` | choose the GPU by a mode ID without opening a screen |
 | `OGLES2_CCT_DEPTH`, `OGLES2_CCT_STENCIL` | depth and stencil bits |
-| `OGLES2_CCT_VSYNC` | wait for the vertical blank; for screens, meaningless for windows |
+| `OGLES2_CCT_VSYNC` | on a screen, the swap waits for the vertical blank. In a window the tag has no effect: the swap copies the picture and returns, and the program must pace itself, see [Pacing](opengl_es2_in_practice.md#pacing-what-a-swap-in-a-window-does) |
 | `OGLES2_CCT_RESIZE_VIEWPORT` | adjust the viewport when the window size changes |
 | `OGLES2_CCT_SHADER_COMPAT_PATCH` | patch old GLSL source, default TRUE |
 | `OGLES2_CCT_DEBUG_SHADER_LOG` (3.0) | return a detailed shader log even after success; default FALSE |
@@ -145,7 +145,7 @@ The tag that names the target also chooses the GPU. The others are options:[^tag
 
 A context must be current before any `gl*` call. Without one, the result is undefined in versions before 3.3; since 3.3 every `gl*` call checks for a context first. The first context you create becomes current by itself, but if another one was current, it stays so. Do not rely on either rule, and call `aglMakeCurrent()`.
 
-`aglMakeCurrent(NULL)` does nothing in version 3.3: it returns before touching the current context. Code that uses it to "release" a context for another task, as with EGL, has no effect. The current context belongs to the interface, not to the task; keep all GL calls in one task.[^current]
+`aglMakeCurrent(NULL)` does nothing in version 3.3: it returns before touching the current context. Code that uses it to "release" a context for another task, as with EGL, has no effect. The current context belongs to the interface, not to the task; keep all GL calls in one task. What that means for a loader thread is answered in [Threads: One Task Calls GL](opengl_es2_in_practice.md#threads-one-task-calls-gl).[^current]
 
 ```mermaid
 sequenceDiagram
@@ -308,13 +308,17 @@ out:
 
 On a working system, the first lines show the version string, which in version 3.3 has the form "OpenGL ES 2.0 3.3 on top of Warp3D Nova".[^program]
 
-`OGLES2Base` and `IOGLES2` are defined in the program, since `proto/ogles2.h` declares them `extern`. With the static inline headers (`__USE_INLINE__`), the calls could be written as plain `glClear()`. The shader source uses `#version 100`, the version of OpenGL ES 2.
+`OGLES2Base` and `IOGLES2` are defined in the program, since `proto/ogles2.h` declares them `extern`. With `__USE_INLINE__` defined, or with `<GLES2/gl2.h>` included, the calls can be written as plain `glClear()`: the names are then macros that call through `IOGLES2`. The shader source uses `#version 100`, the version of OpenGL ES 2.
+
+The compiler line, the link library `libogles2.a` and the C runtimes are described in [Building](opengl_es2_in_practice.md#building-headers-libraries-c-runtime), and which version to ask for in place of the 2 of this example in [Which Version to Require](opengl_es2_in_practice.md#which-version-to-require). The same guide continues this program to [a loop with events, a resizable window and a texture](opengl_es2_in_practice.md#complete-example-a-textured-quad-in-a-frame-loop).
 
 There is no `glViewport()` call. The specification sets the initial viewport to the window size. After a resize it does not, unless `OGLES2_CCT_RESIZE_VIEWPORT` is set. Nor does the program delete its GL objects, because destroying the context frees them all.
 
 ### Porting Code That Uses `<GLES2/gl2.h>`
 
-The cross-compiler image, not SDK 54.25 itself ([Image and Installer](../12_toolchain/sdk_layout.md#image-and-installer)), has the standard headers below the directory `ogles2` of the clib4 includes, with an adapted `gl2platform.h`. With that directory in the include path, foreign code compiles unchanged; only context creation and the event loop need work. To load functions by name, use `aglGetProcAddress()`.
+The cross-compiler image, not SDK 54.25 itself ([Image and Installer](../12_toolchain/sdk_layout.md#image-and-installer)), has the standard headers below the directory `ogles2` of the clib4 includes, with an adapted `gl2platform.h`. With that directory in the include path, foreign code compiles unchanged: the adapted header turns every bare `gl` name into a call through the global `IOGLES2`, which the program defines and opens, or which the link library `libogles2.a` supplies. [How Plain `gl` Calls Resolve](opengl_es2_in_practice.md#how-plain-gl-calls-resolve) has the details and the build lines.
+
+Only context creation and the event loop need work. The first is the handful of `agl` calls above; the second is an ordinary Intuition message loop that must not block, shown in [the frame loop example](opengl_es2_in_practice.md#complete-example-a-textured-quad-in-a-frame-loop). To load functions by name, use `aglGetProcAddress()`.
 
 Do not be misled by the OpenGL ES 3 headers next to them, which are there **for convenience only**. They let source compile that includes them but uses ES 2 functions; the functions of ES 3 do not exist in the library.[^es3]
 
@@ -343,7 +347,7 @@ Query `GL_EXTENSIONS` at run time. This is what to expect from the two versions:
 |---|---|---|---|
 | `GL_OES_element_index_uint` | yes | yes | 32-bit indices |
 | `GL_EXT_texture_filter_anisotropic` | yes | yes | sharper slanted surfaces |
-| `GL_EXT_texture_format_BGRA8888` | yes | yes | upload B, G, R, A bytes without swizzling |
+| `GL_EXT_texture_format_BGRA8888` | yes | yes | upload B, G, R, A bytes without reordering the channels first |
 | `GL_OES_texture_float`, `GL_OES_texture_float_linear` | yes | yes | float textures with filtering |
 | `GL_EXT_frag_depth` | yes | yes | write depth in the fragment shader |
 | `GL_OES_mapbuffer` | yes | yes | map a buffer into memory |
@@ -353,6 +357,8 @@ Query `GL_EXTENSIONS` at run time. This is what to expect from the two versions:
 | `GL_OES_texture_npot` | no | yes | full use of sizes that are no power of two |
 | `GL_OES_vertex_type_10_10_10_2` | no | yes | packed normals |
 | `GL_AOS4_texture_format_RGB332` and relatives | no | yes | AmigaOS-specific packed formats |
+
+Neither string names a compressed texture format, a depth texture or multisampling; ask for the limits of the card at run time as shown in [Limits](opengl_es2_in_practice.md#limits-ask-at-run-time).
 
 Two functions go beyond ES 2: `glPolygonMode()` and `glProvokingVertex()` are in the interface. Only the second one is announced, by the string `GL_ARB_provoking_vertex`.
 
@@ -366,7 +372,7 @@ Two functions go beyond ES 2: `glPolygonMode()` and `glProvokingVertex()` are in
 
 **Use buffer objects.** Drawing from client memory works, but every change of the data is an upload. The author measured a scene of 1,024 balls without buffer objects: 3.3 frames per second before the hashing was added in version 1.11 and 12.5 to 16 after it, on his own unnamed machine. Static data belongs in `GL_STATIC_DRAW` buffers.
 
-**Batch.** The change log names the number of Nova submissions as one of the main costs. `glFinish()` and `glReadPixels()` in the middle of a frame need the finished picture so far, so they should force an early submission.
+**Batch.** The change log names the number of Nova submissions as one of the main costs. `glFinish()` and `glReadPixels()` in the middle of a frame need the finished picture so far. Version 3.2 corrected both for not waiting until the GPU had finished, so from 3.2 each of them costs a submission and a wait; that they also submit in older versions is our conclusion, and the cost was not measured. Do not read pixels back in every frame.
 
 **Avoid formats that are converted.** `GL_RGB` data is expanded by the CPU at every upload. Store RGBA or BGRA.
 
@@ -379,9 +385,10 @@ Two functions go beyond ES 2: `glPolygonMode()` and `glProvokingVertex()` are in
 | Situation | Choice |
 |---|---|
 | New program with shaders for modern cards | **ogles2**: standard API, one task, GLSL |
-| Desktop OpenGL 1.x or 2.x source | GL4ES, which itself runs on ogles2 |
+| Desktop OpenGL 1.x or 2.x source | [GL4ES](sdl_gl4es_mesa.md#gl4es), which itself runs on ogles2 |
+| SDL program | SDL asks for ES 2.0 and gets this library, see [SDL, GL4ES and Mesa](sdl_gl4es_mesa.md) |
 | OpenGL 3 and later, or ES 3 | Mesa's `mesa.library`, see [3D overview](3d_overview.md#bridges-and-newer-paths) |
-| Rendering from several tasks, own buffer management | [Warp3D Nova](warp3d_nova.md) |
+| Rendering from several tasks, own buffer management | [Warp3D Nova](warp3d_nova.md); its rules for several tasks are documented but were not tested here |
 | R200 or older card | [MiniGL](minigl.md) |
 
 ---
@@ -425,7 +432,7 @@ precision mediump float;
 void main() { gl_FragColor = vec4(1.0, 0.6, 0.1, 1.0); }
 ```
 
-**Why it fails**: desktop shaders have no `precision` statement. In ES 2, a fragment shader without a default for `float` is an error. Use `highp` where it is needed.
+**Why it fails**: desktop shaders have no `precision` statement. In ES 2, a fragment shader without a default for `float` is an error. Use `highp` where it is needed and where the card has it; the query is in [Limits](opengl_es2_in_practice.md#limits-ask-at-run-time).
 
 ### 3. The Small Picture: a Resized Window
 
@@ -501,6 +508,8 @@ From MiniGL or OpenGL 1.x, nothing of the fixed pipeline is left. Matrix stack, 
 
 ## See Also
 
+- [OpenGL ES 2 in Practice](opengl_es2_in_practice.md): build line, frame loop, textures, limits, full screen, threads
+- [SDL, GL4ES and Mesa](sdl_gl4es_mesa.md): the ported layers above this library
 - [3D Graphics Overview](3d_overview.md): cards and alternatives
 - [Warp3D Nova](warp3d_nova.md): the layer below
 - [Nova Shaders and Resources](nova_shaders_and_resources.md): GLSL and SPIR-V in detail
@@ -513,6 +522,6 @@ From MiniGL or OpenGL 1.x, nothing of the fixed pipeline is left. Matrix stack, 
 [^program]: Compiled without warnings against SDK 54.25. The version string was read in the library file of version 3.3.
 [^es3]: Described in `OpenGLES2.doc`, like the condition of the same GPU in the next section.
 [^extensions]: Extension strings found in the two library files; the functions are in `interfaces/ogles2.h`.
-[^performance]: Change log in `OpenGLES2.doc`. That `glFinish()` and `glReadPixels()` force a submission is our conclusion. No measurements were made here.
+[^performance]: Change log in `OpenGLES2.doc`. The corrections to `glFinish()` and `glReadPixels()` are in its entry for 3.2; that both submit in older versions is our conclusion. No measurements were made here.
 [^npot]: Readme of Warp3D Nova for the correction, change log in `OpenGLES2.doc` for the rest.
 [^others]: [EGL 1.5](https://registry.khronos.org/EGL/specs/eglspec.1.5.pdf), [EGL on Android](https://source.android.com/docs/core/graphics/arch-egl-opengl) and [WebGL 1.0](https://registry.khronos.org/webgl/specs/latest/1.0/).

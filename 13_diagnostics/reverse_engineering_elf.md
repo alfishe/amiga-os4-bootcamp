@@ -14,14 +14,14 @@ The names are the difficulty. Disassembled, the code is a stream of instructions
 
 It asks for an **interface**, a table of function pointers, and calls through a fixed position in it. That is good news, because the position is public. `lwz r9,424(r3)` followed by a call *is* `IExec->OpenLibrary()` if `r3` holds IExec, on every system and in every version: the SDK header fixes the order. Once you know which interface a register holds, all calls through it have names.
 
-We find that out first in a small program written for this purpose, then in a library, then for an address from a running system.
+We find that out first in a small program written for this purpose, then in a library, then for an address from a running system, and at last in the real thing: a Kickstart module and the kernel file.
 
 ```mermaid
 flowchart TB
     F["Stripped ELF file"] --> S1["Step 1: strings, relocations,<br/>version, C runtime"]
     S1 --> Q{"Resident structure,<br/>magic word 0x4AFC?"}
     Q -->|"no: a program"| S2["Step 2: find the call with a<br/>library name and a version:<br/>OpenLibrary(), so its<br/>variable is IExec"]
-    Q -->|"yes: a library<br/>or device"| S4["Step 4: rt_Init, interface<br/>tags, vector tables: where<br/>each method begins"]
+    Q -->|"yes: a library, a device<br/>or a Kickstart module"| S4["Steps 4 and 6: rt_Init, interface<br/>tags, vector tables: where<br/>each method begins"]
     R["Address from a<br/>running system"] --> S5["Step 5: range, module,<br/>place in the file"]
     S2 --> S3["Step 3: ifnames.py puts<br/>candidates at every call<br/>through an interface"]
     S4 --> S3
@@ -295,12 +295,12 @@ The range of an address decides which way leads to the file:
 flowchart TB
     A["Address in a running system"] --> Q{"Which range?"}
     Q -->|"0x018... to 0x01F..."| N1{"Module and<br/>offset known?"}
-    Q -->|"0x020... to 0x023..."| KD["Kickstart data:<br/>subtract the distance<br/>of the section"]
+    Q -->|"0x020... to 0x023..."| KD["Kickstart data: subtract the<br/>distance of the section,<br/>from readelf -S and the boot log"]
     Q -->|"0x7..."| N2{"Section and<br/>offset known?"}
     Q -->|"0x1... to 0x6..."| HP["Heap or stack: in no file;<br/>data of a program: compare<br/>one address with nm"]
     Q -->|"0x8... and higher"| HW["Card, chip register or<br/>kernel heap: in no file"]
     N1 -->|"yes"| K1["add the offset to<br/>the start of .text"]
-    N1 -->|"kernel"| K2["subtract 0x007FFF80"]
+    N1 -->|"kernel"| K2["subtract 0x007FFF80:<br/>address in the file"]
     N1 -->|"no"| W["nearest interface function:<br/>whois.py"]
     N2 -->|"yes"| D1["start of .text + offset<br/>+ correction"]
     N2 -->|"no"| D2["subtract the load distance:<br/>compare one address with nm"]
@@ -325,6 +325,8 @@ Each section has its own difference. Code, constants and data are placed separat
 A Kickstart module (`dos.library.kmod`) is in most cases an ELF file of type `EXEC`, linked near 0x01000000 like a program; only `strap.kmod` and `CDFileSystem` are of type `REL`, with sections that start at 0. A report prints `native kernel module Kickstart/dos.library.kmod+0x000255c8`. The offset counts from the start of `.text`: add it to the address of that section, here 0x01000074. No correction is needed here.
 
 The kernel file is an exception: it is linked at 0x01000080, and its code runs 0x007FFF80 higher. Module addresses change with the list of modules in the kicklayout.[^kmod]
+
+**Which of these numbers hold for every kernel?** Only the one for the code, and only on the X5000. The kernel is the first module and its `.text` is loaded at 0x01800000, so the distance is 0x01800000 minus the link address of `.text`. That link address is 0x01000080 in the four X5000 kernel files we looked at: 53.89 and 54.30, each as stock and as debug kernel. For 54.57, and for any kernel you did not check, read it with `readelf -S`. The distances of constants and data are different in **every** file: `.rodata` is linked at 0x01069000 in the stock kernel 53.89, at 0x010A0000 in its debug kernel, at 0x0106F000 and 0x010A7000 in the two of 54.30. Take the link address from `readelf -S` and the load address from the `ROData:` and `Data:` lines of the boot log; [Relocation](../02_boot/kicklayout_and_loader.md#relocation) shows both columns for one kernel. For every module after the kernel the load address comes from the log as well, since it depends on the sizes of all modules before it; the stock kernel prints no such lines, so take them from the debug kernel of the same release with the same Kicklayout.[^distances]
 
 ### Names for Any Address
 
@@ -390,6 +392,143 @@ The function behind an address of this kind can also be a stub that jumps to the
 
 ---
 
+## Step 6: A Kickstart Module and the Kernel
+
+The files in `Kickstart/` are the system itself: the kernel, dos.library, Intuition, the drivers of the boot. They are read like the demo library of step 4, with three additions. Some of them still carry names. The kernel does not describe its main library by a tag list. And the debug kernel is a dictionary for the stock kernel.
+
+The numbers in this step come from the files of the FE Update 1 system for the X5000: kernel 53.89, dos.library 53.158, intuition.library 54.26. The commands were run on the host with the cross tools; nothing here needs a running system.
+
+```mermaid
+flowchart TB
+    F["File in Kickstart/"] --> N{"nm shows more than<br/>one or two names?"}
+    N -->|"yes: dos, elf,<br/>ram-handler, ramlib"| NM["Use the names: nm, then<br/>objdump from the address"]
+    N -->|"no"| R{"Resident with a<br/>tag list in rt_Init?"}
+    R -->|"yes: most libraries<br/>and devices"| W["Walk as in step 4:<br/>CLT_Interfaces, MIT_VectorTable"]
+    R -->|"no: exec in<br/>the kernel"| V["Find the vector table by<br/>its form among the relocations"]
+    W --> SL["Slot number = (offset − 60) / 4:<br/>the method has its address"]
+    V --> SL
+    F --> D["Internal function,<br/>not in any interface"]
+    D --> DS["Debug kernel: the string with its<br/>name, the relocation that uses it,<br/>the function around that place"]
+    DS --> ST["Stock kernel: the same function<br/>by slot, callers and constants"]
+```
+
+### Look for Names First
+
+Stripping is not universal in the Kickstart. Count the function symbols before you do anything else:
+
+```sh
+ppc-amigaos-nm dos.library.kmod | grep -c ' [Tt] '      # 872
+ppc-amigaos-nm intuition.library.kmod | grep -c ' [Tt] ' # 1
+```
+
+In this Kickstart `dos.library.kmod` has 872 function names, `elf.library.kmod` 145, `ram-handler.kmod` 83, `ramlib.kmod` 29; `kernel` has four, and every other module one or none. Where names exist, the work is ordinary:
+
+```text
+$ ppc-amigaos-nm dos.library.kmod | grep -w 'J_Open\|J_Lock\|Begin_Process'
+0100a8fc t Begin_Process
+0101c06c T J_Lock
+010237d8 T J_Open
+$ ppc-amigaos-objdump -d --start-address=0x0100a8fc --stop-address=0x0100a910 dos.library.kmod
+ 100a8fc:	94 21 ff 70 	stwu    r1,-144(r1)
+ 100a900:	7c c8 02 a6 	mflr    r6
+```
+
+In this file the functions behind the methods of `IDOS` have the prefix `J_`, and the stubs for the 68k jump table are called `stub_…PPC`. That is where the function names in the DOS articles of this base come from. A report line `Kickstart/dos.library.kmod+0x000255c8` becomes a name the same way: add the start of `.text`, 0x01000074, and look for the nearest symbol below 0x0102563C in the sorted output of `nm`.
+
+Whether a later release still ships the names has to be looked up for each file; we counted this one Kickstart.
+
+### A Module Without Names
+
+`intuition.library.kmod` has no names and is read exactly as in step 4. Its `Resident` structure stands at the start of `.rodata`, 0x010A5000, with the flags 0xA1; `rt_Init` points to this tag list:
+
+| Tag | Value | Meaning |
+|---|---|---|
+| 0x8000000A `CLT_DataSize` | 0x1C0C | size of the library base |
+| 0x80000009 `CLT_Interfaces` | 0x010A5070 | array of interface tag lists: continue here |
+| 0x80000001 `CLT_Vector68K` | 0x010A738C | jump table for 68k programs |
+| 0x80000003 `CLT_InitFunc` | 0x01000148 | the init function |
+
+From `CLT_Interfaces` the way to `MIT_VectorTable` and to the address of each method is the one of step 4, and `ifnames.py` of step 3 gives the slot number of a method from `interfaces/intuition.h`.
+
+### The Kernel: Many Residents, and exec Without a Tag List
+
+The kernel file contains about twenty `Resident` structures, not one: `kernel` itself, `exec.library`, `utility.library`, `expansion.library`, several resources, and small ones such as `idle.task`, `reaper.task`, `modules` and `kdebug.resident`. A search for the word 0x4AFC followed by its own address finds them all, most in `.rodata` and two in `.data`.
+
+For most of them `rt_Init` is a function, not a tag list. That includes `exec.library` (flags 0x22: no `RTF_AUTOINIT`), whose interface the cold start builds by hand. So the walk of step 4 does not lead to `IExec`. The vector table is found by its **form** instead. In a file that keeps its relocations, a table of functions is a run of `R_PPC_ADDR32` entries against `.text` at addresses four bytes apart, and an interface table begins with `Obtain`, `Release` and two empty slots:
+
+```text
+$ ppc-amigaos-readelf -r kernel | grep R_PPC_ADDR32
+...
+0106dda0  00000101 R_PPC_ADDR32      01000080   .text + 1e848
+0106dda4  00000101 R_PPC_ADDR32      01000080   .text + 1e85c
+0106ddb0  00000101 R_PPC_ADDR32      01000080   .text + 175ac
+0106ddb4  00000101 R_PPC_ADDR32      01000080   .text + 181f4
+...
+```
+
+The gap between 0x0106DDA4 and 0x0106DDB0 is the two slots without a function, `Expunge` and `Clone`. From 0x0106DDA0 the table has 250 slots and ends with 0xFFFFFFFF. That it is the table of `IExec` follows from one known slot: number 91 is `OpenLibrary()`, offset 424, as in step 2.
+
+Now any method is three additions away. `ObtainSemaphore()` is slot 77, offset 368 in the interface:
+
+```text
+table + 77 * 4        = 0x0106DED4, which holds 0x0101D714   address in the file
+0x0101D714 + 0x007FFF80 = 0x0181D694                         address in the running X5000
+```
+
+```text
+$ ppc-amigaos-objdump -d -M e5500 --start-address=0x0101d714 --stop-address=0x0101d744 kernel
+ 101d714:	94 21 ff d0 	stwu    r1,-48(r1)
+ 101d718:	7c 08 02 a6 	mflr    r0
+ ...
+ 101d734:	81 23 00 9c 	lwz     r9,156(r3)
+ 101d738:	83 a3 00 10 	lwz     r29,16(r3)
+ 101d73c:	7d 29 03 a6 	mtctr   r9
+ 101d740:	4e 80 04 21 	bctrl
+```
+
+`r3` is `Self`, the interface. The function loads the library base from offset 16 of it, which is ExecBase here, and calls another method of the same interface through offset 156, with the pattern of step 2. In the other direction, a return address of a sleeping task such as 0x0181D728 minus 0x007FFF80 is 0x0101D7A8, which lies in this function: the task sits in `ObtainSemaphore()`.
+
+**Give objdump the processor.** Without an option, objdump leaves the instructions it does not expect as `.long`: 2442 words in the debug kernel 53.89, among them the Book E instructions for the TLB and the interrupt enable bit. With `-M e500mc` 56 remain, with `-M e5500` none that is code. For the kernels of the other machines choose the option of their processor.
+
+### An Internal Function: The Debug Kernel as a Dictionary
+
+Functions such as `PageUnmap` or `HAL_SuspendTaskWithUpdate` are in no interface. Their names in this base come from the debug kernel, which prints the name of the function in front of each message and therefore contains it as a string. The way from the string to the code uses the relocations once more:
+
+```text
+$ strings -a -t x kernel.debug | grep -w HAL_SuspendTaskWithUpdate
+  a558c HAL_SuspendTaskWithUpdate
+$ ppc-amigaos-readelf -r kernel.debug | grep -i '.rodata + 558c'
+0101957e  00000206 R_PPC_ADDR16_HA   010a0000   .rodata + 558c
+01019586  00000204 R_PPC_ADDR16_LO   010a0000   .rodata + 558c
+...
+```
+
+1. The string is at offset 0xA558C of the file. `.rodata` begins at offset 0xA0000, so it is `.rodata` + 0x558C.
+2. Twelve relocations use that address, in pairs: a `lis` and an `addi` that build the pointer for the call of the print function. All lie between 0x0101957E and 0x0101988A.
+3. Search backward from the first one for the start of the function (next section): 0x01019370, `stwu r1,-80(r1)`. That is `HAL_SuspendTaskWithUpdate` in the debug kernel 53.89.
+
+The same trick gives the **private slots** of an interface their names. The SDK header calls them `Private…`; the function behind the slot in the debug kernel says what it is. For slot 208 of `IExec`, offset 892, the only name string that the code of the slot refers to is `_impl_PageBackendLock`, for 207 and 209 `_impl_PageBackendFree` and `_impl_PageBackendUnlock`. Public slots confirm the method: slot 77 refers to `_impl_ObtainSemaphore`, slot 59 to `_impl_Wait`, slot 91 to `_impl_OpenLibrary`.
+
+**From the debug kernel to the stock kernel.** The stock file has no such strings, and its code is not the same: the messages are gone, registers and frame sizes differ. Three things carry over:
+
+- **The slot number.** A method has the same slot in both files. The table of the debug kernel 53.89 begins at 0x010A9B2C, that of the stock kernel at 0x0106DDA0; slot 77 is 0x0102C910 in one and 0x0101D714 in the other.
+- **Callers and callees.** An internal function is called from methods you already have. Find the call in the method of the debug kernel, count which call of the method it is, and take the same call in the stock method.
+- **Constants and offsets.** Fields of public structures keep their offsets. `HAL_SuspendTaskWithUpdate` of the debug kernel stores the state 8 into byte 15 of the task (`li r10,8` / `stb r10,15(r29)`); in the stock kernel 53.89 the same pair of instructions occurs at three places, in two functions. That narrows the search, and the callers decide. We did not carry this particular match to the end, so no stock address is given here.
+
+A match found this way is a conclusion, not a fact of the file. Say so when you quote it, and name both versions.[^kernelre]
+
+### Where a Function Begins and Ends
+
+For an address inside stripped code, three marks give the function around it:
+
+| Mark | Looks like | Caveat |
+|---|---|---|
+| Start | `stwu r1,-N(r1)`, usually followed within a few instructions by `mflr r0` | a leaf function that needs no stack has neither; its start is then the target of a `bl` or an entry of a vector table |
+| End | `addi r1,r1,N` with the same N, `mtlr r0`, `blr` | a function can have several exits, and code of the function can follow the first `blr` |
+| Tail call | `addi r1,r1,N` and then `b` to another function instead of `blr` | the jump target is another function, not a part of this one; it will be missing in a stack trace |
+
+Search backward from the address to the nearest `stwu r1,-N(r1)` and forward to the matching `addi r1,r1,N`. Then check the result against two independent lists of starts: every target of a `bl` in the file, and every entry of a vector table. In the kernel the second list is the longer one, because the kernel calls most of its own functions through `IExec`: its disassembly has 2354 direct calls to only about 500 different targets, and 2393 calls through the count register. The registers and the frame layout are in [PowerPC ABI](../04_executables/ppc_abi.md#stack-frame), the look of a tail call and of a `switch` in [Instruction Set](../17_powerpc/instruction_set.md).[^bounds]
+
 ## Best Practices
 
 1. Write down **what you want to know** before you start. "Which signal does it wait for?" is an hour, "how does it work?" is a month.
@@ -439,5 +578,8 @@ Interactive tools such as Ghidra and IDA read PowerPC ELF files. They were not t
 [^pattern]: Disassembly of the sample program. Offsets and the size of `InterfaceData`: `exec/interfaces.h` and `interfaces/exec.h`.
 [^script]: Its table agrees with the [Interface Catalog](../15_references/interface_catalog.md) in the number of slots, 268 for exec and 319 for DOS, and with four exec offsets verified in a running system.
 [^ranges]: Emulated X5000 with exec 53.89, see [Address Map](../01_hardware/address_map.md#reading-a-pointer). The distance of the kernel code: [Relocation](../02_boot/kicklayout_and_loader.md#relocation).
+[^distances]: Section headers of the kernel files 53.89 and 54.30 for the X5000, stock and debug. The load address 0x01800000: boot logs of the debug kernels, see [Kernel Cold Start](../02_boot/kernel_coldstart.md#on-other-machines) for the other machines, which use other ranges.
+[^kernelre]: Files of the FE Update 1 Kickstart for the X5000, read with `ppc-amigaos-nm`, `-readelf` and `-objdump` 2.40 on the host. The run address of `ObtainSemaphore()` agrees with the one that x5000-emu, `docs/os4-internals.md` §5.2 gives for the stock kernel 53.89, and the return address 0x0181D728 is from a stack listed there. Slot numbers: `interfaces/exec.h` of the SDK 54.25, counted as in step 3.
+[^bounds]: Counts from the disassembly of the stock kernel 53.89. The patterns are those of GCC for the SysV ABI; hand-written assembly in the exception path of the kernel does not follow them.
 [^kmod]: Headers of the module files. For the return addresses in the examined reports, the instruction before the address found this way is a call. Kernel: x5000-emu, `docs/debugging-boot.md` §9.2.
 [^compre]: 3.x: [Calling a Library Function](http://amigadev.elowar.com/read/ADCD_2.1/Libraries_Manual_guide/node0290.html) and `lvo/exec_lib.i` of the [NDK 3.2](https://aminet.net/dev/misc/NDK3.2.lha), where -552 is `OpenLibrary()`. Linux: [elf(5)](https://man7.org/linux/man-pages/man5/elf.5.html) and [ld.so(8)](https://man7.org/linux/man-pages/man8/ld.so.8.html).

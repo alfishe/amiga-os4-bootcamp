@@ -177,7 +177,7 @@ A slot inside the table is not proof of a working method. In dos.library 53.158,
 | 159 | `StartPart` | V54.87 | own function |
 | 259 | `DoPkt64` | V54.65 | own function |
 | 302, 303 | `AsyncIO`, `AsyncIOTags` | V54.91 | own functions |
-| 304, 305 | `WaitForChildExit`, `CheckForChildExit` | V54.107 | own functions |
+| 304, 305 | `WaitForChildExit`, `CheckForChildExit` | V54.107 | own functions; `WaitForChildExit()` is reliable only from 54.136, see [Kernel and DOS History](../16_updates/kernel_dos_history.md#minimum-versions-of-dos-functions) |
 | 306–309 | `GetContext`, `SetContext`, `GetFinalData`, `SetChildPID` | V54.126 | **stub, returns 0** |
 | 310, 311 | `GetCliEpilog`, `SetCliEpilog` | V54.129 | beyond the end |
 | 312 | `RelativePath` | V54.130 | beyond the end |

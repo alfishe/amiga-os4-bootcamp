@@ -16,7 +16,7 @@ That PC heritage decides how drivers work here. Almost every device is a PCI fun
 
 And it explains what is missing. The best network port of the board, the gigabit port, belongs to the Marvell chip and not to the PC part, and the AmigaOS discs carry no driver for it. The same holds for FireWire.
 
-How this machine starts is described in [Boot by Machine](../02_boot/boot_by_machine.md#pegasos-ii-open-firmware-and-a-file-named-amigabootof), its history in [Hardware Platforms](../00_overview/hardware_platforms.md#pegasos-ii), its processors in [PowerPC for AmigaOS 4](powerpc_for_os4.md).
+How this machine starts is described in [Boot by Machine](../02_boot/boot_by_machine.md#pegasos-ii-open-firmware-and-a-file-named-amigabootof), its history in [Hardware Platforms](../00_overview/hardware_platforms.md#pegasos-ii), its processors in [PowerPC for AmigaOS 4](powerpc_for_os4.md). What the kernel takes from the firmware's device tree at the hand-over is known only in outline: [What the Kernel Needs from the Device Tree](#what-the-kernel-needs-from-the-device-tree).
 
 ---
 
@@ -313,6 +313,17 @@ The following was seen with exec 54.30 on QEMU's Pegasos II model, where a stand
 - With the G4 model, graphics.library prints `AltiVec/VMX enabled`.
 - `it8212ide.device`, `lsi53c8xx.device` and four `sii…ide.device` drivers for controller cards start, find nothing and end.
 
+### What the Kernel Needs from the Device Tree
+
+On this board the device tree of the firmware is the hand-over: the kernel has no fixed table of the hardware. Which nodes and properties it reads was **not examined**; no Pegasos kernel was disassembled for it. The stand-in loader gives the only hint. Under the emulator's built-in firmware it has to complete the tree before `loader.of` and the kernel can use it, and it logs what it adds:[^tree]
+
+| Added by the stand-in loader | To which nodes | What that suggests |
+|---|---|---|
+| the property `assigned-addresses` | every device node below `/pci@80000000` and `/pci@C0000000` | AmigaOS takes the addresses of PCI devices from the tree and does not assign them itself |
+| an interrupt property, value `0109` in the log | the graphics card and the network card | the interrupt line of a card comes from the tree too |
+
+A real Open Firmware writes both by itself when it probes the buses. So for a start without the firmware, the tree must at least name the two PCI host bridges with their I/O and memory ranges and give every device its assigned addresses; the source of the stand-in loader, `brd_pegasos2.c` in BBoot, is the only description of the complete set that we know. Whether the kernel calls the firmware again after the hand-over, through the client interface or RTAS (the run-time services), was not examined either. `openfirmware.resource` offers such calls to programs. The registers that `loader.of` accepts from the stand-in loader are in [Boot by Machine](../02_boot/boot_by_machine.md#the-hand-over-machine-by-machine).
+
 ---
 
 ## Example: List the PCI Devices and Name Those of the Board
@@ -551,6 +562,7 @@ QEMU's model has no gigabit controller, no FireWire controller and no Rhine Ethe
 - The largest memory configuration that the maker supported.
 - Whether a card with two processors, or with a 7447A, was ever delivered. The connector and the chip allow two processors.
 - Whether drivers for the gigabit port or for FireWire exist outside the packages of Hyperion.
+- Which nodes and properties of the device tree the kernel and `loader.of` read, which registers the loader receives, and whether the kernel calls the firmware after the hand-over. See [What the Kernel Needs from the Device Tree](#what-the-kernel-needs-from-the-device-tree) for the little that the stand-in loader shows.
 - The state in which the firmware leaves the MV64361: which windows, which interrupt masks. The values in QEMU's model are marked there as possibly specific to the board.
 
 ---
@@ -592,6 +604,7 @@ QEMU's model has no gigabit controller, no FireWire controller and no Rhine Ethe
 [^irq]: Wires: schematic 2B5, sheets 1, 2 and 13 (nets INTR, INTR_IN, INTR_OUT, PINTA to PINTD; pins INT1# on PINTA and INT0# on PINTB; the note "Southbridge is INT Controller"). Interrupt acknowledge register: Marvell data sheet, table 410. The 64 causes: `hw/pci-host/mv64361.c` in QEMU, after the data sheet. Address: property `8259-interrupt-acknowledge` of `/pci@80000000` in the firmware listing. Linux: `chrp/setup.c` takes the 8259 as the only controller on a Pegasos and reads that property; `pegasos_eth.c` gives the port interrupt 9. Routing on the emulated board: `hw/ppc/pegasos.c` and the log of BBoot.
 [^map]: Windows and interrupt acknowledge address: `PegasosII_OFW-Tree.txt`. Registers at 0xF1000000 and the static memory at 0xF2000000: `pegasos_eth.c` in Linux, whose function `Enable_SRAM` switches the memory on; Linux maps 16 KiB of the registers, QEMU models 64 KiB. Configuration and interrupt acknowledge registers: Marvell data sheet, tables 408 to 410, and `hw/ppc/pegasos.c` in QEMU; little-endian registers: section 9.16 of the data sheet. The two ports at 0x4D0: `brd_pegasos2.c` of BBoot and the VT8231 data sheet, function 0. ROM: `hw/ppc/pegasos.c`. The two devices at port 0x1000: the `assigned-addresses` of `ide@C,1` and `display@8` in the listing.
 [^drivers]: File names and versions: the Final Edition disc for the Pegasos II and its `install.py`, see [Final Edition and Update 1](../16_updates/final_edition_and_update1.md#the-pegasos-ii-disc), and [Drivers and Network History](../16_updates/drivers_network_history.md). Loaded modules and their messages: boot log of exec 54.30 on the emulated board. Time base: firmware listing and `timer.device` on the emulated board. Floppy: [Classic and Native](../00_overview/classic_and_native.md). `gameport.device`: [AmigaInput](../09_devices/amigainput.md). The shared audio device number: firmware listing, which prints "VT82C686A/B" for function 12.5.
+[^tree]: Serial log of the same run: BBoot 0.8 prints each node with `Added assigned-addresses`, for two nodes `Added assigned-addresses, set interrupt 0109`, and the ranges of the two bridges (`/pci@80000000: io fe000000/10000 mem 80000000/40000000`, `/pci@c0000000: io f8000000/10000 mem c0000000/20000000`). The conclusions in the right column are ours. Functions of the resource: SDK 54.25, `interfaces/openfirmware.h`.
 [^emul]: Boot log of the debug kernel 54.30 on QEMU's `pegasos2` machine, started with BBoot 0.8; the test systems are described in [References](../15_references/README.md#the-test-systems).
 [^comp]: First Pegasos: [QEMU documentation](https://www.qemu.org/docs/master/system/ppc/amigang.html) and `hw/ppc/pegasos.c` for the chips, [Wikipedia](https://en.wikipedia.org/wiki/Genesi_Pegasos) for processor, memory and network; machine types in `expansion/expansion.h`. AmigaOne XE: [Hardware Platforms](../00_overview/hardware_platforms.md#amigaone-se-xe-and-micro-a1). X5000: [AmigaOne X5000](amigaone_x5000.md).
 [^compos]: Linux: `pegasos_eth.c`, `chrp/setup.c`; Freescale AN2666, section 3, of July 2004. MorphOS and Genesi: [Hardware Platforms](../00_overview/hardware_platforms.md#pegasos-ii).

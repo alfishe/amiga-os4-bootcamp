@@ -223,6 +223,8 @@ The script runs in the background, **at the same time as `LoadWB`**. So nothing 
 
 ### The List Has Replaced the Drawer
 
+`WBStartup` is the name of two different things. In this article it is the drawer, the list and the preferences program that decide **which** programs start with the desktop. The structure `struct WBStartup` is something else: the message that Workbench sends to **every** program it starts, also after a double click, and through which the program learns its icon and arguments. That message is a subject of [Processes](../05_dos/processes.md), not of the boot.
+
 Here is the reason for the program that did not start. The code of workbench.library 53.62 decides like this:
 
 1. Open wbstartup.library and let it read the list `wbstartup.prefs`. The library looks in `ENV:Sys` first and in `ENVARC:Sys` second (wbstartup.library 53.8).
@@ -512,7 +514,7 @@ In detail:
 - [Resident Modules](resident_modules.md)
 - [Shell and Scripts](../05_dos/shell_and_scripts.md)
 - [USB Stack](../09_devices/usb_stack.md)
-- [What Update 2 Changed](../00_overview/update2_changes.md)
+- [What FE Update 2 Changed](../00_overview/update2_changes.md)
 
 [^log]: Boot log of the debug kernel on the emulated X5000 with Update 2. Log lines and process names in this article come from it unless another system is named.
 [^lanes]: Steps and "Waits?" from the table above; the processes and the step after which each appears from the boot log of the debug kernel on the emulated X5000 with Update 2. Durations were not measured.

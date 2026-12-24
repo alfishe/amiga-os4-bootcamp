@@ -14,7 +14,9 @@ A hung system is rarely dead as a whole. The scheduler, the part of the kernel t
 
 A typical cause is a *deadlock*: two tasks each hold a lock (a semaphore) that the other one needs. The log may say nothing then, because a semaphore has no time limit and no code notices. The defects known in the kernel and in Intuition differ in exactly this: which part is still alive, and what the log says last.
 
-That gives a method in four steps. A small program that starts early, the *heartbeat*, reports over the debug output which parts still work. Its last lines, together with the last lines of the kernel, lead to one of six classes, and each class has its place to look next.
+That gives a method in four steps. A small program that starts early, the *heartbeat*, reports over the debug output which parts still work. Its last lines, together with the last lines of the kernel, lead to one of seven classes, and each class has its place to look next.
+
+One of the seven does not look like a hang at first: the pointer moves, windows can be dragged, and yet **no new program starts**. [Class G](#class-g-new-programs-do-not-start) covers it, for native and for 68k programs.
 
 If a window reports a crashed program and the rest goes on, this is not a hang: read [Reading Crash Logs](crash_logs.md). Tasks, semaphores and signals are explained in [Tasks and Scheduling](../03_exec/tasks_and_scheduling.md) and [Synchronization](../03_exec/synchronization.md).
 
@@ -48,7 +50,7 @@ The kernel writes to the port only if its command line contains `serial`. On mac
 The most common deadlock prints nothing, so a silent log says nothing by itself. The program below makes silence meaningful. Every five seconds it writes a line, and the line alone proves that processor, timer interrupt and scheduler work. It also contains two indicators:
 
 - **input**: whether Intuition's clock still advances. input.device drives it, so it stops when input.device is blocked.
-- **memory**: whether the lock that every allocation needs is free. See [Kernel Locks and Deadlocks](../03_exec/kernel_locks_and_deadlocks.md).
+- **memory**: whether the *VM area lock* is free, the semaphore of the kernel that every allocation with `AllocVecTags()` takes first. This guide calls it the memory lock for short. It is one of several locks of the memory system; [Kernel Locks and Deadlocks](../03_exec/kernel_locks_and_deadlocks.md#lookup-identifying-a-lock) lists them all.
 
 Each of the three statements in a line rests on its own chain of parts. If one chain breaks, only its statement changes, and that is what tells the classes apart:
 
@@ -187,7 +189,7 @@ While another program allocated and freed 1 MiB without a pause, on a healthy sy
 
 The first line after the start always says `input alive`, because there is nothing to compare with.[^heartbeat]
 
-**A few BUSY lines are normal under load.** Only a counter that grows for a minute while the screen stands still is a finding. In the deadlocks that were inspected the memory lock was held, so BUSY is what you should see, but the heartbeat was not running at the time. By the code there are two gaps. The two tasks of a deadlock can come from `NewStackRun()` without the memory lock; the indicator then reads `free` until a third task gets stuck with it. And if the 64 bytes need a new slab at that moment, the heartbeat itself waits for the page layer and falls silent.
+**A few BUSY lines are normal under load.** Only a counter that grows for a minute while the screen stands still is a finding. In the deadlocks that were inspected the memory lock was held, so BUSY is what you should see, but the heartbeat was not running at the time. By the code there are two gaps. The first concerns `NewStackRun()`, the exec function with which the Shell gives each command a stack of its own. It maps and unmaps pages without taking the memory lock, so two tasks can deadlock in the page layer while the indicator still reads `free`, until a third task gets stuck with the lock. In the one hang whose owners were listed, one of the two tasks did hold the memory lock, and the indicator would have shown BUSY. And if the 64 bytes need a new slab at that moment, the heartbeat itself waits for the page layer and falls silent.
 
 Start it before the hang, at the end of `S:User-Startup`. Afterwards no command can be loaded in the classes A and B:
 
@@ -207,6 +209,7 @@ Run >NIL: C:heartbeat
 | [D](#class-d-the-heartbeat-stops-too) | stops | nothing special | scheduler or processor stopped |
 | [E](#class-e-the-firmware-banner-appears-again) | stops | the firmware starts again | the machine was reset |
 | [F](#class-f-input-stopped-memory-free) | arrives, `input STOPPED`, `memory free` | no report | a lock of the graphical system |
+| [G](#class-g-new-programs-do-not-start) | arrives, `input alive`, `memory free` | no report; commands and icons do nothing | a station on the way of a program start is blocked |
 
 A busy counter needs about a minute to be a finding, so read the log only after some beats.
 
@@ -224,7 +227,9 @@ flowchart TB
     Q4 -->|"yes"| CR["Crash of a system<br/>task: class C"]
     Q4 -->|"no"| Q5{"input STOPPED?"}
     Q5 -->|"yes"| GUI["A GUI lock:<br/>class F"]
-    Q5 -->|"no"| ONE["The system runs: look<br/>at the single program"]
+    Q5 -->|"no"| Q6{"Does any new<br/>program start?"}
+    Q6 -->|"no"| G["A station of the program<br/>start is blocked: class G"]
+    Q6 -->|"yes"| ONE["The system runs: look<br/>at the single program"]
 ```
 
 ### Class A: Nothing, and Memory BUSY
@@ -261,6 +266,8 @@ Kernel command line: serial
 Registers pointing to code:
 ```
 
+The first line is not a boot message, and the machine did not restart: every crash report prints the kernel's command line after the registers and before the block where this one stops ([the parts of a report](crash_logs.md#step-1-get-the-log)).
+
 A program freed a wrong address, and the kernel stopped it while it held the memory lock: [K2](known_defects.md#k2-alert-with-the-memory-lock-held). The program is at fault for the free, and the kernel for the hang. The lines before the end name the task. One trigger does not even need an error in the program: a missing shared object, [L1](known_defects.md#l1-missing-shared-object).
 
 ### Class C: A Complete Report
@@ -283,6 +290,26 @@ If neither applies, look at drivers and interrupt servers. What remains is code 
 
 This class is also the only one that a hardware fault explains as well as software does. The method cannot tell the two apart.
 
+#### Finding a Stuck Interrupt Server
+
+Two faults of a driver stop everything, and both are silent. A server that **never returns** keeps the processor inside the interrupt, where both nesting counters are raised and no task can run. A server that returns but **does not remove the reason** leaves a level-triggered line active: exec unmasks the source, finds it pending again and calls the chain again, without end ([Interrupts and Exceptions](../03_exec/interrupts_and_exceptions.md#from-the-line-to-the-handler)). Neither case prints a line, so the serial log of both ends the same way, with the last ordinary message. We provoked neither on purpose; the following procedure is derived from the path of an interrupt and from the lines of the debug kernel.
+
+1. **List the candidates.** Start once with `kernel.debug` and `serial debuglevel=7`, and collect the lines of `AddIntServer()`. Each names the node, the code and the source:
+
+```text
+[_impl_AddIntServer] Adding interrupt server 0x6FFA4044 (Code: 0x01E6C938) to virtual IRQ 56
+[_impl_AddIntServer] Adding interrupt to IRQ 40 on controller Multicore Programmable Interrupt Controller (local irq 40)
+[_impl_AddIntServer] Unmasking interrupt 40
+```
+
+   The code address leads to the module: for a Kickstart module through the load list of the same log ([Relocation](../02_boot/kicklayout_and_loader.md#relocation)), for a driver from disk through the lines of its loading just before. The last server added before the hang is the first suspect, above all if the hang follows its `Unmasking` line at once.
+2. **Take the suspects out, one at a time.** A Kickstart driver leaves with a semicolon before its line in `Kickstart/Kicklayout`, a driver from disk by moving its file away. If the hang is gone, you have the module, not yet the reason.
+3. **In a driver of your own, make the server speak.** `IExec->DebugPrintF()` is allowed in a server. Print one character at entry and another before `return`, for the test only, since each character costs time. An entry mark without the exit mark as the last output means "never returns", and an endless row of pairs means "the line is never released". Without the marks the two cases cannot be told apart from the log.
+4. **Mask the source as a test.** Let the server, after some thousand calls in a row without a pause, switch off the interrupt enable bit in the chip itself and report that. A machine that then goes on proves a line that was never released, and the report names the status bits that stayed set. The order that prevents the storm is in [PCI Drivers](../14_driver_development/pci_drivers.md).
+5. **Under an emulator**, stop the guest and read the registers five times ([Live Inspection](live_inspection.md#step-1-the-monitor)). A program counter that stays inside one server is the first case; one that moves between the interrupt code of the kernel and the server is the second.
+
+The stock kernel prints no `AddIntServer()` lines. There only steps 2 to 4 remain.[^intsrv]
+
 ### Class E: The Firmware Banner Appears Again
 
 The machine was reset. On the X5000, AmigaOS does that by setting a GPIO line, for example after "Reboot" in the crash window. The kernel also uses the watchdog of the processor, but by the value in its control register the watchdog does not restart the machine by itself.[^watchdog]
@@ -295,9 +322,160 @@ Something holds a lock of the graphical system, or input.device waits for a prog
 
 **A dead Ctrl-Amiga-Amiga does not prove a dead kernel.** The USB keyboard driver evaluates the reset only after input.device has taken the keys. With input.device stalled for 11 s in the emulator, the reset came when the stall ended. [Input Path](../08_gui/input_path.md#telling-the-cases-apart) has a table that tells the cases of dead input apart.
 
+### Class G: New Programs Do Not Start
+
+The heartbeat arrives with `input alive` and `memory free`, and the log has no report. The pointer moves, windows can be dragged, running programs go on. But a command typed into a Shell does not come back, a double click on an icon does nothing, or a program stops at the first library that has to be read from disk.
+
+Nothing is deadlocked in the memory system here. The start of a program passes a row of **stations**: the search for the file, the read from disk, the loader, shared objects, a new process, the start-up code, and for a 68k program the emulator. Each station depends on one process or one lock of the system, and when that one is stuck, every later start queues up behind it. [Program Start](../04_executables/program_start.md#where-a-start-can-block) follows the way station by station; this table is the short form for a machine that is already in this state.
+
+| Blocked station | Typical reason | What still works | Sign and cheap test | Basis | Read on |
+|---|---|---|---|---|---|
+| Process list, semaphore `DosCliProc` | a hook of `ProcessScan()` that crashed or never returns; a process stopped while it entered or left the list | running programs, files, windows | no process starts **or ends**; `AttemptSemaphoreShared()` on the public semaphore fails for a minute | code, not provoked | [Inside dos.library](../05_dos/dos_internals.md#the-life-of-a-process) |
+| DosList | a process stopped between `LockDosList()` and `UnLockDosList()` | programs that only calculate; open files | every `Lock()` or `Open()` with a volume or assign name waits; `AttemptLockDosList()` fails for a minute | code, not provoked | [Inside dos.library](../05_dos/dos_internals.md#where-the-whole-system-can-stop) |
+| `ramlib` | the init code of a library that waits, for a requester or for a task that itself opens a library | `OpenLibrary()` of a library that is in memory; files; windows; commands that need nothing new from disk | `OpenLibrary()` of a library that is **not** in memory does not return | **tried**: task suspended in the emulator | [System Processes](../03_exec/system_processes.md#which-tasks-block-what) |
+| Disk driver, on the X5000 `p5020sata.device Port 0`; a handler that does not reply | a request that the hardware never completes | everything that is in the cache or in `RAM:` | a read of a file that was not read before does not return; commands from `RAM:` or the resident list still start | **tried** for the SATA task, suspended in the emulator; the handler part is a conclusion | [System Processes](../03_exec/system_processes.md#which-tasks-block-what), [Block Storage](../09_devices/block_storage.md) |
+| Loader: a shared object is missing | `DT_NEEDED` names a file that is not there; elf.library opens a requester first | everything else | a requester on some screen, perhaps behind the others; the starter waits for the click. Before elf.library 54.5 the click can end in class B | code, and one case in the emulator | [Shared Objects](../04_executables/shared_objects.md#2-the-requester-nobody-sees), [L1](known_defects.md#l1-missing-shared-object) |
+| Loader: a symbol cannot be resolved | the first call of the missing function | everything else; the window of the program may even be open | requester "Unable to resolve symbol"; the process is then suspended forever and keeps its locks | code; never seen here | [Shared Objects](../04_executables/shared_objects.md#pitfalls) |
+| 68k emulation | an entry for the file in `DEVS:applications.dos` with `RUNOPTION` 2 or 3 | native programs | a message or a question at the start of this one 68k program; not tried here | documentation of the list; not tried | [68k Code and Petunia](../04_executables/petunia_68k.md#controlling-the-emulation) |
+| Stack of the command, `NewStackRun()` | the deadlock in the page layer, [K1](known_defects.md#k1-deadlock-in-the-pager), before a third task is caught | all that needs no new page | two Shells that both stand in a command; `memory BUSY` follows as soon as another task allocates: this is the early form of [class A](#class-a-nothing-and-memory-busy) | code of the kernel; the hang itself was observed as class A, this early form is a conclusion | [Kernel Locks and Deadlocks](../03_exec/kernel_locks_and_deadlocks.md) |
+| `Workbench` process | busy, waiting for a program or crashed | Shell windows, running programs | icons and menus of the desktop do nothing while a command in an open Shell starts normally | conclusion | [System Processes](../03_exec/system_processes.md) |
+
+The column "Basis" separates what was seen from what was concluded. **Only two rows were provoked**, `ramlib` and the SATA task, each by suspending the task for less than a second in the emulator; no row was seen as a hang of a real machine, and no complete hang of this class was recorded here at all. Treat the other rows as places to look, not as findings.[^classg]
+
+**Three questions sort the rows without any tool.** They need a Shell window that was opened before the hang. The first two follow from the two suspension tests; the third is a conclusion from the stations and was not tried:
+
+1. Does a command start that is on the resident list or lies in `RAM:`, while one from the system disk does not? Then the disk driver or a file system is the station, not DOS.
+2. Do commands start, while programs with a window or with many libraries do not? Then suspect `ramlib` or a requester: look at every screen for one.
+3. Does nothing start, not even a resident command, while the Shell still echoes the keys? A resident command needs no file and, by our reading, no new process, so what is left is its stack (the page layer) and the path names in its arguments (the DosList). The process list stops a typed command only if `RunCommand()` passes through it, which is [not settled](../04_executables/program_start.md#6-enter-the-program). `Run` with a resident command adds the process list for certain.
+
+#### A Second Indicator Program
+
+The heartbeat cannot see this class. The program below can: it asks the two DOS locks without waiting, and every beat it sends a child process over the stations. The parent prints how far the last child came.
+
+```mermaid
+flowchart TB
+    P["startwatch, every 5 s"] --> A1["AttemptSemaphoreShared()<br/>on DosCliProc"]
+    P --> A2["AttemptLockDosList()"]
+    P --> C["CreateNewProcTags():<br/>one child"]
+    C --> S1["stage 1: the child runs,<br/>so the process list took it"]
+    S1 --> S2["stage 2: Lock() of SYS:Libs<br/>returned"]
+    S2 --> S3["stage 3: OpenLibrary() of a name<br/>that is not on disk returned"]
+    S3 --> E["child ends"]
+```
+
+*Each stage needs one more part of the system: 1 the process list, 2 the DosList and the file system, 3 `ramlib` and a search on the disk.*
+
+`IExec` and `IDOS` come from the startup code; the child uses the same two pointers, since all processes share one address space.
+
+```c
+/* Reports over the debug output whether a new process can still start.
+   Usage: Run >NIL: startwatch
+   Ends with Ctrl-C, but not while a child is stuck: its code is ours. */
+#include <dos/dos.h>
+#include <dos/dosextens.h>
+#include <dos/dostags.h>
+#include <exec/exec.h>
+#include <exec/semaphores.h>
+#include <proto/dos.h>
+#include <proto/exec.h>
+
+#define PERIOD 5                        /* seconds between two beats */
+
+static volatile uint32 stage;           /* how far the child came: 0 to 3 */
+static volatile uint32 childAlive;      /* 1 from creation to the last line */
+
+static int32 child(STRPTR args, int32 length, struct ExecBase *sysbase)
+{
+    struct Library *none;
+    BPTR lock;
+
+    (void)args; (void)length; (void)sysbase;
+    stage = 1;                          /* the process list has taken us */
+    lock = IDOS->Lock("SYS:Libs", SHARED_LOCK);
+    if (lock != ZERO)
+        IDOS->UnLock(lock);
+    stage = 2;                          /* DosList and file system answered */
+    none = IExec->OpenLibrary("startwatch-none.library", 0);
+    if (none != NULL)                   /* nobody ships this name */
+        IExec->CloseLibrary(none);
+    stage = 3;                          /* ramlib searched and answered */
+    IExec->Forbid();                    /* no switch until the process is gone */
+    childAlive = 0;
+    return 0;
+}
+
+int main(void)
+{
+    uint32 n = 0, procBusy = 0, dosBusy = 0;
+
+    IExec->DebugPrintF("[startwatch] start\n");
+    while (!(IExec->SetSignal(0, SIGBREAKF_CTRL_C) & SIGBREAKF_CTRL_C)) {
+        struct SignalSemaphore *sem;
+        struct DosList *dl;
+
+        IDOS->Delay(PERIOD * TICKS_PER_SECOND);
+
+        IExec->Forbid();                /* the list of public semaphores */
+        sem = IExec->FindSemaphore("DosCliProc");
+        if (sem != NULL && IExec->AttemptSemaphoreShared(sem)) {
+            IExec->ReleaseSemaphore(sem);
+            procBusy = 0;
+        } else {
+            procBusy++;
+        }
+        IExec->Permit();
+
+        dl = IDOS->AttemptLockDosList(LDF_ALL | LDF_READ);
+        if (dl != NULL) {
+            IDOS->UnLockDosList(LDF_ALL | LDF_READ);
+            dosBusy = 0;
+        } else {
+            dosBusy++;
+        }
+
+        IExec->DebugPrintF("[startwatch] %lu: proclist %s (%lu), doslist %s (%lu), "
+            "child %s at stage %lu of 3\n", ++n,
+            procBusy ? "BUSY" : "free", procBusy,
+            dosBusy ? "BUSY" : "free", dosBusy,
+            childAlive ? "STUCK" : "done", (uint32)stage);
+
+        if (!childAlive) {              /* never a second child behind a stuck one */
+            stage = 0;
+            childAlive = 1;
+            if (IDOS->CreateNewProcTags(NP_Start, child,
+                    NP_Name, "startwatch child",
+                    NP_Child, TRUE,
+                    TAG_DONE) == NULL) {
+                childAlive = 0;
+                IExec->DebugPrintF("[startwatch] no child: CreateNewProcTags() failed\n");
+            }
+        }
+    }
+    while (childAlive)                  /* its code must stay in memory */
+        IDOS->Delay(TICKS_PER_SECOND);
+    IExec->DebugPrintF("[startwatch] end\n");
+    return 0;
+}
+```
+
+**The program compiles; it was not run**, neither on a healthy system nor during a hang. Read its lines with that in mind:
+
+| Line says | Station |
+|---|---|
+| `proclist BUSY` with a growing counter | somebody holds `DosCliProc`; a single BUSY is a process that starts or ends at that moment |
+| `doslist BUSY` with a growing counter | somebody holds the DosList. A single BUSY means little: by the code the attempt fails whenever another process reads the list |
+| `child STUCK at stage 0` | the child was created and never ran its function: the process list, or the page layer when its stack was mapped |
+| `child STUCK at stage 1` | `Lock()` did not return: DosList, file system or disk driver |
+| `child STUCK at stage 2` | `OpenLibrary()` did not return: `ramlib`, or the disk under it |
+| no line any more | the parent itself is caught, in `CreateNewProcTags()` or in `Delay()`; compare with the heartbeat |
+
+Two limits follow from the design. The directory `SYS:Libs` and the failed search for the library are soon in the cache of the file system, so a silent disk driver can pass stages 1 and 2 unnoticed; the three questions above test the disk better. And that a library name which is not in memory goes to `ramlib` even when no such file exists is our reading of [how `ramlib` works](../03_exec/system_processes.md#which-tasks-block-what), not a tested fact. The first `[startwatch]` line always says `done at stage 0`, because no child has run yet.[^startwatch]
+
+Start it like the heartbeat, at the end of `S:User-Startup`. With the lists of [Live Inspection](live_inspection.md#from-a-waiting-task-to-the-owner-of-the-lock) under an emulator, the stuck child is the task to begin with: the semaphore it waits for has the culprit as its owner.
+
 ### No Class: One Program Waits or Loops
 
-The heartbeat arrives, input is alive and memory free, and the log has no report. Then the system runs, and one program waits or loops. Find out what it waits for: [Live Inspection](live_inspection.md#step-3-what-does-a-task-wait-for) from outside, [Debugging Programs](../12_toolchain/debugging_programs.md) from inside.
+The heartbeat arrives, input is alive and memory free, the log has no report, and other programs can still be started. Then the system runs, and one program waits or loops. Find out what it waits for: [Live Inspection](live_inspection.md#step-3-what-does-a-task-wait-for) from outside, [Debugging Programs](../12_toolchain/debugging_programs.md) from inside.
 
 ---
 
@@ -305,14 +483,36 @@ The heartbeat arrives, input is alive and memory free, and the log has no report
 
 | Class | Next step | Where |
 |---|---|---|
-| A | list of tasks and semaphores: two owners that wait for each other | under an emulator: [Live Inspection](live_inspection.md#step-3-what-does-a-task-wait-for) |
+| A | list of tasks and semaphores: two owners that wait for each other | under an emulator: [Live Inspection](live_inspection.md#from-a-waiting-task-to-the-owner-of-the-lock) |
 | A | own programs: allocate once, keep worker tasks | [What a Program Can Do](../03_exec/kernel_locks_and_deadlocks.md#what-a-program-can-do) |
 | B | the program that makes the bad free; `munge` with the debug kernel | [Debugging Programs](../12_toolchain/debugging_programs.md) |
 | C | module, section and offset of the first report | [Reading Crash Logs](crash_logs.md) |
 | D | large files in `RAM:` before the hang; interrupt servers and code under `Disable()` | [Interrupts and Exceptions](../03_exec/interrupts_and_exceptions.md) |
 | F | input handlers, gadget methods, screen and layer locks | [Input Path](../08_gui/input_path.md) |
+| G | the three questions and `startwatch`; then the owner of the lock that the stuck start waits for | [Class G](#class-g-new-programs-do-not-start), [Program Start](../04_executables/program_start.md#where-a-start-can-block) |
 
-In the classes C and F the system still runs, and a Shell on the serial port, `NewShell AUX:` from `S:User-Startup`, could answer `Status` or `DumpDebugBuffer`. We did not test this. On the X5000 the kernel messages and unit 0 of `serial.device` share one port, so both appear mixed. In the classes A and B it cannot help, because every command that is loaded needs memory.
+### What Is Possible on a Real Board
+
+For the classes A and B a board offers **no view of the owners**. No tool in the system lists who holds a kernel lock, every command that would have to be loaded needs memory, and a reset destroys the state. What remains is this:
+
+- **The class itself**, from the heartbeat and the last lines of the serial log. For class B those lines name the task whose bad free started it.
+- **Reproducing it under an emulator**, where [Live Inspection](live_inspection.md) shows tasks, locks and owners. The code of the kernel is the same; the rate is not.
+- **The patch** that removes K1 and K2 ([The Repair](../03_exec/kernel_locks_and_deadlocks.md#the-repair)), which was tested in the emulator only. If the hangs stop with it, they were of this family.
+- **Avoiding the trigger**: for class A fewer program starts at the same time, for class B the program with the bad free.
+
+In the classes C, F and G the system still runs, and the debug kernels 54.30 and 54.57 offer one more source. Each of their crash reports ends with the lists `Ready Tasks`, `Waiting Tasks` and `Suspended Tasks`, one line per task:
+
+```text
+                                Shell Process (pri   0, sigrec 0x00000100, sigwait 0x10001000, masked 0x00000000)
+                                       ramlib (pri   1, sigrec 0x00000000, sigwait 0x80001000, masked 0x00000000)
+                      p5020sata.device Port 0 (pri  12, sigrec 0x08000000, sigwait 0xD000F000, masked 0x00000000)
+```
+
+`sigwait` is `tc_SigWait`. A task that normally waits for a port and now shows **0x00000010 alone** waits for a semaphore or a mutex, as explained in [Live Inspection](live_inspection.md#step-3-what-does-a-task-wait-for). The lists give names and masks, not addresses and not the owner of a lock. So any crash that still gets its report, even of a test program that was started before the hang and crashes on purpose when it gets Ctrl-C, prints what every task waits for, on a board, without an emulator. We read the lists in reports of running systems; we did not use them during a hang.[^tasklists]
+
+**The kernel debugger is no help here.** The Kickstart contains `kdebug.resident`, described as "kernel debugger" and not started during a normal boot. By its messages it is the receiver of the command `KDebug`: the first call of that command logs "Kernel debug port not found, initializing..." and starts a resident. The documented commands set the debug level and the output and print page and address-space lists ([Kernel Debug Output](kernel_debug_output.md#step-2-switch-at-run-time)); none lists tasks, locks or owners, and `KDebug` itself is a command that must be loaded from disk. Whether the resident knows undocumented commands was not examined.[^kdebugres]
+
+In the classes C, F and G the system still runs, and a Shell on the serial port, `NewShell AUX:` from `S:User-Startup`, could answer `Status` or `DumpDebugBuffer`. We did not test this. On the X5000 the kernel messages and unit 0 of `serial.device` share one port, so both appear mixed. In the classes A and B it cannot help, because every command that is loaded needs memory.
 
 ---
 
@@ -426,6 +626,9 @@ It will not, and code of your own can build the same deadlock as the kernel. Two
 
 - The heartbeat during a real deadlock, on real hardware, and on other machines than the X5000.
 - How often K1 and K2 strike on a board.
+- `startwatch` on a running system, and every row of class G except `ramlib` and the disk driver as a provoked case.
+- A server that never returns and a line that is never released, as provoked cases with their logs.
+- Where the kernel keeps suspended and crashed tasks: [Live Inspection](live_inspection.md#crashed-and-suspended-tasks).
 
 ---
 
@@ -446,6 +649,11 @@ It will not, and code of your own can build the same deadlock as the kernel. Two
 [^basis]: Disassembly of the X5000 kernels 53.89, 54.30 and 54.57, and inspected deadlocks in the emulated X5000.
 [^timing]: That a fault which depends on timing is a race is a rule of thumb, not a proof. The deadlock that shows on one kernel only: x5000-emu, `docs/os4-pager-deadlock.md` §7.
 [^heartbeat]: The program was run on the emulated X5000 with both kernels; the output shown is from exec 54.30, the disturbed cases with a period of one second.
+[^intsrv]: The log lines are from the boot of the debug kernel 54.30 on the emulated X5000 with `debuglevel=7`; the path of an interrupt and what a server may call are in [Interrupts and Exceptions](../03_exec/interrupts_and_exceptions.md). Steps 2 to 5 are our conclusions and were not carried out on a hung machine.
+[^classg]: `ramlib` and the disk task: suspended with `SuspendTask()` on the emulated X5000, see [System Processes](../03_exec/system_processes.md#which-tasks-block-what). `DosCliProc` and DosList: disassembly of dos.library 54.112, not provoked. Missing object and unresolved symbol: disassembly of elf.library 53.27; the requester for a missing object was also seen once on the emulated X5000, the one for a symbol never. `RUNOPTION`: the documentation of the compatibility list, not tried. `NewStackRun()`: disassembly of the kernels, see [Kernel Locks and Deadlocks](../03_exec/kernel_locks_and_deadlocks.md). The Workbench row is our conclusion.
+[^startwatch]: Compiled with the cross compiler of the SDK 54.25, not run. `AttemptLockDosList()` asks for exclusive access even with `LDF_READ`: [Inside dos.library](../05_dos/dos_internals.md#the-doslist-and-its-lock). A child's function runs after `Begin_Process()` has entered the process into the list: same article, "The Life of a Process".
+[^tasklists]: Crash reports of the debug kernels 54.30 (X5000 and Pegasos II) and 54.57 (X5000) in the emulator; the three lines are from a report of 54.30. The debug kernel 53.89 and the stock kernels did not print the lists in our logs.
+[^kdebugres]: The entry of the resident: [Resident Modules](../02_boot/resident_modules.md). The message and the commands: `KDebug.doc` and the tries described in [Kernel Debug Output](kernel_debug_output.md). That the started resident is `kdebug.resident` is our conclusion from name and message.
 [^classd]: K7: seen in the emulator. The effect of `MutexAttempt()` was read in the code of 54.28, not observed. The other causes are conclusions from what the heartbeat needs in order to run.
 [^watchdog]: The reset by GPIO and the use of the watchdog were read in the kernel. The control register reads 0xCC140000 in the running system, with 53.89 and 54.30; the two bits that select a reset are zero in this value, by the register layout of the e5500.
 [^updates]: Disassembly of all three kernels; the hang of 54.57 happened in the emulator. The patch: x5000-emu, `docs/os4-pager-deadlock.md`.

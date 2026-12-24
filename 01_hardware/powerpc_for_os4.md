@@ -36,6 +36,8 @@ flowchart TD
     X --> G["Anything else:<br/>exception, crash report"]
 ```
 
+The last two boxes are about missing instructions only. The kernel also completes some misaligned accesses ([Alignment](#alignment)) and a few other cases without a report; [Exceptions and Privilege](../17_powerpc/exceptions_and_privilege.md#what-the-kernel-handles-without-a-report) has the list of all of them, with the kernels in which each was read.
+
 Whatever the core can do, a program sees a **32-bit** machine. Pointers, `long` and the saved registers have 32 bits, also on the e5500 and the PA6T, which are 64-bit cores. It is always **big-endian**, while PCI devices are little-endian; see [PCI Express on the X5000](pcie.md). It has **one CPU**: `GCIT_NumberOfCPUs` is 1 on the X5000, whose P5020 has two cores, see [Tasks and Scheduling](../03_exec/tasks_and_scheduling.md). And programs run in **user mode**, where supervisor instructions are forbidden. Reading the time base is allowed: `mftb` and `mftbu` work.
 
 AmigaOS 3.x described the CPU with the bits of `ExecBase->AttnFlags`. `GetCPUInfo()` replaces that mechanism. The field still exists, but its low bits describe the 68k processor and FPU that [Petunia](../04_executables/petunia_68k.md) offers to old programs, and only a few high bits name PowerPC families.[^attn]
@@ -48,9 +50,9 @@ AmigaOS 3.x described the CPU with the bits of `ExecBase->AttnFlags`. `GetCPUInf
 |---|---|---|
 | One binary for all machines | default options | none needed |
 | Tuned instruction order for one CPU, still portable | default instruction set, `-mtune=` | none needed |
-| AltiVec inner loop | one extra file with `-maltivec` | `GCIT_VectorUnit` |
+| AltiVec inner loop | [one extra file](../12_toolchain/building_projects.md#one-file-with-altivec) with `-O2 -maltivec` | `GCIT_VectorUnit` |
 | Fast code for the e5500 | one extra file with `-mcpu=e500mc` | `GCIT_Family == CPUFAMILY_E5500` |
-| SPE code for the A1222 | GCC 5 to 7 with SPE support | `GCIT_Family == CPUFAMILY_E500` |
+| SPE code for the A1222 | an older GCC with SPE support; **no such build was tried here**, see [below](#the-a1222-has-no-classic-fpu) | `GCIT_Family == CPUFAMILY_E500` |
 | 64-bit integers in registers | not possible on AmigaOS 4 | |
 
 ---
@@ -143,7 +145,7 @@ It does help with four others. `lswi`, `lswx`, `stswi` and `stswx` belong to the
 
 Its e500v2 cores have no floating-point registers. They calculate in the general registers with the Signal Processing Engine (SPE), whose instructions are incompatible with the classic FPU. AmigaOS runs ordinary programs there with emulation: a fast translator, called LTE by its users, and a slower compatible emulator for programs that the translator cannot handle. One published comparison with the FPU of the Sam460LE gives 11% to 83% of its speed for the fast path and around 1% for the slow one; we have not measured it.[^spe]
 
-Code compiled for the SPE is fast but has a different ABI, because its floating-point arguments travel in general registers. A library can therefore use SPE code only inside, behind functions with the normal ABI. GCC 11.5.0 for AmigaOS cannot produce it: the option `-mspe` is rejected.
+Code compiled for the SPE is fast but has a different ABI, because its floating-point arguments travel in general registers. A library can therefore use SPE code only inside, behind functions with the normal ABI. GCC 11.5.0 for AmigaOS cannot produce it: the option `-mspe` is rejected. Mainline GCC had SPE in its PowerPC back end up to version 7 and moved it to a separate target in version 8, which was removed later; the builds for AmigaOS that are named for the A1222 are GCC 6 ([Cross Compiling](../12_toolchain/cross_compiling.md)). We have neither built such a compiler nor run SPE code, and we know of no published library for AmigaOS that is built this way. For a port that calculates much in floating point, plan with the emulated FPU and the figures above until you have measured on the machine.[^spegcc]
 
 ---
 
@@ -151,7 +153,7 @@ Code compiled for the SPE is fast but has a different ABI, because its floating-
 
 AltiVec exists on the G4 and, in a compatible form, on the PA6T. `GCIT_VectorUnit` returns `VECTORTYPE_ALTIVEC` for an AltiVec unit. On the emulated Pegasos II with a G4 it did, and `GCIT_Extensions` was `performancemonitor altivec`. The kernel for the PA6T contains the same value, see [Floating Point and Vectors](../17_powerpc/floating_point_and_vectors.md#what-a-program-can-ask). The header has no constant for the SPE of the e500.[^altivec]
 
-An AltiVec instruction on an X5000 is an illegal instruction, and this decides how to build. Put vector code in **its own source file**, compiled with `-maltivec`, and keep the rest free of it. With the option on, the compiler may use vector registers wherever it likes, also in code that runs before your check. Ask once, store a function pointer, and call through it. Always have the scalar version.
+An AltiVec instruction on an X5000 is an illegal instruction, and this decides how to build. Put vector code in **its own source file**, compiled with `-maltivec`, and keep the rest free of it. With the GCC of the SDK this one option allows the instructions, selects the calling convention that passes vectors in vector registers, and makes the compiler maintain `VRSAVE`; `-mabi=altivec`, often written next to it, adds nothing. [One File With AltiVec](../12_toolchain/building_projects.md#one-file-with-altivec) has the makefile rule and the table of options. With the option on, the compiler may use vector registers wherever it likes, also in code that runs before your check. Ask once, store a function pointer, and call through it. Always have the scalar version.
 
 The system does the same: graphics.library contains AltiVec routines for the G4 and selects other code on the X5000, see [Acceleration](../06_graphics/acceleration.md). exec saves vector registers only for tasks that use the unit, and of these only the registers whose bit is set in `VRSAVE`: see [VRSAVE Is Not Optional](../17_powerpc/floating_point_and_vectors.md#vrsave-is-not-optional).
 
@@ -239,6 +241,8 @@ The kernel emulates only a part of them:[^alignkernel]
 | `lfsx`, `stfsx` and their update forms, `lwarx`, `stwcx.` | not known to the handler: failure |
 | `lmw`, `stmw` | no entry in the table: failure |
 | `dcbz` | clears **32 bytes**, whatever the line size is |
+
+The table was read in the debug kernel 53.89 of the X5000. The kernel 54.30 contains the same message text, but the handlers of 54.30 and 54.57 **were not compared** with it line by line, and the kernels of the other boards were not examined for this at all; what their cores do in hardware with a misaligned access differs too. The alignment exception has its own vector, 0x600, so the defect of the program exception in 54.30 and 54.57 named below the diagram does not apply to this path by itself.
 
 After a failure the exception goes to the trap handler of the task, and without one the program has crashed. For the emulated instructions a kernel message says: "Execution will continue, but may be slowed down due to emulation." The debug command `alignment` with `warn` or `nowarn` switches it.
 
@@ -475,5 +479,6 @@ For a Linux programmer three things are different in daily work:
 [^context]: Behavior of the 32-bit mode: *e5500 Core Reference Manual*, §2.7.1 and §3.2. Exception code: `kernel.debug` 53.89, 0x01003184 and following. The compiler table below comes from the assembler output of GCC 11.5.0.
 [^lines]: X5000: reported by the kernel and tried with `dcbz` in the emulator. Other CPUs: definitions in QEMU, [`target/ppc/cpu_init.c`](https://gitlab.com/qemu-project/qemu/-/blob/master/target/ppc/cpu_init.c). Rules for the calls: `exec.doc`, entries `GetCPUInfo`, `CacheClearE`, `CacheClearU`, `CacheControl` and `CachePreDMA`.
 [^align]: *e5500 Core Reference Manual*, §3.4.3.2 and §4.9.7. QEMU completed misaligned `lwz`, `lfs` and `lfd` without an exception.
+[^spegcc]: [GCC 8 release notes](https://gcc.gnu.org/gcc-8/changes.html), section on PowerPC: the SPE support became the separate `powerpcspe` target. Rejection of `-mspe`: tried with the cross compiler of this knowledge base.
 [^alignkernel]: Handler at 0x0105FCF4 and table of primary opcodes at 0x010D99C4 in `kernel.debug` 53.89; message and debug command are strings in the same file. A misaligned `lwarx` in a test arrived at the trap handler with the vector 0x600.
 [^compcpu]: 3.x: `exec/execbase.h` and `68040.doc` in the [NDK 3.2](https://aminet.net/dev/misc/NDK3.2.lha), [Exec Interrupts](https://wiki.amigaos.net/wiki/Exec_Interrupts), [Task Traps](http://amigadev.elowar.com/read/ADCD_2.1/Libraries_Manual_guide/node02C6.html), and the [ROM Kernel Reference Manual: Libraries](https://archive.org/stream/1990-beats-steve-amiga-rom-kernel-ref-3rd/1990-beats-steve-amiga-rom-kernel-ref-3rd_djvu.txt) for the math libraries. Linux: [getauxval(3)](https://man7.org/linux/man-pages/man3/getauxval.3.html), [`process.c`](https://github.com/torvalds/linux/blob/master/arch/powerpc/kernel/process.c), [`align.c`](https://github.com/torvalds/linux/blob/master/arch/powerpc/kernel/align.c), [`Kconfig`](https://github.com/torvalds/linux/blob/master/arch/powerpc/Kconfig), [`Kconfig.cputype`](https://github.com/torvalds/linux/blob/master/arch/powerpc/platforms/Kconfig.cputype).

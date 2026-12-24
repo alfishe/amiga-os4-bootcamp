@@ -121,6 +121,8 @@ The ReAction gadget and image classes of 3.5/3.9 are present as well: 75 of thei
 | math libraries | all 87 | C floating point; the PowerPC has a hardware unit |
 | translator | `Translate()` | nothing |
 
+**Data stored as Motorola Fast Floating Point (FFP) need a conversion of your own.** A native program has no system call for it: `libraries/mathffp.h` of the SDK stops with `#error mathffp.library and mathtrans.library are not supported on AmigaOS4`, and the two libraries on the disk have no interface, so `SPTieee()` could be reached only as 68k code through `EmulateTags()` ([68k Code and Petunia](../04_executables/petunia_68k.md)). This is the one case where "compile with C floats" reads wrong values without any error: an FFP number is 32 bits like a `float` and has another layout. Convert such fields by hand when loading; the format is described in the 3.x documentation of mathffp.library, not in the OS 4 SDK. Files with IEEE single or double values, which the mathieee libraries of 3.x used, need nothing: that is the format of `float` and `double` on the PowerPC, in the same byte order.
+
 Functions of 3.2 that OS 4 does not have:
 
 - dos: `VolumeRequestHook()`, `SelectError()`, `DoShellMethodTagList()`, `ScanStackToken()`; OS 4 has `SelectErrorOutput()`
@@ -199,7 +201,7 @@ graphics.library shows best how little a name can mean. It scores 163 of 163, an
 | `AvailMem(MEMF_CHIP)` | 2097120 bytes, because the stock `S:Startup-Sequence` runs `SetPatch … ADDCHIPRAM=2`; it says nothing about what `AllocMem()` can give, see [Memory](../03_exec/memory.md) |
 | `Supervisor()` | calls a C function `f(struct ExecIFace *)` |
 | `AddIntServer()` | numbers above 15 are system interrupts; the handler gets `ExceptionContext` |
-| `SetFunction()` | changes a slot of the old jump table; native programs do not see the patch. For an interface there is `SetMethod()`, which its own autodoc advises against, see [Libraries and Interfaces](../03_exec/libraries_and_interfaces.md) |
+| `SetFunction()` | changes a slot of the old jump table; native programs do not see the patch. For an interface there is `SetMethod()`, which its own autodoc advises against, see [Libraries and Interfaces](../03_exec/libraries_and_interfaces.md); what to use in place of a patch: [Patching System Functions](../03_exec/patching_system_functions.md#what-replaces-a-setfunction-patch) |
 | `WaitBlit()`, `OwnBlitter()`, `DisownBlitter()` | return at once without custom chips |
 | `VBeamPos()` | without custom chips a counter that rises by one per call: 0 1 2 3 4 5 |
 | `CMove()`, `CWait()`, `UCopperListInit()` | still build copper lists in memory; nothing executes them |

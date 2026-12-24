@@ -307,7 +307,7 @@ These assumptions follow from the tables above. All of them hold on some machine
 
 | Program | Useful target |
 |---|---|
-| Tool, editor, network client | the common part of all machines; no test for the platform |
+| Tool, editor, network client | the common part of all machines. The code needs no run-time check for the platform; trying the program on more than one machine is still worth it, see [Choosing a Machine for Development and Tests](hardware_platforms.md#choosing-a-machine-for-development-and-tests) |
 | Player, viewer | the common part, with a setting for quality and cache size |
 | Game with Warp3D | runs on both kinds; small textures as an option |
 | Game with Nova or OpenGL ES 2 | native machines with a Radeon HD or RX; say so |

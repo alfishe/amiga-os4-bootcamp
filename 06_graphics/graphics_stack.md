@@ -23,7 +23,7 @@ The compositor has one consequence that surprises almost everybody. Call `IGraph
 For most programs the whole stack is one pointer and a few calls:
 
 ```c fragment
-/* win was opened with IIntuition->OpenWindowTags(). */
+/* win was opened with IIntuition->OpenWindowTags(); see the link below. */
 struct RastPort *rp = win->RPort;
 
 IGraphics->RectFillColor(rp, 20, 30, 119, 79, 0xFF204060);   /* corners, 0xAARRGGBB */
@@ -32,7 +32,7 @@ IGraphics->Move(rp, 24, 50);
 IGraphics->Text(rp, "Hello", 5);
 ```
 
-Clipping, the choice between GPU and CPU, and the way to the monitor are the business of the layers below. The rest of this article explains them.
+Opening the window and waiting for its messages is shown in [Intuition on OS 4](../08_gui/intuition_os4.md#basic-use). Clipping, the choice between GPU and CPU, and the way to the monitor are the business of the layers below. The rest of this article explains them.
 
 ---
 
@@ -68,7 +68,7 @@ flowchart TD
 
 Follow the arrows into graphics.library: the application and the compositor use the same entrance. To graphics.library the compositor is a client like your program.
 
-On an X5000 with FE Update 1, these are the modules behind the boxes:[^modules]
+On the X5000 system that most of this section was measured on, FE Update 1 with an emulated Radeon 9000, these are the modules behind the boxes:[^modules]
 
 | Layer | Module | Version seen | Task |
 |---|---|---|---|
@@ -80,6 +80,8 @@ On an X5000 with FE Update 1, these are the modules behind the boxes:[^modules]
 | Older RTG API | cybergraphics.library | 43.0 | CyberGraphX calls for existing programs |
 | Board driver | PCIGraphics.card | 53.15 | PCI scan, address windows, interrupt |
 | Chip driver | ATIRadeon.chip | 53.29 | Modes, cursor, 2D engine, composition |
+
+A real X5000 has a newer card, and the last row is then `RadeonHD.chip` or `RadeonRX.chip`. All modules of the table belong to AmigaOS. Of the Radeon HD driver AmigaOS ships only an early "lite" build; the current RadeonHD, RadeonRX, Warp3D Nova and ogles2.library come from [Enhancer Software](../16_updates/enhancer_software.md), a separate commercial package, so a program cannot assume them on every machine. [Graphics Drivers](graphics_drivers.md#chip-drivers) lists who ships what.
 
 ---
 
@@ -115,7 +117,7 @@ The diagram has five steps worth a closer look.
 
 **4. Return.** The call returns. Reading the pixel back through the window's `RastPort` gives the new color, while the front buffer, the bitmap that the monitor shows, still has the old one.
 
-**5. Composition.** Then compose.task redraws the changed area, with the same two public functions that a program would use, `CompositeTags()` and `BltBitMap()`. On the emulated X5000 the front buffer had the new color after two `WaitTOF()` calls; on real hardware the number may differ.[^life] [Window to Screen](window_to_screen.md#phase-1-and-2-drawing-and-damage) follows this part in detail.
+**5. Composition.** Then compose.task redraws the changed area, with the same two public functions that a program would use, `CompositeTags()` and `BltBitMap()`. On the emulated X5000 the front buffer had the new color after two calls of `WaitTOF()`, which waits for the next vertical blank of the display; on real hardware the number may differ.[^life] [Window to Screen](window_to_screen.md#phase-1-and-2-drawing-and-damage) follows this part in detail.
 
 Without compositing, the layer draws into the screen bitmap directly, as on 3.x, and there is nothing to assemble afterwards. Which of the two applies is a property of the screen; see [Compositing](compositing.md).
 

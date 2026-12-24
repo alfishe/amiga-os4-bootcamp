@@ -38,8 +38,10 @@ if (!IExec->IsNative(code))
 | Old tool that crashes | first add it to the Compatibility list, then look for a native version |
 | Game that needs the chipset | UAE |
 | New program or library | native; do not build 68k code for AmigaOS 4 |
-| New library that 68k programs should use | `CLT_Vector68K` with EmuTrap records, only for an existing user base |
-| Plug-in host that must load old plug-ins | `EmulateTags()`, with `IsNative()` before each call |
+| Ported library that old 68k programs must keep using | a 68k jump table: [A 68k Jump Table for a Native Library](library_68k_jump_table.md), only for an existing user base |
+| Native callback or hook that an unchanged 68k program calls with `jsr` | one EmuTrap record: [Native Code That 68k Code Calls Directly](#native-code-that-68k-code-calls-directly) |
+| Plug-in host that must load old plug-ins | `LoadSeg()`, then `EmulateTags()` with `IsNative()` before each call. The entry of a 68k seglist is at `BADDR(seglist) + 1` longword, see [pitfall 2 of ELF Executables](elf_executables.md#2-code-at-segment-plus-four-the-old-segment-layout). The plug-in's own calls into system libraries need nothing from you: they go through the jump tables |
+| Old program whose speed under emulation decides whether to port it | try it; there is no figure to decide by, see [Is It Fast Enough?](#is-it-fast-enough) |
 
 ## Two Emulators
 
@@ -104,9 +106,11 @@ sequenceDiagram
 
 1. **Load.** `LoadSeg()` sees the HUNK magic 0x000003F3 and uses hunk.library. The result has the old layout, and `GSLI_68KHUNK` identifies it. See [ELF Executables](elf_executables.md).
 2. **Check.** dos.library knows the size and a checksum of the file. It compares them with the list `DEVS:applications.dos`. An entry there can stop a program, warn the user, or keep the JIT away from it.
-3. **Lock the stack.** The pager may not move the stack of a process that runs 68k code to disk. The process is started as if `NP_LockStack` were set.
+3. **Lock the stack.** The pager, the part of the kernel that can move memory pages to a swap partition ([Virtual Memory and the Pager](../03_exec/virtual_memory_pager.md)), may not move the stack of a process that runs 68k code to disk. The process is started as if `NP_LockStack` were set.
 4. **Emulate.** The register set of the 68k is a block of memory. `a7` points into the normal stack of the process.
 5. **Cross over.** A call to a system library ends in a stub that switches to native code.
+
+What these steps add to the start of a program, and where such a start can wait, for example for the requester of an entry in `DEVS:applications.dos`, is in [Program Start](program_start.md#what-a-68k-start-adds).
 
 It does not take much to be a 68k program. A HUNK file of 40 bytes with the two instructions `moveq #0,d0` and `rts` starts through `SystemTags()` and ends with return code 0.[^run]
 
@@ -121,6 +125,8 @@ A 4.1 FE system disk carries most of its HUNK files in these places:[^scan]
 | `System/`, `Utilities/`, `L/` | 3 | `RexxMast`, `IconEdit`, `AHI-Handler` |
 
 ARexx is the prominent case: its interpreter is still 68k code. Without the emulator, no ARexx script would run.
+
+68k interrupt code works too, as far as the machine has the source. A server that an emulated program adds with `AddIntServer()` is called through the interpreter inside the interrupt ([Writing an Interrupt Server](../03_exec/interrupts_and_exceptions.md#writing-an-interrupt-server)), with the register contents a 68k server expects ([Classic hardware access](../01_hardware/classic_hardware_access.md#interrupts-custom-chip-sources-and-68k-servers)). Which interrupt numbers exist on a machine without custom chips is in [Interrupt Numbers](../03_exec/interrupts_and_exceptions.md#interrupt-numbers).
 
 ## Calls Between 68k and Native Code
 
@@ -165,7 +171,72 @@ Together, slot, record, stub, and interface form one chain of pointers:
 
 *Follow the numbers from the `jsr` at the top left to the result in `d0` at the top right.*[^chain]
 
-This is why `struct ExtendedLibrary` has the field `MainIFace` with the comment "For 68k cross-calls", and why `CreateLibrary()` has the tags `CLT_Vector68K`, `CLT_Legacy`, and `CLT_NoLegacyIFace`. A library without a 68k vector table offers 68k programs only the four standard functions.
+This is why `struct ExtendedLibrary` has the field `MainIFace` with the comment "For 68k cross-calls", and why `CreateLibrary()` has the tags `CLT_Vector68K`, `CLT_Legacy`, and `CLT_NoLegacyIFace`. A library without a 68k vector table offers 68k programs only the four standard functions. How to give your own library such a table, with stubs written in C, is shown in [A 68k Jump Table for a Native Library](library_68k_jump_table.md).
+
+### Native Code That 68k Code Calls Directly
+
+An unchanged 68k program gets a function pointer from your native plug-in or library, a callback or the `h_Entry` of a hook, and jumps to it with `jsr`. It executes whatever lies there as 68k code. PowerPC instructions there mean a crash, so the pointer you hand out must lead to an EmuTrap record, and the record to your function.
+
+Whether you need this depends on how the 68k program calls. If it calls a hook through `CallHookPkt()` of utility.library, the call arrives in the native function of that name, which asks `IsNative()` and calls a native `h_Entry` directly: nothing to do. If it loads `h_Entry` and jumps there itself, as much 3.x code and the link library function `CallHookA()` do, **nobody arranges anything**: only the record helps. That follows from the mechanism above; when in doubt, hand out the record, because it serves both kinds of callers.
+
+The record is constant data of your program. The function behind it has the fixed form of all trap functions: one parameter, the pointer to the 68k registers. A hook function finds the hook in `a0`, the object in `a2` and the message in `a1`:
+
+```c
+#include <proto/exec.h>
+#include <exec/emulation.h>
+#include <utility/hooks.h>
+#include <dos/dos.h>
+#include <stdio.h>
+#include <string.h>
+
+/* The native hook function, in the form the emulator calls. */
+static uint32 double_it(uint32 *regs)
+{
+    struct Hook *hook    = (struct Hook *)regs[REG68K_A0 / 4];
+    uint32      *message = (uint32 *)regs[REG68K_A1 / 4];
+    uint32      *calls   = hook->h_Data;
+
+    (*calls)++;
+    return *message * 2;            /* TRAPTYPE: the result goes to d0 */
+}
+
+/* What 68k code may jump to: 10 bytes, in the constant data of the program. */
+static const struct EmuTrap double_it_trap = { TRAPINST, TRAPTYPE, double_it };
+
+/* Stands for the unchanged 68k program, which calls the hook in a0 itself:
+ * movea.l 8(a0),a3 ; jsr (a3) ; rts          (8 = offset of h_Entry) */
+static const uint16 caller68k[] = { 0x2668, 0x0008, 0x4E93, 0x4E75 };
+
+int main(void)
+{
+    uint32 calls = 0, message = 21;
+    struct Hook hook;
+
+    memset(&hook, 0, sizeof(hook));
+    hook.h_Entry = (HOOKFUNC)&double_it_trap;   /* the record, not the function */
+    hook.h_Data  = &calls;
+
+    uint16 *code = IExec->AllocVecTags(sizeof(caller68k), AVT_Type, MEMF_PRIVATE, TAG_DONE);
+    if (code == NULL)
+        return RETURN_FAIL;
+    memcpy(code, caller68k, sizeof(caller68k));
+    IExec->CacheClearE(code, sizeof(caller68k), CACRF_ClearI | CACRF_ClearD);
+
+    uint32 result = IExec->EmulateTags(code,
+        ET_RegisterA0, &hook,
+        ET_RegisterA1, &message,
+        ET_RegisterA2, NULL,
+        TAG_DONE);
+    printf("result %lu after %lu call\n", (unsigned long)result, (unsigned long)calls);
+
+    IExec->FreeVec(code);
+    return RETURN_OK;
+}
+```
+
+Compiles; not run in this form. Expected output: `result 42 after 1 call`. A record of this kind, reached from 68k code with `jsr`, was run earlier for this article: its function saw the values of `d0`, `a0` and `a6`, and types 4 and 5 behaved as described.[^emutrap]
+
+For a function that is not a hook the only difference is which registers you read; you define them, as the author of a 3.x library did with its FD file. A function without a result uses `TRAPTYPENR`, so that `d0` keeps its value. The record must stay valid as long as any 68k code can still call it, which constant data of a loaded program or library guarantees; whether a record may be built in allocated memory, and of which type, was not tested.
 
 ### From Native to 68k: EmulateTags()
 
@@ -254,7 +325,7 @@ flowchart TB
 | boots from a floppy, takes over the system | not a process that dos.library can load | same |
 | uses an MMU or accelerator library for a 68k board | manages hardware that is not there | not needed, remove it |
 | depends on exact CPU speed | the speed varies between translation and execution | rarely fixable |
-| patches system functions with `SetFunction()` | native programs call through interfaces and do not see the patch | `SetMethod()`, with its own dangers |
+| patches system functions with `SetFunction()` | native programs call through interfaces and do not see the patch | see [What Replaces a SetFunction() Patch](../03_exec/patching_system_functions.md#what-replaces-a-setfunction-patch); `SetMethod()` has its own dangers |
 | reads private fields of system structures | the common public fields kept their offsets, but some hold no useful value any more, and private data differs: [ExecBase](../03_exec/execbase_and_structures.md) | correct the program |
 | WarpOS or PowerUP code for older PowerPC boards | not 68k code | separate compatibility libraries, not tested here |
 
@@ -266,6 +337,20 @@ The first row is documented. The others follow from the design described above; 
 - **Stop or question a known bad program**: the same file has `RUNOPTION` with 0 = run, 1 = stop, 2 = deny with a message, 3 = ask.
 - **No JIT at all**: put a semicolon before the `petunia.library.kmod` line in `Kickstart/Kicklayout` and restart the machine from cold. It saves about 1 MB for the module plus the tables and translated code.
 - **See what runs**: `IDebug->IsIn68kEmulator()` checks a suspended or crashed task (V53.59+). The crash log prints `d0` to `d7` and `a0` to `a7` below the PowerPC registers, zero for a native task.[^control]
+
+## Is It Fast Enough?
+
+There is no figure in this base, and none in the documentation of the system, that answers the question for your program: nothing was timed on hardware, and a JIT running inside an emulated machine says little about the same JIT on a processor. **The advice is: try the old program on the target machine before you decide to port it for speed.**
+
+What you can do yourself, on the machine that matters:
+
+| Question | Method |
+|---|---|
+| How much slower is my inner loop as 68k code? | Run the same loop twice in one native test program: compiled natively, and as 68k code through `EmulateTags()`; time both with the time base as in [Performance](../17_powerpc/performance.md). Report the ratio, not the times. Run the 68k loop long enough that translation does not dominate |
+| What does one call into the system cost? | Time many calls of a trivial library function through its 68k vector, as in the `FindTask()` experiment above, against the same number of direct calls |
+| JIT or interpreter? | Compare the run time with the program on the Compatibility list (no JIT) and off it. No documented call tells from inside which one runs; `ET_NoJIT` showed no difference in our test. The disk carries a 68k tool `C:Show68kLoads`, which was not examined |
+
+A program that spends its time in system calls gains little from a port of its own code, because those calls are native already. One that calculates in its own loops gains most.
 
 ## Best Practices
 
@@ -355,7 +440,7 @@ Classic Mac OS is the closest relative: 68k and native code share one address sp
 Three beliefs of 3.x programmers that do not hold:
 
 - **"My 68k build is good enough."** It runs, but it sees the old API only. Interfaces, 64-bit file functions, and functions marked "not callable by legacy 68K applications" are missing.
-- **"The JIT makes it as fast as native."** The documentation does not say so. `emulators.readme` says only that translated code can, in theory, run faster than the original code on its original processor. We have no numbers: an emulated X5000 would give misleading ones.
+- **"The JIT makes it as fast as native."** The documentation does not say so. `emulators.readme` says only that translated code can, in theory, run faster than the original code on its original processor. We have no numbers: an emulated X5000 would give misleading ones. See [Is It Fast Enough?](#is-it-fast-enough).
 - **"petunia.library not found means a broken system."** The debug kernel prints this for each task that starts before the module is initialized. It is harmless.[^harmless]
 
 ## FAQ
@@ -374,6 +459,8 @@ Three beliefs of 3.x programmers that do not hold:
 ## See Also
 
 - [ELF Executables](elf_executables.md)
+- [Program Start](program_start.md)
+- [A 68k Jump Table for a Native Library](library_68k_jump_table.md)
 - [PowerPC ABI](ppc_abi.md)
 - [Writing a Library](writing_a_library.md)
 - [Libraries and Interfaces](../03_exec/libraries_and_interfaces.md)

@@ -58,6 +58,7 @@ For data that only your own tasks share, the first line of the next table is all
 | Wait for a lock *or* a break signal | `MutexAttemptWithSignal()` or `AttemptSemaphoreWithSignal()` (V53.77) | a blocking call cannot be interrupted |
 | Wait for several locks and messages at once | `Procure()` | result comes as a message |
 | A lock that other programs find by name | public semaphore, `ASOSEM_Name` | mutexes have no name tag |
+| One counter or flag word that several tasks change | no lock: an atomic update with `__sync_fetch_and_add()` and its relatives, see [Memory Order and Atomic Operations](../17_powerpc/memory_model_and_atomics.md#atomic-updates-with-lwarx-and-stwcx) | a lock works too, but costs two calls per change; exec has no public atomic function |
 | A structure of the system whose documentation asks for `Forbid()`, e.g. `FindPort()` | `Forbid()` | the system takes no lock that you could share |
 | A few fields shared with an interrupt handler | `Disable()`, a few instructions | an interrupt cannot wait for a lock, and does not respect `Forbid()` |
 | Hand over data and responsibility | [a message](messages_and_signals.md) | no shared state, no lock |
@@ -181,6 +182,35 @@ exec keeps a lock word, a nesting count, a waiter list and the owner in it. `Mut
 The autodoc says the uncontended case works "without the use of Forbid/Permit locking". In 53.89 that is true to the letter: the functions `Forbid()` and `Permit()` are not called, but their counter is used. In 54.30 the functions are called.
 
 `MutexRelease()` hands over to the first waiter as the semaphore does. The autodoc notes "that no ownership test is made", so any task can release any mutex, by mistake too. The stock kernels 53.89 and 54.30 behave like that. The debug kernels 54.30 and 54.57 do test it, and stop the task with `ASSERTION FAILED (IExec->FindTask(NULL) == mx->Owner)`, which is a good reason to run a program once with a debug kernel.[^owner]
+
+### Layout of the Lock Objects
+
+For reading a memory dump of a hung system. The semaphore and its request are public structures, with the offsets that the compiler gives them (the headers pack to 2 bytes):[^layout]
+
+```c sdk=exec/semaphores.h
+struct SemaphoreRequest
+{
+    struct MinNode sr_Link;
+    struct Task *  sr_Waiter;
+};
+```
+
+| Structure | Offset | Field | In a dump |
+|---|---|---|---|
+| `SignalSemaphore`, 46 bytes | 0 | `ss_Link` | `ln_Type` at offset 8 is 15, `NT_SIGNALSEM`: the test for "is this a semaphore". `ln_Name` at 10 is set for public semaphores only |
+| | 14 | `ss_NestCount` | how often the owner holds it |
+| | 16 | `ss_WaitQueue` | list of the waiting requests, first come first |
+| | 28 | `ss_MultipleLink` | a request used by `ObtainSemaphoreList()` |
+| | 40 | `ss_Owner` | the task that holds it exclusively; 0 if free or held shared |
+| | 44 | `ss_QueueCount` | −1 free; 0 taken, nobody waits; n: taken, n wait |
+| `SemaphoreRequest`, 12 bytes | 0 | `sr_Link` | successor and predecessor in the wait queue |
+| | 8 | `sr_Waiter` | the waiting task |
+
+The request is the only link from a waiting task to its lock, and it lies **on the stack of that task**, because `ObtainSemaphore()` builds it there. In a dump it shows as three words: two pointers and the address of the task itself. Following the predecessor pointers leads to the list header inside the semaphore, at its offset 16. Old requests of earlier calls can still stand on the stack and look the same; a candidate is real only if the structure it leads to has 15 at offset 8. The procedure, with the stack search, is in [From a Waiting Task to the Owner of the Lock](../13_diagnostics/live_inspection.md#from-a-waiting-task-to-the-owner-of-the-lock).
+
+A request made with `Procure()` is a `struct SemaphoreMessage` in the same queue, a message with `ssm_Semaphore` behind it, and does not lie on a stack.
+
+**The mutex object has no public layout, and its offsets are not established here.** The disassembly shows that it holds a lock word, which `MutexObtain()` changes from 0 to 1, a nesting count, a waiter list and the owner, and that these fields have the same places in 53.89 and 54.30; the numbers were not recorded when the code was read, and the SDK has no structure for it. So a dump tells you that a task waits for `SIGF_SINGLE`, but for a mutex neither which one nor who owns it. Two things help: the debug kernels 54.30 and 54.57 name the owner field in their assertion (`mx->Owner`), so the object can be worked out from `MutexRelease()` of such a kernel; and the mutexes of the memory system are only taken under a semaphore, whose owner you can read ([Kernel Locks and Deadlocks](kernel_locks_and_deadlocks.md#lookup-identifying-a-lock)).
 
 ### The Late Wake-Up in exec 53.89
 
@@ -504,7 +534,7 @@ Waiters are linked into the object. End all tasks that know the lock first, then
 shared->counter++;
 ```
 
-`volatile` is enough for a single flag that one side writes. A sequence such as `counter++` consists of three instructions, and a task switch can happen between them. In a loop that does only this, expect the error perhaps once in millions of passes.[^volatile] Take the lock, as in [Basic Use](#basic-use), or give each task a counter of its own.
+`volatile` is enough for a single flag that one side writes. A sequence such as `counter++` consists of three instructions, and a task switch can happen between them. In a loop that does only this, expect the error perhaps once in millions of passes.[^volatile] Take the lock, as in [Basic Use](#basic-use), or give each task a counter of its own. For a single word there is a third way without a lock: `__sync_fetch_and_add(&shared->counter, 1)`, which GCC turns into a loop of the atomic instruction pair `lwarx` and `stwcx.`; [Memory Order and Atomic Operations](../17_powerpc/memory_model_and_atomics.md#atomic-updates-with-lwarx-and-stwcx) explains it and shows the test.
 
 ---
 
@@ -557,7 +587,7 @@ The differences that matter most in practice:[^others]
 [^cost]: Exec 53.89, 54.30 and 54.57, `kernel.debug` in each case, 20,000 pairs in a loop, best of several loops. No stock kernel and no real hardware was timed.
 [^mutexcost]: Calls and barriers from the disassembly; the single times measured on the same emulated machine. Stock kernel 54.30: 0x010595B4–0x01059828. That the order also holds for the stock kernels is our conclusion from its code.
 [^forbid]: Disassembly of exec 53.89; the values of the byte and the soft interrupt within `Forbid()` were checked on the emulated X5000.
-[^disable]: Disassembly of exec 53.89 and of the stock X5000 kernels 54.30 (0x010371A8) and 54.57 (0x0103A588); the counters were read on the emulated X5000. The limit of 250 µs is in `exec.doc/Disable`.
+[^disable]: Disassembly of exec 53.89 and of the stock X5000 kernels 54.30 (0x010371A8) and 54.57 (0x0103A588); the counters were read on the emulated X5000. The limit of 250 µs is in `exec.doc/Disable`. Kernel addresses in these footnotes are link addresses; in a running X5000 the kernel's code lies 0x007FFF80 higher, see [Relocation](../02_boot/kicklayout_and_loader.md#relocation).
 [^sem]: Disassembly of `kernel.debug` 53.89. `ObtainSemaphore()` and `ReleaseSemaphore()` were also read in both 54.30 kernels.
 [^upgrade]: Documented in `exec.doc/ObtainSemaphoreShared`.
 [^inherit]: Measured on the emulated X5000 with exec 53.89, 54.30 and 54.57, for exclusive, shared and mutex locks: an owner at priority −3 stayed at −3 while a task of priority 2 waited. The medium task at 0 in the picture is an example that follows from it.
@@ -574,3 +604,4 @@ The differences that matter most in practice:[^others]
 [^surplus]: Semaphore: disassembly of 53.89, 54.30 and 54.57. Mutex: both cases were run with the debug kernel 53.89. The stock 54.30 has the same code for the recursive case; that and the `NULL` pointer were read and not run.
 [^volatile]: An estimate from the length of the window, not a measurement.
 [^others]: AmigaOS 3.x: [NDK 3.2](https://aminet.net/package/dev/misc/NDK3.2), `exec.doc/Forbid`, `Disable`, `ObtainSemaphore` and `ObtainSemaphoreShared`, and `exec/ables.i`, where `Disable()` is two instructions. POSIX: [pthread_mutex_lock(3p)](https://man7.org/linux/man-pages/man3/pthread_mutex_lock.3p.html), [pthread_rwlock_rdlock(3p)](https://man7.org/linux/man-pages/man3/pthread_rwlock_rdlock.3p.html), [pthread_mutexattr_setrobust(3)](https://man7.org/linux/man-pages/man3/pthread_mutexattr_setrobust.3.html), [flock(2)](https://man7.org/linux/man-pages/man2/flock.2.html), [sem_overview(7)](https://man7.org/linux/man-pages/man7/sem_overview.7.html). Linux kernel: [preemption](https://docs.kernel.org/locking/preempt-locking.html), [locking](https://docs.kernel.org/kernel-hacking/locking.html). Windows: [critical sections](https://learn.microsoft.com/en-us/windows/win32/sync/critical-section-objects), [SRW locks](https://learn.microsoft.com/en-us/windows/win32/sync/slim-reader-writer--srw--locks), [WaitForMultipleObjects](https://learn.microsoft.com/en-us/windows/win32/api/synchapi/nf-synchapi-waitformultipleobjects), [hardware priorities](https://learn.microsoft.com/en-us/windows-hardware/drivers/kernel/managing-hardware-priorities), [`_disable()`](https://learn.microsoft.com/en-us/cpp/intrinsics/disable).
+[^layout]: `exec/semaphores.h`; offsets computed by the compiler, see [ExecBase and Structures](execbase_and_structures.md#nodes-lists-ports-requests-locks). The request on the stack and the walk back to the semaphore: disassembly of `ObtainSemaphore()` in the stock kernel 53.89 and memory of a hung emulated X5000, x5000-emu, `docs/os4-internals.md` §5.2. The same document lists the layout of the mutex object as an open question.

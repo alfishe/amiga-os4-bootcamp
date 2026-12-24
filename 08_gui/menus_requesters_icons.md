@@ -4,7 +4,7 @@
 
 <!-- type: concept -->
 
-> **Applies to**: AmigaOS 4.1 FE; menu objects from V54. Behavior checked on intuition.library 54.26, requester.class 53.18, icon.library 53.16
+> **Applies to**: AmigaOS 4.1 FE; menu objects need intuition.library 54.6, which every Final Edition has. Behavior checked on intuition.library 54.26, requester.class 53.18, icon.library 53.16
 
 ## Overview
 
@@ -20,6 +20,8 @@ Requesters and icons went the same way. The old calls stay, and next to them sta
 | Requesters | `EasyRequest()`, `AutoRequest()` | More `REQ_` attributes in requester.class: timeout, inactive opening, and images, which 3.2 has too |
 | File, font, mode selection | asl.library with tags | `StayOnTop` tags (V53.34), charset and outline options for fonts (V50) |
 | Icons | `struct DiskObject`, tool types, `GetIconTagList()` | True-color images with alpha (V51), scaling (V51), icon modules |
+
+"V54" for menus means intuition.library 54.6 or newer. The discs of 4.1 Final Edition carry 54.10, so **every Final Edition system has menuclass**; 4.1 Update 6 and everything before it does not.[^v54]
 
 You should know how a window is built and how its events are read, see [ReAction Basics](reaction_basics.md). The three parts below can be read on their own.
 
@@ -44,12 +46,16 @@ if (strip != NULL && IIntuition->IDoMethod(strip, MM_NEWMENU, 0, tags)) {
 }
 ```
 
-Then handle `WMHI_MENUPICK` in the event loop, as `menu_event()` in the [complete example](#example) does. Which kind of menu to use:
+Then handle `WMHI_MENUPICK` in the event loop, as `menu_event()` in the [complete example](#example) does.
+
+In a label such as `"O|Open..."` the letter before the bar is the keyboard shortcut. The user presses it together with the **right Amiga key**, the key to the right of the space bar; on a PC keyboard that is the right Windows key ([Raw Key Codes](game_input.md#raw-key-codes)).
+
+Which kind of menu to use:
 
 | Program | Menu |
 |---|---|
-| Runs on V54 and later | menuclass |
-| Must run on older versions, or shares its source with 3.x | `struct Menu`, GadTools |
+| Runs on 4.1 Final Edition and later (intuition.library 54.6) | menuclass |
+| Must also run on 4.1 Update 6 or older, or shares its source with 3.x | `struct Menu` made from a `struct NewMenu` array: [Menus Before V54](#menus-before-v54-struct-newmenu) |
 | Commands for the thing under the pointer | context menu, in addition to the menu strip |
 
 ### From the Right Button to Your Action
@@ -113,11 +119,114 @@ flowchart LR
 
 One place still counts positions: `MA_MX`. Moving an item in a mutual-exclusion group means changing the masks.
 
-`MM_SETSTATE` and `MM_GETSTATE` address items by ID and combine `MS_CHECKED` and `MS_DISABLED`. `MM_FINDID` gives the object for all other changes.
+`MM_SETSTATE` and `MM_GETSTATE` address items by ID and combine `MS_CHECKED` and `MS_DISABLED`. `MM_SETSTATE` takes two masks, which bits to change and their new values. `MM_FINDID` gives the object for all other changes.
+
+```c fragment
+/* Fragment: "Save" is available only while a document is loaded. The 0 is a reserved argument. */
+IIntuition->IDoMethod(strip, MM_SETSTATE, 0, M_SAVE,
+                      MS_DISABLED,                      /* change this bit ... */
+                      loaded ? 0 : MS_DISABLED);        /* ... to this value */
+```
+
+### Localized Labels
+
+The simple way is to fetch each label from the catalog and put the string into the tag list: `{ NM_Item, (uint32)GetCatalogStr(...) }`. Shortcut and bar are part of the text, `"O|Open..."` in English and whatever the translator chooses in the catalog, so the shortcut is translated with the label. The tag list can then no longer be a static table; fill it at run time. [A Complete ReAction Application](reaction_application.md#step-1-texts-from-the-catalog) does exactly this, and [Making a Catalog](../11_libraries/making_catalogs.md) shows how the catalog comes about.
+
+The other way keeps the table static. Pass the catalog **number** in place of the string, tell the root with `MA_MinStringID` and `MA_MaxStringID` which values are numbers, and set `MA_StringHook`. The class calls the hook with a `struct MenuStringMessage` that carries the number and the `MA_Catalog` you set; the hook returns the string. Without a hook such a label shows as "????". We did not try this way.[^strings]
+
+In both ways the strings lie inside the catalog: **dispose the menu before `CloseCatalog()`**.
+
+### Menus Before V54: struct NewMenu
+
+The old menus work unchanged. A program from 3.x keeps its `struct NewMenu` array, `CreateMenus()`, `LayoutMenus()` and `SetMenuStrip()` and needs only the interface prefix, `IGadTools->` and `IIntuition->`; all 19 functions of gadtools.library exist ([API coverage](../15_references/os3_api_coverage.md)). With window.class it is shorter still: pass the array with `WINDOW_NewMenu` (V50), and the class creates the menu, lays it out and attaches it at each `WM_OPEN`.[^newmenu]
+
+What changes is the event. `result & WMHI_MENUMASK` is a menu **number**, a position. `ItemAddress()` turns it into the item, the macro `GTMENUITEM_USERDATA()` reads the value you stored in `nm_UserData`, and `NextSelect` in the item leads to the next selection of the chain. This program runs on any AmigaOS 4; it compiles and was not run. Link it with `-lauto`.
+
+```c
+#include <proto/exec.h>
+#include <proto/dos.h>
+#include <proto/intuition.h>
+#include <classes/window.h>
+#include <gadgets/layout.h>
+#include <libraries/gadtools.h>
+#include <stdio.h>
+
+enum { M_OPEN = 1, M_GRID, M_QUIT };
+
+/* Must stay valid as long as the window object: static, not on the stack. */
+static struct NewMenu menus[] = {
+    { NM_TITLE, "Project", NULL, 0, 0, NULL },
+    { NM_ITEM,  "Open...", "O",  0, 0, (APTR)M_OPEN },
+    { NM_ITEM,  NM_BARLABEL, NULL, 0, 0, NULL },
+    { NM_ITEM,  "Quit",    "Q",  0, 0, (APTR)M_QUIT },
+    { NM_TITLE, "View",    NULL, 0, 0, NULL },
+    { NM_ITEM,  "Grid",    "G",  CHECKIT | MENUTOGGLE, 0, (APTR)M_GRID },
+    { NM_END,   NULL,      NULL, 0, 0, NULL }
+};
+
+int main(void)
+{
+    struct ClassLibrary *window_base, *layout_base;
+    Class *window_cl = NULL, *layout_cl = NULL;
+    Object *win_obj = NULL;
+    struct Window *win = NULL;
+    BOOL running;
+
+    window_base = IIntuition->OpenClass("window.class", 50, &window_cl);
+    layout_base = IIntuition->OpenClass("gadgets/layout.gadget", 50, &layout_cl);
+    if (window_base != NULL && layout_base != NULL) {
+        Object *root = IIntuition->NewObject(layout_cl, NULL, TAG_DONE);
+
+        if (root != NULL) {
+            win_obj = IIntuition->NewObject(window_cl, NULL,
+                WA_Title, "Old menus", WA_Activate, TRUE, WA_CloseGadget, TRUE,
+                WA_DragBar, TRUE, WA_DepthGadget, TRUE,
+                WA_InnerWidth, 240, WA_InnerHeight, 120,
+                WA_IDCMP, IDCMP_MENUPICK, WINDOW_Position, WPOS_CENTERSCREEN,
+                WINDOW_NewMenu, menus, WINDOW_Layout, root, TAG_DONE);
+            if (win_obj == NULL) IIntuition->DisposeObject(root);
+        }
+    }
+    if (win_obj != NULL) win = (struct Window *)IIntuition->IDoMethod(win_obj, WM_OPEN);
+    running = win != NULL;
+    while (running) {
+        uint32 mask = 0, result;
+        int16 code;
+
+        IIntuition->GetAttr(WINDOW_SigMask, win_obj, &mask);
+        if (IExec->Wait(mask | SIGBREAKF_CTRL_C) & SIGBREAKF_CTRL_C) break;
+        while ((result = IIntuition->IDoMethod(win_obj, WM_HANDLEINPUT, &code))
+               != WMHI_LASTMSG) {
+            if ((result & WMHI_CLASSMASK) == WMHI_CLOSEWINDOW) running = FALSE;
+            if ((result & WMHI_CLASSMASK) != WMHI_MENUPICK) continue;
+
+            uint16 number = result & WMHI_MENUMASK;     /* a position, not an ID */
+
+            while (number != MENUNULL) {                /* the chain of selections */
+                struct MenuItem *item = IIntuition->ItemAddress(win->MenuStrip, number);
+
+                if (item == NULL) break;
+                switch ((uint32)GTMENUITEM_USERDATA(item)) {
+                case M_OPEN: printf("open\n"); break;
+                case M_GRID: printf("grid is %s\n", item->Flags & CHECKED ? "on" : "off"); break;
+                case M_QUIT: running = FALSE; break;
+                }
+                number = item->NextSelect;
+            }
+        }
+    }
+    IIntuition->DisposeObject(win_obj);     /* frees the menu that the class made */
+    IIntuition->CloseClass(layout_base);
+    IIntuition->CloseClass(window_base);
+    return win != NULL ? RETURN_OK : RETURN_FAIL;
+}
+```
+
+A program that serves both kinds tests once, `LIB_IS_AT_LEAST(IntuitionBase, 54, 6)` from `exec/libraries.h`, and then passes either `WINDOW_MenuStrip` with a menuclass tree or `WINDOW_NewMenu`; the two event handlers must not be mixed, see [the pitfall](#mixing-the-two-kinds-of-menu). Localized `NewMenu` labels are filled into the array at run time, and `WINDOW_CharSet` (V51.11) tells the class their character set.
 
 ### Context Menus
 
-A context menu is a tree with exactly one menu. For a gadget, attach it with `GA_ContextMenu` (V54). For a window, set `WA_ContextMenuHook`. The hook is called when the menu is about to open. It sets `Menu`, or NULL for the normal strip, and optionally `Context`, a value that comes back with the event.
+A context menu is a tree with exactly one menu. For a gadget, attach it with `GA_ContextMenu` (V54). For a window, set `WA_ContextMenuHook`. A **hook** is a structure with a pointer to a function of yours that the system calls back with three arguments: the hook, an object and a message. [utility.library](../11_libraries/utility_library.md#hooks) describes it. This hook is called when the menu is about to open. It sets `Menu`, or NULL for the normal strip, and optionally `Context`, a value that comes back with the event.
 
 A menu event tells its origin in a tag list: `IMTAG_MenuType` and `IMTAG_MenuContext`. window.class copies them to `WINDOW_MenuType`, `WINDOW_MenuContext` and `WINDOW_MenuAddress`.[^context]
 
@@ -238,9 +347,10 @@ static Object *build_context_menu(void)
 }
 
 /* Called by Intuition before menus open. It must be short and must not wait. */
-static uint32 context_hook(struct Hook *hook, struct Window *win UNUSED,
+static uint32 context_hook(struct Hook *hook, struct Window *win,
                            struct ContextMenuMsg *msg)
 {
+    (void)win;                              /* not needed here */
     if (msg->State == CM_QUERY) {
         msg->Menu = hook->h_Data;           /* NULL would show the normal menu */
         msg->Context = NULL;
@@ -257,6 +367,8 @@ static void about(Object *win_obj, struct Window *win)
 
     if (req == NULL) return;
     IIntuition->SetAttrs(win_obj, WA_BusyPointer, TRUE, TAG_DONE);
+    /* One button: OK is "the last one" and gives 0, as does a requester that
+       could not open; -1 is the timeout. Do not test this result for success. */
     printf("requester: %ld\n",
         (int32)IIntuition->IDoMethod(req, RM_OPENREQ, NULL, win, NULL));
     IIntuition->SetAttrs(win_obj, WA_BusyPointer, FALSE, TAG_DONE);
@@ -288,7 +400,7 @@ static BOOL menu_event(Object *win_obj, struct Window *win)
 
 int main(void)
 {
-    struct Hook hook = { { NULL }, (HOOKFUNC)context_hook, NULL, NULL };
+    struct Hook hook = { .h_Entry = (HOOKFUNC)context_hook };   /* h_Data is set below */
     Object *menu = NULL, *context = NULL, *root, *win_obj = NULL;
     int rc = RETURN_FAIL;
 
@@ -340,7 +452,7 @@ int main(void)
 }
 ```
 
-Press Right Amiga + G twice, + O, choose Fill in the context menu, press Right Amiga + B with Return in the requester, then Right Amiga + Q:[^example]
+Start it from a Shell, where its output appears. Press Right Amiga + G twice, + O, choose Fill in the context menu, press Right Amiga + B with Return in the requester, then Right Amiga + Q:[^example]
 
 ```text
 menu ID 2
@@ -354,7 +466,7 @@ requester: 0
 menu ID 6
 ```
 
-The same handler processes both menus, because the IDs differ and `WINDOW_MenuAddress` names the tree.
+The same handler processes both menus, because the IDs differ and `WINDOW_MenuAddress` names the tree. `requester: 0` is the click on OK, not an error.
 
 ---
 
@@ -371,6 +483,12 @@ The interface of 3.5 is complete: `GetIconTagList()`, `DrawIconState()`, `Layout
 | True color with alpha | `IDFMT_DIRECTMAPPED` | V51 |
 
 True-color icons are still native `.info` files. A normal `DiskObject` comes first, then an IFF `FORM ICON`; the 32-bit images are in `ARGB` chunks, which hold a 10-byte prefix and then what looks like a zlib stream. Most icons of a current system are of this kind: of 1,729 files on one system disk, 1,510 have `ARGB` chunks, 64 only palette images, 12 are NewIcons and 143 are planar.[^formats]
+
+### Making and Editing Icons
+
+The user changes the tool types and the default tool of an icon in its **Information** window, which the item "Information" of the Workbench menu "Icons" opens for the selected icon; the window also shows the stack size. The image is drawn with an icon editor: the system disk carries `IconEdit`, which by its manual loads a picture through datatypes and saves it as an icon of the chosen type. A program can do both without an editor, because icon.library accepts tool types as an array of strings and an image as a block of ARGB pixels.
+
+[Workbench Start](workbench_startup.md#step-6-make-the-icons) has the details: what is known about `IconEdit` on the examined discs, a program that turns a picture file into an icon, the icon of a drawer, and icons for your documents. How a program reads its tool types is described [there](workbench_startup.md#step-3-read-the-tool-types) too.[^editing]
 
 ### PNG Icons and Icon Modules
 
@@ -446,7 +564,7 @@ The complete example has this loop in `menu_event()`. It must also survive that 
 
 ### Mixing the Two Kinds of Menu
 
-`ItemAddress()`, `ITEMNUM()` and `result & WMHI_MENUMASK` belong to `struct Menu`. With a menuclass tree they mean nothing. A program that must also run before V54 needs the old menus: test the version of intuition.library, and create menuclass objects only from V54. The SDK example asks for 54.6.
+`ItemAddress()`, `ITEMNUM()` and `result & WMHI_MENUMASK` belong to `struct Menu`. With a menuclass tree they mean nothing. A program that must also run before V54 needs the old menus: test the version of intuition.library, and create menuclass objects only from 54.6, the version the SDK example asks for. [Menus Before V54](#menus-before-v54-struct-newmenu) shows the old kind and the test.
 
 ### Disposing the Menu First
 
@@ -509,8 +627,8 @@ The closest relative of a menuclass item is a Windows menu command with its ID. 
 
 ## References
 
-- SDK 54.25: `intuition/menuclass.h`, `intuition/intuition.h`, `classes/requester.h`, `classes/window.h`, `libraries/asl.h`, `workbench/icon.h`
-- SDK autodocs: `menu_cl.doc`, `requester_cl.doc`, `asl.doc`, `icon.doc`, `iconmodule.doc`, `intuition.doc` (`WA_ContextMenuHook`)
+- SDK 54.25: `intuition/menuclass.h`, `intuition/intuition.h`, `classes/requester.h`, `classes/window.h`, `libraries/asl.h`, `libraries/gadtools.h`, `workbench/icon.h`
+- SDK autodocs: `menu_cl.doc`, `window_cl.doc`, `gadtools.doc`, `requester_cl.doc`, `asl.doc`, `icon.doc`, `iconmodule.doc`, `intuition.doc` (`WA_ContextMenuHook`)
 - SDK examples: `GUI/MenuClass/MenuClass.c`, `GUI/ContextMenus/`
 
 ## See Also
@@ -519,6 +637,9 @@ The closest relative of a menuclass item is a Windows menu command with its ID. 
 - [ReAction Class Catalog](reaction_class_catalog.md)
 - [Intuition in AmigaOS 4](intuition_os4.md)
 - [application.library](application_library.md)
+- [Workbench Start](workbench_startup.md)
+- [A Complete ReAction Application](reaction_application.md)
+- [Locale and Character Sets](../11_libraries/locale_and_charsets.md)
 - [Processes](../05_dos/processes.md)
 
 [^limits]: The limits follow from `MENUNUM()`, `ITEMNUM()` and `SUBNUM()` in `intuition/intuition.h`. The table is from `menu_cl.doc`, `requester_cl.doc`, `asl.doc` and `icon.doc`, compared with the files of the same names in the [NDK 3.2](https://aminet.net/package/dev/misc/NDK3.2).
@@ -534,3 +655,7 @@ The closest relative of a menuclass item is a Windows menu command with its ID. 
 [^planar]: Tested with icon.library 53.16.
 [^others]: AmigaOS 3.x: [NDK 3.2](https://aminet.net/package/dev/misc/NDK3.2), `intuition.doc`, `requester_cl.doc`, `icon.doc`; it marks the pop-up menu tags of window.class as "OS4ONLY". Windows: Microsoft, [menus](https://learn.microsoft.com/en-us/windows/win32/menurc/about-menus), [`WM_COMMAND`](https://learn.microsoft.com/en-us/windows/win32/menurc/wm-command), [`TrackPopupMenu()`](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-trackpopupmenu), [`MessageBox()`](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-messagebox), [`TaskDialog()`](https://learn.microsoft.com/en-us/windows/win32/api/commctrl/nf-commctrl-taskdialog), [icon of a file type](https://learn.microsoft.com/en-us/windows/win32/shell/how-to-assign-a-custom-icon-to-a-file-type). GTK: [actions](https://docs.gtk.org/gtk4/actions.html), [`GtkPopoverMenu`](https://docs.gtk.org/gtk4/class.PopoverMenu.html), [`GtkPopoverMenuBar`](https://docs.gtk.org/gtk4/class.PopoverMenuBar.html), [`GtkAlertDialog`](https://docs.gtk.org/gtk4/class.AlertDialog.html), [icon of a content type](https://docs.gtk.org/gio/func.content_type_get_icon.html). Qt: [`QAction`](https://doc.qt.io/qt-6/qaction.html), [`QMenu`](https://doc.qt.io/qt-6/qmenu.html), [`QMenuBar`](https://doc.qt.io/qt-6/qmenubar.html), [`QMessageBox`](https://doc.qt.io/qt-6/qmessagebox.html), [`QFileIconProvider`](https://doc.qt.io/qt-6/qfileiconprovider.html).
 [^outcomes]: The default of `ICONGETA_FailIfUnavailable` is in `icon.doc/GetIconTagList`, as is the rule that a requested size is ignored for such an icon without `ICONGETA_ForceScaling`; the other branches are the results described in the sections on PNG icons, size and default icons.
+[^v54]: `Examples/GUI/MenuClass/MenuClass.c` in the SDK opens intuition.library 54.6. Versions per release: [OS Versions](../00_overview/os_versions.md), where the Final Edition discs have intuition 54.10; the last release before it is 4.1 Update 6.
+[^strings]: `menu_cl.doc`, attributes `MA_Label`, `MA_StringHook`, `MA_Catalog`, `MA_MinStringID` and `MA_MaxStringID`; `struct MenuStringMessage` in `intuition/menuclass.h`.
+[^newmenu]: `window_cl.doc`: `WINDOW_NewMenu` ("the NewMenu array must be persistent because it will be referenced every time the window opens"), `WINDOW_CharSet`, and the masks of the result of `WM_HANDLEINPUT`; `classes/window.h` marks `WINDOW_NewMenu` V50. `struct NewMenu` and `GTMENUITEM_USERDATA()`: `libraries/gadtools.h`. The count of functions: [API coverage](../15_references/os3_api_coverage.md).
+[^editing]: `IconEdit`: wiki, [AmigaOS Manual: Utilities](https://wiki.amigaos.net/wiki/AmigaOS_Manual:_Utilities). The Information window: wiki, [AmigaOS Manual: Workbench Using](https://wiki.amigaos.net/wiki/AmigaOS_Manual:_Workbench_Using). Image data: `icon.doc/IconControlA`.

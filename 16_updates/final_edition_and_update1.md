@@ -8,7 +8,7 @@
 
 ## Overview
 
-AmigaOS 4.1 Final Edition is the complete system that was published on disc in December 2014, two years after Update 6; FE Update 1 followed as an archive in December 2016, and the X5000 got a disc of its own with that level a month before. This article lists module by module what the Final Edition changed against 4.1 Update 6, how its discs differ, what FE Update 1 brought on top, and what its installer can leave undone. Package dates and prerequisites are in the [Release Matrix](release_matrix.md), the steps before in [4.0 to Update 6](os40_to_update6.md), and the step after in [What Update 2 Changed](../00_overview/update2_changes.md).
+AmigaOS 4.1 Final Edition is the complete system that was published on disc in December 2014, two years after Update 6; FE Update 1 followed as an archive in December 2016, and the X5000 got a disc of its own with that level a month before. This article lists module by module what the Final Edition changed against 4.1 Update 6, how its discs differ, what FE Update 1 brought on top, and what its installer can leave undone. Package dates and prerequisites are in the [Release Matrix](release_matrix.md), the steps before in [4.0 to Update 6](os40_to_update6.md), and the step after in [What FE Update 2 Changed](../00_overview/update2_changes.md).
 
 ## Same Release Name, Different Modules
 
@@ -281,7 +281,7 @@ Defects that were found on this level are collected in [Known Defects](../13_dia
 - [Kernel and DOS History](kernel_dos_history.md)
 - [Drivers and Network History](drivers_network_history.md)
 - [Release Matrix](release_matrix.md)
-- [What Update 2 Changed](../00_overview/update2_changes.md)
+- [What FE Update 2 Changed](../00_overview/update2_changes.md)
 - [Module Versions](../15_references/module_versions.md): the X5000 reference system in full
 - [Graphics and GUI History](graphics_gui_history.md): the same period by subsystem
 - [Graphics Evolution](../06_graphics/graphics_evolution.md)

@@ -33,6 +33,8 @@ EXTRA_INCLUDE=/path/to/ogles2/include:/path/to/minigl/include
 NET_INCLUDE=/path/to/SDK/Include/netinclude   # gate 2 only
 ```
 
+A block marked ` ```c inc=DIR ` adds the subdirectory `DIR` of these directories to the include path, and after them the same subdirectory of the SDK inside the image, which carries `MiniGL`, `GL4ES` and `ogles2`.
+
 A gate whose tool or SDK is missing reports `SKIPPED` and exits with status 2. Skipped is not passed.
 
 ## Usage

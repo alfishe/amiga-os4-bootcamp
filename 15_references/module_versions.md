@@ -29,7 +29,11 @@ Newer modules exist: the SDK 54.25 autodocs describe functions from V54.48 of ex
 These files carry the version numbers of [Enhancer Software](../16_updates/enhancer_software.md) and not those of an AmigaOS disc or FE update:[^enhancer]
 
 - Kickstart: `RadeonHD.chip` 2.22 with its debug build, `SmartFilesystem` 1.293, `diskcache.library.kmod` 3.31
-- Libraries and handlers: `ClipView.library`, `Warp3DNova.library` with `W3DN_GCN` and `W3DN_SI`, `exif.library`, `filesysbox.library` 54.8, `geocode.library`, `mpega.library`, `ogles2.library`, `zip.library`, `ssh2-handler` 53.10
+- Libraries and handlers: `ClipView.library`, `Warp3DNova.library` with `W3DN_GCN` and `W3DN_SI`, `exif.library`, `filesysbox.library` 54.8, `geocode.library`, `ogles2.library`, `zip.library`, `ssh2-handler` 53.10
+
+The files do not come from one release of the package. RadeonHD.chip 2.22, filesysbox.library 54.8 and ssh2-handler 53.10 match Enhancer Software 1.5; Warp3D Nova 1.68 and ogles2.library 2.11 match only the beta 29 of 2.0 (December 2019). **So what this base measured with Nova or ogles2 on this system are results of a beta.**
+
+`mpega.library` 2.4 of 2004 is third-party as well, but not from this package as installed here: the first Enhancer archive examined that contains it is 2.2. Where the copy on this disk came from is not known.
 
 AmigaOS has its own, other versions of five of them: RadeonHD 0.61 and 0.65, SmartFilesystem up to 1.290, diskcache.library up to 3.30, filesysbox.library 53.38 and 54.9, ssh2-handler 53.12. Other files of the volume can be third-party, too.
 
@@ -239,6 +243,6 @@ The RAM, CON, ENV and APPDIR handlers are in the Kickstart, not here.
 
 [^newer]: `exec.doc/SetTaskAffinity` and `dos.doc/HexToLongLong`.
 [^dates]: Counted from the date column of the four tables below, 151 files; `triton.library` is left out because its date string "19.11.9" has no readable year. The Enhancer files are the 15 named in the next section, with both builds of `RadeonHD.chip` and the two Nova drivers counted singly.
-[^enhancer]: Found by comparing versions with the FE discs and updates and with the packages of Enhancer Software.
+[^enhancer]: Found by comparing versions with the FE discs and updates and with the packages of Enhancer Software; the releases are matched in [Enhancer Software](../16_updates/enhancer_software.md#modules-by-version). The version string of `mpega.library` names its author and calls it a clone of mpega.library for AmigaOS 4.
 [^kicklayout]: Both kicklayout files read and compared. The emulated system itself was started with a changed copy that enables `kernel.debug` and `ATIRadeon.chip`, because the emulated board has an older Radeon card.
 [^method]: Version and date from the first `$VER:` string in each file. Version, date and size of all 151 files were compared with the files of the volume once more in December 2026; all agree. Where a module marked with a dagger was loaded in the running system, the version there is the same, for example 53.12 for `application.library`.

@@ -176,7 +176,9 @@ Every application must call `W3D_FlushFrame()` once for every finished frame. `W
 
 ### Showing the Picture
 
-The context draws into an invisible bitmap. For a window, copy it with a blit from the back buffer. For a screen, swap buffers and tell Warp3D about the new target with `W3D_SetDrawRegion()`.
+The context draws into an invisible bitmap. For a window, copy it with `BltBitMapRastPort()` from the back buffer into the window's `RastPort`, once per frame; the same works for a borderless window on a screen of your own.
+
+A screen can also have buffers of its own, which are exchanged without a copy. The calls belong to intuition.library, not to Warp3D: `AllocScreenBuffer()` creates a second buffer for the screen, and `ChangeScreenBuffer()` makes it the visible one. After each exchange, `W3D_SetDrawRegion()` with the bitmap of the buffer that is now hidden tells Warp3D where to draw; its autodoc names multibuffering as one of its two purposes. Whether these screen calls are still the right tool on a graphics card, and how the exchange is tied to the vertical blank, is described in [Full Screen and Frame Loop](../06_graphics/fullscreen_and_frame_loop.md). The example below draws off-screen only.[^show]
 
 ---
 
@@ -643,6 +645,7 @@ Source for AmigaOS 3.x ports almost line by line. Add interface handling, check 
 [^drivers]: `DriverIFace` in `warp3d/warp3d.h`; the second driver class is described in the AmigaOS wiki. The path of the packets was traced in the emulator (x5000-emu, `docs/qemu-patches.md` §3.152), the surface registers in the disassembly of W3D_R200.library 53.30 (§3.55).
 [^context]: `warp3d.doc/W3D_CreateContext`; the structure is in `warp3d/warp3d.h`.
 [^query]: Return values from `warp3d/warp3d.h`; the answer for the Voodoo 3 driver was obtained on a running system without such a card.
+[^show]: `warp3d.doc/W3D_SetDrawRegion` ("used for multibuffering and clipping") and `W3D_CreateContext`; the screen buffer calls are in `intuition.doc`. Not run here.
 [^frame]: `warp3d.doc/W3D_LockHardware`, `W3D_DrawElements` and `W3D_FlushFrame`.
 [^vertex]: `warp3d.doc/W3D_ClearZBuffer`, `W3D_SetZCompareMode` and `W3D_SetFogParams`. The statements about a NULL clear value and about the reciprocal are our conclusions from these entries.
 [^v5]: The V5 paper, part II (see References).

@@ -50,6 +50,9 @@ You should be able to build a program, see [Cross Compiling](cross_compiling.md)
 - The compiler container, alias `os4`: [Cross Compiling](cross_compiling.md)
 - The debug kernel, which prints far more than the release kernel, or at least access to the debug buffer: [Kernel Debug Output](../13_diagnostics/kernel_debug_output.md)
 - [Crash Logs](../13_diagnostics/crash_logs.md): how to read a report
+- A system to run the program on: [A System to Test On](test_system.md)
+
+**What you see after a crash on a normal system.** A window named Grim Reaper appears. It can save the report as a text file ("More...", then "Write Crash Log"). The kernel writes a report of its own into the debug buffer in memory, which the command `DumpDebugBuffer` prints in a Shell, and to the serial port if that is switched on. This guide calls the two together "the debug output". The debug kernel is optional: it adds detail, and only [step 4](#step-4-munging-freed-and-uninitialized-memory) needs it. [Crash Logs](../13_diagnostics/crash_logs.md#step-1-get-the-log) shows both reports side by side.
 
 ## Which Tool for Which Problem
 
@@ -95,12 +98,20 @@ os4 ppc-amigaos-gcc -mcrt=newlib -O1 -gdwarf-2 -Wall -Wextra -o prog.debug prog.
 
 `-g` does not change the code, only the file, and `strip` makes the small version with the same addresses. Run the **unstripped** file while you develop. The crash report then contains function names, as in `main()+0x220`. `-O0` keeps all variables in memory; `-O1` finds more warnings. Release and debug builds should differ only in what you test for.
 
-From a report line you get to the source line with `addr2line`. The offset counts from the start of `.text`, and for `ip` it is 4 too small (0x24 with a 54.x kernel and "section 0"); [Crash Logs](../13_diagnostics/crash_logs.md) explains this rule:
+From a report line you get to the source line with `addr2line`. The line of a report that names the failing instruction looks like this one, from the crash in [step 3](#step-3-guard-pages-against-buffer-overflows):
+
+```text
+ip : RAM:guard:main()+0x220 (section 1 @ 0x6FC)
+```
+
+`ip` is the instruction pointer. The number at the end, 0x6FC, is the place of the instruction, counted from the start of the code section `.text`. `addr2line` wants an address as the linker assigned it, so add the start of `.text` in your file, and 4 more, because the report counts 4 bytes too few for `ip`:
 
 ```sh
 os4 ppc-amigaos-objdump -h prog.debug | grep .text       # start, for example 010000b4
 os4 ppc-amigaos-addr2line -f -e prog.debug 0x10007b4     # 0x010000b4 + 0x6FC + 4
 ```
+
+Kernels 54.x count differently where the line says "section 0", and return addresses in the stack trace need no 4. Both cases are in [Crash Logs, Step 4](../13_diagnostics/crash_logs.md#step-4-where-module-section-offset).
 
 ## Step 2: Print
 
@@ -367,13 +378,13 @@ The handler has the rules of an interrupt handler: it may only store. The method
 
 `-fstack-protector-all` puts a known value between the local variables and the return address and checks it before each return. A `strcpy()` into an 8-byte array that was too small ended in `__stack_chk_fail`, with a program exception (0x700), and the stack trace of the report still named the guilty function. That was with exec 53.89; for newer X5000 kernels see the warning in step 5.
 
-This finds writes **beyond an array** on the stack. A stack that is too *small* is another problem: [ELF Executables](../04_executables/elf_executables.md) describes `$STACK:` and the measures.
+This finds writes **beyond an array** on the stack. A stack that is too *small* is another problem: [Stack Size: Where the Number Comes From](../04_executables/elf_executables.md#stack-size-where-the-number-comes-from) describes `$STACK:` and the other ways to get a larger one.
 
 ---
 
 ## Step 7: gdb
 
-The SDK 53.30 contains `gdb` 6.3 for AmigaOS (build 20050719). The SDKs from 53.24 to 54.25 contain the same file, byte for byte. Build with **stabs**, not DWARF:
+The SDK 53.30 contains `gdb` 6.3 for AmigaOS (build 20050719). The SDKs from 53.24 to 54.25 contain the same file, byte for byte. The cross-compiler image does not have it: it is in the installer archive of the SDK from [Hyperion's download page](https://www.hyperion-entertainment.com/index.php/downloads?view=files&parent=30), in the directory `C`, so after an installation on the Amiga it is `SDK:C/gdb`. Whether the installer offers to install less than the whole SDK was not checked. Build with **stabs**, not DWARF:
 
 ```sh
 os4 ppc-amigaos-gcc -gstabs -O0 -o prog t.c

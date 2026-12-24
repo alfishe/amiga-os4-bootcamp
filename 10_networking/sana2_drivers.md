@@ -16,7 +16,7 @@ Receiving is the unusual part, because data arrives that nobody asked for. When 
 
 The driver also never learns what the stack's buffers look like. `ios2_Data` is an opaque value, and the only way to move bytes in or out is to call a function that the stack supplied when it opened the driver. The standard dates from the 68k era, and so do these functions: they take their arguments in 68k registers, which a PowerPC driver cannot simply call. AmigaOS 4 adds the command `S2_SANA2HOOK`, which replaces them with an ordinary hook.
 
-You should know how an Exec device works ([Device Model](../09_devices/device_model.md), [Exec Device Skeleton](../14_driver_development/exec_device_skeleton.md)). The code of a driver that runs without a card is in [SANA-II Example Driver](sana2_example_driver.md).
+You should know how an Exec device works ([Device Model](../09_devices/device_model.md), [Exec Device Skeleton](../14_driver_development/exec_device_skeleton.md)). The code of a driver that runs without a card is in [SANA-II Example Driver](sana2_example_driver.md), with the device frame around it in [Frame and Virtual Host](sana2_example_frame.md).
 
 ## Basic Use: Answering a Read
 
@@ -185,11 +185,96 @@ When the unit goes offline, all pending reads and writes go back with `S2ERR_OUT
 
 `S2_ONEVENT` is how a program learns about these changes: the request stays in the driver until one of the events in its mask happens. If the unit is already in the state that is asked for, the request returns at once.
 
+## The Command Set
+
+The header `devices/sana2.h` defines 25 `S2_` commands, and a driver also gets `CMD_READ`, `CMD_WRITE` and `CMD_FLUSH`. A driver that knows thirteen of these 28 carried a `ping` through Roadshow, so the list of what you must write first is short. The table gives each command, what the specification says about it, and whether Roadshow 4.307 sent it in the log above. "Not seen" means that the command did not appear while an interface was added, used by `ping` and taken down; it does not mean that Roadshow never sends it.[^commands]
+
+| Command | Code | Purpose | Specification | Roadshow 4.307 |
+|---|---|---|---|---|
+| `CMD_READ` | 2 | wait for a packet of `ios2_PacketType` | every driver | 32 + 4 pending at all times |
+| `CMD_WRITE` | 3 | send a packet to `ios2_DstAddr` | every driver | each packet |
+| `CMD_FLUSH` | 8 | return all pending requests with `IOERR_ABORTED` | every driver | not seen |
+| `S2_DEVICEQUERY` | 9 | sizes, speed and hardware type, see below | every driver | once, after the hook |
+| `S2_GETSTATIONADDRESS` | 10 | current address in `ios2_SrcAddr`, factory address in `ios2_DstAddr` | every driver | once |
+| `S2_CONFIGINTERFACE` | 11 | set the address from `ios2_SrcAddr`, go online | every driver | once |
+| `S2_ADDMULTICASTADDRESS`, `S2_DELMULTICASTADDRESS` | 14, 15 | receive, or stop receiving, frames for the group address in `ios2_SrcAddr` | only if the hardware can | sent once when the interface is added; `IOERR_NOCMD` is tolerated |
+| `S2_MULTICAST` | 16 | like `CMD_WRITE`, to a group address | only if the hardware can; otherwise the command must be absent | not seen |
+| `S2_BROADCAST` | 17 | like `CMD_WRITE`, to everybody; the driver supplies the address, and `ios2_DstAddr` is undefined afterward | only on a medium with broadcast | not recorded apart from `CMD_WRITE` in the log |
+| `S2_TRACKTYPE`, `S2_UNTRACKTYPE`, `S2_GETTYPESTATS` | 18, 19, 20 | count packets and bytes of one packet type | "drivers are required to implement" them | not seen |
+| `S2_GETSPECIALSTATS` | 21 | counters of this kind of hardware, for Ethernet in `devices/sana2specialstats.h` | every driver | not seen |
+| `S2_GETGLOBALSTATS` | 22 | `struct Sana2DeviceStats`: packets, bad packets, overruns, orphans | every driver | not seen |
+| `S2_ONEVENT` | 23 | wait for the events in `ios2_WireError` | every driver, for the events it knows | not seen |
+| `S2_READORPHAN` | 24 | wait for a packet that no `CMD_READ` wanted | every driver | not seen |
+| `S2_ONLINE`, `S2_OFFLINE` | 25, 26 | put the unit into service, or take it out | every driver | sent by `ConfigureNetInterface` |
+| `S2_ADDMULTICASTADDRESSES`, `S2_DELMULTICASTADDRESSES` | 0xC000, 0xC001 | the same for a range from `ios2_SrcAddr` to `ios2_DstAddr` | optional | not seen |
+| `S2_GETPEERADDRESS`, `S2_GETDNSADDRESS`, `S2_CONNECT`, `S2_DISCONNECT` | 0xC002, 0xC003, 0xC005, 0xC006 | dial-up links such as PPP | proposal of revision 4, optional | not seen with Ethernet |
+| `S2_GETEXTENDEDGLOBALSTATS`, `S2_SAMPLE_THROUGHPUT` | 0xC004, 0xC007 | 64-bit counters, throughput | proposal of revision 4, optional | not seen |
+| `S2_SANA2HOOK` | 0xC008 | install the copy hook | proposal of revision 5, optional | the first command after `OpenDevice()` |
+| `NSCMD_DEVICEQUERY` | 0x4000 | list of commands, device type `NSDEVTYPE_SANA2` | proposal of revision 4, which also wants the driver to open with a plain `struct IOStdReq` for it; revision 3.1 demands that such an open is refused | not seen |
+
+**The minimum that worked.** The [example driver](sana2_example_driver.md) has `CMD_READ`, `CMD_WRITE`, `CMD_FLUSH`, `S2_DEVICEQUERY`, `S2_GETSTATIONADDRESS`, `S2_CONFIGINTERFACE`, `S2_MULTICAST`, `S2_BROADCAST`, `S2_ONEVENT`, `S2_READORPHAN`, `S2_ONLINE`, `S2_OFFLINE` and `S2_SANA2HOOK`, and answers everything else with `IOERR_NOCMD`. Roadshow configured the interface and `ping` worked. The statistics commands are still a duty by the specification, and a monitoring program may ask for them; what `ShowNetStatus` does when they are missing was not tested here.
+
+**The error for a missing command.** A command that the driver was never written for returns `IOERR_NOCMD`. A command that exists but cannot work now, on this hardware or in this state, returns `S2ERR_NOT_SUPPORTED`. The stack can then tell "never" from "not now".
+
+### What `S2_DEVICEQUERY` Must Fill In
+
+The caller passes a `struct Sana2DeviceQuery` behind `ios2_StatData` with `SizeAvailable` set. The driver copies at most that many bytes and reports the count in `SizeSupplied`; an older caller passes a structure that ends before `RawMTU`.
+
+| Field | Value for an Ethernet driver |
+|---|---|
+| `SizeAvailable`, `SizeSupplied` | size of the caller's structure, and bytes filled in |
+| `DevQueryFormat`, `DeviceLevel` | 0 |
+| `AddrFieldSize` | 48: the size of an address in **bits** |
+| `MTU` | 1500: the largest payload of a normal request |
+| `BPS` | speed of the line in bits per second, a best guess |
+| `HardwareType` | `S2WireType_Ethernet` (1) |
+| `RawMTU` | 1514: the largest frame of a request with `SANA2IOF_RAW`; 0 if the driver has no raw requests |
+
+Which of these fields Roadshow evaluates was not examined. `ShowNetStatus` prints the MTU, the speed and the hardware type of an interface, so at least these three reach the user.
+
+### Link Changes: the Cable Is Pulled
+
+`S2_ONEVENT` is the only channel from the driver up to the stack, and it has no event for "the cable is out". These are all the events:
+
+| Event | Bit | Raised when |
+|---|---|---|
+| `S2EVENT_ERROR` | `1<<0` | any error; raised together with the more specific bit |
+| `S2EVENT_TX`, `S2EVENT_RX` | `1<<1`, `1<<2` | an error while sending or receiving |
+| `S2EVENT_ONLINE`, `S2EVENT_OFFLINE` | `1<<3`, `1<<4` | the unit went into or out of service; a request for the state that already holds returns at once |
+| `S2EVENT_BUFF` | `1<<5` | a copy function returned FALSE |
+| `S2EVENT_HARDWARE`, `S2EVENT_SOFTWARE` | `1<<6`, `1<<7` | an error of the hardware, or of the driver |
+| `S2EVENT_CONFIGCHANGED` | `1<<8` | something that `S2_DEVICEQUERY` or `S2_GETSTATIONADDRESS` reports has changed, for example the speed |
+| `S2EVENT_CONNECT`, `S2EVENT_DISCONNECT` | `1<<9`, `1<<10` | a dial-up session was opened or closed |
+
+One condition raises all bits that cover it: a failed copy while receiving completes the requests that wait for `S2EVENT_ERROR`, for `S2EVENT_RX` and for `S2EVENT_BUFF`. A request with a bit that the driver does not know returns at once with `S2ERR_NOT_SUPPORTED` and `S2WERR_BAD_EVENT`.
+
+"Online" in SANA-II means "in service by command", not "carrier present". Roadshow's manual says plainly that the stack cannot detect whether a cable is connected, "due to network driver software limitations", and that an interface started without a cable must be shut down and added again once DHCP has given up. Whether Roadshow 4.307 waits with `S2_ONEVENT` at all is not known: the command did not appear in the log.[^link]
+
+What a driver should do when its PHY reports a lost link is therefore our conclusion, not a documented rule:
+
+1. **Stay online.** If the driver went offline by itself, it would have to return all 36 reads with `S2ERR_OUTOFSERVICE`, and Roadshow sends new ones only after its own `S2_ONLINE` ([Taking an Interface Down](#taking-an-interface-down)). Whether it would send them again after a mere `S2EVENT_ONLINE` was not tested.
+2. **Keep the reads, fail the writes.** While the link is down, complete each write with `S2ERR_TX_FAILURE`, so that the stack does not run out of write requests.
+3. **Reprogram the controller** for the new speed and duplex when the link returns, and raise `S2EVENT_CONFIGCHANGED` if the speed in `S2_DEVICEQUERY` has changed.
+
+### Multicast
+
+A network card normally passes on only frames for its own address and for the broadcast address. A multicast frame goes to a group address, which has the lowest bit of its first byte set; the card must be told which groups to accept.
+
+| Command | Fields | Driver does |
+|---|---|---|
+| `S2_ADDMULTICASTADDRESS` | group address in `ios2_SrcAddr` | adds the address to the filter of the card, or raises its use count if it is already there |
+| `S2_DELMULTICASTADDRESS` | the same | lowers the count and removes the address at 0. An address that was never added is an error; the specification names no code for it |
+| `S2_MULTICAST` | like `CMD_WRITE`, group address in `ios2_DstAddr` | sends the frame; an address that is no group address fails with `S2WERR_BAD_MULTICAST` |
+
+The list belongs to the unit, not to the opener: a frame for an enabled group completes a waiting `CMD_READ` of its packet type for every opener, and the read comes back with `SANA2IOF_MCAST` set in `io_Flags`. A card with a limited filter answers a further address with `S2WERR_MULTICAST_FULL`. The range commands take the lowest address in `ios2_SrcAddr` and the highest in `ios2_DstAddr`, and a range must be deleted exactly as it was added.
+
+Roadshow enables multicast for Ethernet interfaces by default (option `multicast=`), and sent `S2_ADDMULTICASTADDRESS` once while the interface was added; the address in that request was not recorded. A driver without the command keeps working for unicast and broadcast, which covers ARP, DHCP, TCP and `ping`. Which programs on AmigaOS 4 depend on multicast reception was not examined.[^multicast]
+
 ## Copying Packet Data
 
 ### Two Generations of Callbacks
 
-A native driver cannot call the functions from the tags as C functions. It needs `IExec->EmulateTags()` with the registers named, and each call enters the 68k emulation. With the hook the same copy is a native call. That is worth an extra command, but you must support both ways, because an older stack never sends it.[^callbacks]
+The stack calls the driver through exec, and for that a native driver needs no 68k entry points ([Does a SANA-II Driver Need a 68k Jump Table?](sana2_example_frame.md#does-a-sana-ii-driver-need-a-68k-jump-table)). The other direction is different: the copy functions that the stack passes in the tags are 68k code. A native driver cannot call them as C functions. It needs `IExec->EmulateTags()` with the registers named, and each call enters the 68k emulation. With the hook the same copy is a native call. That is worth an extra command, but you must support both ways, because an older stack never sends it.[^callbacks]
 
 | | Tags at open time | `S2_SANA2HOOK` |
 |---|---|---|
@@ -232,7 +317,7 @@ The specification requires the copy functions and the packet filter to be callab
 
 On AmigaOS 4 the returned address is a virtual address. A driver would have to pass it to `StartDMA()` and `GetDMAList()` for every packet, and accept that the buffer can consist of several physical fragments. [PCI drivers](../14_driver_development/pci_drivers.md) shows these calls.
 
-`p50x0_eth.device`, the driver for the network controller in the X5000's processor, does not use them. It keeps 32 descriptors with fixed 2048-byte buffers per direction, maps them once, and copies each packet, as Roadshow's counters show after 426 packets:[^copystats]
+`p50x0_eth.device`, the driver for the network controller in the X5000's processor, does not use them. It keeps 32 descriptors with fixed 2048-byte buffers per direction, maps them once, and copies each packet. Roadshow counts for each interface how often it was asked through each callback, and the counters after 426 packets show it:[^copystats]
 
 | `struct SANA2CopyStats` | Count |
 |---|---|
@@ -242,6 +327,35 @@ On AmigaOS 4 the returned address is a virtual address. A driver would have to p
 | Word copies out | 0 |
 
 The driver is not a part of AmigaOS but of the [Enhancer Software](../16_updates/enhancer_software.md).
+
+**Reading the counters for your own driver.** In a shell, `ShowNetStatus INTERFACE <name>` prints them in the line "Transfer statistics (in/out) = DMA:0/0 Byte:81/15 Word:-/0", together with the number of read and write requests that are pending. A program asks bsdsocket.library:
+
+```c
+#include <proto/bsdsocket.h>
+#include <stdio.h>
+
+/* Print how often the stack was asked to copy for one interface. Link with -lauto. */
+int main(int argc, char **argv)
+{
+    struct SANA2CopyStats st = { 0, 0, 0, 0, 0 };
+    LONG pending = 0;
+
+    if (argc < 2)
+        return 5;
+    if (ISocket->QueryInterfaceTags(argv[1], IFQ_GetSANA2CopyStats, &st,
+                                    IFQ_NumReadRequestsPending, &pending, TAG_END) != 0) {
+        printf("no interface \"%s\", error %ld\n", argv[1], (long)ISocket->Errno());
+        return 10;
+    }
+    printf("DMA %lu/%lu, bytes %lu/%lu, words -/%lu, reads pending %ld\n",
+           (unsigned long)st.s2cs_DMAIn, (unsigned long)st.s2cs_DMAOut,
+           (unsigned long)st.s2cs_ByteIn, (unsigned long)st.s2cs_ByteOut,
+           (unsigned long)st.s2cs_WordOut, (long)pending);
+    return 0;
+}
+```
+
+The numbers count calls, not bytes. A DMA count above 0 only says that the driver asked for an address; whether it used it, the stack cannot know. The program compiles; it was not run here.[^query]
 
 **Which to use.** Start with fixed buffers and one copy per packet: one mapping at start, no alignment cases, no question of who owns the buffer. DMA into the stack's buffers is worth the work only if the copy is a measured bottleneck and the card accepts fragments. No measurement that compares the two on real hardware is known here.
 
@@ -407,6 +521,7 @@ A programmer from Linux should not look for a receive backlog in the driver inte
 ## See Also
 
 - [SANA-II Example Driver](sana2_example_driver.md): code, build and test
+- [SANA-II Example Driver: Frame and Virtual Host](sana2_example_frame.md): the device frame, and whether a driver needs a 68k jump table
 - [bsdsocket](bsdsocket.md): the socket API on top of the stack
 - [Exec device skeleton](../14_driver_development/exec_device_skeleton.md): the frame around every driver
 - [PCI drivers](../14_driver_development/pci_drivers.md): registers, interrupts and DMA with an RTL8139
@@ -422,3 +537,7 @@ A programmer from Linux should not look for a receive backlog in the driver inte
 [^options]: Roadshow, `AddNetInterface.doc`. The path in `RAM:` was used for the example.
 [^compare]: AmigaOS 3.x: [SANA-II on the wiki](https://wiki.amigaos.net/wiki/SANA-II_Revision_7), which holds the older commands and tags as well as `S2_SANA2HOOK`; [`CachePreDMA()`](http://amigadev.elowar.com/read/ADCD_2.1/Includes_and_Autodocs_3._guide/node01F3.html). Linux: [`struct sk_buff`](https://docs.kernel.org/networking/skbuff.html), [network devices](https://docs.kernel.org/networking/netdevices.html) for `ndo_open()` and `ndo_stop()`, [networking API](https://docs.kernel.org/networking/kapi.html) for `netif_stop_queue()`, [operational states](https://docs.kernel.org/networking/operstates.html) for `netif_carrier_on()`, [e1000 driver](https://docs.kernel.org/networking/device_drivers/ethernet/intel/e1000.html) as an example of a receive ring, [DMA API](https://docs.kernel.org/core-api/dma-api-howto.html).
 [^frame]: Fields from `devices/sana2.h`, where the address arrays have `SANA2_MAX_ADDR_BYTES` entries. Who fills in which field, and the header of 14 bytes, are as in `transmit()` and `deliver()` of the [example driver](sana2_example_driver.md).
+[^commands]: Codes and names from `devices/sana2.h` and `exec/io.h` (`CMD_NONSTD` is 9) of the SDK. Duties from the SANA-II specification, revision 3.1, §10 and its autodocs; the rule for commands that hardware cannot support and for `IOERR_NOCMD` from §7 of the proposal for revision 4, which also asks for `NSCMD_DEVICEQUERY`. These texts are from the AmigaOS 3 era; AmigaOS 4 has no autodoc for SANA-II devices in SDK 54.25. The column for Roadshow is the log of [What Roadshow Sends](#what-roadshow-sends), on the emulated X5000.
+[^link]: Events from `devices/sana2.h` and the specification, §10.4 and the autodoc of `S2_ONEVENT`; `S2EVENT_CONFIGCHANGED`, `S2EVENT_CONNECT` and `S2EVENT_DISCONNECT` from the proposal for revision 4, §5. The statement about cables is in `roadshow.doc` §6.1.3. The three recommendations were not tried on hardware; an emulated card never loses its link.
+[^multicast]: SANA-II specification, revision 3.1, §10.1 and the autodocs of the five commands. The default of Roadshow from `AddNetInterface.doc`, option `MULTICAST`. The observation with a driver that lacks the command is from the log on the emulated X5000.
+[^query]: `bsdsocket.doc/QueryInterfaceTagList`, tags `IFQ_GetSANA2CopyStats` and `IFQ_NumReadRequestsPending`; `struct SANA2CopyStats` in `libraries/bsdsocket.h`. The sample line of `ShowNetStatus` is from `roadshow.doc`.

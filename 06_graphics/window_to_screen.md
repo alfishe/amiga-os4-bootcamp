@@ -12,7 +12,7 @@ When a program draws into a window on a modern AmigaOS 4 desktop, the pixels go 
 
 You need this when something about the picture is wrong in time: an animation that is not smooth, a window that flickers, a screen that stands still while the pointer moves. It presupposes that you can open a window and draw into it ([Bitmaps and RastPorts](bitmaps_and_rastports.md)) and know what a task is ([Tasks and Scheduling](../03_exec/tasks_and_scheduling.md)). What surfaces are for, and how transparency works, is in [Compositing](compositing.md).
 
-On AmigaOS 3.x there was nothing to follow: a program drew into the bitmap on the monitor, and the change was visible at once. Now there is a second party with a rhythm of its own, and that has a measurable effect. A test program filled a small window without a pause, 246,000 times in one second. **The visible screen changed 29 times.** Not 60, although the display ran at 60 Hz and `WaitTOF()` returned every 16.7 ms.[^measured]
+On AmigaOS 3.x there was nothing to follow: a program drew into the bitmap on the monitor, and the change was visible at once. Now there is a second party with a rhythm of its own, and that has a measurable effect. A test program filled a small window without a pause, 246,000 times in one second. **The visible screen changed 29 times.** Not 60, although the display ran at 60 Hz and `WaitTOF()`, the call of graphics.library that waits for the next vertical blank, returned every 16.7 ms.[^measured]
 
 A faster graphics processing unit (GPU) would not help. `compose.task` copies window contents to the screen at a pace it sets itself. With vertical synchronization on, as it was on both test systems, it waits twice in each round: once for a timer of 1/60 second, then for the next vertical blank, the pause of the monitor between two pictures. On a 60 Hz display the two waits do not fit into one frame, so it takes two.
 
@@ -30,10 +30,12 @@ while (running) {
     draw_picture(&off);                               /* as many calls as you like */
     IGraphics->BltBitMapRastPort(off.BitMap, 0, 0, win->RPort,
                                  x, y, w, h, 0xC0);   /* one call: no half pictures */
-    IGraphics->WaitTOF();                             /* leaves time to others */
-    running = handle_input(win);
+    IGraphics->WaitTOF();                             /* sleep until the next vertical blank */
+    running = handle_input(win);                      /* your loop over the window's messages */
 }
 ```
+
+`draw_picture()` and `handle_input()` are yours. [Full Screen and Frame Loop](fullscreen_and_frame_loop.md) has the complete program, with the message loop, the clock and the variant for a screen of your own.
 
 [Phase 4](#phase-4-composition-and-copy) shows why the single transfer matters.
 
@@ -152,6 +154,8 @@ There is one `compose.task` for each composited screen, with priority 1. Its loo
 
 In step 1, before it takes the first rectangle, the task calls `WaitTOF()` if vertical synchronization is on. This is the attribute `GUIA_VSyncCompose`.
 
+`GUIA_VSyncCompose` is one of Intuition's GUI attributes, the settings behind the GUI preferences of the user. The header lists it as readable and settable for a screen and globally, with `GetGUIAttrs()` and `SetGUIAttrs()`, and asks programs to have "a good reason" before they touch such attributes. It was on in both test systems as installed. Which gadget of the preferences editor stands for it was not looked up, and for the test below it was switched off by another route, so `SetGUIAttrs()` with this tag is untried. A program should leave it alone: it is the user's setting for all windows, and a program that needs every picture has a better way, [a screen of its own without compositing](fullscreen_and_frame_loop.md).[^vsync]
+
 The task wakes up 60 times per second even when nothing changes; it then finds an empty list and goes back to sleep. The value 60 is a constant of Intuition, not the refresh rate of the monitor. Private Intuition calls can change it; no preferences program for it is known here.
 
 ### Why This Gives 30 Updates per Second
@@ -254,7 +258,7 @@ Two windows drawn directly after each other appeared in the same round, less tha
 
 ## Phase 5: Scan-Out and Pointer
 
-The display engine of the card reads the screen bitmap line by line. A change of the *bitmap*, when screens change or a game flips buffers, is a register write by the chip driver and independent of `compose.task`; see [RadeonHD and RadeonRX](radeon_hd_and_rx_drivers.md#display-interrupts-power).
+The display engine of the card reads the screen bitmap line by line. A change of the *bitmap*, when another screen comes to the front or a game shows a second buffer of its screen, is a register write by the chip driver and independent of `compose.task`; see [RadeonHD and RadeonRX](radeon_hd_and_rx_drivers.md#display-interrupts-power). The call with which a game does that, `ChangeScreenBuffer()`, and what is known about it on graphics cards, is in [Full Screen and Frame Loop](fullscreen_and_frame_loop.md#flip-allocscreenbuffer-and-changescreenbuffer).
 
 The mouse pointer is not part of the composition. It is a separate layer of the display engine, and the driver sets position and image by registers ([Graphics Drivers](graphics_drivers.md#boardinfo-the-real-interface)). In the screen bitmap no pixel differs under the pointer. That is why it moves smoothly at the full refresh rate, while windows follow at the rate of `compose.task`, half of it at 60 Hz.
 
@@ -278,7 +282,7 @@ While the user drags a window or another gadget, Intuition raises `compose.task`
 | A crash inside a drawing call | That program stops; if it held a graphics lock, all |
 | `Forbid()` for a long time | Everything except interrupts stops |
 
-Only the first line was provoked; the others follow from the code and the mechanism.[^stop] It is also the easiest mistake. Priority 1 is low: a video player that "needs" priority 5 and polls instead of waiting blocks its own output.
+Only the first line was provoked; the others follow from the code and the mechanism.[^stop] It is also the easiest mistake. Priority 1 is low: a video player that "needs" priority 5 and polls instead of waiting blocks its own output. The rule that this article shares with [Tasks and Scheduling](../03_exec/tasks_and_scheduling.md): a thread may sit above `compose.task` only if it runs for a moment and then waits, as the thread that feeds the sound card does; the threads that decode and draw stay at 0 or below.
 
 ---
 
@@ -286,9 +290,9 @@ Only the first line was provoked; the others follow from the code and the mechan
 
 | Goal | Do | Do not |
 |---|---|---|
-| Animation in a window | Draw at most once per frame, `WaitTOF()` or a timer in between | Draw as fast as possible: most pictures are never seen |
+| Animation in a window | Draw at most once per frame and sleep on a timer in between. `WaitTOF()` also sleeps, but it is a wait, not a clock | Draw as fast as possible: most pictures are never seen |
 | No flicker | Off-screen bitmap, then one `BltBitMapRastPort()` | Rely on `LockLayer()` |
-| 60 pictures per second | Own screen with own buffers, `SA_Compositing` FALSE | A window on a composited 60 Hz screen |
+| 60 pictures per second | Own screen with `SA_Compositing` FALSE, picture transferred after `WaitTOF()`: [Full Screen and Frame Loop](fullscreen_and_frame_loop.md) | A window on a composited 60 Hz screen |
 | Know when a picture is visible | Not possible exactly; count on up to two frames | Read the screen bitmap |
 | Background computation | Priority 0 or lower | Priority above 1 without waiting |
 
@@ -313,7 +317,10 @@ static uint32 now_us(void)
     struct EClockVal e;
     uint32 freq = ITimer->ReadEClock(&e);
     uint64 ticks = ((uint64)e.ev_hi << 32) | e.ev_lo;
-    return (uint32)(ticks * 1000000ULL / freq);
+
+    /* Seconds and the rest apart: ticks * 1000000 would overflow 64 bits
+       after some days of uptime.  The uint32 wraps; differences stay right. */
+    return (uint32)(ticks / freq * 1000000ULL + ticks % freq * 1000000ULL / freq);
 }
 
 static void measure(struct Screen *scr, struct Window *win)
@@ -392,7 +399,7 @@ On a real machine the program shows two things at once: whether the rule of two 
 2. Do not draw more often than the monitor shows pictures; the rest is never seen.
 3. Wait with `WaitTOF()` or timer.device, never in a polling loop.
 4. Keep busy work at priority 0 or below. From priority 2 on a busy task stops the desktop.
-5. Use an own screen without compositing for 60 pictures per second.
+5. Use an own screen without compositing for 60 pictures per second; [Full Screen and Frame Loop](fullscreen_and_frame_loop.md) shows how.
 6. Do not treat a lock on the layer as protection against the compositor.
 7. Test on screens with and without compositing.
 
@@ -424,7 +431,9 @@ IGraphics->WaitTOF();
 IGraphics->RectFill(win->RPort, 0, 0, w - 1, h - 1);
 ```
 
-In a composited window `WaitTOF()` is useful as a clock, not against tearing. Program and compositor wake up at the same vertical blank. Which one comes first depends on priorities, and by default `compose.task` has the higher one, so the new picture waits for the next round.
+In a composited window `WaitTOF()` does nothing against tearing. As a pace for the loop it worked here: on the emulated X5000 it returned every 16.7 ms. That is one emulated card at 60 Hz; what the call waits for with other drivers is not established, so it is a wait, not a clock. Take the time from `ReadEClock()` and prefer a timer in a window, as [Full Screen and Frame Loop](fullscreen_and_frame_loop.md#the-vertical-blank-on-a-graphics-card) prescribes. Program and compositor wake up at the same vertical blank. Which one comes first depends on priorities, and by default `compose.task` has the higher one, so the new picture waits for the next round.
+
+On a screen **without** compositing the same two lines are the classic method and do help: the fill goes into the visible bitmap right after the blank. Whether the result is free of tearing depends on how fast the card finishes, which was not measured; and what `WaitTOF()` waits for with each driver is only partly known. Both questions are treated in [Getting the Picture to the Monitor](fullscreen_and_frame_loop.md#getting-the-picture-to-the-monitor) and [The Vertical Blank on a Graphics Card](fullscreen_and_frame_loop.md#the-vertical-blank-on-a-graphics-card).
 
 ### The Player That Blocks Its Own Output
 
@@ -469,8 +478,8 @@ The table compares the path of one window. Descriptions of the other systems fol
 |---|---|---|---|
 | Who combines the windows | `compose.task`, one per composited screen | compositor process | Desktop Window Manager |
 | What it reads | the surface, while the program may draw into it | the last committed buffer | an off-screen surface to which the drawing is redirected, or the buffers of a swap chain |
-| Clock for programs | `WaitTOF()` | frame callback | `DwmFlush()`, waitable swap chain |
-| Way past the compositor | own screen, `SA_Compositing` FALSE | up to the compositor | independent flip |
+| Clock for programs | timer.device; `WaitTOF()` only as a wait, 16.7 ms apart on the one emulated card measured | frame callback | `DwmFlush()`, waitable swap chain |
+| Way past the compositor | [own screen, `SA_Compositing` FALSE](fullscreen_and_frame_loop.md) | up to the compositor | independent flip |
 
 A Wayland client commits a finished buffer, and the compositor shows only committed buffers. Here the compositor reads the same surface that the program draws into, at any moment. There is no commit, no frame callback and no presentation time.
 
@@ -501,6 +510,7 @@ A Wayland client commits a finished buffer, and the compositor shows only commit
 
 ## See Also
 
+- [Full Screen and Frame Loop](fullscreen_and_frame_loop.md) — the way past the compositor: own screen, vertical blank, complete program
 - [Compositing](compositing.md) — surfaces, masks, opaqueness, `CompositeTags()`
 - [Graphics Stack](graphics_stack.md) — the layers below `RectFill()`
 - [RadeonHD and RadeonRX](radeon_hd_and_rx_drivers.md) — what happens when the GPU does not answer
@@ -514,6 +524,7 @@ A Wayland client commits a finished buffer, and the compositor shows only commit
 [^flags]: Names and values from `graphics/layers.h`, where they are "System private"; effects from the disassembly of graphics.library 54.248, 0x010CC304. The value 0x8C00 was read from a screen. `LCM_COMPOSE`: 0x010CC410, read, not measured. `LIF_SYNCALWAYS` during the opening of a screen: intuition.library 54.28, 0x0105E934; the cost of permanent synchronous composition is our conclusion.
 [^damage]: intuition.library 54.28, `AddRectToDamageSet` 0x0102C584.
 [^loop]: Disassembly of intuition.library 54.28, 0x01056BCC; the priority was read on the running system. `GUIA_VSyncCompose` is in `intuition/gui.h`; it was on, and `GUIA_ShareComposeBitMap` off, on both systems.
+[^vsync]: `intuition/gui.h`: the comment at the head of the attribute list and the entry of `GUIA_VSyncCompose` with its applicability marks; the state on the test systems was read, see the note on the loop.
 [^rhythm]: The loop comes from the disassembly of intuition.library 54.28. The 60 Hz row agrees with the measurement; the rows for 50 and 75 Hz are calculated from the loop. For the row "Off" of the table the private flag of the test program's own screen was cleared.
 [^latency]: Emulated card. A second run gave the same medians, but a maximum of 52 ms on 54.28 and 41 ms on 54.26.
 [^compose]: Disassembly of intuition.library 54.28, 0x0102D110 to 0x0102DE9C; direct composition without a buffer: 0x0102E6B0; compose lock: 0x0102D35C. `GUIA_ShareComposeBitMap`: `intuition/gui.h`. Tearing and flicker are conclusions from the code; they were not observed.

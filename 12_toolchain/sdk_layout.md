@@ -272,6 +272,8 @@ Several functions share one entry, so search the **text** of an autodoc and not 
 
 In the image the ports include SDL 2 and 3, zlib, libpng, libjpeg, freetype2, curl, SQLite, Lua, OpenSSL, MiniGL and GL4ES. A static library is bound to the C runtime it was compiled for. That is the reason for the three directories, and mixing them is the mistake that [C Runtimes](c_runtimes.md#pitfalls) shows.
 
+Two things in these directories are not where a newcomer looks. SDL 2 is present as `libSDL2.a` and as the shared object `libSDL2-2.32.so`, but there is no file named `libSDL2.so`, so `-lSDL2` always links the static library. And the headers of ogles2.library (`proto/ogles2.h`, `ogles2/GLES2/gl2.h`) exist only below `local/clib4/include`; they contain nothing of clib4, and a newlib program reaches them with two `-I` options. Both are worked through in [SDL, GL4ES and Mesa](../07_3d/sdl_gl4es_mesa.md#basic-use).[^localfind]
+
 `lib/pkgconfig/` in each of them has files for `pkg-config`, and several `*-config` scripts are in `bin/`.
 
 ---
@@ -401,5 +403,6 @@ Among the tools, `DOSList`, `StackUse`, `usbiotrace` and `usblogtrace` came, `Li
 [^linklibs]: Contents of the archives, `autoinit_intuition_base.o` in `libauto.a`, and the disassembly of `newlib/lib/crtbegin.o`.
 [^holes]: The interface headers were compared with all autodocs. A method counts as documented if its name appears in a table of contents, a `NAME` line or a `SYNOPSIS`, also in its variant with another ending (`...Tags`, `...TagList`, `...A`). Slots named as private, reserved or obsolete are left out.
 [^local]: `AmigaOS 4.1 SDK.pdf`, chapter 7.
+[^localfind]: Search for the file names in `SDK/local` of the image `walkero/amigagccondocker:os4-gcc11`.
 [^installer]: Compared with the unpacked archives. The installer itself was not run, so whether it copies every file as the archives have it is not known.
 [^history]: Counted in the unpacked `base.lha`, for 53.24 with `docs.lha`, from 53.34 on with the exec archive. The changes were found by comparing headers and interface descriptions; dates and reasons come from the release notes in the archives, the version lines of the updates from their `install.py`.

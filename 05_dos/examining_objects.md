@@ -79,23 +79,45 @@ if (ctx != NULL) {
 The old structures end at 107 characters for a name, 79 for a comment and 32 bits for a size. The new one has pointers to strings and an `int64`, and DOS or the file system allocates it, never the program:[^structure]
 
 ```c sdk=dos/dos.h
-struct ExamineData
+struct  ExamineData
 {
     struct MinNode   EXDnode;     /* MinList node.                           */
     uint32           EXDinfo;     /* General purpose user data.     [Note 0] */
-```
+    uint32           EXDinfo2;    /* General purpose user data 2.   [Note 0] */
 
-```c sdk=dos/dos.h
+    /* Private members exclusively for the FS & DOS, never change these.     */
+    APTR             FSPrivate;   /* FILESYSTEM ONLY - Private usage.        */
+    APTR             DOSPrivate;  /* DOSLIB ONLY - Private context.          */
+                                  /*                                         */
+    /* The following are public fields.                                      */
+    uint32           StructSize;  /* (RO) Full size of the structure.        */
     uint32           Type;        /* Entry type; use EXD_IS_ macros below.   */
+    int64            FileSize;    /* Size of a file, otherwise set to -1LL.  */
+    struct DateStamp Date;        /* Days, Mins, Ticks.                      */
+    uint32           RefCount;    /* Object hardlink references.    [Note 1] */
+    uint64           ObjectID;    /* Unique object identifier.      [Note 2] */
+    STRPTR           Name;        /* (RO) Object name string.                */
+    uint32           NameSize;    /* (RO) Allocated size of the name buffer. */
+    STRPTR           Comment;     /* (RO) Comment string for Files and Dirs. */
+    uint32           CommentSize; /* (RO) Allocated size of comment buffer.  */
+    STRPTR           Link;        /* (RO) Target name for links.    [Note 3] */
+    uint32           LinkSize;    /* (RO) Allocated size of target buffer.   */
+    uint32           Protection;  /* Protection status bitmask.              */
+    uint32           OwnerUID;    /* User info.  [Note 4]                    */
+    uint32           OwnerGID;    /* Group info. [Note 4]                    */
+    uint32           Reserved2;   /* DOS reserved field.                     */
+    uint32           Reserved3;   /* DOS reserved field.                     */
+    uint32           Reserved4;   /* DOS reserved field.                     */
+};
 ```
 
-The public fields:
+The fields that a program reads:
 
 | Field | Type | Content |
 |---|---|---|
 | `Type` | `uint32` | test it with the macros `EXD_IS_LINK()`, `EXD_IS_SOFTLINK()`, `EXD_IS_DIRECTORY()` and `EXD_IS_FILE()`; [links first](#links) |
 | `FileSize` | `int64` | size of a file, otherwise −1 |
-| `Date` | `struct DateStamp` | days, minutes and ticks |
+| `Date` | `struct DateStamp` | time of the last change: days, minutes and ticks, see [File Dates](#file-dates) |
 | `RefCount` | `uint32` | references by hard links: 1 if there is no other, 2 for one additional link; 0 if the file system does not count |
 | `ObjectID` | `uint64` | identifies the object |
 | `Name`, `Comment` | `STRPTR` | read-only strings |
@@ -103,6 +125,27 @@ The public fields:
 | `Protection` | `uint32` | bit mask; the bits of the owner are [inverted](#3-the-inverted-bits-protection-the-wrong-way-round) |
 | `OwnerUID`, `OwnerGID` | `uint32` | user and group |
 | `EXDinfo`, `EXDinfo2` | `uint32` | free for your own use |
+
+### File Dates
+
+A `struct DateStamp` has three `int32` fields: `ds_Days` counts the days since 1 January 1978, `ds_Minute` the minutes since midnight, and `ds_Tick` the ticks within the minute. A *tick* is 1/50 s (`TICKS_PER_SECOND` in `dos/dos.h`), on every machine and whatever the display does. Two calls turn the stamp into something useful:[^dates]
+
+```c fragment
+/* Excerpt: ed is a struct ExamineData * with EXF_DATE requested */
+uint32 seconds = IDOS->DateStampToSeconds(&ed->Date);   /* since 1.1.1978 */
+
+char day[LEN_DATSTRING], date[LEN_DATSTRING], time[LEN_DATSTRING];
+struct DateTime dt = { 0 };                 /* <dos/datetime.h> */
+dt.dat_Stamp   = ed->Date;
+dt.dat_Format  = FORMAT_ISO;                /* 2026-12-24; FORMAT_DEF: as the user set it */
+dt.dat_StrDay  = day;
+dt.dat_StrDate = date;
+dt.dat_StrTime = time;
+if (IDOS->DateToStr(&dt))
+    printf("%s %s %s\n", day, date, time);
+```
+
+`DateStampToSeconds()` (V50) gives the seconds since 1978 that [utility.library](../11_libraries/utility_library.md) converts with `Amiga2Date()`, and that differ from Unix time by the eight years between 1970 and 1978. `CompareDates()` compares two stamps directly, and `IDOS->DateStamp()` fills one with the current time. The header and the autodoc do not say in which time zone a file system stores the stamp; not tested here.
 
 ### How a Scan Works
 
@@ -198,7 +241,7 @@ static int32 scan(CONST_STRPTR name, struct Totals *sum)
                 error = 0;                      /* the normal end */
             break;
         }
-        if (IDOS->CheckSignal(SIGBREAKF_CTRL_C)) {
+        if (IDOS->CheckSignal(SIGBREAKF_CTRL_C)) {  /* Ctrl-C only sets a bit: ask */
             error = ERROR_BREAK;
             break;
         }
@@ -243,6 +286,8 @@ SYS:   894618696 bytes in 31087 files, 1485 directories, 0 links
 RAM:   234357 bytes in 16 files, 3 directories, 1 links
 ```
 
+Ctrl-C does not end a program on AmigaOS. It sets a signal bit of the process, and the program must look at it; `CheckSignal()` does that without waiting, see [Messages and Signals](../03_exec/messages_and_signals.md).
+
 `EX_SetCurrentDir` makes the scanned directory current, and `ReleaseDirContext()` restores the old one. That is why `scan(ed->Name)` works. It is also why the contexts must be released in reverse order, and by the same process that obtained them.
 
 `ExamineDir(NULL)` is safe and leaves `IoErr()` alone, so a failed `ObtainDirContextTags()` can run into the loop and be handled at its end. The function demands a directory, but do not rely on it to refuse a file. For a file on `RAM:` it succeeded, and only the first `ExamineDir()` failed, with `ERROR_OBJECT_WRONG_TYPE` (212). The example handles both.
@@ -251,7 +296,21 @@ RAM:   234357 bytes in 16 files, 3 directories, 1 links
 
 ## Filtering, Keeping, Sorting
 
-`EX_MatchString` takes a pattern prepared by `ParsePatternNoCase()`. DOS then returns only matching entries, though it still reads all.
+`EX_MatchString` takes a pattern prepared by `ParsePatternNoCase()`. DOS then returns only matching entries, though it still reads all. The prepared form needs a buffer of twice the length of the pattern plus 2 bytes, and it must stay valid as long as the context is used:[^match]
+
+```c fragment
+/* Excerpt: only the icons of a directory */
+CONST_STRPTR pattern = "#?.info";                /* 7 characters */
+char buffer[2 * 7 + 2];                          /* twice the length, plus 2 */
+
+if (IDOS->ParsePatternNoCase(pattern, buffer, sizeof(buffer)) >= 0)
+    ctx = IDOS->ObtainDirContextTags(EX_StringNameInput, "SYS:",
+                                     EX_MatchString,     buffer,
+                                     EX_DataFields,      EXF_NAME | EXF_TYPE,
+                                     TAG_DONE);
+```
+
+The result of `ParsePatternNoCase()` is 1 if the string contains wildcards, 0 if not, and −1 if the buffer was too small. The pattern characters are listed [below](#patterns-over-several-levels-matchfirst).
 
 `EX_ResetContext` starts the same context again and keeps all options that you do not change, with one exception. Give `EX_SetCurrentDir` again with each new source, otherwise the old current directory is restored and relative names fail.
 
@@ -374,7 +433,7 @@ The first two rows look alike and are not. For the same lock the two families re
 
 ### Multi-Assigns Hide Entries
 
-On an installation with MUI, `LIBS:` can consist of two directories, `ADH0:Libs` and `ADH0:MUI/Libs`. `Open("LIBS:x")` and `Lock("LIBS:x")` look into both, in order, so a program finds `muimaster.library` in the second. But `Lock("LIBS:")`, or a scan of `"LIBS:"`, sees **only the first**: 79 entries, all from `ADH0:Libs`. `Rename()` and `MakeLink()` use only the first as well.
+On an installation with MUI (Magic User Interface, a GUI toolkit that is separate from the system's own ReAction classes), `LIBS:` can consist of two directories, `ADH0:Libs` and `ADH0:MUI/Libs`. `Open("LIBS:x")` and `Lock("LIBS:x")` look into both, in order, so a program finds `muimaster.library` in the second. But `Lock("LIBS:")`, or a scan of `"LIBS:"`, sees **only the first**: 79 entries, all from `ADH0:Libs`. `Rename()` and `MakeLink()` use only the first as well.
 
 Which call reaches which part of the assign:
 
@@ -432,9 +491,71 @@ int main(int argc, char **argv)
 
 ## Patterns Over Several Levels: MatchFirst()
 
-`MatchFirst()` finds the first object that matches a pattern such as `Work:#?/#?.c`, and `MatchNext()` the following ones. The pattern may stand in several parts of the path. Both return 0 for success and otherwise an error code, `ERROR_NO_MORE_ENTRIES` at the end; `MatchEnd()` frees everything, also after an error.
+A *pattern* is a name with wildcards. The characters are those of `ParsePattern()`:[^pattern]
 
-`MatchFirst()` still fills the old `FileInfoBlock` before 54.70: `ap_ExData` is `NULL` in 53.158, and set in 54.112 and 54.136. Use the macros `AP_GET_NAME()` and `AP_GET_SIZE()`; with old versions their limits remain those of 3.x.
+| Pattern | Matches | Example |
+|---|---|---|
+| `?` | any single character | `data?.txt` |
+| `#x` | the expression `x` zero or more times | `a#bc` matches `ac`, `abc`, `abbc` |
+| `#?` | anything; the `*` of other systems | `#?.info` |
+| `(a\|b)` | one of the alternatives | `#?.(c\|h)` |
+| `~x` | everything that does not match `x` | `~(#?.info)` |
+| `[abc]`, `[a-z]`, `[~a-z]` | one character of the set, of the range, not of the set | `file[0-9]` |
+| `%` | the empty string | `(tmp\|%)file` |
+| `'` | takes the special meaning from the next character | `'#'?` matches the name `#?` |
+| `*` | the same as `#?`, **only** if the user has switched it on in the DOS preferences | |
+
+For file names use the functions with `NoCase` in their name, `ParsePatternNoCase()` and `MatchPatternNoCase()`, since names do not distinguish upper and lower case. The Shell does not expand patterns; each command does, with the functions of this section.
+
+`MatchFirst()` finds the first object that matches a pattern such as `Work:#?/#?.c`, and `MatchNext()` the following ones. The pattern may stand in several parts of the path. Both return 0 for success and otherwise an error code, `ERROR_NO_MORE_ENTRIES` at the end; `MatchEnd()` frees everything, also after an error. You pass the pattern as it is: `MatchFirst()` parses it itself.
+
+The state of the search is a `struct AnchorPath`, and it must come from `AllocDosObjectTags()`. `ADO_Strlen` asks for a buffer in which DOS builds the full path of each match, and `ADO_Mask` names the signals that shall break the search. The program below prints every match with its size. It links with `-lauto`; it compiles and was not run.
+
+```c
+#include <dos/anchorpath.h>
+#include <dos/dos.h>
+#include <dos/dostags.h>
+#include <proto/dos.h>
+#include <stdio.h>
+
+int main(int argc, char **argv)
+{
+    CONST_STRPTR pattern = argc > 1 ? argv[1] : "SYS:#?/#?.info";
+    int rc = RETURN_OK;
+
+    struct AnchorPath *ap = IDOS->AllocDosObjectTags(DOS_ANCHORPATH,
+        ADO_Strlen, MAX_DOS_PATH + 1,       /* room for the full path */
+        ADO_Mask,   SIGBREAKF_CTRL_C,       /* Ctrl-C ends the search */
+        TAG_DONE);
+    if (ap == NULL) {
+        IDOS->PrintFault(IDOS->IoErr(), "anchor");
+        return RETURN_FAIL;
+    }
+
+    int32 error = IDOS->MatchFirst(pattern, ap);    /* 0 is success here */
+    while (error == 0) {
+        if (AP_IS_FILE(ap))
+            printf("%10lld  %s\n", (long long)AP_GET_SIZE(ap), ap->ap_Buffer);
+        else
+            printf("       dir  %s\n", ap->ap_Buffer);
+        error = IDOS->MatchNext(ap);
+    }
+    IDOS->MatchEnd(ap);                     /* always, also after an error */
+
+    if (error != ERROR_NO_MORE_ENTRIES) {   /* the normal end */
+        IDOS->PrintFault(error, pattern);   /* ERROR_BREAK after Ctrl-C */
+        rc = RETURN_ERROR;
+    }
+    IDOS->FreeDosObject(DOS_ANCHORPATH, ap);
+    return rc;
+}
+```
+
+`ap_Buffer` holds the path for showing it to the user. To *work* on a match, the autodoc recommends the other way: make `ap->ap_Current->an_Lock` the current directory with `SetCurrentDir()`, use the plain name from `AP_GET_NAME(ap)`, and set the old directory again. That hits the right object even when two volumes have the same name.
+
+`MatchFirst()` does not descend into directories by itself; it visits what the pattern names. Setting `APF_DODIR` in `ap_Flags` after a match that is a directory makes the next `MatchNext()` enter it; for a plain recursive walk the [directory context](#complete-example-size-of-a-directory-tree) is simpler.
+
+`MatchFirst()` still fills the old `FileInfoBlock` before 54.70: `ap_ExData` is `NULL` in 53.158, and set in 54.112 and 54.136. Use the macros `AP_GET_NAME()`, `AP_GET_SIZE()` and `AP_IS_FILE()`, which read whichever of the two exists; with old versions their limits remain those of 3.x, 107 characters for a name and 4 GiB for a size.
 
 ---
 
@@ -574,7 +695,7 @@ Why `ExNext()` is faster on SmartFilesystem, and whether this holds on real hard
 ## References
 
 - SDK 54.25: `dos/dos.h`, `dos/dostags.h`, `dos/dosextens.h`, `dos/anchorpath.h`, `dos/obsolete.h`
-- AutoDocs: `dos.doc` (`ObtainDirContext`, `ExamineDir`, `ExamineObject`, `MakeLink`, `LockTagList`, `ResolvePath`, `GetDeviceProcFlags`, `MatchFirst`)
+- AutoDocs: `dos.doc` (`ObtainDirContext`, `ExamineDir`, `ExamineObject`, `MakeLink`, `LockTagList`, `ResolvePath`, `GetDeviceProcFlags`, `MatchFirst`, `ParsePattern`, `DateStamp`, `DateToStr`)
 
 ## See Also
 
@@ -595,6 +716,9 @@ Why `ExNext()` is faster on SmartFilesystem, and whether this holds on real hard
 [^limit15]: `dos.doc` for the promise; the table is measured with the versions named in it.
 [^example]: Run on the emulated X5000.
 [^keep]: This section: `dos.doc/ObtainDirContext` and `ExamineDir`; deleting during the scan was tried.
+[^dates]: `dos.doc/DateStamp` for the three fields and the tick of 20 ms, `DateStampToSeconds` and `DateToStr`; `dos/datetime.h` for the formats and `LEN_DATSTRING`. The fragment was not run.
+[^match]: `dos.doc/ObtainDirContext`, under `EX_MatchString`, and `dos.doc/ParsePatternNoCase` for the size of the buffer and the result. The fragment was not run.
+[^pattern]: `dos.doc/ParsePattern` for the characters, `dos.doc/MatchFirst` and `dos/anchorpath.h` for the structure, the tags and the macros. Which versions set `ap_ExData` was read on running systems.
 [^paths]: Functions from `dos.doc`; the two names were returned by the running system.
 [^multi]: Observed on the running system, whose `LIBS:` has these two parts. `Rename()` and `MakeLink()`: `dos.doc/MakeLink`.
 [^others]: For 3.x: [dos.library autodocs of 3.x](http://amigadev.elowar.com/read/ADCD_2.1/Includes_and_Autodocs_3._guide/node0138.html) (`Examine`, `ExNext`, `ExAll`, `MatchFirst`, `ParsePattern`, `NameFromLock`) and [*Rom Kernel Reference Manual: DOS*, Thomas Richter](https://ftp.fau.de/aminet/docs/misc/rkrm-dos.pdf), which covers `fib_DiskKey` and the missing entries `.` and `..`. For Linux and POSIX: [stat(2)](https://man7.org/linux/man-pages/man2/stat.2.html), [opendir(3)](https://man7.org/linux/man-pages/man3/opendir.3.html), [readdir(3)](https://man7.org/linux/man-pages/man3/readdir.3.html), [closedir(3)](https://man7.org/linux/man-pages/man3/closedir.3.html), [glob(3)](https://man7.org/linux/man-pages/man3/glob.3.html), [realpath(3)](https://man7.org/linux/man-pages/man3/realpath.3.html), [inode(7)](https://man7.org/linux/man-pages/man7/inode.7.html) and [ext4](https://docs.kernel.org/admin-guide/ext4.html) for names without regard to case.

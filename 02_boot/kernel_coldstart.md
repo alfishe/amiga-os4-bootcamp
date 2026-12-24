@@ -43,6 +43,22 @@ Each phase adds something that all later code relies on. The picture shows from 
 
 *Read a column from top to bottom to see what code of that phase may use. A SINGLETASK resident runs in the last column but one: it has memory and no task.*[^exists]
 
+### Which Phase Printed This Line?
+
+The debug kernel puts the name of the printing function in brackets before each line. With `debuglevel=7` these names lead to the phases; phase 1 prints nothing.[^prefix]
+
+| Phase | Names in brackets, in the order of their first line | Text that marks the phase |
+|---|---|---|
+| 2 | `ColdStart`, `mem_enable_munge`, `HAL_InitCPU`, `HAL_GetMemoryMap` | `[ColdStart] ExecSG`, `[HAL_InitCPU] CPU: e5500 1.2`, the four `Node` lines |
+| 3 | `HAL_SetupMMU`, `rebuild_segment_info`, `HAL_SetupMemoryEnvironment`, `InternalMapMemory`, `HAL_BookECacheControl`, `HAL_BookEDCacheOn` | `[ColdStart] Setting up MMU` to `new registers: l1csr0 = ...` |
+| 4 | `ColdStart`, `radix_tree_init`, `mark_pages`, `HAL_AddAllocatorPages` | `AbsExecBase points to` to `Main interface created at` |
+| 5 | `struct_alloc_init`, `rmap_init`, `HAL_CreateKernelStack`, `HAL_CalibrateTimer`, `default_init`, `mem_init`, `HAL_SetupMemoryEnvironment2`, `init_kernel_heap` | `Initializing struct allocator` to `[ColdStart] Setting up kernel caches` |
+| 6, scan | `res_init`, `HAL_GetResidentArea`, `FindAllTags`, `ColdStart`, `HAL_i2c_register_device` | `Scanning ROM tags`, `Done (87 tag(s) found)`, `Initializing emulation`, `Checking for OpenFirmware`, the four I²C buses |
+| 6, residents | `_impl_InitCode`, `_impl_InitResident`, `HAL_AllocFlushBuffer`, `_impl_CreateLibrary` | `About to init SINGLETASK resident modules`, then one `Initializing` line per resident |
+| 7 | `StartExec`, `HAL_InitInterruptController`, `HAL_mpic_Init`, `HAL_SetupMachineEvents`, `HAL_GetDefaultQuantum`, `HAL_SetupWatchdog`, `page_buddyalloc_convert_from_boot`, `_impl_AddTask`, `HAL_InitTaskContext`, `HAL_FillCPUInfo`, `rmap_dump`, `HAL_InitBoard` | `[StartExec] IExec = ...` to `About to init RTF_COLDSTART resident modules` |
+
+Three names tell you nothing about the phase. `ColdStart` is the main function and announces every step. `mem_alloc` (`Created primary heap emu cache`) appears from phase 6 on whenever a size class is used for the first time, and `_impl_FindResident` and `_impl_OpenLibrary` appear wherever a module looks for another. Kernel 54.57 puts a processor number and a time stamp in front of every line from the first resource map of phase 5 on (`#0: 0.228000: [ColdStart] ...`); the names are the same.
+
 ### 1. HAL_start: First Instructions and Stack
 
 The loader calls `HAL_start` with interrupts disabled. This is a shortened listing of the first instructions, from the stock kernel after relocation; the debug kernel has its data 0x20000 higher.
@@ -68,7 +84,11 @@ The stack is not allocated, because no allocator exists. It is simply the first 
 
 ### 2. The Map of the Address Space
 
-The board support code is compiled into the kernel. The device tree is not used to find devices, so the X5000 kernel starts on no other board. Its first result is a map of the **effective** (virtual) address space:
+The board support code is compiled into the kernel. The device tree is not used to find devices, so the X5000 kernel starts on no other board.
+
+**How the kernel identifies the machine** is short, because there is little to identify. It prints the core as `[HAL_InitCPU] CPU: e5500 1.2`; the two digits follow the Processor Version Register (PVR): an emulated core with PVR 0x80240012 gives 1.2, one with 0x80240020 gave 2.0. It does not look at the chip to find the board: kernel 53.89 reports the machine type of the X5000/20 on any chip, and only 54.30 reads the System Version Register of the chip to tell a P5020 (0x8220xxxx) from a P5040 (0x8204xxxx), see [AmigaOne X5000](../01_hardware/amigaone_x5000.md). Which PVR values the kernel accepts, and what it does with an unknown one, was not examined; no line of the log reports a check. The special registers that the kernel reads and writes are collected in [what the kernels use](../17_powerpc/kernel_register_use.md), and what it expects of the board in [What the System Needs](../01_hardware/what_the_system_needs.md).[^ident]
+
+The first result of this phase is a map of the **effective** (virtual) address space:
 
 | Range | Name in the log | Content |
 |---|---|---|
@@ -117,7 +137,7 @@ The other rows promise more or less than they keep, because fixed entries in TLB
 - The **page table** is marked readable, but in 53.89 and 54.30 a program cannot read it: a fixed entry for the supervisor only covers the range. 54.57 allows reading, see [MMU](../17_powerpc/mmu.md#tlb1-what-is-mapped-for-good).
 - The **vectors** lose their open rights before programs run. In the running system their pages, 0x0000 to 0x2FFF, are marked invalid. An access by a program ends in a data storage exception, which is how a NULL pointer is caught.
 
-After the mappings, the kernel switches address space, so that its own translations replace those of U-Boot, and enables the L1 and L2 caches.
+After the mappings, the kernel switches address space, so that its own translations replace those of U-Boot, and enables the L1 and L2 caches. The e5500 has two address spaces, selected by the bits IS and DS of the MSR, and every fixed translation belongs to one of them. U-Boot and the loader run in **space 0**, and phase 1 made sure that the kernel starts there too. The kernel writes its own fixed entries for **space 1** and then sets IS and DS. From then on ExecSG and all tasks run in space 1. Space 0 does not disappear: every exception enters it, because the processor clears IS and DS, so the kernel keeps a one-to-one map there for the first instructions of its exception code. [TLB1: What Is Mapped for Good](../17_powerpc/mmu.md#tlb1-what-is-mapped-for-good) lists the entries of both spaces.
 
 The order of these steps in the log, with the two moments at which the owner of the translations changes:
 
@@ -131,7 +151,7 @@ sequenceDiagram
     K->>T: HAL_SetupMMU: 8 MiB over the dead loader
     K->>T: map the page table itself, attributes 0x44
     K->>T: map constants 0xC0, data 0x80,<br/>code 0xC0, vectors 0x80
-    K->>F: Enabling MMU: switch the address space
+    K->>F: Enabling MMU: switch from address space 0 to 1
     Note over K,T: from here the kernel's own<br/>translations are in force
     K->>C: L2 on, L1 invalidated and on
     Note over K: only now: look at address 4,<br/>build ExecBase
@@ -349,7 +369,7 @@ The options come from the firmware variable `os4_commandline`, see [Firmware and
 | `debuglevel=N` | amount of output of the debug kernel, 0 to 20; 7 already names every task and resident | boot problems | normal work: it slows the system down |
 | `munge` | memory munging: marks freed memory (0xDEADBEEF, 0xFEFEBEEF) and uninitialized memory (0xABADCAFE); the values show up as fault addresses in crash logs | search for use after free | performance tests |
 | `nofpuemu` | `AttnFlags` in ExecBase describe a 68020 without FPU | testing how 68k programs behave without an FPU | normal use |
-| `moremem` | memory size from the device tree | more than 2 GiB of RAM | direct boot in the emulator: no tree |
+| `moremem` | memory size from the device tree | more than 2 GiB of RAM | [direct boot](loader_contract.md#the-direct-boot-of-the-emulator) in the emulator: no tree |
 
 The AmigaOS wiki is not right about all of them. It says that `serial` sends the output to the port "instead of" the memory buffer, but kernel 53.89 fills both, see [Kernel Debug Output](../13_diagnostics/kernel_debug_output.md). It lists `baudrate` for the speed of the serial port, but no kernel 53.89, release or debug, contains a string with `baud`, so the option probably has no effect there; we did not try it.
 
@@ -436,7 +456,7 @@ The phases are the same, the numbers are not. If you compare a crash log with on
 | Executable memory | 0x70000000–0x7FFFFFFF | the same | the same | 0x10000000–0x1FFFFFFF |
 | Kernel heap from | 0xE0000000 | 0xE0000000 | 0xF0000000 | 0xC0000000 |
 | Exec stack | 64 KiB | 64 KiB | 64 KiB | 16 KiB |
-| Word at address 4 | 0x4E800020 | 0 | 0 | 0x080008A0 |
+| Word at address 4 when the kernel starts, before it builds ExecBase | 0x4E800020 | 0 | 0 | 0x080008A0 |
 | Time base | 25 MHz | 33.3 MHz | 1150 MHz | measured at boot |
 
 All four kernels print `No ExecBase found` and build ExecBase with 151 jump table entries. The flat page table of phase 3 belongs to the X5000; the others are in [MMU](../17_powerpc/mmu.md).
@@ -446,7 +466,8 @@ All four kernels print `No ExecBase found` and build ExecBase with 151 jump tabl
 ## What Is Not Known
 
 - The first memory node is printed as `0x023A0000 - 0x0205FFFF`, with the end below the start. It appears in every boot, and the Pegasos II and Sam460ex kernels print a range of the same kind. Whether that is an error in the output or a coded meaning is not known.
-- The first argument block (r3) and the constant 0x1111 (r4) are not read by `HAL_start`. The kernel uses the copy in `HAL_BootArea`.
+- The first argument block (r3) and the constant 0x1111 (r4) are not read by `HAL_start`. The kernel uses the copy in `HAL_BootArea`; both are described in [The Loader Contract](loader_contract.md#loader-to-kernel).
+- Which values of the Processor Version Register the kernel accepts.
 - The blocks at 0x00BF0000, 0x00DA0000 and 0x00F80000 are marked as used after `StartExec`. They are the interceptors for CIA, custom chips and Kickstart ROM from [phase 5](#5-memory-systems); what their fault handler does with an access was not examined.
 
 ---
@@ -463,11 +484,15 @@ All four kernels print `No ExecBase found` and build ExecBase with 151 jump tabl
 
 - [Boot Overview](boot_overview.md)
 - [Kicklayout and Loader](kicklayout_and_loader.md)
+- [The Loader Contract](loader_contract.md): registers at `HAL_start`, `HAL_BootArea`, module table
 - [Resident Modules](resident_modules.md)
 - [The DOS Boot](dos_boot.md)
+- [MMU](../17_powerpc/mmu.md): the two address spaces and the fixed entries
 - [Interface Catalog](../15_references/interface_catalog.md)
 
 [^cold]: Unless a note says otherwise, log lines, addresses and counts come from the debug kernel 53.89 on an emulated X5000 with 2 GiB of RAM. Statements about single instructions come from the disassembly in x5000-emu, `docs/os4-boot-chain.md` §6.
+[^prefix]: Log of the debug kernel 53.89 on the emulated X5000, `debuglevel=7`: the first line of each name between the banner and `About to init RTF_COLDSTART resident modules`. The form of the lines of 54.57 from its log on the same emulated machine.
+[^ident]: Log lines of the debug kernels 53.89, 54.30 and 54.57 on the emulated X5000; the two PVR values are those of two versions of the emulator's processor model (x5000-emu, `docs/os4-boot-chain.md` §6.8.1, `docs/x5000-machine.md` §5.1). That the revision is derived from the PVR is our conclusion from these two pairs.
 [^exists]: Each row is a statement of the numbered sections below; the phase is the one in which the log of the debug kernel 53.89 on the emulated X5000 first shows the thing.
 [^mmuorder]: Order of the lines `[HAL_SetupMMU]`, `[InternalMapMemory]`, `Enabling MMU`, `Setting up L2 cache`, `Enabling caches`, `Flash invalidating L1 cache before enabling it` and `AbsExecBase points to` in the log of the debug kernel 53.89.
 [^tasks]: `Adding Task` lines of the same log, each assigned to the last `Initializing` line before it. The log names the task, not its creator, so "added while this resident was initializing" is what the arrows mean.

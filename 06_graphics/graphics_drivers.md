@@ -74,7 +74,7 @@ ATIRadeon.chip still works this way. `RadeonHD.chip` and `RadeonRX.chip` do not 
 | `RadeonHD.chip` | Radeon X1300 to HD 7000, some R5, R7, R9 | Default on the X5000. The X5000 disc has 0.65, a "lite" build; 2.22 and all newer versions come from [Enhancer Software](../16_updates/enhancer_software.md), sold separately |
 | `RadeonRX.chip` | Polaris 10, 11, 12 | Sold separately |
 
-Which cards RadeonHD covers depends on its version: up to 3.x Radeon X1300 to HD 7000, from version 5 on only Southern Islands chips. The edition licensed to Hyperion for the X1000 and Sam460 CDs, "RadeonHD Lite", is limited to 800 × 600 and has no compositing. The version strings of 0.61 on the Sam460 disc and of 0.65 on the X5000 disc also say `RadeonHD.chip.lite`; whether 0.65 has the same limits was not tested.[^chips]
+Which cards RadeonHD covers depends on its version: up to 3.x Radeon X1300 to HD 7000, from version 5 on only Southern Islands chips. The edition licensed to Hyperion for the X1000 and Sam460 CDs, "RadeonHD Lite", is limited to 800 × 600 and has no compositing. The version strings of 0.61 on the Sam460 disc and of 0.65 on the X5000 disc also say `RadeonHD.chip.lite`; whether 0.65 has the same limits was not tested. Until someone shows otherwise, expect them: on a system that has only the driver from the AmigaOS disc, a program should be prepared for a small screen and for `CompositeTags()` in software. With `COMPFLAG_HardwareOnly` it can ask ([Compositing](compositing.md#return-values)).[^chips]
 
 ---
 

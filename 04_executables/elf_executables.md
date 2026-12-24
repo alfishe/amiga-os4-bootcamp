@@ -8,7 +8,7 @@
 
 ## Overview
 
-A program on disk has to be brought into memory before it can run. This article describes the file that the compiler produces for AmigaOS 4, what the system does with it between the Shell command and the first line of `main()`, and what the loaded program looks like in memory. You need it when a program does not start, when you load code yourself, for plug-ins for example, or when you match a crash address with a place in the source.
+A program on disk has to be brought into memory before it can run. This article describes the file that the compiler produces for AmigaOS 4, what the loader does with it, and what the loaded program looks like in memory. The whole way from the Shell command or the double click to the first line of `main()`, with the processes that do each step, is in [Program Start](program_start.md); this article is the part from `LoadSeg()` to the entry point. You need it when a program does not start, when you load code yourself, for plug-ins for example, or when you match a crash address with a place in the source.
 
 The format is **ELF** (Executable and Linkable Format), the same that Linux and most Unix systems use. A file consists of *sections*: `.text` holds the code, `.rodata` constants, `.data` variables with a start value, `.bss` variables that begin as zero. Standard ELF tools can read it.
 
@@ -228,9 +228,45 @@ A small program produced eight segments, and only some of them hold program sect
 
 ## Starting the Program
 
-`RunCommand()` and `CreateNewProc()` call the entry point `_start` with three arguments: the argument string, its length, and the exec base. In registers these are `r3`, `r4`, and `r5`. The C startup code sets up its library and calls `main()`.[^run]
+`RunCommand()` and `CreateNewProc()` call the entry point `_start` with three arguments: the argument string, its length, and the exec base. In registers these are `r3`, `r4`, and `r5`. The C startup code sets up its library and calls `main()`; its steps are in [C Runtimes](../12_toolchain/c_runtimes.md#start-up).[^run]
 
-The stack size is the largest of several requests: the caller's parameter, the `$STACK:` cookie in the file, `pr_StackSize`, the shell's default, and the minimum from the DOS preferences. The cookie is an ordinary string anywhere in an allocated section, such as `"$STACK: 65536"`. `FindSegmentStackSize()` reads it, but the answer can be stale, see [pitfall 5](#5-the-cookie-of-the-previous-program).
+A command typed in a Shell runs through `RunCommand()` in the process of the Shell itself; `Run`, `SystemTags()` and Workbench create a process first. [Program Start](program_start.md#the-four-ways-to-start) compares the four ways.
+
+### Stack Size: Where the Number Comes From
+
+The stack size is the **largest** of five requests:[^stacksize]
+
+| Request | Set by | Value on the examined systems |
+|---|---|---|
+| the `stacksize` parameter of `RunCommand()`, or `NP_StackSize` | the caller | 0 means "no wish" |
+| the `$STACK:` cookie in the file | the programmer | an ordinary string anywhere in an allocated section, such as `"$STACK: 65536"` |
+| `pr_StackSize` of the running process | whoever created that process | for a child without `NP_StackSize`: the size of the parent |
+| `cli_DefaultStack` of the Shell | the command `Stack` | the start value of a new Shell was not read back |
+| the minimum of the DOS preferences (`DC_MinProcStackR` of `DosControl()`) | the user, in the DOS preferences | 65536 bytes; the autodoc allows 8 KiB to 512 KiB |
+
+A program started from a Shell therefore gets at least what that Shell was told with `Stack`, and never less than the DOS minimum. `FindSegmentStackSize()` reads the cookie, but the answer can be stale, see [pitfall 5](#5-the-cookie-of-the-previous-program).
+
+**A Workbench start has no Shell.** The size comes from the icon (the stack field in the Information window, `do_StackSize`), for a program without a valid number from a default of Workbench, 4096 bytes by the autodoc, and the DOS minimum and the cookie apply on top by our reading of the rules above; we did not start a test program from an icon. Either way a double click can give a program far less stack than the Shell in which it was developed.
+
+The stack is made by `NewStackRun()`: mapped with guard pages when the command starts, unmapped when it ends. That is the place where the kernel deadlock [K1](../13_diagnostics/known_defects.md#k1-deadlock-in-the-pager) arises, see [Kernel Locks and Deadlocks](../03_exec/kernel_locks_and_deadlocks.md#hang-1-page-lock-against-backend-lock).
+
+A program that needs more than it got can run its real work on a stack of its own choice, in the same process:
+
+```c fragment
+/* Excerpt: real_main(argc, argv) is the program proper; NEEDED its stack in bytes. */
+struct Task *me = IExec->FindTask(NULL);
+uint32 have = (uint32)me->tc_SPUpper - (uint32)me->tc_SPLower;
+
+if (have >= NEEDED)
+    return real_main(argc, argv);
+return IExec->NewStackRunTags(real_main,
+    NSR_StackSize, NEEDED,
+    NSR_Arg1,      argc,
+    NSR_Arg2,      argv,
+    TAG_DONE);                      /* -1: the stack could not be made */
+```
+
+`NewStackRunTags()` exists from V52.6. The other way, a new process with `NP_StackSize`, is shown in [Processes](../05_dos/processes.md#what-a-new-process-gets).
 
 From the call that starts a program to its return code:
 
@@ -406,7 +442,7 @@ Change the `$STACK:` cookie, rebuild, start the program again, and it may still 
 
 `RunCommand()` uses this function, so a program can start with the stack size of another one. To see it, we created and freed segments of equal size one after the other at the same address. The first had the cookie 77777. The next three also returned 77777, although two contained 88888 and one had no cookie at all. A segment with another size at that address gave the correct answer. The example above once printed `stack request: 0` for the same reason, because another program had just been at its address. The autodoc dates this cache to V54, but dos 53.158 already has it, and 54.112 still does.[^cookie]
 
-So do not rely on the cookie alone. A program with a large stack requirement compares `tc_SPUpper` and `tc_SPLower` of its own task at the start, and runs its main work in a new process with `NP_StackSize` if the stack is too small.
+This is not only a nuisance while you rebuild and rerun. A released program can meet it on a user's machine whenever another program of the same first-segment size was at the same address less than 20 seconds before; how often that happens was not measured, but nothing prevents it, and a start from Workbench has no large Shell default to fall back on. So the check is a must for a program that really needs its stack: compare `tc_SPUpper` and `tc_SPLower` of your own task at the start, and run the main work on a new stack if it is too small, as shown under [Stack Size](#stack-size-where-the-number-comes-from).
 
 ## Compared with Other Systems
 
@@ -444,6 +480,7 @@ There is also no `fork()` and no page-wise loading from the file. The complete p
 
 ## See Also
 
+- [Program Start](program_start.md)
 - [Shared Objects](shared_objects.md)
 - [PowerPC ABI](ppc_abi.md)
 - [Writing a Library](writing_a_library.md)
@@ -463,6 +500,7 @@ There is also no `fork()` and no page-wise loading from the file. The complete p
 [^fields]: Memory of the emulated X5000. The purpose of `ps_Jump`: `dos.doc/AllocSegList`. What `UnLoadSeg()` gains from the common list is our conclusion.
 [^v54]: `dos.doc/GetSegListInfo`; measured on the emulated X5000 and Pegasos II.
 [^run]: `dos.doc/RunCommand`, also for the choice of the stack size. The test program with the cookie shown made `FindSegmentStackSize()` return 65536.
+[^stacksize]: The five requests and that the largest wins: `dos.doc/RunCommand`. The minimum and its range: `dos.doc/DosControl`, tag `DC_MinProcStackW`; 65536 is what a child with `NP_StackSize` 4096 got on the emulated X5000, see [Processes](../05_dos/processes.md#what-a-new-process-gets). Workbench: `workbench.doc/WorkbenchControlA` (`WBCTRLA_GetDefaultStackSize`). `NewStackRun()`: `exec.doc/NewStackRun`.
 [^scripts]: Both observed with dos 53.158 on the emulated X5000.
 [^cookie]: `dos.doc/FindSegmentStackSize` and `dos.doc/RunCommand`; the cache was read in the disassembly of dos 53.158. The test gave the same results with 53.158 and, on the emulated X5000 and Pegasos II, with 54.112.
 [^others]: AmigaOS 3.x: [NDK 3.2](https://aminet.net/package/dev/misc/NDK3.2), `dos.doc/LoadSeg` and `dos/doshunks.h`; the ROM Kernel Reference Manual on [missing memory protection](http://amigadev.elowar.com/read/ADCD_2.1/Libraries_Manual_guide/node000C.html); the command [`Resident`](https://wiki.amigaos.net/wiki/AmigaOS_Manual:_AmigaDOS_Command_Reference). Linux: [elf(5)](https://man7.org/linux/man-pages/man5/elf.5.html), [execve(2)](https://man7.org/linux/man-pages/man2/execve.2.html), [`-fpic`](https://gcc.gnu.org/onlinedocs/gcc/Code-Gen-Options.html), [demand paging](https://docs.kernel.org/admin-guide/mm/concepts.html), the [program loader](https://github.com/torvalds/linux/blob/master/fs/binfmt_elf.c) and the [module loader](https://github.com/torvalds/linux/blob/master/kernel/module/main.c). Windows: [PE format](https://learn.microsoft.com/en-us/windows/win32/debug/pe-format), [one copy in physical memory](https://learn.microsoft.com/en-us/windows/win32/dlls/advantages-of-dynamic-linking), [memory protection](https://learn.microsoft.com/en-us/windows/win32/memory/memory-protection), [working set](https://learn.microsoft.com/en-us/windows/win32/memory/working-set). That Windows reads a program page by page is our conclusion from the last source, which describes mapped files.

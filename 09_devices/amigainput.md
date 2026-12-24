@@ -16,7 +16,9 @@ It asks within a **context**, a handle that belongs to one program and optionall
 
 Before you use the list of devices, know what it means: **it contains every unit of every *configured* driver, not every joystick that is plugged in.** The library may name four joysticks on a machine that has none, among them the game port of a Sound Blaster Live that is not installed. A game that takes the first joystick of the list has then chosen a device that never moves. On another system the same question gives an empty list, without even the mouse, because no drivers were ever configured there.[^list]
 
-The library is small and mostly unchanged since 2011. You can try much of it without a joystick, because the mouse is an AmigaInput device too. For the mouse and keyboard of an ordinary program, however, use the messages of your window; [The Input Path](../08_gui/input_path.md) describes them.
+The library is small and mostly unchanged since 2011. You can try much of it without a joystick, because the mouse is an AmigaInput device too. For the mouse and keyboard of an ordinary program, and of a game, use the messages of your window: [Input for Games](../08_gui/game_input.md) lists the message classes for keys, buttons and movement, the key codes, and how to get relative movement and a hidden pointer.
+
+**No real gamepad stands behind this page.** The calls were tried with the mouse as a device and with drivers whose hardware was absent. Which axes and buttons a common USB pad reports, whether triggers arrive as axes or as buttons, and whether plugging and unplugging is noticed while a program runs, is not known here; see [Open Questions](#open-questions). Plan a game accordingly: [What a Game Should Ship With](#what-a-game-should-ship-with).
 
 ---
 
@@ -50,9 +52,9 @@ The results of `AIN_CreateContext()`, `AIN_ObtainDevice()` and `AIN_Query()` mus
 | Program | Use |
 |---|---|
 | New game with gamepad | AmigaInput, polling once per frame |
-| Mouse and keyboard in a game | IDCMP messages of your window, not AmigaInput |
+| Mouse and keyboard in a game | IDCMP messages of your window, not AmigaInput: [Input for Games](../08_gui/game_input.md) |
 | Ported 3.x game | `lowlevel.library`, with a keyboard alternative |
-| Port with SDL | SDL; its AmigaOS version was not examined here |
+| Port with SDL | SDL: [SDL, GL4ES and Mesa](../07_3d/sdl_gl4es_mesa.md) |
 | Mouse or keyboard for the whole system | input handler of `input.device` |
 
 ---
@@ -161,7 +163,9 @@ The numbers in `AIN_Device` can also be provisional: `PCI_sblive_hornet` reporte
 
 Axes and hats go from −32768 to 32767, digital buttons are 0 or 1, analog buttons 0 to 32767. The array belongs to the driver: read only, and copy what you want to keep. Each call returned the same pointer.
 
-**The mouse does not follow the rule for axes.** It adds up the movement: after a step of +7 and two of +5 the X axis was 17, and a second read without movement gave 17 again. For a mouse take the difference between two reads.
+**The mouse does not follow the rule for axes.** It adds up the movement: after a step of +7 and two of +5 the X axis was 17, and a second read without movement gave 17 again. For a mouse take the difference between two reads. Whether the sum goes on growing when the pointer has reached the edge of the screen was not tested.
+
+The sum looks like ready-made mouse look, and still the window is the better source for the mouse of a game: its messages need no configured drivers (the list can be empty, as said above), they carry the buttons and the keys in the same stream, and with `IDCMP_DELTAMOVE` they report movement beyond the screen edge by documentation. [Input for Games](../08_gui/game_input.md#position-or-movement) shows it.
 
 ### Polling or Events, but Not Both
 
@@ -198,7 +202,19 @@ sequenceDiagram
     P->>L: AIN_ReleaseDevice(), AIN_DeleteContext()
 ```
 
-Switching to events without a port fails with error 14, `AINERR_NO_PORT`. The port only gives you the signal. Do not use `GetMsg()` on it; `AIN_GetEvent()` returns the event, and `AIN_FreeEvent()` releases it. One movement in both directions gives two events, one per axis, with the same time stamp.[^events]
+The port and the window are given as tags when the context is created. The window ties the context to the focus: while it is inactive, the context delivers nothing.
+
+```c fragment
+/* Fragment: win is the game's window, port a message port of this program */
+struct TagItem tags[] = {
+    { AINCC_Window, (uint32)win  },     /* input only while this window is active */
+    { AINCC_Port,   (uint32)port },     /* needed for event mode only */
+    { TAG_DONE, 0 }
+};
+APTR ctx = IAIN->AIN_CreateContext(1, tags);
+```
+
+Both tags can also be set later with `AIN_Set()`, according to the autodoc. Switching to events without a port fails with error 14, `AINERR_NO_PORT`. The port only gives you the signal. Do not use `GetMsg()` on it; `AIN_GetEvent()` returns the event, and `AIN_FreeEvent()` releases it. One movement in both directions gives two events, one per axis, with the same time stamp.[^events]
 
 Do not mix the modes, because of a defect. **In event mode `AIN_ReadDevice()` gives wrong mouse values**, although the call succeeds. After a movement of (9, 4) the array contained x = 13, y = 0, three times out of three, while the events themselves were correct. The driver apparently adds both movements to the X axis, and the error stays in the sums after switching back to polling.
 
@@ -338,6 +354,18 @@ using the mouse
 x 12, y -4, fire 0
 x 0, y 0, fire 0
 ```
+
+---
+
+## What a Game Should Ship With
+
+AmigaInput defines **no standard layout**: button 0 is the first button that the device reports, and nothing says which one is "A" or "Start". No list of tested pads exists in the sources used here. A game that should work on machines its author never saw therefore needs:
+
+1. **A choice of the device**, from the entries that pass the `AINQ_CONNECTED` test, remembered in the game's settings by name.
+2. **A binding screen**: "press the button for Jump", stored per device name. Read all buttons and axes of the device, and take the one that changes. This also settles whether a trigger is an axis or a button on that pad.
+3. **A dead zone of your own** for analog axes, as a setting. What the driver filters is not known.
+4. **Keyboard and mouse as a full alternative**, since the list can be empty.
+5. **A way to choose again** without a restart, because nothing here shows that a pad plugged in later is noticed.
 
 ---
 

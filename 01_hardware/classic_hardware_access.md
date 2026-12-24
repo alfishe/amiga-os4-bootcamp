@@ -27,7 +27,7 @@ For most programs the answer is never. What helps the users of such a machine is
 | Application with a window | nothing special: Intuition, graphics.library, ReAction | yes |
 | Sound | AHI; the user chooses Paula or a card | yes |
 | Fast graphics | bitmaps in video memory, compositing with a software path | yes |
-| Copper effects, sprites, audio modulation | custom chips, after the test for `classic.customchips` | no |
+| Copper effects, sprites, audio modulation | custom chips, after the test for `classic.customchips`. The rules are documented; native code that writes to the chips [was not written or run here](#chip-registers-from-native-code) | no |
 | Zorro board driver | expansion.library, interrupt server on `INTB_PORTS` | no |
 | PCI card driver | the same interfaces as on an AmigaOne, short interrupt server | yes, if it does not assume a fast bus |
 | Moving work to the 68k processor | not possible: it is in reset | – |
@@ -212,6 +212,95 @@ Many drivers for Zorro boards are 68k code, and their servers still work. The ke
 On other machines, `Disable()` changes one bit in a processor register. The Classic kernel first writes 0x4000 to INTENA at 0xDFF09A and orders the store with `eieio` and `sync`, then clears that bit; `Enable()` writes 0xC000. An outermost pair costs two accesses to the custom chips, whatever the clock rate of the CPU is. A nested `Disable()` writes again, a nested `Enable()` does not. `Forbid()` leaves the chips alone.
 
 We have not measured the time. But the rule "do not use `Disable()` as a cheap lock" has a second reason here, and [Synchronization](../03_exec/synchronization.md) lists the alternatives.[^disable]
+
+---
+
+## Chip Registers from Native Code
+
+The registers of the custom chips and the CIAs are at their old addresses, 0xDFF000 and 0xBFE001/0xBFD000, and the headers `hardware/custom.h` and `hardware/cia.h` of the SDK still describe them. Native code can use these structures through a `volatile` pointer, once the test for `classic.customchips` has passed. That much was seen: a native program read both ranges in the running system.
+
+What follows from there is a mixture of documented rules and things nobody tried for this knowledge base. **No native program that writes to the chips or installs a chip interrupt was written or run here**, so take the right column as the state of the documentation, not as experience:[^native]
+
+| Question | What the SDK and the kernels say | Tried here |
+|---|---|---|
+| How to address a register | `volatile struct Custom *` at 0xDFF000, `volatile struct CIA *` at 0xBFE001 and 0xBFD000; the fields are big-endian 16-bit and 8-bit registers, so no byte swapping | reading: yes. Writing: no |
+| Must writes be ordered? | the pages are mapped without a cache, which keeps the processor from merging or reordering the stores of one program in practice; the kernel still puts `eieio` and `sync` behind its own write to INTENA ([above](#the-cost-of-disable)). Where a write must have taken effect before the next instruction, do the same with `__asm__("eieio")` | no |
+| Who owns the chips | the arbitration of AmigaOS 3.x is still in the SDK: `OwnBlitter()` and `DisownBlitter()` of graphics.library, channel allocation through `audio.device`, `misc.resource` for the serial and parallel registers, `potgo.resource`, `disk.resource`, and `cia.resource` with `AddICRVector()` for the CIA timers. The autodoc of `cia.resource` still says never to assume that any CIA hardware is free. The system uses the chips itself here: `ciaa.resource`, `audio.device` and graphics.library had servers installed in the running system | no call of these was run from native code |
+| Handler for a CIA or audio interrupt | `AddICRVector()` and `SetIntVector()` take a `struct Interrupt`. For a native server the kernel calls `is_Code` with the context, `ExecBase` and `is_Data`, as on every machine ([Interrupts and Exceptions](../03_exec/interrupts_and_exceptions.md)). Whether a native handler installed through `cia.resource` is called the same way is **not documented**: the autodoc text is the one of 3.x and describes 68k registers | no |
+
+So the approach is documented but untested here. If you need a CIA timer, prefer `timer.device`; if you need sound, prefer AHI or `audio.device`. What remains for direct access is what no device offers: copper lists, sprites, audio modulation.
+
+The smallest safe use is a read. This program prints the position of the video beam twice; it touches nothing that has an owner and so needs no arbitration:
+
+```c
+#include <exec/exec.h>
+#include <expansion/expansion.h>
+#include <hardware/custom.h>
+#include <proto/exec.h>
+#include <proto/expansion.h>
+
+#include <stdio.h>
+#include <string.h>
+
+/* TRUE if the list of words contains exactly this word. */
+static BOOL has_word(CONST_STRPTR list, CONST_STRPTR word)
+{
+    size_t len = strlen(word);
+
+    for (CONST_STRPTR p = strstr(list, word); p != NULL;
+         p = strstr(p + 1, word))
+        if ((p == list || p[-1] == ' ') && (p[len] == ' ' || p[len] == 0))
+            return TRUE;
+    return FALSE;
+}
+
+/* The line counter: bit 0 of VPOSR is its highest bit, the upper
+   byte of VHPOSR the lower eight. */
+static uint32 beam_line(volatile struct Custom *custom)
+{
+    uint32 high = custom->vposr & 1;
+    uint32 low = custom->vhposr >> 8;
+
+    return (high << 8) | low;
+}
+
+int main(void)
+{
+    int rc = 20;
+    struct Library *base = IExec->OpenLibrary("expansion.library", 53);
+    struct ExpansionIFace *iexp = NULL;
+
+    if (base != NULL)
+        iexp = (struct ExpansionIFace *)
+            IExec->GetInterface(base, "main", 1, NULL);
+    if (iexp != NULL)
+    {
+        CONST_STRPTR features = NULL;
+
+        iexp->GetMachineInfoTags(GMIT_Extensions, &features, TAG_DONE);
+        if (features != NULL && has_word(features, "classic.customchips"))
+        {
+            volatile struct Custom *custom =
+                (volatile struct Custom *)0xDFF000;
+
+            printf("beam at line %lu\n", beam_line(custom));
+            printf("beam at line %lu\n", beam_line(custom));
+            rc = 0;
+        }
+        else
+        {
+            printf("no custom chips: nothing read\n");
+            rc = 5;
+        }
+        IExec->DropInterface((struct Interface *)iexp);
+    }
+    if (base != NULL)
+        IExec->CloseLibrary(base);
+    return rc;
+}
+```
+
+The program compiles against SDK 54.25; it was not run.
 
 ---
 
@@ -435,6 +524,7 @@ Some hardware has no driver. According to the FAQ this holds for SCSI on the Bli
 [^chip]: List and attributes from kernel 53.16, range, size and mapping from the running system. Rules for `MEMF_CHIP`, and that `AllocMem()` returns it with the caches inhibited: `exec.doc/AllocMem`. The calls were tried with 53.70, 53.89 and 54.57, `AllocVecTags()` with 53.70.
 [^features]: Strings in the kernels 53.70 and 54.57.
 [^irq]: `HAL_GetIRQ`, `HAL_InterruptHandler` and `HAL_InvokeVector` in kernel 53.16; the servers were listed in the running system.
+[^native]: Headers: SDK 54.25, `hardware/custom.h`, `hardware/cia.h`, `interfaces/graphics.h`, `interfaces/cia.h`, `interfaces/misc.h`, `resources/potgo.h`, `resources/disk.h`. The warning is in `cia.doc/AddICRVector`, whose text describes the 8520 and gives no native calling convention. The reads of 0xDFF000 and 0xBFE000 and the installed servers were seen in the running system, see the sections above. That uncached pages keep the stores in order is our conclusion from the page attributes; the manual of the 604e was not consulted for it.
 [^disable]: `HAL_Disable` and `HAL_Enable` in kernel 53.16. In the running system (53.70, 53.89, 54.57) INTENAR is 0x602C before, 0x202C after `Disable()` and until the outermost `Enable()`, and 0x602C under `Forbid()`.
 [^drivers]: File formats and version strings of the FE disc. The patch of 4.1 Update 4 was found in that update; swapping to `cybppc.device` was tried in the running system.
 [^graphics]: Blitter switch: `graphics.doc/GraphicsControlTagList`. Compositing: Classic FAQ. The use of `x86emu.resource` was read in the kernel, the sound paths in the drivers and mode files of the disc.

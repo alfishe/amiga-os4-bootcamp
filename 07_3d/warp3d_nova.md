@@ -16,6 +16,8 @@ The work of a program looks like this. You supply a vertex shader and a fragment
 
 Nova hides little. It tells you when the GPU has finished, but it will not stop you from overwriting a buffer that is still being read. Its wrapper [OpenGL ES 2](opengl_es2.md) hides most of this and is the better start for most programs. Both belong to A-EON's [Enhancer Software](../16_updates/enhancer_software.md) and not to AmigaOS.
 
+The developer files are not in SDK 54.25 and not in the usual cross-compiler image. They come with Enhancer Software, in its drawer `SDK/Warp3DNova`: the headers (`Warp3DNova/Warp3DNova.h`, `Warp3DNova/Context.h`, `interfaces/`, `proto/`), the autodoc `Warp3DNova.doc`, the shader compiler `glslangValidator`, and 14 examples. Copy the `include` directory next to your sources and build with `ppc-amigaos-gcc -Iinclude prog.c -o prog -lauto`; the examples of this article were compiled and linked that way.[^devfiles]
+
 Objects, frames, synchronization and errors are the subject here. [Nova Shaders and Resources](nova_shaders_and_resources.md) then builds shaders, buffers and textures step by step. If you do not know yet which API fits your card, read the [3D Graphics Overview](3d_overview.md) first.
 
 ---
@@ -86,6 +88,40 @@ Ask for features **when creating the context**. The library then refuses a GPU t
 
 Check the depth of the mode that `W3DN_BestModeID()` gives you. Before version 1.71 it returned an 8-bit mode, and 1.68 still has that bug.
 
+### Capability Queries
+
+Limits and features are asked from the driver, by GPU before a context exists or through the context:
+
+```c fragment
+/* Excerpt: gpu is an entry of W3DN_GetGPUsList(), ctx a context */
+uint32 max_w = IW3DNova->W3DN_Query(gpu, W3DN_Q_MAXTEXWIDTH);
+if (ctx->Query(W3DN_Q_TEXTURE_CUBEMAP) == W3DN_SUPPORTED)
+    use_cube_maps = TRUE;
+```
+
+A numeric query returns the number; a feature query returns `W3DN_SUPPORTED` or `W3DN_NOT_SUPPORTED`. The same names serve as `W3DNTag_ReqFeature` when the context is created.[^queries]
+
+| Query | Answer |
+|---|---|
+| `W3DN_Q_MAXTEXWIDTH`, `W3DN_Q_MAXTEXHEIGHT`, `W3DN_Q_MAXTEXDEPTH`, `W3DN_Q_MAXTEXCUBEMAPSIZE` | largest texture: number of texels |
+| `W3DN_Q_MAXTEXUNITS` | number of texture units |
+| `W3DN_Q_MAXVERTEXATTRIBS`, `W3DN_Q_MAXVARYINGVECTORS` | number; a driver must offer at least 8 of each |
+| `W3DN_Q_MAXCOLOURBUFFERS` | color buffers that one frame buffer can render to at once |
+| `W3DN_Q_MAXRENDERWIDTH`, `W3DN_Q_MAXRENDERHEIGHT` | largest bitmap that can be a render target |
+| `W3DN_Q_MAXANISOTROPY` | number; valid only if `W3DN_Q_ANISOTROPICFILTER` is supported |
+| `W3DN_Q_MAXLINEWIDTH`, `W3DN_Q_MAXPOINTSIZE` | pixels; 0 means that the feature is absent |
+| `W3DN_Q_TEXTURE_1D`, `W3DN_Q_TEXTURE_3D`, `W3DN_Q_TEXTURE_CUBEMAP`, `W3DN_Q_TEXTURE_1D_ARRAY`, `W3DN_Q_TEXTURE_2D_ARRAY`, `W3DN_Q_TEXTURE_CUBEMAP_ARRAY` | texture types; 2D textures are mandatory and have no query |
+| `W3DN_Q_MIPMAPPING`, `W3DN_Q_MIPMAPGENERATION`, `W3DN_Q_NPOT_MIPMAPPING` | mipmaps, their generation, and mipmaps for sizes that are no power of two |
+| `W3DN_Q_RENDERTOTEXTURE`, `W3DN_Q_TEXTURE_RENDER_BGRA`, `W3DN_Q_BITMAPASTEXTURE`, `W3DN_Q_DEPTHTEXTURE` | render targets and sources |
+| `W3DN_Q_VERTEX_TEXTUREFETCH` | textures in the vertex shader |
+| `W3DN_Q_STENCIL`, `W3DN_Q_POLYGONOFFSET`, `W3DN_Q_POLYGONMODE`, `W3DN_Q_FLATSHADE` | stencil buffer and three state groups; a depth buffer is mandatory |
+| `W3DN_Q_TEXTUREEXTSHARE` | sharing a texture's memory with another driver |
+| `W3DN_Q_GPUENDIANNESS` | `W3DN_LITTLEENDIAN`, `W3DN_BIGENDIAN` or `W3DN_UNKNOWNENDIAN`; decides whether the automatic byte swap of buffers can be switched off |
+
+The values that `W3DN_SI` and `W3DN_GCN` return are **not documented, and were not read here**; the SDK example `Query` prints all of them on the machine it runs on. Which texture formats work is a separate question, answered by `W3DN_GetTexFmtInfo()`.
+
+There is no query for anti-aliasing and none for free video memory. A program learns that video memory is exhausted from `W3DNEC_NOVRAM`.
+
 ---
 
 ## Render State Objects
@@ -111,7 +147,7 @@ A *master RSO* shares the frame buffer, the viewport and the scissor. After `RSO
 
 ### Several Tasks
 
-Several tasks may render through one context if each uses its own RSOs; no semaphore is needed for the state. This is about state only. The documentation does not promise an order between queues filled by different tasks, and it was not tested here.[^rso]
+Several tasks may render through one context if each uses its own RSOs; no semaphore is needed for the state. This is about state only. The documentation does not promise an order between draw calls recorded by different tasks, and it does not say which task calls `Submit()`. The cautious arrangement is one task that submits, after the recording tasks have told it that they are done with the frame. None of this was tested here.[^rso]
 
 ### Frame Buffer Objects
 
@@ -337,6 +373,160 @@ out:
 
 ---
 
+## Complete Example: a Frame in a Window
+
+Nova has no call that shows a picture. It renders into a bitmap, and showing that bitmap is the work of graphics.library. For a window the pattern is the one of the SDK examples: a back buffer that is a friend of the window's bitmap, one `BltBitMapRastPort()` per frame, and a new back buffer after a resize.
+
+```c
+/* nova_window.c: a Nova frame in a window: back buffer, submit, blit, events. */
+#include <exec/exec.h>
+#include <graphics/gfx.h>
+#include <intuition/intuition.h>
+#include <Warp3DNova/Warp3DNova.h>
+#include <Warp3DNova/Context.h>
+#include <interfaces/Warp3DNova.h>
+#include <proto/exec.h>
+#include <proto/graphics.h>
+#include <proto/intuition.h>
+#include <stdio.h>
+
+static struct Warp3DNovaIFace *IW3DNova;
+
+/* A back buffer of the inner size of the window, bound as color target. */
+static struct BitMap *make_target(W3DN_Context *ctx, struct Window *win,
+                                  struct BitMap *old, int32 *w, int32 *h)
+{
+    struct BitMap *bm;
+
+    *w = win->Width - win->BorderLeft - win->BorderRight;
+    *h = win->Height - win->BorderTop - win->BorderBottom;
+    ctx->WaitIdle(0);                           /* nothing may still draw into old */
+    if (old != NULL)
+        IGraphics->FreeBitMap(old);
+    bm = IGraphics->AllocBitMapTags(*w, *h,
+             IGraphics->GetBitMapAttr(win->RPort->BitMap, BMA_DEPTH),
+             BMATags_Friend, win->RPort->BitMap, /* same card, same format */
+             BMATags_Displayable, TRUE,
+             TAG_DONE);
+    if (bm == NULL)
+        return NULL;
+    if (ctx->FBBindBufferTags(NULL, W3DN_FB_COLOR_BUFFER_0,
+                              W3DNTag_BitMap, bm, TAG_DONE) != W3DNEC_SUCCESS ||
+        ctx->FBBindBufferTags(NULL, W3DN_FB_DEPTH_STENCIL,
+                              W3DNTag_AllocDepthStencil, W3DNPF_DEPTH,
+                              TAG_DONE) != W3DNEC_SUCCESS ||
+        ctx->FBGetStatus(NULL) != W3DNEC_SUCCESS) {
+        IGraphics->FreeBitMap(bm);
+        return NULL;
+    }
+    ctx->SetViewport(NULL, 0.0, *h, *w, -(double)*h, 0.0, 1.0);
+    return bm;
+}
+
+int main(void)
+{
+    struct Library *base = IExec->OpenLibrary("Warp3DNova.library", 1);
+    struct Window *win = NULL;
+    struct BitMap *bm = NULL;
+    W3DN_Context *ctx = NULL;
+    W3DN_ErrorCode err = W3DNEC_SUCCESS;
+    BOOL running = TRUE, resized = FALSE;
+    int32 w = 0, h = 0;
+    uint32 frame = 0;
+
+    if (base != NULL)
+        IW3DNova = (struct Warp3DNovaIFace *)
+            IExec->GetInterface(base, "main", 1, NULL);
+    if (IW3DNova == NULL) {
+        printf("Warp3D Nova is not installed\n");
+        goto out;
+    }
+    win = IIntuition->OpenWindowTags(NULL,
+              WA_Title, "Warp3D Nova",
+              WA_InnerWidth, 640, WA_InnerHeight, 480,
+              WA_MinWidth, 160, WA_MinHeight, 120,
+              WA_MaxWidth, ~0, WA_MaxHeight, ~0,
+              WA_DragBar, TRUE, WA_DepthGadget, TRUE,
+              WA_CloseGadget, TRUE, WA_SizeGadget, TRUE,
+              WA_Activate, TRUE,
+              WA_IDCMP, IDCMP_CLOSEWINDOW | IDCMP_NEWSIZE,
+              TAG_DONE);
+    if (win == NULL)
+        goto out;
+    ctx = IW3DNova->W3DN_CreateContextTags(&err,
+              W3DNTag_Screen, win->WScreen,     /* the card of this window */
+              TAG_DONE);
+    if (ctx == NULL) {
+        printf("context: %s\n", IW3DNova->W3DN_GetErrorString(err));
+        goto out;
+    }
+    bm = make_target(ctx, win, NULL, &w, &h);
+
+    while (running && bm != NULL) {
+        const float color[4] = { 0.0f, (frame & 255) / 255.0f, 0.4f, 1.0f };
+        const double far_z = 1.0;
+        struct IntuiMessage *msg;
+
+        while ((msg = (struct IntuiMessage *)IExec->GetMsg(win->UserPort))) {
+            uint32 cl = msg->Class;
+
+            IExec->ReplyMsg((struct Message *)msg);
+            if (cl == IDCMP_CLOSEWINDOW)
+                running = FALSE;
+            else if (cl == IDCMP_NEWSIZE)
+                resized = TRUE;
+        }
+        if (resized) {
+            bm = make_target(ctx, win, bm, &w, &h);
+            resized = FALSE;
+            if (bm == NULL)
+                break;
+        }
+
+        ctx->Clear(NULL, color, &far_z, NULL);
+        /* ... draw calls of the frame, for example quad_draw() ... */
+        if (ctx->Submit(&err) == 0) {
+            printf("submit: %s\n", IW3DNova->W3DN_GetErrorString(err));
+            break;
+        }
+        IGraphics->WaitTOF();                   /* pace the loop */
+        /* The GPU executes in order: this blit follows the frame. */
+        IGraphics->BltBitMapRastPort(bm, 0, 0, win->RPort,
+                                     win->BorderLeft, win->BorderTop,
+                                     w, h, 0xC0);
+        frame++;
+    }
+
+out:
+    if (ctx != NULL) {
+        ctx->WaitIdle(0);
+        ctx->Destroy();
+    }
+    if (bm != NULL)
+        IGraphics->FreeBitMap(bm);
+    if (win != NULL)
+        IIntuition->CloseWindow(win);
+    if (IW3DNova != NULL)
+        IExec->DropInterface((struct Interface *)IW3DNova);
+    if (base != NULL)
+        IExec->CloseLibrary(base);
+    return 0;
+}
+```
+
+> [!NOTE]
+> Compiles without warnings against the Nova headers and SDK 54.25 and links with `-lauto`; not run. The loop only clears the buffer to a changing color. The draw calls of [Nova Shaders and Resources](nova_shaders_and_resources.md#the-complete-unit) go where the comment stands: `quad_create()` after `make_target()`, `quad_draw()` in the loop, `quad_destroy()` before `ctx->Destroy()`.
+
+**The back buffer** is allocated with the window's bitmap as friend, which puts it on the same card in the same format ([What the Friend Does](../06_graphics/bitmaps_and_rastports.md#what-the-friend-does)), so that the blit is a copy inside video memory. The blit goes through the window's `RastPort`, which clips against other windows.
+
+**After a resize** the old buffer may still be the target of a submitted frame. The example waits with `WaitIdle()` before it frees the buffer, then binds color and depth again, because the depth buffer takes its size from the color buffer.
+
+**Pacing and vertical sync.** `Submit()` does not wait for the monitor. The example calls `WaitTOF()` once per frame; the SDK examples call `WaitBOVP()` on the screen's view port at the same place and describe it as a simple way to limit the frame rate in a window that also reduces tearing on a screen without compositing. What these calls wait for on a graphics card, and how a composited screen shows the window, is described in [Full Screen and Frame Loop](../06_graphics/fullscreen_and_frame_loop.md) and [From Window to Screen](../06_graphics/window_to_screen.md).
+
+**Full screen.** Open your own screen and a borderless window on it, and keep this loop; the article just named has the program. For a swap without a copy, a screen has buffers of its own: the SDK example `Logo` allocates them with `AllocScreenBuffer()` of intuition.library, binds the bitmap of the hidden one as color buffer, and shows it with `ChangeScreenBuffer()`. We have not run that example.[^present]
+
+---
+
 ## Limits and Versions
 
 Both drivers implement only a subset of SPIR-V, and there are no boolean uniforms. A data buffer object (DBO) holds 32-bit data only. Southern Islands has no RGB textures with 8 bits for each channel. Vertex attributes shorter than four components are filled with (0, 0, 0, 1) since 1.47.
@@ -363,7 +553,7 @@ timeline
 | Use Nova | Use something else |
 |---|---|
 | You write an engine and want explicit control over buffers and waits | You port OpenGL code: take [ogles2](opengl_es2.md), GL4ES or Mesa |
-| You render from several tasks | You need cards older than Southern Islands: take [Warp3D](warp3d.md) |
+| You render from several tasks; the autodoc allows it with one RSO per task, but leaves the order of the recorded calls open, and it was not tested here ([Several Tasks](#several-tasks)) | You need cards older than Southern Islands: take [Warp3D](warp3d.md) |
 | You ship shaders as binaries, compiled from GLSL (OpenGL Shading Language) or HLSL (its Direct3D counterpart) | You must compile GLSL at run time: ogles2 contains a compiler |
 
 ---
@@ -476,7 +666,7 @@ If you come from Warp3D, you will not find a hardware lock. Your program cannot 
 
 ## References
 
-- Warp3D Nova SDK: `Warp3DNova/Warp3DNova.h`, `Warp3DNova/Context.h`, `interfaces/Warp3DNova.h`; Autodoc `Warp3DNova.doc`; examples HelloTriangle, Gears, RenderToTex
+- Warp3D Nova SDK: `Warp3DNova/Warp3DNova.h`, `Warp3DNova/Context.h`, `interfaces/Warp3DNova.h`; Autodoc `Warp3DNova.doc`; examples HelloTriangle, Gears, RenderToTex, Query, DepthCube, Logo
 - `Readme` and `W3DN_SI_Readme` of the Warp3D Nova documentation (Hans de Ruiter, A-EON Technology)
 - [Warp3D Nova 1.85, amiga-news.de, June 2021](https://amiga-news.de/en/news/AN-2021-06-00030-EN.html)
 - [Warp3D Nova, wiki.amiga.org, archived copy](https://web.archive.org/web/20250415013314/https://wiki.amiga.org/index.php/Warp3D_Nova): list of supported cards
@@ -486,10 +676,15 @@ If you come from Warp3D, you will not find a hardware lock. Your program cannot 
 
 - [Nova Shaders and Resources](nova_shaders_and_resources.md): the practical companion of this article
 - [OpenGL ES 2](opengl_es2.md): the wrapper over Nova
+- [Full Screen and Frame Loop](../06_graphics/fullscreen_and_frame_loop.md): own screen, vertical sync, pointer, timing
+- [Input for Games](../08_gui/game_input.md): keys and mouse for the window of the second example
 - [3D Graphics Overview](3d_overview.md): cards, drivers and alternatives
 - [Warp3D](warp3d.md): the older API
 
 [^sizes]: Sizes of version 1.68: 3.5 MB for each driver on the examined system, 2.7 MB in beta 29 of Enhancer Software 2.0, which is another build with the same version number. The classes of a SPIR-V parser are visible in W3DN_SI.library. Polaris support: change log in the Warp3D Nova readme.
+[^devfiles]: Installation files of Enhancer Software 1.4, drawer `SDK/Warp3DNova`; the image `walkero/amigagccondocker:os4-gcc11` contains no file with Warp3DNova in its name. The build line was run in that image with both examples of this article.
+[^queries]: `Warp3DNova.doc/W3DN_Query` and the context's `Query`; the list is the enumeration `W3DN_CapQuery` in `Warp3DNova/Warp3DNova.h`. `W3DN_GetTexFmtInfo` is described in the same autodoc.
+[^present]: SDK examples `HelloTriangle` (back buffer, blit, resize), `DepthCube` and `Gears` (`WaitBOVP()` and its comment), `Logo/PicoWarp/PWEContext.cpp` (screen buffers). The order of draw and blit is the note in HelloTriangle.
 [^gpus]: `Warp3DNova.doc/W3DN_GetGPUsList` and `W3DN_BestModeID`.
 [^rso]: `Warp3DNova.doc` for the render states and threads, `Warp3DNova/Context.h` for the default RSO as master.
 [^defaults]: `Warp3DNova.doc`, for the viewport and its orientation the entry `SetViewport`.

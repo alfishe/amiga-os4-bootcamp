@@ -200,7 +200,7 @@ Exec tasks may use newlib, but not its file functions, because they have no DOS 
 
 ## clib2
 
-clib2 needs no particular system version, because it brings its code along. `__attribute__((constructor))`, `-lauto` and Workbench start work as with newlib. Program-wide settings are variables that you define in your program: `__stack_size`, `__priority`, `__stdio_window_specification`, `__expand_wildcard_args` and more, all described in `clib2/include/dos.h`.
+clib2 needs no particular system version, because it brings its code along. `__attribute__((constructor))`, `-lauto` and Workbench start work as with newlib; at a Workbench start clib2 sets the current directory to the directory of the program and opens a console window that appears at the first output and stays until the user closes it, see the table in [Workbench Start](../08_gui/workbench_startup.md#step-1-tell-the-two-starts-apart). Program-wide settings are variables that you define in your program: `__stack_size`, `__priority`, `__stdio_window_specification`, `__expand_wildcard_args` and more, all described in `clib2/include/dos.h`.
 
 Two peculiarities cost time. **`printf("%5.2f")` prints nothing for the number** unless the program is linked with `-lm`, because the floating-point version of the formatting code is in `libm.a`. No message appears. And clib2 **is not safe for several processes**. The header describes a thread-safe variant, and the driver has an option `-mcrt=clib2-ts` for it, but the SDK lacks the files, and linking fails.[^clib2]
 
@@ -247,9 +247,32 @@ AltiVec data needs 16-byte alignment, and `malloc()` of newlib and clib2 does no
 
 ---
 
+## Memory: What Is Behind malloc()
+
+`malloc()` does not ask exec for every block. Each runtime keeps a heap of its own **per program**, takes larger pieces from exec for it, and gives the whole heap back when the program ends. That is why memory from `malloc()` is freed at the end and memory from `AllocVecTags()` is not. How each one does it:[^malloc]
+
+| | newlib | clib2 | clib4 |
+|---|---|---|---|
+| Where the allocator runs | in `newlib.library`; the stub in the program only calls it | in the program, linked from `libc.a` | in `clib4.library` |
+| Source of the memory | not documented; the library is closed | an exec memory pool, created at the start with `MEMF_PRIVATE`; optionally a slab allocator, switched on by defining `__slab_max_size` | an allocator object per program, with 16-byte alignment |
+| Lock around `malloc()` and `free()` | not documented; two processes at once showed no error in our test | **none in the `libc.a` of the image**; the public source has a semaphore only in a build with `__THREAD_SAFE` | a mutex per program |
+| At the end of the program | all blocks released | pool deleted, with all blocks | allocator destroyed |
+
+Three rules follow, and they hold for all runtimes.
+
+**Another task can read and write the block, but do not build on it.** All tasks run in one address space, and on the kernels examined private and shared blocks come from the same heap with the same access rights: [Memory](../03_exec/memory.md). The documentation, however, promises visibility to others only for `MEMF_SHARED`, and the heap of clib2 is requested as `MEMF_PRIVATE`. And the block lives only as long as your program runs: it dies with the heap. Never leave a `malloc()` block with something that outlives the program, such as a message that was not replied to, a hook, or a library.
+
+**Only your own program may free it.** `free()` in another program belongs to another heap, also when both use the same runtime. Memory that changes its owner, for example a message that the receiver keeps, comes from exec: `AllocVecTags()` with `MEMF_SHARED`, freed with `FreeVec()` by whoever has it last. See [Memory](../03_exec/memory.md) and [Messages and Signals](../03_exec/messages_and_signals.md).
+
+**Within one program, the worker processes share the heap.** A block allocated in the main process can be freed in a child and the other way round. With clib4 the source shows one allocator and one mutex for the program. With newlib it is not documented, and our test only ran `malloc()` and `free()` in two processes at the same time, each on its own blocks, without an error. With clib2 as built in the image nothing protects the pool, so guard `malloc()` and `free()` with your own semaphore as soon as a second process uses them, or let the workers use exec.
+
+---
+
 ## File Names
 
 By default all three take **Amiga paths**. `RAM:x` works, `./x` does not, and the parent directory is `/`, not `..`. For newlib and clib2, the option `-lunix` switches to Unix names, where the first part of an absolute path is the name of a volume or assign:[^names]
+
+A **volume** is a disk or partition by its name, such as `RAM Disk:` or `Workbench:`. An **assign** is a name that stands for a directory, such as `LIBS:` for the libraries of the system or `T:` for temporary files. AmigaOS has no single tree with one root; every absolute path starts with such a name and a colon. [DOS Overview](../05_dos/dos_overview.md) explains them.
 
 | `fopen()` with current directory `RAM Disk:` | default | with `-lunix` (newlib, clib2) |
 |---|---|---|
@@ -282,6 +305,32 @@ A thread on OS 4 is a process that runs a function of your program: [Processes](
 | Is `pthread.h` included? | in `local/newlib`, stub for `pthreads.library` | in `local/clib2`, the same | yes |
 
 The `errno` line surprises every POSIX programmer: main program, child process and pthreads all reported the **same address** for `errno`. A failed `fopen()` in one thread overwrites the error of another. And "no error found" is a test result, not a guarantee; no document in the SDK promises thread safety for newlib.
+
+### POSIX Threads
+
+All three runtimes can build a program that uses `pthread.h`. They differ in where the code comes from:[^pthreads]
+
+| | newlib | clib2 | clib4 |
+|---|---|---|---|
+| Header and link library | `local/newlib`, found without an option; link with `-lpthread` | `local/clib2`, the same | part of the runtime; link with `-lpthread` |
+| Code at run time | `pthreads.library` of AmigaOS, version 53 or later; the link library is a stub that opens it | the same | in the runtime itself |
+| What the user needs | nothing: the library is part of AmigaOS 4.1 | nothing | `clib4.library` |
+| Threads, attributes, join, detach, cancel, once | yes | yes | yes |
+| Mutexes, also recursive; condition variables with timed wait; read-write locks | yes | yes | yes |
+| Thread-specific data with `pthread_key_create()` | yes | yes | yes |
+| `sem_t` and `semaphore.h` | **no** | **no** | yes |
+| `pthread_mutex_timedlock()`, barriers, spin locks, `pthread_kill()`, thread names | no | no | yes |
+| Smallest stack, `PTHREAD_STACK_MIN` | 65,536 bytes | 65,536 bytes | 65,536 bytes |
+
+The table lists what the link libraries of the image **contain**. Only a small test with newlib was run: threads were created and joined, and showed the shared `errno`. How complete and correct the functions are was not examined.
+
+Is a pthread a process, so that it may call DOS and the C library? For clib4 yes, by its source: `pthread_create()` calls `CreateNewProcTags()` with `NP_Child`. For `pthreads.library` it is not documented in the SDK and was not examined here; test it with `FindTask(NULL)->tc_Node.ln_Type` in a thread before you rely on it.
+
+Thread-local variables declared with `__thread` are emulated by libgcc. A C program that uses them links only with `-athread=native`, the option that C++ programs need anyway: [Cross Compiling](cross_compiling.md#c). That was linked, not run.
+
+**For a ported engine**: keep its pthread code if it stays within the common rows of the table, and build with newlib. That is less work and less risk than rewriting the threading. Replace `sem_t` by a mutex and a condition variable, or by an exec semaphore. Remember that one core does the work on every machine today, so threads buy responsiveness, not speed: [Tasks and Scheduling](../03_exec/tasks_and_scheduling.md). New code written for AmigaOS is better served by processes and messages, as in the example below.
+
+### Rules
 
 Rules that work with all runtimes:
 
@@ -480,14 +529,14 @@ What a programmer from 3.x or Linux may expect, and what happens:
 | A new libc symbol gives a link or loader error (Linux) | the program starts and newlib's startup code refuses with return code 20 |
 | `errno` is per thread | it is one variable |
 | Process end frees everything | only what the C library knows |
-| `/dev`, `/tmp`, `..` | volumes, `T:`, `/`; Unix names only with `-lunix` |
+| `/dev`, `/tmp`, `..` | volumes, the assign `T:`, `/`; Unix names only with `-lunix`. See [File Names](#file-names) |
 | `fork()` | does not exist in newlib; use `CreateNewProcTags()` |
 
 ---
 
 ## FAQ
 
-**Can I replace `newlib.library` on the user's system?** It is a Kickstart module and part of AmigaOS, so it comes with the system updates.
+**Can I replace `newlib.library` on the user's system?** No. It is a Kickstart module, loaded with the kernel, and part of AmigaOS; a newer one comes only with a system update. If your program needs a newer version than the user has, there are two honest ways: avoid the young function, so that the program starts everywhere, or name the update in the requirements ("needs FE Update 2, newlib.library 53.62"). The table in [A Version for Every Function](#a-version-for-every-function) says which release has which version.
 
 **Do I need a C library at all?** No. Programs can use exec and DOS alone, and libraries and drivers usually do.
 
@@ -497,6 +546,8 @@ What a programmer from 3.x or Linux may expect, and what happens:
 
 - How clib4 behaves with a matching library.
 - Whether newlib is thread-safe by design. The tests found no error in `malloc()` and `printf()`; other functions were not examined.
+- Where `newlib.library` takes the memory for `malloc()` from, and whether a block may be freed in another process of the same program.
+- Whether a thread of `pthreads.library` is a DOS process.
 
 ---
 
@@ -511,7 +562,7 @@ What a programmer from 3.x or Linux may expect, and what happens:
 - [Cross Compiling](cross_compiling.md)
 - [Processes](../05_dos/processes.md): children, death messages
 - [ELF Executables](../04_executables/elf_executables.md): loader, stack, entry point
-- [Memory](../03_exec/memory.md): what is behind `malloc()`
+- [Memory](../03_exec/memory.md): the memory of exec, from which the C library takes its heap
 - [Writing a Library](../04_executables/writing_a_library.md)
 
 [^clib4origin]: `clib4/LICENSE` and `clib4/include` in the cross-compiler image.
@@ -524,6 +575,8 @@ What a programmer from 3.x or Linux may expect, and what happens:
 [^clib2]: `clib2/include/dos.h`; the missing number was seen on the emulated X5000.
 [^clib4]: To collect the data, the revision number of the loaded library was changed in memory. The release date comes from the project page; the content of Hyperion's SDK from its installer archive.
 [^numbers]: Run on the emulated X5000 with newlib.library 53.36; the column for clib4 comes from the patched 2.4 library, see above.
+[^malloc]: newlib: the release at the end was tried on the emulated X5000, see Start-up; the test with two processes is the one in Threads. clib2: comment on the allocator in `clib2/include/stdlib.h`; `stdlib_malloc.c` of the [public source](https://github.com/adtools/clib2) for the pool, the flag and the semaphore; the objects `stdlib_malloc.o` and `stdlib_free.o` in `clib2/lib/libc.a` of the image refer to no lock. clib4: `library/stdlib/malloc.c` of the [public source](https://github.com/AmigaLabs/clib4), and the disassembly of `malloc` in `clib4.library` of the image, which passes an alignment of 16. Nothing in this section was run for clib2 and clib4.
+[^pthreads]: Symbols of `local/newlib/lib/libpthread.a`, `local/clib2/lib/libpthread.a` and `clib4/lib/libpthread.a` in the image, their headers, and the string "Can't open pthreads.library 53" in the first two. `pthreads.library` on the system disks: [Release Matrix](../16_updates/release_matrix.md). clib4: `library/pthread/pthread_create.c` of the public source. A program with `pthread_create()` and `pthread_join()` was linked with each runtime.
 [^names]: Tried with newlib and clib2 on the emulated X5000, with the RAM disk as current directory. For clib4: `clib4/include/unistd.h`, and a string in `clib4.library`.
 [^threads]: Tried on the emulated X5000. The rule about `exit()`: release notes of newlib.
 [^pitfalls]: The accepted link was tried with the tools of the image, the order of the output and Ctrl-C on the emulated X5000 with newlib.

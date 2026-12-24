@@ -21,7 +21,7 @@ The kernel, exec, has four mechanisms with similar names. In each of them, code 
 
 "Supervisor mode" is the privileged state of the processor in which the kernel works. Only the last mechanism runs your code as an ordinary part of the task. The other three run with **all** interrupts off, so they must be short and must never wait.
 
-The functions are those of AmigaOS 3.x, `AddIntServer()` and `Cause()`, but below them nothing is left of the old machine: no Paula chip with 15 interrupt sources, no seven processor levels. The PowerPC has **one** external interrupt input. An interrupt controller in front of it, on the X5000 an MPIC (Multiprocessor Interrupt Controller), collects many sources. exec asks the controller for the source and calls the servers that are installed for it.
+The functions are those of AmigaOS 3.x, `AddIntServer()` and `Cause()`, but below them nothing is left of the old machine: no Paula chip with 15 interrupt sources, no seven processor levels. The PowerPC has **one** external interrupt input. An interrupt controller in front of it, on the X5000 an MPIC (Multicore Programmable Interrupt Controller), collects many sources. exec asks the controller for the source and calls the servers that are installed for it.
 
 One difference from the documentation concerns every driver. Several cards can share a line, and the autodoc promises that the chain of servers stops at the first one that returns 1. It does not stop. Each server must therefore look at its own hardware and must cope with being called for nothing.[^chain]
 
@@ -87,10 +87,12 @@ flowchart TD
 Seen from the kernel, one interrupt goes like this:[^path]
 
 1. The CPU jumps to the vector for external interrupts, `0x500` in the PowerPC numbering, and clears bit EE (External Interrupt Enable) in the machine state register.
-2. The HAL (hardware abstraction layer) saves the volatile registers into a `struct ExceptionContext`. Interrupts run on **their own stack**, not on that of the interrupted task.
+2. The HAL (hardware abstraction layer) saves the volatile registers into a `struct ExceptionContext`. Interrupts run on **their own stack**, not on that of the interrupted task; [which one](#which-stack-a-server-runs-on) is said below.
 3. exec increments both nesting counters. Code called from here sees the state "disabled and forbidden", so a `Signal()` cannot switch tasks in the middle.
 4. exec reads the source from the MPIC and masks it. It walks the chain, unmasks the source, writes the end-of-interrupt register, and asks again until no source is left.
 5. On the way out it runs queued soft interrupts, then performs a pending task switch. That is how `Signal()` in a server wakes a task: the switch comes when the last handler has returned.
+
+How the processor gets from the device to step 1, the registers of the interrupt controller and the timer that causes most of these exceptions are in [Interrupts and Timers of the X5000](../01_hardware/interrupts_and_timers.md).
 
 Interrupts do not nest. EE stays off from step 1 to the end, for hardware servers, soft interrupts and traps alike. On the 68k a received serial byte (level 5) could interrupt the handler for a finished disk block (level 1). Here a slow server delays **every** other device and the timer:
 
@@ -99,6 +101,10 @@ Interrupts do not nest. EE stays off from step 1 to the end, for hardware server
 *Follow the lower part from left to right: server B, the soft interrupt and the woken task can only wait one after the other. Not to scale.*[^nest]
 
 The woken task then competes by [priority](tasks_and_scheduling.md) like any other. For a task of priority 0 in a system with other activity, the time from `Signal()` in a server until the task ran was 449 µs on average and 12 ms at worst. The average is a property of the emulator we measured on. The large spread is to be expected on real hardware too.
+
+### Which Stack a Server Runs On
+
+It is the exception stack of the kernel, the one that every exception uses, and not a separate interrupt stack. The stub at the vector takes the stack pointer from the special register SPRG0 and stores the register back lowered by one step, so that an exception inside the handler gets the next piece: [The Path of an Exception](../17_powerpc/exceptions_and_privilege.md#the-path-of-an-exception), steps 4 and 5. In the X5000 kernel 54.57 the step is 4096 bytes, of which 992 are reserved for the saved context; in the other examined kernels of 54.57 it is 8192 bytes. A server on the X5000 and everything it calls therefore have about 3 KiB. That figure is our conclusion from the stub. For 53.89 we only saw that the stack pointer in a server pointed into kernel data; its step was not read. How many steps the whole area holds is not known for any kernel.[^intstack]
 
 ### Interrupt Numbers
 
@@ -122,6 +128,15 @@ The boot log shows the second kind. Virtual interrupt 56 is the graphics card on
 Never calculate such a number. A PCI driver gets it from `MapInterrupt()`, see [PCI Drivers](../14_driver_development/pci_drivers.md).
 
 The legacy chains are a trap for old programs. Of the 16, only 3, 4, 5, 13, 14 and 15 exist on the X5000 and on the emulated Pegasos II and Sam460ex. For the others the private data pointer in ExecBase is `NULL`, except for 6, which holds data of another kind and no handler, and `AddIntServer()` does not test it. A 3.x program that adds a server to, say, `INTB_AUD0` therefore probably crashes inside exec; we did not try. Classic is different: there disk.resource fills the entries 1 and 12 as well, and audio.device 7 to 10.[^legacy]
+
+**How does a program know which chains it may use?** No call answers that, and none is documented. For a program that must run on both kinds of machine the rule is:
+
+| Chain | Use it |
+|---|---|
+| 3 `INTB_PORTS`, 4 `INTB_COPER`, 5 `INTB_VERTB`, 13 `INTB_EXTER`, 14, 15 `INTB_NMI` | on every machine. Whether anything ever calls the chain is another matter: see [The Vertical Blank](#the-vertical-blank) |
+| all others (serial, disk, audio, blitter) | only on a Classic Amiga, after the test for custom chips: the word `classic.customchips` in the feature string, see [Classic Hardware Access](../01_hardware/classic_hardware_access.md). Elsewhere do not call `AddIntServer()` or `SetIntVector()` for them at all |
+
+The test with `classic.customchips` is our advice, not a documented contract: on the emulated Classic system the chains 1, 7 to 10 and 12 were filled, by disk.resource and audio.device, and the remaining ones (0, 2, 6, 11) were not examined one by one. A look at `SysBase->IntVects[n].iv_Data` does not replace it: the field is `NULL` for most missing chains, but entry 6 holds other data on the X5000.
 
 ### The Vertical Blank
 
@@ -437,6 +452,8 @@ struct ExceptionContext
 
 `gpr[14]` to `gpr[31]` are valid only if `ECF_FULL_GPRS` is set in `Flags`. The autodoc says that an interrupt server normally gets only the volatile registers and must be prepared for both cases. In every call that we examined the flag was set, which is exactly how a missing test goes unnoticed.[^context]
 
+The description of the exception stub of 54.57 in [Exceptions and Privilege](../17_powerpc/exceptions_and_privilege.md#the-path-of-an-exception) says that device interrupts are saved "with a shorter context". That is the case the autodoc warns about. Our servers on a hardware line ran on 53.89 only, and there the full set was saved; what a server sees in `Flags` on 54.30 and 54.57 was not examined. Test the flag.
+
 The excerpt stops before the AltiVec registers `vscr`, `vr` and `vrsave`, which follow it. Offsets are in [ExecBase and Structures](execbase_and_structures.md).
 
 ---
@@ -574,7 +591,8 @@ What a driver writer from one of these systems should know in addition:[^others]
 
 - Why no `VERTB` server was called on the emulated Sam460ex.
 - What drives the soft interrupt of graphics.library that calls the `VERTB` chain, and its rate on real hardware.
-- The size of the interrupt stack.
+- The total size of the exception stack on which servers run, and the size of one step in 53.89; see [Which Stack a Server Runs On](#which-stack-a-server-runs-on).
+- Whether a server on a hardware line gets a context without `ECF_FULL_GPRS` on 54.30 and 54.57.
 - Why `SetTaskTrap()` refuses the performance monitor trap on some machines and accepts it on others.
 
 ---
@@ -607,10 +625,11 @@ What a driver writer from one of these systems should know in addition:[^others]
 [^example]: The program was run on the emulated X5000; the output is from that run.
 [^traps]: Classes from `exec/interrupts.h`; the path without a handler from the disassembly of 53.89. The use of `dar` for alignment faults is our conclusion.
 [^sysonly]: `TRAPNUM_THERMAL` is refused in 53.89, 54.30 and 54.57. `TRAPNUM_PERFORMANCE`: accepted by 53.89 on the X5000 and by 54.30 on the Pegasos II; refused by 54.30 and 54.57 on the X5000, by 54.30 on the Sam460ex and by 53.70 on Classic. All machines emulated.
-[^program]: Run on the emulated X5000; on this machine only `TRAPNUM_TRAP` was tried, the others share its path. The reasons were read in the debug and stock kernels. Stock 54.30: 0x01005DA4–0x01005E34, and the code that is never reached at 0x01005E38. Stock 54.57: 0x01006088–0x01006090. The first archive of FE Update 2 (54.28) has the same code as 54.30. How to read a crash report with `ip` 0 is our conclusion.
+[^program]: Run on the emulated X5000; on this machine only `TRAPNUM_TRAP` was tried, the others share its path. The reasons were read in the debug and stock kernels. Stock 54.30: 0x01005DA4–0x01005E34, and the code that is never reached at 0x01005E38. Stock 54.57: 0x01006088–0x01006090. The first archive of FE Update 2 (54.28) has the same code as 54.30. How to read a crash report with `ip` 0 is our conclusion. Kernel addresses in these footnotes are link addresses; in a running X5000 the kernel's code lies 0x007FFF80 higher, see [Relocation](../02_boot/kicklayout_and_loader.md#relocation).
 [^probe]: The program was run on the emulated X5000 with 53.89, 54.30 and 54.57. The values of `Traptype` were read in the same way.
 [^context]: `exec/interrupts.h` and `exec.doc/AddIntServer`. The flag was set in 53.89 for a hardware line and for a trap, in 54.30 and 54.57 for a DSI trap.
 [^except]: `exec.doc/SetExcept`. The behavior of the handler was tested on the emulated X5000 with 53.89; there `Permit()` and `Enable()` also deliver a pending exception, as read in the code.
 [^late]: Emulated X5000. 53.89: after about 20 to 270 µs. 54.30 and 54.57: after 24 to 35 ms in our runs if the task computes.
 [^quick]: Quotation from `exec.doc/ObtainQuickVector`; the result 0 was checked on the running system.
 [^others]: AmigaOS 3.x: [NDK 3.2](https://aminet.net/package/dev/misc/NDK3.2), `exec.doc/AddIntServer`, `Cause`, `SetExcept` and `SetIntVector`, and `exec/tasks.h`. Linux: [generic IRQ handling](https://docs.kernel.org/core-api/genericirq.html), [softirqs and tasklets](https://docs.kernel.org/kernel-hacking/hacking.html), [IRQ affinity](https://docs.kernel.org/core-api/irq/irq-affinity.html), the sources [`spurious.c`](https://github.com/torvalds/linux/blob/master/kernel/irq/spurious.c) for a stuck line and [`softirq.c`](https://github.com/torvalds/linux/blob/master/kernel/softirq.c), and [signal(7)](https://man7.org/linux/man-pages/man7/signal.7.html). Windows: [IoConnectInterruptEx](https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/wdm/nf-wdm-ioconnectinterruptex), [DPC objects](https://learn.microsoft.com/en-us/windows-hardware/drivers/kernel/introduction-to-dpc-objects), [work items](https://learn.microsoft.com/en-us/windows-hardware/drivers/kernel/system-worker-threads), [structured](https://learn.microsoft.com/en-us/windows/win32/debug/structured-exception-handling) and [vectored exception handling](https://learn.microsoft.com/en-us/windows/win32/debug/vectored-exception-handling), [APC](https://learn.microsoft.com/en-us/windows/win32/sync/asynchronous-procedure-calls).
+[^intstack]: The stub: disassembly of the X5000 debug kernel 54.57, as cited in [Exceptions and Privilege](../17_powerpc/exceptions_and_privilege.md#the-path-of-an-exception). That external interrupts take the same stub steps is stated there. The remaining 3 KiB are our subtraction. The observation on 53.89 is from the emulated X5000.

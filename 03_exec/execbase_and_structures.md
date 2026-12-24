@@ -85,7 +85,15 @@ Sizes such as 34 and 46 are not multiples of 4. If you put your own data behind 
 
 ## ExecBase
 
-The global variable `SysBase` of a program points to it. In the examined system it was at `0x022E7CB2`; the address differs between kernels, and address 4 of the 68k is not the way to get it. The structure begins with a `struct Library`, so offsets 0 to 33 are in the [Library](#library-and-extendedlibrary) table.
+The global variable `SysBase` of a program points to it. In the examined system it was at `0x022E7CB2`; the address differs between kernels, and address 4 of the 68k is not the way to get it. Three cases are easily mixed up:
+
+| Who reads | What happens | Use it? |
+|---|---|---|
+| A program reads the longword at **effective** address 4 | Page 0 is not mapped. The read faults, and the fault handler of the X5000 and AmigaOne kernels recognizes a `lwz` or `lwzx` from address 4 and supplies the pointer ([Exceptions and Privilege](../17_powerpc/exceptions_and_privilege.md#instructions-that-the-kernel-emulates)). Every read costs an exception; other kernels and other instructions are not covered | no: use `SysBase` |
+| A debugger reads **effective** address 4 of a stopped guest | fails: there is no mapping, and the handler does not run for the debugger | no |
+| A debugger reads **physical** address 4 | On the X5000 kernels 53.89, 54.30 and 54.57 the word holds the pointer to ExecBase once the kernel has built it; before that it holds whatever was in RAM, the opcode 0x4E800020 in one boot log. Who writes it, and at which step of the cold start, was not traced. It is a property of these kernels, not of AmigaOS 4 | on the X5000 yes; check that offset 38, `ChkBase`, holds the complement of the address. For other machines see [Live Inspection](../13_diagnostics/live_inspection.md#other-machines-than-the-x5000) |
+
+ The structure begins with a `struct Library`, so offsets 0 to 33 are in the [Library](#library-and-extendedlibrary) table.
 
 <img src="assets/execbase_map.svg" width="900" alt="The 678 public bytes of ExecBase as a column to scale: Library header, version and checksum fields, 16 interrupt vectors, scheduler state, task defaults, eight system lists, five soft interrupt queues, alert and semaphore list, Kick and ex_ fields, and the V50 part from offset 632, followed by private kernel data">
 
@@ -137,6 +145,7 @@ The global variable `SysBase` of a program points to it. In the examined system 
 | 568 | 0x238 | 4 | `ex_EClockFrequency` | 25,000,000, not 709,379: the time base of the P5020. Other emulated machines: 33,333,333 (Pegasos II), 1,150,000,011 (Sam460ex). Classic measures it at each boot: values from 16,993,760 to 66,314,020 in different boots of the emulator |
 | 572 | 0x23C | 4 | `ex_CacheControl` | 0 |
 | 576 | 0x240 | 4 | `ex_TaskID` | 0, not used as task counter |
+| 580 | 0x244 | 20 | `ex_Reserved1[5]` | the first word is used: timer.device stores the address of its decrementer hook here, see [below](#private-fields-that-other-articles-use) |
 | 600 | 0x258 | 4 | `ex_MMULock` | 0 |
 | 616 | 0x268 | 12 | `ex_MemHandlers` | low memory handlers |
 | 628 | 0x274 | 4 | `ex_MemHandler` | private |
@@ -150,6 +159,24 @@ The global variable `SysBase` of a program points to it. In the examined system 
 | 674 | 0x2A2 | 4 | `EmuWS` | emulator workspace of the running context; exec exchanges it around interrupts |
 
 The kernel keeps more data behind offset 678. The header's comment on this: "there are more additions, but you don't need to know what it is".
+
+### Private Fields That Other Articles Use
+
+Some private fields have been identified, and other articles refer to them by offset. They have no header, may move with any kernel, and are listed here so that a reader of a dump finds them in one place. The column on the right says where each was seen:[^privfields]
+
+| Offset | Hex | Content | Checked in | Explained in |
+|---|---|---|---|---|
+| 580 | 0x244 | address of the decrementer hook of timer.device; 0 before the device starts | 53.89 | [Interrupts and Timers](../01_hardware/interrupts_and_timers.md#decrementer-one-register-for-everybody) |
+| 640 | 0x280 | quantum in ticks of the time base; the kernel loads it into the decrementer itself only while no hook is installed at offset 580 | 53.89, 54.30 | [Tasks and Scheduling](tasks_and_scheduling.md#the-quantum-is-50-ms) |
+| 648 | 0x288 | pointer to the page backend; its semaphore, the backend lock, at + 14 | 53.89, 54.30 | [Kernel Locks and Deadlocks](kernel_locks_and_deadlocks.md#lookup-identifying-a-lock) |
+| 652 | 0x28C | pointer to the VM area structure; the VM area lock at + 32 of it | 53.89, 54.30 | the same lookup, and [Memory System Internals](memory_system_internals.md#vm-area) |
+| 696 | 0x2B8 | address for the other way of timer.device, a stub copied over the vector code; 0 on the X5000 | 53.89 | [Interrupts and Timers](../01_hardware/interrupts_and_timers.md#decrementer-one-register-for-everybody) |
+| 724 | 0x2D4 | bit 0: multitasking has started; the page layer takes its locks only when it is set | 53.89 | – |
+| 2380 | 0x94C | pool list mutex | 54.30 | [Kernel Locks and Deadlocks](kernel_locks_and_deadlocks.md#lookup-identifying-a-lock) |
+| 2384 | 0x950 | memory mutex | 54.30 | the same |
+| 2410 | 0x96A | page lock, a `SignalSemaphore` inside ExecBase | 53.89, 54.30 | the same |
+
+For 54.57 none of these offsets was checked. The inner offsets of the structures behind 648 and 652 are in the two linked articles.
 
 ### SysFlags
 
@@ -433,7 +460,7 @@ ExtendedLibrary Parent        +0    is the library base
 Resident        rt_MatchTag   +2    points to the tag itself
 ```
 
-The private structures behind `tc_ETask`, the mutex object and everything behind ExecBase + 678 have no header and may change with every kernel.
+The private structures behind `tc_ETask`, the mutex object and everything behind ExecBase + 678 have no header and may change with every kernel. What is known of the saved registers of a task is in [Tasks and Scheduling](tasks_and_scheduling.md#what-a-task-switch-saves-and-restores), of the lock objects in [Synchronization](synchronization.md#layout-of-the-lock-objects).
 
 ---
 
@@ -464,3 +491,4 @@ The private structures behind `tc_ETask`, the mutex object and everything behind
 [^nodes]: Numbers from `exec/nodes.h`.
 [^program]: The output is from the emulated X5000 with 53.89. Offsets and sizes are the same with 54.30 and 54.57.
 [^lists]: `exec/lists.h`: the macros `NewList()` and `IsListEmpty()` give the pointers of the empty list, and the list functions keep `lh_Tail` at 0.
+[^privfields]: 580 and 696: disassembly of `kernel.debug` 53.89 and timer.device 53.2, as cited in the linked article. 648, 652, 724 and 2410: x5000-emu, `docs/os4-internals.md` §2.3 and §3.2 (53.89), `docs/os4-pager-deadlock.md` §10 (54.30). 2380 and 2384: disassembly of exec 54.30. The word at physical address 4 before the kernel has run: boot log of the debug kernel, see [Kernel Cold Start](../02_boot/kernel_coldstart.md); afterwards: read on the emulated X5000 with the three kernels by `tools/os4probe.py`.

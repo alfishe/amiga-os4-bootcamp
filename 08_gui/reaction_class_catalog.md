@@ -121,9 +121,20 @@ All are direct subclasses of `rootclass`. Open them without a directory name.
 | `arexx.class` | ARexx port with a command table | `AREXX_HostName`, `AREXX_Commands`, `AREXX_SigMask` | 53.5 | yes |
 | `popupmenu.class` | Pop-up menu before V54; for new code see menuclass | `PMA_MenuHandler`, `PMA_AddItem`, `PMIA_Title` | 53.2 | no |
 | `requester.class` | Message, question, text or number input, progress | `REQ_Type`, `REQ_BodyText`, `REQ_GadgetText`, `REQ_TimeOutSecs` | 53.18 | yes |
-| `window.class` | Window with layout, iconify, menus, help texts | `WINDOW_Layout`, `WINDOW_SigMask`, `WINDOW_AppPort`, `WINDOW_NewMenu` | 54.7 | yes |
+| `window.class` | Window with layout, iconify, menus, help texts | `WINDOW_Layout`, `WINDOW_SigMask`, `WINDOW_AppPort`, `WINDOW_MenuStrip` | 54.7 | yes |
 
 arexx.class gives no object from an empty tag list. popupmenu.class contains a second public class, `popupmenuitem.class`, for the entries.
+
+### Where the Use of These Classes Is Described
+
+This catalog lists attributes; the use of the two classes that every program needs is in the guides:
+
+| Question | Answer in |
+|---|---|
+| Event loop of window.class: `WINDOW_SigMask`, `WM_HANDLEINPUT`, the `WMHI_` events | [ReAction Basics, step 4](reaction_basics.md#step-4-the-event-loop) |
+| Menus of a window: `WINDOW_MenuStrip` with a menuclass tree. `WINDOW_NewMenu` takes the `struct NewMenu` array of GadTools and is the way for systems before intuition.library 54.6 | [Menus](menus_requesters_icons.md#menus) |
+| Command table and event method of arexx.class | [Scripting](../11_libraries/scripting_arexx_python.md#step-2-the-command-table) |
+| Waiting for the window and the ARexx port at once | [A Complete ReAction Application](reaction_application.md#step-3-the-loop) |
 
 ---
 
@@ -272,6 +283,7 @@ gadgets/page.gadget: not available
 ## See Also
 
 - [ReAction Basics](reaction_basics.md)
+- [A Complete ReAction Application](reaction_application.md)
 - [BOOPSI on PowerPC](boopsi_on_ppc.md)
 - [Menus, Requesters and Icons](menus_requesters_icons.md)
 - [Module Versions](../15_references/module_versions.md)

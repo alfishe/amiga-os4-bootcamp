@@ -360,7 +360,7 @@ These files stay at an older level, and with them their defects:
 - [Graphics and GUI History](graphics_gui_history.md)
 - [Drivers and Network History](drivers_network_history.md)
 - [Regressions](regressions.md)
-- [What Update 2 Changed](../00_overview/update2_changes.md)
+- [What FE Update 2 Changed](../00_overview/update2_changes.md)
 - [Known Defects](../13_diagnostics/known_defects.md)
 
 [^moves]: Versions from the tables under [Kickstart Modules of the X5000](#kickstart-modules-of-the-x5000), [Libraries](#libraries) and [Network](#network); the right column from [Modules That Were Not Updated](#modules-that-were-not-updated). bsdsocket.library is not in FE Update 2, so its bar starts at the 4.307 of 2012: [Drivers and Network History](drivers_network_history.md#roadshow).

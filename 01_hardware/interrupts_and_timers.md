@@ -74,6 +74,8 @@ sequenceDiagram
     K->>C: return, maybe to another task
 ```
 
+The e5500 has no fixed exception vectors. "Vector 0x500" here, and 0x900 and 0x1000 further down, are offsets that the kernel itself chooses through the IVOR registers of the core; the table is in [Exceptions and Privilege](../17_powerpc/exceptions_and_privilege.md#the-vectors-of-the-x5000).
+
 In the kernel's handler this takes five steps:[^handler]
 
 1. The exception code saves the registers in an `ExceptionContext` and calls the handler.
@@ -81,6 +83,8 @@ In the kernel's handler this takes five steps:[^handler]
 3. The source is **masked**, a counter for it is incremented, and the server chain runs.
 4. The source is unmasked, and the kernel writes the end-of-interrupt register.
 5. The kernel reads the acknowledge register **again** and repeats steps 3 and 4 until it gets the spurious vector. Several pending interrupts are handled in one exception.
+
+The spurious vector is 0xFFFF: the kernel writes this value to the spurious vector register at start-up and compares the low 16 bits of every acknowledge with it. When it gets that value it still writes the end-of-interrupt register once before it returns. All three registers belong to the block of the calling core at CCSR offset 0x040000; their offsets are in [Address Map](address_map.md#interrupt-controller).
 
 While a server runs, its own line is masked, so it cannot be entered twice for one source. But if it returns without clearing the cause in the device, a level interrupt is pending again right after step 4, and the loop never ends: the machine freezes. If your new driver stops the whole system at its first interrupt, look here first.
 
@@ -159,13 +163,15 @@ The registers of a running system show it; bits are given as values, `1<<n`:[^mp
 |---|---|---|
 | Vector of source *n* | *n* | |
 | Priority of every source | 8 | no source can interrupt another one |
-| External 0 to 9 | level, active low | the usual sense of PCI interrupts |
+| External 0 to 9 | level, active low | the usual sense of PCI interrupts. 1 to 7 have devices, see [Numbers of the X5000](#numbers-of-the-x5000); for 0, 8 and 9 no device and no server is known. The chip's generic description gives them to PCIe controllers 3 and 4, which this board does not use |
 | External 10, 11 | level, active high | not usable as interrupts on this board: the pins are GPIO |
 | Destination | core 0 | the second core receives nothing |
 | Task priority of the CPU | 0 | all priorities above 0 pass |
 | Unmasked sources | 3, 4, 40, 44, 45, 68, 69, 96 | exactly those with a server |
 
-The kernel initializes 248 sources; the log says `Hardware reports 195 interrupt sources`. The second number comes from the feature register of the emulated controller, so the value of a real board may differ.
+The kernel initializes 248 sources; the log says `Hardware reports 195 interrupt sources`. The second number comes from the feature register of the emulated controller, which reads 0x00C30102 in the logs of the kernels 53.89, 54.30 and 54.57; the notes of the emulator project quote 0x00C30002 from an earlier log, so the difference lies in the emulator. The value of a real board is not known to us. It does not matter for the start: the kernel prints the number and goes on with its own constant, 248.
+
+Before it programs the sources, the kernel resets the controller: it sets the reset bit (0x80000000) of the global configuration register and **waits until the bit reads as 0 again**. A controller model that stores the bit as a plain value stops the boot here, before the first line about interrupts. Then it writes 15 to the task priority register, programs sources and timers, and lowers the task priority to 0.
 
 ---
 
@@ -232,6 +238,8 @@ The decrementer counts down with the same clock and raises an exception when it 
 3. If no hook is installed: request a reschedule and load the quantum.
 4. If a hook is installed: call it. **Its return value is the new decrementer value.**
 
+Step 2 is one write of 0xC8000000 to the timer status register (TSR, SPR 336): the bits "watchdog enabled next", "watchdog interrupt" and "decrementer interrupt", each cleared by writing a 1.
+
 That hook belongs to `timer.device`. It replies to the requests that are due, decides whether the quantum is over, and returns the time to the next event, whichever is first. A new request that is earlier than all others forces an early decrementer exception ([timer.device](../09_devices/timer_device.md#how-it-works)). That is why a request for 100 microseconds can be served on a system with a time slice of 50 ms, and why there is no periodic tick:
 
 <img src="assets/decrementer_deadlines.svg" width="960" alt="The decrementer falls to zero several times within a quantum of 50 ms: a new request of 100 microseconds forces an early exception, its end and the end of an older request cause the next two, the end of the quantum the last; after each the distance to the nearest event is loaded">
@@ -240,6 +248,8 @@ That hook belongs to `timer.device`. It replies to the requests that are due, de
 
 It is also why the decrementer, sampled at random moments, never held more than 736,275, although the quantum is 1,250,000.
 
+So two different things are called a tick. A **decrementer exception** comes whenever the nearest deadline is due, at irregular distances. The **end of the quantum** is one of these deadlines, and it is the only one that asks for a reschedule. It comes every 50 ms, and it is not moved when the dispatcher switches tasks in between: two busy tasks of equal priority ran for 4 ms to 49.99 ms without interruption, which a quantum counted from the task switch would not allow. [Tasks and Scheduling](../03_exec/tasks_and_scheduling.md#the-quantum-is-50-ms) calls this periodic deadline "the tick". With a hook installed the kernel's exception code does not keep it; the hook does. Only without a hook does the kernel load the quantum itself (step 3).[^quantumtick]
+
 `timer.device` installs the hook when it starts: it writes the address of its handler, 0x010013F4, to a private field of `ExecBase` at offset 0x244, which the exception code reads. The device also contains another way, a small stub that it copies over the vector code. It takes that way only if the kernel has put an address into the field at offset 0x2B8. Kernel 53.89 sets this field to 0, so the X5000 uses the hook.
 
 On the X5000 the quantum of 50 ms is computed from the frequency: `Default quantum: 0x001312D0`, `Decrementer frequency: 25 MHz`. The kernels for the Sam440 and Sam460ex use a constant instead, see [Tasks and Scheduling](../03_exec/tasks_and_scheduling.md#the-quantum-is-50-ms).
@@ -247,6 +257,22 @@ On the X5000 the quantum of 50 ms is computed from the frequency: `Default quant
 ### The Watchdog Does Not Reboot a Hung Machine
 
 The core has a watchdog that can reset the chip. AmigaOS sets the reset action to "none" and enables only the interrupt. The selected tap goes from 0 to 1 once every 2^21 ticks, about 84 ms.
+
+All of this is in one register, the timer control register (TCR, SPR 340). The kernel first writes 0x04000000 and then, when it sets up the watchdog, 0xCC140000. Decoded, with the bits as mask values:
+
+| Field | Mask | Value | Meaning |
+|---|---|---|---|
+| WP, watchdog period | 0xC0000000 | 3 | together with WPEXT: bit 43 of the time base, counted from the most significant bit as the manual does |
+| WRC, watchdog reset control | 0x30000000 | 0 | no reset when the watchdog expires twice |
+| WIE, watchdog interrupt enable | 0x08000000 | 1 | watchdog exception, a critical interrupt |
+| DIE, decrementer interrupt enable | 0x04000000 | 1 | decrementer exception |
+| FP, FIE, FPEXT: fixed-interval timer | 0x03000000, 0x00800000, 0x0001E000 | 0 | off |
+| ARE, auto-reload | 0x00400000 | 0 | off: the decrementer stops at 0, and the kernel reloads it by hand |
+| WPEXT, extension of the period | 0x001E0000 | 10 | see WP |
+
+The kernels 53.89 and 54.30 set this value. Kernel 54.57 logs 0x4C140000: the same settings with another watchdog period, bit 41 of the time base. [Kernel Register Use](../17_powerpc/kernel_register_use.md#timer-registers-tcr-tsr-dec) lists all timer registers that the kernels access.
+
+An emulated core therefore needs the decrementer without auto-reload, the watchdog interrupt with this period, and write-one-to-clear status bits. It needs no fixed-interval timer and no watchdog reset. The watchdog exception is a critical interrupt and arrives only while the bit CE (0x00020000) of the machine state register is set. Tasks run with it: a task on the emulated X5000 had the machine state 0x0002F030.
 
 Each decrementer exception clears the watchdog status. If none happens for one to two periods, the watchdog exception comes. Its handler looks at the decrementer. If that has stopped at zero, it loads 50, two microseconds, and starts it again. So this watchdog repairs a lost timer interrupt, and by our reading of the code that is all it does.[^watchdog]
 
@@ -521,17 +547,20 @@ What changes for you on the X5000:
 - [PCI Drivers](../14_driver_development/pci_drivers.md): a driver that installs a server, step by step
 - [Tasks and Scheduling](../03_exec/tasks_and_scheduling.md): quantum and task switch
 - [Address Map](address_map.md): register offsets of the MPIC
+- [Exceptions and Privilege](../17_powerpc/exceptions_and_privilege.md#the-vectors-of-the-x5000): how the kernel chooses the offsets 0x500, 0x900 and 0x1000
+- [What AmigaOS 4 Expects of the Hardware](what_the_system_needs.md): which of these registers must answer for the system to start
 - [PCI Express on the X5000](pcie.md): how card interrupts reach the MPIC
 - [PowerPC for AmigaOS 4](powerpc_for_os4.md): the CPU side
 - [AmigaOne X5000](amigaone_x5000.md): which driver serves which device
 
-[^handler]: External interrupt handler in the disassembly of `kernel.debug` 53.89, 0x01009980 to 0x01009AA0, with helper functions at 0x0101B23C and 0x0101B2C0.
+[^handler]: External interrupt handler in the disassembly of `kernel.debug` 53.89, 0x01009980 to 0x01009AA0, with helper functions at 0x0101B23C (end of interrupt) and 0x0101B2C0 (acknowledge, comparison with the spurious value). The value 0xFFFF is stored and written to the register in the set-up function at 0x0101A2E0. These are link addresses; for the address in a running system see [Relocation](../02_boot/kicklayout_and_loader.md#relocation).
 [^numbers]: X5000/20; x5000-emu, `docs/x5000-peripherals.md` §2.1.
 [^accept]: Range check in `kernel.debug` 53.89, 0x0100B4AC to 0x0100B4B4; 28, 300 and the trap numbers were tried in the running system. Legacy numbers and traps: `exec.doc/AddIntServer`, `exec/interrupts.h`.
 [^devices]: Sources from x5000-emu, `docs/x5000-peripherals.md` §2.2 to §2.4, servers from the running system. The number of the SD card controller is a conclusion in that document; no driver uses it. The behavior of the Ethernet server was read in `p50x0_eth.device` 52.6.
-[^mpic]: Read on the emulated X5000. That external 10 and 11 are GPIO pins comes from the disassembly notes in x5000-emu.
+[^mpic]: Read on the emulated X5000. That external 10 and 11 are GPIO pins, and the assignment of 0, 8 and 9 in the generic description of the chip (the Linux device tree `p5020si-post.dtsi`), come from x5000-emu, `docs/x5000-peripherals.md` §2.3. Reset of the controller and the order of the writes: `kernel.debug` 53.89, 0x0101A2E0 to 0x0101A760. Feature register of the emulator: §2.2 of the same document.
 [^timebase]: Over one second the difference of `ReadEClock()` agreed with that of the time base to within 600 ticks, 24 microseconds, in two runs on the emulated X5000.
 [^decrementer]: `kernel.debug` 53.89, 0x01003B40 to 0x01003BB0. The hook is installed in `timer.device` 53.2, 0x01000FCC to 0x01000FD4; the other field is cleared in the kernel at 0x0103B764 and 0x0103C5D4. The samples of the decrementer were taken on the emulated X5000.
-[^watchdog]: The timer control register is 0xCC140000 in the running system; the period follows from that value. Handler: `kernel.debug` 53.89, 0x0100E824 to 0x0100E854.
+[^watchdog]: The timer control register is 0xCC140000 in the running system, and the boot log has both writes: `[HAL_SetupMachineEvents] TCR: 0x00000000, setting to 0x04000000` and `[HAL_SetupWatchdog] Done, tcr set up as 0xCC140000`, with `Watchdog selected bit 43 for time period` between them. Field layout: e5500 Core Reference Manual Rev. 4, timer control register. Handler: `kernel.debug` 53.89, 0x0100E824 to 0x0100E854. Machine state of a task: read in a program on the emulated X5000, exec 54.30.
+[^quantumtick]: The exception code is the one cited for the list above; the status write is at 0x01003B74. The run lengths were measured on the emulated X5000 and are described in [Tasks and Scheduling](../03_exec/tasks_and_scheduling.md#the-quantum-is-50-ms). That the hook keeps the deadline is our conclusion from both: the code of `timer.device` that decides it was not followed instruction by instruction.
 [^unused]: x5000-emu, `docs/x5000-peripherals.md` §2.5. In the running system the timers were counting and masked.
 [^compirq]: 3.x: [Hardware Reference Manual](http://amigadev.elowar.com/read/ADCD_2.1/Hardware_Manual_guide/node0160.html) for the levels, its [appendix F](http://amigadev.elowar.com/read/ADCD_2.1/Hardware_Manual_guide/node014D.html) for the clock of the CIAs, [Exec Interrupts](https://wiki.amigaos.net/wiki/Exec_Interrupts), and the [ROM Kernel Reference Manual: Libraries](https://archive.org/stream/1990-beats-steve-amiga-rom-kernel-ref-3rd/1990-beats-steve-amiga-rom-kernel-ref-3rd_djvu.txt), "Task Switching", for the time slice. Linux: [`mpic.c`](https://github.com/torvalds/linux/blob/master/arch/powerpc/sysdev/mpic.c), [`time.c`](https://github.com/torvalds/linux/blob/master/arch/powerpc/kernel/time.c), [`manage.c`](https://github.com/torvalds/linux/blob/master/kernel/irq/manage.c), [`workqueue.rst`](https://github.com/torvalds/linux/blob/master/Documentation/core-api/workqueue.rst), [`p5020si-post.dtsi`](https://github.com/torvalds/linux/blob/master/arch/powerpc/boot/dts/fsl/p5020si-post.dtsi).

@@ -174,8 +174,9 @@ A program that handles its own window and events uses the library interface:[^wi
 #include <GL/gl.h>
 #include <mgl/gl.h>
 #include <mgl/minigl.h>
+#include <intuition/intuition.h>
 #include <proto/exec.h>
-#include <proto/dos.h>
+#include <proto/intuition.h>
 #include <proto/minigl.h>
 #include <stdio.h>
 
@@ -185,6 +186,8 @@ struct MiniGLIFace *IMiniGL;
 int main(void)
 {
     void *ctx = NULL;
+    BOOL running = TRUE;
+    float blue = 0.0f;
 
     MiniGLBase = IExec->OpenLibrary("minigl.library", 2);
     if (MiniGLBase != NULL)
@@ -195,13 +198,30 @@ int main(void)
                   MGLCC_Windowed, TRUE,
                   MGLCC_Width, 400, MGLCC_Height, 300,
                   MGLCC_Buffers, 2,
+                  MGLCC_CloseGadget, TRUE,
                   TAG_DONE);
     if (ctx != NULL) {
+        struct Window *win;
+
         mglMakeCurrent(ctx);
-        glClearColor(0.0f, 0.2f, 0.6f, 1.0f);
-        glClear(GL_COLOR_BUFFER_BIT);
-        mglSwitchDisplay();
-        IDOS->Delay(100);
+        mglEnableSync(GL_TRUE);         /* swap waits for the vertical blank */
+        win = mglGetWindowHandle();     /* the window that MiniGL opened */
+        if (!IIntuition->ModifyIDCMP(win, IDCMP_CLOSEWINDOW | IDCMP_RAWKEY))
+            running = FALSE;
+        while (running) {
+            struct IntuiMessage *msg;
+
+            /* take what has arrived; never wait here */
+            while ((msg = (struct IntuiMessage *)IExec->GetMsg(win->UserPort))) {
+                if (msg->Class == IDCMP_CLOSEWINDOW)
+                    running = FALSE;
+                IExec->ReplyMsg((struct Message *)msg);
+            }
+            blue = blue < 1.0f ? blue + 0.01f : 0.0f;
+            glClearColor(0.0f, 0.2f, blue, 1.0f);
+            glClear(GL_COLOR_BUFFER_BIT);
+            mglSwitchDisplay();
+        }
         mglDeleteContext();
     } else {
         printf("no MiniGL context\n");
@@ -214,7 +234,25 @@ int main(void)
 }
 ```
 
-The tags `MGLCC_...` in `mgl/gl.h` select size, screen mode, number of buffers, close gadget, stencil buffer and more. `CreateContext()` with tags is the replacement for the many `mglChoose...()` functions of version 1.x, which some old sources still call. Their prototypes, and that of `MGLInit()`, are still in `mgl/gl.h`, but `libGL.a` of version 2.24 does not define them, so such a program compiles and then fails to link.
+The loop asks the window for its messages with `GetMsg()`, which does not wait, and draws the next frame. The window belongs to MiniGL; `mglGetWindowHandle()` returns it, and `ModifyIDCMP()` tells Intuition which messages the program wants. The SDK example `drawbuffer.c` does the same. Key codes, the mouse and the loss of focus are described in [Input for Games](../08_gui/game_input.md), pacing in [Full Screen and Frame Loop](../06_graphics/fullscreen_and_frame_loop.md).
+
+The tags `MGLCC_...` in `mgl/gl.h` select size, screen mode, number of buffers, close gadget, stencil buffer and more. The header gives a comment to five of them only, and the README describes none; the meaning of the others is taken from their names and from the examples:
+
+| Tag | Meaning |
+|---|---|
+| `MGLCC_Width`, `MGLCC_Height` | size of the drawing area |
+| `MGLCC_Windowed` | TRUE: a window on the public screen, as in the examples. That MiniGL opens a screen of its own without it follows from the names `MGLCC_ScreenMode` and `MGLCC_CloseWorkbench`; not documented, not tested |
+| `MGLCC_ScreenMode` | display ID for that screen ([Choosing a Mode](../06_graphics/displays_and_modes.md#choosing-a-mode)); by its name, not tested |
+| `MGLCC_PixelDepth` | bits per pixel; the SDK example passes 16 |
+| `MGLCC_Buffers` | 2 for double buffering |
+| `MGLCC_CloseGadget`, `MGLCC_SizeGadget` | gadgets of the window |
+| `MGLCC_WindowLeft`, `MGLCC_WindowTop`, `MGLCC_OffsetX`, `MGLCC_OffsetY` | position; by their names, not tested |
+| `MGLCC_StencilBuffer` | TRUE to allocate a stencil buffer |
+| `MGLCC_Bitmap` | draw into a bitmap of the program; by its name, not tested |
+| `MGLCC_PrivateBuffers`, `MGLCC_FrontBuffer`, `MGLCC_BackBuffer` | the program supplies the buffers as bitmaps: 1 for one, 2 for two. The SDL port uses this to draw into its own window |
+| `MGLCC_VertexBufferSize`, `MGLCC_TextureBufferSize`, `MGLCC_VBOSize` | sizes of internal buffers |
+
+For full screen with your own input handling, the safe way is a screen and a window of your own and a context with private buffers, as the SDL port does it; the simple way would be to leave out `MGLCC_Windowed` and take the window from `mglGetWindowHandle()`, which is not documented and was not tried here.[^tags] `CreateContext()` with tags is the replacement for the many `mglChoose...()` functions of version 1.x, which some old sources still call. Their prototypes, and that of `MGLInit()`, are still in `mgl/gl.h`, but `libGL.a` of version 2.24 does not define them, so such a program compiles and then fails to link.
 
 Useful methods of the context, with their inline names:
 
@@ -300,7 +338,7 @@ Call `glFlush()` or finish the frame before long computations, and do not wait f
 4. **Set every state you use.** The README of 2.23 admits that the defaults for the blend function and the texture filters were not those of the specification. Together with the driver bug described in [Warp3D](warp3d.md#pitfalls), a program that enables `GL_BLEND` without `glBlendFunc()` can show a white picture.
 5. **Prefer vertex arrays to immediate mode.** Buffer objects compile, but they are ordinary memory: no upload is saved.
 6. **Expect no error report.** Errors are set for `glGetError()`, but a missing Warp3D driver shows up as a failure to create the context.
-7. **SDL programs** can use MiniGL through an SDL build with OpenGL support; the details depend on that build and are not covered here.
+7. **SDL programs** get a MiniGL context from the SDL 2 and SDL 3 ports when they ask for OpenGL 1.3 exactly, with no profile; any other version leads to another library. The ports are in the cross-compiler image, and [SDL, GL4ES and Mesa](sdl_gl4es_mesa.md#sdl-which-3d-library-a-context-gets) has the rule, the build line and what else SDL uses.
 
 ### Colors Given as Integers
 
@@ -487,7 +525,8 @@ If you learned modern OpenGL, think of 1998. Matrices are a stack in the API, an
 [^versions]: Changes from the README of version 2.24, versions from the files on the discs and in the update.
 [^coverage]: Comparison of `MiniGL/GL/gl.h` with the functions in `mgl/minigl.h`, SDK 54.25.
 [^cube]: Compiled without warnings and linked with the libraries of SDK 54.25 and with those of the MiniGL 2.24 developer package; run with minigl.library 2.21 and 2.24 on the emulated X5000. The need of the NURBS functions for stack: README under 2.1.
-[^window]: Run on the same system; it ended without an error message. The missing functions were looked for in the symbol table of `libGL.a` 2.24.
+[^tags]: `mgl/gl.h` for the names and the five comments; `SDK/Examples/minigl/drawbuffer.c` for the use of `MGLCC_Windowed`, `MGLCC_CloseGadget`, `MGLCC_Buffers`, `MGLCC_PixelDepth` and for the message loop; `src/video/amigaos4/SDL_os4minigl.c` of the SDL port for the private buffers.
+[^window]: An earlier version of this program, which showed one frame and ended after two seconds, was run on the same system and ended without an error message. The version with the message loop compiles; it was not run. The missing functions were looked for in the symbol table of `libGL.a` 2.24.
 [^lock]: Modes and the preferred one from `mgl/config.h` and the headers; remarks from the README.
 [^config]: `mgl/config.h`; the remark on threads in the section before is in `mgl/context.h`. The separate pointer of a second module is our conclusion from its definition in `libGL.a`.
 [^enelin]: README under 2.21 for the buffers. The game: x5000-emu, `testdata/evidence/w3d-games/README.md`. The valid pointers were obtained on the emulated X5000.

@@ -74,6 +74,8 @@ BOOPSI itself did not change: classes, methods, attributes, `struct IClass`. Wha
 | Refresh without flicker | no method for it | `GM_EXTENT` (V51), `IM_EXTENT` |
 | Wheel, help text, menu of a gadget | `GM_HANDLESCROLL` since 3.2 (V47); no method for the other two | `GM_HANDLESCROLL` (V52), `GM_QUERY` (V53), `GM_MENUPICK` (V54) |
 
+**Porting a 3.x class or a 3.x program that uses classes** comes down to the second and third row: rewrite the dispatcher as a plain C function and replace the amiga.lib helpers. The compiler keywords around the old dispatcher (`__asm`, `__saveds`, `register __a0`) and the macros that let one source serve both systems are in [3.x Sources Under GCC](../12_toolchain/porting_3x_sources.md#step-1-replace-the-keywords). MUI sources change in the same places, because MUI classes are BOOPSI classes; this base does not describe MUI beyond the note [Sources That Use MUI](../12_toolchain/porting_3x_sources.md#sources-that-use-mui). Code that uses GadTools has no dispatcher and needs only the `IGadTools->` prefix: all 19 functions of the 3.1 library exist ([API coverage](../15_references/os3_api_coverage.md)).
+
 ---
 
 ## How a Method Is Called
@@ -575,6 +577,7 @@ The comparison helps with the ideas.[^others] The last line is where habits from
 - [ReAction Class Catalog](reaction_class_catalog.md)
 - [Intuition in AmigaOS 4](intuition_os4.md)
 - [PowerPC ABI](../04_executables/ppc_abi.md)
+- [3.x Sources Under GCC](../12_toolchain/porting_3x_sources.md) — compiler keywords of old dispatchers, MUI sources
 - [68k Code and Petunia](../04_executables/petunia_68k.md)
 - [Writing a Library](../04_executables/writing_a_library.md)
 

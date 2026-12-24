@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 486" font-family="'Menlo','Consolas','Courier New',monospace" font-size="12">
 <title>The 50 ms tick is a clock, not a run-time allowance</title>
-<desc>Decrementer ticks every 50 ms. A task of equal priority that starts between two ticks runs only until the next tick. A child of higher priority starts at the next tick after CreateTaskTags(), but at once after Signal().</desc>
+<desc>The quantum ends every 50 ms; each end is called a tick here. A task of equal priority that starts between two ticks runs only until the next tick. A child of higher priority starts at the next tick after CreateTaskTags(), but at once after Signal().</desc>
 <defs>
 <marker id="t" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#cdd6f4"/></marker>
 <marker id="r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#f38ba8"/></marker>

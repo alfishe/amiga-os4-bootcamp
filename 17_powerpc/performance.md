@@ -45,6 +45,8 @@ flowchart TD
 | Decisions on data inside a hot loop | [Step 5](#step-5-branches) |
 | Fast with little data, slow with much | [Step 6](#step-6-memory) |
 | Scaling, blending, filling of images | the graphics card: [Compositing](../06_graphics/compositing.md) |
+| Pixels computed by the CPU must reach the screen every frame | the copy to video memory: [Acceleration](../06_graphics/acceleration.md#choosing-the-fast-call) and [Frame Buffers and Video Memory](../06_graphics/framebuffers_and_vram.md) |
+| Data from little-endian files or code from x86 and ARM | swap once at load time, not per access: [Porting Little-Endian Code](../12_toolchain/porting_little_endian_code.md); the instruction behind it is `lwbrx`, see [Instruction Set](instruction_set.md#builtins-instead-of-assembly) |
 | Many small allocations | an item pool: [Memory](../03_exec/memory.md#pools) |
 
 ### When Not to Optimize
@@ -85,6 +87,12 @@ Rules for a result that means something:
 4. **Use the result**, for example by a store to a `volatile` variable. Otherwise the compiler removes the work.
 5. **Use the real data size.** A loop over 4 KB says nothing about one over 4 MB.
 6. **Compare on one machine** with one binary change at a time.
+
+### Finding the Part in a Large Program
+
+A counter tells how long a piece takes, not which of 500 functions to look at. A profiler was not run for this base. The compiler accepts `-pg`, and the program links with newlib as it is and with clib2 or clib4 after `-lprofile`; whether the result writes a usable `gmon.out` on a running system is open: [A Build for the Profiler](../12_toolchain/building_projects.md#a-build-for-the-profiler). No sampling profiler for programs under AmigaOS 4 is known to us.
+
+What always works is to divide by hand. Read the time base at the borders of the large stages of one frame or one job (input, simulation, drawing, sound, the copy to the screen), add the differences per stage in a small table, and print the table every few hundred frames. Then repeat the division inside the largest stage. Three or four rounds lead to a loop that the steps below can treat.
 
 ---
 
@@ -157,7 +165,7 @@ What an option promises and what it changes are two things, so this table lists 
 | default | common 32-bit PowerPC with FPU; `a*b+c` becomes `fmadd` | all; A1222 only with FPU emulation |
 | `-mtune=e5500`, `-mtune=7450`, `-mtune=603e` | only the order of instructions | all; A1222 only with FPU emulation |
 | `-mcpu=603e`, `604e`, `750`, `440fp` | order; none of the optional instructions looked for | all; A1222 only with FPU emulation |
-| `-mcpu=7450` | the same at `-O2`; with `-O3` the loop became AltiVec code, **without** `-maltivec` | 74xx, PA6T |
+| `-mcpu=7450` | the same at `-O2`; with `-O3` the loop became AltiVec code, because this `-mcpu` includes `-maltivec` | 74xx, PA6T |
 | `-mcpu=e500mc` | `isel` instead of a branch | e5500 |
 | `-mcpu=e5500` | `isel`, and 64-bit instructions (`ld`, `std`, `mulld`, `fcfid`) | **nowhere under OS 4** |
 | `-mcpu=e5500 -mno-powerpc64` | as `e500mc` | e5500 |
@@ -168,11 +176,11 @@ What an option promises and what it changes are two things, so this table lists 
 
 **`-mcpu=e5500` looks right and is wrong.** The kernel saves only the lower half of each register, so 64-bit code breaks at a random task switch. [64-Bit Cores in a 32-Bit System](../01_hardware/powerpc_for_os4.md#64-bit-cores-in-a-32-bit-system) has the experiment. Use `-mcpu=e500mc`.
 
-**`-O3 -mcpu=7450` puts AltiVec into ordinary C.** The program then needs a G4 or an X1000, and an X5000 stops at the first `lvx`.
+**`-O3 -mcpu=7450` puts AltiVec into ordinary C.** `-mcpu=7450` switches `-maltivec` on by itself, and at `-O3` the vectorizer uses it for plain loops. The program then needs a G4 or an X1000, and an X5000 stops at the first `lvx`.
 
 `-mtune` is free, and gives little. In a function with independent integer and floating-point work, `-mtune=e5500` moved a `mullw` behind two loads. The cores that execute out of order should hide part of a bad order themselves.
 
-The practical set for one program: everything with default options and `-O2`, plus separate source files for the hot loops, compiled once with `-mcpu=e500mc` and once with `-mcpu=7450 -O3`, selected at run time by `GCIT_Family` and `GCIT_VectorUnit`. The table of choices is in [Which Options to Use](../01_hardware/powerpc_for_os4.md#which-options-to-use).
+The practical set for one program: everything with default options and `-O2`, plus separate source files for the hot loops: one compiled with `-O2 -mcpu=e500mc` for the X5000, and one for AltiVec, written with `<altivec.h>` and compiled with `-O2 -maltivec` (the makefile rule: [One File With AltiVec](../12_toolchain/building_projects.md#one-file-with-altivec)). They are selected at run time by `GCIT_Family` and `GCIT_VectorUnit`. `-O3 -mcpu=7450` on a file of plain C loops is the alternative for the AltiVec file when you want the compiler to vectorize; all these spellings keep `VRSAVE` right, and what each option adds is in [Which Options Give What](floating_point_and_vectors.md#which-options-give-what). The table of choices is in [Which Options to Use](../01_hardware/powerpc_for_os4.md#which-options-to-use).
 
 Check the result, not the option:
 
@@ -277,7 +285,7 @@ On the e5500 `dcbt` silently does nothing in these cases:[^dcbt]
 
 A store that misses the cache makes the CPU read the line first, even if all of it will be overwritten. The e5500 collects stores to one line in a buffer and takes only the missing bytes from memory; when all 64 bytes are there, the line goes into the cache. Whether the read on the bus is then saved, the manual does not say.
 
-`dcbz` avoids the read: it creates a line of zeros in the cache. It is only correct for whole lines, with the line size asked from the system, and it raises an alignment exception on cache-inhibited memory. `IExec->CopyMem()` and `IUtility->ClearMem()` are the safe way to the same effect; what they use inside was not examined.
+`dcbz` avoids the read: it creates a line of zeros in the cache. It is only correct for whole lines, with the line size asked from the system, and it raises an alignment exception on cache-inhibited memory. `IExec->CopyMem()` and `IUtility->ClearMem()` are the safe way to the same effect. Whether they use `dcbz` inside was not examined. What is known about `CopyMem()` concerns large blocks: on the Sam440EP and Sam460ex the kernel hands copies above 65,535 bytes to the DMA controller of the chip under some conditions, since 4.1 Update 5 ([details](../16_updates/os40_to_update6.md#dma-copy-in-copymem-on-the-sam-boards-update-5)), and on the X5000 the kernel of FE Update 3 can do the same but leaves it switched off, so the CPU copies ([details](../16_updates/kernel_dos_history.md#dma-in-copymem-is-off-by-default)). For a frame buffer of some megabytes on a Sam board `CopyMem()` can therefore take another path than `memcpy()`; which is faster there was not measured.
 
 ### Collisions of Stores and Loads
 
@@ -560,7 +568,7 @@ Counting the cycles of single instructions and adding them up does not work here
 
 ## What Is Not Known
 
-Memory latency and bandwidth of the X5000, X1000 and Sam boards under OS 4, and the effect of `-mtune` in real programs, need somebody with the hardware. So does the question whether the counters of `performancemonitor.resource` 54.1 work on a real X5000; its code was read, not run.
+No timing of a real machine is in this base: no copy speed in memory, no upload speed to video memory, no ratio between the machines. A frame budget for a Sam460 or a Classic can therefore not be derived from these pages; it has to be measured on the machine, with the method of Step 1. For large copies the SDK of FE Update 3 has a test program, `Examples/fsldma/copymemdma_test.c`, named in [Kernel and DOS History](../16_updates/kernel_dos_history.md#dma-in-copymem-is-off-by-default); what it prints on a board is not recorded here. Memory latency and bandwidth of the X5000, X1000 and Sam boards under OS 4, and the effect of `-mtune` in real programs, need somebody with the hardware. So does the question whether the counters of `performancemonitor.resource` 54.1 work on a real X5000; its code was read, not run.
 
 ---
 

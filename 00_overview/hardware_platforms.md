@@ -23,7 +23,7 @@ You need no previous knowledge for this page; the [Glossary](glossary.md) explai
 
 ## The Machines
 
-G3 and G4 are the usual names of the processor families 7xx and 74xx. The sections below the table describe the machines one by one, in the order of their appearance.
+G3 and G4 are the usual names of the processor families 7xx and 74xx. Two columns are what a program gets when it asks the system: **Family in the SDK** is the processor family that `IExec->GetCPUInfoTags()` reports for the tag `GCIT_Family`, written here without the prefix `CPUFAMILY_` of its constant, and **Machine type** is the number that `GetMachineInfoTags()` of expansion.library returns. [Asking for the Machine](#asking-for-the-machine) shows the calls. The sections below the table describe the machines one by one, in the order of their appearance.
 
 | Machine | CPU | Clock | Family in the SDK | Machine type | Firmware |
 |---|---|---|---|---|---|
@@ -40,7 +40,7 @@ G3 and G4 are the usual names of the processor families 7xx and 74xx. The sectio
 | AmigaOne X5000/40 | P5040, 4 cores | 2.2 GHz | `E5500` | 10 | U-Boot |
 | A1222, A1222 Plus | P1022, 2 cores | 1.2 GHz | `E500` | 11 | U-Boot |
 
-The machine type is the number that `GetMachineInfoTags()` returns.[^table] The header has one more, type 8, `MACHINETYPE_CHUNYE`, with the comment "Code name, subject to change". Which board this was is not documented, and no product of this name was found.
+Families and types are constants of the SDK.[^table] The header of the machine types has one more, type 8, `MACHINETYPE_CHUNYE`, with the comment "Code name, subject to change". Which board this was is not documented, and no product of this name was found.
 
 ### Three Board Designs
 
@@ -131,6 +131,8 @@ The A1222, code name Tabor, was announced in 2015 as the affordable model, and t
 
 Its P1022 has two e500v2 cores, one PCI Express slot with 4 lanes and memory of up to 8 GB. The cores have no classic floating-point registers. AmigaOS translates or emulates such code, so the speed of a program depends on how much floating-point code it has. [PowerPC for AmigaOS 4](../01_hardware/powerpc_for_os4.md#floating-point) explains what a developer must do.
 
+The A1222 is also the machine this knowledge base can say least about. No kernel for it was available, it has no board article here and no emulator model exists, so nothing about it was run or read in code: every statement on the A1222 in the base comes from published text, from the SDK and the compiler, or from files in the update archives. Its kernel is outside what this base can describe, and of its boot path only what the files for the X5000 and published text show: [the firmware card](../02_boot/boot_by_machine.md#amigaone-x5000-and-a1222-the-firmware-card).
+
 ## Timeline: Machines and Their First Release
 
 <img src="assets/platform_timeline.svg" width="1000" alt="Time axis from 1997 to 2025 with one lane per machine: PowerPC cards waited about ten years for AmigaOS 4, the AmigaOne one to two; the Pegasos II got it after its production had ended; X1000, X5000 and A1222 appeared together with their release">
@@ -216,10 +218,26 @@ On an X5000 it prints `type 9, AmigaOne X5000/20`. Use the result for a bug repo
 | test a program with much floating-point code | an A1222 as well, because it emulates that code |
 | work with the custom chips | a Classic Amiga; no other platform has them |
 | try logic without hardware | an [emulated machine](#emulated-machines), but not for speed or timing |
+| keep a promise such as "runs on Final Edition" | the oldest system release you name, not only the newest: [Versions, Milestones for Developers](os_versions.md#milestones-for-developers) |
+
+The table assumes a choice that few developers have. What can still be bought, and what an emulator can stand in for:[^avail]
+
+| Machine | New from its maker | AmigaOS 4.1 edition as a download | Public emulator model |
+|---|---|---|---|
+| Classic Amiga with PowerPC card | no; the cards are of 1997 and 1998 | yes, "for Classic" | none in QEMU; the seller does not support UAE-type emulators |
+| AmigaOne SE, XE, Micro-A1 | no; the supply ended with the board maker | no | QEMU `amigaone` |
+| Pegasos II | no; last boards sold in November 2006 | yes, since September 2025 | QEMU `pegasos2` |
+| Sam440ep | not checked | no | none |
+| Sam460ex, Sam460cr, Sam460LE, AmigaOne 500 | Sam460LE delivered in 2023; current state not checked | yes, "for AmigaOne 500/Sam460" | QEMU `sam460ex` |
+| AmigaOne X1000 | no; reported sold out in October 2015 | no | none |
+| AmigaOne X5000 | at dealers in 2022; current state not checked | no; comes with the machine | none public |
+| A1222 | open to order in March 2024; current state not checked | no; comes with the machine | none |
+
+So a developer without hardware has two ways in, the Pegasos II and the Sam460ex under QEMU, each with its bought edition. They cover the logic of a program and, on the Pegasos II model, AltiVec. A 64-byte cache line (X1000, X5000) and the missing floating-point unit of the A1222 cannot be tested in any public emulator. [A System to Test On](../12_toolchain/test_system.md) has the details: firmware, start, network, file transfer, and what was and was not tried here.
 
 ## Emulated Machines
 
-QEMU has models of the AmigaOne XE, both Pegasos versions and the Sam460ex; its documentation names AmigaOS 4 among their main uses but gives instructions for Linux only. For this knowledge base AmigaOS 4.1 ran on the models of the Pegasos II and the Sam460ex, with a changed start.[^qemu] Most measurements in this knowledge base come from a private model of the X5000, and those about Classic Amigas from an emulated Amiga 4000 with CyberStormPPC; [the test systems](../15_references/README.md#the-test-systems) are listed with the parts that were not genuine. An emulated machine is useful for logic and dangerous for conclusions about speed, timing and unusual hardware states.
+QEMU has models of the AmigaOne XE, both Pegasos versions and the Sam460ex; its documentation names AmigaOS 4 among their main uses but gives instructions for Linux only. For this knowledge base AmigaOS 4.1 ran on the models of the Pegasos II and the Sam460ex, with a changed start.[^qemu] Most measurements in this knowledge base come from a private model of the X5000, and those about Classic Amigas from an emulated Amiga 4000 with CyberStormPPC; [the test systems](../15_references/README.md#the-test-systems) are listed with the parts that were not genuine. An emulated machine is useful for logic and dangerous for conclusions about speed, timing and unusual hardware states. How a reader sets one up, as far as that is documented, is in [A System to Test On](../12_toolchain/test_system.md).
 
 ## FAQ
 
@@ -253,6 +271,7 @@ QEMU has models of the AmigaOne XE, both Pegasos versions and the Sam460ex; its 
 - [Classic and Native](classic_and_native.md): both kinds of machine compared subsystem by subsystem
 - [Classic PowerPC Cards](../01_hardware/classic_powerpc.md): how OS 4 works on BlizzardPPC and CyberStormPPC
 - [Cores Compared](../17_powerpc/cores_compared.md): the processors of these machines in numbers
+- [A System to Test On](../12_toolchain/test_system.md): which machine or emulator a developer can get, and how to move a program to it
 - [AmigaOne X5000](../01_hardware/amigaone_x5000.md): one machine in depth
 - [OS 4 for 3.x Programmers](os4_for_3x_programmers.md): what changes in the code
 - [From Power-On to Workbench](../02_boot/boot_overview.md): how the X5000 starts
@@ -274,4 +293,5 @@ QEMU has models of the AmigaOne XE, both Pegasos versions and the Sam460ex; its 
 [^a1222]: [Press release on the production](https://intuitionbase.com/sites/default/files/2024-08/News_Release_A1222%2B_production_underway.pdf), amiga-news.de in [December 2023](https://amiga-news.de/en/news/AN-2023-12-00115-EN.html) and [March 2024](https://amiga-news.de/en/news/AN-2024-03-00023-EN.html), [Intuition Base](https://intuitionbase.com/articles/a1222-plus-amiga-one-plus), [Wikipedia](https://en.wikipedia.org/wiki/AmigaOne), [Epsilon's World](https://www.epsilonsworld.com/2024/03/looking-at-new-amigaone-a1222-part-1.html).
 [^releases]: [Wikipedia, table of versions](https://en.wikipedia.org/wiki/AmigaOS_4#Versions); Hyperion's [announcements](https://hyperion-entertainment.com/index.php/news/36-amigaos-4x), among them [Update 3](https://hyperion-entertainment.com/index.php/news/36-amigaos-4x/325-update-3-for-amigaos-41-final-edition-available). License of the A1222: [Intuition Base](https://intuitionbase.com/articles/a1222-plus-amiga-one-plus). Final Edition: the discs for Pegasos II, Sam460ex and Classic were examined, as was the archive of Update 3.
 [^range]: Cores: `GCIT_NumberOfCPUs` returned 1 on the emulated X5000 with exec 53.89 and 54.30 and on the emulated Pegasos II and Sam460ex with 54.30. The cache line of the X1000 follows from the step width of the cache loops in its kernel.
+[^avail]: Sale: the sections on the machines above, with their sources; "not checked" means that no dealer was asked for this page. Editions: Hyperion Entertainment, [direct downloads](https://www.hyperion-entertainment.com/index.php/where-to-buy/direct-downloads), read on 24 December 2026, also for the remark on emulators of Classic Amigas. Models: [QEMU documentation](https://www.qemu.org/docs/master/system/ppc/amigang.html).
 [^qemu]: [QEMU documentation](https://www.qemu.org/docs/master/system/ppc/amigang.html). The Pegasos II and Sam460ex models ran exec 54.30 for this knowledge base.

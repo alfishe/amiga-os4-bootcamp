@@ -490,11 +490,11 @@ Areas, buckets, slab layout and page lists are the same in both, and so is the o
 
 ## Private Structures
 
-This section is for readers of a dump or a disassembly. The offsets are those of exec 54.30.
+This section is for readers of a dump or a disassembly. The offsets are those of exec 54.30; whether they hold in 53.89 and 54.57 was not checked field by field.
 
 ### VM Area
 
-ExecBase points to a small structure with two lists of areas and the VM area semaphore. An area takes 15,360 bytes, because it contains its resource map and its bucket table. These are the useful fields, offsets in decimal:[^areas]
+ExecBase points to a small structure with two lists of areas and the VM area semaphore: the pointer is at ExecBase + 652. In a dump of 53.89 the structure began with the word 0x00123456, followed by a list header at + 4 and the semaphore at + 32; where the second list header lies, and which areas hang on which list, was not noted. Do not expect to walk the areas from here with the offsets of this page alone. Going backwards works: every page descriptor names its area at + 28. An area takes 15,360 bytes, because it contains its resource map and its bucket table. These are the useful fields, offsets in decimal:[^areas]
 
 ```text
  +9    priority             +10   name
@@ -532,6 +532,20 @@ The word at +66 is what `TypeOfMem()` returns.
 
 `FreeVec()` tests flag 0x04. If it is not set, the field at +20 names the slab cache.[^descr]
 
+### From an Address to Its Descriptor: What Is Missing
+
+The layout above lets you decode a descriptor that you have. Finding the descriptor of a given address in a dump is not possible with what was worked out:[^missing]
+
+| Needed | State |
+|---|---|
+| The structure behind area + 164, the "page hash" | In spite of its name it is a radix tree: its nodes come from the struct allocator `radix_tree_node`, 256 bytes each. The layout of a node and the way the address is cut into indexes were not decoded |
+| A function that does the lookup | `IExec` has a private slot for it, named `PageFindByVA` in the strings of the debug kernel, at interface offset 0x368 in 53.89. Its arguments were not worked out, and private slots move between kernels |
+| The heads of the four page lists | not determined. They are protected by the page lock at ExecBase + 2410, so they are probably near it; nothing more is known |
+| The head of the list of all slab caches | not determined |
+| The five struct allocators | fixed addresses in the data of one kernel file; those of the stock kernel 53.89 are in [Kernel Locks and Deadlocks](kernel_locks_and_deadlocks.md#from-an-unknown-semaphore-address-to-its-name) |
+
+What does work without them: the page table of the X5000 gives the physical address for any mapped effective address ([Live Inspection](../13_diagnostics/live_inspection.md)), and a descriptor found by other means, for example as a neighbor in memory of one you know, can be checked by its fields at +12 and +16.
+
 ### Details of AllocVecTagList()
 
 These points complete the [steps above](#the-path-of-an-allocation):[^path]
@@ -558,7 +572,7 @@ These points complete the [steps above](#the-path-of-an-allocation):[^path]
 - [Inspecting a Live System](../13_diagnostics/live_inspection.md)
 
 [^fork]: Measured on the emulated X5000 with exec 53.89 and 54.30. This and all other measurements in the article were made with debug kernels whose page locks are patched against the known deadlock; the patch changes the order of locks, not the allocators.
-[^path]: Disassembly of exec 54.30, stock kernel, link address 0x01035BAC. 53.89 has the same start value for the type. The autodoc: `exec.doc/AllocVecTagList`.
+[^path]: Disassembly of exec 54.30, stock kernel, link address 0x01035BAC. 53.89 has the same start value for the type. The autodoc: `exec.doc/AllocVecTagList`. Kernel addresses in these footnotes are link addresses; in a running X5000 the kernel's code lies 0x007FFF80 higher, see [Relocation](../02_boot/kicklayout_and_loader.md#relocation).
 [^ticks]: exec 54.30 on the emulated X5000, private memory. The work per page was read in the disassembly.
 [^areas]: Running system with exec 54.30, emulated X5000. The fields of the structure were worked out from the disassembly and compared with memory.
 [^buckets]: Boot log of the debug kernel 54.30; the choice of the bucket from the disassembly.
@@ -573,3 +587,4 @@ These points complete the [steps above](#the-path-of-an-allocation):[^path]
 [^diff]: Structures compared on both running systems, lock order and `PageMap` in both disassemblies.
 [^handler]: `exec.doc/AddMemHandler`, and the change log of the kernel.
 [^compare]: Linux: [memory allocation](https://docs.kernel.org/core-api/memory-allocation.html) for `kmalloc()`, vmalloc and `alloc_pages()`, [slab allocator](https://docs.kernel.org/admin-guide/mm/slab.html) for SLUB, [physical memory](https://docs.kernel.org/mm/physical_memory.html) for zones, the buddy allocator and `struct page`, [memory management APIs](https://docs.kernel.org/core-api/mm-api.html) for shrinkers, [concepts](https://docs.kernel.org/admin-guide/mm/concepts.html) for the OOM killer. AmigaOS 3.x: NDK 3.2, `exec/memory.h` (`struct MemHeader`, `struct MemChunk`) and `exec.doc` (`AddMemHandler`, `FreeMem`).
+[^missing]: The radix tree and the allocator names: strings of `kernel.debug` 53.89 (`radix_tree_node`, `radix_tree_init`) and x5000-emu, `docs/os4-pager-deadlock.md` §1 and §10.7; the slot name and offset: `docs/os4-internals.md` §4.4. The dump of the structure behind ExecBase + 652: `docs/os4-defects.md` §2.2.

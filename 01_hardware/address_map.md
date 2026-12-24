@@ -126,20 +126,29 @@ A new kernel shifts the borders. With exec 54.30 on the same board, ExecBase was
 
 ## The Map at Boot: What U-Boot Hands Over
 
-U-Boot leaves this map to the boot loader and the kernel:[^handoff]
+U-Boot leaves this map to the boot loader and the kernel. The last column says whether loader and kernel use the translation before the kernel has written its own:[^handoff]
 
-| EA | PA | Size | Content |
+| EA | PA | Size | Content | Used before the kernel's own map |
+|---|---|---|---|---|
+| 0x00000000 | 0x0_00000000 | size of the RAM | main memory, EA = PA | **yes**: loader and kernel run and write here |
+| 0x80000000 | 0xC_00000000 | 512 MiB | PCIe 1, memory | no |
+| 0xA0000000 | 0xC_20000000 | 512 MiB | PCIe 2, memory | no |
+| 0xC0000000 | 0xC_40000000 | 512 MiB | PCIe 3, memory | no |
+| 0xE0000000 | 0xF_E0000000 | 64 KiB | local bus, chip select 0 (device unknown) | no |
+| 0xF0000000 | 0xF_00000000 | 4 MiB | debug control and status registers (DCSR) | no |
+| 0xF4000000 | 0xF_F4000000 | 2 MiB | Buffer Manager portals | no |
+| 0xF4200000 | 0xF_F4200000 | 2 MiB | Queue Manager portals | no |
+| 0xF8000000 | 0xF_F8000000 | 3 × 64 KiB | PCIe 1, 2, 3, I/O space | no |
+| 0xFE000000 | 0xF_FE000000 | 16 MiB | Configuration, Control and Status Registers of the SoC (CCSR) | **yes**: serial output and the first register reads of the kernel |
+
+These translations are entries of TLB1, the part of the translation buffer that software fills with pages of any size ([MMU](../17_powerpc/mmu.md#tlb1-what-is-mapped-for-good)). All of them lie in **address space 0**, which is selected while the bits IS and DS of the machine state register are 0, and all are for the supervisor only, which is the mode the loader and the kernel start in. The two that are needed look like this:
+
+| Entry | Pages | Rights | Cache |
 |---|---|---|---|
-| 0x00000000 | 0x0_00000000 | size of the RAM | main memory, EA = PA |
-| 0x80000000 | 0xC_00000000 | 512 MiB | PCIe 1, memory |
-| 0xA0000000 | 0xC_20000000 | 512 MiB | PCIe 2, memory |
-| 0xC0000000 | 0xC_40000000 | 512 MiB | PCIe 3, memory |
-| 0xE0000000 | 0xF_E0000000 | 64 KiB | local bus, chip select 0 (device unknown) |
-| 0xF0000000 | 0xF_00000000 | 4 MiB | debug control and status registers (DCSR) |
-| 0xF4000000 | 0xF_F4000000 | 2 MiB | Buffer Manager portals |
-| 0xF4200000 | 0xF_F4200000 | 2 MiB | Queue Manager portals |
-| 0xF8000000 | 0xF_F8000000 | 3 × 64 KiB | PCIe 1, 2, 3, I/O space |
-| 0xFE000000 | 0xF_FE000000 | 16 MiB | Configuration, Control and Status Registers of the SoC (CCSR) |
+| main memory | made by U-Boot after it has sized the memory, one entry per large block; the emulator writes entries of 1 GiB | supervisor read, write, execute | cached |
+| CCSR | one entry of 16 MiB | supervisor read, write | inhibited, guarded |
+
+Our emulator starts the loader with exactly these two kinds of entries and nothing else (it grants them user rights too, which nothing depends on), and the system reaches the Workbench. That shows the others are not needed up to the kernel's own map, at least by the examined loader 53.8 and kernels 53.89 to 54.57. The kernel then writes its own entries for **address space 1** and switches to it; the entries of the firmware stay behind in space 0, where the kernel keeps using them during exceptions.
 
 The kernel does not keep the map as it is. In its own map, EA 0xE0000000 belongs to the kernel heap, and nothing maps the local bus, DCSR or the portals.
 
@@ -158,7 +167,9 @@ The Kickstart is built in low memory, where the effective address equals the phy
 | 0x01000000 | loader, later overwritten by the page table | kernel start |
 | 0x01800000, 8 MiB | code of the kernel and all Kickstart modules | stays |
 | 0x02000000 | their constants, then their data | stays |
-| up to 0x02400000 (stock kernel), 0x023A0000 (debug kernel) | end of the data | stays |
+| 0x02120000 (stock kernel), 0x02140000 (debug kernel) | start of the data; it follows the constants, so it moves with their size | stays |
+| 0x02379A20 (stock kernel), 0x023A0000 (debug kernel) | end of the used data; with the debug kernel the end of what the kernel maps and marks as used, rounded up to 64 KiB | stays |
+| 0x02400000 | end of the area that the loader may fill, the same for both kernels | |
 
 ---
 
@@ -289,19 +300,36 @@ EA = 0xFE000000 + offset. "User" is the AmigaOS component that accesses the bloc
 
 The blocks are in the physical order of the chip's manual; the gaps are not listed. On the emulated board an unknown register reads as 0 and swallows writes. The real chip may behave differently.
 
+### What the Kernel Reads, and Which Answer It Needs
+
+Three blocks have "kernel, reads" as their user. This is what kernel 53.89 reads there and what it does with the answer:[^reads]
+
+| Register | Offset | Read for | Answer it needs |
+|---|---|---|---|
+| CCSRBARH, CCSRBARL | 0x000000, 0x000004 | the physical address of this window, upper and lower half | **0x0000000F and 0xFE000000.** With 0 the kernel takes physical address 0 for the registers, and its serial output goes into RAM |
+| local access windows | from 0x000C00 | read back; no decision of the kernel that depends on them was found | not known; the emulator returns what was stored, and in a start without firmware that is 0 |
+| control register of the platform cache (CPCCSR0) | 0x010000 | printed in the debug line `old registers: ... cpccsr0 = ...`, twice | any; 0 on the emulator, 0xC0000000 expected on a board, where U-Boot has switched the cache on |
+| time base source (CTBCKSELR) | 0x0E208C | bit with the value 1: clear means "Platform clock/32", set means "RTC Signal" | any. The bit changes only the text of the log line. The frequency is always computed as bus clock / 32 |
+
+So 0 is a valid answer for all registers of the table above that the kernel only reads, with the one exception of CCSRBAR. The registers of the blocks that the kernel or a driver programs are another matter: [What AmigaOS 4 Expects of the Hardware](what_the_system_needs.md) lists the bits that must change by themselves.
+
 ### Interrupt Controller
 
 **Never read the acknowledge register**: the read itself takes the pending interrupt away from the kernel. The meaning of the sources is in [Interrupts and Timers](interrupts_and_timers.md).
 
 | Offset | Registers |
 |---|---|
-| 0x040000 | per-CPU registers of the calling core: priority at + 0x80, acknowledge at + 0xA0 |
-| 0x041000 | feature register, global configuration |
+| 0x040000 | per-CPU registers of the calling core: task priority at + 0x80, "who am I" at + 0x90, acknowledge at + 0xA0, end of interrupt at + 0xB0 |
+| 0x041000 | feature register |
+| 0x041020 | global configuration: reset bit 0x80000000, clears itself; mixed mode bit 0x20000000 |
+| 0x0410E0 | spurious vector; the kernel writes 0xFFFF |
 | 0x0410F0 | timer frequency, then timers of group A at 0x041100 |
 | 0x0420F0 | the same for group B |
 | 0x050000 + 0x20 × n | external interrupts, n = 0 to 11: vector and priority; destination at + 0x10 |
 | 0x050200 + 0x20 × n | internal interrupts, same layout |
 | 0x060000 + 0x1000 × c | per-CPU registers of core c |
+
+Kernel 53.89 uses the block at 0x040000 for priority, acknowledge and end of interrupt, not the per-core block at 0x060000: the base address it stores for these registers is 0xFE040000. It writes 0 as end of interrupt. The feature register reads 0x00C30102 on the emulated controller in the boot logs of all three kernels, 53.89, 54.30 and 54.57; the notes of the emulator project quote 0x00C30002 from an earlier log. The difference is in the emulator, not in the kernels. The value of a real board is not known to us, and the kernel only prints it.[^mpicregs]
 
 ---
 
@@ -327,10 +355,13 @@ The blocks are in the physical order of the chip's manual; the gaps are not list
 - [PCI Express on the X5000](pcie.md): bus addresses and byte order
 - [Kernel Cold Start](../02_boot/kernel_coldstart.md): when the map is built
 - [AmigaOne X5000](amigaone_x5000.md): the devices behind the registers
+- [What AmigaOS 4 Expects of the Hardware](what_the_system_needs.md): which blocks the boot touches and what happens when one is missing
 
 [^pointer]: Ranges observed with exec 53.89 on the emulated X5000. Fill patterns: [Kernel Cold Start](../02_boot/kernel_coldstart.md).
-[^handoff]: From the U-Boot sources of the board; x5000-emu, `docs/os4-boot-chain.md` §2.1. The table of low memory comes from §5.9 and §6.8 of the same document.
+[^handoff]: From the U-Boot sources of the board; x5000-emu, `docs/os4-boot-chain.md` §2.1, the entries and their rights in §2.2. What the emulator writes before it starts the loader: `docs/x5000-machine.md` §9.3. The table of low memory comes from §5.9 and §6.8 of `docs/os4-boot-chain.md`; the end of the used data of the stock kernel is start plus size as given in [Kicklayout and Loader](../02_boot/kicklayout_and_loader.md#memory-layout).
 [^mapped]: Page table of the emulated X5000 with 2 GiB, exec 53.89 debug kernel.
 [^tlb]: TLB1 entries from the disassembly (x5000-emu, `docs/os4-boot-chain.md` §2.2). Tried from a program: reads at 0x01000000 and 0x017FFFFC with 53.89 and 54.30, and a store to the constants.
 [^physical]: x5000-emu, `docs/os4-boot-chain.md` §2.1 and §6.6, `docs/x5000-peripherals.md` §13.
+[^reads]: CCSRBAR: x5000-emu, `docs/os4-boot-chain.md` §2.3, seen when the emulated register returned 0. Platform cache: debug string and the two reads in the trace of a boot, `docs/x5000-peripherals.md` §12; the value on a board follows from the U-Boot source and was not read on one (`docs/limitations.md` §1). Time base source: `kernel.debug` 53.89, 0x01007764 to 0x010077EC; `docs/x5000-machine.md` §5.1. Local access windows: `docs/x5000-peripherals.md` §12 and `docs/limitations.md` §2.
+[^mpicregs]: Disassembly of `kernel.debug` 53.89: set-up at 0x0101A2E0, called at 0x01008E1C with 0xFE040000 for both bases and 0xFE050000 for the sources; acknowledge and end of interrupt at 0x0101B23C to 0x0101B338. Offsets inside the block as in the description of the Freescale MPIC. Feature register: line `Raw feature register` in the boot logs of the debug kernels 53.89, 54.30 and 54.57 on the emulated X5000; the other value in x5000-emu, `docs/x5000-peripherals.md` §2.2.
 [^ccsr]: Offsets and users from the disassembly of kernel and drivers; x5000-emu, `docs/x5000-peripherals.md` §1.2 and §3. Interrupt controller: §2.

@@ -29,17 +29,25 @@ Perhaps not. 68k programs run next to native ones, translated at run time by [Pe
 ```mermaid
 flowchart TB
     A{"Touches custom chips, or boots by itself?"}
-    A -->|"yes"| U["Keep it: UAE, or replace the hardware layer"]
+    A -->|"yes"| U["Keep it and run it in the<br/>Amiga emulator E-UAE,<br/>or replace the hardware layer"]
     A -->|"no"| B{"Fast enough in emulation?"}
     B -->|"yes"| P["Keep the 68k binary: Petunia runs it as a normal process"]
     B -->|"no, or it needs OS 4 features"| C{"Language?"}
     C -->|"C or C++"| D["Recompile: this guide"]
-    C -->|"68k assembly"| E["Rewrite the assembly parts in C first"]
+    C -->|"68k assembly"| E["Rewrite the assembly parts in C;<br/>a 68k routine can stay for a while,<br/>called with EmulateTags()"]
     P --> F{"Is it a plug-in or patch for native programs?"}
     F -->|"yes"| D
 ```
 
-You cannot do it by halves within one executable. A program is an ELF file for the PowerPC or a HUNK file for the 68k, and the border between the two lies at library calls, hooks and `EmulateTags()`.
+E-UAE is an emulator of a complete classic Amiga, with custom chips, that comes with the system and is started through RunInUAE; see [68k Code and Petunia](../04_executables/petunia_68k.md).
+
+One file cannot be half and half: it is an ELF file for the PowerPC or a HUNK file for the 68k. Yet the two kinds of code work together in three supported ways:
+
+- **A 68k program calls a native library.** This is the normal case for every 68k program on the system. A library of your own needs a 68k jump table beside its interface for that: [A 68k Jump Table for a Native Library](../04_executables/library_68k_jump_table.md) builds one step by step, and [Coming from a 3.x Library](../04_executables/writing_a_library.md#coming-from-a-3x-library) maps the parts of an old library source to the new form.
+- **A native program calls 68k code** with `IExec->EmulateTags()`: a function of a 68k library that has no interface, a loaded 68k module, or a routine that the program carries as data.
+- **Hooks in both directions.** A hook may point to code of either kind, as long as it is called through `CallHookPkt()`.
+
+Keeping a large assembly routine, such as a replay routine or a decruncher, as a 68k blob inside the native program and calling it with `EmulateTags()` is therefore a legitimate interim step, and [68k Code and Petunia](../04_executables/petunia_68k.md#from-native-to-68k-emulatetags) shows a complete program that does it. It is a mistake only as the final state of code that runs often or touches hardware: every call pays for the change of worlds, the routine sees no PowerPC registers and no interfaces, and a routine that writes to chip registers does nothing useful. Do not write new 68k code for this.[^mix]
 
 The picture shows where the two kinds of code meet:
 
@@ -84,13 +92,13 @@ Most of the changes have one of two causes. Code now has two instruction sets, s
 | 3.x habit | On AmigaOS 4 | Replacement | Details |
 |---|---|---|---|
 | `SysBase` in `A6`, negative offsets | library functions are methods of an interface | `IExec->`, `GetInterface()` | [Libraries and Interfaces](../03_exec/libraries_and_interfaces.md) |
-| Register arguments, `__asm`, `__saveds` | the PowerPC ABI passes arguments in r3–r10 | plain C functions | [PowerPC ABI](../04_executables/ppc_abi.md) |
+| Register arguments, `__asm`, `__saveds`, `__chip`, `geta4()`, pragma files | the PowerPC ABI passes arguments in r3–r10; the compiler knows none of these words | plain C functions, macros of `amiga_compiler.h` | [3.x Sources Under GCC](../12_toolchain/porting_3x_sources.md), [PowerPC ABI](../04_executables/ppc_abi.md) |
 | HUNK files, overlays | ELF, shared objects | relink | [ELF Executables](../04_executables/elf_executables.md) |
 | `MEMF_CHIP`, `MEMF_FAST` | accepted by `AllocMem()`, without meaning; only on Classic Amigas `MEMF_CHIP` still gives chip memory | `AllocVecTags()` with `MEMF_SHARED` or `MEMF_PRIVATE` | [Memory](../03_exec/memory.md) |
 | Pointer = bus address | pages are mapped anywhere | `StartDMA()`, `GetDMAList()` | [PCI Drivers](../14_driver_development/pci_drivers.md) |
 | `CreateMsgPort()`, `CreateIORequest()` | deprecated, still work | `AllocSysObjectTags()` | [below](#step-3-memory-and-exec-objects) |
 | `MakeLibrary()`, jump tables | 68k libraries only | `CreateLibrary()` | [Writing a Library](../04_executables/writing_a_library.md) |
-| `SetFunction()` patches | native programs do not see them | hooks, notification; `SetMethod()` for debuggers | [Libraries and Interfaces](../03_exec/libraries_and_interfaces.md) |
+| `SetFunction()` patches | native programs do not see them | the documented observer for the purpose, see [below](#what-replaces-a-patch); `SetMethod()` for debuggers | [Libraries and Interfaces](../03_exec/libraries_and_interfaces.md#setmethod-replacing-a-function) |
 | `Examine()`, `ExNext()`, `Seek()` | renamed to `OBSOLETE…` | `ExamineDir()`, 64-bit calls | [below](#step-5-dos) |
 | Planar bitmaps, `Planes[]` | bitmaps are opaque, often in video memory | `LockBitMapTags()`, `BltBitMapTags()` | [Graphics Evolution](../06_graphics/graphics_evolution.md) |
 | Copper, blitter, sprites | calls exist, nothing behind them | `CompositeTags()`, 3D interfaces | [Compositing](../06_graphics/compositing.md) |
@@ -100,6 +108,19 @@ Most of the changes have one of two causes. Code now has two instruction sets, s
 
 The rows about chip memory, custom chips, `audio.device`, `trackdisk.device`, `scsi.device` and `gameport.device` describe machines designed for PowerPC. A Classic Amiga with a PowerPC card still has this hardware and these devices, and the Pegasos II has a `gameport.device`; see [Classic and Native](classic_and_native.md).
 
+### What Replaces a Patch
+
+A 3.x commodity or system extension often patched a library function to learn that something happened. On AmigaOS 4 the patch still installs, and only 68k callers run into it. Look for the documented way to learn the same thing:
+
+| The patch watched | Use instead |
+|---|---|
+| Files being written or changed (`Open()`, `Write()`, `Close()`) | notification of dos.library: [File Notification](../05_dos/file_notification.md) |
+| Screens and windows opening and closing | the notifications of Intuition: [Watching Screens and Windows](../08_gui/intuition_os4.md#watching-screens-and-windows) |
+| Keys and mouse | an input handler or commodities.library: [Input Path](../08_gui/input_path.md) |
+| Programs being started, libraries being opened, any other call | nothing documented. `SetMethod()` changes a method for native callers; its autodoc calls it dangerous and means it for debuggers. [Libraries and Interfaces](../03_exec/libraries_and_interfaces.md#setmethod-replacing-a-function) |
+
+A purpose that is not in the table has no replacement that we know of. The longer table, and how to use `SetMethod()` when nothing else is left, are in [Patching System Functions](../03_exec/patching_system_functions.md#what-replaces-a-setfunction-patch).
+
 ## Step 1: Get It to Compile
 
 Build with all warnings on:
@@ -108,11 +129,15 @@ Build with all warnings on:
 ppc-amigaos-gcc -mcrt=newlib -std=gnu99 -O2 -Wall -Wextra -o prog prog.c -lauto
 ```
 
-`#include <proto/dos.h>` stays as it is. Prototype headers in `clib/` and compiler-specific pragma files are no longer needed.
+`-mcrt=newlib` selects the C library. newlib is the default and a part of the system; clib2 is linked into the program and exists for 3.x too, which matters if one source shall serve both systems. [C Runtimes](../12_toolchain/c_runtimes.md) compares them, and [Building Projects](../12_toolchain/building_projects.md) has a makefile with version string and archive.
+
+`#include <proto/dos.h>` stays as it is. Prototype headers in `clib/` and compiler-specific pragma files are no longer needed. Compiler keywords such as `__saveds`, `__asm` and `__chip` are syntax errors now; [3.x Sources Under GCC](../12_toolchain/porting_3x_sources.md) maps each one and shows the form that builds on both systems.
+
+The first link errors usually name functions of amiga.lib: `CreatePort()`, `CreateExtIO()`, `NewList()`, `DoMethod()`, `BeginIO()`. `-lamiga` still has some of them, but not `DoMethod()`, which became `IIntuition->IDoMethod()`, and `BeginIO()` is a function of exec now. [SDK Layout](../12_toolchain/sdk_layout.md#link-libraries-of-the-system) lists what the link library contains, and [Which Call to Use](../15_references/api_selection.md) names the replacement of each helper.
 
 For the library calls you have a choice. Define `__USE_INLINE__` before the `proto` headers, and `AllocVec(…)` remains in the source and turns into an interface call. Or write `IExec->AllocVec(…)`, which names the interface, avoids clashes with your own function names, and makes the later steps easy to search for. The first gets you started; use the second for code that will live on.
 
-A library base alone is not enough any more. Each `OpenLibrary()` needs a `GetInterface()`, and each `CloseLibrary()` a `DropInterface()` before it. The linker option `-lauto` does this for the usual libraries.
+A library base alone is not enough any more. Each `OpenLibrary()` needs a `GetInterface()`, and each `CloseLibrary()` a `DropInterface()` before it. The linker option `-lauto` does this for the usual libraries. It opens them with version 0, so an `OpenLibrary("...", 39)` that served as a version test must not simply be deleted: keep the test with `LIB_IS_AT_LEAST()`, see [SDK Layout](../12_toolchain/sdk_layout.md#link-libraries-of-the-system) and [Versions](os_versions.md#asking-at-run-time).
 
 Old DOS code compiles with `#include <dos/obsolete.h>`. The header defines the old names of 16 renamed functions and many structure fields, and maps 12 old calls, among them `Examine()`, `ExNext()`, `Seek()` and `Execute()`, to their `OBSOLETE…` versions.[^obsolete] You get deprecation warnings, and you keep the old limits. Treat it as a first step, not as the port.
 
@@ -130,7 +155,11 @@ Search for `0xDFF`, `custom.`, `ciaa`, `Disable()` and assembly files. For each 
 | `CMove()`, `CWait()` | fill a copper list that is never executed |
 | `SetSR()`, `GetCC()` | raise an alert and return 0 |
 
-A loop that waits for a raster line with `VBeamPos()` therefore ends, but after no particular time.[^stubs] Replace timing loops with `timer.device`, and frame synchronization with `WaitTOF()`. For double buffering in a window, see [Acceleration](../06_graphics/acceleration.md).
+A loop that waits for a raster line with `VBeamPos()` therefore ends, but after no particular time.[^stubs] Replace timing loops with [timer.device](../09_devices/timer_device.md).
+
+Frame synchronization needs more care than a search and replace. `WaitTOF()` still exists, but nothing it could wait for on a graphics card is a clock you can build on. The simulated vertical blank interrupt called its servers 63 to 70 times per second on one emulated machine, about 33 times on another, and on the emulated Sam460ex not once in two seconds. `WaitTOF()` itself was measured only on the emulated X5000, where it returned every 16.7 ms; whether it depends on that interrupt was not traced. So **pace the frame loop with timer.device** and treat `WaitTOF()` as an optional extra wait that must never be the only way out of a loop. In a composited window it does not prevent tearing either; the compositor decides when the picture appears.[^tof] The details are in [The Vertical Blank](../03_exec/interrupts_and_exceptions.md#the-vertical-blank) and [From Window to Screen](../06_graphics/window_to_screen.md); a complete loop is in [Full Screen and Frame Loop](../06_graphics/fullscreen_and_frame_loop.md), which also says [what became of `AllocScreenBuffer()` and `ChangeScreenBuffer()`](../06_graphics/fullscreen_and_frame_loop.md#flip-allocscreenbuffer-and-changescreenbuffer). For double buffering in a window, draw into an off-screen bitmap and copy it: [Bitmaps and RastPorts](../06_graphics/bitmaps_and_rastports.md#basic-use-draw-off-screen-then-copy).
+
+`Disable()` still works and still means what it meant. Keep it where a few fields are shared with an interrupt handler, for a few instructions; that is the one case in which nothing else will do. Everywhere else replace it, because it became the most expensive lock: on the PowerPC every call enters supervisor mode. [Synchronization](../03_exec/synchronization.md#disable-has-to-ask-the-supervisor) has the mechanism and the cost, [Classic Hardware Access](../01_hardware/classic_hardware_access.md) the case of code that still talks to custom chips.
 
 Do not read `GfxBase->ChipRevBits0` to find out whether there are custom chips: it was `0x1F`, a full set, on a machine without any. Call `IExpansion->GetMachineInfoTags()` with `GMIT_Extensions` and search the string for `classic.customchips`, as `audio.device` does. An X5000 answers `bus.pci bus.pcie`.[^chips]
 
@@ -268,7 +297,7 @@ The other DOS changes in short:
 
 ## Step 6: Graphics and Input
 
-Programs that use Intuition, layers and `RastPort` drawing work without change: all 124 functions of intuition.library and all 163 of graphics.library in 3.1 exist. Problems start where a program looks into a bitmap.
+Programs that use Intuition, layers and `RastPort` drawing work without change: all 124 functions of intuition.library and all 163 of graphics.library in 3.1 exist. The same holds for a user interface made with GadTools, ASL requesters and `struct Menu` menus: all 19 functions of gadtools.library are there, and the code needs nothing but the interface prefix ([Menus Before V54](../08_gui/menus_requesters_icons.md#menus-before-v54-struct-newmenu) shows a `struct NewMenu` menu in OS 4 form). GadTools got no layout and no new gadgets, though; new forms are written with [ReAction](../08_gui/reaction_basics.md). Sources that use MUI keep MUI, which the system ships: see [Sources That Use MUI](../12_toolchain/porting_3x_sources.md#sources-that-use-mui). Problems start where a program looks into a bitmap.
 
 A screen on a graphics card has 8, 16 or 32 bits per pixel, always chunky, and its bitmap structure does not say so. We looked at the one of a 32-bit Workbench screen. `Planes[0]` pointed to `0x80004000`, with 5120 bytes per row. The field `Depth` said 8, `GetBitMapAttr()` with `BMA_DEPTH` said 24, and there were neither 8 nor 24 planes but one chunky area.[^bitmap] Code that walks `Planes[]` up to `Depth` reads wild pointers.
 
@@ -280,7 +309,9 @@ Check every `OpenDevice()`. In 3.x some of them could hardly fail, so the check 
 
 The E-clock is no longer 709 kHz. It runs at 25 MHz on an X5000 and at 1150 MHz on a Sam460ex, both measured under emulation, so use the value that `ReadEClock()` returns and never a constant. The difference of two time stamps needs care too. In 32 bits it overflows after 172 seconds on the X5000 instead of 100 minutes, and after 3.7 seconds on the Sam460ex. Subtract all 64 bits.[^devices]
 
-Delays by counting loops are wrong everywhere: the processor became faster, the timer did not. Byte order, at last, is no problem. The CPU is big-endian like the 68k, so files need no conversion; only PCI devices are little-endian.
+Delays by counting loops are wrong everywhere: the processor became faster, the timer did not.
+
+Byte order does not change for data that the 68k version wrote: the CPU is big-endian like the 68k, so those files need no conversion. Two borders remain. PCI devices are little-endian. And files that come from little-endian systems, such as WAV, BMP, DDS or the data of a program ported from x86, must be swapped on loading exactly as on the 68k; [Porting Little-Endian Code](../12_toolchain/porting_little_endian_code.md) has the procedure.
 
 ## Troubleshooting
 
@@ -292,8 +323,20 @@ Delays by counting loops are wrong everywhere: the processor became faster, the 
 | Tag lists passed through a wrapper arrive as garbage | missing `VARARGS68K` |
 | Allocation returns `NULL` with much memory free | `MEMF_ANY`, or combined flags, in `AVT_Type` |
 | Alert during a call that used to work | an obsolete function such as `GetCC()`, or a slot that this version does not implement |
-| A structure read from disk is shifted | own structure: the compiler aligns `uint32` to 4 bytes; the system headers use 2-byte packing for the old structures, your code does not |
+| A structure read from disk is shifted | own structure: the compiler aligns `uint32` to 4 bytes; the system headers use 2-byte packing for the old structures, your code does not. Repair: see [Structures From the 68k Version](#structures-from-the-68k-version) |
 | Works, but the other program does not see my patch | `SetFunction()` |
+
+### Structures From the 68k Version
+
+A structure of your own that the 68k version wrote to a file, or that a 68k program or plug-in reads, needs the 68k layout. Put it between the two lines that the system headers use themselves:
+
+```c fragment
+#pragma pack(2)                     /* 68k layout: uint32 at even offsets */
+struct Record { uint16 kind; uint32 length; uint8 flag; };   /* 8 bytes; 12 without the pragma */
+#pragma pack()
+```
+
+`__attribute__((packed))` is not the same: it packs to single bytes. [3.x Sources Under GCC](../12_toolchain/porting_3x_sources.md#step-2-structures-with-a-68k-layout) says which structures need the pragma and shows a compile-time check; the three cases that need it, with an example the compiler checks, are in [Structures with a 68k Layout](../04_executables/ppc_abi.md#structures-with-a-68k-layout).
 
 ## Best Practices
 
@@ -332,7 +375,7 @@ if (IGadTools != NULL)
 
 ### Porting the Workaround
 
-Many 3.x programs contain code for small or old systems: double buffering with `ChangeScreenBuffer()` for chip memory, own memory managers, own font caches, a `Forbid()` around each list. Port the purpose, not the workaround. The new system calls are usually shorter than the old code.
+Many 3.x programs contain code for small or old systems: screen buffer tricks that saved chip memory, own memory managers, own font caches, a `Forbid()` around each list. Port the purpose, not the workaround. The new system calls are usually shorter than the old code.
 
 ```c fragment
 IExec->Forbid();                          /* works, but stops every other task */
@@ -346,7 +389,7 @@ IExec->MutexRelease(listMutex);
 
 ### Testing Only on One Version
 
-The SDK is newer than many installed systems. A program that calls `IDOS->HexToLongLong()` builds with SDK 54.25, but in FE Update 1 (dos 53.158) and FE Update 2 (54.112) the interface ends before that method, and the call would jump to whatever follows the table. Only 54.136 of FE Update 3 has it.[^slots] Ask for the version in which a function appeared, and compare `Data.PositiveSize` when in doubt. [Versions](os_versions.md#asking-at-run-time) has a complete example.
+The SDK is newer than many installed systems. A program that calls `IDOS->HexToLongLong()` builds with SDK 54.25, but in FE Update 1 (dos 53.158) and FE Update 2 (54.112) the interface ends before that method, and the call would jump to whatever follows the table. Only 54.136 of FE Update 3 has it.[^slots] Ask for the version in which a function appeared, and compare `Data.PositiveSize` when in doubt. [Versions](os_versions.md#asking-at-run-time) has a complete example. Updates also changed the behavior of calls that exist everywhere: [Behavior Changes That Look Like Regressions](../16_updates/regressions.md#behavior-changes-that-look-like-regressions) lists them, and [What FE Update 2 Changed](update2_changes.md#advice-for-programs) has advice per update.
 
 ```c fragment
 if (LIB_IS_AT_LEAST(DOSBase, 54, 134))    /* the autodoc says V54.134 */
@@ -374,11 +417,11 @@ The comparison with Linux ends at protection:[^compare] AmigaOS 4 uses the MMU f
 
 **Must I port at all?** Not if the 68k program is fast enough and leaves the hardware alone: see [Does the Program Need a Port?](#does-the-program-need-a-port).
 
-**Can one source serve both systems?** Yes. Start with `__USE_INLINE__`, which keeps the old spelling of the calls, and put the parts that differ under `#ifdef __amigaos4__`.
+**Can one source serve both systems?** Yes. Start with `__USE_INLINE__`, which keeps the old spelling of the calls, write compiler keywords through the macros of `amiga_compiler.h`, take clib2 as the C library if you want the same one on both sides, and put the parts that differ under `#ifdef __amigaos4__`. [3.x Sources Under GCC](../12_toolchain/porting_3x_sources.md#one-source-for-both-systems) has the table.
 
-**Do I have to convert my data files?** No. Both processors are big-endian. Only structures that the compiler lays out differently need attention, see [Troubleshooting](#troubleshooting).
+**Do I have to convert my data files?** Not for byte order: both processors are big-endian. Structures that the compiler lays out differently need two lines, see [Structures From the 68k Version](#structures-from-the-68k-version). Numbers stored in Motorola FFP format need a conversion of your own, see [API Coverage](../15_references/os3_api_coverage.md).
 
-**Can a native program use 68k code?** Yes, through the system: hooks with `CallHookPkt()`, other functions with `EmulateTags()`, see [Petunia](../04_executables/petunia_68k.md). Some 68k libraries have an interface supplied by a separate file, see [Libraries and Interfaces](../03_exec/libraries_and_interfaces.md).
+**Can a native program use 68k code?** Yes, through the system, also as an interim step of a port ([above](#does-the-program-need-a-port)): hooks with `CallHookPkt()`, other functions with `EmulateTags()`, see [Petunia](../04_executables/petunia_68k.md). Some 68k libraries have an interface supplied by a separate file, see [Libraries and Interfaces](../03_exec/libraries_and_interfaces.md).
 
 ## References
 
@@ -388,12 +431,17 @@ The comparison with Linux ends at protection:[^compare] AmigaOS 4 uses the MMU f
 
 ## See Also
 
+- [3.x Sources Under GCC](../12_toolchain/porting_3x_sources.md)
+- [C Runtimes](../12_toolchain/c_runtimes.md) and [Building Projects](../12_toolchain/building_projects.md)
+- [Which Call to Use](../15_references/api_selection.md)
 - [AmigaOS 3.x API Coverage in OS 4](../15_references/os3_api_coverage.md)
 - [ExecSG Overview](../03_exec/execsg_overview.md)
 - [Tasks and Scheduling](../03_exec/tasks_and_scheduling.md)
 - [Driver Models by Device Class](../14_driver_development/driver_models.md)
 
 [^char]: `ppc-amigaos-gcc` 11.5.0 defines `__CHAR_UNSIGNED__`.
+[^mix]: `exec.doc/EmulateTagList`; the complete program in [68k Code and Petunia](../04_executables/petunia_68k.md) ran on the emulated X5000. That the call is unsuitable as a final state is our conclusion from the mechanism; the cost per call was not measured.
+[^tof]: Rates of the vertical blank servers (`INTB_VERTB`) on the emulated machines: [Interrupts and Exceptions](../03_exec/interrupts_and_exceptions.md#the-vertical-blank). Interval of `WaitTOF()` and the composited window, emulated X5000 with an emulated card at 60 Hz: [From Window to Screen](../06_graphics/window_to_screen.md). That the link between the two was not traced: [Full Screen and Frame Loop](../06_graphics/fullscreen_and_frame_loop.md#the-vertical-blank-on-a-graphics-card). No rate was measured on a real machine.
 [^m68k]: File headers of the two components on an installed 4.1 FE.
 [^obsolete]: `dos/obsolete.h` of SDK 54.25, checked with the compiler.
 [^stubs]: Disassembly of graphics 54.226 and exec 53.89, and test programs on the emulated X5000.

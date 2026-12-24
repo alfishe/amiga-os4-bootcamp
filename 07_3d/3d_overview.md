@@ -49,15 +49,17 @@ graph TD
 
 ## Which Card Runs What
 
-| Card family | Warp3D, MiniGL | Nova, OpenGL ES 2 |
-|---|---|---|
-| Permedia 2 | yes | no |
-| Voodoo 3, 4, 5 | yes | no |
-| Radeon R100 (7000) and R200 (9000, 9250 and relatives) | yes | no |
-| Radeon R300 to R500 | no driver found; the header only reserves `W3D_CHIP_RADEON_R300` | no |
-| Radeon HD before Southern Islands | no driver found; the header only reserves `W3D_CHIP_EVERGREEN` | no |
-| Radeon HD 7700 to 7900 except 7790, R7 240/250/265, R9 270/280 | only with the separate `W3D_SI` or NovaBridge driver | yes, `W3DN_SI` |
-| Radeon RX 460, 470, 480, 540, 550, 560, 560D, 570, 580 | only with NovaBridge | yes, `W3DN_GCN` |
+| Card family | 2D driver it needs | Warp3D, MiniGL | Nova, OpenGL ES 2 | The 3D driver comes with |
+|---|---|---|---|---|
+| Permedia 2 | `3DLabsPermedia2.chip` | yes | no | AmigaOS |
+| Voodoo 3, 4, 5 | `3dfxVoodoo.chip` | yes | no | AmigaOS |
+| Radeon R100 (7000) and R200 (9000, 9250 and relatives) | `ATIRadeon.chip` | yes | no | AmigaOS |
+| Radeon R300 to R500 | `ATIRadeon.chip` for the R300, `RadeonHD.chip` from the X1300 on | no driver found; the header only reserves `W3D_CHIP_RADEON_R300` | no | – |
+| Radeon HD before Southern Islands | `RadeonHD.chip` up to 3.x | no driver found; the header only reserves `W3D_CHIP_EVERGREEN` | no | – |
+| Radeon HD 7700 to 7900 except 7790, R7 240/250/265, R9 270/280 | `RadeonHD.chip` | only with the separate `W3D_SI` or NovaBridge driver | yes, `W3DN_SI` | Enhancer Software 1.3 or later |
+| Radeon RX 460, 470, 480, 540, 550, 560, 560D, 570, 580 | `RadeonRX.chip` | only with NovaBridge | yes, `W3DN_GCN` | Enhancer Software 1.4 or 2.2, **not 1.5**, or the separate Graphics Upgrade; an RX 570 or 580 needs Nova 1.84 or 54.4 at least |
+
+The cards of the last two rows are the ones an X5000 is normally used with: RadeonHD.chip is the default driver of its system disc. AmigaOS alone has no 3D driver for either row; which cards owners really have is not recorded in this base. The exact releases and what a program may assume without the package are in [Enhancer Software](../16_updates/enhancer_software.md#what-a-program-may-assume-without-the-package); the 2D drivers of the two rows, their versions and the cards they accept are in [RadeonHD and RadeonRX Drivers](../06_graphics/radeon_hd_and_rx_drivers.md), those of the older cards in [Graphics Drivers](../06_graphics/graphics_drivers.md).
 
 `W3D_SI` and NovaBridge are additional Warp3D drivers, sold separately, that let old programs run on newer cards. They are described under [Bridges and Newer Paths](#bridges-and-newer-paths).
 
@@ -82,12 +84,13 @@ graph TD
     H -->|"both"| HB["MiniGL, or two back ends"]
 ```
 
-MiniGL covers both generations only where one of the two additional Warp3D drivers is installed on the newer cards. GL4ES and Mesa both bring desktop OpenGL to Southern Islands and Polaris; [Bridges and Newer Paths](#bridges-and-newer-paths) says what each of them needs. The table gives the reasons for each choice.
+MiniGL covers both generations only where one of the two additional Warp3D drivers is installed on the newer cards. GL4ES and Mesa both bring desktop OpenGL to Southern Islands and Polaris. They differ in what the user must have installed, in the OpenGL level and in the limits of their shader support; [Choosing a Path for a Port](sdl_gl4es_mesa.md#choosing-a-path-for-a-port) puts them and ogles2 side by side with the criterion for each. The table gives the reasons for each choice.
 
 | Your situation | Choose | Why |
 |---|---|---|
 | Porting an OpenGL 1.x game or tool | [MiniGL](minigl.md) | the source compiles with few changes; matrices, lighting and clipping are done for you |
-| Porting code with shaders in GLSL (OpenGL Shading Language) | GL4ES, Mesa or [ogles2](opengl_es2.md) | MiniGL has no shader functions at all |
+| Porting code with shaders in GLSL (OpenGL Shading Language) | [ogles2](opengl_es2.md) if the renderer is or can become OpenGL ES 2; [GL4ES](sdl_gl4es_mesa.md#gl4es) for desktop OpenGL 2.x with simple shaders; [Mesa](sdl_gl4es_mesa.md#mesa) for OpenGL 3 and later | MiniGL has no shader functions at all. ogles2 and GL4ES need the same installation at the user's end; Mesa needs more |
+| Porting an SDL game | the SDL 2 or SDL 3 port, with the OpenGL library chosen by the version the program asks for | [SDL, GL4ES and Mesa](sdl_gl4es_mesa.md) |
 | New program, modern cards only | [ogles2](opengl_es2.md) | a documented standard, GLSL at run time, code portable to other systems |
 | New engine or driver-level work on modern cards | [Warp3D Nova](warp3d_nova.md) | several render states, explicit synchronization, SPIR-V, no GL state emulation |
 | 2.5D or sprite work on old cards | [Warp3D](warp3d.md) | screen-space triangles with textures and blending are exactly what it does |
@@ -149,13 +152,36 @@ This also explains the pairs. MiniGL needs a fixed-function rasterizer below it,
 
 ## Rules for All Four APIs
 
-**You draw into a hidden bitmap.** Rendering goes to video memory that is not visible, and finished frames are copied to the window or swapped; Warp3D says explicitly that directly visible bitmaps must not be given. Allocate this back buffer as a friend of the target bitmap, with `BMATags_Friend` and `BMATags_Displayable`, so that it lands on the same card in the same format.
+**You draw into a hidden bitmap.** Rendering goes to video memory that is not visible, and finished frames are copied to the window or swapped; Warp3D says explicitly that directly visible bitmaps must not be given. Allocate this back buffer as a *friend* of the target bitmap, with `BMATags_Friend` and `BMATags_Displayable`, so that it lands on the same card in the same format; [What the Friend Does](../06_graphics/bitmaps_and_rastports.md#what-the-friend-does) and [Framebuffers and VRAM](../06_graphics/framebuffers_and_vram.md) explain both tags.
+
+**Showing the frame is not part of the 3D API.** In a window, the finished picture is copied into the window, and on a screen with compositing the compositor of Intuition then shows it at its own rate: 30 updates per second on a 60 Hz mode, as measured in [From Window to Screen](../06_graphics/window_to_screen.md). A swap or a blit in a window does not wait for the monitor, so the program paces its loop itself. For a picture in step with the monitor a game opens a screen of its own without compositing; [Full Screen and Frame Loop](../06_graphics/fullscreen_and_frame_loop.md) has the program, [Displays and Modes](../06_graphics/displays_and_modes.md) the choice of the mode. The loops with events are in [OpenGL ES 2 in Practice](opengl_es2_in_practice.md#complete-example-a-textured-quad-in-a-frame-loop) and [Warp3D Nova](warp3d_nova.md#complete-example-a-frame-in-a-window).
 
 **The CPU is big-endian, a Radeon is little-endian.** The APIs convert, provided you describe the data format correctly. Casting `uint32` pixels to byte arrays is where ports go wrong.
 
 **The GPU works later than the call returns.** Reading a result or reusing a buffer needs a wait: `W3D_WaitIdle()` in Warp3D, `WaitDone()` on a submit ID in Nova, `glFinish()` in the GL layers.
 
 **Use a context from one task only**, unless the documentation says otherwise. Nova does: it allows several rendering threads if each has its own render state object. MiniGL's source assumes one drawing thread for each context. For Warp3D nothing is documented, so there the rule is only a precaution.[^rules]
+
+---
+
+## Limits: Ask the Driver
+
+No document of the four APIs lists texture sizes or other limits by card, and no card of the newer generation was available here. Each API has a query, and a program must use it:[^limitsq]
+
+| Question | Warp3D | MiniGL | Warp3D Nova | ogles2 |
+|---|---|---|---|---|
+| The call | `W3D_Query(ctx, query, format)` | `glGetIntegerv()`, `GL_EXTENSIONS` | `W3DN_Query(gpu, query)`, `context->Query()` | `glGetIntegerv()`, `GL_EXTENSIONS` |
+| Largest texture | `W3D_Q_MAXTEXWIDTH`, `W3D_Q_MAXTEXHEIGHT` | `GL_MAX_TEXTURE_SIZE`: 2048 on an emulated R200 | `W3DN_Q_MAXTEXWIDTH`, `W3DN_Q_MAXTEXHEIGHT`: not documented | `GL_MAX_TEXTURE_SIZE`: not documented |
+| Texture units | `W3D_Q_NUM_TMU` | `GL_MAX_TEXTURE_UNITS_ARB`: 3 on an emulated R200, 4 at most | `W3DN_Q_MAXTEXUNITS` | `GL_MAX_TEXTURE_IMAGE_UNITS` |
+| Sizes that are no power of two | `W3D_Q_RECTTEXTURES` for non-square ones; power of two is demanded | no extension | allowed; mipmaps for them: `W3DN_Q_NPOT_MIPMAPPING` | `GL_OES_texture_npot`, from 3.0 |
+| Compressed textures | not examined | `GL_EXT_texture_compression_s3tc` is in the string on an emulated R200 | no query; ask `W3DN_GetTexFmtInfo()` | no extension string names one |
+| Cube maps | none | none | `W3DN_Q_TEXTURE_CUBEMAP`, `W3DN_Q_MAXTEXCUBEMAPSIZE` | part of ES 2; `GL_MAX_CUBE_MAP_TEXTURE_SIZE` |
+| Float textures | none | none | `W3DN_GetTexFmtInfo()` | `GL_OES_texture_float` |
+| Anisotropic filter | `W3D_Q_ANISOTROPICFILTER`, `W3D_Q_MAXANISOTROPY` | `GL_EXT_texture_filter_anisotropic` | `W3DN_Q_ANISOTROPICFILTER`, `W3DN_Q_MAXANISOTROPY` | `GL_EXT_texture_filter_anisotropic` |
+| Anti-aliasing | `W3D_Q_ANTI_FULLSCREEN` and relatives; driver support not examined | not examined | no query, no context tag | no context tag; not documented |
+| Shader language | none | none | SPIR-V, compiled from GLSL or HLSL during the build | GLSL ES of OpenGL ES 2, `#version 100` |
+
+"Not documented" means that we found no value in the headers, autodocs and readme files and could not read one from a card. The details for the two newer APIs are in [Capability Queries](warp3d_nova.md#capability-queries) and [Limits: Ask at Run Time](opengl_es2_in_practice.md#limits-ask-at-run-time); for MiniGL in [Limits Compiled Into the Library](minigl.md#limits-compiled-into-the-library).
 
 ---
 
@@ -287,11 +313,13 @@ Test for the **screen**, not for the machine. An X5000 can hold two cards of dif
 
 Both are placed in `LIBS:Warp3D/HWdrivers/`; an application sees an ordinary Warp3D driver and needs no change. The readme of Nova 54.16 names three limits of NovaBridge: no chroma test, no line stippling and no logic operations.[^bridges]
 
-**OpenGL 2.x programs.** GL4ES translates desktop OpenGL up to about 2.1 to OpenGL ES 2. It is not part of SDK 54.25; the usual cross-compiler image ([Image and Installer](../12_toolchain/sdk_layout.md#image-and-installer)) adds its headers, a shared object `libGL.so.1` for the clib4 C library, and ported examples in `Examples/GL4ES`.[^gl4es]
+**OpenGL 2.x programs.** GL4ES translates desktop OpenGL up to about 2.1 to OpenGL ES 2. It is not part of SDK 54.25; the usual cross-compiler image ([Image and Installer](../12_toolchain/sdk_layout.md#image-and-installer)) adds its headers, static libraries for newlib and for clib4, a shared object `libGL.so.1` for clib4, and ported examples in `Examples/GL4ES`. It is linked into the program and needs ogles2.library on the user's machine. How a GL4ES program gets its context, the build lines and the limits are in [SDL, GL4ES and Mesa](sdl_gl4es_mesa.md#gl4es).[^gl4es]
 
 **Mesa.** On August 21, 2026 a port of Mesa 26.1.5 was released. Its author states OpenGL up to 4.6 and OpenGL ES up to 3.2, on Southern Islands and Polaris cards, and says that it bypasses both ogles2.library and Warp3DNova.library and talks to the Radeon drivers directly.
 
-The package needs FE Update 3 and the RadeonHD 3.x or 5.x, or the RadeonRX 2.x driver; its author advises against RadeonHD 3.x for its poor performance. The headers of its `mesa.library` are not in SDK 54.25 but in the cross-compiler image, including `MesaIFace` with its `MesaCreateContext`.[^mesa]
+The package needs FE Update 3 and the RadeonHD 3.x or 5.x, or the RadeonRX 2.x driver; its author advises against RadeonHD 3.x for its poor performance. The headers of its `mesa.library` are not in SDK 54.25 but in the cross-compiler image, including `MesaIFace` with its `MesaCreateContext`; [Mesa](sdl_gl4es_mesa.md#mesa) lists the calls of a context's life as the headers give them. We have not built or run a Mesa program.[^mesa]
+
+**SDL.** The SDL 2 and SDL 3 ports are in the same image. Their OpenGL context is one of MiniGL, ogles2 or Mesa, chosen by the version the program asks for: [SDL, GL4ES and Mesa](sdl_gl4es_mesa.md).
 
 GL4ES and NovaBridge meet in Nova; `W3D_SI` and Mesa pass it by:
 
@@ -465,8 +493,13 @@ struct Screen *scr = window->WScreen;
 - [Nova Shaders and Resources](nova_shaders_and_resources.md): from GLSL to a drawn triangle
 - [OpenGL ES 2](opengl_es2.md): the wrapper over Nova
 - [MiniGL](minigl.md): OpenGL 1.x over Warp3D
+- [OpenGL ES 2 in Practice](opengl_es2_in_practice.md): build line, frame loop, textures, limits
+- [SDL, GL4ES and Mesa](sdl_gl4es_mesa.md): the ported layers and their back ends
+- [Full Screen and Frame Loop](../06_graphics/fullscreen_and_frame_loop.md): showing the frame, vertical sync, pacing
+- [RadeonHD and RadeonRX Drivers](../06_graphics/radeon_hd_and_rx_drivers.md): the 2D drivers below Nova
 - [Module Versions](../15_references/module_versions.md): all version strings of the reference volume
 
+[^limitsq]: Query names from `warp3d/warp3d.h`, `Warp3DNova/Warp3DNova.h` and the OpenGL ES 2.0 specification; the MiniGL values were read on the emulated R200 with version 2.21, see [MiniGL](minigl.md). The remaining cells state what `OpenGLES2.doc`, `Warp3DNova.doc` and `warp3d.doc` say or do not say.
 [^warp3d]: Release date from the news page of Haage & Partner, V4 from the Aminet archives, V5 from the AmigaOS wiki (all in References); version date and 1998 copyright in `warp3d/warp3d.h`; vertex arrays and multitexturing in `warp3d.doc/W3D_DrawArray` and `W3D_SetTextureBlend`.
 [^nova]: Concepts from `Warp3DNova.doc`, the year from the Wikipedia article on Warp3D.
 [^steps]: `Warp3DNova.doc/SetViewport`; OpenGL ES 2.0.25 specification, sections 2.12 and 2.13. The picture is compiled from this paragraph.

@@ -32,8 +32,8 @@ Miss one, or describe it in the wrong order, and you may get an error code from 
 
 - A Nova context and a bound frame buffer. Both are made in [Warp3D Nova](warp3d_nova.md), which also has the rules for `Submit()` and `WaitDone()`.
 - A supported card, see [Which Card Runs What](3d_overview.md#which-card-runs-what). Nova itself is part of A-EON's [Enhancer Software](../16_updates/enhancer_software.md), not of AmigaOS.
-- The headers of the Nova developer package.
-- `glslangValidator`, the compiler for shaders, on the machine where you build.
+- The headers of the Nova developer package. They come with Enhancer Software, in its drawer `SDK/Warp3DNova`, and are neither in SDK 54.25 nor in the usual cross-compiler image; [Warp3D Nova](warp3d_nova.md#overview) has the build line.
+- `glslangValidator`, the compiler for shaders, on the machine where you build. The same drawer has a build for AmigaOS in `local/C`; on another system the Khronos tool of the same name serves, with the caveat under [Compile to SPIR-V](#compile-to-spir-v).
 - Basic knowledge of 3D graphics: what a vertex, a matrix and a texture coordinate are.
 
 ---
@@ -212,6 +212,8 @@ The type of a texture is the pair of pixel format and element format, for exampl
 
 Not every combination works on every GPU. RGB with 8 bits per channel is not supported by Southern Islands. Query with `W3DN_GetTexFmtInfo()`.
 
+The rule about bytes covers `W3DNEF_UINT8`. For elements wider than one byte (16-bit and 32-bit integers, floats, depth values, and the packed formats such as `W3DNEF_UINT16_5_6_5`) the description of `TexUpdateImage()` says nothing about byte order. The description of `W3DN_GetTexFmtInfo()` does, in passing: a format counts as not native "even if the only conversion needed is byte-swapping for endianness correction". So the driver swaps, and you pass such elements in the order of the CPU, as you do for vertex data. This is our reading of the autodoc; no texture of that kind was uploaded here.[^wide]
+
 ### Mipmaps and Samplers
 
 *Mipmaps* are smaller copies of the image for distant surfaces. Create the texture with `mipmapped` set to TRUE, upload level 0, and call `TexGenMipMaps(tex, 0, 1000)`; a large last level means "down to the smallest". The feature is `W3DN_Q_MIPMAPGENERATION`. Since 1.58, floating-point textures cannot be mipmapped.
@@ -226,7 +228,7 @@ The defaults of a sampler are nearest filtering and repeat. A NULL texture reads
 
 ## The Complete Unit
 
-This translation unit contains everything from the steps above. Call `quad_create()` once after you have a context, `quad_draw()` between `Clear()` and `Submit()`, and `quad_destroy()` when the GPU is idle.
+This translation unit contains everything from the steps above. Call `quad_create()` once after you have a context, `quad_draw()` between `Clear()` and `Submit()`, and `quad_destroy()` when the GPU is idle. The program around it, with a window, a back buffer, the frame loop and the blit that makes the quad visible, is [Complete Example: a Frame in a Window](warp3d_nova.md#complete-example-a-frame-in-a-window); a comment there marks the three places.
 
 ```c
 /* nova_quad.c: resources for one textured quad.  Link into a program that
@@ -652,6 +654,7 @@ sh = ctx->CompileShaderTags(&err, W3DNTag_DataBuffer, data,
 [^compile]: `Warp3DNova.doc/CompileShader`, compared with `Warp3DNova/Warp3DNova.h`.
 [^vbo]: `Warp3DNova.doc/VBOLock`. Mixed element sizes: known limitations of 1.58 and change log for 54.16, both in the readme.
 [^dbo]: `Warp3DNova.doc`; the restriction to 32-bit types is in the readme, the unused uniform was tried with the compiler.
+[^wide]: `Warp3DNova.doc/W3DN_GetTexFmtInfo`, tag `W3DNFmtTag_NativeTexture`, and `Warp3DNova.doc/TexUpdateImage`; the element formats are in `Warp3DNova/Warp3DNova.h`.
 [^tex]: `Warp3DNova.doc/CreateTexture` for the byte order; `OpenGLES2.doc` for RGB on Southern Islands; the readme for floating-point textures.
 [^unit]: `Warp3DNova.doc/BindShaderDataBuffer` for the copies, change log in the readme for HelloTriangle.
 [^rtt]: `Warp3DNova.doc/FBBindBuffer` for the sizes of the attachments.

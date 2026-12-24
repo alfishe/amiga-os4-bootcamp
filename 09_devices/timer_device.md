@@ -89,7 +89,7 @@ Start from the task. Often the answer is not a request at all:
 Do not use a timer request:
 
 - **to poll.** If the thing you wait for can send a signal or a message, wait for that, and use the timer only as the limit;
-- **to pace sound or video.** The sound card has its own clock, which will not agree with the time base; [AHI Audio](ahi_audio.md) shows by how much. Count the frames that were played;
+- **as the clock of a picture that has sound.** While sound plays, the sound card is the master clock: it will not agree with the time base ([Sound](ahi_audio.md#complete-example-a-gapless-stream) shows by how much), so derive the time from the frames that were played, as [Playback Position](sound_for_games.md#playback-position) shows. Silent video and the logic of a game have no such master and use `ReadEClock()` and `UNIT_WAITECLOCK`, as in [A Beat Without Drift](#complete-example-a-beat-without-drift);
 - **where a late answer is an error.** No upper limit is guaranteed, see [Latency](#latency-how-late-a-request-comes-back).
 
 ---
@@ -162,6 +162,17 @@ For comparison, the calls that need no request, and `Delay()`, timed in the same
 | `GetSysTime()` | 247 ns |
 | `MicroDelay(10)` | 10.96 µs |
 | `IDOS->Delay(1)`, `Delay(5)` | 20.2 ms, 101.3 ms |
+
+### Pacing Frames With a Timer
+
+A game at 60 pictures per second has 16.7 ms per frame, and the table above has no figure for real hardware: how late a request returns on an X5000 or a Sam460ex **was not measured**. What the table does show holds everywhere: a request is never early, usually a little late, and now and then very late, because other tasks run first. A frame loop should therefore:
+
+1. take the time with `ReadEClock()` at the start of each frame and compute the game's step from the measured difference, not from an assumed 16.7 ms;
+2. wait with `UNIT_WAITECLOCK` for an absolute time, the start of the next frame, so that one late wake-up does not shift all later frames;
+3. never fill the rest of a frame with a busy loop: a loop that does not wait starves every task of lower priority, and above priority 1 that includes the compositor, see [What Can Stop the Screen](../06_graphics/window_to_screen.md#what-can-stop-the-screen);
+4. measure its own lateness for a second at start if it must know: the difference between the requested and the real wake-up time is two `ReadEClock()` calls.
+
+Where the picture is synchronized to the monitor, the wait for the vertical blank takes the place of the timer: [Full Screen and Frame Loop](../06_graphics/fullscreen_and_frame_loop.md).
 
 ---
 

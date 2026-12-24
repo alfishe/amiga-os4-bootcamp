@@ -12,9 +12,9 @@ A program that needs memory while it runs asks exec, the kernel of AmigaOS, for 
 
 You always say what the memory is **for**. There are three types: `MEMF_PRIVATE` for data that only your program uses, `MEMF_SHARED` for data that other tasks or devices also see, and `MEMF_EXECUTABLE` for machine code. Everything else, such as clearing the block or aligning it, is a separate option.
 
-AmigaOS 3.x asked a different question: **where** should the memory be? Its flags described hardware, *chip memory* that the custom chips could reach and *fast memory* that only the processor used. The machines designed for AmigaOS 4 have one kind of RAM. A Memory Management Unit (MMU) maps it to the addresses that programs see, so the place no longer matters to a program.
+Three things differ from what a programmer from Linux or Windows expects. **Nothing is freed when the program ends**: a block that you do not give back is lost until the next restart. **All programs share one heap**, so a wrong pointer can damage another program, and "private" is a promise, not a wall. And a request for **zero bytes** is an error, not an empty block. The sections below take them in turn; if all you need is the heap of standard C, read [malloc() and AllocVecTags()](#malloc-and-allocvectags) first.
 
-The old flag names still exist, and that is the main trap when you port a program. `MEMF_ANY`, the usual flag of 3.x for "any memory", is not one of the three types: `AllocVecTags()` returns NULL for it, however much memory is free. The same happens with combinations such as `MEMF_SHARED | MEMF_CLEAR`.[^types]
+If you come from AmigaOS 3.x: there the flags said **where** the memory should be, *chip memory* for the custom chips or *fast memory* for the processor alone. The machines designed for AmigaOS 4 have one kind of RAM, so the place no longer matters. The old flag names still exist, and that is the main trap when you port a program. `MEMF_ANY`, the usual flag of 3.x for "any memory", is not one of the three types: `AllocVecTags()` returns NULL for it, however much memory is free. The same happens with combinations such as `MEMF_SHARED | MEMF_CLEAR`. [The Old Calls](#the-old-calls) has the translation.[^types]
 
 You should know what a pointer and a task are; [Tasks and Scheduling](tasks_and_scheduling.md) explains the latter. What lies below the allocator is in [Memory System Internals](memory_system_internals.md).
 
@@ -47,7 +47,7 @@ The first argument is the size in bytes. After it comes a list of tags, pairs of
 | Many blocks of different sizes, freed together | a [memory pool](#pools) |
 | A message port, an I/O request, a mutex | `AllocSysObjectTags()`, never a raw block |
 | A bitmap | `AllocBitMapTags()`, see [Bitmaps and RastPorts](../06_graphics/bitmaps_and_rastports.md) |
-| Plain portable C | `malloc()` of the C library, see [C Runtimes](../12_toolchain/c_runtimes.md) |
+| Plain portable C, data of your own program | `malloc()` of the C library, see [malloc() and AllocVecTags()](#malloc-and-allocvectags) |
 
 ---
 
@@ -115,7 +115,7 @@ flowchart TB
 
 *The way back from the handlers to the search is a loop: exec tries again as long as something was freed.*[^path]
 
-The first box after the request is the one to remember. The kernel guards its memory areas with a semaphore, so **an allocation can wait**, and waiting inside `Forbid()` lets other tasks run. Before the search the size is rounded up to a multiple of 16 bytes.
+The first box after the request is the one to remember. The kernel guards its memory areas with a semaphore, so **an allocation can wait**. That matters to code that has called `Forbid()` (stops task switching until the matching `Permit()`; see [Synchronization](synchronization.md#forbid-and-disable)): a wait inside it lets other tasks run, and the protection is gone. Before the search the size is rounded up to a multiple of 16 bytes.
 
 If memory is short, exec calls the handlers installed with `AddMemHandler()`. One of them, at priority 0, expunges unused libraries and devices. A handler of your own must not break the `Forbid()` under which it is called, so it cannot wait either. The kernel also holds the lock of the memory areas at that moment ([Memory System Internals](memory_system_internals.md#when-memory-runs-out)).[^handlers]
 
@@ -145,6 +145,24 @@ Memory is mapped when you allocate it, not when you touch it. After an allocatio
 exec 54.30 and 54.57 test the size first and return NULL for every type. Code that treats NULL as "out of memory" then reports a false error.
 
 exec 53.89 has no such test, and there it gets worse. A plain `MEMF_SHARED` request returned a valid pointer, to a slot of 16 bytes. A request that goes to whole pages, however, asks for 0 pages, and the kernel computes the index −1 into a cache table. When we tried it with `MEMF_EXECUTABLE`, the program died in the kernel and the system did not recover ([K10](../13_diagnostics/known_defects.md#k10-zero-bytes-of-executable-memory)). By the code, `AVT_Alignment` above 16 takes the same path.[^zero] Test the size before the call.
+
+---
+
+## malloc() and AllocVecTags()
+
+An application written in C may use `malloc()` for nearly everything, and for its own data that is the better choice. The two differ in who cleans up and in what may leave the program:[^malloc]
+
+| | `malloc()`, `free()` | `AllocVecTags()`, `FreeVec()` |
+|---|---|---|
+| Who manages the block | the C library, in a heap per program that it takes from exec in larger pieces | exec |
+| At the end of the program | released with the heap, also what you forgot | **stays allocated** until the restart |
+| Requested type | not yours to choose; clib2 asks for `MEMF_PRIVATE`, for newlib it is not documented | you say `MEMF_PRIVATE`, `MEMF_SHARED` or `MEMF_EXECUTABLE` |
+| May another program keep or free the block | **no**: it dies with your heap, and `free()` elsewhere belongs to another heap | yes with `MEMF_SHARED`; whoever has it last calls `FreeVec()` |
+| May a helper task or process of the same program use it | yes, while the program runs; see the limits per C library in [C Runtimes](../12_toolchain/c_runtimes.md#memory-what-is-behind-malloc) | yes |
+| Alignment, clearing, locking, executable memory | no | tags |
+| Seen by the kernel's debugging aids (munging, guard pages) | only the large pieces | every block |
+
+So which block may hang behind a message? "Private" in the sense of the contract is everything that was not requested as `MEMF_SHARED`: a variable on the stack, a `malloc()` block, a `MEMF_PRIVATE` block. On the kernels examined here another task can read and write all of them ([Why Private Memory Is Not Private](#why-private-memory-is-not-private)), so a pointer to a `malloc()` buffer in a message to your own helper works, as long as the buffer outlives the use. The documentation promises it only for `MEMF_SHARED`. Our advice: `malloc()` for what stays inside one task, `MEMF_SHARED` for the message itself and for everything another task touches, and always for memory that can outlive your program.
 
 ---
 
@@ -183,7 +201,7 @@ How much that saves, for 1000 operations on 64-byte blocks. These are timings fr
 | `AllocVecPooled()` / `FreeVecPooled()` | 0.56 ms | 0.16 ms |
 | `ItemPoolAlloc()` / `ItemPoolFree()` | 0.42 ms | 0.07 ms |
 
-**Pools are not thread safe by default.** Set `ASOPOOL_Protected` or `ASOITEM_Protected` to TRUE when several tasks use the pool, or hold your own mutex. `Forbid()` is no substitute, because the pool may call the allocator, and the allocator may wait.
+**Pools are not thread safe by default.** Set `ASOPOOL_Protected` or `ASOITEM_Protected` to TRUE when several tasks use the pool, or hold your own mutex. `Forbid()` is no substitute, because the pool may call the allocator, and the allocator may wait, which ends the `Forbid()`.
 
 ---
 
@@ -416,6 +434,9 @@ A use-after-free does not stay local, because the heap is shared: the block may 
 
 - [Memory System Internals](memory_system_internals.md)
 - [ExecSG Overview](execsg_overview.md)
+- [Synchronization](synchronization.md)
+- [Lists and Nodes](lists_and_nodes.md)
+- [C Runtimes](../12_toolchain/c_runtimes.md)
 - [Virtual Memory and Pager](virtual_memory_pager.md)
 - [Libraries and Interfaces](libraries_and_interfaces.md)
 - [ELF Executables](../04_executables/elf_executables.md)
@@ -423,7 +444,7 @@ A use-after-free does not stay local, because the heap is shared: the block may 
 [^types]: `exec.doc/AllocVecTagList`, and tried on exec 53.89, 54.30 and 54.57 with `MEMF_ANY`, `MEMF_PUBLIC`, `MEMF_FAST`, `MEMF_VIRTUAL` and `MEMF_CHIP`: NULL each time.
 [^heaps]: Purposes from `exec.doc/AllocVecTagList`. Measured on the emulated X5000 with 2 GiB, one 64 KiB block each, exec 53.89: shared and private both at 0x58745000 with page attributes 0x080 (read/write), executable at 0x7F6EA000 with 0x280 (read/write/execute). The addresses vary; types and attributes are the same in 54.30 and 54.57.
 [^typeofmem]: 0x180F is `MEMF_PUBLIC | MEMF_CHIP | MEMF_FAST | MEMF_VIRTUAL | MEMF_PRIVATE | MEMF_SHARED`; an executable block returns 0x1810. Values measured on exec 53.89, 54.30 and 54.57, the reason read in the disassembly of `kernel.debug` 53.89.
-[^default]: The code of 53.89, 54.30 and 54.57 loads 0x1000, `MEMF_SHARED`, before it reads the tags (stock kernel 54.57: 0x0103906C).
+[^default]: The code of 53.89, 54.30 and 54.57 loads 0x1000, `MEMF_SHARED`, before it reads the tags (stock kernel 54.57: 0x0103906C). Kernel addresses in these footnotes are link addresses; in a running X5000 the kernel's code lies 0x007FFF80 higher, see [Relocation](../02_boot/kicklayout_and_loader.md#relocation).
 [^private]: Disassembly of exec 53.89; the warning stands in `exec.doc/AllocSysObject`.
 [^path]: `AllocVecTagList()` in the disassembly of `kernel.debug` 53.89.
 [^handlers]: `exec.doc/AddMemHandler`; that the lock is held was read in the disassembly of exec 54.30. Rounding: `MEM_BLOCKSIZE` in `exec/memory.h`. The autodoc mentions the wait under `AVT_Wait`.
@@ -439,3 +460,4 @@ A use-after-free does not stay local, because the heap is shared: the block may 
 [^dma]: `exec.doc/StartDMA`, `GetDMAList` and `EndDMA`.
 [^pitfalls]: The log text and the alert under the lock were read in the disassembly of exec 53.89; the second is defect D2 in x5000-emu, `docs/os4-defects.md`. The exception in pitfall 3 and the wait in an interrupt are conclusions from the page attributes and from the semaphore above; `exec.doc/AllocMem` has the rule for interrupts, `exec.doc/AllocSysObject` the tracking.
 [^others]: AmigaOS 3.x: [NDK 3.2](https://aminet.net/package/dev/misc/NDK3.2), `exec.doc/AllocMem`, `AllocVec`, `CreatePool` and `CachePreDMA`, and `exec/memory.h`, which has no flag for executable memory. Linux: [mmap(2)](https://man7.org/linux/man-pages/man2/mmap.2.html), [overcommit accounting](https://docs.kernel.org/mm/overcommit-accounting.html), [slab cache](https://docs.kernel.org/core-api/mm-api.html), [DMA API](https://docs.kernel.org/core-api/dma-api.html).
+[^malloc]: The rows about the C libraries summarize [C Runtimes](../12_toolchain/c_runtimes.md#memory-what-is-behind-malloc), which names the sources and the tests; munging and `malloc()`: [Debugging Programs](../12_toolchain/debugging_programs.md#step-4-munging-freed-and-uninitialized-memory). The promise for `MEMF_SHARED` only: `exec.doc/AllocVecTagList`.

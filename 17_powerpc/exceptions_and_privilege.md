@@ -60,7 +60,7 @@ These numbers mean the same on all machines. How to go on from there to the faul
 | `0x200` | machine check | an error on the bus or in a memory, not an ordinary bad pointer |
 | `0x300` | data access | bad pointer in a load or store |
 | `0x400` | instruction access | jump through a bad pointer, or into memory [without the execute right](mmu.md#1-the-heap-jump-executing-from-memf_shared) |
-| `0x600` | alignment | for example [`dcbz` on video memory](caches_and_dma.md#5-dcbz-on-video-memory) |
+| `0x600` | alignment | a `float` loaded from an odd address, or `lwarx` on a misaligned word: [Alignment](../01_hardware/powerpc_for_os4.md#alignment). Other misaligned accesses never reach a report, see [What the Kernel Handles Without a Report](#what-the-kernel-handles-without-a-report) |
 | `0x700` | program | illegal or privileged instruction, `trap`, see [The Program Exception](#the-program-exception) |
 
 ---
@@ -80,6 +80,10 @@ The machine state register (MSR) is the mode of the processor. Everything that a
 | `0x00000020`, `0x00000010` | IR, DR | address translation on, for instructions and data | 60x, 7xx, 74xx, PA6T |
 | the same two bits | IS, DS | **which** of two address spaces is used; translation is always on | 440EP, 460EX, e500v2, e5500 |
 | `0x00020000` | CE | critical interrupts allowed | 440EP, 460EX, e500v2, e5500 |
+| `0x00000200` | DE | debug exceptions allowed | 440EP, 460EX, e500v2, e5500 |
+| `0x00000800`, `0x00000100` | FE0, FE1 | together not 0: an [enabled floating-point exception](floating_point_and_vectors.md#exceptions-do-not-interrupt-a-program) interrupts the program | all with an FPU |
+| `0x00000040` | IP | vectors at `0xFFF00000` instead of 0 | 60x, 7xx, 74xx |
+| `0x80000000` | CM | 64-bit computation mode | e5500; 0 in every value we saw, the kernel runs the core as a 32-bit machine |
 
 Look at the pair at `0x30`. The same bits, set in the same way by the kernels of both families, have different meanings. On a 7447A clearing DR gives access to physical memory. On an e5500 it selects the other half of the TLB (translation lookaside buffer) entries, and there is no way to switch translation off.
 
@@ -129,7 +133,7 @@ sequenceDiagram
 
 1. **Hardware.** The CPU writes the address of the instruction to SRR0 and the MSR to SRR1. It loads an MSR in which only ME, CE, DE and RI survive: supervisor mode, no interrupts, **no floating point**. It does not touch the stack and saves no general register.
 2. **Two registers free.** The stub parks r1 and r3 in SPRG8 and SPRG9, special registers without a function. 54.30, and the kernels of the other boards in 54.57, use SPRG1 to SPRG3 and one more jump.
-3. **MSR for the kernel.** It sets FP, ME, IS and DS and clears EE and CE.
+3. **MSR for the kernel.** It sets FP, ME, IS and DS and clears EE and CE. IS and DS bring the processor back to address space 1, where the kernel is mapped; the hardware had switched to space 0 in step 1.
 4. **Stack.** SPRG0 points to the exception stack. The stub takes the pointer and stores it back lowered by 4096 bytes. A second exception inside the handler thus gets its own 4 KB. In the other six kernels the step is 8192 bytes.
 5. **Context.** 992 bytes are reserved; `struct ExceptionContext` begins 16 bytes above the stack pointer. After SRR0 and SRR1 are in memory the stub sets RI: from here on the state could be recovered. It then saves the general registers, CR, XER, CTR, LR, and the FPU registers **only if FP was set** in SRR1.
 6. **Reason.** ESR goes to `dsisr`, DEAR to `dar`, the vector offset to `Traptype`. The field names are those of the older design; the *bits* in `dsisr` are those of the ESR on this machine.
@@ -138,7 +142,22 @@ sequenceDiagram
 
 Step 6 is the one that breaks portable handlers. The mask for "it was a store" is `0x00800000` in the ESR of the e5500, while DSISR on the older design has its own layout, so code that decodes `Context->dsisr` works on one family only. `Context->dar` and `Context->ip` are portable.
 
-Interrupts from devices take the same way through steps 1 to 5 with a shorter context, and end in the MPIC code: [Interrupts and Exceptions](../03_exec/interrupts_and_exceptions.md#from-the-line-to-the-handler). On the way out of an external interrupt the kernel also runs soft interrupts and, if neither `Forbid()` nor `Disable()` is active, the scheduler.
+Interrupts from devices take the same way through steps 1 to 5 and end in the MPIC code: [Interrupts and Exceptions](../03_exec/interrupts_and_exceptions.md#from-the-line-to-the-handler). The context may be incomplete there: it can lack r14 to r31, the registers that a C function must preserve anyway. The exit code tests the flag `ECF_FULL_GPRS` of the context before it loads them, so a stub is free to save only the registers that a C function may destroy and to leave the flag clear; the header `exec/interrupts.h` calls r14 to r31 invalid in that case. Which stub of which kernel does so was not determined: the test was read in 54.57, and the servers that we ran on 53.89 always saw the full set. On the way out of an external interrupt the kernel also runs soft interrupts and, if neither `Forbid()` nor `Disable()` is active, the scheduler.
+
+### Which Address Space at Which Step
+
+Book E cannot switch translation off, so the stub itself needs valid translations from its first instruction. They come from TLB1, the table of fixed mappings that the kernel writes at start and that is described in [TLB1: What Is Mapped for Good](mmu.md#tlb1-what-is-mapped-for-good):[^spaces]
+
+| Step | IS, DS | Code runs at | Mapped by |
+|---|---|---|---|
+| 1, 2: entry, registers parked | 0, 0 | the vector in low memory, then the kernel code at 0x018xxxxx | the 1:1 entry for the first GiB in space 0 |
+| first store to the exception stack, in 53.89 and 54.30 | 0, 0 | kernel code | the same entry; the stack lies in the Kickstart data at 0x02xxxxxx |
+| 3 and later: SRR0 and SRR1 saved, context filled, C code | 1, 1 | kernel code | the entries of space 1 for the Kickstart code and data |
+| TLB miss handler, all of it | 0, 0 | kernel code | the 1:1 entry; it touches only the page table and saves its registers in SPRGs |
+
+Every address that the stub touches before SRR0 and SRR1 are in memory is thus covered by a protected TLB1 entry in the space that is active at that moment. A TLB miss, which would overwrite the same two registers, cannot happen in this window as long as SPRG0 points into the Kickstart data. In 53.89 and 54.30 the miss handler also uses SPRG1 and SPRG2, the registers in which these stubs park LR and r1, so the kernel depends on this. It is our conclusion from the code and from the TLB1 that crash reports print; nobody provoked a miss there to see what happens.
+
+The addresses in the footnotes of this page are **link addresses**. The code of an X5000 kernel is linked at 0x01000080 and loaded at 0x01800000, so a breakpoint belongs at the link address plus 0x007FFF80. This was checked in the files of 53.89 and 54.30, stock and debug; the log of 54.57 shows the same load address. [Relocation](../02_boot/kicklayout_and_loader.md#relocation) has the distances of the other sections.
 
 ---
 
@@ -153,7 +172,7 @@ The designs differ in where the processor jumps, where it saves the return addre
 | Return | `rfi` | `rfid` | `rfi`, `rfci`; on the 460EX and e5500 also `rfmci`, on the e5500 also `rfdi` |
 | Reason of a program exception | bits in SRR1 | bits in SRR1 | ESR, the exception syndrome register |
 | Bad address, reason of a data fault | DAR, DSISR | DAR, DSISR | DEAR, ESR |
-| MMU state after the jump | translation off | translation off | translation on, address space 0 |
+| MMU state after the jump | translation off | translation off | translation on, [address space 0](#which-address-space-at-which-step) |
 | TLB miss | hardware walks a hash table (603e: software) | hardware, plus segment faults | always software |
 
 ### What the Kernels Install
@@ -179,7 +198,7 @@ The offsets from `0x100` to `0xC00` are the same on all boards, although the Boo
 
 ### The Vectors of the X5000
 
-The e5500 has one 16-byte aligned offset register per exception type, and the registers contain nothing useful after reset. The kernel sets the base IVPR to 0 and the offsets as follows:[^ivors]
+The e5500 has one 16-byte aligned offset register per exception type, and the registers contain nothing useful after reset. The base, IVPR, is 0, and the kernel sets the offsets as follows. Who makes the base 0 depends on the kernel: 54.30 writes it, 53.89 contains no write to IVPR and relies on the value it finds, and 54.57 was not examined for it ([Registers Written Once at Start](kernel_register_use.md#registers-written-once-at-start)).[^ivors]
 
 | Register | Offset | Exception | Saved in | Return |
 |---|---|---|---|---|
@@ -253,8 +272,10 @@ Before anything is reported, some cases are dealt with silently. They explain wh
 | Instruction | Where | What happens |
 |---|---|---|
 | `lswi`, `lswx`, `stswi`, `stswx` (string loads and stores) | X5000 kernel | emulated in software; Freescale cores of this line do not have them |
-| an unknown member of the `sync` group (opcode 31, extended opcode 598) | X5000 kernel | skipped, `ip` + 4 |
+| an instruction with primary opcode 31 and extended opcode 598, the encoding of `sync`, that the core reports as illegal | X5000 kernel, 54.30 and 54.57 | skipped, `ip` + 4 |
 | `lwz` or `lwzx` from address 4, on a data fault | X5000, and the same function in the AmigaOne kernel | the target register gets the pointer to ExecBase |
+
+The second row needs a word. The handler does not compare a whole instruction: it masks the word down to the two opcode fields, so `sync` with any value in its other fields passes, for example the forms `lwsync` and `ptesync` of newer architecture versions, which differ from `sync` in one field. Which of these words a real e5500 rejects as illegal, and which module contains one, was not looked for; under the emulator all forms execute and the path was never taken.
 
 The last line keeps an old habit alive. On a 68k Amiga the longword at address 4 is the pointer to ExecBase. On OS 4 page 0 is not mapped, so the read faults, and the first thing the data fault handler does is to look at the failing instruction. If the address is 4 and the instruction is `lwz` or `lwzx`, it supplies the value and goes on. A native program that reads `*(struct ExecBase **)4` thus gets the right answer on every machine we tried, but through a complete exception. `lwzu`, a load of a half word, or an access through a floating-point register is not covered.[^emulated]
 
@@ -274,6 +295,27 @@ rfi                     ; repeat the instruction, now with FPU
 ```
 
 From then on the task keeps the bit, also over task switches, and each of its exceptions saves 32 more registers. A task that never touches the FPU never pays for it. The AmigaOne and X1000 kernels do the same at `0xF20` with the VEC bit and load the vector status register.[^lazy]
+
+---
+
+## What the Kernel Handles Without a Report
+
+Several vectors have cases that end without a crash report and without a call of the task's trap handler. This table gathers them; "read" names the kernels in whose code the case was found:[^silent]
+
+| Vector | Case | Read in | Result |
+|---|---|---|---|
+| `0x300` | `lwz` or `lwzx` from address 4 | X5000 54.57, AmigaOne 54.57; run on four emulated machines | the pointer to ExecBase, see [above](#instructions-that-the-kernel-emulates) |
+| `0x300`, `0x400` | the page belongs to a memory area with a fault handler | all | the pager supplies the page and the access is repeated: [Virtual Memory](../03_exec/virtual_memory_pager.md) |
+| `0x600` | misaligned `lfd`, `stfd` and their update and indexed forms | X5000 53.89 | completed in software |
+| `0x600` | `dcbz` that the core refuses, for example on memory that is not cached | X5000 53.89 | 32 bytes are cleared, whatever the line size |
+| `0x700` | `mfmsr` at the address of the mode switch routine | all seven kernels of 54.57 | [the mode changes](#superstate-and-supervisor-a-privileged-instruction-as-a-call) |
+| `0x700` | `lswi`, `lswx`, `stswi`, `stswx` | X5000 53.89, 54.30, 54.57 | emulated |
+| `0x700` | illegal instruction with the opcodes of `sync` | X5000 54.30, 54.57; not in 53.89 | skipped |
+| `0x800` | first floating-point instruction of a task | all but Classic | FP is set and the instruction repeated, see [below](#fpu-and-altivec-off-until-used) |
+| `0xF20` | first AltiVec instruction of a task | AmigaOne, X1000 | VEC is set and the instruction repeated |
+| `0x1100`, `0x1800` | TLB miss with a valid entry in the page table | X5000 | the entry is loaded: [MMU](mmu.md#the-page-table-and-the-miss-handler) |
+
+Everything else on these vectors goes to the debugger hook, the trap handler of the task and the crash report. For the alignment vector that includes misaligned `lfs` and `stfs`, `lmw`, `stmw`, `lwarx` and `stwcx.`; the full table is in [Alignment](../01_hardware/powerpc_for_os4.md#alignment). The alignment handler was read in 53.89 only. The files of 54.30 contain the same message text for an emulated access, but its handler and that of 54.57 were not compared, and neither were the alignment handlers of the other boards.
 
 ---
 
@@ -327,7 +369,7 @@ So a switch costs one exception, not a function call: do not switch per element 
 
 ### The System Call Instruction
 
-`sc` is not the programming interface that it is on other systems. The handler takes a **function address** from r3 and calls it in supervisor mode with the context as argument. exec uses it in a few places of its own, for example to switch tasks. There are no call numbers and no table. A library function such as `IExec->AllocVecTags()` is an ordinary call in user mode.
+`sc` is not the programming interface that it is on other systems. The handler takes a **function address** from r3 and calls it in supervisor mode with the context as argument. exec uses it in a few places of its own, for example to switch tasks: [What a Task Switch Saves and Restores](../03_exec/tasks_and_scheduling.md#what-a-task-switch-saves-and-restores) follows that path from `Wait()` to the next task. There are no call numbers and no table. A library function such as `IExec->AllocVecTags()` is an ordinary call in user mode.
 
 ---
 
@@ -582,6 +624,7 @@ Whether the wrong register pairs ever do harm on real hardware has not been test
 - [ExecSG Overview](../03_exec/execsg_overview.md) — why there are two modes and what is protected
 - [Interrupts and Timers](../01_hardware/interrupts_and_timers.md) — MPIC, decrementer, time base
 - [MMU](mmu.md) — what the TLB miss vectors do
+- [Special Registers and Privileged Instructions of the X5000 Kernels](kernel_register_use.md) — every SPR the kernels touch, and where they wait for a bit
 - [Instruction Set](instruction_set.md) — reading the disassembly quoted here
 - [Known Defects](../13_diagnostics/known_defects.md) — K8 and K9, the broken program exception
 - [Crash Logs](../13_diagnostics/crash_logs.md) — from a trap type to the failing line
@@ -591,13 +634,15 @@ Whether the wrong register pairs ever do harm on real hardware has not been test
 [^modes]: The example program on four emulated machines. It printed supervisor values; the user mode values are the same with PR added. On the Sam460ex the main program had CE set and the new task had not; the reason was not looked for.
 [^designs]: Book E: EREF 2.0 and e5500 manual, sections 4.1, 4.8 and 4.9; `rfmci` of the 460EX: Linux `head_44x.S`. The first two columns from the kernels for these boards, exec 54.57, which use exactly these registers and return instructions.
 [^stubs]: Table of stubs in the debug kernels of 54.57. The Sam460 sets its IVORs at `0x01000458` (stock), with the same offsets as the X5000 up to IVOR15. High vectors: read in the Classic kernel, and seen on a running system with 53.70, where IP is set in every task and code stands at `0xFFF00700`.
-[^ivors]: Reset state: e5500 manual, section 4.8. All offsets but the last were read back from the emulated X5000 with 54.30; IVOR41 is from the kernel code. Save registers and returns: e5500 manual, sections 4.1.1 to 4.1.4 and 4.9.
+[^ivors]: Reset state: e5500 manual, section 4.8. IVPR and all offsets but the last were read back from the emulated X5000 with 54.30; IVOR41 is from the kernel code. The write to IVPR, present in 54.30 and absent in 53.89: scan of the instruction words of both kernel files, as described in the linked article. Save registers and returns: e5500 manual, sections 4.1.1 to 4.1.4 and 4.9.
 [^path]: Disassembly of the X5000 debug kernel 54.57, stub at `0x01008034`. Store bit in the ESR: e5500 manual, table 2-7.
 [^levels]: Levels, registers and return instructions, in the picture and the table: e5500 Core Reference Manual Rev. 4, sections 4.1.1 to 4.1.4. The upper lane is a possible course that follows from the rule, not an observed one.
 [^wrongpair]: Disassembly of the debug kernels. X5000 54.57, FPU test at `0x010008AC` and `0x01007324`; Sam460 54.57, `0x01006A70` and `0x01006CD4`. What would go wrong is our conclusion. Linux: `cpu_specs_44x.h`, `head_44x.S` and `head_booke.h`, see References.
 [^reasons]: Disassembly, exec 54.57. The ESR masks agree with tables 4-16 and 2-7 of the e5500 manual.
 [^works]: Run on the emulated machines. For the last column the handler of an earlier trap had set FE0 and FE1 in the saved MSR, and the program had set `ZE`.
-[^emulated]: Disassembly, exec 54.57; the AmigaOne and X1000 kernels contain no emulation of string instructions or `sync`. Missing string instructions: EREF 2.0, description of XER. The read from address 4 was run on the X5000, Pegasos II and Sam460ex with 54.30 and on Classic with 53.70, all emulated.
+[^emulated]: Disassembly, exec 54.57; the comparison for `sync` is also in the X5000 kernel 54.30 (0x01005DFC) and not in 53.89, and it tests the word masked with `0x7FE` against 1196. The AmigaOne and X1000 kernels contain no emulation of string instructions or `sync`. Missing string instructions: EREF 2.0, description of XER. The read from address 4 was run on the X5000, Pegasos II and Sam460ex with 54.30 and on Classic with 53.70, all emulated.
+[^spaces]: Order of the instructions: stubs of the X5000 kernels 53.89 (0x01000494 and 0x010004B8) and 54.30. TLB1: crash reports of the debug kernels 54.30 and 54.57 on the emulated X5000, which also give `Current kernel stack pointer: 0x022797A0` for 54.57. Miss handler: 53.89, 0x010013F8; 54.30, 0x0100404C. That the hardware clears IS and DS: EREF 2.0, chapter 7.
+[^silent]: Program vector: comparison of the instruction word in 53.89 (0x01003110) and 54.30 (0x01005DC4); 54.57 as described above. Alignment: handler of `kernel.debug` 53.89, see [PowerPC for AmigaOS 4](../01_hardware/powerpc_for_os4.md#alignment). The other rows are described with their sources in the sections they link to.
 [^lazy]: The stub: X5000 54.57 debug, `0x01008000`. That the bit appears and stays was observed with the example program.
 [^door]: Disassembly of the X5000 debug kernel 54.57: routine at `0x010071D0`, comparison at `0x01008ABC` to `0x01008B0C`.
 [^userstate]: `exec.doc/SuperState` and `exec.doc/UserState`; the single stack since V50 is also in the first one.

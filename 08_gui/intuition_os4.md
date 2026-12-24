@@ -37,15 +37,15 @@ IIntuition->SetWindowAttrs(win, WA_Title, "Hello again", TAG_DONE);
 IIntuition->CloseWindow(win);
 ```
 
-Events arrive as messages at `win->UserPort`, and only those that `WA_IDCMP` names. IDCMP is the Intuition Direct Communications Message Port. The [complete example](#example-two-windows-one-port-wheel) shows the loop that reads them.
+Events arrive as messages at `win->UserPort`, and only those that `WA_IDCMP` names. IDCMP is the Intuition Direct Communications Message Port. This window names no screen, so it opens on the default public screen, which is the Workbench unless the user chose another. A *public screen* is one on which other programs may open windows; `WA_PubScreenName` names a particular one, and the [glossary](../00_overview/glossary.md) has the other terms of the desktop.[^pubscreen] The [complete example](#example-two-windows-one-port-wheel) shows the loop that reads them.
 
 ### When to Use What
 
 | Goal | Choice |
 |---|---|
 | Form, dialog, tool with buttons | window.class, [ReAction Basics](reaction_basics.md) |
-| Game or video in a window | Intuition window, own drawing, `WA_UserPort` if there are several |
-| Full screen without compositing | Own screen, `SA_Compositing` FALSE; see [Displays and Modes](../06_graphics/displays_and_modes.md) |
+| Game or video in a window | Intuition window, own drawing, `WA_UserPort` if there are several. Frame loop: [Full Screen and Frame Loop](../06_graphics/fullscreen_and_frame_loop.md); message classes for keys and mouse, and what to do on `IDCMP_INACTIVEWINDOW`: [Input for Games](game_input.md#the-messages-a-game-needs) |
+| Full screen, pointer hidden | Own screen with `SA_LikeWorkbench` and `SA_Compositing` FALSE, a backdrop window with `WA_PointerType, POINTERTYPE_NONE` over all of it: [The Recipe for Full Screen](../06_graphics/fullscreen_and_frame_loop.md#the-recipe-for-full-screen) |
 | Palette or toolbar | `WA_ToolBox`, handle `AWCODE_INTERIM` |
 | Skinned window | `WA_Borderless` with `WA_AlphaClips`; keep a keyboard way to close it |
 | Window that must be visible for a moment | `WindowToFront()` on a user action, not `WA_StayTop` |
@@ -65,7 +65,9 @@ All 124 functions of the 3.1 library still exist ([API coverage](../15_reference
 | Several windows on one port | `CloseWindowSafely()`, copied from the autodoc | `WA_UserPort` (V50) |
 | Mouse wheel | none in V40; added in 3.2 (V47) | `IDCMP_EXTENDEDMOUSE` (V51) |
 | Window shape, transparency, shadow | rectangles, opaque | `WA_ShapeRegion` (V50), `WA_Opaqueness` and others (V53) |
-| Menus | `struct Menu` chains | The same, plus menu objects and context menus (V54) |
+| Menus | `struct Menu` chains | The same, plus menu objects and context menus (V54): [Menus, Requesters and Icons](menus_requesters_icons.md) |
+| GadTools gadgets and menus, ASL requesters | gadtools.library, asl.library | All 19 functions of gadtools.library behind `IGadTools->`; in asl.library only the three oldest names changed, see [API coverage](../15_references/os3_api_coverage.md). For new forms use [ReAction](reaction_basics.md) |
+| MUI | separate package | Ships with the system; not described in this base, see [Sources That Use MUI](../12_toolchain/porting_3x_sources.md#sources-that-use-mui) |
 | BOOPSI calls | `DoMethod()` in amiga.lib | Methods of the interface, `IIntuition->IDoMethod()` (V50) |
 | Look of the system | pens in `DrawInfo` | 45 pens, gradients, images: GUI preferences (V50) |
 
@@ -206,7 +208,7 @@ struct ExtIntuiMessage
 | Class | Code | Since | Meaning |
 |---|---|---|---|
 | `IDCMP_EXTENDEDMOUSE` | `IMSGCODE_INTUIWHEELDATA` (0x8000) | V51 | `IAddress` points to `struct IntuiWheelData` |
-| `IDCMP_EXTENDEDKEYBOARD` | `IMSGCODE_INTUIRAWKEYDATA` (0x4000) | V51 | `IAddress` points to `struct IntuiRawKeyData`, 16-bit key codes, for example media keys |
+| `IDCMP_EXTENDEDKEYBOARD` | `IMSGCODE_INTUIRAWKEYDATA` (0x4000) | V51 | `IAddress` points to `struct IntuiRawKeyData` with a 16-bit key code. `libraries/keymap.h` defines three such codes, F13 to F15 (0x0103 to 0x0105); the media keys have ordinary 8-bit codes there, 0x72 to 0x77 |
 | `IDCMP_ACTIVEWINDOW`, `IDCMP_INACTIVEWINDOW` | `AWCODE_INTERIM` | V51 | Toolbox click, see above |
 | `IDCMP_NEWSIZE` | `NSCODE_INTERIM`, `NSCODE_FINAL` | V53.43 | During opaque resizing many interim sizes arrive; do expensive layout at the final one |
 | `IDCMP_CLOSEWINDOW` | 1 | V54.31 | Iconify, not close |
@@ -319,7 +321,7 @@ new size 259x146
 
 ## Watching Screens and Windows
 
-A program that wanted to know when a public screen closes, or that listed windows, polled in 3.x or patched functions. `StartScreenNotifyTags()` (V50) sends a message, a signal or calls a hook. `SNA_PubName` selects the screen, NULL means all. `SNA_Notify` selects events: screen or window opened, about to close, closed; Workbench opening and closing; locks of public screens; depth changes.
+A program that wanted to know when a public screen closes, or that listed windows, polled in 3.x or patched functions. A patch of `OpenWindowTagList()` made with `SetFunction()` no longer sees the calls of native programs; this notification is the documented replacement, and [What Replaces a Patch](../00_overview/os4_for_3x_programmers.md#what-replaces-a-patch) lists the replacements for other patches. `StartScreenNotifyTags()` (V50) sends a message, a signal or calls a hook. `SNA_PubName` selects the screen, NULL means all. `SNA_Notify` selects events: screen or window opened, about to close, closed; Workbench opening and closing; locks of public screens; depth changes.
 
 When another process opens and closes a window on Workbench, three messages arrive, `SNOTIFY_AFTER_OPENWINDOW`, `SNOTIFY_BEFORE_CLOSEWINDOW` and `SNOTIFY_AFTER_CLOSEWINDOW`, all with the same `snm_Object`. Your own actions are not reported.
 
@@ -460,7 +462,8 @@ IIntuition->ModifyIDCMP(win, flags);
 
 ### What a 3.x Programmer Will Get Wrong
 
-- Taking `RPort->BitMap` of a window as the memory where its picture is. It names the screen; see [Compositing](../06_graphics/compositing.md#surfaces).
+- Taking `RPort->BitMap` of a window as the memory where its picture is. It names the screen; see [Compositing](../06_graphics/compositing.md#surfaces). As `BMATags_Friend` of a new bitmap it is still the right argument: a friend only supplies the pixel format.
+- Double buffering an own screen out of habit with `AllocScreenBuffer()` and `ChangeScreenBuffer()`. The calls exist, but first read [Getting the Picture to the Monitor](../06_graphics/fullscreen_and_frame_loop.md#getting-the-picture-to-the-monitor), which compares the copy after the vertical blank with the flip.
 - Waiting for wheel events as raw key codes 0x7A and 0x7B, the convention of 3.x (`RAWKEY_WHEEL_UP` in the NDK 3.2). Request `IDCMP_EXTENDEDMOUSE`.
 - `SetPointer()` with sprite data for a wait pointer. Use `WA_BusyPointer` or `WA_PointerType`.
 
@@ -492,12 +495,16 @@ AmigaOS has no window manager process to restart and no protocol between client 
 - [ReAction Basics](reaction_basics.md)
 - [BOOPSI on PowerPC](boopsi_on_ppc.md)
 - [Menus, Requesters and Icons](menus_requesters_icons.md)
+- [Input for Games](game_input.md) — the classic IDCMP classes for keys and mouse, key codes, pointer, focus
+- [Workbench Start](workbench_startup.md) — what a program started by a double click receives
+- [Full Screen and Frame Loop](../06_graphics/fullscreen_and_frame_loop.md)
 - [Compositing](../06_graphics/compositing.md)
 - [Displays and Modes](../06_graphics/displays_and_modes.md)
 - [Messages and Signals](../03_exec/messages_and_signals.md)
 
 [^coverage]: `intuition/intuition.h`, `intuition/screens.h` and `intuition.doc`. The functions and values of 3.2 are from the [NDK 3.2](https://aminet.net/package/dev/misc/NDK3.2) R4, compared with SDK 54.25.
 [^twotasks]: x5000-emu, `docs/os4-internals.md` §6. The messages after `SizeWindow()` were recorded on the emulated X5000, like all behavior described in this article: with 54.26, most of it repeated on 54.28 with the same results.
+[^pubscreen]: `intuition/intuition.h`, comments at `WA_PubScreenName` and `WA_PubScreen`; `intuition.doc/GetDefaultPubScreen` (a visitor window opens on the default public screen "without specifying the name", and the name is "Workbench" if no default was set).
 [^tags]: `intuition/intuition.h` and `intuition.doc/OpenWindowTagList`.
 [^readable]: Found by calling `GetWindowAttr()` with each tag on 54.26, which does not know `WA_IconifyGadget`. The return values are also in the autodoc; defaults and the stop at the first error were tested.
 [^hide]: Documented in `intuition.doc/HideWindow`, and tested.

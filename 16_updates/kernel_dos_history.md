@@ -86,7 +86,7 @@ For a programmer, the useful additions came late, and most of them in the two bi
 | newlib | 161 more slots in the interface | 53.87 | checked |
 | `RAM:` | `Inhibit()` works; soft links take only the memory they need | 54.24 | log |
 
-The DMA copy works **only after a command switches it on**, see [below](#dma-in-copymem-is-off-by-default). The new calls of exec are explained in [What Update 2 Changed](../00_overview/update2_changes.md#exec), those of dos 54.107 in [Inside dos.library](../05_dos/dos_internals.md); those of 54.136 were [tried under three versions](#the-same-dos-calls-under-three-versions).
+The DMA copy works **only after a command switches it on**, see [below](#dma-in-copymem-is-off-by-default). The new calls of exec are explained in [What FE Update 2 Changed](../00_overview/update2_changes.md#exec), those of dos 54.107 in [Inside dos.library](../05_dos/dos_internals.md); those of 54.136 were [tried under three versions](#the-same-dos-calls-under-three-versions).
 
 ## Fixed Defects
 
@@ -104,7 +104,7 @@ The first three are the work of the [hotfix](#what-the-hotfix-repaired). The one
 
 The allocator crashes concern Classic Amigas with a BlizzardPPC card. FE Update 1 has kernel 53.89, so their owners probably lived with this error for four years.
 
-The boot failure came from caches that were not flushed. The archives contain no loader between 53.5 and 54.2 for these two machines, so no package examined here has a faulty version for them.
+The boot failure came from caches that were not flushed; what loader 53.8 of the X5000 does to the caches before the jump is described in [The Loader Contract](../02_boot/loader_contract.md#what-the-loader-does-to-the-caches). The archives contain no loader between 53.5 and 54.2 for these two machines, so no package examined here has a faulty version for them.
 
 ### DOS, elf.library, newlib
 
@@ -121,7 +121,7 @@ The last three repairs are listed twice in the change logs, for two versions eac
 
 ## Open Defects
 
-FE Update 3 did not cure the freezes. Its change log says for exec that possible races in kernel subsystems and some memory allocation problems were resolved, without naming them. **The known causes of a complete freeze, K1, K2 and K7, are not among them.** All six defects below are present in 53.89, 54.30 and 54.57 alike.[^broken]
+FE Update 3 did not cure the freezes. Its change log says for exec that possible races in kernel subsystems and some memory allocation problems were resolved, without naming them. **The known causes of a complete freeze, K1, K2 and K7, are not among them.** All six defects below are present in 53.89, 54.30 and 54.57 alike.[^broken] The table is a selection: it shows the defects that freeze or corrupt a system. The complete list for each release, with the open kernel defects K5 (section offset in crash reports), K11 (`CacheClearE()`), K12 (start state of the FPU) and K13 (performance monitor), is in [Regressions](regressions.md#kernel).
 
 | Defect | What goes wrong |
 |---|---|
@@ -142,9 +142,9 @@ These errors and incompatibilities came with an update. The first table lists re
 |---|---|---|
 | kernel 54.28 | the `MutexAttempt()` error; 53.89 is correct | gone in 54.30; replace a 54.28 kernel |
 | kernels 54.28 and 54.30, X5000 | [K8](../13_diagnostics/known_defects.md#k8-program-exceptions-jump-to-address-0): illegal instructions and `trap` jump to address 0 | corrected in 54.57 |
-| kernel 54.57, X5000 | [K9](../13_diagnostics/known_defects.md#k9-return-from-a-trap-handler): a task dies on return from its trap handler | open |
+| code in kernels 54.28 and 54.30, effect from 54.57 on; X5000 | [K9](../13_diagnostics/known_defects.md#k9-return-from-a-trap-handler): a task dies on return from its trap handler | open |
 
-K8 and K9 belong together. Under K8 the trap handler of the task is not called at all. 54.57 calls it, but the way back uses its result as an address.
+K8 and K9 belong together. Under K8 the trap handler of the task is not called at all, so the faulty way back, which is already in the code of 54.30, is never reached. 54.57 calls the handler, and the way back uses its result as an address. [Regressions](regressions.md#proven-regressions) therefore dates K9 to FE Update 2 and its effect to FE Update 3.
 
 The second table lists changes that are intended, but can surprise a program or an installation:
 
@@ -154,9 +154,9 @@ The second table lists changes that are intended, but can surprise a program or 
 | dos 54.107 | the interface is four slots shorter than in 53.158 | 54.136 is longer than both, see [below](#why-the-interface-became-shorter) |
 | dos 54.107 | `APPDIR:` is a file in `L:`, no longer a part of dos.library | copy `L:appdir-handler`, too |
 | dos 54.107 with elf 53.30 | `LoadSeg()` shows a requester if ramlib is older than V54 | do not mix modules of two releases |
-| kernel 54.48 | needs an elf.library that knows the relocation type ADDR24 (54.x) | replace both together |
+| kernel 54.48 and later, in practice 54.57 of FE Update 3 | needs an elf.library that knows the relocation type ADDR24 (54.x) | replace both together |
 
-An installation made by hand without `L:appdir-handler` should lose `APPDIR:`. The last two rows are the reason why modules of two releases should not be mixed.
+The number 54.48 is that of the change log; no release contains a kernel between 54.30 and 54.57. An installation made by hand without `L:appdir-handler` should lose `APPDIR:`. The last two rows are the reason why modules of two releases should not be mixed.
 
 ## The Kernel File
 
@@ -237,7 +237,7 @@ Two of these rows need a remark.
 
 **`pasemi_dma.resource`** moved out of the X1000 kernel, and the change log asks for a new `MODULE` line before graphics.library. Somebody who replaces the kernel by hand and keeps the old [kicklayout](../02_boot/kicklayout_and_loader.md), the list of modules to load, must expect to lose DMA in graphics.library. The log also warns that a mistake in the kicklayout can keep the machine from booting.
 
-**The performance monitor** of the X5000 is not in the change log at all. The code shows it: kernel 54.30 has no instruction that accesses the counters of the e5500, and 54.57 has 28 of them.
+**The performance monitor** of the X5000 is not in the change log at all. The code shows it: kernel 54.30 has no instruction that accesses the counters of the e5500, and 54.57 has 28 of them. Two of its functions are faulty, see [K13](../13_diagnostics/known_defects.md#k13-performancemonitorresource).
 
 ### Other Kernel Changes
 
@@ -280,12 +280,15 @@ A program that calls a newer function has to test the version of dos.library fir
 | `ObtainConsoleDataTags`, `SameFH` | 53.76 |
 | `IsFileSystemPort` and the other `…Port` functions | 53.90 |
 | `ResolvePath`, `FileHandleScan` | 53.157 |
-| `AsyncIO`, `WaitForChildExit`, `DoPkt64` | 54.107 |
+| `AsyncIO`, `CheckForChildExit`, `DoPkt64` | 54.107 |
+| `WaitForChildExit` | 54.136; the autodoc says 54.120, see below |
 | `SubLock`, `RelativePath`, `GetContext`, `SetCliEpilog` | 54.136 |
+
+`WaitForChildExit()` has real code from 54.107 on, but in 54.112 it can miss the end of the child and wait without a limit; the autodoc states the repair for 54.120, and the first public version after that is 54.136, in which it waited correctly in our tests ([F10](../13_diagnostics/known_defects.md#f10-waitforchildexit-misses-the-end-of-a-child)). On older versions use `CheckForChildExit()` in a loop.
 
 These are the versions of the releases that could be examined. The autodoc gives lower numbers for some functions, for example V54.126 for `SetChildPID()`, V54.132 for `SubLock()` and V54.134 for `HexToLongLong()` and `StrToLongLong()`; no public release with these versions was found.
 
-How many slots each version has, and what happens if a program calls a missing one, is under [Interface of dos.library](#interface-of-doslibrary). A run-time test is in [What Update 2 Changed](../00_overview/update2_changes.md#a-test-at-run-time).
+How many slots each version has, and what happens if a program calls a missing one, is under [Interface of dos.library](#interface-of-doslibrary). A run-time test is in [What FE Update 2 Changed](../00_overview/update2_changes.md#a-test-at-run-time).
 
 ### Changes in the Behavior of dos.library
 
@@ -365,7 +368,7 @@ The other changes, by the change log, which calls elf.library 54.5 by the number
 | newlib 53.87 | `setstate()` no longer writes in front of its buffer |
 | newlib 53.87 | C99 formats in the `printf()` and `scanf()` families |
 
-If a program has no `_start()`, dos.library 54.107 and later prints a note and installs a dummy ([What Update 2 Changed](../00_overview/update2_changes.md#behavior-that-changed-without-a-new-function)).
+If a program has no `_start()`, dos.library 54.107 and later prints a note and installs a dummy ([What FE Update 2 Changed](../00_overview/update2_changes.md#behavior-that-changed-without-a-new-function)).
 
 ### Several Builds of newlib.library Under One Version
 
@@ -379,7 +382,7 @@ If a program has no `_start()`, dos.library 54.107 and later prints a note and i
 
 ## The Loader
 
-The loader reads the kernel and the modules from disk and jumps into the kernel; [Kicklayout and Loader](../02_boot/kicklayout_and_loader.md) describes it. Its important version is 54.2. Before it, from 53.6 on, a loader that jumped into the kernel without flushing the caches caused the boot failures on Pegasos II and AmigaOne. For 53.5 and 53.8 no changes are stated, and for 54.3 the log has only one common entry with exec, in which nothing refers to the loader by name.[^loader]
+The loader reads the kernel and the modules from disk and jumps into the kernel; [Kicklayout and Loader](../02_boot/kicklayout_and_loader.md) describes it. Its important version is 54.2. Before it, from 53.6 on, a loader that jumped into the kernel without flushing the caches caused the boot failures on Pegasos II and AmigaOne. Whether 53.8, the loader of every X5000 that was never updated, has the same fault is not known; the log names only those two machines. Its code does have a slip in the cache handling before the jump, read in the disassembly and without a known effect on a board: [What the Loader Does to the Caches](../02_boot/loader_contract.md#what-the-loader-does-to-the-caches). For 53.5 and 53.8 no changes are stated, and for 54.3 the log has only one common entry with exec, in which nothing refers to the loader by name.[^loader]
 
 | Version | Release | Files for |
 |---|---|---|
@@ -397,6 +400,8 @@ According to its change log, 54.2 brought these other changes:
 - It aligns sections to 4 KB instead of 64 KB, and on the Sam boards it rounds their sizes to whole megabytes. The first makes the file smaller, the second saves entries in the TLB, the address cache of the MMU.
 - It corrects the size of the MMU table on the X5000 and A1222.
 - It prints no debug output on the X1000 and Pegasos II.
+
+What stands before the loader in each release, U-Boot, amigaboot and their counterparts on the other machines, is in [Firmware and Hardware by Release](firmware_and_hardware_by_release.md).
 
 Classic Amigas have no loader file. There the command `C:BootLoader` does the work, a 68k program: 52.4 with 4.0, 53.1 with 4.1 Update 2 and the Final Edition, 53.2 (14.6.2016) with FE Update 1.
 
@@ -598,7 +603,7 @@ If a program compiled with that SDK calls such a function on an older system, th
 | 54.112 | reads an address from memory **behind** the table; undefined |
 | 54.136 | works |
 
-The middle row is the dangerous one, because the older version at least tells you. A run-time check has to compare both the version and `Data.PositiveSize`. An example is in [What Update 2 Changed](../00_overview/update2_changes.md#a-test-at-run-time).
+The middle row is the dangerous one, because the older version at least tells you. A run-time check has to compare both the version and `Data.PositiveSize`. An example is in [What FE Update 2 Changed](../00_overview/update2_changes.md#a-test-at-run-time).
 
 ### Stubs in Three Versions of dos.library
 
@@ -647,7 +652,7 @@ You do not have to test newlib yourself: the version that each function needs is
 - [Release Matrix](release_matrix.md)
 - [From 4.0 to 4.1 Update 6](os40_to_update6.md)
 - [Graphics and GUI History](graphics_gui_history.md)
-- [What Update 2 Changed](../00_overview/update2_changes.md)
+- [What FE Update 2 Changed](../00_overview/update2_changes.md)
 - [Known Defects](../13_diagnostics/known_defects.md)
 - [Kernel Locks and Deadlocks](../03_exec/kernel_locks_and_deadlocks.md)
 - [Interface Catalog](../15_references/interface_catalog.md)

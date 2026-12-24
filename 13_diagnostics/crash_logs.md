@@ -39,7 +39,7 @@ ppc-amigaos-addr2line -f -e program.debug 0x10007a8 # 0x010000b4 + offset 0x6F0 
 
 4. If the `ip :` line names a library, take the first line of the stack trace that names your program, and leave out the 4.
 
-With a kernel 54.x and "section 0" in the line, the numbers are 0x24 instead of 4, and 0x20 instead of nothing; [Step 4](#step-4-where-module-section-offset) says why.
+With a kernel 54.x and "section 0" in the line, the numbers are different: add 0x24 for the `ip :` line, and 0x20 for a line of the stack trace. [Step 4](#step-4-where-module-section-offset) says why.
 
 The same rules as a decision, from the `ip :` line to the number that `addr2line` gets:
 
@@ -111,6 +111,8 @@ Machine State (verbose): [Critical Ints on] [ExtInt on] [User] [FPU on] [IAT on]
 DSISR: 00000000  DAR: 0000000E
 ```
 
+`state=2` in the first line is the state the task had *before* the kernel stopped it: 2 is running ([Tasks and Scheduling](../03_exec/tasks_and_scheduling.md#states)). Afterwards the task is in state 7, crashed.
+
 The Guru number adds nothing here: 80000003 is `ACPU_AddressErr`, the number for every bad access. Other numbers come from `Alert()` and are listed in `exec/alerts.h`.
 
 The type of the exception does say something. A **DSI** (data storage interrupt) is a load or store that failed. The address that was accessed is **DAR**, *not* the "on address" of the window, which is the instruction. An **ISI** (instruction storage interrupt) means that the processor could not fetch an instruction. The program jumped to a wrong place, and IP is that place.
@@ -169,9 +171,21 @@ lr : module LIBS:bsdsocket.library at 0x7FC1BBA4 (section 5 @ 0x40B80)
 | `X:func()+0x210 (section 1 @ 0x658)` | the same, and the file has a symbol table |
 | `native kernel module Kickstart/dos.library.kmod+0x000255c8` | a Kickstart module; the offset counts from the start of its `.text` section, see [Reverse Engineering ELF Files](reverse_engineering_elf.md#kickstart-modules) |
 | `68k kernel module` | the same for 68k modules |
+| `native kernel module kernel+0x0001daa4` | the kernel file itself; the offset counts from the start of its `.text`, which is loaded at 0x01800000 on the X5000 |
+| a bare number such as `IP=0x0181DAA4`, `#1: 0x7FBEF818` or "called from 0x01856AB8" | the kernel's own lines do not always name the module: see [A Bare Address](#a-bare-address-in-a-kernel-line) |
 | `module X at 0x00000001 (section 0 @ 0xFFFFFFDC)` | **not a match.** The register held a small number; ignore the line |
 
-"Registers pointing to code" only says that the *value* of a register lies in the range of a module. Data addresses are listed too. The section number is a "DOS segment number", not an ELF section index: for `.text`, ELF section 1, this log says 5. And because the offset counts from 0 in each section, it does not identify the place by itself. In the same report r3 points to `section 4 @ 0x95C`, which is data. The lines for ip, lr and the stack trace are code, so they belong to `.text`.
+"Registers pointing to code" only says that the *value* of a register lies in the range of a module. Data addresses are listed too. And because the offset counts from 0 in each section, it does not identify the place by itself. In the same report r3 points to `section 4 @ 0x95C`, which is data. The lines for ip, lr and the stack trace are code, so they belong to `.text`.
+
+**Which section is "section n"?** The SDK calls the number a "DOS segment number": the position of a segment in the list that `LoadSeg()` returned, not an ELF section index. That list is not a copy of the section table, and it changed between the versions ([ELF Executables](../04_executables/elf_executables.md#the-seglist-in-memory)):
+
+| Seen | Number of `.text` | What we know |
+|---|---|---|
+| 53.89, file without symbols (`C:ping`, `bsdsocket.library`) | 5 | in this version elf.library puts segments of its own bookkeeping into the same list, so the count does not start at the first section |
+| 53.89, file with a symbol table (the test program below) | 1 | the same as the ELF index of `.text`; whether the report takes the number from the symbol in this case was not traced |
+| 54.30 and 54.57 | 0 | in these versions the list has one segment for each loaded section that is not empty, and `.text` is the first |
+
+So the rule behind the number is **not worked out** for 53.89, and for 54.x it is our reading of the list layout, not a test of each number. Do not compute with it. To find the ELF section of a line that is not code, use the two numbers that are reliable: the address and the offset. Their difference is the start of the section in memory, the same for every line with the same section number, and the offset must be smaller than the size that `readelf -S` shows for the candidate. Under 54.x the program in [ELF Executables](../04_executables/elf_executables.md#complete-example-inspect-the-running-program) walks the list of a running program.[^segnum]
 
 **The offset is too small, with 53.89 by 4.** A stack trace with symbols shows it directly, because `_start()` begins at the start of the section:
 
@@ -198,6 +212,32 @@ All four rules have one cause: the log counts from an origin that is shifted by 
 *Above: the test program from the end of this guide, with exec 53.89. Below: `C:ForEach` with a 54.x kernel. The shifts are measured, their cause is not proven.*
 
 Compile with `-g` and keep that file; ship a copy that went through `ppc-amigaos-strip`. Stripping does not move the code, so the offsets of the shipped file are valid in the unstripped one.
+
+#### A Bare Address in a Kernel Line
+
+The short lines of the kernel, the messages of the debug kernel ("called from 0x…") and sometimes the temporary stack trace give an address without a module. After a report that was cut off they are all you have. The range tells the kind, with the numbers of the X5000:
+
+| Address | What it is | Next step |
+|---|---|---|
+| 0x01800000 to below 0x02000000 | code of a Kickstart module | find the module whose `Code:` line in the boot log of the debug kernel contains the address, and subtract its start: that is the offset in `.text` of that file. The lines are shown in [Kickstart Layout and Loader](../02_boot/kicklayout_and_loader.md#relocation). The kernel is the first module, so an address just above 0x01800000 is the kernel, and the offset is the address minus 0x01800000 |
+| 0x02000000 and above, below the heap | constants and data of a Kickstart module | the same with the `ROData:` and `Data:` lines |
+| 0x7… | a program or library from disk | the full report names it; without one, the lines of the debug kernel about the loading of each file |
+| anything else | heap, a stack, or no address at all | not code |
+
+From module and offset to the instruction and the function around it: [Reverse Engineering ELF Files](reverse_engineering_elf.md#step-6-a-kickstart-module-and-the-kernel). The stock kernel prints no `Code:` lines; take them from one boot of the debug kernel of the same release with the same Kicklayout, since the modules follow each other in the order of that file.
+
+The debug kernel 53.89 saves that work in its temporary trace when the address is in a Kickstart module. From the crash of `input.device` that [Diagnosing Hangs](diagnosing_hangs.md#class-c-a-complete-report) quotes:
+
+```text
+Temporary stack trace:
+#0: in module kernel.debug+0x0001DAA4 (0x0181DAA4)
+#1: in module Kickstart/intuition.library.kmod+0x00023194 (0x019EE1B4)
+#2: in module Kickstart/intuition.library.kmod+0x00021574 (0x019EC594)
+#3: in module Kickstart/input.device.kmod+0x00002AE0 (0x019CABC0)
+#4: in module kernel.debug+0x00028FCC (0x01828FCC)
+```
+
+The full report prints the same places as `native kernel module kernel.debug+0x0001daa4`. The kernel appears under the name of the file that the loader was given.[^bare]
 
 ### Step 5: How It Got There: The Stack Trace
 
@@ -226,9 +266,16 @@ Temporary stack trace:
 
 0x7FBEF818 is in the function that called the crashed one, and the full report does not mention it. The same happened in the crash with the `stw`: the program's `main()` is missing in the full trace and present in the short one. So compare both traces, and look for the missing link among the registers.
 
+The temporary trace exists only with the debug kernel; the serial logs of the stock kernel 54.30 had none. With a stock kernel the registers are the only place to look for the missing caller: a value in r14 to r31 or on the stack that lies in the range of your program.
+
 The first line from *your* program is the place to start: this call was made with bad arguments or in a bad state. A crash inside a library is more often caused by the caller than by the library. For a crash in the functions that allocate or free memory, the damage was done earlier and elsewhere; the trace shows the victim.
 
-The lines at the end, `dos.library.kmod` and the kernel, are the start-up of the process and always the same.
+The lines at the end, `dos.library.kmod` and the kernel, are the start-up of the process and always the same. In full they read, for a command started from a Shell under the debug kernel 53.89:
+
+```text
+(0x57C0EFC0) native kernel module kernel.debug+0x0006b268
+(0x57C0EFD0) native kernel module kernel.debug+0x0006b2b0
+```
 
 ### Step 6: The Stack
 
@@ -238,6 +285,70 @@ Redzone is OK (4)
 ```
 
 "Inside bounds" says that the stack pointer lies in the task's stack *at the time of the crash*. It does not exclude an overflow in a function that has returned. The meaning of the number after "Redzone is OK" is not documented.
+
+## A 68k Program, a Driver, an Interrupt
+
+The steps above follow a native program. Three other cases differ in what the report says and in what happens afterwards.
+
+### A 68k Program
+
+A report has a block for the registers of the emulated processor, after the lines about the stack:
+
+```text
+68k register dump
+DATA: 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
+ADDR: 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
+```
+
+`DATA` is `d0` to `d7`, `ADDR` is `a0` to `a7`; for a native task all are zero, or leftovers. **We have no report of a crashed 68k program**, so the questions that matter are open here: which line holds the 68k program counter, whether `ip` then points into the interpreter, into translated code or elsewhere, and how to get from there to a hunk and an offset of the file. What the base knows about emulated code that fails, the kernel's own messages such as "68k ILLEGAL INSTRUCTION" and the test `IDebug->IsIn68kEmulator()`, is in [68k Code and Petunia](../04_executables/petunia_68k.md#controlling-the-emulation).
+
+### A Task of a Driver or of the System
+
+Many drivers do their work in a task of their own: `input.device`, the unit tasks of USB and SATA, the file systems. A fault there is reported like that of a program, with one visible difference in the full report: a plain task gets the line `Crashed task: input.device (0x6FF3A540)`, a process `Crashed process:`. The report is complete, the task is suspended, and the Grim Reaper window appears if the desktop can still show one.
+
+The difference is in the consequence. The system loses what the task did, and nothing restarts it: after a crash of `input.device` keyboard and mouse are dead while everything else runs. That is class C of [Diagnosing Hangs](diagnosing_hangs.md#class-c-a-complete-report); [System Processes](../03_exec/system_processes.md#which-tasks-block-what) says which task carries which service. The cause is often not in the driver: in the case quoted above `input.device` crashed inside a function of Intuition, because a program had locked a screen twice.[^drivertask]
+
+### Code Called from an Interrupt
+
+An interrupt server or a soft interrupt has no task of its own. It runs on whatever task the interrupt met, in supervisor state. The kernel has only one answer to a fault, to suspend the current task, and it gives that answer here as well. One of our logs shows what follows. The handler of a program was still called after its code had gone, and each call failed at the same instruction:
+
+```text
+[HAL_DfltTrapHandler] *** Warning: Fatal exception in task 0x5877C050 (BlankerModule, etask = 0xEFB01B40) at ip 0x7FBDA52C
+[HAL_SuspendTaskWithUpdate] Suspending 0x5877C050 with state=2, DAR=0x00000000, at IP=0x7FBDA52C, LR=0x01CBE480
+Machine State (verbose): [Super] [FPU on] [IAT on] [DAT on] [Recoverable] 
+Temporary stack trace:
+#0: 0x7FBDA52C
+#1: in module kernel.debug+0x00018A3C (0x01818A3C)
+#2: in module kernel.debug+0x0000978C (0x0180978C)
+#3: in module kernel.debug+0x00003B5C (0x01803B5C)
+...
+[HAL_DfltTrapHandler] *** Warning: Fatal exception in task 0x6FF3A420 (compose.task, etask = 0xEFB94250) at ip 0x7FBDA52C
+...
+[HAL_DfltTrapHandler] *** Warning: Fatal exception in task 0x6FFAA360 (idle.task, etask = 0xEFFF40C0) at ip 0x7FBDA52C
+```
+
+The screen blanker, `compose.task`, a Shell process and at last `idle.task` were suspended one after the other, each one innocent, each one simply running when the handler was called. After `idle.task` the log ends. Three signs tell this case from a crash of the named task:
+
+- **The machine state.** The line says `[Super]` and has no `[ExtInt on]`; a program crashes with `[ExtInt on] [User]`.
+- **The same `ip` in reports about different tasks**, among them tasks that never execute such code, in the end `idle.task`.
+- **A short trace**: the failing address, then only frames of the kernel, without the start-up frames of a process.
+
+The log does not name the handler. Find it through `ip`: a handler in a module that is still loaded is named in the `ip :` line of the full report; one whose code is gone, as here, has to be found among the `AddIntServer()` lines of the debug kernel ([Finding a Stuck Interrupt Server](diagnosing_hangs.md#finding-a-stuck-interrupt-server)).
+
+That the code in this log was reached from the interrupt path is our conclusion from the three signs; the log does not say whether it was a server or a soft interrupt, and we have no separate test for each.[^intfault]
+
+### Init Code During the Cold Start
+
+Not tested here. Two things follow from how a report comes about. The kernel itself prints the short lines and, in the debug kernel, the temporary trace; the long report and the window come from `reaper.task`, which exists only after dos.library has started ([System Processes](../03_exec/system_processes.md#kernel)). A fault in the init function of an earlier Kickstart module should therefore leave at most the short lines, and the boot stops, since the task that initializes the modules is the one that gets suspended. In the log of the debug kernel the last `[_impl_InitResident] Initializing rom tag …` line names the module ([Resident Modules](../02_boot/resident_modules.md)).
+
+| Context | Report | Task named | Does the machine go on? |
+|---|---|---|---|
+| Program (process) | full, `Crashed process:` | the program | yes |
+| Task of a driver or of the system | full, `Crashed task:` | the task | yes, without the service of that task |
+| Interrupt server, soft interrupt | one per call, until `idle.task` is hit | whichever task was running | no; seen once, with the debug kernel 53.89 |
+| Init code before `reaper.task` exists | short lines only, by our reasoning | the initializing task | no; not tested |
+
+---
 
 ## Complete Example: Your Own Stack Trace
 
@@ -434,6 +545,10 @@ Killing removes the task, not the damage. Memory, locks and messages of the prog
 
 [^window]: Strings of `SYS:System/GrimReaper` 53.19 and its icon.
 [^anatomy]: Order of the blocks: reports of the debug kernel 53.89 on the emulated X5000. The lines are those of the crash of `C:ping` that the steps quote; lines that the steps do not quote are shortened to dots. The "Suspending" line and the temporary stack trace were missing in the serial logs of crashes with the stock kernel 54.30 on the same machine; those reports begin with "Dump of context" and the trap type.
+[^segnum]: "DOS segment number": comment at `SegmentNumber` in `exec/debug.h`. The numbers 5 and 1: reports of the debug kernel 53.89 for `C:ping`, `LIBS:bsdsocket.library` and two test programs. The number 0: the three files of 54.30 and 54.57 named in the note on the shift. The layouts of the list: [ELF Executables](../04_executables/elf_executables.md#the-seglist-in-memory).
+[^bare]: Lines from reports of the debug kernel 53.89 on the emulated X5000; the path of the kernel file on the host is shortened to its name. The ranges: [Address Map](../01_hardware/address_map.md).
+[^drivertask]: Report of the debug kernel 53.89 on the emulated X5000; the cause is [I1](known_defects.md#i1-nested-lockscreen).
+[^intfault]: One log of the debug kernel 53.89 on the emulated X5000. The failing address lies in the range of programs from disk, the machine state word was 0x00003032, and the three kernel frames were the same in every report of the series. What the test program was is not recorded with the log.
 [^addresses]: Our interpretation of the logs of 14 data and 4 instruction storage exceptions on the emulated X5000, debug kernel 53.89. The values of `munge`: [wiki.amigaos.net](https://wiki.amigaos.net/wiki/Debug_Kernel). It contradicts itself about the release kernel, but the code of the release kernel 53.89 has the option too. 0xDEADBEEF after `FreeVec()` and 0xABADCAFE were confirmed on exec 53.89.
 [^esr]: The value 0x00800000 is the store bit of the Book E register ESR (e5500 Core Reference Manual Rev. 4, table 2-7); three of the 14 reports had it, and the same value stands in their line "Exception Syndrome Register (ESR)". Which bit the kernels test was read in the disassembly; 54.57 reported a store as a store.
 [^machines]: Seen on the emulated machines. The store on the Pegasos II had DSISR 42000000 and the text "Access was a store operation".

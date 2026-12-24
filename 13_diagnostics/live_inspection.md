@@ -155,9 +155,9 @@ ExecBase 022e7cb2  exec 53.89
 
 The way from nothing to a list of tasks is short. The guest has to stand still first, because lists change while somebody reads them, and a half-changed list leads to nonsense. The longword at physical address 4 is ExecBase. Each list head is at a fixed offset from it, for example `TaskWait` at 420 ([ExecBase and Structures](../03_exec/execbase_and_structures.md)), and from there the script follows `ln_Succ` until a node whose successor is 0. At the end it lets the guest continue, but only if it was running before.
 
-**A task that is missing from the list is a finding.** `tasks` shows the running task, `TaskReady` and `TaskWait`, and a crashed or suspended task is in none of them ([Kernel Locks and Deadlocks](../03_exec/kernel_locks_and_deadlocks.md#hang-2-an-alert-under-a-lock)).
+**A task that is missing from the list is a finding.** `tasks` shows the running task, `TaskReady` and `TaskWait`, and a crashed or suspended task is in none of them ([Kernel Locks and Deadlocks](../03_exec/kernel_locks_and_deadlocks.md#hang-2-an-alert-under-a-lock)). How to reach such a task all the same is described [below](#crashed-and-suspended-tasks).
 
-The script knows the X5000 only, because ExecBase at address 4 and the flat table are properties of its kernels. It reads the lists of exec 53.89, 54.30 and 54.57.[^probe] It cannot read device memory by virtual address, since it ignores the upper address bits in word 1 of the table. And it never writes: changing a list from outside while the kernel uses it would be a way to crash the guest. Remember that a stop of the guest is also a stop of its clock, which network connections and time measurements notice.
+The script knows the X5000 only, because ExecBase at address 4 and the flat table are properties of its kernels; for the Pegasos II, the Sam460ex and Classic see [Other Machines](#other-machines-than-the-x5000). It reads the lists of exec 53.89, 54.30 and 54.57.[^probe] It cannot read device memory by virtual address, since it ignores the upper address bits in word 1 of the table. And it never writes: changing a list from outside while the kernel uses it would be a way to crash the guest. Remember that a stop of the guest is also a stop of its clock, which network connections and time measurements notice.
 
 ## Step 3: What Does a Task Wait For?
 
@@ -231,9 +231,175 @@ $ python3 taskstack.py monitor.sock Workbench
 
 Begin with **`waits for`**, which is `tc_SigWait`. 0x80000000 is the highest allocated signal, usually a message port: the task is idle and waits for work. **0x00000010 alone** is `SIGF_SINGLE`: the task waits for a semaphore, a mutex or another short event and is in the middle of something.
 
-The return addresses say in the middle of what. Those that begin with 0x018 or 0x019 lie in Kickstart modules, those with 0x7F in code from disk. Which module it is follows from the list of load addresses; [Reverse Engineering ELF Files](reverse_engineering_elf.md) shows how to get a name. The last frames of a process are always the same: the start code of DOS and exec.
+The return addresses say in the middle of what. Those that begin with 0x018 or 0x019 lie in Kickstart modules, those with 0x7F in code from disk. Which module it is follows from the list of load addresses. For a Kickstart module that list is in the boot log of the **debug kernel**: the resident `modules` prints a `Code:`, `ROData:` and `Data:` line for each file, shown in [Kickstart Layout and Loader](../02_boot/kicklayout_and_loader.md#relocation). The stock kernel prints no such lines. With it, take the addresses from one boot of the debug kernel of the same release, which are valid only as long as the Kicklayout is the same, or name the address by the nearest interface function as [Reverse Engineering ELF Files](reverse_engineering_elf.md#step-5-from-a-running-system-to-the-file) shows, with the limits stated there. The last frames of a process are always the same: the start code of DOS and exec.
 
-If several tasks wait for 0x10, look for a circle. Each semaphore has an owner in `ss_Owner`, and that owner may be waiting itself. There is no list of all waiters outside the semaphore; the waiting task has a `SemaphoreRequest` on its stack. The complete case of one deadlock is in [Known Defects](known_defects.md).
+If several tasks wait for 0x10, look for a circle. Each semaphore has an owner in `ss_Owner`, and that owner may be waiting itself. The next section shows how to get from the waiting task to that semaphore.
+
+### From a Waiting Task to the Owner of the Lock
+
+A task that waits for a semaphore has left a trace that can be followed without knowing its code. `ObtainSemaphore()` builds a small request on the stack of the caller, hangs it into the wait queue of the semaphore, and waits for `SIGF_SINGLE`. Both structures are in the SDK:
+
+```c sdk=exec/semaphores.h
+struct SemaphoreRequest
+{
+    struct MinNode sr_Link;
+    struct Task *  sr_Waiter;
+};
+```
+
+| Offset | Field of `struct SignalSemaphore` | Reading |
+|---|---|---|
+| 8 | `ss_Link.ln_Type` | 15, `NT_SIGNALSEM`: the test that an address is a semaphore at all |
+| 10 | `ss_Link.ln_Name` | a name only for public semaphores; the kernel locks have none |
+| 14 | `ss_NestCount` | how often the owner took it |
+| 16 | `ss_WaitQueue` | list of the requests: `sr_Link` at 0 and 4, `sr_Waiter` at 8 of each |
+| 40 | `ss_Owner` | the task that holds it; 0 if it is free or held shared |
+| 44 | `ss_QueueCount` | −1 free; 0 taken, nobody waits; *n* taken, *n* wait |
+
+The way has four hops:
+
+```mermaid
+flowchart TB
+    T["Waiting task: tc_SigWait = 0x10,<br/>tc_SPReg, tc_SPUpper"] --> S["Search its stack for three words:<br/>successor, predecessor, the task itself"]
+    S --> R["That is a SemaphoreRequest"]
+    R --> H["Follow the predecessors until<br/>one is 0: the head of ss_WaitQueue"]
+    H --> SEM["Subtract 16: the semaphore.<br/>Byte 8 must be 15"]
+    SEM --> O["Offset 40: ss_Owner"]
+    O --> Q{"Does the owner<br/>wait for 0x10 too?"}
+    Q -->|"yes"| T
+    Q -->|"no"| E["It is the end of the chain:<br/>look at its state and stack"]
+```
+
+*The arrow back to the first box is the diagnosis: if it returns to a task that was already visited, the tasks on it are deadlocked.*
+
+Two tests keep stale data out. Old requests of earlier calls stay on the stack as garbage and match the three-word pattern, and their predecessor may still be a real queue. A request that is still queued is recognized by its predecessor, whose successor field (the first word) points back to it. The byte test in the fifth box then rejects chains that do not end in a semaphore. The search runs upwards from the stack pointer, so the frame of `ObtainSemaphore()`, the newest one, is found first. This program does the search for every waiting task and prints the circles:
+
+```python
+#!/usr/bin/env python3
+"""semwait.py SOCK - for every task that waits for SIGF_SINGLE: the semaphore and its owner."""
+import os
+import struct
+import sys
+
+sys.path.insert(0, os.environ.get('OS4_TOOLS', 'tools'))
+import os4probe as probe
+
+SIGF_SINGLE, NT_SIGNALSEM = 0x10, 15
+
+
+def find_semaphore(g, task, sp, high):
+    """Search the stack for a SemaphoreRequest of this task; return the semaphore."""
+    if not 0 < high - sp <= 0x100000:
+        return None
+    try:
+        stack = g.read(sp, high - sp)
+    except IOError:
+        return None
+    for off in range(0, len(stack) - 11, 4):
+        succ, pred, waiter = struct.unpack_from('>III', stack, off)
+        if waiter & ~1 != task or not pred:     # sr_Waiter; bit 0: see the text
+            continue
+        node = sp + off
+        try:
+            if g.u32(pred) != node:             # not linked any more: a stale request
+                continue
+            for _ in range(64):                 # go back to the head of the queue
+                pred = g.u32(node + 4)
+                if pred == 0:                   # node is now &ss_WaitQueue
+                    break
+                node = pred
+            else:
+                continue
+            sem = node - 16                     # ss_WaitQueue is at offset 16
+            if g.read(sem + 8, 1)[0] == NT_SIGNALSEM:
+                return sem
+        except IOError:
+            continue                            # a stale request: try the next one
+    return None
+
+
+def main():
+    g = probe.Guest(sys.argv[1])                # stops the machine, reads the page table
+    try:
+        exec_base = struct.unpack('>I', g.raw(4, 4))[0]
+        names, edges = {}, {}
+        for queue in ('TaskReady', 'TaskWait'):
+            for task, b in g.nodes(exec_base + probe.EB[queue], 92):
+                names[task] = probe.name(g, b)
+        for task, b in g.nodes(exec_base + probe.EB['TaskWait'], 92):
+            wait = struct.unpack_from('>I', b, 22)[0]
+            sp, low, high = struct.unpack_from('>III', b, 54)
+            if not wait & SIGF_SINGLE:
+                continue
+            sem = find_semaphore(g, task, sp, high)
+            if sem is None:
+                print('%08x %-24s waits for SIGF_SINGLE, no semaphore request found'
+                      % (task, names[task]))
+                continue
+            s = g.read(sem, 46)
+            nest, = struct.unpack_from('>h', s, 14)
+            owner, queue_count = struct.unpack_from('>Ih', s, 40)
+            if owner in names:
+                who = names[owner]
+            else:                               # not in a list: read the task itself
+                try:
+                    t = g.read(owner, 16)
+                    who = '%s, not in a list, state %s' % (
+                        probe.name(g, t), probe.STATE.get(t[15], t[15]))
+                except IOError:
+                    who = 'no task (shared, or memory gone)'
+            print('%08x %-24s -> sem %08x nest=%d queue=%d owner %08x %s'
+                  % (task, names[task], sem, nest, queue_count, owner, who))
+            edges[task] = owner
+        for start in edges:                     # a circle of owners is a deadlock
+            path, node = [], start
+            while node in edges and node not in path:
+                path.append(node)
+                node = edges[node]
+            if node in path and min(path[path.index(node):]) == start:
+                print('circle: ' + ' -> '.join(
+                    '%08x %s' % (a, names[a]) for a in path[path.index(node):]))
+    finally:
+        g.close()                               # lets the machine run again
+
+
+if __name__ == '__main__':
+    main()
+```
+
+The program applies the method of the tool that printed the owner lines in [Kernel Locks and Deadlocks](../03_exec/kernel_locks_and_deadlocks.md#hang-1-page-lock-against-backend-lock) and in [Known Defects](known_defects.md#k1-deadlock-in-the-pager). That tool belongs to the emulator project and is not part of this base. **The version above was checked against a constructed memory image only, not against a guest.** Its lines have the same form:
+
+```text
+60a16e20 Background CLI           -> sem 022d861c nest=1 queue=1 owner 5d168ab0 Shell Process
+5d168ab0 Shell Process            -> sem 021730b6 nest=1 queue=1 owner 60a16e20 Background CLI
+```
+
+Read a line like this: the task on the left sleeps in `ObtainSemaphore()` for the semaphore at the address after `sem`; `queue` tasks wait for it; the task after `owner` holds it. Then name the semaphore. A public one has a name at offset 10. For the locks of the kernel compare the address with ExecBase and the memory areas, using [Lookup: Identifying a Lock](../03_exec/kernel_locks_and_deadlocks.md#lookup-identifying-a-lock): ExecBase + 2410 is the page lock, for example. A semaphore in the heap belongs to a library or a program, and the return addresses of the waiter say which.
+
+By hand the same takes a few monitor commands per task, each address translated as in [Translating by Hand](#translating-by-hand): dump the stack from `tc_SPReg` (task + 54) upwards with `xp`, find the address of the task in it, read the word before it, and follow.
+
+Four cases need care:
+
+- **`no semaphore request found`.** `SIGF_SINGLE` is also used by mutexes and by other short waits of the system. A mutex is a different object with its own waiter list; [Synchronization](../03_exec/synchronization.md#layout-of-the-lock-objects) has its layout as far as it is known. For the two mutexes of the memory system the lookup table gives the addresses.
+- **The owner is 0.** The semaphore is held shared, and the holders are not recorded in it.
+- **A waiter for shared access.** How exec 53.89 marks the request of `ObtainSemaphoreShared()` was not read. AmigaOS 3.x sets bit 0 of `sr_Waiter` for it, so the program accepts the task address with and without that bit; whether such a waiter is found on OS 4 is not tested.
+- **The owner is in no list.** That is the picture of [hang 2](../03_exec/kernel_locks_and_deadlocks.md#hang-2-an-alert-under-a-lock): the next section.[^semwait]
+
+### Crashed and Suspended Tasks
+
+A task in the state crashed (7) or suspended (8) is neither in `TaskReady` nor in `TaskWait`. The kernel does keep track of such tasks: the crash reports of the debug kernels 54.30 and 54.57 print a list with the heading `Suspended Tasks` after the ready and the waiting ones. **Where that list is anchored was not determined**; the public part of ExecBase has no head for it, and `os4probe.py` cannot walk it. There are three other ways to the address of such a task:
+
+| Way | Works when |
+|---|---|
+| `ss_Owner` of a lock that others wait for; the program above prints it with the note `not in a list` and the state | the task holds a semaphore somebody needs: hang 2 |
+| The line `[HAL_SuspendTaskWithUpdate] Suspending 0x… with state=…` of the serial log | the debug kernel runs; the stock kernel does not print it |
+| The line `Crashed process: name (0x…)` of the full report, or `Task 0x…` in the Grim Reaper window | the report got that far |
+
+With the address everything else works as for a listed task: `tc_State` at offset 15 says 7 or 8, `tc_SigWait` at 22 and the stack bounds at 54 are valid, and `taskstack.py` needs only a small change to take an address instead of searching a name. A crashed task that holds nothing, under a stock kernel whose report was cut off, stays out of reach of this method.[^suspended]
+
+### Registers of a Sleeping Task
+
+`taskstack.py` prints return addresses from the frames of the callers. The function that called `Wait()` itself is not among them, and the registers at the moment of the switch are not either: program counter, link register and `r3`, which for `ObtainSemaphore()` would be the semaphore. They are in the private context block of the task, which the debug kernel names when a task is added (`Task = …, ETask = …, Context = …`). [Tasks and Scheduling](../03_exec/tasks_and_scheduling.md#what-a-task-switch-saves-and-restores) describes what a switch stores there and which offsets are established. The scripts of this page do not read that block. For a task that waits for a semaphore the request on the stack replaces the missing `r3`.
 
 ## Step 4: gdb from the Host
 
@@ -315,6 +481,21 @@ If DOS still works, use the system itself. [os4run.py](../tools/os4run.py) compi
 
 ---
 
+## Other Machines Than the X5000
+
+The monitor commands and gdb work on every QEMU machine. The two shortcuts of this page do not: the longword at physical address 4 and the flat page table are properties of the X5000 kernels. For the public machines `pegasos2`, `sam460ex` and `amigaone` this is what the base can and cannot offer:
+
+| Question | Answer |
+|---|---|
+| Where is ExecBase? | Not at physical address 4. The debug kernel prints it during the cold start: `[ColdStart] ExecBase starts at 0x…`. Or a program in the guest prints its `SysBase`. Observed with 54.30: 0x021D6702 on the Pegasos II, 0x0219DCE2 on the Sam460ex; with 53.70 on Classic 0x091D1F02. The address belongs to one kernel file and one Kicklayout; read it anew |
+| Do the offsets of ExecBase and of the task hold? | The public ones do: they come from the SDK headers, which are the same for all machines. The private offsets of the lock lookup were read in X5000 kernels only |
+| How is an effective address translated? | Through the hash table of the machine: [MMU](../17_powerpc/mmu.md#hash-table-machines). **A translation by hand comparable to the one above was not done here**, and `os4probe.py` has no code for it |
+| What remains without a table walk? | `x` and gdb, with the translation that QEMU makes for the stopped processor. How complete that translation is on these machines was not tested here |
+
+So on these machines the practical ways are the inside ones: the serial log of the debug kernel, whose crash reports list every task with its wait mask ([Diagnosing Hangs](diagnosing_hangs.md#what-is-possible-on-a-real-board)), and programs run in the guest as in step 5.[^othermachines]
+
+---
+
 ## A Procedure for a Hung Guest
 
 ```mermaid
@@ -337,9 +518,9 @@ The same as a list, with the commands:
 1. `screendump`. A requester or crash window may simply wait for an answer.
 2. The end of the serial log: a crash report? [Crash Logs](crash_logs.md).
 3. `info registers`, five times. Always the same loop outside idle: a program or driver runs without end.
-4. `os4probe.py ... tasks`. Look first for a task that is **missing**: a crashed or suspended task is in neither list, and the serial log names it.
+4. `os4probe.py ... tasks`. Look first for a task that is **missing**: a crashed or suspended task is in neither list, and the serial log names it ([Crashed and Suspended Tasks](#crashed-and-suspended-tasks)).
 5. `taskstack.py` for `input.device`, `Workbench` and your program. Who waits for 0x10?
-6. Follow the owners of the semaphores.
+6. Follow the owners of the semaphores: [From a Waiting Task to the Owner of the Lock](#from-a-waiting-task-to-the-owner-of-the-lock). A circle is a deadlock; an owner that is in no list crashed or was suspended with the lock.
 7. Only now restart. Everything above is gone afterwards.
 
 ## Best Practices
@@ -395,5 +576,8 @@ The same as a list, with the commands:
 [^walk]: Numbers from the emulated X5000 with exec 53.89; the meaning of the bits comes from the TLB miss handler of the kernel, see [The Page Table](../03_exec/virtual_memory_pager.md#the-page-table).
 [^hops]: Offsets from `exec/execbase.h` and `exec/tasks.h` of the SDK, as `os4probe.py` uses them; the addresses are those of the outputs on this page, exec 53.89 on the emulated X5000.
 [^gdb]: GDB 18.1 as built by Homebrew, on the emulated X5000. A conditional breakpoint in a script failed on a guest with two processor cores in an earlier test (x5000-emu, `docs/debugging-boot.md` §8.1); here it worked with two cores.
+[^semwait]: Structures and offsets: `exec/semaphores.h` and `exec/nodes.h` of the SDK 54.25. That the request lies on the stack of the waiter and is queued at offset 16: disassembly of `ObtainSemaphore()` in exec 53.89, and x5000-emu, `docs/os4-internals.md` §5.2 and §7.3, which describes the tool whose output the two example lines are (emulated X5000, exec 53.89). The use of `SIGF_SINGLE` by mutexes: [Synchronization](../03_exec/synchronization.md). Bit 0 of `sr_Waiter` for shared requests is what exec of AmigaOS 3.x (V40) does; it is stated here from our knowledge of that system and was not looked up in exec 53.89.
+[^suspended]: The heading `Suspended Tasks`: crash reports of the debug kernels 54.30 and 54.57 on the emulated X5000; the list was empty in all of them. The crashed owner found through `ss_Owner`: x5000-emu, `docs/os4-defects.md` §2.1. Which log lines each kernel prints: [Reading Crash Logs](crash_logs.md#step-1-get-the-log).
+[^othermachines]: The addresses are from one boot each of the debug kernels, see [Kernel Cold Start](../02_boot/kernel_coldstart.md#on-other-machines); the log line is the same in the boot logs of 53.89, 54.30 and 54.57 for the X5000.
 [^probe]: Emulated X5000 with exec 53.89; `os4probe.py` was also tried with 54.30 and 54.57.
 [^complive]: Linux: [fork(2)](https://man7.org/linux/man-pages/man2/fork.2.html) for the page tables, [ps(1)](https://man7.org/linux/man-pages/man1/ps.1.html), [GDB, threads](https://sourceware.org/gdb/current/onlinedocs/gdb.html/Threads.html), [mmap(2)](https://man7.org/linux/man-pages/man2/mmap.2.html) (`MAP_PRIVATE`) and a [note on breakpoints for all processes](https://lwn.net/Articles/469769/), which GDB does not have by itself.

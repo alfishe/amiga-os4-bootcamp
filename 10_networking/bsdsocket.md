@@ -22,7 +22,7 @@ You should know what a process and a signal are ([Tasks and Scheduling](../03_ex
 
 ## Basic Use
 
-This function connects to a host, sends a request and counts the bytes of the answer. Linked with `-lauto`, the program gets `ISocket` opened before `main()` and closed at its end.
+This function connects to a host, sends a request and counts the bytes of the answer. Linked with `-lauto`, the program gets `ISocket` opened before `main()` and closed at its end. Add a `main()` that calls it and build with `ppc-amigaos-gcc -mcrt=newlib fetch.c -lauto`; the network headers are in a default search directory of the SDK compiler, so no include option is needed.
 
 ```c
 #include <string.h>
@@ -58,7 +58,9 @@ LONG fetch(STRPTR name, UWORD port, STRPTR request)
 }
 ```
 
-All calls here *block*: the process sleeps until there is a result. `recv()` returns what has arrived, which can be less than you asked for, so it belongs into a loop. A server with several clients is in the [complete example](#complete-example-an-echo-server).
+All calls here *block*: the process sleeps until there is a result. `recv()` returns what has arrived, which can be less than you asked for, so it belongs into a loop. A server with several clients is in the [complete example](#complete-example-an-echo-server). In a program with a window, the two calls that can sleep for many seconds, `gethostbyname()` and `connect()`, need the treatment of [A Client That Does Not Block](sockets_in_event_loops.md#step-3-a-client-that-does-not-block).
+
+The network headers still write `LONG`, `ULONG`, `UWORD` and `STRPTR`, and their examples end tag lists with `TAG_END`. These are the same types as `int32`, `uint32`, `uint16` and `STRPTR` of the other articles, and `TAG_END` is the same value as `TAG_DONE`; this article follows the headers so that the prototypes match.
 
 ### Which Interface for Which Program?
 
@@ -66,10 +68,11 @@ All calls here *block*: the process sleeps until there is a result. `recv()` ret
 |---|---|
 | a client with one connection and no window | blocking calls of `ISocket`, or newlib sockets |
 | source that also compiles on Linux | [newlib sockets](#newlib-sockets) |
-| a server, or a window together with connections | `ISocket` with [`WaitSelect()`](#waiting-waitselect-and-events) |
+| a server | `ISocket` with [`WaitSelect()`](#waiting-waitselect-and-events) |
+| a window together with connections | [Sockets in an Event Loop](sockets_in_event_loops.md) |
 | a connection from a program that only knows files | the `TCP:` device, see [below](#structure-of-the-stack) |
 | a server that is needed now and then | the [superserver](#servers-on-demand) |
-| encrypted connections, HTTPS | AmiSSL on top of a socket; versions in [Drivers and Network History](../16_updates/drivers_network_history.md#amissl) |
+| encrypted connections, HTTPS | AmiSSL on top of a socket: [TLS With AmiSSL](tls_with_amissl.md) |
 
 Do **not** use sockets between two programs on the same machine if both are yours: an Exec message carries a pointer without a copy ([Messages and Signals](../03_exec/messages_and_signals.md)). And a protocol that is not IP needs the [network driver](sana2_drivers.md) itself.
 
@@ -178,7 +181,7 @@ One trap belongs to the C library, not to the stack. newlib tests Ctrl-C in its 
 
 ## Waiting: WaitSelect() and Events
 
-A GUI program sleeps in `Wait()` on the signals of its windows. A network program sleeps in `select()`. `WaitSelect()` joins them: it takes the three descriptor sets, a timeout and a pointer to an Exec signal mask.
+A GUI program sleeps in `Wait()` on the signals of its windows. A network program sleeps in `select()`. `WaitSelect()` joins them: it takes the three descriptor sets, a timeout and a pointer to an Exec signal mask. Before the call the mask names the signals to wait for, for example the `WINDOW_SigMask` of a ReAction window; afterward it holds those that arrived. The complete loop for a window with sockets is in [Sockets in an Event Loop](sockets_in_event_loops.md#step-1-a-window-plus-sockets-with-waitselect).
 
 ```mermaid
 sequenceDiagram
@@ -212,48 +215,20 @@ Treat the timeout as approximate and do not build a clock from it: 200 ms came b
 
 ### Socket Events
 
-The alternative needs no descriptor sets, but it reports changes and not states. Allocate a signal, set it with `SBTC_SIGEVENTMASK`, and select events per socket with `setsockopt(fd, SOL_SOCKET, SO_EVENTMASK, ...)`. When the signal arrives, call `GetSocketEvents()` until it returns −1; each call names a socket and its event bits. The signal can be part of a normal `Wait()`.
+The alternative needs no descriptor sets, but it reports changes and not states. Allocate a signal, set its mask with `SBTC_SIGEVENTMASK`, and select events per socket with `setsockopt()` and the option `SO_EVENTMASK`. When the signal arrives, call `GetSocketEvents()` until it returns −1; each call names a socket and its event bits. The signal can be part of a normal `Wait()`.
 
-The price is a stricter protocol. Look at the third row, observed over the loopback interface:[^events]
-
-| Action | Events |
-|---|---|
-| Non-blocking `connect()`, returns −1 with `EINPROGRESS` | listener `FD_ACCEPT`; client 0x1A = `FD_CONNECT`, `FD_READ`, `FD_WRITE` |
-| Peer sends 5 bytes | `FD_READ` |
-| Read 2 of the 5 bytes | **nothing**, though 3 bytes are left |
-| Peer closes | 0x48 = `FD_CLOSE`, `FD_READ` |
-
-Nobody reminds you of the 3 bytes. So read until `EWOULDBLOCK`. Since `FD_READ` can also arrive without data, the socket must be non-blocking. And an accepted socket does not inherit the event mask of the listener; set it again.
-
-```mermaid
-sequenceDiagram
-    participant R as Peer
-    participant S as Stack
-    participant P as Program
-    P->>S: SocketBaseTags(SBTC_SIGEVENTMASK), setsockopt(SO_EVENTMASK)
-    R->>S: 5 bytes
-    S-->>P: Signal()
-    P->>S: GetSocketEvents()
-    S-->>P: this socket, FD_READ
-    P->>S: GetSocketEvents()
-    S-->>P: -1, no more events
-    loop until recv() fails with EWOULDBLOCK
-        P->>S: recv()
-        S-->>P: data
-    end
-    Note over P,S: a program that stops after 2 bytes gets no second FD_READ for the other 3
-    R->>S: closes
-    S-->>P: Signal(), then FD_CLOSE and FD_READ
-```
+The price is a stricter protocol: after an `FD_READ` the program must read until `EWOULDBLOCK`, because data that it leaves behind is not announced again. Prototypes, code and the observed events are in [Sockets in an Event Loop](sockets_in_event_loops.md#step-2-socket-events).
 
 ### Choosing a Way to Wait
 
 | Program | Use |
 |---|---|
 | Client with one connection, no window | blocking calls; Ctrl-C works by itself |
-| Server, or a window plus some sockets | `WaitSelect()` with the window signals in the mask |
-| Large existing `Wait()` loop, ReAction or MUI program | socket events, or a network process that sends messages |
+| Server, or a window plus some sockets, in a loop that you write yourself | `WaitSelect()` in place of `Wait()`, with the window signals in the mask |
+| A loop that you cannot change, because a framework or a library calls `Wait()` for you | socket events, or a network process that sends messages |
 | Ported POSIX code | newlib `select()`, or its extension `waitselect()` with a signal mask (`sys/select.h`) |
+
+The criterion is who calls `Wait()`. A ReAction program does so itself, so it belongs to the second row. [Sockets in an Event Loop](sockets_in_event_loops.md#which-way-to-wait) compares the two ways in detail.
 
 ---
 
@@ -412,8 +387,8 @@ An echo server for up to 16 clients in one loop. A child process with its own ba
 #include <stdio.h>
 #include <string.h>
 #include <sys/ioctl.h>
-#define __NOLIBBASE__
-#define __NOGLOBALIFACE__
+#define __NOLIBBASE__                    /* no global SocketBase and ISocket: */
+#define __NOGLOBALIFACE__                /* this program has a pointer per process */
 #include <proto/bsdsocket.h>
 
 #define MAX_CLIENTS 16
@@ -456,8 +431,9 @@ static void loopback(struct sockaddr_in *a, UWORD port)
 }
 
 /* Test client: sends one line and reads until all of it has come back. */
-static int32 clientEntry(void)
+static int32 clientEntry(STRPTR args, int32 length, struct ExecBase *sysbase)
 {
+    (void)args; (void)length; (void)sysbase;    /* the documented form; unused here */
     static const char text[] = "echo this";
     struct Library *base;
     struct SocketIFace *ISock = openSockets(&base);
@@ -593,9 +569,9 @@ int main(void)
         ISock->getsockname(fd, (struct sockaddr *)&a, &len) == 0) {
         serverPort = ntohs(a.sin_port);
         /* dos.library sends the signal at the very end of the child. */
-        if (IDOS->CreateNewProcTags(NP_Entry, clientEntry, NP_Name, "echo client",
+        if (IDOS->CreateNewProcTags(NP_Start, clientEntry, NP_Name, "echo client",
                                     NP_Child, TRUE, NP_StackSize, 32768,
-                                    NP_NotifyOnDeathSigTask, NULL,
+                                    NP_NotifyOnDeathSigTask, NULL,   /* NULL: this process */
                                     NP_NotifyOnDeathSignalBit, bit, TAG_END)) {
             int gone = serve(ISock, fd, 1UL << bit);
 
@@ -615,7 +591,9 @@ int main(void)
 }
 ```
 
-Four things in it are worth copying. Sets and mask are rebuilt before each call. A socket is in the write set only while there is something to send, otherwise the loop would spin. The client sockets are non-blocking, so one slow client cannot stop the others. And the child opens its own library.
+Four things in it are worth copying. Sets and mask are rebuilt before each call. A socket is in the write set only while there is something to send, otherwise the loop would spin. The client sockets are non-blocking (`IoctlSocket()` with `FIONBIO`), so one slow client cannot stop the others. And the child opens its own library.
+
+The two `#define` lines before `<proto/bsdsocket.h>` belong to that last point. Without them the header declares a global `ISocket`, and `-lauto` would open it for the main process; a call through it in the child would compile and fail with `EACCES`. With them neither the base nor the interface is declared, and every function must be handed its pointer. A program with one process does not need them ([SDK Layout](../12_toolchain/sdk_layout.md#headers)). The death signal is one of the ways to learn of a child's end that [Processes](../05_dos/processes.md#six-ways-to-learn-of-the-end) compares; `NULL` for `NP_NotifyOnDeathSigTask` means the process that calls `CreateNewProcTags()`.
 
 One simplification: the server closes a connection as soon as `recv()` returns 0, and drops what it has not yet sent back. A server whose clients use `shutdown()` must first empty its buffer.
 
@@ -626,7 +604,7 @@ One simplification: the server closes a connection as soon as `recv()` returns 0
 1. Open the library once in every process that uses sockets, and close it on every exit path.
 2. Read `Errno()` directly after the call that failed, or link your variable with `SBTC_ERRNOPTR`.
 3. Fill in the descriptor sets and the signal mask again before each `WaitSelect()`, and look at them only if the result is not negative.
-4. Make sockets non-blocking in an event loop, and read until `EWOULDBLOCK` when you use socket events.
+4. Make sockets non-blocking in an event loop, and read until `EWOULDBLOCK` when you use socket events ([Sockets in an Event Loop](sockets_in_event_loops.md)).
 5. Hand a socket over with `ReleaseSocket()` and `ObtainSocket()`, never as a number of your own base.
 6. Test the version of the library before you call `getaddrinfo()`.
 7. Use `htons()` and `htonl()`, although they change nothing on this processor.
@@ -659,14 +637,14 @@ AmigaOS does not track resources, so the base and its sockets survive the progra
 ### 2. The Borrowed Descriptor: Passing a Descriptor to a Worker
 
 ```c fragment
-IDOS->CreateNewProcTags(NP_Entry, worker, NP_UserData, fd, TAG_END);  /* wrong */
+IDOS->CreateNewProcTags(NP_Start, worker, NP_UserData, fd, TAG_END);  /* wrong */
 ```
 
 ```c fragment
 /* Right: the owner passes a number that every base understands ... */
 LONG id = ISocket->ReleaseSocket(fd, UNIQUE_ID);
 if (id != -1 &&
-    !IDOS->CreateNewProcTags(NP_Entry, worker, NP_UserData, id, TAG_END))
+    !IDOS->CreateNewProcTags(NP_Start, worker, NP_UserData, id, TAG_END))
     fd = ISocket->ObtainSocket(id, AF_INET, SOCK_STREAM, 0);  /* no worker: take it back */
 
 /* ... and the worker gets a descriptor of its own base. */
@@ -720,7 +698,7 @@ The interface comes from the 68k Amiga. AmigaOS up to 3.1 had no sockets of its 
 | Give a socket to another process | `ReleaseSocket()`, `ObtainSocket()` | `SCM_RIGHTS` message | `WSADuplicateSocket()` |
 | When the program crashes | sockets stay open | sockets are closed | sockets are closed |
 
-Socket events behave like edge-triggered `epoll`: both report a change once, and both need non-blocking sockets that are read until empty. The comparison ends at the wake-up, which here is an ordinary Exec signal.[^compare]
+[Socket events](sockets_in_event_loops.md#step-2-socket-events) behave like edge-triggered `epoll`: both report a change once, and both need non-blocking sockets that are read until empty. The comparison ends at the wake-up, which here is an ordinary Exec signal.[^compare]
 
 A programmer from Linux should drop these habits:
 
@@ -744,6 +722,8 @@ A programmer from Linux should drop these habits:
 
 ## See Also
 
+- [Sockets in an Event Loop](sockets_in_event_loops.md) — a window plus sockets, socket events with code, a client that does not block
+- [TLS With AmiSSL](tls_with_amissl.md) — encrypted connections
 - [SANA-II Drivers](sana2_drivers.md) — below the stack
 - [Tasks and Scheduling](../03_exec/tasks_and_scheduling.md) — signals, ending a child safely
 - [Libraries and Interfaces](../03_exec/libraries_and_interfaces.md) — per-opener bases and interfaces
@@ -755,11 +735,10 @@ A programmer from Linux should drop these habits:
 [^tags]: `bsdsocket.doc/SocketBaseTagList`; defaults and the status 0x3D read with 4.307 on the emulated X5000.
 [^errors]: Codes compared between SDK headers and results on the emulated X5000. The interrupted call was a `recv()` that waited for a datagram; `socket()` succeeded with a pending Ctrl-C, as the autodoc says.
 [^waitselect]: Measured with 4.307 on the emulated X5000; stack size from `bsdsocket.doc/WaitSelect`.
-[^events]: Tried with 4.307 on the emulated X5000; the protocol is in `bsdsocket.doc/GetSocketEvents`.
 [^handover]: Tried on the emulated X5000, where the receiver got the socket as its descriptor 0. Error codes and the rules of the shared base from `bsdsocket.doc/ReleaseSocket`, `bsdsocket.doc/ObtainSocket` and `bsdsocket.doc/SocketBaseTagList`; servers from `bsdsocket.doc/ObtainServerSocket`.
 [^newlib]: Tried with newlib 53.36 and 53.62; `getsockname()` on the other kind of descriptor failed in both directions. The way through bsdsocket.library is our conclusion from these results and from a linker stub that only jumps to a slot of newlib.library.
 [^gaps]: Slots and calls tried on the emulated X5000 with 4.307 and 4.370; `bsdsocket.doc/getaddrinfo`. In August 2022 a contributor to curl also found that `getaddrinfo()` "appears to be broken" on AmigaOS 4.x: [pull request 9265](https://github.com/curl/curl/pull/9265).
-[^example]: It was run on the emulated X5000, Pegasos II and Sam460ex.
+[^example]: It was run on the emulated X5000, Pegasos II and Sam460ex, with the child's function declared without parameters and started with the older tag name `NP_Entry`. The listing now has the form that `dos.doc/CreateNewProc` documents, three parameters and `NP_Start`, which is the same tag value in `dos/dostags.h`; in this form it compiles and was not run again.
 [^leak]: Seen in a test on the emulated X5000 with two unrelated programs; the case of the shell is our conclusion. The destructor is in `libauto.a` of the SDK.
 [^compare]: Linux: [socket(7)](https://man7.org/linux/man-pages/man7/socket.7.html), [socket(2)](https://man7.org/linux/man-pages/man2/socket.2.html), [pthreads(7)](https://man7.org/linux/man-pages/man7/pthreads.7.html), [errno(3)](https://man7.org/linux/man-pages/man3/errno.3.html), [epoll(7)](https://man7.org/linux/man-pages/man7/epoll.7.html), [eventfd(2)](https://man7.org/linux/man-pages/man2/eventfd.2.html), [signalfd(2)](https://man7.org/linux/man-pages/man2/signalfd.2.html), [unix(7)](https://man7.org/linux/man-pages/man7/unix.7.html) for `SCM_RIGHTS`, [_exit(2)](https://man7.org/linux/man-pages/man2/_exit.2.html) for the closing of descriptors, [ipv6(7)](https://man7.org/linux/man-pages/man7/ipv6.7.html). Windows: [`WSAStartup()`](https://learn.microsoft.com/en-us/windows/win32/api/winsock2/nf-winsock2-wsastartup), [`WSAGetLastError()`](https://learn.microsoft.com/en-us/windows/win32/api/winsock2/nf-winsock2-wsagetlasterror), [`closesocket()`](https://learn.microsoft.com/en-us/windows/win32/api/winsock2/nf-winsock2-closesocket), [`WSAEventSelect()`](https://learn.microsoft.com/en-us/windows/win32/api/winsock2/nf-winsock2-wsaeventselect), [`WSADuplicateSocket()`](https://learn.microsoft.com/en-us/windows/win32/api/winsock2/nf-winsock2-wsaduplicatesocketw), [terminating a process](https://learn.microsoft.com/en-us/windows/win32/procthread/terminating-a-process), [threads](https://learn.microsoft.com/en-us/windows/win32/procthread/about-processes-and-threads), [filtering platform](https://learn.microsoft.com/en-us/windows/win32/fwp/windows-filtering-platform-architecture-overview) for the TCP/IP stack in the kernel. The history: [readme of AmiTCP 3.0](https://aminet.net/package/comm/net/AmiTCP-bin-30b2).
 [^server]: `bsdsocket.doc/ProcessIsServer` and `bsdsocket.doc/ObtainServerSocket`. Not tried here.

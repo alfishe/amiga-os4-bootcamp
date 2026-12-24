@@ -250,7 +250,7 @@ The built-in Ethernet of the X5000 is missing in the table because its driver, `
 
 ### AmiSSL
 
-Without FE U3 or a separate AmiSSL, a system cannot be expected to open a current HTTPS site, because its encryption library is from 2006, before TLS 1.2. AmiSSL is also distributed on its own.[^amissl]
+Without FE U3 or a separate AmiSSL, a system cannot be expected to open a current HTTPS site, because its encryption library is from 2006, before TLS 1.2. AmiSSL is also distributed on its own. How a program opens it and makes a TLS connection is in [TLS with AmiSSL](../10_networking/tls_with_amissl.md).[^amissl]
 
 | Package | Version |
 |---|---|

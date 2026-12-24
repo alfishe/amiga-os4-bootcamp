@@ -186,6 +186,36 @@ Whether the hardware prevents this depends on the machine, and for some of them 
 
 A driver does not have to know this table. `StartDMA()` and `EndDMA()` do what the machine needs.
 
+### What the Calls Promise on Every Machine
+
+The autodoc of `StartDMA()` gives three guarantees, and they do not depend on the machine:[^promise]
+
+- the range is mapped to physical memory;
+- the mapping does not change until `EndDMA()`, however long that takes;
+- the cache contents of the range are flushed.
+
+`GetDMAList()` then returns **physical** addresses, one entry for each contiguous piece, in the order of the buffer. That is all. Four things a driver author from another system expects are not promised:
+
+| Not promised | What to do |
+|---|---|
+| that a physical address is the address the card must use on its bus | nothing on the X5000, where the firmware makes them equal for PCI Express. For the other machines see the table below |
+| an upper limit of the address | check each entry against what the card can address; there is no allocation tag for "below address X" and no DMA mask |
+| a single piece | take as many entries as `StartDMA()` returns, or allocate with `AVT_Contiguous` and check for 1 |
+| coherency between the two calls | flush yourself what CPU and device both write in between, see [Descriptors in Memory](#descriptors-in-memory) |
+
+Whether the physical address may be written into a card's register as it is:[^busaddr]
+
+| Machine | Bus address of main memory, seen from a card |
+|---|---|
+| X5000, PCI Express | equal to the physical address: the firmware sets the inbound windows so ([PCI Express](../01_hardware/pcie.md#direct-memory-access)). Seen on the emulated machine, whose inbound path is an identity by construction |
+| Sam460ex, PCI and PCI Express | not established. Memory lies at physical 0, in the lowest of sixteen slices of 4 GiB; which PCI addresses the bridge maps onto it under AmigaOS was not examined |
+| Pegasos II | not established. The state in which the firmware leaves the windows of the system controller is not known |
+| X1000 | not known; nothing about AmigaOS addresses on this machine was examined |
+| A1 (Articia S) | not known |
+| Classic with Mediator, Prometheus or G-REX | not known, including whether a card can reach main memory at all. The emulated Classic system has no PCI bus |
+
+On every machine in this list AmigaOS uses at most 2 GB of main memory by default, and physical memory starts at 0, so an address from the list fits in 32 bits. A driver written for the first row runs on the others only after a test on a board; the [driver guide](../14_driver_development/drivers_across_machines.md) has a program that prints what such a test needs.
+
 ### What `StartDMA()` and `EndDMA()` Do
 
 ```mermaid
@@ -246,10 +276,97 @@ A ring of descriptors is written by the CPU and by the device all the time, and 
 | Method | Advantage | Price |
 |---|---|---|
 | `CacheClearE(desc, size, CACRF_ClearD)` after each write and before each read | works everywhere with one kind of memory | one descriptor per line at least, or two owners share a line |
-| Memory mapped as caching-inhibited | no flush at all; what Linux does on machines without coherency | needs `MMUIFace`; every access is slow |
+| Memory mapped as caching-inhibited | no flush at all; what Linux does on machines without coherency | needs `MMUIFace`; every access is slow; **never tried under AmigaOS by us** |
 | Trust in coherent hardware | fastest | only for a driver of one machine, with M set in the page |
 
 With the first method, remember that `CACRF_ClearD` before a read writes back a line that you have modified. Never write to a descriptor that the device owns.
+
+**Where the ring gets its bus address.** From one `StartDMA()` and `GetDMAList()` when the ring is set up, and the matching `EndDMA()` when the driver stops the device for good. The pair is not meant per access: `StartDMA()` promises that the mapping stays until `EndDMA()`, without a time limit. Between the two calls the kernel does nothing for the ring, which is why the table above exists. Pass `DMAF_ReadFromRAM` to both: by the diagram above, `StartDMA()` then writes the start values of the ring back to memory, while without the flag it invalidates the range, which on the machines whose `InvalidateD` is `dcbi` drops lines that were never written. This is our conclusion from the kernels' cache operations; no ring was run. The code is in [PCI Drivers, step 6](../14_driver_development/pci_drivers.md#step-6-prepare-memory-for-dma).
+
+Use the first method. The second one needs the calls of the next section, and the third one is a statement about one board that you would have to prove on that board.
+
+### Mapping Memory Yourself: the `mmu` Interface
+
+Method 2 above, and every advice to "map the physical address in a driver", leads to the interface `mmu` of exec.library. It is public, it is in the SDK, and a driver should still stay away from it. The reasons first, then the calls for those who need them for an experiment.
+
+```c sdk=interfaces/exec.h
+	BOOL APICALL (*MapMemory)(struct MMUIFace *Self, APTR virtualAddress, APTR phyiscal, ULONG length, ULONG attrib);
+	void APICALL (*UnmapMemory)(struct MMUIFace *Self, APTR virtualAddress, ULONG length);
+	void APICALL (*SetMemoryAttrs)(struct MMUIFace *Self, APTR virtualAddress, ULONG length, ULONG attrib);
+	ULONG APICALL (*GetMemoryAttrs)(struct MMUIFace *Self, APTR virtualAddress, ULONG flags);
+```
+
+| Question | What is established[^mmuiface] |
+|---|---|
+| How do I get the interface? | `IExec->GetInterface((struct Library *)SysBase, "mmu", 1, NULL)` |
+| In which mode? | supervisor mode, for all of its functions, by the autodoc. A program brackets the call with `IExec->SuperState()` and `IExec->UserState()` |
+| Attributes for a register window | `MEMATTRF_CACHEINHIBIT | MEMATTRF_GUARDED | MEMATTRF_READ_WRITE`, by the meaning of the constants in `exec/memory.h`. The kernel maps the BARs of PCI cards itself; see [Memory Attributes of a BAR](../01_hardware/pcie.md#memory-attributes-of-a-bar) for what it chooses |
+| Attributes for a descriptor ring | the attributes the block has, plus `MEMATTRF_CACHEINHIBIT`, set with `SetMemoryAttrs()` on whole pages |
+| Can `MapMemory()` map a device of the X5000 or the Sam460ex? | **No.** The physical address is an `APTR` of 32 bits. The devices of both machines lie above 4 GiB (`0xC_0000_0000`, `0x4_EF60_0000`), and the public call cannot name them. The kernel reaches them through a method of the same interface that is not in the SDK |
+| Which effective address may I map to? | not documented. No public call reserves a range of addresses for a mapping |
+| Does `SetMemoryAttrs()` do what it is asked? | not always. It does not make a heap page executable ([MMU](mmu.md#executable-or-not-one-segment)), and before exec 53.42 it "could leave the final underlying memory page attributes unchanged", as its autodoc says. Whether it honors `MEMATTRF_CACHEINHIBIT` on a heap page was not tried here |
+| Tried here | `GetMemoryAttrs()` and `GetPhysicalAddress()`, in supervisor mode, on the emulated systems; `SetMemoryAttrs()` for access rights in [Debugging Programs](../12_toolchain/debugging_programs.md#step-3-guard-pages-against-buffer-overflows). `MapMemory()`, `UnmapMemory()` and `RemapMemory()`: never called by us |
+
+So for a device that the kernel has not mapped there is no supported way on the machines with 36-bit physical addresses, and for a ring without cache there is an untested one. The program below is that experiment: it asks for one page, adds the attribute, and prints what the kernel made of it. It compiles; it was not run. An emulator could confirm the attribute, and never the effect.
+
+```c
+#include <exec/exectags.h>
+#include <exec/memory.h>
+#include <proto/exec.h>
+#include <stdio.h>
+
+#define PAGE 4096UL
+
+int main(void)
+{
+    struct MMUIFace *immu = (struct MMUIFace *)IExec->GetInterface(
+        (struct Library *)SysBase, "mmu", 1, NULL);
+    uint8 *ring;
+    int rc = 20;
+
+    if (immu == NULL)
+        return rc;
+    /* Whole pages, locked: an attribute belongs to a page, not to a block. */
+    ring = IExec->AllocVecTags(PAGE, AVT_Type, MEMF_SHARED, AVT_Alignment, PAGE,
+        AVT_Lock, TRUE, AVT_ClearWithValue, 0, TAG_DONE);
+    if (ring != NULL)
+    {
+        uint32 before, after;
+        APTR old;
+
+        IExec->CacheClearE(ring, PAGE, CACRF_ClearD);   /* nothing left in the cache */
+        old = IExec->SuperState();
+        before = immu->GetMemoryAttrs(ring, 0);
+        immu->SetMemoryAttrs(ring, PAGE, before | MEMATTRF_CACHEINHIBIT);
+        after = immu->GetMemoryAttrs(ring, 0);
+        immu->SetMemoryAttrs(ring, PAGE, before);       /* before the page goes back */
+        if (old != NULL)
+            IExec->UserState(old);
+
+        printf("attributes 0x%08lX, with CACHEINHIBIT asked 0x%08lX: %s\n",
+            (unsigned long)before, (unsigned long)after,
+            (after & MEMATTRF_CACHEINHIBIT) ? "set" : "NOT set");
+        rc = 0;
+        IExec->FreeVec(ring);
+    }
+    IExec->DropInterface((struct Interface *)immu);
+    return rc;
+}
+```
+
+**Do not copy this into a driver.** The program only reports a flag. Nothing here shows that the kernel keeps the attribute when it remaps the page, that a card and the processor then see the same bytes, or that the call behaves alike on another machine or kernel. A driver uses method 1 of the table above.
+
+### The Cache Control Registers of the X5000
+
+The instructions above work on lines. Switching a whole cache on, or emptying it at once, is done through registers of the core, and an emulator must answer them in the way the code expects. What was seen:[^cachereg]
+
+| Who | What | How it shows |
+|---|---|---|
+| The loader, last thing before it starts the kernel | sets a bit in `L2CSR0` (0x400, then 0x800) and reads the register in a loop **until the bit is 0 again**; then the same wait on bit 0x2 of `L1CSR1` | no output. If the bits read back as written, the machine hangs here |
+| The kernel at cold start | switches on both level 1 caches and the level 2 cache | debug kernel: `[HAL_BookECacheControl] old registers: ...`, `Flash invalidating L1 cache before enabling it`, `new registers: l1csr0 = 0x00000001, l1csr1 = 0x00000001, l2csr0 = 0x80000002` |
+| `CacheClearU()` | sets bit 0x800 of `L2CSR0`, bit 0x80 of `L1CSR0` and bit 0x2 of `L1CSR1`, and after each write reads the register in a loop **until the bit is 0 again** | no output; interrupts are off, so a bit that reads back as written hangs the machine. Addresses and the full list of such loops: [Cache Registers and Their Wait Loops](kernel_register_use.md#cache-registers-and-their-wait-loops) |
+
+So the kernel enables the caches, not the firmware, at least on the emulated machine, where the "old" values were 0. Whether `L1CSR0[DCBZ32]` is set while programs run was not read from the register; the 64 bytes that `dcbz` cleared in our test say that it is not.
 
 ---
 
@@ -456,7 +573,7 @@ Coming from 3.x, you may call `CacheClearU()` after `LoadSeg()` "to be safe". It
 
 ## What Is Not Known
 
-How the `dcbst` defect behaves on real boards and what a flush costs on hardware has not been measured. Whether DMA is coherent on Pegasos II and Classic boards is open. The kernel of the A1222 was not available either; its e500v2 cores have lines of 32 bytes, unlike the e5500.[^e500]
+How the `dcbst` defect behaves on real boards and what a flush costs on hardware has not been measured. Whether DMA is coherent on Pegasos II and Classic boards is open. Whether the physical addresses of `GetDMAList()` are bus addresses is established for the X5000 only, see [What the Calls Promise on Every Machine](#what-the-calls-promise-on-every-machine). Whether a page can be made caching-inhibited with `SetMemoryAttrs()` was not examined. The kernel of the A1222 was not available either; its e500v2 cores have lines of 32 bytes, unlike the e5500.[^e500]
 
 ---
 
@@ -464,7 +581,7 @@ How the `dcbst` defect behaves on real boards and what a flush costs on hardware
 
 - EREF 2.0, §5, §6.4; e5500 Core Reference Manual Rev. 4, §5.1, §5.5, §5.6.3, §5.9.1, Table 3-36
 - SDK 54.25, `exec.doc`: `CacheClearE`, `CacheClearU`, `CachePreDMA`, `StartDMA`, `GetDMAList`, `EndDMA`
-- `exec/execbase.h`, `exec/exectags.h`
+- `exec/execbase.h`, `exec/exectags.h`, `exec/memory.h` (`struct DMAEntry`, `MEMATTRF_`), `interfaces/exec.h` (`struct MMUIFace`); `exec.doc`, entries under `MMU/`
 - [Linux `cpu_specs_book3s_32.h`](https://github.com/torvalds/linux/blob/master/arch/powerpc/kernel/cpu_specs_book3s_32.h): line sizes of 603e to 7447A
 - [Linux `cpu_specs_44x.h`](https://github.com/torvalds/linux/blob/master/arch/powerpc/kernel/cpu_specs_44x.h): line sizes of the 440 and 460 cores
 - [Linux commit for the AmigaOne platform](https://github.com/torvalds/linux/commit/54b318aa5211ab7bba617a27d9cbd7fd759dcfd0)
@@ -478,7 +595,8 @@ How the `dcbst` defect behaves on real boards and what a flush costs on hardware
 - [Performance](performance.md): loops, prefetch, misses
 - [Memory Management Unit](mmu.md): where the attributes come from
 - [Memory](../03_exec/memory.md): allocation for devices
-- [PCI Drivers](../14_driver_development/pci_drivers.md): the complete DMA sequence
+- [PCI Drivers](../14_driver_development/pci_drivers.md): the complete DMA sequence, and the recipe for a descriptor ring
+- [Drivers Across Machines](../14_driver_development/drivers_across_machines.md): the differences of this article and of the bus, machine by machine
 - [PowerPC for AmigaOS 4](../01_hardware/powerpc_for_os4.md): line size, alignment, `dcbz`
 
 [^onlyfirst]: Disassembly of the kernels of exec 53.89, 54.30 and 54.57 for the three machines; addresses in the table in "A Defect: `CACRF_ClearI` Alone Writes Back One Line".
@@ -493,6 +611,10 @@ How the `dcbst` defect behaves on real boards and what a flush costs on hardware
 [^clearipic]: Four lines are an example. Drawn from the code of the 54.57 kernels; the course of the lower case is our conclusion, not reproduced.
 [^clearu]: Disassembly of exec 54.30 for the X5000: `CacheClearU()` at 0x010429A8 and 0x01003700, the entry for 68k code at 0x01042D7C.
 [^coherent]: A1: Linux commit for the AmigaOne platform and `Kconfig.cputype`. Sam: `Kconfig.cputype`. X1000: P.A. Semi at Hot Chips 18, and the disassembled kernel. X5000: x5000-emu, `docs/x5000-peripherals.md` §8.4 and §9.6.1; that a snoop window of 0 means no coherence is our conclusion. Kernels of X5000, Pegasos II and Classic: disassembly.
+[^promise]: `exec.doc/StartDMA` ("The following conditions are guaranteed to be met", and "All addresses given in the array are physical") and `exec.doc/GetDMAList`. The tags of an allocation: `exec.doc/AllocVecTagList`; `AVT_PhysicalAlignment` sets the alignment of the physical address, nothing sets its range.
+[^busaddr]: X5000: x5000-emu, `docs/os4-pcie.md` §8 and §13. Sam460ex: [Sam460ex](../01_hardware/sam460ex.md#address-map) and its list of what is not known. Pegasos II: [Pegasos II](../01_hardware/pegasos2.md#what-is-not-known). X1000: [AmigaOne X1000](../01_hardware/amigaone_x1000.md#what-is-not-known). Classic: [Hardware Access on a Classic Amiga](../01_hardware/classic_hardware_access.md#unknown-or-not-tested). The 2 GB: the board articles, and for the X5000 [Address Map](../01_hardware/address_map.md#physical-addresses).
+[^mmuiface]: Prototypes: `interfaces/exec.h`. Supervisor mode, the attributes and the remark on 53.42: `exec.doc`, entries `MMU/MapMemory`, `MMU/SetMemoryAttrs`, `MMU/GetMemoryAttrs`. Physical addresses of the devices: [PCI Express](../01_hardware/pcie.md#the-three-address-spaces) and [Sam460ex](../01_hardware/sam460ex.md#address-map). The kernel's own mapping call with the upper address bits in the attribute word: x5000-emu, `docs/os4-pcie.md` §6.6 and §6.10, kernel 53.89.
+[^cachereg]: x5000-emu, `docs/os4-boot-chain.md` §5.12 (disassembly of the loader, with the remark that its third write goes to `L2CSR0` where `L1CSR1` was meant) and §6.8.4 (log of the debug kernel 53.89 on the emulated X5000). Names of the registers: e5500 Core Reference Manual Rev. 4. The bits 0x400, 0x800 and 0x2 are named there as lock clear, flush and flash invalidate; we did not check the names against the manual. The row for `CacheClearU()`: disassembly of the kernels 53.89 and 54.30, as cited in the linked article.
 [^startdma]: Disassembly, for heap memory: X5000 54.30 at 0x01051598 and 0x010519B4; the kernels of all other machines, 54.30 and 54.57, use the same flags.
 [^dmaflags]: Meaning of the flags: `exec/execbase.h`; effect: disassembly as before. `CachePreDMA()`: `exec.doc/CachePreDMA`, and exec 54.30 at 0x01042EC0.
 [^sharedpic]: Case 1 is drawn for the kernels of A1, Pegasos II, Classic and Sam, case 2 for the X5000, all 54.57. The instructions are read from the kernels, the course of events is concluded from them.

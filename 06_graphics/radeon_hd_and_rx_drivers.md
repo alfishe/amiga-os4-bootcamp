@@ -64,7 +64,21 @@ timeline
 
 ## Choosing Card and Driver
 
-The card decides which driver you need, so the choice is really one of the card. Two questions settle most cases. Does it have an HDMI or DVI output? And do you value a driver that reports a hang?
+The card decides which driver you need, so the choice is really one of the card:[^cards]
+
+| Card | Chip family | Chip driver | 2D, compositing, video | 3D with Warp3D Nova |
+|---|---|---|---|---|
+| Radeon X1300 to X1950 | R500 | RadeonHD up to 3.x; "not recommended" by its Readme | 2D engine | no |
+| Radeon HD 2000 to 4000 | R600, R700 | RadeonHD up to 3.x | compositing; YUV sources since 2.2 | no |
+| Radeon HD 5000, 6000 | Evergreen, Northern Islands | RadeonHD up to 3.x | compositing; YUV sources since 2.1, HD 69xx since 2.2 | no |
+| Radeon HD 7000 **except HD 7790**, R5 230/235/235X, R7 250X/265, R9 270/270X/280/280X | Southern Islands for the upper HD 7000 models; not stated for the others | RadeonHD up to 3.x; version 5 for Southern Islands only | compositing; YUV sources since 2.2 on Southern Islands | on Southern Islands, `W3DN_SI.library` |
+| Radeon HD 7790 | excluded by the Readme without a reason | none | | |
+| Radeon RX 460, 470D, 470, 480, 540, 550, 560D, 560, 570, 580 | Polaris | RadeonRX | compositing since 1.6; video decoding through va.library | `W3DN_GCN.library` |
+| Anything newer, and RX cards of other families | | none known here | | |
+
+The lists are those of the two Readme files, which name models and not PCI IDs: a card with a known name and an unusual chip can still be refused. Which model of the R5, R7 and R9 series has a Southern Islands chip, and therefore 3D, is listed in [3D Overview](../07_3d/3d_overview.md). The RadeonRX Readme asks for a machine with PCI Express and names the X1000, X5000, Sam460ex and A1222. No card of the table was run here; the drivers were examined on emulated cards and by reading their code.
+
+Within a family, two questions settle most cases. Does the card have an HDMI or DVI output? And do you value a driver that reports a hang?
 
 | Situation | Choice |
 |---|---|
@@ -91,6 +105,8 @@ Both drivers set modes through AtomBIOS tables, small programs in the [video BIO
 ### Interrupts
 
 A PCI interrupt line of 0xFF, "not assigned", makes both drivers run without interrupts. The alternative is MSI (message signaled interrupts), where the card sends an interrupt as a memory write. RadeonHD 2.4 "added support for MSI (needed for Cyrus motherboards)"; Cyrus is the board of the X5000. RadeonRX uses MSI only if the system has already enabled it, which was not the case on the emulated machine.
+
+What does a program lose without the interrupt? Possibly the vertical blank. Both drivers deliver it by interrupt (RadeonHD since 0.49, RadeonRX since 1.2), and the Readme of RadeonRX also mentions a "non-interrupt wait for vblank", repaired in 1.3, so a wait by polling exists at least there. Whether `WaitTOF()` uses it when the interrupt is missing, and at what rate it then returns, was not examined. A game should therefore not depend on `WaitTOF()` alone; see [The Vertical Blank on a Graphics Card](fullscreen_and_frame_loop.md#the-vertical-blank-on-a-graphics-card).
 
 ### Clocks and Power
 
@@ -345,6 +361,7 @@ A crash or freeze appears in the task that happened to call the driver. The driv
 
 ## What Is Not Known
 
+- What `WaitTOF()` does with either driver when the card has no interrupt.
 - Whether the endless wait of RadeonHD causes the freezes that users see on real machines. The code allows it; no log of a real case was available.
 - How often the soft reset of RadeonRX succeeds on a real Polaris card.
 - How any RadeonHD version after 3.7 behaves in a hang. None was available. Of the versions between 2.22 and 3.7 only 3.6 was examined.
@@ -375,6 +392,7 @@ A crash or freeze appears in the task that happened to call the driver. The driv
 
 [^hang]: Read in the disassembly of both drivers; addresses in the notes to [Waiting for the GPU](radeon_driver_internals.md#waiting-for-the-gpu). Only the wait for a completely idle chip prints a warning in RadeonHD.
 [^basis]: Sources are the release binaries, the debug builds that ship with the drivers, and their Readme files. Log lines of a running RadeonRX.chip 2.11 come from the emulated Polaris card of the x5000-emu project.
+[^cards]: Models and the remark on the X1300 to X1950: Readme of RadeonHD 3.7, section "Requirements", and of RadeonRX 2.2; versions of composited video: history in the RadeonHD Readme. That version 5 serves Southern Islands only: see the note on versions. Nova drivers: [3D Overview](../07_3d/3d_overview.md). The family names are those of the Readme.
 [^versions]: Version strings, `Resident` structures and strings of RadeonHD.chip 3.7 and RadeonRX.chip 2.11; x5000-emu, `research/radeon-polaris/re`. The origin of RadeonHD is concluded from the license texts next to its Readme and from the `rhd...` function names. Changes of the 3.x versions: RadeonHD 3.7, Readme. Sales and later versions: the four reports of amiga-news.de in References.
 [^idlewait]: RadeonHD.chip 3.7 debug build, 0x01093008; RadeonRX.chip 2.11, strings and reconstruction. The table: RadeonHD.chip 3.7, 0x01092BE0, and 2.22 debug build, 0x0108F7EC; RadeonRX.chip 2.11, 0x0102C918. The complete message of RadeonRX is "Wait done %u on ring %u timed out. GPU busy". What follows the soft reset on a real card is not known.
 [^slowjob]: Log on the emulated Polaris card, RadeonRX.chip 2.11.

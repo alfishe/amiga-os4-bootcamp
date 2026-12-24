@@ -18,7 +18,9 @@ A key press passes three stations, and the program is the last one:
 
 The first two are coupled by a synchronous call, without a timeout, and this has a surprising consequence. A handler that waits stops input.device. Then the next key stops the keyboard driver too, and with it the keyboard reset. The machine seems frozen: the pointer stands still, no key does anything, not even Ctrl-Amiga-Amiga. Yet nothing has crashed, and a serial Shell may still answer. [What Happens When One Station Stops](#what-happens-when-one-station-stops) helps to tell the cases apart.
 
-You should know [tasks](../03_exec/tasks_and_scheduling.md) and [messages](../03_exec/messages_and_signals.md). To read the keys of your own window you need only the next section.
+**If you want the keys and the mouse of your own window**, for an application or a game, this is not your article: read the next section for the idea, then [Input for Games](game_input.md), which has the key codes, the qualifier bits for Shift, Ctrl and Alt, key repeat, mouse buttons and movement, the hidden pointer and what to do when the window loses the focus. The rest of this page is about the way below the window.
+
+You should know [tasks](../03_exec/tasks_and_scheduling.md) and [messages](../03_exec/messages_and_signals.md).
 
 ---
 
@@ -38,13 +40,15 @@ while ((m = (struct IntuiMessage *)IExec->GetMsg(win->UserPort)) != NULL) {
 }
 ```
 
-`IDCMP_RAWKEY` reports keys by their position on the keyboard, `IDCMP_VANILLAKEY` reports characters. The table shows what fits other goals.
+`IDCMP_RAWKEY` reports keys by their position on the keyboard, `IDCMP_VANILLAKEY` reports characters. Bit 7 of the code, `IECODE_UP_PREFIX`, marks a release. Which code belongs to which key, how a repeat differs from a press, and the message classes of the mouse are in [Input for Games](game_input.md#the-messages-a-game-needs). The table shows what fits other goals.
 
 ### When to Use What
 
 | Goal | Use | Not |
 |---|---|---|
-| Keys for your own window | `IDCMP_RAWKEY`, `IDCMP_VANILLAKEY` | a handler |
+| Keys for your own window | `IDCMP_RAWKEY`, `IDCMP_VANILLAKEY`; codes and qualifiers in [Input for Games](game_input.md#keys) | a handler |
+| Mouse buttons and movement in your own window, pointer hidden or confined | `IDCMP_MOUSEBUTTONS`, `IDCMP_MOUSEMOVE` and the window tags in [Input for Games](game_input.md#mouse) | a handler |
+| Keys and mouse of a full-screen program | the same messages, at a backdrop window on your screen: [Full Screen and Frame Loop](../06_graphics/fullscreen_and_frame_loop.md#events-focus-and-the-pointer) | reading the hardware |
 | A hotkey for the whole system | commodities.library: it filters in its handler and sends you a message | a handler of your own |
 | See or change all events before Intuition | `IND_ADDHANDLER` with a priority above 50 | patching functions |
 | Send a key as if typed | `IND_ADDEVENT` | `IND_WRITEEVENT`, unless you must set the qualifiers yourself |
@@ -231,7 +235,9 @@ A window that asks for both `IDCMP_RAWKEY` and `IDCMP_VANILLAKEY` never hears th
 | both | release | nothing, **even with `IDCMP_RAWKEY`** |
 | neither | any | not used: the event goes on to the handlers below 50 |
 
-The last line is what makes hotkey handlers below priority 50 useless: they see a key only when the active window wanted neither kind of message. And below `console.device` at priority 0 no raw key arrives at all.
+A program that needs releases and typed characters at once, such as a game with a text field, asks for `IDCMP_RAWKEY` alone and converts the codes to characters itself with `MapRawKey()` of keymap.library; [Text in a Game](game_input.md#text-in-a-game-releases-and-characters-together) shows the call.
+
+The last line of the table is what makes hotkey handlers below priority 50 useless: they see a key only when the active window wanted neither kind of message. And below `console.device` at priority 0 no raw key arrives at all.
 
 ### Messages That Are Not Replied To
 
@@ -272,7 +278,7 @@ This is the way of the key `a`, held for 150 ms, through handlers at three prior
   164.964 ms  IntuiMessage   code 0xa0  in the program
 ```
 
-The chain itself takes a fraction of a millisecond. The 15 ms are the program's: it looked at its port once per 20 ms tick. On a real board expect the same order, not the same times.
+The chain itself takes a fraction of a millisecond. The 15 ms are not a property of the system. The test program did not sleep at its port but looked at it every 20 ms, so the message lay there until the next look. A program that waits with `WaitPort()` or `Wait()` is woken by the arriving message and does not add this delay. On a real board expect the same order, not the same times.
 
 ---
 
@@ -625,6 +631,7 @@ The low-level hook of Windows is the closest relative of a handler: it is also c
 ## See Also
 
 - [The USB Stack](../09_devices/usb_stack.md) — what happens before the report reaches the driver
+- [Input for Games](game_input.md) — keys and mouse of your own window: codes, qualifiers, repeat, relative movement, pointer, focus
 - [Intuition in AmigaOS 4](intuition_os4.md) — windows, wheel messages, extended keys
 - [BOOPSI on PowerPC](boopsi_on_ppc.md) — gadget methods that run in input.device
 - [Kernel Locks and Deadlocks](../03_exec/kernel_locks_and_deadlocks.md) — why input.device can wait forever

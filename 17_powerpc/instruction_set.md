@@ -461,6 +461,18 @@ The common part of the instruction set, everything in the tables above, exists i
 
 **That the assembler accepts an instruction proves nothing about the chip.** `ppc-amigaos-as` takes `fsqrt` with `-me5500`, although the manual of the core lists it as unsupported. Only a rejection is a useful hint.[^optional]
 
+**Only the e5500 was checked against its manual.** For the 603e, 604e, G3, G4, 440EP, 460EX and PA6T this base has no column: the assembler's answer in the last column is the only evidence, and it is a hint about the architecture level, not about a chip. Which of `isel`, `popcntw`, `fsel`, `fres`, `frsqrte`, `stfiwx`, `lwsync`, `dcba`, the data stream instructions or `mfocrf` raise an illegal instruction exception on these cores was not established from their manuals and not tried. A binary built with `-mcpu=` for one core is safe only on that core; for everything else ask the system at run time.
+
+What happens when a missing instruction is executed depends on the kernel, not on the core:[^missing]
+
+| Kernel | Result |
+|---|---|
+| X5000, 53.89 | string instructions are emulated; any other illegal instruction goes to the trap handler of the task or to the crash report |
+| X5000, 54.30 | the same emulation; any other one ends the task with a jump to address 0, defect [K8](../13_diagnostics/known_defects.md#k8-program-exceptions-jump-to-address-0) |
+| X5000, 54.57 | the same emulation; the report works, a task's own handler cannot return, defect K9 |
+| AmigaOne, X1000 | nothing is emulated |
+| Pegasos II, Sam460ex with 54.30, Classic with 53.70 | trap handler or crash report; emulation not examined |
+
 ---
 
 ## Best Practices
@@ -589,6 +601,7 @@ Nothing here says how fast an instruction is, because all tests ran in an emulat
 [^builtins]: Checked in the output of GCC 11.5.0.
 [^mistakes]: Each function was generated twice, once with the correct lists and once with the mistake. Both versions ran with eight sets of arguments on the emulated X5000, and the results were compared.
 [^example]: Emulated X5000, Pegasos II and Sam460ex with exec 54.30, and an emulated Classic system.
+[^missing]: [Exceptions and Privilege](exceptions_and_privilege.md#the-program-exception), where the tests and the kernels read are named.
 [^optional]: e5500 Core Reference Manual Rev. 4, Table 3-1, for the second column; `ppc-amigaos-as` with the matching `-m` option for the third.
 [^pitfalls]: Compiler output of both fragments from GCC 11.5.0; the wrong flag output was also run on the emulated X5000. No-operations that are hints: EREF 2.0, §4.5.2.1.
 [^first]: Written after the output of GCC for this function; names of the instructions: EREF 2.0, §5.

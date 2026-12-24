@@ -16,7 +16,7 @@ That design has a price, and the price is visible in every slot plan. The chip h
 
 For a programmer this is the SoC design with the most unfamiliar rules among the AmigaOS 4 machines. As on the [AmigaOne X5000](amigaone_x5000.md), a PCI scan does not find the on-chip devices. But here a part of the control registers is not in memory at all: two special processor instructions reach them. And its physical addresses have 36 bits, while a program sees 32.
 
-The processor core is covered in [PowerPC for AmigaOS 4](powerpc_for_os4.md) and [Cores Compared](../17_powerpc/cores_compared.md), the way the board starts in [Boot by Machine](../02_boot/boot_by_machine.md#sam440-and-sam460-the-same-scheme-with-published-source), and the other machines in [Hardware Platforms](../00_overview/hardware_platforms.md#sam440ep-and-sam460ex).
+The processor core is covered in [PowerPC for AmigaOS 4](powerpc_for_os4.md) and [Cores Compared](../17_powerpc/cores_compared.md), the way the board starts in [Boot by Machine](../02_boot/boot_by_machine.md#sam440-and-sam460-the-same-scheme-with-published-source), and the other machines in [Hardware Platforms](../00_overview/hardware_platforms.md#sam440ep-and-sam460ex). One part is missing for this board: what the loader and the kernel receive when they are started. It was read for the X5000 only; see [What Is Not Known](#what-is-not-known).
 
 ---
 
@@ -533,7 +533,7 @@ A user adds a card to the x1 slot, opens J16 as the manual says, and the system 
 volatile uint8 *uart0 = (volatile uint8 *)0xEF600300;
 ```
 
-Linux device trees, the data sheet and U-Boot each write addresses of this chip in another form: with a leading cell of 4, as 36 bits, or as the firmware's 32-bit view. None of them is an address that an AmigaOS program may use without a mapping. For the OPB devices the kernel happens to keep the firmware's view, which makes such code work until it runs on something else. Use the driver; where there is none, map the physical address in a driver after the machine check.
+Linux device trees, the data sheet and U-Boot each write addresses of this chip in another form: with a leading cell of 4, as 36 bits, or as the firmware's 32-bit view. None of them is an address that an AmigaOS program may use without a mapping. For the OPB devices the kernel happens to keep the firmware's view, which makes such code work until it runs on something else. Use the driver. Where there is none, the public call does not help: `MapMemory()` of exec takes a 32-bit physical address and cannot name a device above 4 GiB, so for such a device no supported way exists; see [Mapping Memory Yourself](../17_powerpc/caches_and_dma.md#mapping-memory-yourself-the-mmu-interface).
 
 ### 3. Expecting Both USB Host Controllers
 
@@ -584,6 +584,8 @@ All four interrupt lines of the PCI slot arrive on input 0 of UIC1. A handler on
 - **PCI Express interrupts under AmigaOS**: whether the kernel uses the number that the firmware writes or the inputs of the four lines.
 - **Clocks of a physical board**, and which part runs at 1.15 GHz.
 - **AmigaOS mappings** of the FPGA, the AHB devices and PCI Express, and everything that only a disassembly of the Sam460 kernel and drivers would show.
+- **The hand-over to AmigaOS**: what the second-stage loader and the `loader` file receive from U-Boot and what the kernel receives from the loader (registers, structures, the form of the module list). For the X5000 this is written down in [Kicklayout and Loader](../02_boot/kicklayout_and_loader.md); for the Sam boards it was not read. The emulated board started through a U-Boot built for the emulator, so the hand-over ran unseen. What stand-in loaders show about it is collected in [Boot by Machine](../02_boot/boot_by_machine.md#the-hand-over-machine-by-machine).
+- **What must answer for the system to start**: no device was removed one by one. [What AmigaOS 4 Expects of the Hardware](what_the_system_needs.md#the-other-boards) collects what the emulated board lacks and still reaches the Workbench.
 - **The audio path**: no sound was played. The log of the emulated board has the line `SM502: Card found`, whose author was not determined, and the emulator's SM501 model is described as a display part.
 - **Sam460cr and Sam460LE**: nothing beyond the manual of the cr and published descriptions.
 

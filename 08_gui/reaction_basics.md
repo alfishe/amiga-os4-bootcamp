@@ -23,9 +23,9 @@ It is the normal choice for a window with controls in it. Something else fits be
 | Situation | Choice |
 |---|---|
 | One question, a file, a font | [Requesters](menus_requesters_icons.md) |
-| Source shared with AmigaOS 3.1 | GadTools still works; no layout, no new widgets |
+| Source shared with AmigaOS 3.1 | GadTools still works: all 19 functions of 3.1 exist ([API coverage](../15_references/os3_api_coverage.md)), as do the ASL requesters and `struct Menu` menus. No layout, no new widgets |
 | Canvas with a few controls | ReAction window with a space.gadget as the drawing area |
-| Source uses MUI | MUI is a separate toolkit. The SDK has headers, autodocs (`AutoDocs/MUI`) and examples (`Examples/MUI`) for it; not covered here |
+| Source uses MUI | MUI (Magic User Interface) is a separate toolkit that the system ships. The SDK has headers, autodocs (`AutoDocs/MUI`) and examples (`Examples/MUI`) for it. This base does not describe it; what a porter needs is in [Sources That Use MUI](../12_toolchain/porting_3x_sources.md#sources-that-use-mui) |
 | A widget that no class offers | Your own [BOOPSI class](boopsi_on_ppc.md) inside a layout |
 
 ## Prerequisites
@@ -33,6 +33,16 @@ It is the normal choice for a window with controls in it. Something else fits be
 - A program that compiles and opens libraries; see [Libraries and Interfaces](../03_exec/libraries_and_interfaces.md)
 - The SDK. The classes themselves belong to the system (`SYS:Classes/`)
 - Tag lists (arrays of name and value, ended by `TAG_DONE`), and signals with `Wait()`; see [Messages and Signals](../03_exec/messages_and_signals.md)
+
+Everything in ReAction is an *object* of a *class*, and a handful of calls of intuition.library handle all of them. [BOOPSI on PowerPC](boopsi_on_ppc.md) explains the system behind them; for this guide five verbs are enough:
+
+| Verb | Call | Example |
+|---|---|---|
+| Create an object from a class, with a tag list of *attributes* | `NewObject(class, NULL, tags)` | a button with `GA_Text` and `GA_ID` |
+| Read an attribute | `GetAttr(attribute, object, &value)`, `GetAttrs(object, tags)` | the text of a string gadget |
+| Change an attribute | `SetAttrs()`; for a gadget in an open window `SetGadgetAttrs()` or `RefreshSetGadgetAttrs()` | disable a button |
+| Send a *method*, a numbered request with arguments | `IDoMethod(object, METHOD_ID, arguments...)` | `WM_OPEN` opens the window |
+| Free the object and what it owns | `DisposeObject(object)` | the window object with all gadgets |
 
 ---
 
@@ -53,7 +63,7 @@ struct ClassLibrary *lib =
 | Images | `images/<name>.image` |
 | Others | `<name>.class` without a directory |
 
-The result is a library base, or NULL if you asked for a version that is too high. For classes with functions of their own, such as listbrowser.gadget, get the interface from it with `GetInterface()`.
+The result is a library base. It is NULL if the file is missing, the usual reason on a user's system, or if its version is lower than the one you asked for. For classes with functions of their own, such as listbrowser.gadget, get the interface from it with `GetInterface()`.
 
 Two older ways still appear in examples. Linking with `-lauto` opens every class whose base or interface the program mentions. `IWindow->WINDOW_GetClass()` and its relatives return the class pointer, but the autodocs mark these functions as deprecated.[^open]
 
@@ -151,7 +161,7 @@ window.class takes the `WA_` tags of `OpenWindowTags()` and its own `WINDOW_` ta
 | `WA_IDCMP` | At least `IDCMP_GADGETUP`. Add `IDCMP_EXTENDEDMOUSE` for the wheel |
 | `WINDOW_Layout` | The root layout |
 | `WINDOW_Position` | `WPOS_CENTERSCREEN`, `WPOS_CENTERMOUSE`, ... |
-| `WINDOW_AppPort`, `WINDOW_IconifyGadget` | Iconify button. Without the port it cannot work |
+| `WINDOW_AppPort`, `WINDOW_IconifyGadget` | Iconify button. An iconified window is an icon on the Workbench screen, and Workbench reports the double-click on that icon as a message to this port, which the program creates and frees. Without the port the class cannot iconify |
 | `WINDOW_GadgetHelp` | Shows the `GA_HintInfo` texts of the gadgets |
 | `WINDOW_UniqueID` | Name for `WM_SNAPSHOT` and `WM_RESTORE`, which store position and size (V53.51) |
 | `WINDOW_SharedPort` | One message port for several windows |
@@ -163,7 +173,7 @@ Two traps in the names. `WA_Width` means the inner width here, as `WA_InnerWidth
 
 ## Step 4: The Event Loop
 
-`WM_HANDLEINPUT` reads the port, lets the layout work and returns one event as a number: the class in the upper 16 bits, the gadget ID or key in the lower. Call it until it returns `WMHI_LASTMSG`.
+`WM_HANDLEINPUT` reads the port, lets the layout work and returns one event as a number: the class in the upper 16 bits, the gadget ID or key in the lower. Call it until it returns `WMHI_LASTMSG`. Its argument is the address of an `int16`, which receives the `Code` of the message; for a gadget event that is the [result code of the gadget](reaction_class_catalog.md#result-code-of-a-gadget), such as the selected line of a chooser.
 
 ```mermaid
 flowchart TD
@@ -179,6 +189,8 @@ flowchart TD
 
 *The loop of the [complete program](#step-6-the-complete-program). The inner loop empties the port, the outer one sleeps.*
 
+A program that also has a network connection must wait for both in this one place: [Sockets in an Event Loop](../10_networking/sockets_in_event_loops.md) shows how.
+
 | Event | Program does |
 |---|---|
 | `WMHI_GADGETUP` | `result & WMHI_GADGETMASK` is the `GA_ID` |
@@ -186,6 +198,11 @@ flowchart TD
 | `WMHI_ICONIFY` | Calls `WM_ICONIFY`, sets its window pointer to NULL |
 | `WMHI_UNICONIFY` | Calls `WM_OPEN`, stores the new pointer |
 | `WMHI_JUMPSCREEN` | Moves to another screen: close, set the screen, open |
+| `WMHI_MENUPICK` | Walks through the selected menu items; needs `IDCMP_MENUPICK` in `WA_IDCMP`. See [Menus](menus_requesters_icons.md#menus) |
+| `WMHI_RAWKEY` | The lower 16 bits are the raw key code; needs `IDCMP_RAWKEY` |
+| `WMHI_VANILLAKEY` | The lower 16 bits are the character; needs `IDCMP_VANILLAKEY` |
+
+The program of this guide uses the first four. window.class reports more events, among them mouse buttons and movement, and `window_cl.doc/WM_HANDLEINPUT` lists them all.
 
 The window object outlives its window, and the program's window pointer is valid in only one of three states:
 
@@ -242,7 +259,15 @@ You need both calls. `LM_ADDCHILD` alone changes no size and no limit; `WM_RETHI
 
 ## Step 6: The Complete Program
 
-A list of network services. Only the classes are opened by hand; exec, DOS and Intuition come from the C library's startup code or `-lauto`.
+A list of network services. Build it with:
+
+```sh
+ppc-amigaos-gcc -mcrt=newlib -O2 -Wall -o services services.c -lauto
+```
+
+The startup code of the C library opens exec and DOS, and `-lauto` opens Intuition, because the program uses `IIntuition` and does not define it. Only the classes are opened by hand.
+
+Start the program from a Shell: it prints a line for each added row, and Ctrl-C in that Shell ends it. For a start by double-click it needs an icon and gets no arguments; [Workbench Start](workbench_startup.md) describes that case.
 
 ```c
 #include <proto/exec.h>
@@ -507,6 +532,18 @@ Try it like this:[^program]
 4. Leave the mouse alone: `n` activates the name field, a text and Return leave it, and `a` presses Add. The underscore in the label and button texts is all that this needs.
 5. Click on the iconify button: `win` is NULL now. Ctrl-C ends the program from the iconified state.
 
+Five tags of the program were not named in the steps. All can be left out without breaking it:[^extratags]
+
+| Tag | Effect |
+|---|---|
+| `WINDOW_BuiltInScroll` | The mouse wheel scrolls the list without code of yours (V52) |
+| `GA_TabCycle` | The gadget takes part when the user moves through the form with Tab and Shift-Tab |
+| `LAYOUT_SpaceOuter` | Leaves space between the border of the layout and its members |
+| `LAYOUT_EvenSize` | Gives all members the minimum size of the largest, here two buttons of equal width |
+| `LISTBROWSER_ShowSelected` | Keeps the clicked row highlighted |
+
+The next step for this program, a menu, an ARexx port and translated texts served by the same loop, is [A Complete ReAction Application](reaction_application.md).
+
 ---
 
 ## Best Practices
@@ -621,6 +658,8 @@ The layout is what the systems have in common; the events are not.[^others] In R
 
 ## See Also
 
+- [A Complete ReAction Application](reaction_application.md)
+- [Workbench Start](workbench_startup.md)
 - [ReAction Class Catalog](reaction_class_catalog.md)
 - [BOOPSI on PowerPC](boopsi_on_ppc.md)
 - [Intuition in AmigaOS 4](intuition_os4.md)
@@ -636,4 +675,5 @@ The layout is what the systems have in common; the events are not.[^others] In R
 [^program]: These steps were run on the emulated X5000 with injected mouse and key events. The window opened with 284 × 267 pixels. Enlarged by 120 × 80, its list grew from 270 × 112 to 390 × 192, and the name field stayed at a height of 22.
 [^dispose]: Disassembly of window.class 54.7, `OM_NEW` at 0x01001A20.
 [^tab]: Documented in `layout_gc.doc`.
+[^extratags]: `window_cl.doc`, `layout_gc.doc` and `listbrowser_gc.doc`, which describes `GA_TabCycle` and `LISTBROWSER_ShowSelected`.
 [^others]: GadTools: [NDK 3.2](https://aminet.net/package/dev/misc/NDK3.2), `gadtools.doc`, `libraries/gadtools.h`. Qt: [layouts and stretch factors](https://doc.qt.io/qt-6/layout.html), [`QWidget`](https://doc.qt.io/qt-6/qwidget.html), [`exec()`](https://doc.qt.io/qt-6/qapplication.html), [signals and slots](https://doc.qt.io/qt-6/signalsandslots.html). GTK: [`GtkBox`](https://docs.gtk.org/gtk4/class.Box.html), [`hexpand`](https://docs.gtk.org/gtk4/property.Widget.hexpand.html), [`GtkWindow`](https://docs.gtk.org/gtk4/class.Window.html), [`g_application_run()`](https://docs.gtk.org/gio/method.Application.run.html), [signals](https://docs.gtk.org/gobject/signals.html). Web: [flexible box layout](https://drafts.csswg.org/css-flexbox-1/), [event loops](https://html.spec.whatwg.org/multipage/webappapis.html), [event listeners](https://dom.spec.whatwg.org/).

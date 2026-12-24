@@ -8,7 +8,7 @@
 
 ## Overview
 
-Sound on AmigaOS 4 goes through **AHI**, the audio system behind `DEVS:ahi.device`. A program hands it samples, that is, numbers that describe a sound wave, in nearly any format and rate. A software mixer combines the sounds of all programs into one stream, a driver library in `DEVS:AHI/` copies the stream into a DMA (direct memory access) buffer, and the sound card plays it. This page shows how to play a stream or single notes, what happens on the way to the card, and why a program sometimes gets no sound.
+Sound on AmigaOS 4 goes through **AHI**, the audio system behind `DEVS:ahi.device`. A program hands it samples, that is, numbers that describe a sound wave, in 8, 16 or 32 bits, mono or stereo, at any rate ([table of formats](sound_for_games.md#sample-formats)). A software mixer combines the sounds of all programs into one stream, a driver library in `DEVS:AHI/` copies the stream into a DMA (direct memory access) buffer, and the sound card plays it. This page shows how to play a stream or single notes, what happens on the way to the card, and why a program sometimes gets no sound.
 
 The old Amiga had its own sound chip, Paula, with four channels, and programs used it through `audio.device` or directly. No machine designed for PowerPC has a Paula, and an X5000 has no built-in sound at all: a PCI or PCIe card has to provide it. AHI, written by Martin Blom and once an add-on for 3.x, became the system component that hides the differences between the cards. `audio.device` still opens on such a machine, but what answers is a program of 19 KB that acts like Paula in software and is itself a client of AHI; see [audio.device without Paula](#audiodevice-without-paula).
 
@@ -17,7 +17,7 @@ Two properties of AHI are worth knowing from the start:
 - **`ahi.device` is a device *and* a library.** You can send it requests, which is the simple way for a stream, or call the 28 functions of its interface, which gives you channels and exact timing.
 - **A card belongs to one client at a time.** Programs share it only if all of them use the same device unit. One player that never closes its unit can therefore silence a game.
 
-You should know how a request is sent to a device: [The Device Model](device_model.md).
+You should know how a request is sent to a device: [The Device Model](device_model.md). What a game or a media player needs beyond this page, several sounds at once, the playback position, latency, sample formats and the sound hardware of each machine, is in [Sound for Games and Players](sound_for_games.md).
 
 ---
 
@@ -51,7 +51,9 @@ A stream longer than one buffer needs two requests that take turns, as in the [c
 |---|---|
 | Play a file, a stream, a system sound | device, unit 0, two linked requests |
 | Record | device, `CMD_READ` (not tested) |
-| Notes and effects with exact timing | low-level interface |
+| Several effects at once, not time-critical | device, unit 0, one more request per sound: [Several Sounds](sound_for_games.md#several-sounds-through-the-device-interface) |
+| Game: music and effects together | **one** path for both, because a unit and a low-level client [exclude each other](#who-can-play-at-the-same-time): mix yourself and play one stream on unit 0, or send every sound as a request to unit 0; see [Which Architecture](sound_for_games.md#which-architecture) |
+| Notes with exact timing, a tracker | low-level interface; the card is then yours alone |
 | Low-level program that must share the card | low-level interface with a `device.audio` mode; not for latencies below 20 ms |
 | Render to a file, faster than real time | low-level interface with a `filesave.audio` mode; opens a file requester |
 | Port of an old Paula program | audio.device; see [below](#audiodevice-without-paula) |
@@ -150,7 +152,7 @@ For a player at 50 Hz, AHI computed a mixing rate of 48000 Hz, 960 frames per pa
 
 ## Who Can Play at the Same Time
 
-With one card in the machine, only two of six combinations work:[^share]
+With one card in the machine, only two of six combinations work. The rule behind the table belongs to AHI and its driver interface; the results were obtained with one driver, `sb128.audio`:[^share]
 
 | First client | Second client | Result |
 |---|---|---|
@@ -385,11 +387,11 @@ With 100 ms buffers the first reply came after 120 ms, later ones every 88 to 10
 
 *While one request plays, the other waits behind it, linked by `ahir_Link`. The later replies are drawn at even distances; where the 20 ms lie, before the first buffer, is an assumption of the drawing.*
 
-The program has almost the length of one buffer to render the next one. If it is later than that, no request is waiting when the playing one ends, and the stream should have a gap.
+The program has almost the length of one buffer to render the next one. If it is later than that, no request is waiting when the playing one ends. We conclude that the stream then has a gap and that the late data plays in full afterwards; this was not tested. What that means for a player is in [When the Next Buffer Comes Late](sound_for_games.md#when-the-next-buffer-comes-late).
 
-Aborting a one-second request after 200 ms returned `io_Error` −2 (`IOERR_ABORTED`) and `io_Actual` 8818 of 44100 bytes, which is 200 ms of 16-bit mono at 22050 Hz: a player can compute its position from it.
+Aborting a one-second request after 200 ms returned `io_Error` −2 (`IOERR_ABORTED`) and `io_Actual` 8818 of 44100 bytes, which is 200 ms of 16-bit mono at 22050 Hz. That is the position after an abort; for the position of a stream that keeps running see [Playback Position](sound_for_games.md#playback-position).
 
-The recorded tone had 446 Hz, not 440. The driver reports 48000 Hz, but the ES1370 derives its rate by an integer division, 1411200 / 29 = 48662 Hz, and that ratio is exactly the error. A mixing rate is what the driver *claims*, so synchronize video to the count of played frames and not to a computed rate.
+The recorded tone had 446 Hz, not 440. The driver reports 48000 Hz, but the ES1370 derives its rate by an integer division, 1411200 / 29 = 48662 Hz, and that ratio is exactly the error. A mixing rate is what the driver *claims*, so synchronize video to the count of played frames and not to a computed rate; [Playback Position](sound_for_games.md#playback-position) shows how to count.
 
 The `busy` flags are necessary. `WaitIO()` removes the request from the reply port, and a debug kernel fills the removed node with `0xCCCCCCCC`. A second `WaitIO()` on the same request removes it again and crashes. `CheckIO()` does not help, because it reports such a request as finished.
 
@@ -493,6 +495,8 @@ out:
 }
 ```
 
+The calls in short. `AHIA_Sounds, 1` reserves one entry in the table of sounds, and `AHI_LoadSound(0, ...)` registers the wave as sound 0. `AHI_Play()` takes a small program of tags: between `AHIP_BeginChannel, 0` and `AHIP_EndChannel, 0` stand the settings for channel 0, here sound 0 at a rate, volume and stereo position. The rate is in frames of the sample per second: the wave has 64 frames and holds one period, so `262 * sizeof(wave)` frames per second are a tone of 262 Hz. A sound started this way **repeats** until the channel gets another sound or `AHI_NOSOUND`, or until `AHIC_Play, FALSE` stops everything as here; to play it once, add `AHIP_LoopSound, AHI_NOSOUND`. `AHISF_IMM` in `AHI_SetFreq()` means "apply now" instead of "when the current sound has ended". The `SoundFunc` of the diagram above is a second, optional hook, which AHI calls when a sound has started on a channel. [Several Sounds Through the Low-Level Interface](sound_for_games.md#several-sounds-through-the-low-level-interface) has the table of all these elements and an example with two sounds.
+
 ---
 
 ## audio.device without Paula
@@ -511,6 +515,17 @@ The first open starts a process named `audio.device` with priority 32. It opens 
 
 Sample data may lie in any memory: `MEMF_CHIP` has no special meaning here. What cannot work is everything below the device: `ADKCON` modulation, audio interrupts through `SetIntVector()`, and writes to `0xDFF0A0`. A program that opens audio.device also occupies an AHI unit, with the consequences described in [Who Can Play at the Same Time](#who-can-play-at-the-same-time).
 
+Code that wrote to Paula directly has to be rewritten for the low-level interface. The idioms map as follows:[^paula]
+
+| With Paula | With AHI |
+|---|---|
+| period in `AUDxPER` | frequency in hertz for `AHI_SetFreq()`: 3546895 / period for PAL |
+| signed 8-bit samples in chip memory | `AHIST_M8S` in any memory, registered with `AHI_LoadSound()` |
+| four channels, fixed left, right, right, left | `AHIA_Channels, 4` and `AHI_SetVol()` with the positions 0, 0x10000, 0x10000, 0 |
+| volume 0 to 64 in `AUDxVOL` | volume 0 to 0x10000: shift left by 10 |
+| audio interrupt that sets the next sample | `SoundFunc` hook that calls `AHI_SetSound()` without `AHISF_IMM` |
+| replay routine in the vertical blank or a CIA timer | `PlayerFunc` hook at `AHIA_PlayerFreq`, as in the [second example](#complete-example-notes-from-a-player-hook) |
+
 ---
 
 ## Best Practices
@@ -522,7 +537,8 @@ Sample data may lie in any memory: `MEMF_CHIP` has no special meaning here. What
 5. For a stream use two requests linked by `ahir_Link`, and render the next buffer at once.
 6. Allocate only the channels you need, see [Volume and the Number of Channels](#volume-and-the-number-of-channels).
 7. Do not send `CMD_STOP`, `CMD_FLUSH` or `CMD_RESET`: they affect all programs.
-8. Synchronize video to the frames that were played, not to a computed rate.
+8. Synchronize video to the frames that were played, not to a computed rate: [Playback Position](sound_for_games.md#playback-position).
+9. To pause your own stream, stop sending or abort your requests: [Pause, Stop and Volume](sound_for_games.md#pause-stop-and-volume-of-your-own-stream).
 
 ---
 
@@ -567,6 +583,8 @@ static uint32 player(struct Hook *h, struct AHIAudioCtrl *ctrl, APTR msg)
     return 0;
 }
 ```
+
+The fragment shows the division of work only. The call that makes a channel play the other buffer is in [A Stream on a Channel](sound_for_games.md#a-stream-on-a-channel).
 
 ### 3. The Fixed-Point Frequency
 
@@ -629,6 +647,7 @@ For a Linux programmer the first difference is the most important one.[^compare]
 
 ## See Also
 
+- [Sound for Games and Players](sound_for_games.md)
 - [Audio Drivers](../14_driver_development/audio_drivers.md)
 - [The Device Model](device_model.md)
 - [PCI Drivers](../14_driver_development/pci_drivers.md)
@@ -641,10 +660,11 @@ For a Linux programmer the first difference is the most important one.[^compare]
 [^drivers]: x5000-emu, `docs/audio.md` §1 and §3.10, from the driver files. `CloneAudioModes` is described in `Examples/AHI/Extras/CloneAudioModes/README` of the SDK.
 [^modes]: Serial log and mode database of the emulated X5000, debug kernel 53.89. The advice that the drivers ignore is in `ahi_sub.doc`.
 [^prefs]: Chunk structure from `devices/ahi.h`; the entries from the preferences of the emulated X5000. That the file is read at each open comes from x5000-emu, `docs/audio.md` §3.10.
-[^write]: `devices/ahi.h` and `ahi.doc/CMD_WRITE`. Recording with `CMD_READ` was not tested, because the emulator had no input. The 20 ms of `device.audio` in the table of [Choosing an Interface](#choosing-an-interface) are from `Documentation/AHI/ChangeLog` in the SDK, the figures for the 50 Hz player from the emulated X5000.
+[^write]: `devices/ahi.h` and `ahi.doc/CMD_WRITE`. Recording with `CMD_READ` was not tested, because the emulator had no input. The 20 ms of `device.audio` in the table of [Choosing an Interface](#choosing-an-interface) are from the SDK: `Documentation/AHI/ahidev.readme` says in a quoted half sentence that this driver "does not work with applications that require less than 20 ms latency", and `Documentation/AHI/ChangeLog` has the entry for it; the figures for the 50 Hz player from the emulated X5000.
 [^share]: Tried with one emulated ES1370, ahi.device 6.6 and sb128.audio 5.23.
 [^volume]: Peak of the mix buffer with 1, 2, 4, 8 and 16 allocated channels. The scaling of the device interface is described in `Documentation/AHI/ChangeLog`, entry of 2003-07-06.
 [^stream]: Both examples were run on the emulated X5000 with exec 53.89; the recorded tone had no gaps. The time for rendering was not measured, and the gap after a late buffer is our conclusion. The explanation of the 446 Hz is inferred from the measured pitch and the clock formula of the chip.
 [^wrapper]: Disassembly of audio.device 53.3, checked by running it on the emulated X5000. The table shows 8000 samples per test, timed in the emulator.
+[^paula]: The clock constant and the volume shift are those that audio.device 53.3 uses (see the footnote on the wrapper); the hooks are described in `ahi.doc/AHI_AllocAudioA`, whose notes compare the `SoundFunc` with Paula's interrupts. The mapping was not run as a program.
 [^freq]: Described in `ahi.doc/AHI_AllocAudioA`; `AHIA_MinPlayerFreq` in the same place.
 [^compare]: AmigaOS 3.x: *Amiga ROM Kernel Reference Manual: Devices*, [channel allocation](http://amigadev.elowar.com/read/ADCD_2.1/Devices_Manual_guide/node0028.html) and [`CMD_WRITE`](http://amigadev.elowar.com/read/ADCD_2.1/Devices_Manual_guide/node0033.html) with the rule for chip memory; *Hardware Reference Manual*, [sound hardware](http://amigadev.elowar.com/read/ADCD_2.1/Hardware_Manual_guide/node00D7.html); [AHI 4.18 for the 68k](https://aminet.net/package/driver/audio/ahiusr_4.18) and its [autodoc](https://www.lysator.liu.se/ahi/v4-site/files/ahi/doc/ahi.html). Linux: [ALSA PCM interface](https://www.alsa-project.org/alsa-doc/alsa-lib/pcm.html), [PCM plug-ins](https://www.alsa-project.org/alsa-doc/alsa-lib/pcm_plugins.html) for `dmix` and card numbers, [PulseAudio](https://www.freedesktop.org/wiki/Software/PulseAudio/About/), [PipeWire](https://docs.pipewire.org/page_overview.html), [OpenAL 1.1 specification](https://www.openal.org/documentation/openal-1.1-specification.pdf).

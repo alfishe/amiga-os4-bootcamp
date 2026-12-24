@@ -232,13 +232,13 @@ A BAT (block address translation register) holds a large fixed mapping. How the 
 | e500v2 | **no** | SPE | no | no |
 | e5500 | yes, without `fsqrt`, `fre`, `frsqrtes`, `frim` and others | no | yes, not usable under OS 4 | no, the kernel emulates them |
 
-The kernel's emulation of string instructions is described in [Exceptions and Privilege](exceptions_and_privilege.md#instructions-that-the-kernel-emulates), the complete list of optional instructions with run-time tests in [Instruction Set](instruction_set.md#optional-instructions).[^isa]
+A "?" means that the feature list we had does not say. The kernel's emulation of string instructions is described in [Exceptions and Privilege](exceptions_and_privilege.md#instructions-that-the-kernel-emulates). [Instruction Set](instruction_set.md#optional-instructions) lists the optional instructions of the e5500 and what each kernel does with an instruction that is missing; a matrix of single optional instructions for the other cores does not exist in this base, because only the e5500 was checked against its manual.[^isa]
 
 ---
 
 ## What Is Not Known
 
-The user manual of the 440 core was not available, so the latencies of the core and its FPU are missing. P.A. Semi published little about the PA6T; integer multiply, integer divide and the associativity of the data cache are open. No source gives the L2 latencies of the 750 family, the 460EX and the P1022.
+Which optional instructions (`isel`, `popcntw`, `fsel`, `fres`, `frsqrte`, `stfiwx`, string instructions on the 440 and the PA6T) each core other than the e5500 has was not taken from the manuals. The user manual of the 440 core was not available, so the latencies of the core and its FPU are missing. P.A. Semi published little about the PA6T; integer multiply, integer divide and the associativity of the data cache are open. No source gives the L2 latencies of the 750 family, the 460EX and the P1022.
 
 The tables describe chips, not single machines. Whether an AmigaOne CPU module has an L3 cache, for example, they cannot say; `GCIT_L3CacheSize` returns what the kernel found.
 

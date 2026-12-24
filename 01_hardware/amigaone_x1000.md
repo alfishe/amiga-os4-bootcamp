@@ -14,7 +14,7 @@ The board is **half server chip, half PC**. The processor, a PA6T-1682M of P.A. 
 
 For AmigaOS this was a mixed blessing. The south bridge half looks like the PCI machines that AmigaOS already knew, and its disk and USB ports worked from the first day. The server half was harder: the machine was delivered with **a network card and a sound card in its two PCI slots**, because the Ethernet port and the audio jacks on the board had no AmigaOS driver yet.[^cards]
 
-The board also carries a part that no AmigaOS machine had before: "Xena", a microcontroller of XMOS with its own expansion slot, "Xorro". The processor core has articles of its own, [PowerPC for AmigaOS 4](powerpc_for_os4.md) and [Cores Compared](../17_powerpc/cores_compared.md). The history of the machine is in [Hardware Platforms](../00_overview/hardware_platforms.md#amigaone-x1000), its boot in [Boot by Machine](../02_boot/boot_by_machine.md#amigaone-x1000-cfe-starts-the-same-file).
+The board also carries a part that no AmigaOS machine had before: "Xena", a microcontroller of XMOS with its own expansion slot, "Xorro". The processor core has articles of its own, [PowerPC for AmigaOS 4](powerpc_for_os4.md) and [Cores Compared](../17_powerpc/cores_compared.md). The history of the machine is in [Hardware Platforms](../00_overview/hardware_platforms.md#amigaone-x1000), its boot in [Boot by Machine](../02_boot/boot_by_machine.md#amigaone-x1000-cfe-starts-the-same-file). The AmigaOS side of the hand-over from firmware to loader and kernel, and the addresses and interrupt numbers that AmigaOS uses on this board, are not described anywhere we know; [What Is Not Known](#what-is-not-known) lists the gaps.
 
 ---
 
@@ -496,6 +496,8 @@ Bus numbers, interrupt inputs and I/O addresses of this article come from Linux 
 - Which AmigaOS component reads the clock, and whether any reads the EEPROM, the temperature sensor or the CompactFlash slot.
 - Whether expansion.library lists the blocks of the PA6T as PCI devices.
 - The effective address map and the interrupt numbers under AmigaOS.
+- Three things a PCI driver depends on: whether the address that expansion.library reports for a card (`GetResourceRange()`, `BaseAddress`) equals the value in the card's base address register, as on the older PCI machines, or differs from it, as on the X5000; how a driver reaches PCI I/O space; and whether the physical addresses from `GetDMAList()` are bus addresses that can be written into a card unchanged. The physical map above puts PCI memory at the same numbers on both sides, which speaks for "equal", but that is the firmware's view and not a test. Write the driver the portable way that [PCI Drivers](../14_driver_development/pci_drivers.md) shows, and test on the machine before you promise support for it. [Drivers Across Machines](../14_driver_development/drivers_across_machines.md) sets these three questions beside the answers for the other machines and has a program that prints them on the machine it runs on.
+- The hand-over to AmigaOS: what the firmware gives to the second-stage loader, and the loader to the kernel. See [Boot by Machine](../02_boot/boot_by_machine.md#amigaone-x1000-cfe-starts-the-same-file) for the path up to there, and [its table of hand-overs](../02_boot/boot_by_machine.md#the-hand-over-machine-by-machine) for what is known per machine.
 - The pin list of the Xorro slot and the address at which Xena answers on the local bus.
 - The differences of board revisions before 2.1.
 

@@ -53,7 +53,7 @@ if (app != 0) {
 |---|---|
 | Application with windows | Register; handle at least Quit, Unique, ToFront |
 | Game, video player, presentation | Register; blanker and game mode |
-| Background tool with a hot key | Commodity; registration in addition if it notifies |
+| Background tool with a hot key | Commodity, that is a program that takes its key from the input stream through commodities.library and appears in the system's Commodities Exchange list ([Glossary](../00_overview/glossary.md), [Input Path](input_path.md)); registration in addition if it notifies |
 | Shell command | No |
 | Only preferences are wanted | `ReadPrefs()` and `WritePrefs()` without registration |
 | Control by scripts with many commands | [ReAction arexx.class](reaction_class_catalog.md#other-classes-on-disk) |

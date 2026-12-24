@@ -140,7 +140,9 @@ sequenceDiagram
 
 ### Who Runs My Code
 
-The rule also works against you. A hook, a handler or a device function that you hand to the system runs in the context of whoever calls it. That is seldom your own task, and code that waits there stops more than your program.
+The rule also works against you. A hook (a structure with a function pointer that you give to the system as a callback, see the [Glossary](../00_overview/glossary.md)), a handler or a device function that you hand to the system runs in the context of whoever calls it. That is seldom your own task, and code that waits there stops more than your program.
+
+That rule is all a first reader needs from this section. The picture and the list below are a reference for the day you write one of these callbacks; each entry links the article that introduces the term.
 
 <img src="assets/who_runs_my_code.svg" width="980" alt="Ten kinds of callbacks in three groups, interrupt context, a foreign task and your own task, each with the context it runs in, the processor mode, whether it may wait or call DOS, and what stands still if it blocks">
 
@@ -160,7 +162,7 @@ Rights are kept per 4 KiB page. There is one page table for the whole system, so
 
 | Memory | User mode may | Effect |
 |---|---|---|
-| Page 0 (NULL pointers) | nothing, and neither may supervisor code | a store to `0x0000000C` inside the kernel raised a DSI exception (data storage interrupt), "Page not found in hash table" |
+| Page 0 (NULL pointers) | nothing, and neither may supervisor code | a store to `0x0000000C` inside the kernel raised a DSI exception (data storage interrupt), "Page not found in hash table". The X5000 has no hash table; the kernel keeps the wording of the older processors, see [MMU](../17_powerpc/mmu.md#the-page-table-and-the-miss-handler) |
 | Kernel and Kickstart code, `0x018xxxxx` | read, execute | the kernel text cannot be patched by a stray store. The page table says read-only; the execute right comes from fixed 4 MiB TLB entries |
 | Kernel data with ExecBase, `0x022xxxxx` | **read, write** | a wild store can corrupt any system list. The Kickstart constants from `0x02000000` on are writable too, although their page table entries say read-only: see [Kernel Cold Start](../02_boot/kernel_coldstart.md#3-mmu-code-is-protected-data-is-not) |
 | The `IExec` function table | **read, write** | a wild store can redirect a system call |
@@ -173,7 +175,7 @@ Rights are kept per 4 KiB page. There is one page table for the whole system, so
 
 Whether a program can read the page table depends on the machine. On the X5000 with exec 53.89 and 54.30 the table entry (0x07) would allow it, but a TLB1 entry for the supervisor only covers the range, and the read raises a DSI exception. 54.57 opens that entry for reading. On the Pegasos II, the Sam460ex and Classic a program could read the table; see [MMU](../17_powerpc/mmu.md#tlb1-what-is-mapped-for-good).
 
-Do not expect more from `MEMF_PRIVATE` than the table gives. Its autodoc promises memory that "will not be visible to any other address space", and `exec/memory.h` says "only _visible_ to the allocator task". Yet a private block comes from the same heap as a shared one, with the same page rights, in every version we looked at. The flag states an intention that a later kernel may enforce; [Memory](memory.md#why-private-memory-is-not-private) has the details.
+Do not expect more from `MEMF_PRIVATE` than the table gives. Its autodoc (the function reference of the SDK, see [SDK Layout](../12_toolchain/sdk_layout.md#documentation)) promises memory that "will not be visible to any other address space", and `exec/memory.h` says "only _visible_ to the allocator task". Yet a private block comes from the same heap as a shared one, with the same page rights, in every version we looked at. The flag states an intention that a later kernel may enforce; [Memory](memory.md#why-private-memory-is-not-private) has the details.
 
 The table of function pointers is a similar case. `SetMethod()` is the only supported way to change it, and `IFLF_PROTECTED` makes `SetMethod()` fail, but the flag does not write-protect the page.[^private]
 
@@ -287,7 +289,7 @@ Be careful with the answer for addresses that have no page table entry. exec 53.
 | Protect data shared between your tasks | a mutex or `SignalSemaphore` | `Forbid()`: exec functions may break it by waiting, and it stops every other task |
 | Generate code | `MEMF_EXECUTABLE` and `CacheClearE()` | executing from the heap |
 | Access a PCI device | the PCI interface of expansion.library | the `mmu` interface; its autodoc calls the functions extremely dangerous |
-| Patch a system function | `SetMethod()`, as a last resort | writing into the table |
+| Patch a system function | first a notification or hook, see [Patching System Functions](patching_system_functions.md#what-replaces-a-setfunction-patch); `SetMethod()` as a last resort | writing into the table |
 
 ---
 
@@ -401,6 +403,8 @@ What the design gains and what it costs:
 ## See Also
 
 - [Libraries and Interfaces](libraries_and_interfaces.md)
+- [Lists and Nodes](lists_and_nodes.md)
+- [Patching System Functions](patching_system_functions.md)
 - [Memory](memory.md)
 - [Virtual Memory and Pager](virtual_memory_pager.md)
 - [Tasks and Scheduling](tasks_and_scheduling.md)

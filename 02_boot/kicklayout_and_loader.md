@@ -143,7 +143,7 @@ flowchart TD
 ```
 
 1. **Move itself.** amigaboot may put the raw file anywhere. The first instructions find out where they run and copy the image to 0x01000000, the address for which it was linked.
-2. **Collect.** The loader walks the module list from register r4. Every node of type 2 with flag bit 0 gets an entry in the **module table** at 0x3200. The table outlives the loader; the kernel copies it, and refuses more than 160 modules.
+2. **Collect.** The loader walks the file list from register r4. Each node of that list has a type (1 for the `EXEC` file, 2 for a `MODULE` file) and a word of flags, in which amigaboot sets bit 0 for "load this file". Every node of type 2 with that bit gets an entry in the **module table** at 0x3200; the layout of node and entry is in [The Loader Contract](loader_contract.md#the-file-list-in-r4). The table outlives the loader; the kernel copies it, and refuses more than 160 modules.
 3. **Preload.** The first 32-bit word decides the kind of file (next section). Sizes are summed up, nothing is copied yet.
 4. **Layout.** Now all sizes are known, and the areas can be placed.
 5. **Load.** Sections are copied and relocated.
@@ -299,7 +299,7 @@ Amiga file systems ignore case, and the kicklayout relies on it. The file on the
 
 ### 4. The Stripped Module
 
-A strip tool that removes relocations saves space and makes the module useless. The loader needs the `.rela` sections of every module, since no module runs at its link address, and it needs a few symbols of the kernel. Remove only debug information and keep the relocations; with the GNU linker that should be the option `-q`, which we have not tried.
+A strip tool that removes relocations saves space and makes the module useless. The loader needs the `.rela` sections of every module, since no module runs at its link address, and it needs a few symbols of the kernel. Remove only debug information and keep the relocations. A module built with the commands of the guides in this base has the right form as it is: the compiler driver passes `-q` (`--emit-relocs`) to the linker by default, and `ppc-amigaos-strip --strip-debug`, like plain `ppc-amigaos-strip`, keeps the relocations ([ELF Executables](../04_executables/elf_executables.md#pitfalls)). Only `strip -R .rela.text` and tools of other ELF systems remove them. That such a file is accepted follows from the format; we have not put a module of our own into a kicklayout.
 
 ---
 
@@ -377,7 +377,9 @@ They follow from three rules. The **code area** starts at 0x01800000, and its si
 
 The first rule has a limit that you can hit: **8 MiB of code is the maximum**, and the examined set already uses 5.8 MiB. The layout step does not check whether more is needed. The message `Loader: Code Area overflow` comes from the next step, when a section no longer fits.
 
-You can find the result in a running system. The RomTag of the kernel is at 0x02000000, the one of dos.library at 0x02028ED4, both in the read-only area, and the wrapped `diskboot.config` is at 0x02389800 in the data area. That system loads 48 modules, among them the larger debug kernel, so its data area starts at 0x02140000 instead of 0x02120000.[^moments]
+You can find the result in a running system. The RomTag of the kernel is at 0x02000000, the one of dos.library at 0x02028ED4, both in the read-only area, and the wrapped `diskboot.config` is at 0x02389800 in the data area. That system loads 48 modules, so its numbers differ from the table: the debug kernel stands in place of the kernel, and the emulator adds one line to the list, the driver for its graphics card. The debug kernel is larger, so the data area starts at 0x02140000 instead of 0x02120000.[^moments]
+
+The fields of one entry of the module table, which map an address to a module in a memory dump, are listed in [The Loader Contract](loader_contract.md#one-entry-of-the-module-table).
 
 ---
 
@@ -429,11 +431,13 @@ sequenceDiagram
     L->>H: code, data and module table addresses
     L->>H: RAM size, CPU and bus clock
     L->>H: copy of the command line
-    L->>K: r3 = memory and clock words, r4 = 0x1111
+    L->>K: r3 = pointer to four words, r4 = 0x1111
     L->>K: r5:r6 = "FDTVALID", r7 = device tree or 0
 ```
 
-Most of what the kernel learns about the machine is in `HAL_BootArea`. The structure has no public header. Use it to read a crash dump, not as an API.
+r3 points to four words on the loader's stack: memory base, memory size, CPU clock and bus clock, copied from the boot information block. `HAL_start` of kernel 53.89 reads neither r3 nor r4, so a program that enters the kernel in place of the loader need not provide them; what it must provide is `HAL_BootArea`.
+
+Most of what the kernel learns about the machine is in `HAL_BootArea`. The structure has no public header. Use it to read a crash dump, not as an API. The table has the fields that matter; the complete structure with every offset, also those that are zero or unknown, is in [The Loader Contract](loader_contract.md#hal_bootarea).
 
 | `HAL_BootArea` offset | Content |
 |---|---|
@@ -445,14 +449,14 @@ Most of what the kernel learns about the machine is in `HAL_BootArea`. The struc
 | +0x044 | command line, 256 bytes |
 | +0x14C, +0x150 | CPU clock and bus clock in Hz |
 
-The two registers with the text `FDTVALID` look like a guard: a kernel started by an older loader would find garbage there and ignore r7. That is our reading, not a documented purpose. If a module list has no `dtb` entry, r7 is 0. That is the case in the emulator's direct boot, while amigaboot 53.21 adds such an entry.
+The two registers with the text `FDTVALID` look like a guard: a kernel started by an older loader would find garbage there and ignore r7. That is our reading, not a documented purpose. If a module list has no `dtb` entry, r7 is 0. That is the case in the [direct boot of the emulator](loader_contract.md#the-direct-boot-of-the-emulator), which enters the loader without U-Boot and amigaboot, while amigaboot 53.21 adds such an entry.
 
 ---
 
 ## What Is Not Known
 
 - The constant 0x1111 in r4 at `HAL_start`. The kernel's use of it was not found.
-- Offsets +0x24 and +0x144 of `HAL_BootArea`.
+- Offsets +0x24, +0x30 and +0x144 of `HAL_BootArea`: the loader writes them, a use in the kernel was not found.
 - The option `PUBMEM=` on the command line is parsed by loader 53.8, but no later code reads the result. What it was meant for is not documented.
 
 ---
@@ -469,6 +473,7 @@ The two registers with the text `FDTVALID` look like a guard: a kernel started b
 
 - [Boot Overview](boot_overview.md)
 - [Firmware and amigaboot](firmware_and_amigaboot.md)
+- [The Loader Contract](loader_contract.md): file list, boot information block, module table entry and `HAL_BootArea` field by field
 - [Kernel Cold Start](kernel_coldstart.md)
 - [Resident Modules](resident_modules.md)
 - [Module Versions](../15_references/module_versions.md)
@@ -478,5 +483,5 @@ The two registers with the text `FDTVALID` look like a guard: a kernel started b
 [^sections]: Kernel 53.89, not the debug kernel. Sections and order from the files, distances from the simulated loader.
 [^modlog]: Log of the debug kernel 53.89 on the emulated X5000, `debuglevel=7`: the kernel has `Code: 0x01800000 - 0x0189F220`, the next module starts its code at 0x0189F220. For `FastFileSystem` the log prints `ROData: 0x02018400 - 0x02382E00`, although the next module's read-only section starts at 0x02018900. The ranges of the areas are those of the [memory layout](#memory-layout).
 [^data]: `BootDevice` from `bootmenu.doc`, `BootRAD.adf` from `ramdrive_dev.doc` of AmigaOS 4.1 FE; the limit of 1 MiB from the disassembly of loader 53.8, where `dtb` was found too.
-[^moments]: First column: amigaboot 53.21, disassembly. Second: simulated loader 53.8 with 47 modules. Third, and the addresses in the running system: emulated X5000, debug kernel 53.89 with 48 modules.
+[^moments]: First column: amigaboot 53.21, disassembly. Second: simulated loader 53.8 with 47 modules. Third, and the addresses in the running system: emulated X5000, debug kernel 53.89 with 48 modules. The 48th module: the emulator's start script enables the line of `ATIRadeon.chip` for its emulated card (x5000-emu, `docs/os4-boot-chain.md` §4.3).
 [^others]: For 3.x: [memory map of the A3000](http://amigadev.elowar.com/read/ADCD_2.1/Hardware_Manual_guide/node00D4.html), [drivers in the ROM of a board](http://amigadev.elowar.com/read/ADCD_2.1/Libraries_Manual_guide/node041B.html), [changes of V44](https://www.codewiz.org/projects/amiga/V44_Changes/V44_Changes_guide/node0012.html) for modules loaded into RAM, and [`FindResident()`](http://amigadev.elowar.com/read/ADCD_2.1/Includes_and_Autodocs_3._guide/node0209.html). For Linux: [building modules](https://docs.kernel.org/kbuild/modules.html), [initramfs](https://docs.kernel.org/filesystems/ramfs-rootfs-initramfs.html), [initrd](https://docs.kernel.org/admin-guide/initrd.html), [modprobe(8)](https://man7.org/linux/man-pages/man8/modprobe.8.html) and [depmod(8)](https://man7.org/linux/man-pages/man8/depmod.8.html).

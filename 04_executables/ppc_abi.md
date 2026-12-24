@@ -57,7 +57,7 @@ Normal programs find the value 2 in `r2`. No document describes its meaning.[^r2
 
 ### AltiVec
 
-The P5020 CPU of the AmigaOne X5000 has no AltiVec unit. For the processors that have one, `-maltivec -mabi=altivec` makes GCC pass and return vectors in `v2` and up and keep the mask register `VRSAVE` up to date. `struct ExceptionContext` has space for 32 vector registers and `VRSAVE`.[^altivec]
+The P5020 CPU of the AmigaOne X5000 has no AltiVec unit. For the processors that have one, `-maltivec` makes GCC pass and return vectors in `v2` and up and keep the mask register `VRSAVE` up to date. `struct ExceptionContext` has space for 32 vector registers and `VRSAVE`.[^altivec]
 
 ## Stack Frame
 
@@ -255,7 +255,7 @@ The attribute is for functions that foreign code calls, for example the methods 
 | `float` | 4 | 4 | |
 | `double`, `long double` | 8 | 8 | System V defines a 16-byte `long double` |
 
-System structures that existed on 68k keep their 68k layout: the SDK headers switch to 2-byte packing with `#pragma pack(2)`. `struct Library` therefore has 34 bytes. Your own structures use the native alignment. The compiler can check such assumptions:
+System structures that existed on 68k keep their 68k layout: the SDK headers switch to 2-byte packing with `#pragma pack(2)`. `struct Library` therefore has 34 bytes. Your own structures use the native alignment unless you ask for the other one, see [Structures with a 68k Layout](#structures-with-a-68k-layout); a packed structure can put a `float` or `double` at an odd multiple of 2, which matters on the X5000 ([Alignment](../01_hardware/powerpc_for_os4.md#alignment)). The compiler can check such assumptions:
 
 ```c
 #include <exec/libraries.h>
@@ -269,6 +269,52 @@ _Static_assert(offsetof(struct NativeAligned, value) == 8, "native layout");
 _Static_assert(sizeof(long double) == 8, "long double is a double");
 _Static_assert((char)-1 > 0, "char is unsigned");
 ```
+
+### Structures with a 68k Layout
+
+A structure of your own needs the 68k layout in three cases: it is written to or read from a file that 3.x programs share, it is passed to 68k code (a plug-in, a client of a [68k jump table](library_68k_jump_table.md)), or it extends a system structure whose size old code knows. On the 68k, compilers aligned everything larger than a byte to 2 bytes; the native rule aligns a `uint32` to 4 and a `double` to 8, so the same declaration gives other offsets.
+
+Do what the SDK headers do: switch to 2-byte packing in front of the declarations and back to the default behind them. With GCC that is `#pragma pack(2)` and `#pragma pack()`; the headers give vbcc `#pragma amiga-align` and `#pragma default-align` for the same purpose.[^pack] Then let the compiler prove the offsets:
+
+```c
+#include <exec/types.h>
+#include <stddef.h>
+#include <string.h>
+
+/* System headers first: they switch the packing on and off for themselves. */
+
+#pragma pack(2)
+struct OldRecord                    /* layout of the 3.x program */
+{
+    uint8  kind;                    /* offset 0, then one pad byte */
+    uint32 length;                  /* offset 2; native: 4 */
+    uint16 flags;                   /* offset 6 */
+    float  gain;                    /* offset 8 */
+    double position;                /* offset 12; native: 16 */
+};
+#pragma pack()
+
+_Static_assert(offsetof(struct OldRecord, length) == 2, "68k layout");
+_Static_assert(offsetof(struct OldRecord, position) == 12, "68k layout");
+_Static_assert(sizeof(struct OldRecord) == 20, "68k layout");
+
+/* Floating-point members of such a structure are read through a copy. */
+double record_position(const struct OldRecord *record)
+{
+    double value;
+
+    memcpy(&value, &record->position, sizeof(value));
+    return value;
+}
+```
+
+Three rules go with it:
+
+- **Never leave the pragma open.** A header that ends without `#pragma pack()` changes every structure declared after it, in every file that includes it.
+- **Floating-point members are the hazard.** With 2-byte packing a `float` or `double` can lie at an address that is not a multiple of 4. Reading it in place is slow or fatal on some processors: on the e5500 of the X5000 a misaligned `float` load ends the program, see [Alignment](../01_hardware/powerpc_for_os4.md#alignment). The same holds for a pointer into a byte buffer read from a file. Copy the bytes with `memcpy()` into an aligned variable, as `record_position()` does; the compiler turns the copy of a member it knows to be packed into safe instructions. Integers are harmless.
+- **Do not pass the address of a packed member** to a function that expects a normal pointer (`&record->position` as `double *`); GCC warns with `-Waddress-of-packed-member`, and the callee will read it in place.
+
+Byte order needs no care between 68k and PowerPC: both are big-endian. A file from a little-endian machine is a different problem.
 
 ### Predefined Macros
 
@@ -329,7 +375,9 @@ Code that was compiled for PowerPC Linux therefore expects its arguments in the 
 - [ELF Executables](elf_executables.md)
 - [Shared Objects](shared_objects.md)
 - [Writing a Library](writing_a_library.md)
+- [A 68k Jump Table for a Native Library](library_68k_jump_table.md)
 - [68k Code and Petunia](petunia_68k.md)
+- [PowerPC for OS 4 Programmers](../01_hardware/powerpc_for_os4.md)
 - [Instruction Set](../17_powerpc/instruction_set.md)
 - [Reading Crash Logs](../13_diagnostics/crash_logs.md)
 
@@ -343,5 +391,6 @@ Code that was compiled for PowerPC Linux therefore expects its arguments in the 
 [^data]: Output and error message of GCC 11.5.0.
 [^small]: Startup code of newlib in the SDK; both register values seen on the emulated X5000.
 [^copy]: `elf.doc/CopyDataSegment`, and the versions of elf.library on the discs and in the updates.
+[^pack]: The pragmas stand at the top and the end of the SDK headers, for example `exec/emulation.h` and `workbench/startup.h`: `#pragma pack(2)` under `__GNUC__` and `__PPC__`, `#pragma amiga-align` under `__VBCC__`. The offsets in the example are checked by the compiler, GCC 11.5.0. What the memory copy compiles to was not inspected; that it is safe for a packed member is the rule of GCC for objects of reduced alignment.
 [^mistakes]: Both crashes, with `-msdata` and with `-mbaserel`, happened in test programs on the emulated X5000.
 [^others]: PowerPC: the System V supplement in the References; `r2`: [`tls.h` of glibc](https://github.com/bminor/glibc/blob/master/sysdeps/powerpc/nptl/tls.h). AmigaOS 3.x: ROM Kernel Reference Manual on [library calls](http://amigadev.elowar.com/read/ADCD_2.1/Libraries_Manual_guide/node0290.html), for `char` the [m68k part of GCC](https://github.com/gcc-mirror/gcc/blob/master/gcc/config/m68k/m68k.h) and the [vbcc manual](http://www.ibaug.de/vbcc/doc/vbcc.pdf). x86-64: [System V ABI](https://gitlab.com/x86-psABIs/x86-64-ABI).

@@ -73,6 +73,8 @@ Each of the two controllers has its own windows:[^windows]
 
 *Left to right: what the program sees, what leaves the core, what is on the bus. The marked example is the register window of a Radeon behind controller 1.*
 
+**The windows are constants of the kernel, not values it reads.** The kernel takes the two controllers from a fixed table that holds every number of the table above, the bus base 0xE0000000 included, and the four interrupt inputs of each controller. It does not read the outbound windows of the controller to learn them; it only prints them when the debug level is above 0. Firmware, or an emulator that takes its place, must therefore set up exactly these windows. What the kernel does read is everything behind the root port: bus numbers, bridges, BARs.[^consttable]
+
 Both controllers use the *same* bus addresses, so a bus address identifies a device only together with its controller. In the machine examined, a Radeon on PEX1 and a network card on PEX2 both had 0xE0000000 in a BAR, and the driver saw them at 0x80000000 and 0xA0000000.
 
 The conversion for a memory BAR is therefore a subtraction and an addition per controller:
@@ -103,7 +105,7 @@ The CPU can reach at most 512 MiB of bus space on each controller, for all BARs 
 
 ## Configuration Space
 
-PCI Express defines 4 KiB of configuration space for each function. The P5020 reaches it through two registers per controller: the address goes to `PEX_CONFIG_ADDR` and the data is read from `PEX_CONFIG_DATA`. AmigaOS builds the address the conventional way, with 8 bits for the offset. The extended space from 0x100, with Advanced Error Reporting and similar structures, is out of reach through this path.
+PCI Express defines 4 KiB of configuration space for each function. The P5020 reaches it through two registers per controller: the address goes to `PEX_CONFIG_ADDR`, at offset 0x000 of the controller's register block, and the data is read from `PEX_CONFIG_DATA` at offset 0x004. AmigaOS builds the address the conventional way, with 8 bits for the offset. The extended space from 0x100, with Advanced Error Reporting and similar structures, is out of reach through this path.
 
 The methods do not report the limit. The offset wraps: `ReadConfigLong(0x100)` returns the vendor and device ID from offset 0, and 0x13C returns the word at 0x3C. A write there would hit a standard register.[^config]
 
@@ -181,6 +183,8 @@ The virtual number is the MPIC index plus 16; the numbers 0 to 15 are reserved f
 
 **Message Signaled Interrupts (MSI)** are an alternative in which the device writes a value to memory. The SDK defines the capability structure in `expansion/pci.h`, but the API has no function to allocate a vector. Whether any AmigaOS 4 driver for the X5000 uses MSI is not documented; not tested here.
 
+For a new driver the consequence is simple: **use the INTx message and `MapInterrupt()`**, and leave the MSI capability of the card switched off. A card with MSI enabled stops sending INTx, and nothing in the public API would route its vector to your server.
+
 ---
 
 ## I/O Space
@@ -198,6 +202,20 @@ In the other direction a card reads and writes main memory with bus addresses. T
 Write a driver as if nothing protects you, because a wrong address in a descriptor can corrupt memory without a trace. The P5020 does contain an IOMMU, the Peripheral Access Management Unit (PAMU), which can restrict what a bus master reaches, and the Linux device tree names it as the IOMMU of the PCIe controllers. But no function in the exec or expansion autodocs mentions it, and whether firmware or kernel programs it on the board is not documented; not tested here. The emulator has none.[^pamu]
 
 The kernel clears one attribute register of an inbound window (`PIWAR3`) during start-up. Which window of the real firmware this disables, and why, is not known.
+
+### On the Other Machines
+
+"Bus address equals physical address" is a statement about the firmware of the X5000 and its two PCI Express controllers. Nothing in the API promises it: `GetDMAList()` returns physical addresses and says nothing about buses.[^otherdma]
+
+| Machine | May a card use the address from `GetDMAList()` as it is? |
+|---|---|
+| X5000 | yes |
+| Sam460ex | not established: the windows from PCI and PCI Express into memory under AmigaOS were not examined |
+| Pegasos II | not established: the state of the system controller after the firmware is not known |
+| X1000 | not known |
+| Classic with a PCI bus board | not known, including whether a card reaches main memory at all |
+
+Three more points hold everywhere. `struct DMAEntry` carries 32 bits, and no call asks what a card can address, so a card with fewer address bits needs a check in its driver. A buffer may come in several pieces. And between `StartDMA()` and `EndDMA()` the caches are the driver's business on machines without coherent DMA. [Caches and DMA](../17_powerpc/caches_and_dma.md#what-the-calls-promise-on-every-machine) has the details, [Drivers Across Machines](../14_driver_development/drivers_across_machines.md) the whole comparison.
 
 ---
 
@@ -334,7 +352,7 @@ The two root ports have no interrupt pin. The bus numbers on a real board depend
 | Card with memory and I/O BARs for the same registers | the memory BAR | the I/O BAR: every access is a method call |
 | Address for a card's DMA descriptor | `GetDMAList()` | the C pointer, or `GetPhysicalAddress()` per buffer |
 | Interrupt number | `MapInterrupt()` | `PCI_INTERRUPT_LINE` plus a constant |
-| Hardware inside the P5020 | the address from the documentation | the PCI interface: on-chip units are not on this bus |
+| Hardware inside the P5020 | the fixed address of the unit, from the table in [Registers of the SoC (CCSR)](address_map.md#registers-of-the-soc-ccsr) | the PCI interface: on-chip units are not on this bus |
 
 ---
 
@@ -395,6 +413,8 @@ A table of cards with the BAR as key breaks as soon as both controllers have a c
 | Interrupt | `MapInterrupt()`, `AddIntServer()` | the same | `INTB_PORTS` or `INTB_EXTER`, shared by all boards | `request_irq()`, MSI |
 | Plug in at run time | no | no | no | with suitable hardware |
 
+The table has no column for the X1000, because nothing about its addresses under AmigaOS was examined; [Drivers Across Machines](../14_driver_development/drivers_across_machines.md) lists every machine with what is known and what is not.
+
 There is no `ioremap()`: the kernel has mapped every BAR at boot, and `GetResourceRange()` only tells where. There is also no `readl()` that swaps and orders. A dereferenced pointer is a big-endian access without a barrier.
 
 ---
@@ -419,12 +439,17 @@ There is no `ioremap()`: the kernel has mapped every BAR at boot, and `GetResour
 
 - [PCI drivers](../14_driver_development/pci_drivers.md): find, lock, map, interrupt and DMA in a working program
 - [Driver models by device class](../14_driver_development/driver_models.md): which drivers use PCI
+- [Drivers across machines](../14_driver_development/drivers_across_machines.md): what differs on the X1000, Sam460ex, Pegasos II and Classic machines
+- [Interrupts and Timers of the X5000](interrupts_and_timers.md): the interrupt controller behind `MapInterrupt()`
+- [Caches and DMA](../17_powerpc/caches_and_dma.md): what `StartDMA()` promises and does
 - [Firmware and AmigaBoot](../02_boot/firmware_and_amigaboot.md): what runs before the scan
 - [Kernel cold start](../02_boot/kernel_coldstart.md): MMU set-up and the time of the scan
 - [Memory](../03_exec/memory.md): physical and effective addresses of RAM
 
 [^scan]: The scan, the mapping and the interrupt numbers were read in the disassembly of the kernel; x5000-emu, `docs/os4-pcie.md` §1, §2 and §6. All addresses of cards come from the emulated X5000 with exec 53.89.
 [^windows]: x5000-emu, `docs/os4-pcie.md` §4 and §5.
+[^consttable]: x5000-emu, `docs/os4-pcie.md` §1, §3.2 and §4: the table of 48 bytes per controller in the data of kernel 53.89, and the offsets 0x000 and 0x004 of the two configuration registers. Not checked again in 54.30 and 54.57.
+[^otherdma]: `exec.doc/StartDMA`, `exec.doc/GetDMAList`. The rows: [Sam460ex](sam460ex.md#what-is-not-known), [Pegasos II](pegasos2.md#what-is-not-known), [AmigaOne X1000](amigaone_x1000.md#what-is-not-known), [Hardware Access on a Classic Amiga](classic_hardware_access.md#unknown-or-not-tested).
 [^bars]: Measured with exec 53.89 and 54.30 on the emulated X5000. In the kernels with 54.30 and 54.57, the code at 0x0100B208 and 0x0100B4E8 copies one field to the other. The comment is in `expansion/pci.h`.
 [^physical]: Returned values measured with exec 53.89; that the upper bits are cut off is our conclusion from the address of the window.
 [^config]: The construction of the address from x5000-emu, `docs/os4-pcie.md` §5, the wrap measured. For byte order see `expansion.doc/SetEndian`.

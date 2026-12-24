@@ -99,7 +99,7 @@ flowchart TD
     F -->|no| G["trap handler of the task, else Grim Reaper"]
 ```
 
-The handler cannot tell "never mapped" from "paged out", because both have the invalid bit. The decision is made above, by the memory area. A page can also have a valid physical address in the table and still be inaccessible, for example the guard page of a stack.
+The handler cannot tell "never mapped" from "paged out", because both have the invalid bit. The decision is made above, by the memory area. A page can also have a physical address in the table and still be inaccessible, for example the guard page of a stack: its entry keeps word 0 and has the invalid bit, `0x1` of word 1, set. The miss handler then jumps to 0x300 as for a page that was never mapped. The combinations found in the table, listed in [Virtual Memory](../03_exec/virtual_memory_pager.md#the-page-table), include no valid entry without rights. Our conclusion: on the X5000 an inaccessible page arrives through the miss handler, not as a storage exception that the hardware raises on its own.
 
 The path is the same on the other machines; what changes is who does each step:[^walk]
 
@@ -344,6 +344,26 @@ The kernel fills TLB1 at start:[^tlb1]
 | 0x02000000, constants and data of the Kickstart | 1 MiB down to 64 KiB | read, write | none |
 | 0x00000000 and 0x40000000, in address space 0 | 2 × 1 GiB | all | none |
 
+A crash report of the debug kernels prints the table as the processor holds it. This one is from 54.57; the sizes are the size field of the entry, 4 to the power of the number in KiB, and the last column gives the rights as six bits, execute, write and read, each for user and supervisor:[^tlb1dump]
+
+```text
+TLB1 (64 entries):
+ * [ 53]: size=7 tid = 0 TS = 1 epn=0xFE000000 rpn=0x0000000F_FE000000 WIMG=0x5 XXWWRR=0xF protected
+ * [ 54]: size=6 tid = 0 TS = 1 epn=0x01000000 rpn=0x00000000_01000000 WIMG=0x0 XXWWRR=0x7 protected
+ * [ 55]: size=6 tid = 0 TS = 1 epn=0x01400000 rpn=0x00000000_01400000 WIMG=0x0 XXWWRR=0x7 protected
+ * [ 56]: size=6 tid = 0 TS = 1 epn=0x01800000 rpn=0x00000000_01800000 WIMG=0x0 XXWWRR=0x33 protected
+ * [ 57]: size=6 tid = 0 TS = 1 epn=0x01C00000 rpn=0x00000000_01C00000 WIMG=0x0 XXWWRR=0x33 protected
+ * [ 58]: size=6 tid = 0 TS = 1 epn=0x02000000 rpn=0x00000000_02000000 WIMG=0x0 XXWWRR=0xF protected
+ * [ 59]: size=4 tid = 0 TS = 1 epn=0x02400000 rpn=0x00000000_02400000 WIMG=0x0 XXWWRR=0xF protected
+ * [ 60]: size=4 tid = 0 TS = 1 epn=0x02440000 rpn=0x00000000_02440000 WIMG=0x0 XXWWRR=0xF protected
+ * [ 61]: size=7 tid = 0 TS = 0 epn=0xFE000000 rpn=0x0000000F_FE000000 WIMG=0x5 XXWWRR=0xF protected
+ * [ 62]: size=A tid = 0 TS = 0 epn=0x00000000 rpn=0x00000000_00000000 WIMG=0x0 XXWWRR=0x3F protected
+ * [ 63]: size=A tid = 0 TS = 0 epn=0x40000000 rpn=0x00000000_40000000 WIMG=0x0 XXWWRR=0x3F protected
+HAL_MaxTLB = 52, HAL_NextTLB = 0
+```
+
+`TS` is the address space, `tid` the process ID that an entry belongs to, where 0 means every process, and `protected` the IPROT bit. The kernel fills the table from the top: 63 to 61 for space 0, where the registers of the chip are mapped a second time, then downward for space 1. The number and size of the entries for the Kickstart data depend on the size of the debug or stock kernel and its modules; the same report of 54.30 has entries 51 to 60 for space 1, with three entries of 64 KiB at the end and rights `0x5` for the page table. The entries that the firmware had left are dropped: the kernel clears their valid and protection bits in a loop. Nothing in TLB1 covers the PCI windows or the heap. Those go through the page table and TLB0.
+
 If TLB1 covers an address, there is no miss, and the page table is never asked. This is why the Kickstart constants can be written although the table says read-only, see [Address Map](../01_hardware/address_map.md).
 
 The last row belongs to a peculiarity of Book E: the MMU is never off. The bits IS and DS of the machine state register select one of two address spaces, and every exception switches to space 0. ExecSG runs in space 1 and keeps in space 0 a plain 1:1 map of the first 2 GiB. The miss handler can therefore read the page table and its own instructions without causing a miss itself. See [Exceptions and Privilege](exceptions_and_privilege.md).
@@ -381,6 +401,19 @@ The price is a fixed 8 MiB. The gain is a miss handler without a loop:
 ```
 
 From the first saved register to `rfi` the handler has 33 instructions. The MMU assist registers (MAS) do part of the work: on a miss the processor itself fills in the page number, the page size, the address space and a proposal which of the four ways to replace, based on defaults in MAS4. The kernel sets MAS4 to 0x100, which selects TLB0 and 4 KiB pages. Replacement is therefore round-robin within a set.[^miss]
+
+What the handler leaves to the hardware, register by register:[^masdefaults]
+
+| Register | Set by the hardware on a miss | Written by the handler |
+|---|---|---|
+| MAS0 | TLB0, and the way to replace next | – |
+| MAS1 | valid, 4 KiB, the address space of the access (1 for all tasks and for exec), and as process ID the content of the process ID register | – |
+| MAS2 | the page of the address | the bits W, I, M, G from word 1 |
+| MAS3 | zeros | word 0: physical page and rights |
+| MAS7 | – | physical address bits 35 to 32 |
+| MAS6 | address space and process ID for a later search | only before `tlbivax`: 1, which means space 1 and process ID 0 |
+
+The kernel never writes the process ID register, so it runs with the value that it finds at start, and its own invalidations assume 0. The handler for instruction misses at vector 0x1800 is the same code with one difference: it takes the address from SRR0 instead of DEAR. Both handlers stay in address space 0 from the first to the last instruction and keep the registers they need in SPRGs, not in memory. All special registers of the MMU code are listed in [Special Registers and Privileged Instructions of the X5000 Kernels](kernel_register_use.md#registers-of-the-mmu-at-run-time).
 
 ### Changing a Mapping
 
@@ -495,7 +528,7 @@ A Linux programmer finds one table for all programs. A task switch costs no TLB 
 
 ## What Is Not Known
 
-We have not seen the table and the handlers of the A1222 kernel. For a TLB miss on a real X5000 we know the number of instructions but not the time, and a time taken in the emulator would be wrong.
+We have not seen the table and the handlers of the A1222 kernel. Of the three kinds of MMU the second, the 64-bit hash table of the X1000, is described here only by what the count of instructions and the segment rule show: the kernel sets a table base once, uses the segment lookaside buffer instead of segment registers, and installs handlers at 0x380 and 0x480. Where its table lies, how large an entry and the table are, how many segment entries the kernel writes and what the two segment handlers do when an entry is missing was not read out of the X1000 kernel, and nothing of it was run. For a TLB miss on a real X5000 we know the number of instructions but not the time, and a time taken in the emulator would be wrong.
 
 For the hash table of the A1 we have no size. On the emulated Pegasos II with 1 GiB the register SDR1 held 0x0100007F: base 0x01000000 and mask 0x7F, which means 8 MiB. How the kernels react when a hash group is full, above the function that reports it, was not followed.[^sdr1]
 
@@ -521,6 +554,7 @@ For the hash table of the A1 we have no size. On the emulated Pegasos II with 1 
 - [Exceptions and Privilege](exceptions_and_privilege.md): vectors 0x300 and 0x400
 - [Memory Order and Atomic Operations](memory_model_and_atomics.md): what guarded and caching-inhibited mean for order
 - [Caches and DMA](caches_and_dma.md)
+- [Special Registers and Privileged Instructions of the X5000 Kernels](kernel_register_use.md): every MMU register the kernels touch
 
 [^heapexec]: Jumps tried with exec 54.30 on the emulated X5000; the rule read in the disassembled kernels, see "Executable or Not: One Segment".
 [^kinds]: Book E: EREF 2.0, §6.5, and e5500 Core Reference Manual Rev. 4, §6.1. What the kernels do with each kind: disassembly.
@@ -533,6 +567,8 @@ For the hash table of the A1 we have no size. On the emulated Pegasos II with 1 
 [^sam]: Disassembly of the Sam460 kernel 54.57, handler at 0x01004168–0x010042FC, counter and fixed entries at 0x01007BEC. The kernels initialize and list the TLB entries 0 to 63.
 [^twotlbs]: e5500 Core Reference Manual Rev. 4, §6.1, §6.2.3, §6.3.2; use by ExecSG from the disassembly. No large pages: `exec/exectags.h` in SDK 54.25.
 [^tlb1]: Function at 0x01003D04, 54.57. A dump of the emulated TLB under an earlier kernel shows the same entries, apart from the rights for the page table: x5000-emu, `docs/os4-boot-chain.md` §2.2. The two address spaces: EREF 2.0, §6.5.
+[^tlb1dump]: Crash report of the debug kernel 54.57 (FE Update 3) on the emulated X5000; the comparison from a report of the debug kernel 54.30. The loop that drops the firmware's entries: 53.89, 0x01001348. Size field: e5500 Core Reference Manual Rev. 4, section 2.16.
+[^masdefaults]: Hardware column: e5500 Core Reference Manual Rev. 4, section 6.7.1, table 6-6. Handler column and MAS6: X5000 kernels 53.89 (0x010013A8 to 0x01001548) and 54.30 (0x01003FB8 to 0x01004180), instruction handler included. The same crash reports print `mas4 = 0x00000100` and `mas6 = 0x00000001`. No instruction in 53.89 and 54.30 reads or writes SPR 48, the process ID register.
 [^pteaccess]: The rights are the constant 5 in 53.89 (0x01009F68) and 54.30 (0x01003AA8), and 7 in 54.57 (0x01003D84). Reading tried on the X5000, Pegasos II and Sam460ex with 54.30 and on Classic with 53.70, 53.89 and 54.57; storing on Pegasos II and Sam460ex with 54.30 and on Classic with 53.70. All emulated.
 [^miss]: Disassembly of the X5000 kernel 54.57; MAS4 is set at 0x01008228. The work of the hardware: e5500 Core Reference Manual Rev. 4, §6.3.2.2.
 [^tlbivax]: The three functions: X5000 54.57, 0x01008270, 0x01008374 and 0x0100833C. The broadcast: EREF 2.0, §5.

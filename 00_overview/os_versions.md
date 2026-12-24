@@ -109,7 +109,7 @@ A mark with a revision, such as V53.72, is exact. A mark without one, such as V5
 | | V54 | `DoPkt64()` V54.65, asynchronous I/O V54.91, waiting for child processes V54.107, `SubLock()` V54.132 |
 | graphics | V51 | `BltBitMapTagList()` |
 | | V53 | `CompositeTagList()` |
-| | V54 | bitmap locking, true-color pixels, board and monitor data; overlay windows V54.212 |
+| | V54 | bitmap locking, true-color pixels, board and monitor data: all in the interface of 54.148, see below; overlay windows V54.212 |
 | layers | V53 | window transparency: `ChangeLayerAlpha()` |
 | intuition | V50 | most new calls, among them BOOPSI calls as methods |
 | | V54 | menus from `menuclass`; built-in iconification V54.31 |
@@ -117,9 +117,38 @@ A mark with a revision, such as V53.72, is exact. A mark without one, such as V5
 | | V53 | `CreateSplayTree()` V53.2 (the other splay tree functions are marked V50), `Strlen()` V53.4 |
 | | V54 | UTF-8 and UCS-4; `SortList()` V54.2 |
 
-With FE Update 1 on an X5000 a program can use everything up to exec V53.89 and dos V53.158. That excludes the exec and dos functions of the V54 rows, `SortList()`, and the iconification of Intuition. FE Update 2 has slots for all functions of the exec, dos and utility rows except `SetTaskAffinity()` and `SubLock()`, FE Update 3 has them all; the iconification needs Update 3 too, by its version.[^milestones]
+The graphics row is the one case where a plain "V54" can be read as "every released 54.x". `LockBitMapTags()`, `UnlockBitMap()`, `RectFillColor()`, `ReadPixelColor()`, `WritePixelColor()`, `ReadPixelArray()`, `WritePixelArray()`, `GetBoardDataTags()` and `GetMonitorDataTags()` have slots 191 to 202 of the 211 slots of graphics.library 54.148, the version on the Final Edition discs of 2014 and the oldest 54.x in any release. The test `LIB_IS_AT_LEAST(GfxBase, 54, 148)` therefore covers them on every machine, also on a Sam460, Pegasos II or Classic that never got an update. The slots were counted in the file; the calls themselves were run here only on 54.226 and later. The overlay windows (`PIP_OpenTags()`) begin at slot 212 and need 54.212, which means FE Update 1.[^gfx54]
 
-A slot in the interface is not proof of a function. In dos 53.158 nearly all dos functions of the V54 row have a slot that points to a function that raises an alert, so check the version first. [Interface Catalog](../15_references/interface_catalog.md) lists them, with the state in the two later updates. The versions that Update 1 has on other machines were not checked here; test the revision for functions that arrived late in V53.
+With FE Update 1 on an X5000 a program can use everything up to exec V53.89 and dos V53.158. That excludes the exec and dos functions of the V54 rows, `SortList()`, and the iconification of Intuition. FE Update 2 has slots for all functions of the exec, dos and utility rows except `SetTaskAffinity()` and `SubLock()`, FE Update 3 has them all; the iconification needs FE Update 3 too, by its version.[^milestones]
+
+A slot in the interface is not proof of a function. In dos 53.158 nearly all dos functions of the V54 row have a slot that points to a function that raises an alert, so check the version first. [Interface Catalog](../15_references/interface_catalog.md) lists them, with the state in the two later updates. The versions that FE Update 1 has on other machines were not checked here; test the revision for functions that arrived late in V53.
+
+### Versions an Application Depends On
+
+An application rarely asks for exec or dos. What decides whether it starts is the C library and the GUI classes. These are the versions in each package; a dot means that the package has no newer file:[^appversions]
+
+| Module | Final Edition discs of 2014 | FE Update 1 | FE Update 2 with Hotfix | FE Update 3 |
+|---|---|---|---|---|
+| newlib.library | 53.30 | · (the X5000 disc of 2016 has 53.36) | 53.62 | 53.87 |
+| intuition.library | 54.10 | 54.26 | 54.28 | 54.33 |
+| window.class | 54.1 | 54.7 | 54.14 | 54.16 |
+| layout.gadget | 54.2 | · | 54.8 | 54.10 |
+| application.library | 53.12 (since Update 3) | · | 53.30 | · |
+
+So a program that promises "AmigaOS 4.1 Final Edition" without updates may require newlib 53.30, window.class 54.1 and layout.gadget 54.2 and nothing newer; `menuclass` is in intuition from V54, so it is there. A program that requires newlib 53.36 runs on an X5000 with its original disc, but not on a Sam460 with FE Update 1. The other classes are in the [Release Matrix](../16_updates/release_matrix.md#graphics-and-gui); how a program records the newlib version it needs is in [C Runtimes](../12_toolchain/c_runtimes.md#a-version-for-every-function).
+
+### Versions for Games and Media Programs
+
+The libraries for 3D, sound and game input have their own numbering and their own carriers. Two of them are in no AmigaOS release at all:[^media]
+
+| Library | Version by release | What to rely on | Details |
+|---|---|---|---|
+| Warp3D.library | 53.22 on the Final Edition discs, 53.27 with FE Update 1; no newer file in FE Updates 2 and 3 | API level V5 (vertex arrays, multitexturing) in all of these; only for cards with a Warp3D driver | [Warp3D](../07_3d/warp3d.md) |
+| minigl.library | 2.5 on the Final Edition discs for the Sam460 and the Classic, 2.21 on the X5000 disc and with FE Update 1, 2.24 with FE Update 2 | the version string in `GL_VENDOR` only from 2.24; before, read `lib_Version` and `lib_Revision` | [MiniGL](../07_3d/minigl.md) |
+| Warp3D Nova, ogles2.library | in no AmigaOS release; part of Enhancer Software (third party) | open the library and test its version, never the release of AmigaOS | [Enhancer Software](../16_updates/enhancer_software.md#what-a-program-may-assume-without-the-package), [Warp3D Nova](../07_3d/warp3d_nova.md) |
+| ahi.device | 6.6 of 2005 on every disc; no update contains the file | the same API everywhere; what differs is the sound driver of the machine | [AHI Audio](../09_devices/ahi_audio.md), [Drivers and Network History](../16_updates/drivers_network_history.md) |
+| AmigaInput.library | 53.3 on the Final Edition discs, 53.4 with FE Update 2 | API version 1 in `AIN_CreateContext()` | [AmigaInput](../09_devices/amigainput.md) |
+| graphics.library | 54.148, 54.226, 54.248, 54.256 | `CompositeTags()` V53; the true-color calls from 54.148, see above | [Graphics Stack](../06_graphics/graphics_stack.md) |
 
 ## SDK Versions
 
@@ -135,15 +164,16 @@ The number of an SDK is not the number of the system on which its programs run, 
 | 53.20 | 3 March 2010 (file date) | |
 | 53.24 | 12 October 2013 (version file: 11.10.2013) | last SDK before the Final Edition |
 | 53.30 | 6 September 2015 (file date; version file: 5.9.2015). The SDK was announced on 30 August; its first download was probably 53.29 of 10.8.2015 | Final Edition; see [What SDK 53.30 Changed](../12_toolchain/sdk_layout.md#what-sdk-5330-changed) |
-| 53.34 | 25 December 2021 (file date; version file: 15.12.2021) | includes SDK parts of Updates 1 and 2, execsg SDK 54.26, dos SDK 54.117 |
+| 53.34 | 25 December 2021 (file date; version file: 15.12.2021) | includes SDK parts of FE Updates 1 and 2, execsg SDK 54.26, dos SDK 54.117 |
 | 54.16 | 4 October 2022 (file date; version file: 22.8.2022) | execsg SDK 54.31, dos SDK 54.120 |
-| 54.25 | 14 June 2026 (announcement; file date 13 June, version file 12.6.2026) | Update 3: `execsg_sdk 54.32 (26.10.2023)`, `dos_sdk 54.136 (24.9.2025)` |
+| 54.17 | 1 October 2025 (version file written by the installer) | the SDK files inside the FE Update 3 archive, installed over an SDK 54.16 or newer if the user asks for it. Not a separate download; its headers were not compared with 54.25 here |
+| 54.25 | 14 June 2026 (announcement; file date 13 June, version file 12.6.2026) | the full SDK for FE Update 3: `execsg_sdk 54.32 (26.10.2023)`, `dos_sdk 54.136 (24.9.2025)` |
 
 The parts of an SDK have versions of their own, as the last rows show.[^sdk]
 
 <img src="assets/kernel_and_sdk_calendar.svg" width="1000" alt="Time axis from 2004 to 2026 with two lanes. Upper lane, the kernel of each release: exec 51.17 in 2004, 51.32, 52.15, 53.16, 53.34, 53.70 in 2014, 53.89 in 2016, 54.30 in 2021 and 54.57 in 2025. Lower lane, the SDKs: 51.15 in 2005 to 54.25 in June 2026, which documents an exec function of V54.48">
 
-*The two lanes do not move together. Between Update 1 of 2016 and Update 2 of 2020 the table has no kernel, and the SDKs of 2021 and later describe an exec that a system with Update 1 does not have. Kernel versions are those of the [table above](#kernel-and-system-libraries-by-release), dates those of [Releases and version.library](#releases-and-versionlibrary).*
+*The two lanes do not move together. Between FE Update 1 of 2016 and FE Update 2 of 2020 the table has no kernel, and the SDKs of 2021 and later describe an exec that a system with FE Update 1 does not have. Kernel versions are those of the [table above](#kernel-and-system-libraries-by-release), dates those of [Releases and version.library](#releases-and-versionlibrary).*
 
 ## Features by Release
 
@@ -254,7 +284,10 @@ A failed open is normal for a new library. Say which version is needed, and cont
 [^modules]: From 4.0 for Classic on, the versions were read from the files of discs and archives, or in a running emulated system; for these the archives contain the same versions. Before that: [Hyperion on Update 2 of 2004](https://www.hyperion-entertainment.com/index.php/news/36-amigaos-4x/81-new-amigaos-update-available) and the fan site [exec.pl](https://amigaos.exec.pl/os4preupd-historia.html). The two agree on the values that both give, exec 51.20 and dos 51.24.
 [^v177]: `Picasso96API.doc`. Our conclusion rests on the release notes in SDK 53.30, which speak of graphics.library 54.205 in an entry of 31 July 2015.
 [^marks]: V50 to V53: [wiki.amigaos.net](https://wiki.amigaos.net/wiki/AmigaOS_Versions). V54: our reading of the modules in FE Update 1. `SortList()`: looked for in the running system.
-[^milestones]: The table comes from the autodocs of SDK 54.25, the statements about the updates from the interfaces of the three running systems. The iconification needs intuition V54.31; Update 1 has 54.26, Update 2 has 54.28, Update 3 has 54.33.
+[^milestones]: The table comes from the autodocs of SDK 54.25, the statements about the updates from the interfaces of the three running systems. The iconification needs intuition V54.31; FE Update 1 has 54.26, FE Update 2 has 54.28, FE Update 3 has 54.33.
+[^gfx54]: Slot numbers counted in `interfaces/graphics.h` of SDK 54.25, with `Obtain()` as slot 1; 211 slots of 54.148 from the length of the function table in the file of the Final Edition discs, see [Graphics and GUI History](../16_updates/graphics_gui_history.md) and [Final Edition and Update 1](../16_updates/final_edition_and_update1.md). A slot can be empty, as dos.library shows; for these graphics slots in 54.148 that was not checked by a call. `PIP_OpenTags()`: V54.212 in `graphics.doc`.
+[^appversions]: Version strings of the files in the discs and archives: [Release Matrix](../16_updates/release_matrix.md#modules-by-release).
+[^media]: Versions from the files in the discs and archives: [Release Matrix](../16_updates/release_matrix.md#graphics-and-gui) for Warp3D and MiniGL, [Drivers and Network History](../16_updates/drivers_network_history.md) for ahi.device and AmigaInput.library, [MiniGL](../07_3d/minigl.md) for the X5000 disc and `GL_VENDOR`. API levels: [Warp3D](../07_3d/warp3d.md).
 [^sdk]: Version files of the SDKs; Hyperion's announcements of [2005](https://www.hyperion-entertainment.com/index.php/news/36-amigaos-4x/73-updated-sdk-available-for-amigaos-40-developer-pre-release), [2006](https://www.hyperion-entertainment.com/index.php/news/36-amigaos-4x/69-amigaos-40-sdk-available-for-download), [January 2009](https://www.hyperion-entertainment.com/index.php/news/36-amigaos-4x/105-new-amigaos-41-sdk-available), [August 2009](https://www.hyperion-entertainment.com/index.php/news/36-amigaos-4x/133-amigaos-41-sdk-available-for-download), [2015](https://www.hyperion-entertainment.com/index.php/news/36-amigaos-4x/163-aos4fe-sdk) and [2026](https://www.hyperion-entertainment.com/index.php/news/36-amigaos-4x); the [current](https://www.hyperion-entertainment.com/index.php/downloads?view=files&parent=30) and the [older downloads](https://www.hyperion-entertainment.com/index.php/downloads?view=files&parent=31). That 53.29 came first is concluded from the [release notes](https://wiki.amigaos.net/wiki/SDK_Release_Notes).
 [^features]: Links to the announcements are in [History](history.md) and at the SDK table.
 [^runtime]: `version.doc` and `exec/libraries.h`. The program was run on the emulated X5000.

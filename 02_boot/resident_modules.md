@@ -254,7 +254,7 @@ The autodoc of `ramlib` describes it as the first module of this pass. In the ru
 | 0 | `PCIGraphics.card` | 53.15 | 0xA0 | `PCIGraphics.card` | finds PCI graphics cards |
 | 0 | `diskboot.config` | – | 0x00 | `diskboot.config` | data file with a list of disk drivers |
 | −81 | `filesystem` | 53.2 | 0x20 | `FastFileSystem` | FFS and OFS; found by dos.library as the default file system |
-| −120 | `kdebug.resident` | 52.2 | 0x20 | `kernel` | kernel debugger; not started in the observed boot |
+| −120 | `kdebug.resident` | 52.2 | 0x20 | `kernel` | receiver for the commands of `C:KDebug`; started by the first call of that command, see below |
 | −120 | `dos.library.ppc` | 53.158 | 0x20 | `dos.library.kmod` | dos.library, started by strap |
 | −120 | `dos.library` | 53.158 | 0x00 | `dos.library.kmod` | 68k entry of dos.library |
 | −120 | `gadtools.library` | 53.7 | 0xA0 | `gadtools.library.kmod` | gadgets and menus |
@@ -267,6 +267,8 @@ The autodoc of `ramlib` describes it as the first module of this pass. In the ru
 | −128 | `ATIRadeon.chip` | 53.29 | 0xA0 | `ATIRadeon.chip` | driver for older Radeon cards |
 
 Exec never starts these by itself. `Graphics Startup` asks for `PCIGraphics.card` and `ATIRadeon.chip`, `strap` for `dos.library.ppc`, and `diskboot` for `diskboot.config`. dos.library begins its life with three `FindResident()` calls, for `filesystem`, `con-handler` and `shell`. The file system process of the first partition, SFS here, brings in `diskcache.library`, and programs of the Startup-Sequence bring in `gadtools.library` and `Picasso96API.library`.[^asked]
+
+**`kdebug.resident` is not a debugger that stops the machine.** Its version string is `KDebug 52.2`, and the log shows what starts it: the first call of the command `C:KDebug` finds the resident, its init function adds a task named `KDebug Task`, and from then on that task takes the command lines that `KDebug` sends (`debuglevel`, `console`, `pagestat`, `memorymap` and the others in [Kernel Debug Output](../13_diagnostics/kernel_debug_output.md)). It is an ordinary task fed by a program in a Shell, so it does not help on a board that hangs: no Shell, no command. Whether the resident also listens on the serial port was not examined; no log line and no document says so. For a hung system use the methods in [Diagnosing Hangs](../13_diagnostics/diagnosing_hangs.md).[^kdebug]
 
 How a library in this table comes to life depends on the time. Once `ramlib` has patched `OpenLibrary()`, a failed search in memory is followed by a search among the residents, then on disk. The log shows `Library "gadtools.library" not found`, then `Found resident module gadtools.library`, then its init. Before that, `OpenLibrary()` finds only libraries that are already initialized: the log has `Library "elf.library" not found` while its resident was present but had not started. An early caller must use `FindResident()` and `InitResident()` itself, as `strap` and `Graphics Startup` do.
 
@@ -291,10 +293,19 @@ flowchart TD
 
 | Module | Flags | Priority |
 |---|---|---|
-| driver for a boot disk | `RTF_COLDSTART`, `RTF_NATIVE` | between −45 and −50, after `mounter.library` |
+| driver for a boot disk | `RTF_COLDSTART`, `RTF_NATIVE`; plus `RTF_AUTOINIT` if the tag is the device's own, see below | between −45 and −50, after `mounter.library` |
 | library that others open | `RTF_AUTOINIT`, `RTF_NATIVE`, no pass flag | −120 by convention |
 | hardware that must be silenced early | `RTF_COLDSTART`, `RTF_NATIVE` | above 63, before `Graphics Startup` |
 | handler or service that needs dos.library | `RTF_AFTERDOS`, `RTF_NATIVE` | −100 and below |
+
+The table names the **pass flag** and `RTF_NATIVE`. `RTF_AUTOINIT` is a separate question: it says what `rt_Init` points to, a table from which exec creates the library or device, or a plain function. A device that shall start in a pass can therefore take either of two forms, and the list above has both:
+
+| Form | Flags | What exec does in the pass | In the list |
+|---|---|---|---|
+| the device's own tag, with the pass flag added | `RTF_AUTOINIT`, `RTF_NATIVE`, `RTF_COLDSTART` = 0xA1 | creates the device from the table and calls its init function | `keyboard.device`, `input.device`, `usbsys.device`, `massstorage.usbfd` |
+| a second tag in the same file, a "launch" tag | `RTF_NATIVE`, `RTF_COLDSTART` = 0x21 | calls the function, which must create the device itself | `p5020sata.device launch` |
+
+If your device already has an autoinit tag, as the [device skeleton](../14_driver_development/exec_device_skeleton.md#as-a-kickstart-module) has, add `RTF_COLDSTART` to it and keep `RTF_AUTOINIT`: that is the first form and the smaller change. A second tag is needed only when something else than the creation of the device must run in the pass. Neither form was built and booted for this base; both are read from the list of the running system.
 
 The two conventions, −120 without a class and −100 downward for `RTF_AFTERDOS`, come from the autodoc of `InitCode`. The system itself does not follow them everywhere: `PCIGraphics.card` has 0, `petunia.library` starts at 0.
 
@@ -439,5 +450,6 @@ The purpose of `syscheck` and `structure allocator`.
 
 [^list]: Read from `ExecBase->ResModules` of an emulated X5000, exec 53.89, and checked against the boot log. The Kickstart had the debug kernel and three files of Enhancer Software among its 48 modules. A real board has a boot card and a Radeon HD card, so `bootsd.resource`, nonvolatile.library and the graphics drivers behave differently there.
 [^passes]: Counts and order from the running system, where the address rule holds without exception. The process of the AFTERDOS pass and the rule for equal names come from the autodocs (`exec.doc`, `ramlib.doc`).
+[^kdebug]: Log of the debug kernel 53.89 on the emulated X5000: after the first `KDebug` call the lines `Found resident module kdebug.resident`, `Initializing rom tag kdebug.resident V52 (priority -120)`, `Adding Task ..., KDebug Task` and later `[kdebug_handlemsg] Unknown kernel debug command` for a wrong command. Version string from the resident list of the running system.
 [^asked]: Log of the debug kernel. `PCIGraphics.card` and `ATIRadeon.chip` appear in lines 504 and 512, within the init of `Graphics Startup`.
 [^machines]: Emulated machines. The array was sorted by priority and then by RomTag address on each of them. The three tags with the match word 0x0000 were found in the kernel files.

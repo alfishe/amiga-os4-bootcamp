@@ -21,6 +21,8 @@ Enhancer Software is a commercial package by A-EON Technology for AmigaOS 4.1, w
 | Replacements for system files | datatypes.library, preferences, ReAction classes; since release 2.0 also Shell commands such as `Copy` and `Version` | [Replacements for Files of AmigaOS](#replacements-for-files-of-amigaos) |
 | Programs | MultiViewer, MultiEdit, TuneNet, PartitionWizard and others | [New Components](#new-components) |
 
+For a developer the package is also the only source of the files that the SDK of AmigaOS lacks. Its drawer `SDK` holds the headers, autodocs and examples of the 3D libraries: `SDK/Warp3DNova` ([Warp3D Nova](../07_3d/warp3d_nova.md)) and `SDK/OpenGLES2` ([OpenGL ES 2 in Practice](../07_3d/opengl_es2_in_practice.md)). Release 2.2 also brings the source of a skeleton driver for va.library, which is a frame for the author of a video driver and not a guide for a player program. Headers for programs that call va.library, and developer files for Warp2D, were not looked for.[^devfiles]
+
 Most of these files have no counterpart in AmigaOS. A small group in the middle has, and that group is the subject of half this article:
 
 <img src="assets/enhancer_and_amigaos_files.svg" width="1000" alt="Three panels: files that only AmigaOS and its FE updates contain, such as the kernel, dos.library and graphics.library; files that only Enhancer Software contains, such as RadeonHD.chip 2.x and 3.x, RadeonRX.chip, Warp3D Nova, ogles2.library and the X5000 network driver; and in the middle the paths that both install, with the version in Enhancer 2.2 and in the newest FE update that has the file">
@@ -28,6 +30,31 @@ Most of these files have no counterpart in AmigaOS. A small group in the middle 
 *No FE update contains a file of the right panel, and Enhancer contains none of the upper left, so neither package can damage the other there; the old driver builds on two AmigaOS discs are the only overlap. In the middle the package installed last decides, and for twelve of the files Enhancer 2.2 has the higher number.*[^panels]
 
 If WAV files no longer open after FE Update 2 was installed over Enhancer 2.2, go to [the repair](#wav-files-fail-after-fe-update-2-cause-and-repair): it is one file and a restart.
+
+## What a Program May Assume Without the Package
+
+A developer needs the reverse view: what is on a machine whose owner bought AmigaOS and nothing else, which release of the package brought each part, and how a program finds out. Dates of sale are those of the reports named in [RadeonHD and RadeonRX Drivers](../06_graphics/radeon_hd_and_rx_drivers.md).[^baseline]
+
+| Feature | AmigaOS alone | In Enhancer Software | Also sold apart from it | A program finds out by |
+|---|---|---|---|---|
+| 2D on Radeon X1300 to HD 7000 | X5000 disc: RadeonHD.chip 0.65, a "lite" build. The Lite edition is limited to 800 × 600 and has no compositing; whether 0.65 has these limits was not tested | 2.22 in 1.3 to 1.5; 3.6 and 3.7 in the betas of 2.0 and in 2.2 | RadeonHD 5.x, for Southern Islands cards only, since 2022 | asking for the modes and for compositing, not for the driver: [Displays and Modes](../06_graphics/displays_and_modes.md), [Compositing](../06_graphics/compositing.md) |
+| 2D on Polaris cards (RX 460 to RX 580) | no driver | RadeonRX.chip in the betas of 2.0 and in 2.2; not in 1.3 to 1.5 | "Graphics Upgrade" since October 2018 (RadeonRX 1.11, RadeonHD 3.6, the Nova driver for RX); RadeonRX 2.12 in 2023 | the same |
+| Warp3D Nova on HD cards (`W3DN_SI`) | not present | from 1.3 on (1.41) | – | `OpenLibrary("Warp3DNova.library", 1)` and the version test in [Warp3D Nova](../07_3d/warp3d_nova.md#limits-and-versions) |
+| Warp3D Nova on Polaris cards (`W3DN_GCN`) | not present | 1.4 (1.58), **not 1.5**, again in the betas of 2.0 and in 2.2 | in the Graphics Upgrade | the same; context creation fails without the driver |
+| ogles2.library (OpenGL ES 2) | not present | from 1.3 on (1.15); 3.3 in 2.2 | – | `OpenLibrary("ogles2.library", n)`; it needs Nova below it: [OpenGL ES 2](../07_3d/opengl_es2.md) |
+| va.library, Warp2D.library | not present | from 2.0 beta 25 on | not known | not examined here. The package has developer files, see [What the Package Contains](#what-the-package-contains); no program was built with them |
+| Ethernet of the X5000 (`p50x0_eth.device`) | in no FE disc or update examined | from 1.4 on, and in the free Core 1.0 | – | opening the device: [SANA-II Drivers](../10_networking/sana2_drivers.md) |
+| HD audio (`hdaudio.audio`) | not present | 1.5, and in the free Core 1.0 | – | the AHI audio modes: [AHI Audio](../09_devices/ahi_audio.md) |
+
+Warp3D, MiniGL, `CompositeTags()` and AHI itself are parts of AmigaOS and need none of this. For a 3D program this means:
+
+| The user has | To run a Nova or ogles2 program the user needs |
+|---|---|
+| a Radeon HD card that Nova supports (driver `W3DN_SI`) | Enhancer Software 1.3 or later; 2.2 for Nova 54.16 and ogles2 3.3 |
+| a Polaris card, RX 460 to RX 580 | Enhancer Software 2.2, or 1.4, or an older release together with the Graphics Upgrade; **1.5 alone is not enough**. An RX 570 or 580 needs Nova 1.84 or 54.4 at least |
+| a card with a Warp3D driver only (Radeon 7000 to 9250, Voodoo, Permedia) | nothing helps: Nova has no driver for these cards. Use Warp3D or MiniGL |
+
+The finals 2.0 and 2.1 were not examined; by their announcements they contain Nova and RadeonRX too. When `OpenLibrary()` or the context creation fails, the honest message to the user is therefore "this program needs Warp3D Nova (and ogles2.library) from Enhancer Software, version x or later, and a Radeon card it supports"; which of the two is missing a program can tell from which call failed.
 
 ## Identifying the Publisher of a File
 
@@ -47,6 +74,10 @@ Even inside the package the number fell, from 54.20 in beta 32 to 54.2 in beta 3
 *The upper line looks like the future of the lower one and is not. The dates are those of the packages; the hollow mark is the 54.11 announced for release 2.0.*[^twolines]
 
 All 63 slots of the SDK interface that hold methods are filled in the replacement. Reserved and private ones share a function that returns 0, so an application that relies on private functions of the original gets 0.
+
+### Naming the Installed Release
+
+There is no reliable mark of the release on the system disk. `Version.txt` with a line such as `$VER: EnhancerSoftware Plus Edition 1.5 (30.06.2019)` is in the archive, and the installer script of 1.5 reads it only to show the number; it does not copy it. What the script leaves is a drawer `ENVARC:Enhancer_Software` with the backup path and the icon choice, which proves that an installer ran, not which one. For a bug report, name the modules instead. Four versions place a system fastest in the table [Modules by Version](#modules-by-version): `Version FULL` of `RadeonHD.chip` or `RadeonRX.chip`, `Warp3DNova.library`, `ogles2.library` and `datatypes.library`. A system can mix releases, so give all four.[^marker]
 
 ## Recommended Versions for an X5000
 
@@ -213,7 +244,7 @@ Messages about a timeout, a hung ring and a GPU reset are in every version from 
 
 ### Warp3D Nova
 
-Do not test for "54 is newer than 1.85". The Readme has **two parallel lines**: 1.85 (28.4.2021) is newer than 54.1 to 54.4, and 54.1 (3.3.2021) is the first entry that names NovaBridge, which went on sale in October 2022.[^nova]
+Do not test for "54 is newer than 1.85". The Readme has **two parallel lines**: 1.85 (28.4.2021) is newer than 54.1 to 54.4, and 54.1 (3.3.2021) is the first entry that names NovaBridge, which went on sale in October 2022.[^nova] Test for the single correction you need, with version and revision together; [Warp3D Nova](../07_3d/warp3d_nova.md#limits-and-versions) shows the test and the special case of the RX 570 and 580.
 
 | Version | Stated |
 |---|---|
@@ -235,7 +266,7 @@ Two limits remain in the Readme of 54.16: data buffers hold only 32-bit data, an
 
 ### ogles2.library
 
-**Take 3.2 or newer together with Nova 54.x.** The author states that newer Nova versions exposed errors of the older ogles2, among them wrong output for `glDrawElements` with 8- or 16-bit indices. The interface table grew from 152 slots (1.15) to 168 (3.3), so a program made for the new functions must test the version.
+**Take 3.2 or newer together with Nova 54.x.** The author states that newer Nova versions exposed errors of the older ogles2, among them wrong output for `glDrawElements` with 8- or 16-bit indices. The interface table grew from 152 slots (1.15) to 168 (3.3), so a program made for the new functions must test the version: open the library, then compare `lib_Version` and `lib_Revision` with the row of the table below that brought the function or the correction. Which slot came with which version was not listed here; `OpenGLES2.doc` in the package has the full change log ([OpenGL ES 2](../07_3d/opengl_es2.md)).
 
 | Version | Stated |
 |---|---|
@@ -360,13 +391,13 @@ These paths also exist on an AmigaOS disc or in an FE update. So does RadeonHD.c
 
 ### New Components
 
-`p50x0_eth.device`, the driver for the onboard Ethernet of the X5000, exists in no FE disc or update examined, only here. The Ethernet also works without this package if the driver came with the machine; where such a copy comes from is not known.
+`p50x0_eth.device`, the driver for the onboard Ethernet of the X5000, exists in no FE disc or update examined, only here. It does not need the paid package: the free Core 1.0 archive contains the same file, 25,796 bytes, together with `A1222eth.device` and the HD audio driver. Whether a new machine is delivered with the driver already on its disk is not known.
 
 | Group | Content in 2.2, first release examined that has it |
 |---|---|
 | Picture and sound datatypes | AK-ILBM 54.16, AK-JFIF 54.16, AK-PNG 54.15, AK-GIF 54.14, AK-BMP 54.4, AK-TIFF 54.17, AK-8SVX 54.1 (all 2.2); mpega 54.11, mod 54.3, info 52.3 and simplehtml 0.23 (1.3), logfile 53.5 (1.4) |
 | ReAction classes | tabbed 54.455, toolbar 53.6 (2.2); listviewer 54.25, tickbox 53.14, select 53.7, progressbar 53.12, sliderbar 53.22, anim 53.7, piechart 53.1, optionbutton 53.2, clock, datesheet, time, shared.image, infowindow.class 53.15 (1.3); mediadeck 53.9 (1.4); infodata 53.3 (1.5) |
-| Libraries | zip 53.12, geocode 1.4 (1.4); exif 53.1, clipview 1.12 (1.3); sensormaster 40.456 (2.0 beta); mpega 2.4 (2.2) |
+| Libraries | zip 53.12, geocode 1.4 (1.4); exif 53.1, clipview 1.12 (1.3); sensormaster 40.456 (2.0 beta); mpega 2.4 (2.2; a file of 2004 by another author, which also reaches a system by other ways: the [reference disk](../15_references/module_versions.md#files-that-are-not-part-of-amigaos) has it although its Enhancer parts are older than 2.2) |
 | Network drivers | `p50x0_eth.device` 52.6 for the X5000, `A1222eth.device` 1.2 (1.4) |
 | Audio drivers | hdaudio 6.23 (1.5), oxygenhd 4.1 (2.0 beta), a1222 6.3 (2.2) |
 | Preferences | Datatypes 54.10 (2.2), Power 1.7 (2.0 beta 32), AmiSphere 53.37, CANDIPrefs 1.6 (1.3) |
@@ -399,6 +430,9 @@ These paths also exist on an AmigaOS disc or in an FE update. So does RadeonHD.c
 - [Warp3D Nova](../07_3d/warp3d_nova.md) and [OpenGL ES 2](../07_3d/opengl_es2.md)
 - [Known Defects](../13_diagnostics/known_defects.md)
 
+[^devfiles]: The two drawers: installation files of Enhancer Software 1.4, as cited in the two linked articles. The skeleton driver: its sources among the developer files of Enhancer Software 2.2 (`VADriver_vectors.c`, `picture_h264.c`, `picture_hevc.c` and others); they were listed, not read.
+[^baseline]: AmigaOS column: files of the FE discs and updates, see [Release Matrix](release_matrix.md); the Lite edition and its limits from the Amiga wiki, cited in [Graphics Drivers](../06_graphics/graphics_drivers.md). Enhancer column: files of the archives, see [Modules by Version](#modules-by-version) and [New Components](#new-components); Core 1.0 was listed for this table. Separate sales: reports of amiga-news.de, linked in [RadeonHD and RadeonRX Drivers](../06_graphics/radeon_hd_and_rx_drivers.md). The requirement for RX 570 and 580 is from the Nova Readme. No card was tried.
+[^marker]: `Version.txt` and the installer script `Install_Enhancer_Software` of the 1.5 archive, read, not run; the scripts of the other releases were not searched for this.
 [^archives]: Twelve archives were compared: 1.3, 1.4, Core 1.0, 1.5, seven betas of 2.0, and 2.2. That 2.0 replaces `Copy` and `Version` is from the [announcement](https://amiga-news.de/en/news/AN-2021-03-00076-EN.html). No installer was run. Many measurements in this base were made on a disk with parts of this package: RadeonHD.chip 2.22, SmartFilesystem 1.293, diskcache.library 3.31, `p50x0_eth.device` 52.6, `Format` 53.50, sound.datatype 54.6, wav.datatype 54.4 and others, with the same checksums. Results for these modules describe Enhancer Software, not a plain installation of FE Update 1.
 [^datatypes]: Copyright and code of the files. 2 of about 140 functions match; another compiler alone could cause that, so the count supports the other points and proves nothing by itself.
 [^twolines]: AmigaOS: 28.12.2016, 23.12.2020 (public date) and 17.10.2025, see [Release Matrix](release_matrix.md#releases). Enhancer Software: version files of 12.7.2020, 19.7.2020 and 9.8.2022, see [Releases](#releases); the announcement of 2.0 is of 28.3.2021. Versions from the strings of the files.

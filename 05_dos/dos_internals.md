@@ -157,7 +157,7 @@ The signal carries no count and no name. Compare the whole list each time, and d
 
 `CreateNewProcTags()` allocates and fills the `struct Process`, opens the default streams, and adds the task. The rest happens in the context of the new process. A function named `Begin_Process()` enters it into the process list, calls `NP_EntryCode`, and calls your function on the user stack with `NewStackRunTags()`.[^life]
 
-The list is protected by the public semaphore `DosCliProc`: exclusive for entering and leaving, shared for `ProcessScan()`. **No process can start or end while someone holds it.** From this follows, though we did not provoke it, that a hook of `ProcessScan()` that crashes or never returns stops the creation of every further process, and with it every new command.
+The list is protected by the public semaphore `DosCliProc`: exclusive for entering and leaving, shared for `ProcessScan()`. **No process can start or end while someone holds it.** From this follows, though we did not provoke it, that a hook of `ProcessScan()` that crashes or never returns stops the creation of every further process, and with it every command that needs a new process. Whether a command typed into a Shell is among them is open: it runs on the Shell's own process, but `RunCommand()` generates a process list change signal for every command, and whether that path takes the semaphore was not traced ([Program Start](../04_executables/program_start.md#6-enter-the-program)).
 
 ### The Order of the Cleanup
 
@@ -244,7 +244,7 @@ sequenceDiagram
 
 **There is one process per file handle**; for a copy it belongs to the *write* handle. Requests for the same handle are served in order and never overlap. Four requests of 1 MiB for one file came back in the order in which they were sent, all from one process.
 
-**The process stays** until the file is closed or a request is aborted, and then sleeps for another 500 ticks before it frees its port. It was still in the process list 10.1 s after `Close()`. Copy a thousand small files this way, and you have a thousand sleeping processes for a while. You also pay for creating each of them: twenty files of 4 KiB on `RAM:` took 4.8 ms with `Write()` and 65 ms with `AsyncIOTags()` in the emulator.
+**The process stays** until the file is closed or a request is aborted, and then sleeps for another 500 ticks (10 s; a tick of DOS is 1/50 s) before it frees its port. It was still in the process list 10.1 s after `Close()`. Copy a thousand small files this way, and you have a thousand sleeping processes for a while. You also pay for creating each of them: twenty files of 4 KiB on `RAM:` took 4.8 ms with `Write()` and 65 ms with `AsyncIOTags()` in the emulator.
 
 **The counter goes down late.** `AIO_NotifyCounter` is decremented when your reply has arrived at the process, not when the I/O has ended. With the first of four messages in hand, but not yet replied, it still showed 4.
 
@@ -427,7 +427,9 @@ At a few points of dos.library one process can block all the others. The table i
 | a handler that does not reply | each program that uses this one volume | waits without a time limit in `DoPkt()` |
 | between steps 4 and 9 of the cleanup | the parent, if it waits for the message | the process is missing in the list, but its task exists |
 
-Exec does not release the semaphores of a dead task. When a child took a semaphore and ended, `AttemptSemaphore()` failed from then on, and the owner field still held the address of the task that no longer existed.[^dead] On a hung machine, look at what the stopped tasks wait for. Many tasks in `ObtainSemaphore()` called from `LockDosList()` point to the first row, and the owner in the semaphore is the culprit, if its task still exists. The article on [live inspection](../13_diagnostics/live_inspection.md) shows how to get such lists.
+Exec does not release the semaphores of a dead task. When a child took a semaphore and ended, `AttemptSemaphore()` failed from then on, and the owner field still held the address of the task that no longer existed.[^dead] On a hung machine, look at what the stopped tasks wait for. Many tasks that wait for the same semaphore point to the first row, and the owner in that semaphore is the culprit, if its task still exists.
+
+How to find them from outside is described in two other articles. [From a Waiting Task to the Owner of the Lock](../13_diagnostics/live_inspection.md#from-a-waiting-task-to-the-owner-of-the-lock) follows the wait request on the stack of a waiting task to the semaphore and reads `ss_Owner` there; it needs no knowledge of where the semaphore lies. That matters here, because the semaphore of the DosList is one of the private ones: it has no name and appears in no public list, and its offset in the base of dos.library is **not recorded here**: no header documents it, and it was not written down for the examined versions. That the waiters came through `LockDosList()` is seen from their return addresses, which lie inside dos.library. [Diagnosing Hangs](../13_diagnostics/diagnosing_hangs.md#class-g-new-programs-do-not-start) has cheap tests from inside the system (`AttemptLockDosList()`, `AttemptSemaphoreShared()` on `DosCliProc`), and [Program Start](../04_executables/program_start.md#where-a-start-can-block) lists the stations at which the start of a program waits when one of these rows applies.
 
 ---
 
@@ -576,6 +578,9 @@ What `Close()` with a running request finally does to the asynchronous process i
 - [dos.library Overview](dos_overview.md)
 - [Synchronization](../03_exec/synchronization.md)
 - [Known Defects](../13_diagnostics/known_defects.md)
+- [Diagnosing Hangs](../13_diagnostics/diagnosing_hangs.md)
+- [Live Inspection](../13_diagnostics/live_inspection.md)
+- [Program Start](../04_executables/program_start.md)
 
 [^opening]: Result observed with dos.library 54.112 and exec 54.30. What this article says about the inner workings of the library is read from the disassembly of 54.112, which still contains its symbol names; the same binary runs on real machines. Behavior and times were measured on the emulated AmigaOne X5000 with 54.112 and with 53.158 (exec 53.89), so the times are those of the emulator.
 [^init]: Function `init_doslibrary_PPC`. The process IDs were the same on running systems with 53.158 and 54.112.

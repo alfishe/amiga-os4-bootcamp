@@ -17,6 +17,9 @@ BEGIN, END = '<!-- kb-index:begin -->', '<!-- kb-index:end -->'
 
 
 def main():
+    if any(x in ('-h', '--help') for x in sys.argv[1:]):
+        print(__doc__.strip())
+        return
     out = []
     for d in sorted(os.listdir(ROOT)):
         idx = os.path.join(ROOT, d, 'README.md')

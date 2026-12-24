@@ -102,13 +102,13 @@ The facts about a mode are spread over several structures. This is where to look
 | Which size? | `DimensionInfo.Nominal`, a rectangle: width is `MaxX - MinX + 1` | |
 | How big may a screen be? | `MaxRasterWidth`, `MaxRasterHeight` | card modes: 4032 × 4096 with 32 bits, 4096 × 4096 otherwise |
 | Which depth? | `MaxDepth` | 8, 16, 24 |
-| Which pixel format? | `DisplayInfo.PixelFormat`, from V54 | 6, `PIXF_A8R8G8B8` |
+| Which pixel format? | `DisplayInfo.PixelFormat`, from [V54](../00_overview/os_versions.md#milestones-for-developers) | 6, `PIXF_A8R8G8B8` |
 | Native resolution of the monitor? | `DIPF_IS_PREFERREDMODE` | only on the three modes with 1280 × 800 |
 | Hardware compositing? | `DIPF_IS_HWCOMPOSITE` | on 16 and 24 bits, not on 8 |
 | Refresh rate? | `MonitorInfo` (`DTAG_MNTR`): `TotalRows` × `TotalColorClocks` × 280 ns is the time of one frame | 828 × 57 for 1280 × 800: about 76 Hz; 525 × 113 for 640 × 480: about 60 Hz |
 | Name? | `NameInfo.Name` | empty for part of the old IDs |
 
-The refresh rate is the weak spot. The fields `HorTotal` and `PixelClock` of `DisplayInfo` are documented from V54.254 and were 0 in 54.226, so only the calculation from `MonitorInfo` is left. It is rounded, because `TotalColorClocks` counts whole units of 280 ns. It can also be plain wrong: for the 1280 × 800 mode it gives 76 Hz, while the emulated card delivered a vertical blank every 16.7 ms, thus 60 Hz ([Window to Screen](window_to_screen.md)). If the rate matters, measure the interval of `WaitTOF()`.[^refresh]
+The refresh rate is the weak spot. The fields `HorTotal` and `PixelClock` of `DisplayInfo` are documented from V54.254 and were 0 in 54.226, so only the calculation from `MonitorInfo` is left. It is rounded, because `TotalColorClocks` counts whole units of 280 ns. It can also be plain wrong: for the 1280 × 800 mode it gives 76 Hz, while the emulated card delivered a vertical blank every 16.7 ms, thus 60 Hz ([Window to Screen](window_to_screen.md)). If the rate matters, measure the interval of `WaitTOF()`, the call that waits for the next vertical blank, the pause of the monitor between two pictures.[^refresh]
 
 Structures can grow. The return value of `GetDisplayInfoData()` is the number of bytes written; a program compiled with a newer header must not use fields beyond it.
 
@@ -137,6 +137,29 @@ Structures can grow. The return value of `GetDisplayInfoData()` is the number of
 Always give the size **and** `BIDTAG_MinDepth`. Without a depth the smallest one wins, and small sizes can lead into the PAL group. Without a size the function assumes 640 × 200. Ask for 24 bits first, then for 15: on the emulated Sam460ex, 24 gave `INVALID_ID`, and 15 gave an RGB16 mode.
 
 The size is not a minimum, either. `BestModeID()` compares the aspect ratio first and the size second: the nominal size sets the ratio, and the desired size, which defaults to the nominal one, decides between modes of the same ratio. If you need "at least this size" exactly, scan the database yourself, as the example below does.
+
+### Letting the User Choose: the Screen Mode Requester
+
+asl.library has a requester that lists the modes and returns the user's choice. `-lauto` opens the library; `IAsl` comes from `<proto/asl.h>`:
+
+```c fragment
+uint32 id = INVALID_ID;
+struct ScreenModeRequester *req = IAsl->AllocAslRequestTags(ASL_ScreenModeRequest,
+    ASLSM_TitleText,        "Screen mode for the game",
+    ASLSM_InitialDisplayID, saved_id,           /* the last choice, or INVALID_ID */
+    ASLSM_PropertyFlags,    DIPF_IS_RTG,        /* only modes of a graphics card ... */
+    ASLSM_PropertyMask,     DIPF_IS_RTG,        /* ... judged by this flag alone */
+    ASLSM_MinWidth,  640,
+    ASLSM_MinHeight, 480,
+    TAG_DONE);
+if (req != NULL) {
+    if (IAsl->AslRequestTags(req, TAG_DONE))    /* FALSE: canceled, or an error */
+        id = req->sm_DisplayID;
+    IAsl->FreeAslRequest(req);
+}
+```
+
+The requester returns an ID and, in `sm_DisplayWidth`, `sm_DisplayHeight` and `sm_DisplayDepth`, what the user saw. Treat the ID like any other: open the screen with `SA_DisplayID` and check what you got. The tags and fields are those of `libraries/asl.h`; the fragment was not run, and how the requester presents the 24-bit modes was not looked at.[^asl]
 
 Put together, a robust choice looks like this:
 
@@ -180,6 +203,8 @@ The same call with different tags opens very different screens:
 For the modes of the card **the mode decides the depth**; `SA_Depth` is only a wish. After opening, ask the bitmap: `GetBitMapAttr(screen->RastPort.BitMap, BMA_PIXELFORMAT)`.
 
 Compositing is another thing to check. The custom screen opened by mode ID reported `SA_Compositing` 0, the one like the Workbench 1. According to the autodoc the user's preferences decide when the tag is missing.[^opening] A program that wants transparent windows on its own screen must ask for it; see [Compositing](compositing.md).
+
+A game or player must ask for the opposite. `SA_LikeWorkbench` alone gave a composited screen here, and on a composited screen a window shows only every second picture of a 60 Hz mode, at the price of one more bitmap of screen size in video memory ([Window to Screen](window_to_screen.md#why-this-gives-30-updates-per-second)). Add `SA_Compositing, FALSE`.
 
 ---
 
@@ -338,7 +363,7 @@ The system's own `ScreenModes.doc` adds some rules:
 | Situation | Choice |
 |---|---|
 | Ordinary application | windows on the Workbench screen or another public screen; no mode needed |
-| Full-screen game or video | own screen with `SA_LikeWorkbench`, picture scaled with `CompositeTags()` |
+| Full-screen game or video | own screen with `SA_LikeWorkbench` **and `SA_Compositing`, FALSE**, a borderless backdrop window over it, picture scaled with `CompositeTags()`: [Full Screen and Frame Loop](fullscreen_and_frame_loop.md#the-recipe-for-full-screen) |
 | Exact pixel size required, for example for a video grab | own screen with a mode from the database, size checked after opening |
 | Old program with a palette of 256 colors | own screen with a CLUT8 mode |
 | Lower resolution to gain speed | do not; render small and scale, see [below](#5-changing-the-mode-for-a-game) |
@@ -354,6 +379,7 @@ The system's own `ScreenModes.doc` adds some rules:
 5. Save width, height and depth in your settings, not only the ID, and check the ID at every start.
 6. Say with `SA_Compositing` what you need if your program depends on it.
 7. Measure `WaitTOF()` when the refresh rate matters.
+8. For a game or player add `SA_Compositing, FALSE` and follow [Full Screen and Frame Loop](fullscreen_and_frame_loop.md).
 
 ---
 
@@ -465,6 +491,7 @@ The comparison of screens with workspaces ends where modes begin. On Linux, an o
 - [Graphics Stack](graphics_stack.md)
 - [Bitmaps and RastPorts](bitmaps_and_rastports.md)
 - [Compositing](compositing.md)
+- [Full Screen and Frame Loop](fullscreen_and_frame_loop.md) — the screen of a game or player, with its window and its loop
 - [Graphics Drivers](graphics_drivers.md)
 - [DOS Boot](../02_boot/dos_boot.md)
 
@@ -473,6 +500,7 @@ The comparison of screens with workspaces ends where modes begin. On Linux, an o
 [^idlist]: Complete walk with `NextDisplayInfo()` on the emulated machines.
 [^structures]: Read with `GetDisplayInfoData()` for every ID; layout and flags from `graphics/displayinfo.h`.
 [^refresh]: Unit of `TotalColorClocks`: `graphics/displayinfo.h`. The interval of the vertical blank was measured on a screen like the Workbench on the emulated card; the timing that the driver programs was not examined.
+[^asl]: `libraries/asl.h` for the request type, the tags with their comments and `struct ScreenModeRequester`; `asl.doc` (`AllocAslRequest`, `AslRequest`).
 [^bestmode]: Calls tried on the emulated X5000. Order of comparison and default size: `graphics.doc/BestModeIDA`.
 [^example]: Output from the emulated X5000.
 [^ddc]: Read on the emulated X5000. One monitor per board: `graphics.doc/GetMonitorDataTagList`.

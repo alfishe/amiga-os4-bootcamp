@@ -128,6 +128,24 @@ The tables give the details. "Kickstart" means loaded by the boot loader through
 | Crypto engine (SEC 4.2), pattern matcher, RAID engine | various | none | **none found** | |
 | Queue and Buffer Managers | portals | none | **none found** | the Ethernet driver works without them |
 
+### What Kind of Device Each Block Is
+
+An offset says where a block is, not how it is programmed. This table names the register model of each block that AmigaOS uses, so that you know which manual or which Linux driver describes it. The registers that the system touches during a start, and what it expects to read, are in [What AmigaOS 4 Expects of the Hardware](what_the_system_needs.md).[^models]
+
+| Block | Programming model | Described by |
+|---|---|---|
+| Interrupt controller | Freescale MPIC, an OpenPIC: global registers, one pair of registers per source, a block per core | Linux `arch/powerpc/sysdev/mpic.c`; [Address Map](address_map.md#interrupt-controller) |
+| UART 1 to 4 | 16550-class, byte registers at offsets 0 to 7, input clock 400 MHz (platform clock / 2) | any description of the 16550; Linux `8250` drivers |
+| I²C 1 to 4 | Freescale I²C controller with byte registers: address, divider, control, status, data | Linux `i2c-mpc.c` |
+| SD card controller | Freescale eSDHC: the SD host controller layout with 32-bit big-endian registers | Linux `sdhci-of-esdhc.c` |
+| GPIO | 32 pins, six 32-bit registers: direction, open drain, data, event, mask, edge | Linux `gpio-mpc8xxx.c`; [Reset and Power Off](#reset-and-power-off) |
+| USB | EHCI with the Freescale additions (mode, port control); capability registers at offset 0x100 of the block | EHCI specification; Linux `ehci-fsl.c` |
+| SATA | Freescale SATA controller, **not AHCI**: command header table in memory, little-endian registers | Linux `sata_fsl.c`; [Block Storage](../09_devices/block_storage.md) |
+| PCI Express | Freescale root complex: configuration access through an address and a data register, outbound and inbound windows | Linux `fsl_pci.c`; [PCI Express](pcie.md) |
+| Frame Manager | Freescale Frame Manager with dTSEC Ethernet controllers; the AmigaOS driver runs it in "independent mode", without the queue and buffer managers | Linux `fman` drivers for the registers; [SANA-II Drivers](../10_networking/sana2_drivers.md) for the AmigaOS side |
+
+The table is our reading of the register accesses in the drivers and of the Linux drivers for the same chip. It was not checked against the P5020 reference manual, which is not freely available.
+
 ### On the Board
 
 Outside the chip there is little for AmigaOS to drive: a clock, two Ethernet transceivers, the SD card, a button and a few GPIO lines. No component was found that reads temperatures or fan speeds.
@@ -367,20 +385,34 @@ If you come from AmigaOS 3.x or Linux:
 
 Several AmigaOS drivers do not initialize their hardware completely. They continue with a state that U-Boot has set up:[^firmware]
 
-| Block | Done by U-Boot | Done by AmigaOS |
-|---|---|---|
-| Memory controllers, level 3 cache | everything | nothing |
-| PCI Express | link training, bus numbers, card addresses | reads and maps them |
-| Ethernet | loads the microcode, starts the ports, sets up the PHYs | rings, addresses, interrupts |
-| SATA | power-up; detects the boot disk | full initialization of the ports |
-| UART 1 | baud rate | debug output on it |
-| GPIO | directions of the pins | sets single pins |
+| Block | Done by U-Boot | Done by AmigaOS | State that AmigaOS finds and depends on |
+|---|---|---|---|
+| Memory controllers, level 3 cache | everything | nothing | memory answers; the kernel only prints the cache's control register |
+| PCI Express | link training, bus numbers, card addresses | reads and maps them | bus numbers in every bridge, base address registers of every card, three outbound windows per controller: [PCI Express](pcie.md) has the values |
+| Ethernet | loads the microcode, starts the ports, sets up the PHYs | rings, addresses, interrupts | not followed register by register; the driver is from Enhancer Software |
+| SATA | power-up; detects the boot disk | full initialization of the ports | nothing found: the driver resets each port itself |
+| UART 1 | baud rate | debug output on it | the divisor for 115200 baud, 217 at 400 MHz. The kernel never writes it; it sets only UART 2, to 38400 baud (divisor 651) |
+| I²C | the clock divider of each bus | address, control and status registers | the divider register, which the kernel never writes |
+| GPIO | directions of the pins | sets single pins | direction 0x3C000004 (pins 2, 3, 4, 5 and 29 are outputs), open drain 0x30000000 (pins 2 and 3), data with pins 2 and 3 high; see below |
+| Time base | starts the counter of core 0 | reads it | a running time base; the kernel waits on it during the first I²C access |
+
+Pin numbers in this table and in the next section are those of the chip manual and of the firmware: **pin 0 is the most significant bit**, so pin *n* has the mask `0x80000000 >> n`.
 
 So if Ethernet or a PCI card stops working under AmigaOS after an update of the firmware or a change of its variables, the cause can lie before the kernel. [Firmware and amigaboot](../02_boot/firmware_and_amigaboot.md) describes this stage.
 
 ### Reset and Power Off
 
 `ColdReboot()` ends in the kernel function that sets GPIO 2 to its active level; board logic then resets the machine. Power off works the same way with GPIO 3. The kernel's "Shutdown Handler", an interrupt server on virtual IRQ 20, does this when the interrupt arrives. A program must never write to the GPIO registers: the word that holds the disk LED also holds the reset line.
+
+Both lines are **active low**, and all three share the data register:[^gpiobits]
+
+| Function | Pin | Mask | Register writes, in this order | Active level |
+|---|---|---|---|---|
+| Reset | 2 | 0x20000000 | direction (0x130000): set the bit; open drain (0x130004): clear the bit; data (0x130008): clear the bit | 0 |
+| Power off | 3 | 0x10000000 | data (0x130008): clear the bit, then an endless loop | 0 |
+| Disk LED | 5 | 0x04000000 | once: set the bit in direction and in open drain. Then data: set the bit for on, clear it for off | 1 |
+
+Every write is a read of the whole word, a change of one bit and a write of the whole word. Power off does not touch direction and open drain at all: it relies on the firmware having made pin 3 an output. A machine model that starts without the firmware must preset the three registers with the values of the table above, or the first access of the SATA driver to the LED writes zeros over the reset and power-off bits.
 
 ```mermaid
 flowchart TB
@@ -431,6 +463,7 @@ The card is the ROM of the machine and has no file system. Firmware, its variabl
 
 - [PowerPC for AmigaOS 4](powerpc_for_os4.md): the e5500 core
 - [Address Map](address_map.md): where everything lies
+- [What AmigaOS 4 Expects of the Hardware](what_the_system_needs.md): what the boot touches in each block, and what happens when a block is missing
 - [Interrupts and Timers](interrupts_and_timers.md): the interrupt numbers of the tables
 - [Driver Models](../14_driver_development/driver_models.md): how drivers are bound to such devices
 - [Hardware Platforms](../00_overview/hardware_platforms.md): the other AmigaOS 4 machines
@@ -445,7 +478,9 @@ The card is the ROM of the machine and has no file system. Firmware, its variabl
 [^slots]: [wiki.amiga.org](https://web.archive.org/web/20261013145933/https://wiki.amiga.org/index.php?title=X5000) and [amigaos.net](https://www.amigaos.net/hardware/133/amigaone-x5000).
 [^lspci]: `docs/lspci-real-x5000-vvv.txt` in [minQEMU](https://github.com/derfsss/minQEMU), made with `lspci`.
 [^clocks]: Boot log of the emulated X5000. The clock of the X5000/40 comes from the U-Boot board file, cited in x5000-emu, `docs/x5000-peripherals.md`.
-[^firmware]: x5000-emu, `docs/x5000-peripherals.md` §3, §6, §9 and §10; reset and power off in §6.3 and §6.4. The use of the SD card is also described on wiki.amiga.org.
+[^firmware]: x5000-emu, `docs/x5000-peripherals.md` §3, §6, §9 and §10; reset and power off in §6.3 and §6.4. UART divisors: §3.3, from the kernel's divisor function and the U-Boot configuration. I²C divider: §4.3, from a trace of all register accesses of a boot. GPIO values: U-Boot board file, cited in §6.2. Time base: §11.2 and §4.4. The use of the SD card is also described on wiki.amiga.org.
+[^gpiobits]: Disassembly: reset in `kernel.debug` 53.89 at 0x010089D0 to 0x01008A14, power off at 0x0100BC5C to 0x0100BC74, LED in `p5020sata.device` 54.69 at 0x01015B34 to 0x01015B88. The active levels also follow from the Linux device tree of the P5040 board (`gpio-poweroff` and `gpio-restart` marked active low, LED active high). x5000-emu, `docs/x5000-peripherals.md` §6. On the emulated board `C:Reboot` and the power button were tried and reached these pins.
+[^models]: Register accesses in the disassembled kernel 53.89 and drivers, compared with the Linux drivers named; x5000-emu, `docs/x5000-peripherals.md` §2 to §10. Clock of the UARTs: §3.3. Independent mode: §10.2.
 [^xena]: `xenares.doc`; the missing hardware access from the disassembly of `xena.resource` 53.2.
 [^dma]: Purpose and machines from `fsldmares.doc`, versions from the kernel files.
 [^compmachines]: Classic Amiga: [Amiga Hardware Reference Manual](http://amigadev.elowar.com/read/ADCD_2.1/Hardware_Manual_guide/node0000.html) and `expansion.doc` of the [NDK 3.2](https://aminet.net/dev/misc/NDK3.2.lha). The other machines: [Hardware Platforms](../00_overview/hardware_platforms.md).

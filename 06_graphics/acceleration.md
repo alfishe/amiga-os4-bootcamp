@@ -127,7 +127,23 @@ This is the result for one driver, ATIRadeon.chip 53.29, with 64 × 64 bitmaps i
 
 The pattern behind the table: this driver's 2D engine takes one color or one copy at a time. Anything that converts, blends or scales goes to the CPU, unless you ask for it through `CompositeTags()`.[^measured]
 
-Other drivers draw the line elsewhere. RadeonHD and RadeonRX install other functions, and later versions of graphics.library may choose differently. Without a usable 3D engine even the last row changes: the example below composited no format in hardware on an emulated Pegasos II, an emulated Sam460ex with its SM502 and an emulated Classic with AGA.
+Other drivers draw the line elsewhere, and later versions of graphics.library may choose differently. Without a usable 3D engine even the last row changes: the example below composited no format in hardware on an emulated Pegasos II, an emulated Sam460ex with its SM502 and an emulated Classic with AGA.
+
+### RadeonHD and RadeonRX: What Is Known
+
+**The table above was not measured for the two drivers that an X5000 normally runs.** The method needs a card whose registers can be read while it works, and only the Radeon 9000 was available that way. What follows comes from the code and the Readme files of the drivers; nothing in it was timed, and nothing was seen on a real card:[^hdrx]
+
+| Question | RadeonHD.chip | RadeonRX.chip 2.11 |
+|---|---|---|
+| Fill, inversion, copy inside VRAM | graphics chip: shaders, the 2D engine on X1300 to X1950 | graphics chip: shaders. The bitmap must start at a multiple of 256 bytes and have a row length that is a multiple of 8 pixels, otherwise the CPU does it |
+| `CompositeTags()` | graphics chip, family by family since 0.32; "full 2D graphics acceleration" by its Readme | graphics chip since 1.6; operators up to `COMPOSITE_Plus`, see [Operators](compositing.md#operators) |
+| YUV source for `CompositeTags()` | since 2.1 and 2.2, see [YUV Sources](compositing.md#yuv-sources-video-frames) | code present |
+| Upload from system memory: `WritePixelArray()`, blit from a RAM bitmap | a CPU copy in every case, since the driver has no GART | the graphics chip fetches the data if the machine is coherent, a row is wider than 64 bytes and the copy larger than 4096 bytes; otherwise the CPU |
+| Row length | not examined | multiple of 256 bytes |
+| `Text()`, `BitMapScale()`, `BltBitMapTags()` with alpha, area patterns, 16-bit sources | not measured | not measured |
+| Pixel format of a friend of the screen, largest bitmap that stays in VRAM | not measured | not measured |
+
+For the rows marked "not measured" assume the CPU, as with the Radeon 9000: the advice under [Choosing the Fast Call](#choosing-the-fast-call) costs nothing if the driver turns out to be better. One large upload per frame is the right pattern on both drivers, and on RadeonRX it is the one case where the upload itself leaves the CPU; [Who Copies, and How Fast](radeon_driver_internals.md#who-copies-and-how-fast) has the details. Whether a blend or a scale reaches the chip you can ask at run time, with `COMPFLAG_HardwareOnly` as in the [example below](#example-what-the-installed-driver-accelerates).
 
 ---
 
@@ -152,6 +168,8 @@ Operators and alpha rules are the subject of [Compositing](compositing.md).
 | Transparent sprites | `CompositeTags()`, ARGB or alpha mask | `BLITA_UseSrcAlpha` |
 | Scaling | `CompositeTags()` with `COMPFLAG_SrcFilter` | `BitMapScale()` |
 | Double buffering in a window | Draw in an off-screen friend bitmap, one `BltBitMapRastPort()` | Read the window, modify, write back |
+| Full-screen animation | Own screen without compositing, one transfer per frame: [Full Screen and Frame Loop](fullscreen_and_frame_loop.md) | A composited screen, or many drawing calls into the visible bitmap |
+| Video frames | YUV bitmap as a source of `CompositeTags()` where the driver takes it: [YUV Sources](compositing.md#yuv-sources-video-frames) | Converting every frame to RGB on the CPU without need |
 | Screenshot | One large `ReadPixelArray()` | `ReadPixelColor()` in a loop |
 | Many texts | Draw once into an off-screen bitmap, blit it | `Text()` every frame |
 
@@ -223,7 +241,7 @@ int main(void)
             TAG_DONE);
         printf("%-8s %s (%lu)\n", formats[i].name,
                err == COMPERR_Success ? "hardware" : "not in hardware", err);
-        IGraphics->WaitBlit();
+        IGraphics->WaitBlit();          /* what the autodoc asks for; see Pitfalls */
         IGraphics->FreeBitMap(src);
     }
     int rc = (dst != NULL) ? 0 : 20;
@@ -234,6 +252,8 @@ int main(void)
 ```
 
 On the emulated X5000 with a Radeon 9000 it reports DMA off and AltiVec off; CLUT, ARGB, RGB565 and ALPHA8 in hardware; RGB24 and YUV420P refused with error 3.[^example]
+
+"DMA off" says nothing about a real X5000: the emulator has no DMA controller, so the answer is FALSE there under every version. On a board, graphics.library 54.256 switches DMA on by itself when its two conditions hold, see [DMA and Vector Units](#dma-and-vector-units); what it reports there was not read. A program need not care. One large upload per frame is right with and without DMA, since DMA is used only for copies of 4096 bytes and more.
 
 `GraphicsControlTags()` can also change these settings. They are the user's global preferences, and the autodoc asks applications to read them only.
 
@@ -375,6 +395,8 @@ On Linux and Windows the direction was the same: 2D drawing moved from the 2D en
 
 **How can I see whether a call was accelerated?** Only `CompositeTags()` tells you, with `COMPFLAG_HardwareOnly`. For the others there is no query; the [table of calls](#table-of-calls-gpu-or-cpu) was made by reading registers of the card.
 
+**And on a Radeon HD or RX card?** The same: only `CompositeTags()` can be asked. For `WritePixelArray()`, `BltBitMapTags()` with alpha and `BitMapScale()` nothing was measured there; [what is known](#radeonhd-and-radeonrx-what-is-known) comes from the drivers' code and documents.
+
 **Is `Text()` slow?** It ran on the CPU in this test. For a few lines that does not matter. A text that is drawn every frame belongs into an off-screen bitmap.
 
 **Is a bitmap in system memory always slow?** No. For drawing by the CPU it is the faster place. It is slow only as a partner of the GPU, which cannot reach it.
@@ -389,10 +411,13 @@ On Linux and Windows the direction was the same: 2D drawing moved from the 2D en
 - SDK 54.25: `graphics/blitattr.h`, `graphics/composite.h`, `graphics/control.h`, `resources/fsldma.h`
 - SDK autodocs: `graphics.doc` (`CompositeTagList`, `GraphicsControlTagList`, `BltBitMapTagList`), `fsldmares.doc`
 - x5000-emu, `docs/amigaos-compositing.md` §5, `research/radeon-polaris`
+- RadeonHD 3.7 and RadeonRX 2.2, Readme files (Enhancer Software 2.0 beta 33)
 
 ## See Also
 
-- [Compositing](compositing.md) — operators, alpha rules, known defects
+- [Compositing](compositing.md) — operators, alpha rules, scaling, video frames, known defects
+- [Full Screen and Frame Loop](fullscreen_and_frame_loop.md) — the frame loop of a game or player
+- [RadeonHD and RadeonRX](radeon_hd_and_rx_drivers.md) — the drivers of current cards
 - [Framebuffers and VRAM](framebuffers_and_vram.md) — why the place of a bitmap decides
 - [Graphics Drivers](graphics_drivers.md) — the function table behind the decision
 - [Graphics Stack](graphics_stack.md)
@@ -403,6 +428,7 @@ On Linux and Windows the direction was the same: 2D drawing moved from the 2D en
 [^rx]: Disassembly of RadeonRX.chip 2.11; x5000-emu, `research/radeon-polaris`.
 [^decision]: Driver model with CPU defaults: "P96 Driver Development", see References. The path of a call and the functions that ATIRadeon.chip 53.29 leaves out: x5000-emu, `docs/amigaos-compositing.md` §5.1, from disassembly and register traces.
 [^pipeline]: Concluded from the `WaitBlitter` function in the driver table and from the meaning of a bitmap lock.
+[^hdrx]: RadeonHD: Readme of 3.7 (the quotation and the versions that brought compositing and composited video), and [RadeonHD and RadeonRX](radeon_hd_and_rx_drivers.md#differences-from-atiradeonchip) for the engines. RadeonRX: Readme of 2.2 for the versions, reconstruction of 2.11 (x5000-emu, `research/radeon-polaris`) for the alignment rule and the operators. Uploads: [Radeon Driver Internals](radeon_driver_internals.md#who-copies-and-how-fast). The advice below the table is our conclusion.
 [^composite]: Formats, refusals and `COMPSRC_SOLIDCOLOR` tried with ATIRadeon.chip 53.29 on an emulated Radeon 9000. The remark on the R200 is in `graphics.doc/CompositeTagList`.
 [^dma]: X5000: log line at start-up; `GCTRL_GetUseDMA` returned FALSE with 54.226, 54.248 and 54.256, with the last one because the emulator has no such controller; condition read in the code of 54.256. X1000, Sam, AltiVec and the PEX8112 exception: strings in `graphics.library.kmod` 54.226. `GCTRL_GetUseDMA` returned TRUE on an emulated Sam460ex and `GCTRL_GetUseAltiVec` TRUE on an emulated Pegasos II with a G4, both with 54.248. Hyperion's statement: announcement of the Final Edition, see References.
 [^fsldma]: `fsldmares.doc`; strings of graphics.library 54.226 and 54.248; resource lists of the emulated X5000 (absent with FE Update 1, present in the kernel of FE Update 2). 54.256 has a resident "GFX FSL DMA" and the messages "gfx FSL DMA enabled" and "not available"; limits and kernel version read in its code. The announcement of Update 3 speaks only of "DMA operation on supported hardware" in the new kernels.

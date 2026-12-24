@@ -16,7 +16,7 @@ Nearly every function of the 3.x library is still there, and most of them behave
 
 The old set does not warn you. Create a file with a name of 200 characters on `RAM:` and ask for that name in the 3.x way, with `Lock()` and `Examine()`. The call reports success and returns 107 characters, a name that no file has.[^cut] A ported program can therefore compile, run, and return wrong answers the first time it meets a long name or a big file. Each call that takes a size, a position or a name has to come from the new set.
 
-This article covers files, errors and buffers. It assumes that you know what an interface is ([Libraries and Interfaces](../03_exec/libraries_and_interfaces.md)). Directories are the subject of [Examining Objects](examining_objects.md), starting programs that of [Processes](processes.md), and short definitions stand in the [Glossary](../00_overview/glossary.md).
+This article covers paths, files, errors and buffers. It assumes that you know what an interface is ([Libraries and Interfaces](../03_exec/libraries_and_interfaces.md)). Directories are the subject of [Examining Objects](examining_objects.md), starting other programs that of [Starting Programs](starting_programs.md), threads of your own that of [Processes](processes.md). The words assign, volume, lock and pattern are explained [below](#paths-and-names) and, in one line each, in the [Glossary](../00_overview/glossary.md). If you come from Linux, read [AmigaOS 4 for POSIX Programmers](../00_overview/os4_for_posix_programmers.md) first.
 
 ---
 
@@ -34,31 +34,108 @@ if (fh != ZERO) {
 }
 ```
 
-A path begins with the name of a volume, a device or an assign and a colon; an *assign* is a system-wide name for a directory, such as `LIBS:`. Without a colon the path is relative to the current directory of the process. `MODE_OLDFILE` opens a file that must exist, `MODE_NEWFILE` creates it or replaces its contents. `ZERO` is the null value of a `BPTR`. A [complete program](#complete-example-replace-a-file-safely) follows below.
+`MODE_NEWFILE` creates the file or replaces its contents; the other [modes](#open-modes-and-appending) follow below. `ZERO` is the null value of a `BPTR`. How a path such as `RAM:hello.txt` is built is the subject of the [next section](#paths-and-names). A [complete program](#complete-example-replace-a-file-safely) follows below.
 
 ### Which Function for Which Purpose?
 
 | You want to | Use |
 |---|---|
 | copy or load whole files | `Read()`, `Write()` with 64 KiB or more, see [Buffered and Unbuffered I/O](#buffered-and-unbuffered-io) |
-| read or write text and small records | `FOpen()`, `FReadLine()`, `FWrite()`, `Printf()` |
+| read or write text and small records | `FOpen()`, `FGets()`, `FReadLine()`, `FWrite()`, `Printf()`, see [Reading Text Lines](#reading-text-lines) |
+| add to the end of a file | `MODE_UPDATE` and a jump to the end, see [Open Modes and Appending](#open-modes-and-appending) |
 | move in a file, find its size, change it | `ChangeFilePosition()`, `GetFileSize()`, `ChangeFileSize()` |
 | know size, date or type without opening | `ExamineObjectTags()`, see [Examining Objects](examining_objects.md) |
 | test whether an object exists | `Lock()` with `SHARED_LOCK`, then `UnLock()` |
 | rename, delete, create a directory | `Rename()`, `Delete()`, `CreateDir()` |
-| read the arguments of a shell command | `ReadArgs()` |
-| start a program or a thread | `SystemTags()`, `CreateNewProcTags()`, see [Processes](processes.md) |
+| read the arguments of a shell command | `ReadArgs()`, see [Starting Programs](starting_programs.md#reading-your-own-arguments-readargs) |
+| start a program | `SystemTags()`, see [Starting Programs](starting_programs.md) |
+| start a thread | `CreateNewProcTags()`, see [Processes](processes.md) |
+| turn an error code into text | `PrintFault()`, `Fault()`, see [Error Codes and Their Text](#error-codes-and-their-text) |
 | write portable C | `fopen()` and its relatives, see [C Runtimes](../12_toolchain/c_runtimes.md) |
+
+---
+
+## Paths and Names
+
+A path begins with a name and a colon, then come directories separated by `/`. The name before the colon is one of three things, and a program rarely needs to know which:[^pathnames]
+
+| Kind | Examples | What it is |
+|---|---|---|
+| Device | `DH0:`, `RAM:`, `CON:`, `NIL:` | the name of a drive, a partition or a stream, served by a [handler](handlers_and_filesystems.md) |
+| Volume | `Workbench:`, `RAM Disk:` | the name of the medium that lies in a device. Two volumes may have the same name |
+| Assign | `SYS:`, `LIBS:`, `T:`, `ENV:` | a system-wide name for a directory, or for several ([multi-assign](examining_objects.md#multi-assigns-hide-entries)) |
+
+Names are not case-sensitive. [AmigaOS 4 for POSIX Programmers](../00_overview/os4_for_posix_programmers.md#paths-volumes-and-assigns) lists the assigns that every system has. Besides them, DOS knows a few names that mean something different in each process:
+
+| Path | Means |
+|---|---|
+| `name`, `dir/name` | relative to the *current directory* of the process |
+| `""` | the current directory itself |
+| `:name`, `:` | relative to the root of the volume of the current directory; the root itself |
+| `/name` | in the parent of the current directory; each further `/` goes one level up |
+| `PROGDIR:name` | in the directory from which the running program was loaded. Use it for files that are shipped with the program |
+| `CONSOLE:` | the console window of the process, if it has one |
+
+A program started from a Shell inherits the current directory of the Shell. What one started from Workbench finds there is described in [Workbench Start](../08_gui/workbench_startup.md). A program changes it with `SetCurrentDir()`, which takes a lock and returns the old one.
+
+**A lock** is the reference of DOS to a file or directory, as an open file handle is the reference to the contents of a file. As long as a lock exists, the object cannot be deleted. `Lock(name, SHARED_LOCK)` gets one that others may share: any number of shared locks and readers can exist at once. `EXCLUSIVE_LOCK` asks to be the only one: the header says "no other access is allowed", so it fails while anybody else holds a lock or has the file open, and while it exists every other `Lock()` and `Open()` of the file fails. Exclusive locks are for files only; on a directory a file system quietly gives a shared one, from V53 on. Every lock goes back with `UnLock()`. A lock is not a mutex for your own data; for that see [Synchronization](../03_exec/synchronization.md).
+
+**A pattern** is a name with wildcards, such as `#?.info`. The Shell does not expand it: the command receives the pattern as text and matches it itself. The characters are listed under [Patterns](examining_objects.md#patterns-over-several-levels-matchfirst).
+
+### Open Modes and Appending
+
+| Mode | File must exist | Creates | Old contents | Others may open it too | Read and write |
+|---|---|---|---|---|---|
+| `MODE_OLDFILE` | yes | no | kept | yes, shared | both |
+| `MODE_UPDATE` | no | if missing | kept | yes, shared | both |
+| `MODE_NEWFILE` | no | yes | deleted | no, exclusive | both |
+
+All three put the position at the beginning of the file.[^modes] There is no mode for appending. Open with `MODE_UPDATE` and jump to the end:
+
+```c fragment
+/* Excerpt: add one line to a log, creating the file if needed */
+BPTR fh = IDOS->Open("RAM:T/my.log", MODE_UPDATE);
+
+if (fh != ZERO) {
+    if (IDOS->ChangeFilePosition(fh, 0, OFFSET_END))
+        IDOS->Write(fh, "started\n", 8);
+    IDOS->Close(fh);
+}
+```
+
+Two programs that append this way at the same time can overwrite each other, because the jump and the write are two calls. `MODE_READWRITE` is the old name of `MODE_UPDATE`.
+
+### Reading Text Lines
+
+Open the file with `FOpen()`, which prepares the buffered functions; its third argument is the size of the buffer, and 0 takes the default. `FGets()` then reads one line into a buffer of yours:
+
+```c fragment
+/* Excerpt: print a text file line by line */
+char line[256];
+BPTR fh = IDOS->FOpen("S:User-Startup", MODE_OLDFILE, 0);
+
+if (fh != ZERO) {
+    while (IDOS->FGets(fh, line, sizeof(line)) != NULL)   /* NULL: end, or error */
+        IDOS->Printf("%s", line);                        /* the line end is kept */
+    IDOS->FClose(fh);
+}
+```
+
+A line longer than the buffer comes in pieces; the piece without `\n` at its end is not the last one. For native programs a carriage return ends a line too, from 53.19 on. `FReadLine()` (V51.47) lifts the limit: it takes a `struct FReadLineData` from `AllocDosObjectTags(DOS_FREADLINEDATA, …)`, allocates as much memory as the line needs, and returns the length, with the text in `frld_Line`, or −1 for an error. Its autodoc does not say whether the line end is part of the result, nor how an empty line differs from the end of the file. Neither was tested here, so check both before you rely on it.[^lines]
+
+### Standard Streams
+
+Every process has an input and an output file handle, and perhaps one for errors: `IDOS->Input()`, `IDOS->Output()` and `IDOS->ErrorOutput()`. Never close them. In a Shell they are the window or whatever the user redirected; the error stream is `ZERO` unless somebody set one, and then error texts go to the output. `IDOS->Printf()` writes to `Output()`. The `stdout` of the C library ends in the same stream, with a buffer of its own in front, so do not mix `printf()` and `IDOS->Printf()` without `fflush()`; see [C Runtimes](../12_toolchain/c_runtimes.md#3-buffered-output-and-system).[^streams]
 
 ---
 
 ## What Changed Since AmigaOS 3.x
 
-Locks, file handles, assigns, patterns and `ReadArgs()` work as you know them. What changed is mostly the shape of the data: 64 bits for sizes, room for long names, tag lists in place of structures that could never grow.
+This section is for readers who know AmigaOS 3.x; others can go on to [Results and Errors](#results-and-errors). Locks, file handles, assigns, patterns and `ReadArgs()` work as you know them. What changed is mostly the shape of the data: 64 bits for sizes, room for long names, tag lists in place of structures that could never grow.
 
 | Area | 3.x[^then] | OS 4 |
 |---|---|---|
-| Locks, file handles, `BPTR` | yes | the same; a `BPTR` is still an address divided by 4 |
+| Locks, file handles, `BPTR` | yes | the same. A `BPTR` is still an address divided by 4, but an application treats it as an opaque value and never converts or dereferences it |
 | Assigns, `PROGDIR:`, patterns, `ReadArgs()` | yes | the same |
 | Structures made by the program | often on the stack | from `AllocDosObjectTags()` |
 | File size, position | `LONG` | `int64` in new functions |
@@ -137,7 +214,21 @@ if (IDOS->Close(fh))              /* right */
 
 Success sometimes clears the code and sometimes does not. Read `IoErr()` only after a function has reported failure; the few exceptions are documented, for example the process ID after `CreateNewProcTags()`. Read it at once, into a variable, before `Close()`, `UnLock()` or `printf()` can touch it. And when a function of your own fails, let it call `SetIoErr(error)` as its last act, so that the caller can use `PrintFault()`.
 
-In a plain task `IoErr()` returns 0, because a task has no such field.
+In a plain [task](processes.md#task-process-shell-process), which is a thread of execution without the DOS part of a process, `IoErr()` returns 0, because a task has no such field.
+
+### Error Codes and Their Text
+
+The codes are defined in `dos/errors.h`, from 103 (`ERROR_NO_FREE_STORE`) upward: 202 is `ERROR_OBJECT_IN_USE`, 205 `ERROR_OBJECT_NOT_FOUND`, 218 `ERROR_DEVICE_NOT_MOUNTED`, 232 `ERROR_NO_MORE_ENTRIES`. `PrintFault(code, header)` prints the text for a code to the output stream. A program with a window needs the text in a buffer, and `Fault()` delivers it, in the language of the user once locale.library runs:[^fault]
+
+```c fragment
+/* Excerpt: "settings.txt: object not found" into a buffer */
+char text[100];
+
+if (IDOS->Fault(error, "settings.txt", text, sizeof(text)) > 0)
+    ShowInWindow(text);            /* a function of your program */
+```
+
+The result is the length of the text. For an unknown code the text is `Error` and the number.
 
 ### Requesters Block the Caller
 
@@ -175,7 +266,7 @@ Buffering does not make a big transfer faster. It adds a copy, and the implement
 | `Read()`, `Write()` with 64 KiB or more | copying, loading whole files |
 | `FOpen()` and the `F…` functions | text, small records, output in lines |
 | `SetFileHandleAttrTags(fh, FH_Locking, FALSE, …)` | `FGetC()` in a long loop, one process only: 0.055 instead of 0.188 µs per call, emulated |
-| `FReadLine()` | lines of unknown length |
+| `FGets()`, `FReadLine()` | text lines, see [Reading Text Lines](#reading-text-lines) |
 
 ### Never Mix Both on One File
 
@@ -245,7 +336,7 @@ static int32 save_file(CONST_STRPTR name, CONST_APTR data, uint32 length)
                  IDOS->GetPID(NULL, GPID_PROCESS)) >= (int)sizeof(temp))
         return ERROR_LINE_TOO_LONG;
 
-    BPTR fh = IDOS->FOpen(temp, MODE_NEWFILE, 0);
+    BPTR fh = IDOS->FOpen(temp, MODE_NEWFILE, 0);    /* 0: default buffer size */
     if (fh == ZERO)
         return IDOS->IoErr();
     if (IDOS->FWrite(fh, data, 1, length) != length)
@@ -515,17 +606,19 @@ How the buffered functions behave with files above 4 GiB, and how long buffered 
 
 ## References
 
-- SDK 54.25: `dos/dos.h`, `dos/obsolete.h`, `dos/dosextens.h`, `dos/filehandler.h`, `interfaces/dos.h`
-- AutoDocs: `dos.doc` (`AAA-Compatibility-Notice`, `Open`, `FOpen`, `IoErr`, `ChangeFilePosition`, `GetFileSize`, `SetFileHandleAttr`, `NameFromLock`, `DosControl`), `dos.obsolete.doc`
+- SDK 54.25: `dos/dos.h`, `dos/errors.h`, `dos/obsolete.h`, `dos/dosextens.h`, `dos/filehandler.h`, `interfaces/dos.h`
+- AutoDocs: `dos.doc` (`AAA-Compatibility-Notice`, `Open`, `FOpen`, `FGets`, `FReadLine`, `Lock`, `Fault`, `IoErr`, `ChangeFilePosition`, `GetFileSize`, `SetFileHandleAttr`, `NameFromLock`, `DosControl`), `dos.obsolete.doc`
 
 ## See Also
 
 - [Examining Objects](examining_objects.md)
+- [Starting Programs](starting_programs.md)
 - [Processes](processes.md)
 - [Shell and Scripts](shell_and_scripts.md)
 - [Handlers and File Systems](handlers_and_filesystems.md)
 - [File System Catalog](filesystem_catalog.md)
 - [AmigaOS 4 for 3.x Programmers](../00_overview/os4_for_3x_programmers.md)
+- [AmigaOS 4 for POSIX Programmers](../00_overview/os4_for_posix_programmers.md)
 
 [^cut]: Tried on the emulated AmigaOne X5000 with dos.library 53.158. Unless another version is named, all measurements in this article come from that system.
 [^coverage]: Names compared in the headers; behavior and limits from `dos.doc` and `dos.obsolete.doc`.
@@ -543,5 +636,10 @@ How the buffered functions behave with files above 4 GiB, and how long buffered 
 [^example]: The example was run on the emulated X5000. The behavior of `Rename()` and `Delete()` on open files was tried on `RAM:`.
 [^obsolete]: Both limits are documented in `dos.obsolete.doc/OBSOLETEExamine`.
 [^names]: `dos.doc/NameFromLock`; both names seen on the running system.
+[^pathnames]: `dos.doc/Lock` for the forms of a name, with `""`, `:` and `PROGDIR:`; `dos.doc/Open` for `CONSOLE:`. The shared and exclusive lock, and the rule for directories from V53: `dos.doc/Lock` and `dos/dos.h`. The leading `/` for the parent directory is not in these entries; it is the rule of AmigaDOS since 1.x, described in the [DOS manual of Thomas Richter](https://ftp.fau.de/aminet/docs/misc/rkrm-dos.pdf) cited below.
+[^modes]: `dos.doc/Open` and `FOpen`, and the comments at the three constants in `dos/dos.h`. `FOpen` states that `MODE_OLDFILE` opens "for buffered reading or writing". That a second `Open()` fails while a file is open with `MODE_NEWFILE` follows from the exclusive lock; it was not tried here.
+[^lines]: `dos.doc/FGets` and `FReadLine`. Neither fragment of this section was run.
+[^streams]: `dos.doc/Input`, `Output` and `ErrorOutput`. The buffer of the C library in front of the stream: observed with newlib, see the linked section.
+[^fault]: `dos.doc/Fault` and `PrintFault`; numbers from `dos/errors.h`. The fragment was not run.
 [^then]: [*Rom Kernel Reference Manual: DOS*, Thomas Richter](https://ftp.fau.de/aminet/docs/misc/rkrm-dos.pdf): limits of names and paths, buffers on the stack, packets, the Global Vector; [dos.library autodocs of 3.x](http://amigadev.elowar.com/read/ADCD_2.1/Includes_and_Autodocs_3._guide/node0138.html): `Seek`, `FRead`, `Exit`, `AllocDosObject`; [`dos/dos.h` of 3.x](http://amigadev.elowar.com/read/ADCD_2.1/Includes_and_Autodocs_3._guide/node05F8.html) for the fields.
 [^others]: For 3.x: [dos.library autodocs of 3.x](http://amigadev.elowar.com/read/ADCD_2.1/Includes_and_Autodocs_3._guide/node0138.html) (`Read`, `FRead`, `IoErr`, `Seek`, `Lock`, `Rename`, `AssignAdd`). For Linux and POSIX: [open(2)](https://man7.org/linux/man-pages/man2/open.2.html) with `O_PATH`, [read(2)](https://man7.org/linux/man-pages/man2/read.2.html), [write(2)](https://man7.org/linux/man-pages/man2/write.2.html), [lseek(2)](https://man7.org/linux/man-pages/man2/lseek.2.html), [stdio(3)](https://man7.org/linux/man-pages/man3/stdio.3.html), [errno(3)](https://man7.org/linux/man-pages/man3/errno.3.html), [rename(2)](https://man7.org/linux/man-pages/man2/rename.2.html), [unlink(2)](https://man7.org/linux/man-pages/man2/unlink.2.html), [symlink(7)](https://man7.org/linux/man-pages/man7/symlink.7.html) and [environ(7)](https://man7.org/linux/man-pages/man7/environ.7.html).

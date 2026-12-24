@@ -4,7 +4,8 @@
     python3 tools/kb_compile.py [--log] [FILE|DIR ...]
 
 Checks blocks whose info string is "c", or "c inc=DIR" to add the subdirectory
-DIR of the include paths (MiniGL and GL4ES both have GL/gl.h).  "c fragment" and "c sdk=..."
+DIR of the include paths (MiniGL and GL4ES both have GL/gl.h); DIR is looked up
+in the configured directories and then in the SDK of the image.  "c fragment" and "c sdk=..."
 are skipped.  All blocks go through one container run (docker), compiled in
 parallel against OS4_INCLUDE and W3DN_INCLUDE.  Compile only, no link: linking
 depends on the C library chosen.  Warnings are shown with --log.
@@ -18,6 +19,9 @@ import tempfile
 from kb_common import blocks, config, finish, read, rel, targets
 
 DEFAULT_IMAGE = 'walkero/amigagccondocker:os4-gcc11'
+# "c inc=DIR" also looks in the image's own SDK, after the configured directories.
+IMAGE_SDK = '/opt/ppc-amigaos/ppc-amigaos/SDK/local'
+IMAGE_INCLUDE = (IMAGE_SDK + '/common/include', IMAGE_SDK + '/clib4/include')
 
 
 def main():
@@ -49,8 +53,9 @@ def main():
                 f.write(src)
             with open(os.path.join(d, '%d.c.opt' % i), 'w') as f:
                 if sub:                                  # GL/ headers exist in several flavors
-                    f.write(' '.join('-isystem /inc%d/%s' % (j, sub) for j, x in enumerate(incs)
-                                     if os.path.isdir(os.path.join(x, sub))))
+                    f.write(' '.join(['-isystem /inc%d/%s' % (j, sub) for j, x in enumerate(incs)
+                                      if os.path.isdir(os.path.join(x, sub))] +
+                                     ['-isystem %s/%s' % (x, sub) for x in IMAGE_INCLUDE]))
         vols, flags = ['-v', d + ':/kb'], ''
         for i, inc in enumerate(incs):
             vols += ['-v', '%s:/inc%d:ro' % (inc, i)]

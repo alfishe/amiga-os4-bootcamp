@@ -88,6 +88,8 @@ The order of the vectors must match `struct DeviceManagerInterface`. No type che
 2. **The unit number.**
 3. **The unit's task.** The first opener starts it and waits until it is ready or has failed.
 
+The fourth argument, `flags`, is the last argument of the caller's `OpenDevice()`. Exec passes it on unchanged, and its bits are defined by the device class, not by exec: SANA-II has `SANA2OPF_MINE` for exclusive use of a unit and `SANA2OPF_PROM` for promiscuous mode, trackdisk has `TDF_ALLOW_NON_3_5`. The skeleton defines none, so its listing marks the argument as unused. A device of a class with an exclusive flag checks it at this point, under the mutex: it refuses with `IOERR_UNITBUSY` when the caller wants a unit alone that is already open, and when an earlier opener has it alone.[^flags]
+
 While `Open()` waits, other tasks run, and one of them may open the same unit. So a mutex in the device base serializes them. The open count of the device is raised before *any* wait, also before the wait for the mutex. Otherwise a closer that holds the mutex could bring the count to 0 and expunge the device, and the mutex with it, while the next opener waits for that mutex. For the same reason `Close()` lowers the count last, after it has released the mutex. Do not count on exec for protection here: kernel 53.89 calls `Open()` and `Close()` without `Forbid()`.[^open]
 
 A gap of a few instructions remains. If the last `Close()` returns `NULL` because no expunge was requested yet, a `RemDevice()` of another task may run after the final `Permit()` and before the function has returned. A device cannot close this gap alone, because the return instruction is part of its own code.
@@ -763,7 +765,10 @@ after close: device gone, unit task gone
 
 The immediate commands kept the quick flag under `DoIO()`, while the read lost it, because it was queued. Aborting the waiting request did not disturb the running one. And although the device was opened by its path, its name in the device list is `kbsampler.device` without the path. Check these three points in your own device.
 
-Races do not show up in a single run, so two more programs tried to break it. One ran 300 rounds with two opens each, on one or both units, sent a request to each and aborted them at once in 285 rounds. In these the first request returned `IOERR_ABORTED`, in the other 15 it completed; there was no other result. The free memory afterwards was 8 to 12 KiB lower, and we do not know why. In the other, three processes opened and closed unit 0 200 times each and called `RemDevice()` while they had it open. All 600 opens succeeded, and no unit task was left.
+Races do not show up in a single run, so two more programs tried to break it. One ran 300 rounds with two opens each, on one or both units, sent a request to each and aborted them at once in 285 rounds. In these the first request returned `IOERR_ABORTED`, in the other 15 it completed; there was no other result. In the other, three processes opened and closed unit 0 200 times each and called `RemDevice()` while they had it open. All 600 opens succeeded, and no unit task was left.
+
+> [!WARNING]
+> **Open point: a possible leak.** After the 300 rounds of the first program the free memory was 8 to 12 KiB lower than before, that is 27 to 40 bytes per round. The cause was not found. It can be a leak in the skeleton, a leak in the test program, or memory that the system keeps for later use. Two measurements would decide: the same loop against a system device such as `timer.device`, and the same loop with 3000 rounds, because a leak grows with the rounds and a cache does not. Until somebody has made them, do not take the skeleton as proven free of leaks.
 
 ---
 
@@ -779,7 +784,7 @@ Races do not show up in a single run, so two more programs tried to break it. On
 | `dev_Init()` allocates a mutex | find and lock the card; return `NULL` if there is none |
 | one request at a time | as many as the hardware has slots |
 
-With a card in place of the timer, a third party enters: the interrupt server. It does as little as the autodoc allows, and the unit task remains the only owner of the request:
+With a card in place of the timer, a third party enters: the interrupt server. It does as little as possible, and the unit task remains the only owner of the request. What a server may call and which memory it may touch is in [Interrupts and Exceptions](../03_exec/interrupts_and_exceptions.md#writing-an-interrupt-server); where its interrupt number comes from is in [Interrupts and Timers](../01_hardware/interrupts_and_timers.md).
 
 ```mermaid
 sequenceDiagram
@@ -813,9 +818,49 @@ sequenceDiagram
 
 **A `main` interface.** When commands do not fit, add a second interface to the module as `timer.device` does. A program gets it with `IExec->GetInterface()` on `io_Device`. [Libraries and Interfaces](../03_exec/libraries_and_interfaces.md) explains the versioning.
 
-**In the Kickstart.** A driver that is needed for booting has a `RTF_COLDSTART` resident with a priority and is initialized before DOS. The skeleton uses no DOS function and could run there. See [Resident Modules](../02_boot/resident_modules.md).
+**A disk driver.** The commands, the geometry and the media change that the mounter and the file systems expect are in [Block Device Driver](block_device_driver.md), which builds on this skeleton. One line of the skeleton must go first: `dev_BeginIO()` clears `io_Actual` on entry, and a 64-bit disk command carries the upper half of its offset in that field ([pitfall 1 there](block_device_driver.md#1-the-cleared-upper-half)).
 
-**68k programs.** The skeleton passes no `CLT_Vector68K`, so 68k code cannot use it. A device for a class with old programs, for example a serial or a SANA-II device, needs such a vector table with stubs, and must leave out `CLT_NoLegacyIFace`. We have not built one.
+**In the Kickstart.** A driver that is needed for booting is started by exec before DOS exists. The skeleton uses no DOS function, so nothing in it forbids that, but we have not built this variant. What is known is in [As a Kickstart Module](#as-a-kickstart-module).
+
+**68k programs.** Only a caller that is 68k code needs more than the skeleton has. Native callers reach a device through its `__device` interface alone: exec's `OpenDevice()`, `DoIO()`, `SendIO()` and `AbortIO()` call its methods. The [SANA-II example driver](../10_networking/sana2_example_driver.md) has the frame of this skeleton, without a 68k table, and the native Roadshow stack worked with it. The copy functions that Roadshow hands to a driver are 68k code, but there the driver calls them, not the other way round.
+
+The skeleton passes no `CLT_Vector68K`. Exec then builds only the four default entries of the old jump table: Open, Close, Expunge and the reserved one. A 68k program that jumps to offset −30 of the device base, as `BeginIO()` of the 3.x link library amiga.lib does, finds no function there. So plan a 68k table if the device belongs to a class with old 68k clients that the user will still run: terminal programs for a serial device, a 68k TCP/IP stack or packet monitor for a SANA-II device, disk tools for a block device. The table has six entries in the order of the old offsets: Open (−6), Close (−12), Expunge (−18), reserved (−24), BeginIO (−30) and AbortIO (−36). Each is a stub that takes its arguments from the 68k registers and calls the native function. According to the autodoc, such a device also leaves out `CLT_NoLegacyIFace`. The format of the table, a stub in C and the ready-made standard stubs of the SDK for a device are in [A 68k Jump Table for a Native Library](../04_executables/library_68k_jump_table.md#a-device). We have not built a device with such a table. Whether a 68k program that uses only exec's `DoIO()` and `SendIO()`, and never jumps into the device itself, gets by without it follows from the autodoc but was not tested here.[^m68k]
+
+---
+
+## As a Kickstart Module
+
+A Kickstart module is a file that the boot loader puts into memory before the kernel starts, so that it works before any disk can be read; a driver for the boot disk has to be one. **We never built the skeleton as a Kickstart module.** This section collects what the headers, the modules of a running X5000 and its boot log establish, and names what is open.[^kick]
+
+**The file.** The loader takes ELF files and needs their relocations. The compiler driver passes `-q` to the linker by default, and `ppc-amigaos-strip --strip-debug` keeps the relocations, so the file from [step 7](#step-7-build) already has the required form ([ELF Executables](../04_executables/elf_executables.md), [Kicklayout and Loader](../02_boot/kicklayout_and_loader.md#4-the-stripped-module)). This is our conclusion from those two articles and not a test with a module of our own. The suffix `.kmod` is not required: the list of the X5000 contains `Kickstart/usbsys.device`.
+
+**The resident tag.** A pass flag such as `RTF_COLDSTART` and a priority make exec start the module. The running system shows two forms, and the flags table in [Resident Modules](../02_boot/resident_modules.md#choosing-flags-and-priority-for-a-new-module) names only the pass flag of each:
+
+| Form | `rt_Flags` | `rt_Init` | Seen on the X5000 | What exec does in the pass |
+|---|---|---|---|---|
+| the device's own tag | `RTF_AUTOINIT`, `RTF_NATIVE`, `RTF_COLDSTART` (0xA1), type `NT_DEVICE` | the `CLT_` tags | `keyboard.device` 45, `input.device` 40, `console.device` 5, `usbsys.device` −48 | creates the device from the tags, calls its init function and adds it to the device list |
+| a launch tag | `RTF_NATIVE`, `RTF_COLDSTART` (0x21), type 0 | a function | `p5020sata.device launch` −46; this file has no tag named `p5020sata.device` in the list | calls the function, which has to create the device itself |
+
+For the skeleton the first form is the smaller change: keep `RTF_AUTOINIT`, add the pass flag and set the priority.
+
+```c fragment
+    RTF_NATIVE | RTF_AUTOINIT | RTF_COLDSTART,   /* 0xA1, as keyboard.device has */
+    VERSION,
+    NT_DEVICE,
+    -46,                                         /* a boot disk driver: after mounter.library at -45 */
+```
+
+The block is a fragment because it shows four lines of `dev_res`. A second tag is needed only when something must run that is not the creation of the device.
+
+**Nobody opens the units.** In the first form exec calls `dev_Init()` and nothing else. No `Open()` follows, so no unit task starts. A driver that supplies boot disks has to start its units during the init and announce them before it returns; the SATA driver's launch function creates its two port tasks and detects the link before it returns, so an init function may wait at this point. How to announce a disk is in [The DOS Boot](../02_boot/dos_boot.md) and in [Block Device Driver](block_device_driver.md).
+
+**What is different at that time.** dos.library does not exist yet (`OpenLibrary()` for it fails in the SATA driver's log), so there are no files, no preferences and no processes. Which value the init function receives as segment list, and whether such a device may ever be expunged, is not documented and was not tested here. Our advice is to refuse every expunge in this variant.
+
+**The kicklayout.** Copy the file into the `Kickstart` drawer of the boot partition and add one line, `MODULE Kickstart/kbsampler.device`, to a **copy** of the configuration under a second `LABEL`; see [Adding a Second Configuration](../02_boot/kicklayout_and_loader.md#adding-a-second-configuration). The place in the list matters only among residents of equal priority.
+
+**What the log should show, and the way back.** For a tag of the first form the debug kernel prints `Initializing native autoinit keyboard.device V53, priority 45` and later `keyboard.device V53 initialized`. If the boot stops in an init function, the last `Initializing` line names the module. The way back is the untouched configuration in the menu of amigaboot. Without a second configuration or a second bootable partition there is none, because the loader runs before any shell.
+
+Still open, besides the two points above: whether one file can serve both from `DEVS:` and from the Kickstart, and whether the skeleton as printed starts cleanly with flags 0xA1. The same holds for a USB function driver in the Kickstart ([step 7 there](usb_function_driver.md#step-7-drivers-for-the-boot)).
 
 ---
 
@@ -916,7 +961,23 @@ The module is linked with `-nostartfiles`, so there is no startup code that sets
 | Work that waits | task of the unit | task of the unit | work queue or kernel thread |
 | Protection against unloading | open count, `Expunge` refuses | the same | module reference count, kept by the kernel |
 
-If you port a 3.x device: `BeginIO()` receives `Self` first and the request second, and the base is `Self->Data.LibBase`. To *call* a device, `BeginIO()` is a function of exec since V50; before that it was part of the link library amiga.lib.[^compare]
+### Porting a 3.x Device
+
+The functions keep their meaning; what changes is how they are called and a few duties:
+
+| 3.x device | Native OS 4 device |
+|---|---|
+| Open: request in A1, unit in D0, flags in D1, base in A6 | `Open(Self, ior, unit, flags)`; no return value, the result goes to `ior->io_Error` |
+| Close: request in A1; returns the segment list or 0 | `Close(Self, ior)`, returns the same |
+| BeginIO and AbortIO: request in A1, base in A6 | `BeginIO(Self, ior)`, `AbortIO(Self, ior)`, both without a return value |
+| base from A6 | `Self->Data.LibBase` |
+| function table and `MakeLibrary()`, or an auto-init table | `CLT_` tags behind a resident with `RTF_NATIVE` and `RTF_AUTOINIT`; vectors in the order of `struct DeviceManagerInterface` |
+| unit task from `CreateTask()` of amiga.lib or `AddTask()` | `IExec->CreateTaskTags()`; a process only if the unit needs dos.library |
+| size of the request rarely checked | refuse a request whose `mn_Length` is too small |
+| `NSCMD_DEVICEQUERY` optional | answer it; native callers ask it to learn the type and the commands |
+| 68k callers jump into the base | only with a 68k table, see [68k programs](#from-the-skeleton-to-hardware) |
+
+The rules for `BeginIO()` are the old ones: it may be called from an interrupt and must not wait. To *call* a device, `BeginIO()` is a function of exec since V50; before that it was part of the link library amiga.lib.[^compare]
 
 ---
 
@@ -924,7 +985,9 @@ If you port a 3.x device: `BeginIO()` receives `Self` first and the request seco
 
 **Must I implement `AbortIO()`?** The function must exist. A device that ignores it is legal, but its users then wait as long as the hardware likes.
 
-**Can 68k programs use the device?** Not this one, see [From the Skeleton to Hardware](#from-the-skeleton-to-hardware).
+**Can 68k programs use the device?** Not this one. [From the Skeleton to Hardware](#from-the-skeleton-to-hardware) says for which devices that matters and what the 68k table contains.
+
+**Can it go into the Kickstart?** Probably, with one more flag in the resident tag, but we have not tried it: [As a Kickstart Module](#as-a-kickstart-module).
 
 **Where does the file go?** To `DEVS:`, or anywhere if programs open it by a full path.
 
@@ -937,13 +1000,21 @@ If you port a 3.x device: `BeginIO()` receives `Self` first and the request seco
 ## See Also
 
 - [Writing a library](../04_executables/writing_a_library.md): the common part of both module types
+- [A 68k jump table for a native library](../04_executables/library_68k_jump_table.md): the table that 68k callers of a device need
 - [PCI drivers](pci_drivers.md): what to put in place of the timer
+- [Block device driver](block_device_driver.md): the disk commands on top of this skeleton
+- [Interrupts and exceptions](../03_exec/interrupts_and_exceptions.md): rules for the interrupt server that wakes the unit task
+- [Interrupts and timers](../01_hardware/interrupts_and_timers.md): interrupt numbers of the machines
+- [Resident modules](../02_boot/resident_modules.md): flags and priorities of the modules in the Kickstart
 - [Driver models by device class](driver_models.md): commands that each class expects
 - [Device model](../09_devices/device_model.md): the same contract from the caller's side
 - [Tasks and scheduling](../03_exec/tasks_and_scheduling.md): `Forbid()`, signals, priorities
 - [Libraries and interfaces](../03_exec/libraries_and_interfaces.md): how the interface table is built
 
 [^create]: `exec.doc/CreateLibrary`, also for `CLT_Vector68K`; the vectors and the quoted remark are in `exec/interfaces.h`.
+[^flags]: `exec.doc/OpenDevice` for the argument; the bits are in `devices/sana2.h` and `devices/trackdisk.h`, the error code in `exec/errors.h`. Where to check it is our conclusion from the skeleton's code.
+[^m68k]: `exec.doc/CreateLibrary` for the default vectors and the two tags; `DEV_BEGINIO` and `DEV_ABORTIO` in `exec/io.h` for the offsets; the amiga.lib function is described in the 3.x autodoc linked below. Roadshow with the example driver: emulated X5000, see that article. Which programs need the table is our conclusion.
+[^kick]: Flags and types: `exec/resident.h` and the resident list of the emulated X5000 with FE Update 1, the same on the system with Update 2. Log lines: debug kernel 53.89 on that machine; the `launch` function logged `create_sata_port(0)` and `(1)`, two `AddTask` lines and the link state before `Init function of p5020sata.device launch V54 returned 0x00000001`. The device list of the same system contains `p5020sata.device` 54.69, so the function creates it; how, we did not examine.
 [^open]: The advice on the size and the use of a full path are in `exec.doc/OpenDevice`. In both functions `tc_TDNestCnt` was −1 on the emulated X5000. The remaining gap is our conclusion from the code.
 [^calls]: `exec.doc` under `DoIO`, `BeginIO` and `AbortIO`.
 [^test]: All programs of this section ran on kernel 53.89. The priorities of the system's drivers below are from the task list of the same machine.

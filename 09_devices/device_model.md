@@ -556,7 +556,7 @@ If you come from 3.x, two habits have to go:
 
 **What are the unit numbers?** Each device defines its own: a drive for a disk driver, a way of counting time for timer.device, a preset for ahi.device.
 
-**Can I send a request from an interrupt?** `timer.device` allows it, says its autodoc under `TR_ADDREQUEST`. For the drivers of disks, input and USB we found no statement in either direction. Such a request must lie in memory of the type `MEMF_PUBLIC`: request it with the tag `ASO_MemoryOvr`, because the default is `MEMF_SHARED`.[^irqreq]
+**Can I send a request from an interrupt?** `timer.device` allows it, says its autodoc under `TR_ADDREQUEST`. For the drivers of disks, input and USB we found no statement in either direction. The memory of such a request must never be swapped out. **The default request of `AllocSysObject()` fulfills that, as we read the sources**: it is `MEMF_SHARED`, and shared memory is locked unless you ask otherwise (`AVT_Lock` defaults to TRUE for every type but `MEMF_PRIVATE`). The autodoc of `ASOT_IOREQUEST` still tells you to override the type to `MEMF_PUBLIC` with `ASO_MemoryOvr`, a name from 3.x that `AllocVecTags()` no longer accepts, and the same autodoc says of that tag "DO NOT USE THIS TAG". So leave the default, and do not pass `MEMF_PRIVATE`. This is our conclusion, not a documented rule; [Interrupts and Exceptions](../03_exec/interrupts_and_exceptions.md) and [Memory](../03_exec/memory.md) give the reasoning, and no request was sent from an interrupt here.[^irqreq]
 
 **`WaitIO()` does not return. Why?** The device still owns the request: the command takes long or never ends, and the driver may have ignored your `AbortIO()`. See [Aborting a Request](#aborting-a-request).
 
@@ -579,7 +579,7 @@ If you come from 3.x, two habits have to go:
 
 [^abort]: Order, error codes and the transferred data observed on the emulated X5000 with p5020sata.device 54.69 and exec 53.89; so was the aborted timer request. That a freed buffer would be overwritten is our conclusion, we did not try it.
 [^request]: Structure from `exec/io.h`. The duty to set `mn_Length` is in `exec.doc/OpenDevice`, `ASOIOR_Duplicate` in `exec.doc/AllocSysObject`. That `AllocSysObject()` fills the length was seen on the emulated X5000.
-[^irqreq]: `exec.doc`, notes to `ASOT_IOREQUEST` and the description of `MEMF_PUBLIC` under `AllocVecTagList`.
+[^irqreq]: `exec.doc`: notes to `ASOT_IOREQUEST` ("override it to MEMF_PUBLIC"), `ASO_MemoryOvr` under `AllocSysObject`, the default of `AVT_Lock` under `AllocVecTagList`, and the description of `MEMF_PUBLIC` under `AllocMem`. That `AllocVecTags()` returns NULL for `MEMF_PUBLIC` was seen on the emulated X5000 ([Memory](../03_exec/memory.md)). Whether `AllocSysObject()` accepts `MEMF_PUBLIC` in `ASO_MemoryOvr` was not tried.
 [^calls]: `exec.doc` under `DoIO`, `SendIO`, `BeginIO` and `WaitIO`; the method of the device in `exec/interfaces.h`.
 [^quick]: The division of commands was read in the disassembly of `BeginIO` in p5020sata.device 54.69; flags, types, signals and times come from the emulated X5000.
 [^devices]: Every device was opened and queried on the emulated X5000 with FE Update 1, only `usbsys.device` 53.22 comes from a different installation. `ahi.device` and `console.device` were opened with unit −1, which gives access without a real unit. `__device` was 100 bytes long on each of them.

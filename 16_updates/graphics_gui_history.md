@@ -484,7 +484,7 @@ No speed was measured, because the emulated X5000 has no DMA controller.
 - [Final Edition Update 3](update3.md)
 - [Regressions](regressions.md)
 - [Release Matrix](release_matrix.md)
-- [What Update 2 Changed](../00_overview/update2_changes.md)
+- [What FE Update 2 Changed](../00_overview/update2_changes.md)
 - [Acceleration](../06_graphics/acceleration.md)
 - [Known Defects](../13_diagnostics/known_defects.md)
 - [Intuition on OS 4](../08_gui/intuition_os4.md)

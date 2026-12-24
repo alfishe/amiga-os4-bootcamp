@@ -12,13 +12,13 @@ A *library* is a file of functions that programs share. It is loaded once, and e
 
 An *interface* is the table through which a program calls these functions. It is a C structure of function pointers with a header in front, so a call such as `IUtility->Stricmp()` is an ordinary indirect C call. A library can have several interfaces, each with a name and a version; the one with the normal functions is called `main`.
 
-That makes two steps where AmigaOS 3.x had one. `OpenLibrary()` returns the library base, and there is nothing a native program can call through it. `GetInterface()` then returns the table. The linker option `-lauto` can do both steps for you, so many programs never show them.
+Getting the table takes two steps. `OpenLibrary()` loads the library if necessary and returns the *library base*, a small structure that stands for the open library: it carries the version number that you test, and it is what you hand to `CloseLibrary()` at the end. A native program cannot call anything through it. `GetInterface()` then returns the table. The linker option `-lauto` can do both steps for you, so many programs never show them.
 
-Interfaces solve three problems of the 3.x jump table: it needed a base pointer in the 68k register `A6`, it could describe only one set of functions per library, and its entries were 68k `JMP` instructions.
+If you come from AmigaOS 3.x: there one step was enough, because the functions hung on the base itself. The section [Compared with the 3.x Jump Table](#compared-with-the-3x-jump-table) shows both layouts side by side.
 
 The design has a trap. **The compiler fixes the offset of every method, and nobody checks it at run time.** A program built with a new SDK, running on an older system, reads a function pointer from beyond the end of the table and jumps there. The library version is the only protection, and testing it is the program's job.
 
-You should know C and function pointers. Which libraries and interfaces exist is listed in the [Interface Catalog](../15_references/interface_catalog.md); how to build a library of your own is in [Writing a Library](../04_executables/writing_a_library.md).
+You should know C and function pointers. Programs usually keep both pointers in global variables with fixed names, `UtilityBase` and `IUtility`; [The Usual Form: Global Pointers](#the-usual-form-global-pointers) explains who defines them. Which libraries and interfaces exist is listed in the [Interface Catalog](../15_references/interface_catalog.md); how to build a library of your own is in [Writing a Library](../04_executables/writing_a_library.md).
 
 ---
 
@@ -37,7 +37,7 @@ IExec->DropInterface((struct Interface *)IUtility);
 IExec->CloseLibrary(UtilityBase);
 ```
 
-The two numbers mean different things. `OpenLibrary()` takes the lowest **library version** that will do. `GetInterface()` takes the exact **interface version**, which is almost always 1. Release both in the reverse order. A [complete program](#complete-example-open-by-hand) with all checks follows below.
+The two numbers mean different things. `OpenLibrary()` takes the lowest **library version** that will do. `GetInterface()` takes the exact **interface version**, which is almost always 1. The 53 is a version of utility.library; which number goes with which release of the system is in [OS Versions](../00_overview/os_versions.md#what-a-v-mark-means), and how to find the number for a given function in [SDK Layout](../12_toolchain/sdk_layout.md#how-to-read-the-version-marks). Release both in the reverse order. A [complete program](#complete-example-open-by-hand) with all checks follows below.
 
 ### Which Way for Which Need?
 
@@ -142,6 +142,10 @@ In a disassembly the offset 704 is all you see of the function, and a table of o
 
 The C source does not show `Self`. Methods are declared `APICALL`, which is `__attribute__((libcall))` for GCC, and the attribute makes the compiler pass the interface pointer as a hidden first argument. The source therefore looks like a C++ method call. A function that you install with `SetMethod()` must declare `Self` explicitly.
 
+### Compared with the 3.x Jump Table
+
+Interfaces solve three problems of the 3.x jump table: it needed a base pointer in the 68k register `A6`, it could describe only one set of functions per library, and its entries were 68k `JMP` instructions.
+
 In 3.x the base was everything. `A6` pointed to it, and the jump table lay directly below: 6 bytes per entry, first four standard entries, then the first function of the library at −30 (read out of the [interface descriptions](../12_toolchain/sdk_layout.md#interface-descriptions) in the SDK). OS 4 has turned the table around and moved it into the second object:
 
 <img src="assets/jump_table_and_interface.svg" width="980" alt="Left: A6 points to the library base, 68k jump instructions lie at negative offsets below it. Right: r3 points to an interface with function pointers at positive offsets, and its field LibBase points back to the library">
@@ -181,7 +185,7 @@ sequenceDiagram
     P->>E: DropInterface(): RefCount - 1
     P->>E: CloseLibrary()
     E->>L: Close(): lib_OpenCnt - 1
-    Note over L,M: count 0: the library stays in memory<br/>until it is expunged
+    Note over L,M: count 0: the library stays in memory until it is<br/>expunged (removed when memory is short or on request)
 ```
 
 *The two halves mirror each other: what was obtained last is given back first. Between `GetInterface()` and `DropInterface()` exec takes no part in the calls.* How a library reacts to `Open`, `Close` and an expunge is in [Writing a Library](../04_executables/writing_a_library.md#what-happens-in-each-function).
@@ -255,6 +259,102 @@ Stricmp: 0
 ```
 
 Both cleanup functions, `DropInterface()` and `CloseLibrary()`, ignore NULL, so a single exit path that releases everything is safe.
+
+The example includes `interfaces/utility.h` and uses local variables with names of its own, against the rule to include the `proto/` header ([SDK Layout](../12_toolchain/sdk_layout.md#headers)). It does so to show the two objects without any help: `proto/utility.h` would declare a global `IUtility`, and that variable already belongs to the startup code, as the next section explains.
+
+---
+
+## The Usual Form: Global Pointers
+
+A real program does not pass interface pointers around. It keeps one global variable per library base and one per interface, and every source file reaches them through the `proto/` header. `proto/intuition.h` contains, in short:
+
+```c fragment
+/* What proto/intuition.h declares: declarations, not definitions */
+extern struct Library        *IntuitionBase;
+extern struct IntuitionIFace *IIntuition;
+```
+
+The names are fixed by the header: `<Name>Base` and `I<Name>`, as the header of each library spells them. The header only **declares** the variables. Somebody must **define** them, once in the whole program, and fill them before the first call:[^globals]
+
+| Who defines and opens | When |
+|---|---|
+| The C startup code | always, for a few libraries; see the table below |
+| `libauto.a`, linked with `-lauto` | for every other library whose global interface pointer the program refers to. It opens them before `main()`, asks for version 0, and aborts the program if one is missing |
+| You | without `-lauto`, or for a library that may be missing: one definition at file scope and an open and a close function |
+
+What the startup code of each C library already defines, so that your own definition is either unnecessary or an error:
+
+| C library | Defined by the startup code | If the program defines the name again |
+|---|---|---|
+| newlib (the default) | `SysBase`, `IExec`, `DOSBase`, `IDOS`; also `UtilityBase` and `IUtility` | linker error "multiple definition" for the first four. A definition of `UtilityBase` or `IUtility` without an initializer is merged with the one of the startup code: it is the same variable, already filled |
+| clib4 | `SysBase`, `IExec`, `DOSBase`, `IDOS`, `UtilityBase`, `IUtility`, `ElfBase`, `IElf` | linker error "multiple definition" |
+| clib2 | `IExec` and `IDOS`; not `IUtility` | linker error for `IExec` and `IDOS` |
+
+So `IExec` and `IDOS` are there in every program with startup code, and you never open exec.library or dos.library yourself. With newlib and clib4, `IUtility` is there too: do not assign to it and do not drop it, the C library uses it.
+
+The form for everything else. The file that defines the pointers also opens and closes them; all other source files include `proto/intuition.h` and call `IIntuition->...`:
+
+```c
+#include <proto/exec.h>
+#include <proto/dos.h>
+#include <proto/intuition.h>
+#include <proto/graphics.h>
+
+/* The definitions: exactly once in the program, with the names of the proto headers */
+struct Library        *IntuitionBase;
+struct IntuitionIFace *IIntuition;
+struct Library        *GfxBase;
+struct GraphicsIFace  *IGraphics;
+
+static void close_libs(void)
+{
+    /* Reverse order; both calls accept NULL */
+    IExec->DropInterface((struct Interface *)IGraphics);
+    IExec->CloseLibrary(GfxBase);
+    IExec->DropInterface((struct Interface *)IIntuition);
+    IExec->CloseLibrary(IntuitionBase);
+
+    IGraphics = NULL;      GfxBase = NULL;
+    IIntuition = NULL;     IntuitionBase = NULL;
+}
+
+static BOOL open_libs(void)
+{
+    IntuitionBase = IExec->OpenLibrary("intuition.library", 53);
+    if (IntuitionBase != NULL)
+        IIntuition = (struct IntuitionIFace *)
+            IExec->GetInterface(IntuitionBase, "main", 1, NULL);
+
+    GfxBase = IExec->OpenLibrary("graphics.library", 53);
+    if (GfxBase != NULL)
+        IGraphics = (struct GraphicsIFace *)
+            IExec->GetInterface(GfxBase, "main", 1, NULL);
+
+    if (IIntuition != NULL && IGraphics != NULL)
+        return TRUE;
+
+    IDOS->Printf("intuition.library and graphics.library 53 are required\n");
+    close_libs();
+    return FALSE;
+}
+
+int main(void)
+{
+    if (!open_libs())
+        return RETURN_FAIL;
+
+    /* From here on, every source file that includes the proto headers can call */
+    IIntuition->DisplayBeep(NULL);
+    IGraphics->WaitTOF();
+
+    close_libs();
+    return RETURN_OK;
+}
+```
+
+Compiles and links with newlib and without `-lauto`; not run. The global pointers start as `NULL`, so one test of the two interface pointers at the end covers all four steps.
+
+Two more switches of the `proto/` headers matter when you define pointers yourself. A file compiled with `__NOLIBBASE__` or `__NOGLOBALIFACE__` defined gets no `extern` declaration of the base or of the interface; libraries and plug-ins use that to keep their pointers in a structure of their own and not in globals. And do not combine a definition of your own with `-lauto` for the same library: the pointer would have two definitions, or be opened by one side and closed by the other.
 
 ### Where the First Pointer Comes From
 
@@ -333,7 +433,7 @@ Which checks exec performs on such a file before it uses it, we did not trace.
 
 The fallback is also tried for native libraries. After each failed request in the table above, the debug kernel logged `[_impl_OpenLibrary] Library "utility.l.main" not found` or `"utility.l.nosuch" not found`. A misspelled interface name therefore costs a search on disk, and `GetInterface()` can wait. The caller may be a plain task: ramlib runs the search itself for a process, and passes it as a message to its own process for a task.
 
-The other direction, 68k programs that call native libraries, uses the old jump table below the base. `CLT_Vector68K` supplies it and `CLT_Legacy` names the interface it calls. Not every library bothers. utility.library has a negative size of 428 bytes, room for 71 old-style vectors of 6 bytes, while application.library has 24 bytes, only the four standard ones. A 68k program can open the second one but cannot call any of its functions.[^legacy]
+The other direction, 68k programs that call native libraries, uses the old jump table below the base. `CLT_Vector68K` supplies it and `CLT_Legacy` names the interface it calls; how to build such a table is in [A 68k Jump Table for a Native Library](../04_executables/library_68k_jump_table.md). Not every library bothers. utility.library has a negative size of 428 bytes, room for 71 old-style vectors of 6 bytes, while application.library has 24 bytes, only the four standard ones. A 68k program can open the second one but cannot call any of its functions.[^legacy]
 
 ### Private Instances: IFLF_PRIVATE and Clone
 
@@ -363,6 +463,8 @@ The replacement itself is short.[^setmethod]
 
 The flags leave a trace: `IExec` and `IUtility` both have `Flags` 0x0008, that is `IFLF_CHANGED` without `IFLF_UNMODIFIED`, while an untouched interface shows 0x0010.
 
+The call takes the interface, the offset of the method and the new function, and returns the old pointer. The prototype, a replacement function that calls the old one and removes itself, the question whether 68k callers pass through it, and what OS 4 offers in place of a 3.x `SetFunction()` patch are in [Patching System Functions](patching_system_functions.md).
+
 Why does the autodoc warn? A patch is global: all programs share the interface, so every caller runs your code, on its own stack. It is also hard to undo. Another program may have patched the method after you and kept your pointer, or a task may be inside your function when you unload it. And a patch can be incomplete, because the tag list version and the varargs version of a function are two different slots: patching one should leave the other as it was.
 
 ---
@@ -377,7 +479,7 @@ Why does the autodoc warn? A patch is global: all programs share the interface, 
 6. Let every task that uses an interface hold a reference of its own.
 7. Write the documented case of an interface name.
 8. Get interfaces at the start of the program, not in a loop or under `Forbid()`: a failed request searches the disk.
-9. Leave `SetMethod()` to debugging tools.
+9. Leave `SetMethod()` to debugging tools; first look for a [documented way](patching_system_functions.md#what-replaces-a-setfunction-patch) to learn what you want to know.
 
 ---
 
@@ -502,6 +604,8 @@ From **Linux** comes the expectation that the loader checks symbols. Here there 
 
 - [ExecSG Overview](execsg_overview.md)
 - [Interface Catalog](../15_references/interface_catalog.md)
+- [Patching System Functions](patching_system_functions.md)
+- [Lists and Nodes](lists_and_nodes.md)
 - [Writing a Library](../04_executables/writing_a_library.md)
 - [Shared Objects](../04_executables/shared_objects.md)
 - [ELF Executables](../04_executables/elf_executables.md)
@@ -524,3 +628,4 @@ From **Linux** comes the expectation that the loader checks symbols. Here there 
 [^stubs]: Vectors of dos.library compared on the running systems; `utility.doc/SortList`.
 [^create]: Stated in `exec.doc/CreateLibrary`.
 [^others]: AmigaOS 3.x: ROM Kernel Reference Manual on [library calls](http://amigadev.elowar.com/read/ADCD_2.1/Libraries_Manual_guide/node0290.html) and [the jump table](http://amigadev.elowar.com/read/ADCD_2.1/Libraries_Manual_guide/node0012.html). MorphOS: [`exec/libraries.h`](https://morphos-team.net/sdk/includes/exec/libraries.html). AROS: [`libcall.h`](https://github.com/aros-development-team/AROS/blob/master/compiler/arossupport/include/libcall.h). That a missing function is a wild jump on these three is our conclusion from the table. Linux: [ld.so(8)](https://man7.org/linux/man-pages/man8/ld.so.8.html) and [dlopen(3)](https://man7.org/linux/man-pages/man3/dlopen.3.html). Windows: [load-time linking](https://learn.microsoft.com/en-us/windows/win32/dlls/load-time-dynamic-linking), [export by ordinal](https://learn.microsoft.com/en-us/cpp/build/determining-which-exporting-method-to-use) and the error ["Entry Point Not Found"](https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-erref/596a1078-e883-4972-9bbc-49e60bebca55). COM: [interfaces](https://learn.microsoft.com/en-us/windows/win32/com/interfaces-and-interface-implementations), [QueryInterface](https://learn.microsoft.com/en-us/windows/win32/api/unknwn/nf-unknwn-iunknown-queryinterface%28refiid_void%29), [GUID](https://learn.microsoft.com/en-us/windows/win32/api/guiddef/ns-guiddef-guid) and [reference counts](https://learn.microsoft.com/en-us/windows/win32/com/rules-for-managing-reference-counts).
+[^globals]: The declarations and the two switches: `proto/intuition.h` and the other `proto/` headers of SDK 54.25. The tables: symbols of `crtbegin.o` of newlib and clib4 in the compiler image (GCC 11.5.0), and test programs that were linked, not run, with each of the three C libraries: with and without a definition of `IExec`, `IDOS`, `IUtility` and `IIntuition`. What `-lauto` does on failure: [Cross Compiling](../12_toolchain/cross_compiling.md).

@@ -142,6 +142,58 @@ The names in steps 3 and 5 invite a mistake: `DestX` is a clip boundary, `Offset
 
 If you use a mask together with a source rectangle, set `COMPTAG_SrcAlphaX` and `SrcAlphaY` yourself. The autodoc gives 0 as their default, the header the values of `COMPTAG_SrcX` and `SrcY`, and we did not test which one is right.
 
+### Scaling to Fit a Rectangle
+
+The scale factor is **destination size divided by source size**, as a 16.16 fixed-point number: 0x00010000 is 1.0, 0x00020000 doubles, 0x00008000 halves. `COMP_FLOAT_TO_FIX()` converts from a `float`. To fit a picture into a rectangle with its aspect ratio kept, take the smaller of the two factors for both directions and center what remains:
+
+```c fragment
+/* src is sw x sh pixels; the target rectangle is tw x th at tx, ty in dst. */
+float fx = (float)tw / sw, fy = (float)th / sh;
+float f  = fx < fy ? fx : fy;                   /* the smaller one: nothing is cut */
+int32 w  = (int32)(sw * f), h = (int32)(sh * f);
+
+uint32 err = IGraphics->CompositeTags(COMPOSITE_Src, src, dst,
+    COMPTAG_SrcWidth,   sw,                     /* not the padded width of the bitmap */
+    COMPTAG_SrcHeight,  sh,
+    COMPTAG_ScaleX,     COMP_FLOAT_TO_FIX(f),
+    COMPTAG_ScaleY,     COMP_FLOAT_TO_FIX(f),
+    COMPTAG_OffsetX,    tx + (tw - w) / 2,      /* position in dst */
+    COMPTAG_OffsetY,    ty + (th - h) / 2,
+    COMPTAG_DestX,      tx,                     /* never write outside the rectangle */
+    COMPTAG_DestY,      ty,
+    COMPTAG_DestWidth,  tw,
+    COMPTAG_DestHeight, th,
+    COMPTAG_Flags,      COMPFLAG_SrcFilter | COMPFLAG_IgnoreDestAlpha,
+    TAG_DONE);
+```
+
+`COMPOSITE_Src` replaces the destination and suits an opaque picture such as a video frame; use `COMPOSITE_Src_Over_Dest` if the source has transparent parts. `COMPFLAG_SrcFilter` asks for bilinear filtering, which the software path may ignore. The bars beside the picture are not touched: fill them once yourself. The arguments are those of the autodoc and of the SDK example `CompositeYUV`; the fragment was not run.[^scale]
+
+### Drawing into a Window
+
+`CompositeTags()` takes bitmaps, not RastPorts, and it does not clip against windows. A window has no bitmap that a program may simply write to: `window->RPort->BitMap` names the screen bitmap, and on a composited screen the picture of the window is in a surface of its own. There are two correct ways to get a composite into a window.
+
+**Through the clip rectangles of the layer.** `ILayers->DoHookClipRects(hook, window->RPort, &rectangle)` locks the layer and calls your hook once for each part of the rectangle that can be drawn into. The hook receives the RastPort and a `struct BackFillMessage`. Draw into `rp->BitMap`, restricted to `msg->Bounds`; these are coordinates in that bitmap. `msg->OffsetX` and `OffsetY` say where the corner of `Bounds` lies inside the layer, so the bitmap position of a point at `x`, `y` of the window is `Bounds.MinX - OffsetX + x`:
+
+```c fragment
+/* In the hook: place src at x, y of the window, clipped to this rectangle. */
+IGraphics->CompositeTags(COMPOSITE_Src, src, rp->BitMap,
+    COMPTAG_OffsetX,    msg->Bounds.MinX - msg->OffsetX + x,
+    COMPTAG_OffsetY,    msg->Bounds.MinY - msg->OffsetY + y,
+    COMPTAG_DestX,      msg->Bounds.MinX,
+    COMPTAG_DestY,      msg->Bounds.MinY,
+    COMPTAG_DestWidth,  msg->Bounds.MaxX - msg->Bounds.MinX + 1,
+    COMPTAG_DestHeight, msg->Bounds.MaxY - msg->Bounds.MinY + 1,
+    COMPTAG_Flags,      COMPFLAG_IgnoreDestAlpha,
+    TAG_DONE);
+```
+
+The same code serves both kinds of screen, because the layer names the bitmap: the screen bitmap and one rectangle for each visible part on a screen without compositing, the surface on a composited one. This is how the SDK example `CompositeYUV` scales a video frame into a window, and the complete program in [Full Screen and Frame Loop](fullscreen_and_frame_loop.md#complete-example-a-skeleton-for-window-and-full-screen) does the same with scaling and aspect ratio. Use only bitmap calls inside the hook, not calls that take a layered RastPort. We did not run a hook of this kind; which bitmap a composited layer passes to it is the contract of the function and the practice of the SDK example, not something read back here.[^window]
+
+**Through an off-screen bitmap.** Composite into a bitmap of your own that has the window as its friend, then copy it with one `BltBitMapRastPort()`, which clips like every RastPort call. This costs video memory of the size of the window and one more copy inside VRAM, and uses only steps that were measured for this base. It is also the way to combine several composites into one picture before the window gets it, which a composited window needs to avoid [half-finished pictures](window_to_screen.md#half-finished-pictures).
+
+Never pass `window->RPort->BitMap` or the screen bitmap with the window's coordinates added: on a composited screen the next round of the compositor overwrites what you drew, and on any screen you write over windows that lie on top of yours.
+
 ### Operators
 
 The operators are those of Porter and Duff; the autodoc merely points to the header. For this table a source of 0x80FF0000 was combined with a destination of 0x400000FF. S and D are premultiplied colors, Sa and Da alpha values:[^operators]
@@ -212,9 +264,88 @@ With `COMPTAG_VertexArray` the source becomes a texture on a list of triangles, 
 
 It worked in hardware with the Radeon 9000 driver. Without hardware there is nothing to fall back on: the autodoc states that, as of 4.1 Update 3, this mode has no software path. It also warns that indices are not checked, and a wrong one can lock the system.[^order]
 
-### YUV Sources
+### YUV Sources: Video Frames
 
-Drivers can accept video formats as a source and convert to RGB, with `COMPTAG_SrcYUVStandard` for the color standard, or `COMPTAG_SrcYUVMatrix` for a matrix of your own. RadeonHD.chip has this since version 2.1; the Radeon 9000 driver refused all YUV formats. The SDK contains the example `CompositeYUV`.[^yuv]
+Video decoders deliver pictures in YUV: brightness (Y) for each pixel, and two color values (U, V) that several pixels share. `CompositeTags()` can take such a bitmap as its **source** and let the graphics chip convert to RGB while it scales. That saves the processor the conversion of every pixel of every frame, which is the reason why this is the path for a video player.[^yuv]
+
+**Formats.** `graphics/gfx.h` defines seven YUV formats, numbers 14 to 20. The SDK example offers four of them: `PIXF_YUV420P` and `PIXF_YUV410P`, with three separate planes, and the packed formats `PIXF_YUV422CGX` (bytes Y0 U0 Y1 V0) and `PIXF_YUV422PC` (V0 Y0 U0 Y1). Which of them a driver accepts is not documented: ask with `COMPFLAG_HardwareOnly`, as below.
+
+**Allocation.** Without a friend, because a friend [wins over the format](framebuffers_and_vram.md#where-a-new-bitmap-goes) and would give you ARGB:
+
+```c fragment
+struct BitMap *frame = IGraphics->AllocBitMapTags(width, height, 32,
+    BMATags_PixelFormat, PIXF_YUV420P,
+    BMATags_Displayable, TRUE,          /* may go to video memory */
+    TAG_DONE);
+```
+
+By the placement rules such a bitmap starts in system memory and is moved to video memory when it is first used as a source that the chip supports.
+
+**Filling the planes.** A YUV bitmap cannot be drawn into with RastPort calls. Lock it and write the bytes. For the planar formats the lock returns one address and one row length per plane:
+
+```c sdk=graphics/gfx.h
+struct PlanarYUVInfo
+{
+	APTR YMemory;
+	APTR UMemory;
+	APTR VMemory;
+	uint32 YBytesPerRow;
+	uint32 UBytesPerRow;
+	uint32 VBytesPerRow;
+};
+```
+
+```c fragment
+struct PlanarYUVInfo yuv;
+APTR lock = IGraphics->LockBitMapTags(frame, LBM_PlanarYUVInfo, &yuv, TAG_DONE);
+if (lock != NULL) {
+    for (uint32 y = 0; y < height; y++)         /* Y: one byte per pixel */
+        memcpy((uint8 *)yuv.YMemory + y * yuv.YBytesPerRow, y_plane + y * width, width);
+    for (uint32 y = 0; y < height / 2; y++) {   /* 4:2:0: U and V at half size */
+        memcpy((uint8 *)yuv.UMemory + y * yuv.UBytesPerRow, u_plane + y * (width / 2), width / 2);
+        memcpy((uint8 *)yuv.VMemory + y * yuv.VBytesPerRow, v_plane + y * (width / 2), width / 2);
+    }
+    IGraphics->UnlockBitMap(lock);
+}
+```
+
+Each plane has its own row length; never compute it. The fragment follows the SDK example and was not run. `BMATags_Clear` fills the planar formats with black: Y with 0, U and V with 128.
+
+**Frames from a software decoder.** Writing through a lock means writing video memory with the processor, row by row. The SDK example `CompositeYUVBlitStream` shows the other way: decode into a second YUV bitmap allocated with `BMATags_UserPrivate`, which stays in system memory, and transfer each frame with one `BltBitMap()` to the bitmap in video memory. Its author notes that this lets the system use DMA where the machine has it, and that it needs graphics.library V54.
+
+**The call.** The same as for any other source; the conversion needs one more tag at most:
+
+| Tag | Values |
+|---|---|
+| `COMPTAG_SrcYUVStandard` | `COMPYUV_BT601` (0) for standard definition, `COMPYUV_BT709` (1) for high definition |
+| `COMPTAG_SrcYUVMatrix` | pointer to 12 `float32`: a 3 × 4 matrix by rows, the fourth column is the offset; Y, U and V are in the range 0 to 1 |
+
+Give the source size with `COMPTAG_SrcWidth` and `COMPTAG_SrcHeight`: the bitmap can be wider than requested, and the padding would show as a stripe at the right edge. Scale and place it as in [Scaling to Fit a Rectangle](#scaling-to-fit-a-rectangle), into a window as in [Drawing into a Window](#drawing-into-a-window).
+
+**Which drivers do it.** As far as their documents and code say:
+
+| Driver | YUV as a source |
+|---|---|
+| ATIRadeon.chip 53.29 (Radeon 7000 to 9250) | refused all YUV formats in the test |
+| RadeonHD.chip | "composited video" since 2.1 for the HD 5000 and 6000 series, since 2.2 also for the HD 2000 to 4000, HD 69xx and HD 7000 series. Not stated for 0.65, the version on the X5000 disc |
+| RadeonRX.chip | compositing since 1.6; the code of 2.11 handles the planar formats. Not seen running here |
+| SM502 of the Sam460ex, software path | not tested |
+
+**The fallback.** Probe once at start with a small bitmap of the format you want and `COMPFLAG_HardwareOnly`. If the result is not `COMPERR_Success`, convert each frame to ARGB on the processor and upload it with one `WritePixelArray()` ([Choosing the Fast Call](acceleration.md#choosing-the-fast-call)); the scaling can still be done by `CompositeTags()` from the ARGB bitmap where the card composites at all. The SDK example falls back to an overlay window instead.
+
+### Showing Video: Which Way
+
+Five things in an AmigaOS 4 system claim to show video. Only the first two are part of AmigaOS:[^video]
+
+| Way | What it is | Needs | Developer files |
+|---|---|---|---|
+| `CompositeTags()` with a YUV source | conversion and scaling by the 3D engine, into any window | a driver that composites YUV, see above | SDK: header, autodoc, example `CompositeYUV` |
+| Overlay window: `PIP_OpenTags()` (V54.212), formerly `p96PIP_OpenTags()` | a window whose content the display hardware mixes in from a separate bitmap | a card and driver with an overlay; which ones is not documented, and none was tried here | the autodoc of graphics names the calls without their tags; the tags are described in `Picasso96API.doc` |
+| va.library | decoding of compressed video by the card, a port of the Linux library libva | Enhancer Software; a driver exists for Radeon RX cards only | installed by the package into the SDK: autodocs and `Examples/VALib`; not examined here |
+| Warp2D.library | a 2D drawing library on top of Warp3D Nova, with batches, scaling and rotation | Enhancer Software, Warp3D Nova and a card with a Nova driver | installed by the package: autodocs and `Examples/Warp2D`; not examined here |
+| Warp3D Nova or OpenGL ES 2 | the frame as a texture, conversion in a shader of your own | a card with a Nova driver | [Warp3D Nova](../07_3d/warp3d_nova.md), [OpenGL ES 2](../07_3d/opengl_es2.md) |
+
+For a player that should run on every machine, the order is: `CompositeTags()` with YUV where the probe succeeds, ARGB upload otherwise. va.library is the only way to let the card *decode*, and it limits the program to RX cards with Enhancer Software; which codecs it handles is not stated in its Readme. The decoder of an RX card also needs its firmware file in `SYS:Firmware` ([Blocks and Microcode](radeon_driver_internals.md#2-blocks-and-microcode)). The third and fourth library are not in SDK 54.25, so no example of this base uses them.
 
 ---
 
@@ -288,7 +419,7 @@ int main(void)
         printf("constant alpha:     error %lu, 0x%08lx\n", err, pixel(dst));
         rc = 0;
     }
-    IGraphics->WaitBlit();
+    IGraphics->WaitBlit();              /* for planar bitmaps only; see below */
     if (dst != NULL) IGraphics->FreeBitMap(dst);
     if (src != NULL) IGraphics->FreeBitMap(src);
     IIntuition->UnlockPubScreen(NULL, scr);
@@ -306,6 +437,8 @@ constant alpha:     error 0, 0xff404040
 
 Line 2 shows the premultiplied result: the red component is 0x80, not 0xFF. Because of `COMPFLAG_HardwareOnly` the program reports error 3 for each line on a machine without hardware composition.
 
+The `WaitBlit()` before `FreeBitMap()` is what the autodoc asks for and does nothing for a bitmap on a card. What protects a card bitmap that the chip may still read, and a form that does not depend on the version of graphics.library, is in [Freeing a Bitmap That the GPU Still Reads](acceleration.md#freeing-a-bitmap-that-the-gpu-still-reads).
+
 ---
 
 ## When to Use What, and What Not
@@ -317,7 +450,8 @@ Line 2 shows the premultiplied result: the red component is 0x80, not 0xFF. Beca
 | Rotated or distorted picture | `CompositeTags()` with triangles, only with hardware support |
 | Transparent or shaped window | `WA_Opaqueness`, `WA_AlphaClips`, `WA_AlphaHook`; the compositor does the rest |
 | Many layers with alpha, own effects | [Warp3D Nova](../07_3d/warp3d_nova.md) or [OpenGL ES 2](../07_3d/opengl_es2.md) |
-| Full-screen game with own buffers | Own screen, `SA_Compositing` FALSE: saves a surface and a pass |
+| Full-screen game or player | Own screen with `SA_LikeWorkbench` and `SA_Compositing` FALSE, picture scaled with `CompositeTags()`: saves a surface and a pass. See [Full Screen and Frame Loop](fullscreen_and_frame_loop.md) |
+| Video frames | `CompositeTags()` with a YUV source, see [Showing Video](#showing-video-which-way) |
 
 Reasons **not** to use `CompositeTags()`:
 
@@ -359,7 +493,7 @@ IGraphics->CompositeTags(COMPOSITE_Src_Over_Dest, sprite, window_bm,
     COMPTAG_Flags, COMPFLAG_IgnoreDestAlpha, TAG_DONE);
 ```
 
-In the first version `temp` is a transparent bitmap that collects the shadow and the sprite; edges and shadows get too dark in the window.
+In the first version `temp` is a transparent bitmap that collects the shadow and the sprite; edges and shadows get too dark in the window. `window_bm` stands for the opaque bitmap that ends up in the window: the bitmap that a hook of `DoHookClipRects()` receives, or an off-screen bitmap of your own; see [Drawing into a Window](#drawing-into-a-window).
 
 ### DestX Instead of OffsetX
 
@@ -432,7 +566,7 @@ Two habits from there are of no use any more:
 | Alpha expected from the source | straight | premultiplied | premultiplied | either; the image states which |
 | Notice before the next frame | none | frame callback | `WaitForVBlank()` | display link |
 
-The compositor of AmigaOS is not replaceable, there is no protocol to hand it buffers, and no frame callback. Synchronize with `WaitTOF()` and accept that composition happens later.[^others] Cairo and `AlphaBlend()` expect premultiplied input; this function does not. OpenGL leaves the choice to the program through the blend factors.[^premul]
+The compositor of AmigaOS is not replaceable, there is no protocol to hand it buffers, and no frame callback. Pace your drawing with a timer or with `WaitTOF()`, which waits for the next vertical blank, and accept that composition happens later; [Full Screen and Frame Loop](fullscreen_and_frame_loop.md) has the loop.[^others] Cairo and `AlphaBlend()` expect premultiplied input; this function does not. OpenGL leaves the choice to the program through the blend factors.[^premul]
 
 ---
 
@@ -449,13 +583,15 @@ The compositor of AmigaOS is not replaceable, there is no protocol to hand it bu
 ## References
 
 - Hyperion Entertainment, "Announcing AmigaOS 4.1", July 11, 2008: <https://hyperion-entertainment.com/index.php/news/36-amigaos-4x/60-announcing-amigaos-41>
-- SDK 54.25: `graphics/composite.h`, `graphics/clip.h`, `intuition/intuition.h`, `intuition/screens.h`; example `CompositeYUV`
-- SDK autodocs: `graphics.doc` (`CompositeTagList`, `AllocBitMapTagList`)
+- SDK 54.25: `graphics/composite.h`, `graphics/gfx.h`, `graphics/clip.h`, `graphics/layers.h`, `intuition/intuition.h`, `intuition/screens.h`; examples `CompositeYUV`, `CompositeYUVExt` and `CompositeYUVBlitStream` in `Examples/CompositeYUV`
+- SDK autodocs: `graphics.doc` (`CompositeTagList`, `AllocBitMapTagList`, `LockBitMapTagList`, the entries of the `PIP_` calls), `layers.doc/DoHookClipRects`, `Picasso96API.doc/p96PIP_OpenTagList`
+- Enhancer Software 2.0 beta 33: Readme files of RadeonRX 2.2, va.library 1.4 and Warp2D 1.3
 - RadeonHD 2.22, Readme (from Enhancer Software 1.3 to 1.5; the X5000 disc has 0.65); RadeonHD 3.7, Readme
 - x5000-emu, `docs/amigaos-compositing.md`, `research/radeon-polaris/re`
 
 ## See Also
 
+- [Full Screen and Frame Loop](fullscreen_and_frame_loop.md) — a complete program that scales a picture into a window or its own screen
 - [Acceleration](acceleration.md) — which formats and calls the hardware takes
 - [Framebuffers and VRAM](framebuffers_and_vram.md) — surfaces compete for this memory
 - [Graphics Stack](graphics_stack.md)
@@ -473,7 +609,10 @@ The compositor of AmigaOS is not replaceable, there is no protocol to hand it bu
 [^operators]: Results of the hardware path of ATIRadeon.chip 53.29, read back after each blend; operator list in `graphics/composite.h`.
 [^maxmin]: Whether driver or emulator is to blame for the hardware result was not found. Software path: emulated Pegasos II (QEMU). RadeonRX: disassembly, x5000-emu, `research/radeon-polaris/re`.
 [^errors]: Names from `graphics/composite.h`; codes 0, 3 and 6 were seen, the others not. `graphics.doc/CompositeTagList`.
-[^yuv]: `graphics.doc/CompositeTagList`; RadeonHD Readme; the refusal was measured.
+[^yuv]: Tags and the two standards: `graphics.doc/CompositeTagList` and `graphics/composite.h`. Formats: `graphics/gfx.h`. Allocation, lock, the stripe at the edge and the transfer from a private bitmap: SDK, `Examples/CompositeYUV` (`CompositeYUV.c`, `CompositeYUVBlitStream.c`, readme), written by the author of the Radeon drivers; clearing: `graphics.doc/AllocBitMapTagList`. RadeonHD: Readme of 3.7, entries for 2.1 to 2.3. RadeonRX: Readme of 2.2 for 1.6, and the reconstruction of 2.11, x5000-emu, `research/radeon-polaris`. The refusal by ATIRadeon.chip and the placement rules were measured on the emulated X5000; nothing else in this section was run.
+[^scale]: `graphics.doc/CompositeTagList` for the order of operations and the fixed-point format; `graphics/composite.h` for the macro; the padded width: [Pixel Formats in Memory](bitmaps_and_rastports.md#pixel-formats-in-memory).
+[^window]: `layers.doc/DoHookClipRects`, which names off-screen clip rectangles among those the hook is called for and tells the hook to use bitmap operations; SDK, `Examples/CompositeYUV/CompositeYUV.c`, function `fillWindowWithBitMap()`. That `RPort->BitMap` of a window is the screen bitmap was measured: [Graphics Stack](graphics_stack.md#how-one-rectfill-reaches-the-screen).
+[^video]: `graphics.doc`, the entries of the `PIP_` calls (54.212), and `Picasso96API.doc`; va.library 1.4 and Warp2D 1.3, Readme files in Enhancer Software 2.0 beta 33. Which packages contain them: [Enhancer Software](../16_updates/enhancer_software.md).
 [^example]: Output from the emulated X5000 with a Radeon 9000. Error 3 was seen on an emulated Pegasos II, Sam460ex and Classic. The advice in the table under "When to Use What, and What Not" is concluded from the mechanisms described.
 [^premul]: Cairo manual, [`CAIRO_FORMAT_ARGB32`](https://www.cairographics.org/manual/cairo-Image-Surfaces.html); Microsoft, [`BLENDFUNCTION`](https://learn.microsoft.com/en-us/windows/win32/api/wingdi/ns-wingdi-blendfunction).
 [^negative]: Disassembly of ATIRadeon.chip 53.29, `.text` 0xC680 and following; x5000-emu, `docs/amigaos-compositing.md` §6.2. The emulated X5000 runs a copy of the driver with the comparison corrected; there a negative offset draws as documented.

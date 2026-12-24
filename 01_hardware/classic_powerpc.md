@@ -124,6 +124,21 @@ sequenceDiagram
 5. **Check the kernel.** The reset vector tests whether the first word of the kernel is 0x60000000, a `nop`. If it is not, it changes the screen color and resets the machine.
 6. **Take over.** The kernel puts the 68k into reset, turns off all DMA and interrupts of the custom chips, and sets up address translation. It continues with the cold start that all platforms share, see [Kernel Cold Start](../02_boot/kernel_coldstart.md).
 
+### What the Kernel Finds at Its Entry
+
+On a machine with firmware a loader links the modules and leaves the kernel a module table and a block of values ([Kicklayout and Loader](../02_boot/kicklayout_and_loader.md#the-hand-over-to-the-kernel)). Here BootLoader has to do both. What it leaves was seen from the kernel's side only, in the log of the emulated Amiga 4000; **the structures that carry it were not read out of BootLoader or the kernel**:[^entry]
+
+| What the kernel needs | What is known | Not examined |
+|---|---|---|
+| Its options | they arrive: the log has `Kernel commandline: serial debuglevel=1`, the arguments of `BootLoader` in the Startup-Sequence | where the string lies in memory |
+| The linked modules | they lie where step 1 says. The kernel's first mappings are the hash table at 0x08000000 (8 MiB), code at 0x08800000 (8 MiB), constants at 0x09000000 (512 KiB) and data at 0x09080000 | whether a module table like the one at 0x3200 of the X5000 exists, and its format |
+| Size of the accelerator memory | the page allocator gets 0x092B0000 to 0x0FEFFFFF, which is the 128 MiB board less the Kickstart below and the reserved megabyte above | whether BootLoader passes the size or the kernel finds it |
+| Chip memory and mainboard memory | used as described under [Memory After the Start](#memory-after-the-start) | how the kernel learns their sizes |
+| Zorro boards | expansion.library builds the list itself, after the reset: its start prints `Setting up Expansion Devices` and `CyberStorm PPC detected, Z2 & Z3` and allocates one `ConfigDev` per board | whether it runs the AutoConfig protocol again or reads addresses that the 68k assigned |
+| Registers at the jump to the kernel | | not examined |
+
+By the order of the log, this is the list that the Zorro memory pager of the [section below](#slow-memory-as-swap-space) walks later: the pager starts after expansion.library has entered the boards.
+
 If the machine stops on the way, the background color of the screen tells where. BootLoader writes another color to 0xDFF180 before each step, because a serial console does not exist at this point. The registers of the board are listed in [Registers of the Accelerator Boards](#registers-of-the-accelerator-boards).
 
 ### How the Kernel Finds Out Where It Runs
@@ -287,6 +302,8 @@ The boards have byte registers at 0xF60000. Neither the SDK nor the OS documenta
 | 0xF60030 | IPL_EMU | current interrupt level |
 | 0xF60038 | INT_LVL | which levels reach the PowerPC |
 
+The bits of the three interrupt registers are defined in the NetBSD header [p5reg.h](https://github.com/NetBSD/src/blob/trunk/sys/arch/amigappc/amigappc/p5reg.h) (`P5_INT_*`, `P5_IPL_EMU_*`, `P5_INT_LVL_*`), the only public description. The values that BootLoader and the kernel write there were not noted down for this article; that the kernel reads the level from 0xF60030 at every interrupt is shown in [Hardware Access on a Classic Amiga](classic_hardware_access.md).
+
 ### Address Map of the Running System
 
 The machine had 128 MB on the accelerator, 64 MB on the mainboard, 256 MB on a Zorro III board and 2 MB of chip RAM.[^map]
@@ -357,6 +374,7 @@ Answers of exec 53.70 on the emulated 604e. Clock rates are missing on purpose: 
 [^emu]: Amiga 4000 with CyberStormPPC, 604e and AGA chips, running the unpacked, not installed, files of the FE disc for Classic with the debug kernel 53.70, and with the kernels 53.89 and 54.57 where named. "The running system" means this machine. Functions of the kernel were read mostly in 53.16, which has symbols.
 [^boards]: Computer, processor and memory width: [PowerUP](https://en.wikipedia.org/wiki/PowerUP_(accelerator)). Caches: [PowerPC 600](https://en.wikipedia.org/wiki/PowerPC_600). Addresses and names: BootLoader 53.2, kernels 53.16 and 53.70. Machine types: `expansion/expansion.h`. The detection is in `HAL_bIsBlizzard` of kernel 53.16 and the code after it.
 [^twice]: Script of the FE disc for Classic; `BootLoader.doc` in the FE Update 1 archive, also for the warm reset; the limits for boot partitions and PCI controllers from the installation documents and the Classic FAQ 3.4 on the disc.
+[^entry]: Serial log of the emulated Amiga 4000 with CyberStormPPC, debug kernel 53.70: the lines `[ColdStart] Kernel commandline`, `[InternalMapMemory] Trying to map` (the first four), `[HAL_AddAllocatorPages]` and `[expansion_libInit]`. The meaning of the four areas follows from their order and attributes and from step 1.
 [^phases]: Disassembly; the "MapROM" option also in `BootLoader.doc`. BootLoader 53.2 belongs to FE Update 1 and kernel 53.16 to 4.1 Update 2; the two did not ship together, and the kernel was chosen for its symbols. The register accesses were checked in 52.15, 53.70, 53.89 and 54.57.
 [^timebase]: `HAL_CalibrateTimeBase` in kernel 53.16.
 [^registers]: Names from [p5reg.h](https://github.com/NetBSD/src/blob/trunk/sys/arch/amigappc/amigappc/p5reg.h), accesses from the disassembly.

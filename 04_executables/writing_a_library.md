@@ -14,7 +14,7 @@ This guide builds a complete library, `kbdemo.library`, in one C file. It has tw
 
 AmigaOS 4 needs neither assembler for this nor the jump table of negative offsets that 3.x wanted. A library is an ordinary [ELF executable](elf_executables.md) with a `struct Resident` in it, a small record that tells the system what the file contains. The record points to a tag list. exec passes the list to `CreateLibrary()`, which allocates the base, builds the interfaces, and calls your init function.
 
-One change of thinking is needed. In 3.x the first three functions of every library (Open, Close, Expunge) shared one jump table with the real functions. Here they live in an interface of their own, named `__library`. Programs call the functions of the interface `main` and never see the other one. [Libraries and Interfaces](../03_exec/libraries_and_interfaces.md) explains the model from the side of the user.
+One change of thinking is needed. In 3.x the four standard vectors of every library (Open, Close, Expunge and a reserved one) shared one jump table with the real functions, which began at the fifth slot. Here the management functions live in an interface of their own, named `__library`. Programs call the functions of the interface `main` and never see the other one. [Libraries and Interfaces](../03_exec/libraries_and_interfaces.md) explains the model from the side of the user.
 
 ### Prerequisites
 
@@ -421,13 +421,121 @@ After an expunge, copy the new version and open it again. A library that some pr
 |---|---|---|
 | Where is `IExec`? | in the base, copied to a local variable | a static global, set in `lib_Init()`; fine as long as there is one base |
 | Shared data | in the base, guarded by a mutex | data for each opener: a new base in `lib_Open()`, or `Clone()` with a private interface |
-| 68k programs | cannot use the library | `CLT_Vector68K` with stub functions, see [68k Code and Petunia](petunia_68k.md) |
+| 68k programs | cannot use the library | a 68k vector table in `CLT_Vector68K`, with one stub per function: [A 68k Jump Table for a Native Library](library_68k_jump_table.md) extends this library by one |
 | New functions later | append to `main`, raise `VERSION` | a new interface, or `main` with `MIT_Version` 2 beside version 1 |
 | Code sharing without a library | | [shared objects](shared_objects.md), one copy per program |
 
 `CLT_NoLegacyIFace` tells exec that there is no old-style function table. Use it for every new library that has none.
 
 Two version numbers look alike and work differently. The library version is "at least": `OpenLibrary("x.library", 5)` accepts 6. The interface version is "exactly": `GetInterface()` fails if it is not equal. Appending a method keeps the interface version. Changing the meaning or the arguments of a method needs a new one, and the old interface should stay in the list.
+
+## Coming from a 3.x Library
+
+The guide above builds a new library. If you port one from AmigaOS 3.x, four things have a fixed translation.
+
+**1. Functions become methods.** A 3.x function took its arguments in registers and the base in `A6`. A method is a plain C function whose first parameter is the interface, `Self`; the base is `Self->Data.LibBase`. Nothing else replaces `A6`:
+
+| 3.x | AmigaOS 4 |
+|---|---|
+| `LONG __asm Scale(register __d0 LONG value, register __d1 LONG factor, register __a6 struct KbDemoBase *base)` | `int32 kb_Scale(struct KbDemoIFace *Self, int32 value, int32 factor)`, base = `(struct KbDemoBase *)Self->Data.LibBase` |
+| Open, Close, Expunge and the reserved vector at −6 to −24 | methods of the interface `__library` |
+| function table of `MakeLibrary()` or the `RTF_AUTOINIT` table | `CLT_Interfaces` with one vector table per interface |
+| FD or SFD file | the XML description, or a header written by hand |
+| `__saveds`, `geta4()`, small data relative to `A4` | nothing, see point 4 |
+
+**2. Data per opener.** A 3.x library that built a new base for every opener in its Open function kept per-task data that way. The documented way of AmigaOS 4 is a private interface: give `main` the flag `IFLF_PRIVATE` and a `Clone()` method, and every `GetInterface()` returns a copy with room for the data of that caller ([Private Instances](../03_exec/libraries_and_interfaces.md#private-instances-iflf_private-and-clone)). The copy belongs to whoever called `GetInterface()`, not to a task, so a program that passes its interface to a second task shares the data, as it shared the base in 3.x. Returning a different base from `lib_Open()` is what 3.x did; we did not test it on AmigaOS 4, and with `OpenLibrary()` running on the caller or on `ramlib` depending on whether the file is in memory, a library must not conclude from the opening task who its client is.[^opener]
+
+**3. Client headers.** A 3.x library shipped `clib/`, `pragmas/`, `proto/` and the FD file. On AmigaOS 4 a client needs three small headers, which IDLTool generates from the XML description; since we could not run the tool, here is what they contain, written by hand for `kbdemo.library`:
+
+| File | Content | Client writes |
+|---|---|---|
+| `interfaces/kbdemo.h` | `struct KbDemoIFace`, as in step 2 | |
+| `proto/kbdemo.h` | includes the other two; declares `extern struct Library *KbDemoBase;` and `extern struct KbDemoIFace *IKbDemo;` | `#include <proto/kbdemo.h>`, then `IKbDemo->Scale(6, 7)` |
+| `inline4/kbdemo.h` | one macro per method, used only with `__USE_INLINE__` | `Scale(6, 7)`, as old sources do |
+
+The proto header only *declares* the two globals. For the libraries of the system, `-lauto` defines and opens them; **`-lauto` does not know your library**, so the client defines both variables and opens the library itself, or you ship a small link library that does it in a constructor. The following file holds all three headers and a client, so that it compiles as one unit:
+
+```c
+/* ---- interfaces/kbdemo.h ---- */
+#include <exec/types.h>
+#include <exec/exec.h>
+#include <exec/interfaces.h>
+
+struct KbDemoIFace
+{
+    struct InterfaceData Data;
+
+    uint32 APICALL (*Obtain)(struct KbDemoIFace *Self);
+    uint32 APICALL (*Release)(struct KbDemoIFace *Self);
+    APTR Expunge_UNIMPLEMENTED;
+    APTR Clone_UNIMPLEMENTED;
+    int32  APICALL (*Scale)(struct KbDemoIFace *Self, int32 value, int32 factor);
+    int32  APICALL (*Sum)(struct KbDemoIFace *Self, uint32 count, ...);
+    uint32 APICALL (*Calls)(struct KbDemoIFace *Self);
+};
+
+/* ---- inline4/kbdemo.h: 3.x style calls, only on request ---- */
+#ifdef __USE_INLINE__
+#define Scale(value, factor) IKbDemo->Scale((value), (factor))
+#define Sum(...)             IKbDemo->Sum(__VA_ARGS__)
+#define Calls()              IKbDemo->Calls()
+#endif
+
+/* ---- proto/kbdemo.h ---- */
+#ifndef __NOLIBBASE__
+extern struct Library *KbDemoBase;
+#endif
+#ifndef __NOGLOBALIFACE__
+extern struct KbDemoIFace *IKbDemo;
+#endif
+
+/* ---- client.c: in a real project it begins with
+ *      #define __USE_INLINE__      (only for old sources)
+ *      #include <proto/kbdemo.h>                           ---- */
+#include <proto/exec.h>
+#include <dos/dos.h>
+#include <stdio.h>
+
+struct Library     *KbDemoBase;     /* defined once in the program */
+struct KbDemoIFace *IKbDemo;
+
+static BOOL open_kbdemo(void)
+{
+    KbDemoBase = IExec->OpenLibrary("kbdemo.library", 1);
+    if (KbDemoBase != NULL)
+        IKbDemo = (struct KbDemoIFace *)IExec->GetInterface(KbDemoBase, "main", 1, NULL);
+    return IKbDemo != NULL;
+}
+
+static void close_kbdemo(void)
+{
+    if (IKbDemo != NULL)
+        IExec->DropInterface((struct Interface *)IKbDemo);
+    if (KbDemoBase != NULL)
+        IExec->CloseLibrary(KbDemoBase);
+    IKbDemo = NULL;
+    KbDemoBase = NULL;
+}
+
+int main(void)
+{
+    int rc = RETURN_FAIL;
+
+    if (open_kbdemo())
+    {
+        printf("%ld\n", (long)IKbDemo->Scale(6, 7));
+        rc = RETURN_OK;
+    }
+    close_kbdemo();
+    return rc;
+}
+```
+
+Compiles; not run. An old source file that defines `__USE_INLINE__` writes `Scale(6, 7)` and gets the macro. The two styles cannot be mixed in one source file: with the macros active, a call written with the interface pointer gets the pointer inserted a second time and fails to compile. This is as true for the headers of the system, so a file with `__USE_INLINE__` must write `OpenLibrary(...)` and not the interface form for exec as well. The form of the three headers is that of the generated headers of the SDK, for example `proto/utility.h` and `inline4/utility.h`, reduced to the AmigaOS 4 branch.[^headers]
+
+**4. No A4, no `__saveds`.** A 3.x library reached its global data relative to `A4` or through absolute addresses, and functions called from outside had to load `A4` first. A library built as in step 3 addresses its globals absolutely, and the loader relocates those addresses; a function needs no preparation to use them, whoever calls it. So `__saveds` and `geta4()` are simply dropped. `-mbaserel` is **not** their heir for an ordinary library: it serves code with one data segment per opener and has traps of its own ([Base-Relative Data](ppc_abi.md#base-relative-data)). Do not build a library with `-msdata` either, because the caller owns `r13`.
+
+Old 68k clients of the library are a separate matter: they need the jump table back, see [A 68k Jump Table for a Native Library](library_68k_jump_table.md).
 
 ## Best Practices
 
@@ -580,6 +688,7 @@ The comparison with a `.so` misleads most.[^others] One base serves all programs
 ## See Also
 
 - [Libraries and Interfaces](../03_exec/libraries_and_interfaces.md)
+- [A 68k Jump Table for a Native Library](library_68k_jump_table.md)
 - [ELF Executables](elf_executables.md)
 - [PowerPC ABI](ppc_abi.md)
 - [Shared Objects](shared_objects.md)
@@ -591,5 +700,7 @@ The comparison with a `.so` misleads most.[^others] One base serves all programs
 [^newlib]: AmigaOS wiki, "How to Create an AmigaOS 4 Library".
 [^ramlib]: `ramlib.doc`, also for the watching of files.
 [^life]: The test program wrote the library to `RAM:` and opened it by path. exec 53.89 and 54.30 gave the same results. Exact and minimum version, and the case of names: `exec.doc/GetInterface` and `exec.doc/OpenLibrary`.
+[^opener]: `exec/interfaces.h` (`IFLF_PRIVATE`, `IFLF_CLONED`) and `exec.doc/GetInterface`. That loads from disk run on `ramlib`: [System Processes](../03_exec/system_processes.md#doslibrary-and-loader-services); on which task `lib_Open()` is then called was not examined.
+[^headers]: `proto/utility.h` and `inline4/utility.h` of SDK 54.25, both marked as generated by IDLTool. That `-lauto` covers a fixed list of 67 system libraries: [The SDK](../12_toolchain/sdk_layout.md). Compiled with GCC 11.5.0.
 [^init]: Disassembly of exec 54.30; other versions were not examined. That a waiting expunge can block on a lock of the allocating task, in pitfall 4, is our conclusion.
 [^others]: AmigaOS 3.x: [NDK 3.2](https://aminet.net/package/dev/misc/NDK3.2), `exec.doc/InitResident`, `MakeLibrary`, `RemLibrary` and `AllocMem` (`MEMF_NO_EXPUNGE`). Linux: [dlopen(3)](https://man7.org/linux/man-pages/man3/dlopen.3.html) and [ld.so(8)](https://man7.org/linux/man-pages/man8/ld.so.8.html). COM: [DllGetClassObject](https://learn.microsoft.com/en-us/windows/win32/api/combaseapi/nf-combaseapi-dllgetclassobject), [IClassFactory](https://learn.microsoft.com/en-us/windows/win32/com/implementing-iclassfactory), [DllCanUnloadNow](https://learn.microsoft.com/en-us/windows/win32/api/combaseapi/nf-combaseapi-dllcanunloadnow), [interface design rules](https://learn.microsoft.com/en-us/windows/win32/com/interface-design-rules).

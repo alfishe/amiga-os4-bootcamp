@@ -727,7 +727,9 @@ The file that the program writes, byte by byte:
 
 *The lower row enlarges the `AUDM` chunk. The arrow is the relative tag at work: 52 is not an address but a distance inside the chunk.*[^layout]
 
-The upper 16 bits of an AudioID are assigned by the author of AHI. `0x7FFF` is a private choice for a test on your own machine; do not distribute it. We do not know how a new number is assigned today.
+The upper 16 bits of an AudioID are assigned by the author of AHI. `0x7FFF` is a private choice for a test on your own machine; do not distribute it. We do not know how a new number is assigned today, and the AHI documents in the SDK do not say.
+
+For a driver that you must ship anyway, our advice, which no document backs, is this: choose an upper half that no installed mode uses, and make it easy to change. List the families in use with `AHI_NextAudioID()` on every system you can reach and compare with the [table of shipped drivers](../09_devices/ahi_audio.md#audioids); the shipped families are small numbers, so a high value below `0x7FFF` is the least likely to collide. Name the number in the documentation of the driver. It lives only in the mode file, so a collision is repaired by a new mode file without touching the driver. Programs do not hard-code AudioIDs; users whose settings store the old number choose the mode again.
 
 ---
 
@@ -772,9 +774,11 @@ The peak checks the data path. The sound was a square wave of 12000. Half volume
 
 Four places change.
 
-**Find the card** in `lib_Init()`: open expansion.library, call `FindDeviceTags()`, `Lock()` the card and switch on bus mastering. If there is no card, clean up and return `NULL`; AHI then leaves out the modes. This is what the shipped drivers do. The guidelines of the autodoc ask for the opposite: a driver should open even if its hardware is missing, and a failing init is only tolerated when a needed library cannot be opened.
+**Find the card** in `lib_Init()`: open expansion.library, call `FindDeviceTags()`, `Lock()` the card and switch on bus mastering. An AHI driver is a library without a task of its own, so it has no better place for the lock: it locks in the init function and unlocks in the expunge function. These two can run in different tasks, and the lock belongs to a task. Whether `Unlock()` from another task is accepted is not documented and was not tested here; the rule and its reason are in [PCI Drivers, step 2](pci_drivers.md#step-2-claim-it).
 
-**Replace the task** by an interrupt server. Sound cards share interrupt lines, so the server must recognize its own card and return 0 otherwise. The register names here are placeholders:
+If there is no card, clean up and return `NULL`; AHI then leaves out the modes. This is what the shipped drivers do. The guidelines of the autodoc ask for the opposite: a driver should open even if its hardware is missing, and a failing init is only tolerated when a needed library cannot be opened. **Follow the shipped drivers.** That is our advice, not a documented rule. Its reasons: the behavior is the one that ahi.device 6.6 meets in every driver of the system, the absent card then shows as a harmless `Library "x.audio" not found` in the log, and a driver that opens without hardware has to refuse in `AHIsub_AllocAudio()` instead, a path that the shipped drivers never take, because without a card they are not in memory.
+
+**Replace the task** by an interrupt server. Sound cards share interrupt lines, so the server must recognize its own card and return 0 otherwise. How to install it is in [PCI Drivers, step 5](pci_drivers.md#step-5-install-the-interrupt-server); what a server may call and touch is in [Interrupts and Exceptions](../03_exec/interrupts_and_exceptions.md#writing-an-interrupt-server), and the interrupt numbers of the machines are in [Interrupts and Timers](../01_hardware/interrupts_and_timers.md). The register names here are placeholders:
 
 ```c fragment
 static uint32 card_irq(struct ExceptionContext *ctx, struct ExecBase *sys, APTR data)
@@ -805,7 +809,7 @@ Start and stop both directions independently. `sb128.audio` 5.23 switches off al
 
 ### Reset, Several Cards, Volume
 
-- **Reset.** Install a callback with `AddResetCallback()` that stops the DMA. Otherwise the card goes on reading, or for recording *writing*, memory while the machine restarts. Remove it in the expunge function.
+- **Reset.** Stop the DMA of the card when the machine restarts. Otherwise the card goes on reading, or for recording *writing*, memory while the new system starts. The call for it is `AddResetCallback()`; its prototype, the context of the callback and an example are in [Stopping the Card at a Reboot](pci_drivers.md#stopping-the-card-at-a-reboot). Add the callback when the card is found and remove it in the expunge function.
 - **Several cards.** Bits 12–15 of the AudioID are the board number. Read `AHIDB_AudioID` from the tag list in `AHIsub_AllocAudio()` and keep one owner per card.
 - **Volume.** Answer the `AHIDB_Min…` and `AHIDB_Max…` pairs with `0x10000` for a fixed 1.0.
 
@@ -916,6 +920,8 @@ AHI drivers for AmigaOS 3.x have the same functions, but they receive their argu
 
 - [Sound — AHI, audio.device and the Path to the Card](../09_devices/ahi_audio.md)
 - [PCI Drivers](pci_drivers.md)
+- [Interrupts and Exceptions](../03_exec/interrupts_and_exceptions.md): rules for the interrupt server and the software interrupt
+- [Interrupts and Timers](../01_hardware/interrupts_and_timers.md): interrupt numbers of the machines
 - [Driver Models](driver_models.md)
 - [Writing a Library](../04_executables/writing_a_library.md)
 

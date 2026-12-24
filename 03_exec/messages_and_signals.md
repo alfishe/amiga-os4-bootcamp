@@ -16,7 +16,7 @@ Most rules below follow from that separation, and so does the most common bug. A
 
 The second idea to remember is that a message is never copied. `PutMsg()` links the sender's own memory into the receiver's list, which makes it fast and independent of size. It also makes **ownership** the real protocol: from `PutMsg()` to the reply the memory belongs to the receiver, although nothing prevents the sender from writing to it.[^nocopy]
 
-You should know what a task is ([Tasks and Scheduling](tasks_and_scheduling.md)). If you know ports and signals from AmigaOS 3.x, you know them here: structures, function names and the meaning of the calls are the same, with [a few exceptions](#what-changed-since-3x). Device I/O ([Device Model](../09_devices/device_model.md)), window events and DOS traffic all run on this mechanism.
+Read [Tasks and Scheduling](tasks_and_scheduling.md) first: it says what a task is, and this article builds on it. If you know ports and signals from AmigaOS 3.x, you know them here: structures, function names and the meaning of the calls are the same, with [a few exceptions](#what-changed-since-3x). Device I/O ([Device Model](../09_devices/device_model.md)), window events and DOS traffic all run on this mechanism.
 
 ---
 
@@ -159,7 +159,7 @@ The value 3 is not defined in the header, and the kernel then calls `mp_SigTask`
 
 ### Creating and Freeing a Port
 
-Create ports and messages with `AllocSysObjectTags()`. `ASOT_PORT` allocates a signal bit and enters the calling task as the target, so **the task that waits must be the task that creates the port.** `ASOT_MESSAGE` with `ASOMSG_Size` allocates room for your data behind the header and sets `mn_Length`. A message is `MEMF_SHARED` memory by default, a port `MEMF_PUBLIC`; if an interrupt touches the message, the autodoc suggests `MEMF_PUBLIC` instead (tag `ASO_MemoryOvr`).[^create]
+Create ports and messages with `AllocSysObjectTags()`. `ASOT_PORT` allocates a signal bit and enters the calling task as the target, so **the task that waits must be the task that creates the port.** `ASOT_MESSAGE` with `ASOMSG_Size` allocates room for your data behind the header and sets `mn_Length`. A message is `MEMF_SHARED` memory by default, a port `MEMF_PUBLIC`; if an interrupt touches the message, the autodoc suggests `MEMF_PUBLIC` instead (tag `ASO_MemoryOvr`). `MEMF_PUBLIC` is not a third kind for you to choose: it is the old name, behaves like `MEMF_SHARED` today, and `AllocVecTags()` does not even accept it, see [Memory](memory.md#the-old-calls). The defaults are right; leave the tag alone.[^create]
 
 A port with `ASOPORT_Name` is public unless `ASOPORT_Public` says otherwise. The name need not be unique. A second port with the same name is created without complaint, and `FindPort()` returns the first.
 
@@ -248,11 +248,15 @@ stateDiagram-v2
 
 Nobody collects messages in flight. If the receiver ends without answering, the sender waits forever. If the sender ends first, the reply is written into freed memory. Both sides therefore need a rule for the end, and the next example is mostly about that rule.
 
+### What a Message May Point To
+
+All tasks share one address space, so a pointer in a message is valid on the other side. The contract is narrower than that: memory that another task touches must have been requested as `MEMF_SHARED`. Everything else counts as private to its task: variables on the stack, blocks from `malloc()`, blocks of type `MEMF_PRIVATE`. Sending a pointer to such memory works on the kernels examined here, where nothing separates the two kinds, and it is forbidden by the documentation, which may be enforced one day. Allocate the message and whatever hangs behind it with `MEMF_SHARED`; the reasons and the case of `malloc()` are in [Memory](memory.md#malloc-and-allocvectags).
+
 ---
 
 ## Complete Example: A Server Task With an Orderly End
 
-The server creates its own port and passes the address back. The client sends three jobs and a quit message. The server answers the quit message last, after `Forbid()`: that reply is at the same time the notice that its code is no longer in use (the reason is in [Tasks and Scheduling](tasks_and_scheduling.md#1-signaled-means-gone)). `IExec` is set up by the startup code.[^example]
+The server creates its own port and passes the address back. The client sends three jobs and a quit message. The server answers the quit message last, after `Forbid()`, the call that stops task switching until the task ends or calls `Permit()` ([Synchronization](synchronization.md#forbid-and-disable)): that reply is at the same time the notice that its code is no longer in use (the reason is in [Tasks and Scheduling](tasks_and_scheduling.md#1-signaled-means-gone)). `IExec` is set up by the startup code. The same exchange with a process as the server, where a death message of dos.library replaces the `Forbid()`, is in [A Worker Process with a Port](worker_process.md).[^example]
 
 ```c
 #include <stdio.h>
@@ -440,7 +444,7 @@ To allow only one instance of a program, put the search and the creation of the 
 |---|---|---|
 | Allocation | `CreateMsgPort()`, `CreateIORequest()` | `AllocSysObject()`; the old functions are marked `DEPRECATED` |
 | Port for a name | `CreatePort()` in the link library | `ASOPORT_Name` |
-| Message memory | `MEMF_PUBLIC` by convention | object default `MEMF_SHARED`; private memory of a task must not be sent, see [Memory](memory.md) |
+| Message memory | `MEMF_PUBLIC` by convention | object default `MEMF_SHARED`; private memory of a task must not be sent, see [What a Message May Point To](#what-a-message-may-point-to) |
 | Ports of 68k programs | – | the same lists; a message from a 68k program looks like any other. Structures have the 68k layout, see [ExecBase and Structures](execbase_and_structures.md) |
 
 The rest carried over: 32 signals with 16 for the user, the arrival actions, `NT_FREEMSG` for a missing reply port, first in, first out without priorities. For urgent messages use a second port and empty it first.[^since]
@@ -627,6 +631,8 @@ Three habits from other systems lead to errors here:[^others]
 
 ## See Also
 
+- [Lists and Nodes](lists_and_nodes.md)
+- [A Worker Process with a Port](worker_process.md)
 - [Synchronization](synchronization.md)
 - [Tasks and Scheduling](tasks_and_scheduling.md)
 - [Interrupts and Exceptions](interrupts_and_exceptions.md)

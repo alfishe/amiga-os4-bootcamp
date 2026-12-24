@@ -182,7 +182,7 @@ A few variables matter for AmigaOS on these boards:[^a1vars]
 
 The U-Boot project itself once contained an early `boota` for the AmigaOne G3SE. It shows the principle in about a hundred lines: search the first 16 blocks of an IDE disk for a `BOOT` block with a correct checksum, follow the chain of blocks while checking each checksum, and copy the 123 longwords of data in each block to the load address. The first longword of the first block is not code but the offset of the entry point. If the variable `autostart` is `yes`, the code is called with the board information, the variable `amiga_bootargs` and the disk. The AmigaOne code entered U-Boot in November 2002. The firmware that was shipped does more, as its menus, its boot sources and its variables show, and its source is not available. Do not read this file as the code of U-Boot 1.1.1 on an AmigaOne.[^a1early]
 
-How the SLB passes the files to the loader on this machine, and what the loader passes to the kernel, is not documented; not tested here.
+How the SLB passes the files to the loader on this machine is not documented; not tested here. A stand-in for the SLB in emulators shows one hand-over that the loader accepts, see [The Hand-Over, Machine by Machine](#the-hand-over-machine-by-machine).
 
 ---
 
@@ -257,7 +257,7 @@ boot hd:0 amigaboot.of bootdevice=DH0
 
 The kernel for this machine contains `openfirmware.resource`. The SDK has an interface for it with functions to walk the device tree, read properties and call RTAS, the run-time services of the firmware. So here the kernel keeps the firmware's description of the hardware, which no other path in this article does to that extent.[^pegof]
 
-The Pegasos II of this knowledge base ran in QEMU without the firmware ROM. A stand-in loader read the Kickstart from an archive and started `loader.of`; before that it added address properties to the nodes of the device tree. From there on the log is that of a real kernel. Everything in this section before `loader.of` therefore comes from the disc and from documents, not from a run.[^pegemu]
+The Pegasos II of this knowledge base ran in QEMU without the firmware ROM. A stand-in loader, BBoot, read the Kickstart from an archive and started `loader.of`; before that it added address properties to the nodes of the device tree. From there on the log is that of a real kernel. Everything in this section before `loader.of` therefore comes from the disc and from documents, not from a run. What BBoot hands to `loader.of`, and what it has to repair in the device tree first, is the only description of this hand-over that we found: [The Hand-Over, Machine by Machine](#the-hand-over-machine-by-machine).[^pegemu]
 
 ---
 
@@ -332,12 +332,34 @@ flowchart TD
 | Menus | the graphical U-Boot menu, then the list of amigaboot unless `amigaboot_quiet` is set |
 | Output before the kernel | serial port at 115200 baud; on the screen only if `amigaboot_quiet` is `N` |
 | X5000/40 | the change log of FE Update 2 mentions a "new U-Boot format of the X5000/40" for `bootsd.resource` 54.9; no card of this model was examined |
+| Versions by release | only the first disc brings an amigaboot, and no release brings a U-Boot: [Firmware, amigaboot and Loader by Release](firmware_and_amigaboot.md#firmware-amigaboot-and-loader-by-release) |
+| Hand-over to loader and kernel | read register by register: [The Loader Contract](loader_contract.md) |
 
-The **A1222** follows the X5000 in what is known, and little is known. Its U-Boot is on a microSD card on the board, it shows a boot menu in the colors and fonts of a Classic Amiga, and that menu leads to a system information page and to a command line with the prompt `A1222>`. The system has a tool, `SDBackup`, to save and restore the firmware on the card, and the loader 54.2 names the A1222 in its change log beside the X5000. All this comes from two blog posts of one owner and from the change log.[^a1222]
+**The A1222 is outside what this knowledge base can describe.** There is no article about its board, no kernel file was available, no boot card was read, and no emulator runs it; the three paragraphs that follow are all there is, and a search in the other sections finds no more. The machine follows the X5000 in what is known, and little is known. Its U-Boot is on a microSD card on the board, it shows a boot menu in the colors and fonts of a Classic Amiga, and that menu leads to a system information page and to a command line with the prompt `A1222>`. The system has a tool, `SDBackup`, to save and restore the firmware on the card, and the loader 54.2 names the A1222 in its change log beside the X5000. All this comes from two blog posts of one owner and from the change log.[^a1222]
 
 Three further statements have a single weak source each. The AmigaOS wiki says in one sentence that X1000, X5000 and A1222 all use amigaboot and that the later machines store it on the on-board card. Its table of U-Boot variables, with `boota` and `os4_commandline`, is headed as valid for the X5000 and A1222 too, but it is the table of the older boards. And the owner's blog says that the A1222 "only supports using NGFS on the boot partition, same as for the X5000". For the X5000 that is not a limit of the boot program: amigaboot 53.21 has code for FFS and SFS as well. So the sentence may describe what the installer sets up, and whether an A1222 starts from FFS or SFS was not tested here.
 
 The place of amigaboot on the card, the values of the variables and the port on which the kernel speaks are not documented; not tested here. Neither is the `EXEC` line: that it names `Kickstart/loader` is our conclusion from the change log of loader 54.2. The kernel of the A1222 is not part of the updates of Hyperion, and none was available for this knowledge base.
+
+---
+
+## The Hand-Over, Machine by Machine
+
+The sections above end where the boot program has the Kickstart files in memory. What it then passes to the `EXEC` file, and what that file passes to the kernel, was read in the code for the X5000 only. For the other machines this table says how far the knowledge goes, so that you need not search the board articles for it:[^handover]
+
+| Machine | Boot program to `EXEC` file | `EXEC` file to kernel |
+|---|---|---|
+| X5000 | r3 = `AmigaOS4`, r4 = list of files, r5 = block with memory size and clocks, r6 = command line; all offsets known | `HAL_BootArea` and five registers; all offsets known: [The Loader Contract](loader_contract.md) |
+| Pegasos II | by the stand-in BBoot: the same four registers and the same list, but r5 is the entry point of the Open Firmware client interface. The original `amigaboot.of` was not examined | not known |
+| AmigaOne SE, XE, Micro-A1 | by BBoot: the same four registers, r5 = the board information structure of U-Boot. The original SLB was not examined | not known |
+| Sam440ep, Sam460ex | not known. Only the step before it is public, the table of callbacks between U-Boot and the SLB | not known |
+| X1000 | not known | not known |
+| A1222 | not known | not known; no kernel was available |
+| Classic | there is no `EXEC` program: `BootLoader` links the modules itself | registers and memory at the kernel entry: [Classic PowerPC Cards](../01_hardware/classic_powerpc.md) |
+
+So the register scheme of the X5000 loader is at least a family trait: a program written to stand in for two older boot programs passes the same four arguments. The Pegasos II loader started its kernel with them in our run; for the AmigaOne we have only the word of BBoot's documentation. BBoot shows only what these loaders accept, not what the original boot programs pass, and nothing about the structures behind the kernel entry. Details and the source are in [The Loader Contract](loader_contract.md#on-other-machines).
+
+On the Pegasos II the hand-over includes the device tree. BBoot adds an `assigned-addresses` property to every PCI node, assigns the base address registers where the emulator's firmware has not, cuts 64-bit base address registers down to 32 bits because the kernel of this machine cannot handle them, enables the USB functions of the board, and names the `/rtas` node. Which nodes and properties the kernel reads afterward, and whether it calls the firmware after the hand-over, was not examined.
 
 ---
 
@@ -530,7 +552,7 @@ See [Three Places for a Disk Driver](boot_overview.md#three-places-for-a-disk-dr
 
 ### 5. The Boot Path of an Emulator
 
-AmigaOS 4 in QEMU often starts in a way that no real machine uses. The emulated Pegasos II and AmigaOne can run a stand-in loader instead of the firmware and `amigaboot.of`, the emulated Sam460ex has a U-Boot built for the emulator, and the X5000 model used for this knowledge base jumps straight to the loader. What you learn there about firmware variables, menus and boot blocks is about the emulator. What you learn from the kernel banner on is about AmigaOS.
+AmigaOS 4 in QEMU often starts in a way that no real machine uses. The emulated Pegasos II and AmigaOne can run a stand-in loader instead of the firmware and `amigaboot.of`, the emulated Sam460ex has a U-Boot built for the emulator, and the X5000 model used for this knowledge base jumps straight to the loader ([The Direct Boot of the Emulator](loader_contract.md#the-direct-boot-of-the-emulator)). What you learn there about firmware variables, menus and boot blocks is about the emulator. What you learn from the kernel banner on is about AmigaOS.
 
 ---
 
@@ -578,11 +600,12 @@ AmigaOS 3.x needed none of this, because its Kickstart was in ROM. See the [Boot
 
 ## What Is Not Known
 
-- **A1222**: the boot program beyond one sentence of the wiki, its place on the card, the values of the variables, the file systems it accepts, the `EXEC` line, the serial port, and the kernel as a whole.
+- **A1222**: the boot program beyond one sentence of the wiki, its place on the card, the values of the variables, the file systems it accepts, the `EXEC` line, the serial port, the hand-over, and the kernel as a whole. No other article of this base has more.
 - **AmigaOne SE, XE, Micro-A1**: the firmware as shipped. Its source is lost, and no machine or image was examined; the variables come from the AmigaOS wiki and a user guide.
 - **X1000**: the interface between CFE and `amigaboot.of`, the place where CFE keeps its variables, and the vendor's CFE guide.
 - **Pegasos II**: the file systems that the firmware reads, beyond what two Linux guides say, and whether `amigaboot.of` uses the firmware for all disk access.
-- **Hand-over on the machines with `loader.of` and on AmigaOne and Sam**: registers and structures were read for the X5000 only.
+- **Hand-over on the machines with `loader.of` and on AmigaOne and Sam**: registers and structures were read for the X5000 only. What a stand-in loader shows for the Pegasos II and the AmigaOne is in [The Hand-Over, Machine by Machine](#the-hand-over-machine-by-machine); what any of these loaders passes to its kernel is not known.
+- **Firmware versions by release**: no AmigaOS package contains a firmware, so the versions on real machines are known only for the one X5000 card that was read: [Firmware, amigaboot and Loader by Release](firmware_and_amigaboot.md#firmware-amigaboot-and-loader-by-release).
 - **Sam440ep**: nothing was examined beyond the news of its firmware update and the kernel files.
 - **Real hardware**: no statement in this article was checked on a physical machine.
 
@@ -608,6 +631,7 @@ AmigaOS 3.x needed none of this, because its Kickstart was in ROM. See the [Boot
 - [Boot Overview](boot_overview.md): the chain and its terms, on the X5000
 - [Firmware and amigaboot](firmware_and_amigaboot.md): U-Boot, the card and amigaboot of the X5000 in depth
 - [Kicklayout and Loader](kicklayout_and_loader.md): what happens to the files once they are in memory
+- [The Loader Contract](loader_contract.md): registers and structures of the hand-overs, on the X5000 and as far as known elsewhere
 - [Kernel Cold Start](kernel_coldstart.md): the common part, with the addresses of four machines
 - [The DOS Boot](dos_boot.md): boot nodes, the boot menu of AmigaOS, `strap`
 - [Classic PowerPC Cards](../01_hardware/classic_powerpc.md): the hand-over from the 68k
@@ -631,6 +655,7 @@ AmigaOS 3.x needed none of this, because its Kickstart was in ROM. See the [Boot
 [^x1000weak]: `setenv -p` and `amigaboot.of` as the reader of `os4_commandline`: [AmigaOS wiki, Advanced Serial Debugging Guide](https://wiki.amigaos.net/wiki/Advanced_Serial_Debugging_Guide). Hyperion forum: [`setenv -p` instead of `saveenv`](https://forum.hyperion-entertainment.com/viewtopic.php?p=16608), [serial settings, the two headers and a hand-typed list of variables](https://forum-quelle.hyperion-entertainment.com/viewtopic.php?p=19115), [the default of `os4_commandline`](https://forum.hyperion-entertainment.com/viewtopic.php?p=28673), [`os4_bootdevice`](https://forum.hyperion-entertainment.com/viewtopic.php?p=31526), [where users keep `amigaboot.of`](https://forum.hyperion-entertainment.com/viewtopic.php?p=39897). The quick start guide refers to a "Firmware and Booting Guide" on the disc, and the wiki to `SYS:Documentation/X1000_CFE.pdf`.
 [^x5000]: [Firmware and amigaboot](firmware_and_amigaboot.md), from the dump of one card of 2016 and the disassembly of U-Boot 2014.04 and amigaboot 53.21. File names on the disc: [Final Edition and Update 1](../16_updates/final_edition_and_update1.md#only-on-the-x5000-disc). X5000/40: [Update 2 Changes](../00_overview/update2_changes.md).
 [^a1222]: Card, menu and prompt: [Epsilon's World, January 2016](https://www.epsilonsworld.com/search/label/u-boot), about a board for beta testers. Backup tool and the remark about NGFS: [Epsilon's World, March 2024](https://www.epsilonsworld.com/2024/03/looking-at-new-amigaone-a1222-part-1.html). amigaboot on the card: [AmigaOS wiki, How AmigaOS Works](https://wiki.amigaos.net/wiki/UserDoc:How_AmigaOS_Works), which calls the card a "CF card". Variables: [AmigaOS wiki, BIOS](https://wiki.amigaos.net/wiki/UserDoc:BIOS). File systems of amigaboot 53.21: [Firmware and amigaboot](firmware_and_amigaboot.md). Loader 54.2: change log of FE Update 2, see [Kernel and DOS History](../16_updates/kernel_dos_history.md). Missing kernel: [Final Edition Update 3](../16_updates/update3.md#other-machines).
+[^handover]: X5000: disassembly of amigaboot 53.21, loader 53.8 and kernel 53.89, see [The Loader Contract](loader_contract.md). Pegasos II and AmigaOne: source of [BBoot](https://codeberg.org/qmiga/bboot) (`bboot.c`, `brd_pegasos2.c`, `brd_amigaone.c`), state of December 2026; this base ran the Pegasos II kernel 54.30 behind BBoot 0.8 and did not run the AmigaOne. Sam: the callback table in `sys_dep.h` of the U-Boot source named above.
 [^hal]: Addresses, time base and heap: [Kernel Cold Start](kernel_coldstart.md#on-other-machines). Classic: [Classic PowerPC Cards](../01_hardware/classic_powerpc.md). Wait of `bootmenu`: [The DOS Boot](dos_boot.md). Resident modules: [Resident Modules](resident_modules.md) and the logs. MMU: [MMU](../17_powerpc/mmu.md#three-kinds-of-mmu). Pager: [Virtual Memory and Pager](../03_exec/virtual_memory_pager.md#paging). Time slice: [Tasks and Scheduling](../03_exec/tasks_and_scheduling.md). That the Pegasos II kernel takes its knowledge from the device tree is our conclusion from the resource and from the properties that the stand-in loader had to add; the Sam460ex log prints a bus clock of 230 MHz without naming its origin.
 [^settings]: Classic: [Classic and Native](../00_overview/classic_and_native.md#boot). X5000: [Firmware and amigaboot](firmware_and_amigaboot.md#firmware-variables). AmigaOne: [AmigaOS wiki, BIOS](https://wiki.amigaos.net/wiki/UserDoc:BIOS). Sam: defaults in the U-Boot source. Pegasos II: scripts of the disc and the installation guide; that Open Firmware stores a variable at once is the description of `setenv` in the SmartFirmware User Manual. X1000: wiki and forum posts as above.
 [^example]: Machine types: `expansion/expansion.h`; the values seen are listed in [Hardware Platforms](../00_overview/hardware_platforms.md#the-machines). `biosversion.resource.kmod` 53.3 of 11 May 2011 is among the files of 4.1 Update 3 for the AmigaOne and the Sam440; the comment in `resources/biosversion.h` gives "U-Boot 1.1.4" as an example of the string. The list of resources of the emulated X5000 contains neither resource.

@@ -60,7 +60,7 @@ Most of these replacements follow one idea: you no longer allocate a system stru
 | **`StackSwap()`** | `NewStackRunTags()` | V52.6 | Runs a function on a new stack |
 | **`MakeLibrary()`** | `CreateLibraryTags()` | V50 | `MakeLibrary()` is for 68k libraries only: [Writing a Library](../04_executables/writing_a_library.md) |
 | `OpenLibrary()` alone | `OpenLibrary()` + `GetInterface()` | V50 | [Libraries and Interfaces](../03_exec/libraries_and_interfaces.md) |
-| `SetFunction()` | `SetMethod()`, only for debugging tools | — | Its own autodoc advises against use in applications |
+| `SetFunction()` | the documented notification for the purpose; `SetMethod()` only for debugging tools | — | Its own autodoc advises against use in applications. What replaces which patch: [Patching System Functions](../03_exec/patching_system_functions.md#what-replaces-a-setfunction-patch) |
 | **`CachePreDMA()`**, **`CachePostDMA()`** | `StartDMA()`, `GetDMAList()`, `EndDMA()` | V50 | [PCI Drivers](../14_driver_development/pci_drivers.md) |
 | **`CacheClearU()`** | `CacheClearE()` for the changed range | V37 | |
 | **`SetSR()`**, **`GetCC()`**, **`ObtainQuickVector()`** | nothing | | The first two raise an alert, the third returns 0 |
@@ -105,7 +105,7 @@ One change hides behind an unchanged name: `LockRecord()` and `UnLockRecord()` n
 
 ## graphics.library, Picasso96, CyberGraphX
 
-The first two rows are the ones that cannot wait. Code that computes addresses from `struct BitMap` fails on every graphics card; the rest is about speed and color.[^graphics]
+The first two rows are the ones that cannot wait. Code that computes addresses from `struct BitMap` fails on every graphics card; the rest is about speed and color. Where a call is right and a driver gets it wrong, the index [Graphics, 3D and Sound Defects](../13_diagnostics/graphics_3d_sound_defects.md) names the driver and its version.[^graphics]
 
 | Old | Use | Since | Note |
 |---|---|---|---|
@@ -116,11 +116,12 @@ The first two rows are the ones that cannot wait. Code that computes addresses f
 | `ReadPixel()`, `WritePixel()` with pens | `ReadPixelColor()`, `WritePixelColor()` | V54 | One pixel at a time stays slow; use arrays |
 | `ObtainBestPen()` for a fixed color | `RectFillColor()`, or `RPTAG_APenColor` in `SetRPAttrs()` | V54, V51 | The color tags have effect only on a direct-mapped (true-color) bitmap |
 | `BltBitMap()`, `BltTemplate()` and their relatives | `BltBitMapTags()` | V51 | One call for bitmaps, RastPorts, templates and memory; the source types are listed in [Bitmaps and RastPorts](../06_graphics/bitmaps_and_rastports.md) |
+| `BltMaskBitMapRastPort()` for a shape | still valid for a one-bit mask; for soft edges `BltBitMapTags()` with `BLITA_UseSrcAlpha` or `BLITA_AlphaMask` | V51 for the call; the tags carry no version in the header | The three ways side by side: [Shapes with a Mask](../06_graphics/bitmaps_and_rastports.md#shapes-with-a-mask-from-bltmaskbitmaprastport-to-alpha) |
 | `BitMapScale()` | `CompositeTags()` | V53 | Scales, filters, blends: [Compositing](../06_graphics/compositing.md) |
 | Sprites, BOBs, `QBlit()` | `CompositeTags()` | V53 | No blitter or sprite hardware on an X5000 |
 | `SetRGB4()`, `LoadRGB4()` | `SetRGB32()`, `LoadRGB32()` | V39 | Only for screens with a palette |
 | Mode ID as a constant | `BestModeID()`, or an ASL screen mode request | V39 | [Displays and Modes](../06_graphics/displays_and_modes.md) |
-| `VBeamPos()` for timing | `WaitTOF()`; `timer.device` for time | — | [Timer](../09_devices/timer_device.md) |
+| `VBeamPos()` for timing | `timer.device` for time and for the pace of a frame loop; `WaitTOF()` at most as an extra, never as the only wait | — | On a graphics card `WaitTOF()` follows no beam. It was measured only on the emulated X5000 (every 16.7 ms). The simulated vertical blank interrupt differed in rate from machine to machine and called no server in 2 s on one emulated machine; whether `WaitTOF()` depends on it was not traced. [Timer](../09_devices/timer_device.md), [The Vertical Blank](../03_exec/interrupts_and_exceptions.md#the-vertical-blank), [From Window to Screen](../06_graphics/window_to_screen.md) |
 
 The Picasso96 functions with a direct replacement are deprecated since graphics 54.177:[^p96]
 
@@ -136,7 +137,25 @@ The Picasso96 functions with a direct replacement are deprecated since graphics 
 
 For the PIP functions keep the Picasso96 autodoc at hand. The one of graphics names them but describes no arguments or tags.
 
-cybergraphics.library is present as version 43.0 for existing programs, and its functions carry no deprecation mark in the SDK. For new code we still recommend the graphics.library calls of the same purpose, because that is where the pixel formats and the drivers are maintained; see [Graphics Evolution](../06_graphics/graphics_evolution.md).
+cybergraphics.library is present as version 43.0 for existing programs, and its functions carry no deprecation mark in the SDK. For new code we still recommend the graphics.library calls of the same purpose, because that is where the pixel formats and the drivers are maintained; see [Graphics Evolution](../06_graphics/graphics_evolution.md). The table maps the calls by their prototypes; the pairs were not run against each other:[^cgx]
+
+| cybergraphics.library | graphics.library | What differs |
+|---|---|---|
+| `GetCyberMapAttr()` with `CYBRMATTR_WIDTH`, `_HEIGHT`, `_DEPTH` | `GetBitMapAttr()` with `BMA_WIDTH`, `BMA_HEIGHT`, `BMA_DEPTH` | nothing |
+| `GetCyberMapAttr()` with `CYBRMATTR_BPPIX`, `_PIXFMT`, `_ISCYBERGFX` | `GetBitMapAttr()` with `BMA_BYTESPERPIXEL`, `BMA_PIXELFORMAT`, `BMA_ISRTG` (V54) | the pixel format is a `PIX_FMT` value of `graphics/gfx.h`, not a `PIXFMT_` number of CyberGraphX |
+| `GetCyberMapAttr()` with `CYBRMATTR_XMOD` | `LBM_BytesPerRow` inside a lock; `BMA_BYTESPERROW` only from V54.233 | |
+| `LockBitMapTags()` with `LBMI_BASEADDRESS`, `LBMI_BYTESPERROW`, `LBMI_PIXFMT`; `UnLockBitMap()` | `LockBitMapTags()` with `LBM_BaseAddress`, `LBM_BytesPerRow`, `LBM_PixelFormat`; `UnlockBitMap()` | same name, other tags; the unlock call differs by one capital letter. Width and height come from `GetBitMapAttr()` |
+| `WritePixelArray(src, srcX, srcY, srcMod, rp, destX, destY, w, h, RECTFMT_…)` | `WritePixelArray(src, srcX, srcY, srcBytesPerRow, PIXF_…, rp, destX, destY, w, h)` | same name; the format moved from the last place to the fifth and is a `PIX_FMT` |
+| `ReadPixelArray(dest, destX, destY, destMod, rp, srcX, srcY, w, h, RECTFMT_…)` | `ReadPixelArray(rp, srcX, srcY, dest, destX, destY, destBytesPerRow, PIXF_…, w, h)` | same name; source first |
+| `ReadRGBPixel()`, `WriteRGBPixel()` | `ReadPixelColor()`, `WritePixelColor()` | |
+| `FillPixelArray(rp, x, y, w, h, argb)` | `RectFillColor(rp, xMin, yMin, xMax, yMax, argb)` | corners instead of a size |
+| `MovePixelArray()` | `BltBitMapTags()` or `ClipBlit()` | |
+| `ScalePixelArray()`, `WritePixelArrayAlpha()`, `BltTemplateAlpha()` | `CompositeTags()`, or `BltBitMapTags()` with `BLITA_UseSrcAlpha` | the source must be a bitmap or one of the source types of `BltBitMapTags()`: [Compositing](../06_graphics/compositing.md) |
+| `BestCModeIDTags()`, `GetCyberIDAttr()`, `AllocCModeListTags()`, `CModeRequestTags()` | `BestModeID()`, `GetDisplayInfoData()`, `NextDisplayInfo()`, the ASL screen mode requester | [Displays and Modes](../06_graphics/displays_and_modes.md) |
+| `DoCDrawMethodTags()` | `LockBitMapTags()` … `UnlockBitMap()` | |
+| `InvertPixelArray()`, `WriteLUTPixelArray()`, `ExtractColor()`, `CVideoCtrlTags()`, `IsCyberModeID()` | no call of the same purpose found | keep the cybergraphics call |
+
+**The name clash decides silently.** `ReadPixelArray()`, `WritePixelArray()` and `LockBitMapTags()` exist in both libraries with different arguments. With explicit interfaces there is no doubt: `ICyberGfx->WritePixelArray()` is the old call and `IGraphics->WritePixelArray()` the new one. With `__USE_INLINE__` both `inline4` headers define a macro of the same name, the header that is included **last** wins, and the compiler does not warn about the redefinition, because both are system headers. With `proto/cybergraphics.h` after `proto/graphics.h`, old source compiles and reaches cybergraphics.library as before. In the other order `WritePixelArray()` with the old argument list stops with a type error at the fifth or sixth argument, which is the lucky case; `LockBitMapTags()` takes a tag list in both libraries, so it compiles and passes `LBMI_` tags to graphics.library, which does not know them. So in ported CyberGraphX source, either include `proto/cybergraphics.h` last, or write the interface in front of these three calls.
 
 ---
 
@@ -157,6 +176,7 @@ Little is deprecated here. Many of the old calls remain valid, and the new ones 
 | `SetGadgetAttrs()` + `RefreshGList()` | `RefreshSetGadgetAttrs()` | V50 | Refreshes only when the class asks for it |
 | **`BUTTON_GetClass()`** and other `…_GetClass()` | `OpenClass()`, `CloseClass()` | V50 | Returns the class pointer for `NewObject()` |
 | `LockLayers()` for drawing over a screen | `LockScreen()`, `UnlockScreen()` | V50 | Avoids the deadlock with input that the autodoc describes. Never nest it: a second call by the same task led to a crash of input.device, see [Known Defects](../13_diagnostics/known_defects.md#i1-nested-lockscreen) |
+| `AllocScreenBuffer()`, `ChangeScreenBuffer()` for double buffering | the same calls, on a screen of your own without compositing; in a window, draw off screen and copy | V39 | Still in the SDK and used by current examples; not run on a graphics card here. Protocol and open points: [Flip](../06_graphics/fullscreen_and_frame_loop.md#flip-allocscreenbuffer-and-changescreenbuffer) |
 | `LockIBase()` to walk the screens | `LockScreenList()`, `UnlockScreenList()` | V50 | |
 | Polling for a closing public screen | `StartScreenNotifyTags()` | V50 | |
 | `GetPrefs()`, `SetPrefs()` | `GetScreenDrawInfo()`, `GetGUIAttrs()` for what the look needs | V36, V50 | Parts of `struct Preferences` are superseded since V36, and `SetPrefs()` ignores some of its fields |
@@ -217,6 +237,12 @@ Much of what amiga.lib or a private assembly file used to provide is now in exec
 | `GMIT_MemorySize` | `GMIT_MemoryAvailable` | The first is a deprecated alias |
 
 The documentation of these calls is spread over several autodocs; where no article covers a call, the table names the autodoc.[^devices]
+
+---
+
+## Libraries Without a Table
+
+gadtools, commodities, iffparse, datatypes, keymap, diskfont, rexxsyslib and the other libraries of 3.1 that have no table above were looked at and have no table because nothing needs replacing: all their 3.1 functions exist under the same names ([OS 3 API Coverage](os3_api_coverage.md)), and the SDK marks none of them as deprecated in favor of another call. What they need is the interface in front of the call, as every library does. Newer alternatives exist beside some of them, ReAction beside GadTools and `menuclass` beside `struct Menu`, and those are choices, not replacements: [ReAction Basics](../08_gui/reaction_basics.md).
 
 ---
 
@@ -313,6 +339,7 @@ On FE Update 2 the first line says `yes`, on FE Update 3 the first two.
 [^exec]: Deprecation marks in `interfaces/exec.h`; versions and purposes from `exec.doc`. That `AllocAbs()` has no replacement for a fixed address is our conclusion.
 [^dos]: `dos.doc`, `dos.obsolete.doc`, `interfaces/dos.h` (also for the 64-bit record locks) and `dos/dos.h`.
 [^graphics]: Entries of the functions in `graphics.doc`.
+[^cgx]: Prototypes in `interfaces/cybergraphics.h` and `interfaces/graphics.h`, constants in `cybergraphx/cybergraphics.h`, `graphics/gfx.h` and `graphics/blitattr.h`. The name clash: macros in `inline4/cybergraphics.h` and `inline4/graphics.h`; both include orders were compiled with the GCC 11 cross compiler, a call with the CyberGraphX argument list each. Nothing of this was run.
 [^p96]: Deprecation notes in `Picasso96API.doc`; of the PIP calls only `p96PIP_Close()` carries one. `graphics.doc/PIP_Open` for the missing description. The version of cybergraphics.library was read on the emulated X5000.
 [^intuition]: `intuition.doc`; old names in `intuition/iobsolete.h`.
 [^small]: `layers.doc`, `icon.doc`, `asl.doc`, `workbench.doc`, `locale.doc`. That modern icons have no planar image to draw is our conclusion.

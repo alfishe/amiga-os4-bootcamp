@@ -1,6 +1,6 @@
 [← Home](../README.md) · [Toolchain](README.md)
 
-# Building Projects — Makefile, Version String, Stack, Icon, Archive
+# Building Projects — Makefile, Version String, Stack, Icon, AltiVec File
 
 <!-- type: guide -->
 
@@ -47,7 +47,7 @@ You should be able to compile a single file, see [Cross Compiling](cross_compili
 ## Prerequisites
 
 - The compiler container and the alias `os4` from [Cross Compiling](cross_compiling.md)
-- For the icon: an AmigaOS 4 system or a guest
+- For the icon, and for the test of the archive: a running AmigaOS 4, on a machine or in an emulator. [A System to Test On](test_system.md) says which systems a developer can get and how a file reaches them
 
 ## Step 1: Layout
 
@@ -56,9 +56,14 @@ hello/
   Makefile
   README
   src/main.c
+  icons/hello.info      icon of the program, a binary file made once (Step 5)
+  icons/drawer.info     icon of the drawer that the archive unpacks to
+  catalogs/             optional: <language>/hello.catalog, built from the translations
   tools/newlib_version.py
-  build/            generated, never under version control
+  build/                generated, never under version control
 ```
+
+A **drawer** is what Workbench calls a directory. The two `.info` files are kept in the repository like any other binary asset; nothing in the build creates them.
 
 ## Step 2: The Program
 
@@ -91,7 +96,7 @@ int main(int argc, char **argv)
     uint32 size = (uint32)me->tc_SPUpper - (uint32)me->tc_SPLower;
 
     if (argc == 0) {            /* started from Workbench: argv is a WBStartup */
-        IIntuition->DisplayBeep(NULL);
+        IIntuition->DisplayBeep(NULL);      /* placeholder, see below */
         return RETURN_OK;
     }
     printf("%s, %d argument(s), stack %lu bytes\n", argv[0], argc - 1, size);
@@ -112,7 +117,85 @@ Version and revision are two whole numbers, not a decimal fraction: 1.10 is newe
 
 No code refers to the string, and that is why it carries **`__attribute__((used))`**. GCC drops unused `static` data when it optimizes. Built with `-O1` and without the attribute, the program no longer contained `$VER:`.
 
+**`argc` is 0 when the user started the program by a double click.** Then there is no argument string and no Shell window, and `argv` points to a message from Workbench with the icons that the user selected. This guide only keeps the two cases apart, and the beep stands for the real work. What the message contains, where output goes, and a program that reads its tool types in one case and its Shell arguments in the other, is the subject of [Started from Workbench](../08_gui/workbench_startup.md).
+
 The number after **`$STACK:`** is a minimum in bytes. It is one of several requests, of which the largest wins. On one system this program got 8,388,600 bytes, because the preferences there ask for more than the cookie; on another it got 102,392. So test the stack need with the smallest configuration, not with your own.[^program] DOS remembers the cookie of a file, and a rebuilt program with the same name can run with the old value for a while: [ELF Executables](../04_executables/elf_executables.md#5-the-cookie-of-the-previous-program).
+
+### How Much Stack?
+
+The stack of a program has a fixed size from start to end; it does not grow. The size is the largest of these requests:[^stacksize]
+
+| Request | Value when nobody changed it | Who sets it |
+|---|---|---|
+| minimum of the DOS preferences | 32,768 bytes (`MinProcStack_Default`) | the user, in the DOS preferences |
+| default of the Shell | not read here; the command `Stack` without arguments prints it | the user, with `Stack 200000` |
+| default of Workbench for an icon without a stack size | 4,096 bytes by the autodoc, so the DOS minimum decides | the user, in the Workbench preferences |
+| stack size in the icon, `do_StackSize` | 0 in a default icon | you, or the user in the icon's information window |
+| `$STACK:` cookie in the program | none | you |
+
+So a program without a cookie may run with 32 KiB on one system and with 8 MB on the next. For a program that uses the C library, [Tasks and Scheduling](../03_exec/tasks_and_scheduling.md#stacks) suggests 64 KiB or more. A measured figure for a ReAction program is not available here.
+
+**One number is enough: the cookie.** The autodocs of `RunCommand()` and `CreateNewProc()` both count the cookie among the requests, and the larger value wins. A stack size in the icon that is not larger than the cookie therefore adds nothing; one that is smaller does no harm. Keep the icon value equal to the cookie or leave it at 0. That Workbench honors a cookie larger than the icon value follows from the autodoc; it was not tried here.
+
+The line in Step 2 prints what the program *got*. To learn what it *uses*, fill the free part of the stack with a pattern at the start and look at the end how much of the pattern is gone:
+
+```c
+#include <dos/dos.h>
+#include <proto/exec.h>
+#include <stdio.h>
+#include <string.h>
+
+#define FILL 0xA5A5A5A5UL
+
+static const char stack[] __attribute__((used)) = "$STACK: 100000";
+
+/* Fill the unused part of the stack, from its lower bound to a safe
+   distance below the caller's frame. Call it first in main(). */
+static void stack_mark(void)
+{
+    struct Task *me = IExec->FindTask(NULL);
+    uint32 *low = (uint32 *)me->tc_SPLower;
+    uint32 *high = (uint32 *)((uint32)__builtin_frame_address(0) - 1024);
+
+    while (low < high)
+        *low++ = FILL;
+}
+
+/* Bytes between the upper bound and the lowest word that was overwritten. */
+static uint32 stack_used(void)
+{
+    struct Task *me = IExec->FindTask(NULL);
+    uint32 *low = (uint32 *)me->tc_SPLower;
+
+    while (low < (uint32 *)me->tc_SPUpper && *low == FILL)
+        low++;
+    return (uint32)me->tc_SPUpper - (uint32)low;
+}
+
+static int work(int depth)              /* stands for the real program */
+{
+    char buffer[2000];
+
+    memset(buffer, depth, sizeof(buffer));
+    return depth == 0 ? buffer[0] : work(depth - 1) + buffer[1];
+}
+
+int main(void)
+{
+    struct Task *me = IExec->FindTask(NULL);
+
+    stack_mark();
+    printf("result %d\n", work(10));
+    printf("stack: %lu bytes given, %lu used\n",
+           (unsigned long)((uint32)me->tc_SPUpper - (uint32)me->tc_SPLower),
+           (unsigned long)stack_used());
+    return RETURN_OK;
+}
+```
+
+This example compiles; it was not run. Two limits of the method: it sees only the process that calls it, so a worker process needs its own pair of calls, and a function that reserves a large array without writing to it leaves the pattern intact. Exercise every part of the program, take the largest figure, and request about twice as much.
+
+An overflow of a process stack does not corrupt memory silently. Below the stack lie four inaccessible pages, and the crash report shows a data access just below the stack of the task; the debug kernel adds "Task hit stack guard page". [Crash Logs](../13_diagnostics/crash_logs.md#step-2-what-happened) has the table of fault addresses, [Tasks and Scheduling](../03_exec/tasks_and_scheduling.md#stacks) the picture, and the case that slips through: a large array that jumps over the 16 KiB.
 
 ## Step 3: The Makefile
 
@@ -159,7 +242,10 @@ check: build/$(NAME)
 dist: all check
 	rm -rf build/dist && mkdir -p build/dist/$(NAME)
 	cp build/$(NAME) README build/dist/$(NAME)/
-	cd build/dist && lha c ../$(DIST).lha $(NAME)
+	cp icons/$(NAME).info build/dist/$(NAME)/
+	cp icons/drawer.info build/dist/$(NAME).info
+	if [ -d catalogs ]; then cp -R catalogs build/dist/$(NAME)/Catalogs; fi
+	cd build/dist && lha c ../$(DIST).lha $(NAME) $(NAME).info
 
 clean:
 	rm -rf build
@@ -188,7 +274,8 @@ flowchart TD
     DBG -.->|"keep for every release"| KEEP["your store of .debug files"]
     EXE -->|"make check: objdump and<br/>tools/newlib_version.py"| CHK{"needs a newlib.library<br/>above MAX_NEWLIB?"}
     CHK -->|"yes"| STOP["make dist stops"]
-    CHK -->|"no"| LHA["build/hello-1.2.lha<br/>with hello/hello and<br/>hello/README"]
+    CHK -->|"no"| LHA["build/hello-1.2.lha with the drawer<br/>hello/ and its icon hello.info"]
+    ICO["icons/*.info and<br/>catalogs/, kept in<br/>the repository"] -->|"make dist copies them"| LHA
 ```
 
 `make all` ends at `build/hello`; only `make dist` runs the check and packs the archive. What the startup code and the stubs of `libc.a` do is described in [C Runtimes](c_runtimes.md#start-up).
@@ -207,6 +294,28 @@ Reasons for the less obvious lines:
 **Keep the `.debug` file of every release.** Without it the addresses in a user's crash report cannot be decoded. It is the counterpart of the archive, not a build product to delete.
 
 `DATE` makes each day's build different. For identical builds from identical sources, take the date of the last commit instead of `date`.
+
+### Catalogs in the Makefile
+
+A program with translations has two more kinds of generated file: the header with the string numbers, which the sources include, and one catalog per language. Both belong into the makefile, and `all` must depend on the catalogs, or `make dist` packs stale ones. With the description file `locale/hello.cd`, the header template `locale/strings_h.sd` and one translation `locale/<language>.ct` per language, add these lines in front of `.PHONY`:[^catrules]
+
+```make
+FLEXCAT   := flexcat
+LANGUAGES := german
+CATALOGS  := $(LANGUAGES:%=catalogs/%/$(NAME).catalog)
+
+all: $(CATALOGS)
+$(OBJ): src/$(NAME)_strings.h
+
+src/$(NAME)_strings.h: locale/$(NAME).cd locale/strings_h.sd
+	$(FLEXCAT) locale/$(NAME).cd $@=locale/strings_h.sd
+
+catalogs/%/$(NAME).catalog: locale/%.ct locale/$(NAME).cd
+	mkdir -p $(dir $@)
+	$(FLEXCAT) locale/$(NAME).cd $< CATALOG $@
+```
+
+What the three kinds of file contain, and each `flexcat` command on its own, is in [Making a Catalog](../11_libraries/making_catalogs.md#step-5-the-makefile-rule).
 
 ### Native Make
 
@@ -240,12 +349,15 @@ A similar check is worth having for the instruction set. The command in [Cross C
 
 ## Step 5: The Icon
 
-Without an icon, Workbench shows the program only if the user selects "show all files". The icon is a file with the program's name plus `.info`. It holds the image, the type, the stack size for a start from Workbench, and the **tool types**, strings that serve as options.
+Without an icon, Workbench shows the program only if the user selects "show all files". The icon is a file with the program's name plus `.info`. It holds the image, the type, the stack size for a start from Workbench, and the **tool types**.
 
-The file is normally drawn once, with an icon editor on the Amiga, and then kept in the repository as a binary file. If you have no image yet, this program creates one from the default image:
+Tool types are lines of text in the icon, by custom `KEY=value` or a bare `KEY`, that the user edits in the icon's information window. They are the options of a program that has no command line. Nearly all of them mean something only to the program itself, which reads them at the start. The two in the example below are common names and not system features: your program has to look for `PUBSCREEN` and open its window there, and `CX_PRIORITY` is read by programs that register as a commodity.
+
+The file is normally drawn once, with an icon editor on the Amiga, and then kept in the repository as a binary file. Which editor the system disk carries and how it imports a picture is described with the icon formats in [Menus, Requesters and Icons](../08_gui/menus_requesters_icons.md). If you have no image yet, this program creates an icon from the default image of the system. With a second argument `DRAWER` it writes the icon of a drawer instead:
 
 ```c
 #include <stdio.h>
+#include <string.h>
 #include <proto/dos.h>
 #include <proto/exec.h>
 #include <proto/icon.h>
@@ -258,20 +370,24 @@ int main(int argc, char **argv)
     struct DiskObject *icon;
     int32 error = 0;
 
-    if (argc != 2) {
-        printf("usage: mkicon PROGRAM\n");
+    BOOL drawer = (argc == 3 && strcmp(argv[2], "DRAWER") == 0);
+
+    if (argc != 2 && !drawer) {
+        printf("usage: mkicon NAME [DRAWER]\n");
         return RETURN_FAIL;
     }
-    /* The default image for tools; no icon file is read. */
-    icon = IIcon->GetIconTags(NULL, ICONGETA_GetDefaultType, WBTOOL,
+    /* The default image for tools or drawers; no icon file is read. */
+    icon = IIcon->GetIconTags(NULL, ICONGETA_GetDefaultType, drawer ? WBDRAWER : WBTOOL,
                               ICONA_ErrorCode, &error, TAG_DONE);
     if (icon == NULL) {
         printf("no default icon, error %ld\n", error);
         return RETURN_ERROR;
     }
     STRPTR *old_types = icon->do_ToolTypes;
-    icon->do_ToolTypes = tooltypes;
-    icon->do_StackSize = 100000;
+    if (!drawer) {
+        icon->do_ToolTypes = tooltypes;
+        icon->do_StackSize = 100000;    /* the same number as the $STACK: cookie */
+    }
     icon->do_CurrentX = icon->do_CurrentY = NO_ICON_POSITION;
 
     BOOL ok = IIcon->PutIconTags(argv[1], icon, ICONA_ErrorCode, &error, TAG_DONE);
@@ -297,35 +413,77 @@ tt PUBSCREEN=Workbench
 
 `-2147483648` is `NO_ICON_POSITION`: Workbench chooses the place. A developer's icon with fixed coordinates lands on top of others on the user's disk. A tool type in parentheses is switched off by convention, and shows the user that the option exists. `ICONA_ErrorCode` is a pointer to a 32-bit variable and gets a DOS error code.
 
-Your program reads the tool types of its own icon with `GetDiskObject()` and `FindToolType()`, using `WBStartup->sm_ArgList[0]`. Icon formats and scaling are described in [Menus, Requesters and Icons](../08_gui/menus_requesters_icons.md).
+The variant for a drawer, `mkicon RAM:hello DRAWER`, compiles and was not run. Copy its result to `icons/drawer.info`, and the icon of the program to `icons/hello.info`.
+
+**Getting the two files back to the build machine** is the one step that runs against the usual direction. `tools/os4run.py` of this repository carries a program into a guest and returns only what the program prints; it does not fetch files. Use one of the ways for whole files in [A System to Test On](test_system.md).
+
+Your program reads the tool types of its own icon with `GetDiskObject()` and `FindToolType()`; the code is in [Started from Workbench](../08_gui/workbench_startup.md), whose [Step 6](../08_gui/workbench_startup.md#step-6-make-the-icons) also lists the kinds of icon file a release needs and where each one lies. Icon formats and scaling are described in [Menus, Requesters and Icons](../08_gui/menus_requesters_icons.md).
 
 ## Step 6: The Archive
 
-Software for AmigaOS is distributed as an `.lha` archive with **one** directory at the top, so that unpacking does not scatter files over the user's directory. The archive may be made on another system. LhA 2.15 on the Amiga unpacks what the container's `lha` packed, keeps the time stamps and sets the `rwed` bits:[^lha]
+Software for AmigaOS is distributed as an `.lha` archive that unpacks to **one drawer and its icon**. `make dist` builds it from the program, the `README`, the two icons and the catalogs:
 
 ```text
-> lha -q x RAM:h.lha RAM:u/
-> list RAM:u all
-Directory "RAM:u/hello" on Wednesday 23-Dec-26
-hello                         68232 ----rwed Today     06:48:56
-README                           10 ----rwed Today     06:48:56
+hello/
+hello/Catalogs/german/hello.catalog
+hello/README
+hello/hello
+hello/hello.info
+hello.info
 ```
 
-In this test the target directory existed and was written with a `/` at the end.
+What each file is for, how the archive behaves when it is unpacked on the Amiga, which release to name in the `README`, what to test before publishing, and what is known about OS4Depot and installers, is the subject of [Shipping a Program](shipping_a_program.md).
 
-What belongs in it:
+---
 
-| File | Purpose |
+## One File With AltiVec
+
+A program for all machines must not contain AltiVec instructions outside the code that it calls after asking for the vector unit: an X5000, a Sam and an A1222 stop at the first one with an illegal instruction. The build therefore gives the vector option to **one source file** and to nothing else:
+
+```make
+# All files but one: no vector code anywhere.
+build/%.o: src/%.c Makefile | build
+	$(CC) $(CPPFLAGS) $(CFLAGS) -c -o $@ $<
+
+# The file with the vector routines. This rule is more specific and wins.
+build/mix_altivec.o: src/mix_altivec.c Makefile | build
+	$(CC) $(CPPFLAGS) $(CFLAGS) -maltivec -c -o $@ $<
+```
+
+What the compiler of the image does with the options:[^altivec]
+
+| Option | Effect in GCC 11.5.0 of the image |
 |---|---|
-| the program and its `.info` | |
-| the directory's own `.info`, one level up | without it Workbench does not show the drawer after unpacking |
-| `README`, license | requirements: system version, newlib version, libraries to install |
-| `Catalogs/<language>/<name>.catalog` | translations, made with `CatComp` or `flexcat` |
-| libraries that are not part of the system | with their own version string; never replace a newer one |
+| none | `<altivec.h>` stops with an error; no vector instruction at `-O2` or `-O3` |
+| `-maltivec` | AltiVec on. It switches on `-mabi=altivec` and `-mvrsave` by itself, so the function saves and sets `VRSAVE` |
+| `-maltivec -mabi=altivec` | the same object code as `-maltivec` alone; the second option is harmless and redundant |
+| `-mcpu=7400`, `-mcpu=7450`, `-mcpu=G4` | include `-maltivec`, and tune for that core |
+| `-maltivec` or such a `-mcpu` together with `-O3` | the compiler also turns **ordinary C loops** into vector code. At `-O2` it does not |
+| `-mcpu=e5500 -maltivec` | error: "AltiVec not supported in this target" |
+| `__attribute__((target("altivec")))` on one function | error: "target attribute or pragma changes AltiVec ABI". A separate file is the only way |
 
-The archives of [OS4Depot](https://os4depot.net/) need an additional description file. We did not check its format.
+The fifth row is why the option must never reach the whole program: with `-O3` the vector instructions appear in functions that never mention a vector, also in code that runs before your test.
 
-A package with several components can use `Utilities/Installer`, which the system disk carries. Its script language is not described in the SDK, where we found only an example script (`Examples/AHI`). For one program, a directory that the user can drag is enough.
+The linker joins such an object with ordinary ones without a message. The rest of the program selects the routine once, through a pointer:
+
+```c fragment
+uint32 unit = VECTORTYPE_NONE;
+IExec->GetCPUInfoTags(GCIT_VectorUnit, &unit, TAG_DONE);
+mix = (unit == VECTORTYPE_ALTIVEC) ? mix_altivec : mix_plain;
+```
+
+This is a fragment because it needs the second file; the complete pair is in [Floating Point and Vector Units](../17_powerpc/floating_point_and_vectors.md). Always keep the plain routine, and give vector data 16-byte alignment, which `malloc()` of newlib and clib2 does not promise: [C Runtimes](c_runtimes.md#differences-in-numbers). All of this was compiled and linked, not run.
+
+## A Build for the Profiler
+
+`-pg` works at build time with all three runtimes: the compiler inserts a call to `_mcount` at the start of every function. With newlib the program then links as it is. With clib2 and clib4 the link stops with "undefined reference to `_mcount`" until `-lprofile` is added.[^profile]
+
+```sh
+os4 ppc-amigaos-gcc -mcrt=newlib -O2 -pg -o prog_prof main.c
+os4 ppc-amigaos-gcc -mcrt=clib4 -O2 -pg -o prog_prof main.c -lprofile
+```
+
+The linked code contains the name `gmon.out`, the file that `gprof` reads, and the profile libraries of clib2 and clib4 refer to `performancemonitor.resource`. Whether a run writes a usable `gmon.out` was **not tested here**, and the resource has an open defect on the X5000 with kernel 54.57, [K13](../13_diagnostics/known_defects.md#k13-performancemonitorresource). If it does not work on your system, measure by hand with the time base, as [Performance](../17_powerpc/performance.md) shows.
 
 ---
 
@@ -395,8 +553,11 @@ Other things to look at: old `config.sub` files may not know the system name. Fi
 3. Archive the `.debug` file with each release.
 4. Let the release target fail if the program needs a newer newlib than you promise.
 5. Save icons without a position.
-6. Put one directory at the top of the archive, and name the requirements in the `README`.
-7. Unpack and start the finished archive on a clean system before you publish it.
+6. Put one drawer and its icon at the top of the archive, and name the requirements in the `README`.
+7. Unpack and start the finished archive on a clean system before you publish it; go through the [checklist](shipping_a_program.md#checklist).
+8. Measure the stack use and put the request into the `$STACK:` cookie.
+9. Give `-maltivec` to single files only.
+10. For a program with a window, register with application.library, so that the system can ask it to quit or to come to the front: [application.library](../08_gui/application_library.md).
 
 ---
 
@@ -423,7 +584,7 @@ if (argc != 0)
 
 ### 3. "My Stack Is Large Enough": Tested with Your Own Preferences
 
-The stack that your system gives can hide a request that is too small, because the largest of several requests wins. Print `tc_SPUpper - tc_SPLower` as in Step 2, and test on a system with default preferences, from the Shell and from Workbench.
+The stack that your system gives can hide a request that is too small, because the largest of several requests wins. Print `tc_SPUpper - tc_SPLower` as in Step 2, measure the use as in [How Much Stack?](#how-much-stack), and test on a system with default preferences, from the Shell and from Workbench.
 
 ### 4. "1.10 Is Older Than 1.9": Version as a Decimal Number
 
@@ -441,8 +602,11 @@ if (version > 1 || (version == 1 && revision > 9))
 | Symptom | Cause | Cure |
 |---|---|---|
 | `Version` finds no version | string removed by the optimizer, or no `$VER:` with the exact spelling | `__attribute__((used))`; check with `strings program \| grep VER` |
-| Program starts from the shell, not from Workbench | no icon, or the code uses `argv[0]` although `argc` is 0 | test `argc` first |
-| Workbench asks for a stack or the program crashes only there | stack size of the icon is smaller than the need | `do_StackSize` and `$STACK:` |
+| Program starts from the shell, not from Workbench | no icon, or the code uses `argv[0]` although `argc` is 0 | test `argc` first: [Started from Workbench](../08_gui/workbench_startup.md) |
+| The program crashes only when started from Workbench, with a data access just below its stack | the Shell gave more stack than the icon and the DOS minimum do | a `$STACK:` cookie with the measured need: [How Much Stack?](#how-much-stack) |
+| The drawer does not appear in Workbench after unpacking | its icon is missing at the top of the archive | `icons/drawer.info`, packed as `hello.info` beside `hello/` |
+| Illegal instruction on an X5000 or Sam, fine on a G4 | AltiVec code outside the selected routine | [One File With AltiVec](#one-file-with-altivec) |
+| `undefined reference to _mcount` | `-pg` with clib2 or clib4 | add `-lprofile` |
 | Old version string after a new build | object file not rebuilt | objects depend on the makefile, as above |
 | `make` on the Amiga: unknown command `mkdir -p` | AmigaDOS shell | `gmake` |
 | "requires newlib.library 53.xx" at the user | young C function | Step 4 |
@@ -466,21 +630,29 @@ Version strings, icons and LhA archives come from AmigaOS 3.x and look the same 
 ## References
 
 - SDK 54.25: `Documentation/Tools/BumpRev`, `Documentation/Tools/Make`, `Documentation/AutoDocs/icon.doc`, `workbench/workbench.h`, `Examples/`
+- SDK 54.25: `dos.doc/RunCommand`, `dos.doc/CreateNewProc`, `prefs/dos.h`, `workbench.doc/WorkbenchControlA`
 - Tests: build in the container `walkero/amigagccondocker:os4-gcc11`, checks with `Version`, `LhA` 2.15 and icon.library 53.16 in the guest
-- [OS4Depot](https://os4depot.net/)
 
 ## See Also
 
 - [Cross Compiling](cross_compiling.md)
+- [Shipping a Program](shipping_a_program.md)
+- [A System to Test On](test_system.md)
 - [C Runtimes](c_runtimes.md)
 - [Debugging Programs](debugging_programs.md)
+- [Porting Little-Endian Code and Assets](porting_little_endian_code.md)
+- [Started from Workbench](../08_gui/workbench_startup.md)
+- [Locale and Character Sets](../11_libraries/locale_and_charsets.md): catalogs
 - [ELF Executables](../04_executables/elf_executables.md): `$STACK:` in detail
 - [Menus, Requesters and Icons](../08_gui/menus_requesters_icons.md)
 - [Shell and Scripts](../05_dos/shell_and_scripts.md)
 
 [^program]: Built in the container and run on the emulated X5000; the second system had other preferences. The missing string was looked for in the finished file.
+[^stacksize]: The list of requests: `dos.doc/RunCommand`; for a new process `dos.doc/CreateNewProc`, tag `NP_StackSize`, which also says that values below the DOS preferences are ignored. 32,768: `MinProcStack_Default` in `prefs/dos.h`. 4,096 and "programs without a valid stack size number": `workbench.doc/WorkbenchControlA`, `WBCTRLA_GetDefaultStackSize`. 0 in a default icon: `workbench.doc`. None of the defaults was read back from a running system.
+[^altivec]: Tried with `ppc-amigaos-gcc` 11.5.0 of the image on a file that uses `vec_ld()`, `vec_add()` and `vec_st()`, on a function with vector arguments and on a plain C loop over `float` arrays: error messages, `-Q --help=target` for the implied options, and a comparison of the disassembled objects. The mixed link was done with a main program compiled without the option. Nothing of this was run on a machine.
+[^profile]: Linked in the image with each runtime; `_mcount`, `profil` and `_gmonparam` are symbols of the results, the two names are strings in `clib2/lib/libprofile.a` and `clib4/lib/libprofile.a`.
 [^make]: `Documentation/Tools/Make/README.AmigaOS` in the SDK.
+[^catrules]: The two rules are those of the linked guide, where each command was run, with the paths of this project. In this form they were checked with a dry run of `make` in the image, which prints the commands in the expected order; the catalogs were not built from this makefile.
 [^icon]: Created and read on the emulated X5000 with icon.library 53.16.
-[^lha]: Tried on the emulated X5000.
 [^bumprev]: `Documentation/Tools/BumpRev/BumpRev.doc` in the SDK.
 [^others]: Linux: Debian Policy on [versions](https://www.debian.org/doc/debian-policy/ch-controlfields.html) and [dependencies](https://www.debian.org/doc/debian-policy/ch-relationships.html), [desktop entries](https://specifications.freedesktop.org/desktop-entry-spec/latest-single/), [getrlimit(2)](https://man7.org/linux/man-pages/man2/getrlimit.2.html). Windows: [version](https://learn.microsoft.com/en-us/windows/win32/menurc/versioninfo-resource) and [icon resource](https://learn.microsoft.com/en-us/windows/win32/menurc/icon-resource), [shortcuts](https://learn.microsoft.com/en-us/windows/win32/shell/links), [stack size](https://learn.microsoft.com/en-us/windows/win32/procthread/thread-stack-size), [launch conditions](https://learn.microsoft.com/en-us/windows/win32/msi/launchcondition-table), [Microsoft Store](https://learn.microsoft.com/en-us/windows/apps/publish/). macOS: `Info.plist` keys for [version and icon](https://developer.apple.com/library/archive/documentation/General/Reference/InfoPlistKeyReference/Articles/CoreFoundationKeys.html) and [minimum system](https://developer.apple.com/library/archive/documentation/General/Reference/InfoPlistKeyReference/Articles/LaunchServicesKeys.html), [bundles](https://developer.apple.com/library/archive/documentation/CoreFoundation/Conceptual/CFBundles/BundleTypes/BundleTypes.html), [`ld`](https://keith.github.io/xcode-man-pages/ld.1.html) for the stack, [distribution](https://developer.apple.com/documentation/xcode/packaging-mac-software-for-distribution). AmigaOS 3.x: a package such as the [NDK 3.2](https://aminet.net/package/dev/misc/NDK3.2) is an LhA archive.

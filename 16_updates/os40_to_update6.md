@@ -162,7 +162,7 @@ The last package before the Final Edition brought the means to do without packag
 | workbench | 53.45 → 53.49 | menu item "Update software…"; also a string for the removal of an incomplete item in the requester |
 | version.library | 53.10 → 53.11 | release name |
 | Installation Utility | 53.9 → 53.11 | |
-| sb600ide.device, xena.resource (X1000 only) | 53.15, 53.1 | first files for the X1000 in this series |
+| sb600ide.device, xena.resource (X1000 only) | 53.15, 53.1 | first files for the X1000 in this series. `sb600ide.device` serves the IDE controller of the SB600 south bridge; the SATA ports have a driver of their own, `sb600sata.device`, which appears in these packages only with FE Update 2. Which file served the SATA ports before is not known: the X1000 discs were not available. See [AmigaOne X1000](../01_hardware/amigaone_x1000.md) |
 | Kicklayouts | 53.5 to 53.8 | one per machine |
 
 From here on, components were delivered one by one. That is why the Final Edition of 2014 contains many versions that no package had before.[^amiupdate]
@@ -192,7 +192,7 @@ One flaw is left in 53.34, for locking and unlocking alike. The count ignores th
 
 ## exec 53.34: Result of `Obtain()` and Cleared System Objects
 
-Kernel 53.34 in Update 5 changed two habits of exec on all six machines, and the read-me mentions neither.[^silent]
+Kernel 53.34 in Update 5 changed two habits of exec on all machines that the package serves (AmigaOne, Pegasos II, Sam440ep, Sam460ex and Classic), and the read-me mentions neither.[^silent]
 
 The default `Obtain()` and `Release()` of an interface used to return the reference count from *before* the call. Since 53.34 they return the *new* count. `DropInterface()` depends on that kind of information. After the release it looks at the count, and if it is zero, the interface is a clone and `IFLF_CLONE_EXPUNGE` is set, it calls `Expunge()`. Before, `DropInterface()` called `Release()` and nothing else.
 
@@ -266,7 +266,7 @@ When a program behaves differently after one of these updates, look here before 
 | 3 | ramlib reworked; usbsys got `USBScan`; massstorage got two firmware variables |
 | 4 | DOS uses vector ports; `IF` understands `LT` and `LE`; new locale and popupmenu libraries |
 | 5 | new meaning of the result of `Obtain()`; cleared system objects; DOS packet emulation; Radeon HD IDs; new pthreads |
-| 6 | the X1000 driver for its SATA ports |
+| 6 | `sb600ide.device`, the X1000 driver for the IDE view of its SB600 south bridge |
 
 ## Not Known
 

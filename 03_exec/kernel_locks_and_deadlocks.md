@@ -65,6 +65,8 @@ Neither task can go on, and a semaphore has no time limit. In a hung system the 
 5d168ab0 Shell Process                -> sem 021730b6 nest=1 queue=1 owner 60a16e20 Background CLI
 ```
 
+Each line reads: this task waits for this semaphore, which is held `nest` times by this owner while `queue` tasks wait. The lines were printed by a script of the emulator project that inspects the stopped guest from the host; it is not part of this knowledge base. What it does can be repeated by hand, and the steps are in [From a Waiting Task to the Owner of the Lock](../13_diagnostics/live_inspection.md#from-a-waiting-task-to-the-owner-of-the-lock). The two addresses are the page lock, ExecBase + 2410 with ExecBase at 0x022D7CB2, and the backend lock; the [lookup below](#lookup-identifying-a-lock) shows how to recognize them.
+
 Two waiting tasks alone would not freeze the machine. But the Shell Process also held the VM area lock, which every allocation needs. Workbench and other programs queued up for it. The process of a console window waited for a graphics lock, input.device waited for a lock of that process, and the keyboard and mouse tasks waited for input.device.[^victims]
 
 The order can be read directly in the code of `PageUnmap`. It takes the backend lock before the loop and the page lock once per page inside it:
@@ -130,7 +132,7 @@ Kernel command line: serial
 Registers pointing to code:
 ```
 
-The lock owners tell this hang from the first one. Five tasks waited for the same lock, and its owner was in no task list, because suspended tasks are kept elsewhere. The kernel has two functions that free pages, and both have the error, in 53.89, 54.30 and 54.57.
+The lock owners tell this hang from the first one. Five tasks waited for the same lock, and its owner was in no task list, because suspended tasks are kept elsewhere; [Crashed and Suspended Tasks](../13_diagnostics/live_inspection.md#crashed-and-suspended-tasks) says how to reach one all the same. The kernel has two functions that free pages, and both have the error, in 53.89, 54.30 and 54.57.
 
 ---
 
@@ -190,7 +192,7 @@ The task list of a hung system shows the pattern (excerpt, exec 53.89). `wait=00
 6ff4a4e0 task      20 wait     wait=00000010 recvd=80000000 alloc=8000ffff sp=6fef3e70  input.device
 ```
 
-On an emulator this list is read from the host: [Looking Inside a Running System](../13_diagnostics/live_inspection.md). On a real board there is no such view. [Diagnosing Hangs](../13_diagnostics/diagnosing_hangs.md) describes what the debug output can tell instead.
+On an emulator this list is read from the host: [Looking Inside a Running System](../13_diagnostics/live_inspection.md). The list above comes from the same script as the owner lines of hang 1; `tools/os4probe.py tasks` of this base prints the same fields. On a real board there is no such view. [Diagnosing Hangs](../13_diagnostics/diagnosing_hangs.md) describes what the debug output can tell instead.
 
 ---
 
@@ -340,20 +342,34 @@ The column for Linux describes code inside the kernel.[^others]
 
 The locks of the memory system are ordinary `SignalSemaphore` structures or exec mutexes. A semaphore nests: its owner can take it again. None of them has a name. To identify one in a hung system, compare the address with ExecBase and with the areas. The three in bold are the main actors in the hangs. Offsets are decimal unless marked.[^locks]
 
-| Lock | Where | Protects |
-|---|---|---|
-| **VM area lock** | structure at ExecBase + 652, there + 32 | the list of areas, and in practice every allocation |
-| memory mutex | ExecBase + 2384 | nothing in addition; only taken under the VM area lock by `AllocVecTagList()` |
-| pool list mutex | ExecBase + 2380 | the list of memory pools |
-| cache lock | each slab cache + 14 | slabs and free slots of one size |
-| **backend lock** | page backend + 14 | the pool of physical pages |
-| area lock | each VM area + 20 | allocation of addresses in this area |
-| resource map lock | each resource map + 44 | free lists and boundary tags |
-| page hash lock | each area + 176 | the table from address to page descriptor |
-| **page lock** | ExecBase + 2410 (0x96A) | the four lists of pages |
-| struct allocator lock | each struct allocator + 24 | page descriptors, boundary tags, tree nodes |
+| Lock | Kind | Where | Protects |
+|---|---|---|---|
+| **VM area lock** | semaphore | ExecBase + 652 holds a **pointer** to the VM area structure; the semaphore is at + 32 of that structure | the list of areas, and in practice every allocation |
+| memory mutex | mutex | ExecBase + 2384 | nothing in addition; only taken under the VM area lock by `AllocVecTagList()` |
+| pool list mutex | mutex | ExecBase + 2380 | the list of memory pools |
+| cache lock | semaphore | each slab cache + 14 | slabs and free slots of one size |
+| **backend lock** | semaphore | ExecBase + 648 (`Private04`) holds a **pointer** to the page backend; the semaphore is at + 14 of it | the pool of physical pages |
+| area lock | semaphore | each VM area + 20 | allocation of addresses in this area |
+| resource map lock | semaphore | each resource map + 44; the map is part of its area, at area + 232 | free lists and boundary tags |
+| page hash lock | semaphore | each area + 176 | the table from address to page descriptor |
+| **page lock** | semaphore | **inside** ExecBase, at + 2410 (0x96A) | the four lists of pages |
+| struct allocator lock | semaphore | each struct allocator + 24 | page descriptors, boundary tags, tree nodes |
 
 The area lock and the resource map lock of one area are 0x100 bytes apart.
+
+### From an Unknown Semaphore Address to Its Name
+
+A semaphore that a task waits for is recognized by `ln_Type` 15 at offset 8; its owner is at + 40 ([Layout of the Lock Objects](synchronization.md#layout-of-the-lock-objects)). To name it:
+
+1. **Compute the three fixed ones.** Read ExecBase, then the pointers at + 648 and + 652. The page lock is ExecBase + 2410, the backend lock the first pointer + 14, the VM area lock the second pointer + 32. In the hang of 53.89 shown above these were 0x022D861C, 0x021730B6 and 0x02173078.
+2. **A struct allocator?** The five allocator objects lie in the data of the kernel, at fixed addresses for one kernel file. For the stock kernel 53.89 with ExecBase at 0x022D7CB2 they were: `page` 0x022DBBCC, `vmarea` 0x022D9378, `boundary tag` 0x023723A0, `buddy_tag` 0x023723F4, `radix_tree_node` 0x023728A8; the lock is 24 bytes behind each. For other kernels their addresses were not noted.
+3. **An area, its resource map or its page hash?** Each area is one block of 15,360 bytes, so such a lock lies 20, 176 or 276 bytes behind the start of an area. The areas hang on lists in the VM area structure; the heads of these lists were not established well enough to give offsets here. The practical way is backwards: a page descriptor names its area at + 28 ([Memory System Internals](memory_system_internals.md#page-descriptor)).
+4. **A slab cache?** The kernel keeps all caches in one list, whose head was not determined. A page descriptor of a slab page names its cache at + 20, and the lock is 14 bytes behind that address.
+5. **None of these.** Then it is probably not a lock of the memory system: public semaphores are in `SemaphoreList` of ExecBase with a name, and locks of libraries lie in the data of their module ([Live Inspection](../13_diagnostics/live_inspection.md)).
+
+The two mutexes cannot be read this way. Whether the word at ExecBase + 2380 and + 2384 is the mutex object or a pointer to it was not noted, and the layout of a mutex object is not established, so its owner cannot be taken from a dump. This matters little in practice: the memory mutex is only taken by a task that already holds the VM area lock.
+
+**For which kernels do the offsets hold?** The page lock at ExecBase + 2410, the backend lock through + 648 and the VM area lock through + 652 were seen in the memory of hung systems with the stock kernels 53.89 and 54.30. The other rows were read in the disassembly of 54.30 only. For 54.57 none of the offsets was checked; test them before you rely on them, with the rule of step 1: a real semaphore has the value 15 at offset 8.[^lockversions]
 
 ### Who Takes the VM Area Lock
 
@@ -428,7 +444,7 @@ A freeze of this kind would look different from the two hangs: programs without 
 
 [^owners]: Stock 53.89 kernel on a hung emulated X5000: x5000-emu, `docs/os4-pager-deadlock.md` §2.2 and §2.3. The circle of page lock and allocator lock is in §3 of the same document.
 [^victims]: The same document, §2.3 and, for the VM area lock, `docs/os4-defects.md` §2.2. The victims were read in another run than the owner list above, with the same circle.
-[^third]: Lock owners read from the memory of the hung emulated X5000, kernel without any patch; the code from the kernel, in the stock 54.57 at 0x010652E4 and 0x01065324. The orders in 53.89, 54.30 and 54.57 were compared in the disassembly.
+[^third]: Lock owners read from the memory of the hung emulated X5000, kernel without any patch; the code from the kernel, in the stock 54.57 at 0x010652E4 and 0x01065324. The orders in 53.89, 54.30 and 54.57 were compared in the disassembly. Kernel addresses in these footnotes are link addresses; in a running X5000 the kernel's code lies 0x007FFF80 higher, see [Relocation](../02_boot/kicklayout_and_loader.md#relocation).
 [^alert]: x5000-emu, `docs/os4-defects.md` §2, emulated X5000. The error was read in the code of all three versions; a freeze of this kind was also seen with 54.57.
 [^graph]: Disassembly of exec 54.30.
 [^repair]: x5000-emu, `docs/os4-pager-deadlock.md` §7 and §10.
@@ -439,3 +455,4 @@ A freeze of this kind would look different from the two hangs: programs without 
 [^layers]: Recommended in `layers.doc/LockLayer`.
 [^probe]: Emulated X5000, the same line with 53.89 and 54.30. What `AVT_Wait` does not cover was read in the code.
 [^others]: AmigaOS 3.x: [NDK 3.2](https://aminet.net/package/dev/misc/NDK3.2), `exec.doc/Forbid` and `AllocPooled`, which say that `AllocMem()` and `FreeMem()` imply `Forbid()`; `exec.doc` has no function that checks locks or reports hung tasks. Linux: [lock order of the memory code](https://docs.kernel.org/mm/process_addrs.html), [lockdep](https://docs.kernel.org/locking/lockdep-design.html) and its [source](https://github.com/torvalds/linux/blob/master/kernel/locking/lockdep.c), the options `PROVE_LOCKING` and `DETECT_HUNG_TASK` in [`Kconfig.debug`](https://github.com/torvalds/linux/blob/master/lib/Kconfig.debug), [`preempt_disable()`](https://docs.kernel.org/locking/preempt-locking.html), [signal(7)](https://man7.org/linux/man-pages/man7/signal.7.html).
+[^lockversions]: 53.89: x5000-emu, `docs/os4-internals.md` §2.3 and `docs/os4-defects.md` §2.2, memory of a hung guest with ExecBase at 0x022D7CB2. 54.30: `docs/os4-pager-deadlock.md` §10, a hung guest with ExecBase at 0x0239ECC2, page lock at 0x0239F62C and backend lock at 0x0223B182. The addresses of the allocator objects are from the first document.

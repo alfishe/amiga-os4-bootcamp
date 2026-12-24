@@ -84,7 +84,7 @@ These recommendations follow from the placement rules above:[^jobs]
 | Software rendering, every frame | `BMATags_UserPrivate`, or plain memory + `WritePixelArray()` | Cached reads and writes, one upload |
 | Source for scaling or blending | Friend, or a supported format with `BMATags_Displayable` | Composition needs VRAM |
 | Alpha mask | Friend + `PIXF_ALPHA8` | One byte per pixel, usable as a mask |
-| Video frames (YUV) | `PIXF_YUV420P` where the driver composites it | Needs RadeonHD 2.1 or newer; refused by the Radeon 9000 |
+| Video frames (YUV) | `BMATags_PixelFormat, PIXF_YUV420P` and `BMATags_Displayable`, **no friend**, where the driver composites it: [YUV Sources](compositing.md#yuv-sources-video-frames) | Needs RadeonHD 2.1 or newer; refused by the Radeon 9000; with RadeonRX the code is there, but nothing was run |
 | Icon or one-bit mask | Standard planar bitmap | `BltTemplate()` and friends |
 
 ---
@@ -150,7 +150,7 @@ All this describes the RTG core (retargetable graphics) with the ATIRadeon drive
 
 `LockBitMapToBoardTagList()` is a different function for 3D drivers. It pins the bitmap in VRAM, but does **not** wait for the blitter and does not prepare CPU access.
 
-For a software renderer there is a type that needs no lock dance. A `BMATags_UserPrivate` bitmap never moves, so its address may be kept. From V54.233 on, `GetBitMapAttr()` returns it with `BMA_BASEADDRESS`, and the row length with `BMA_BYTESPERROW`. For older versions the autodocs disagree: the entry of `LockBitMapTagList()` offers the lock as the way to get address and row length, the one of `AllocBitMapTagList()` says that the lock should not be used on such a bitmap. The price for the fixed address: `CompositeTags()` cannot use the bitmap in hardware, neither as source nor as destination.
+For a software renderer there is a type that needs no lock dance. A `BMATags_UserPrivate` bitmap never moves, so its address may be kept. From V54.233 on, `GetBitMapAttr()` returns it with `BMA_BASEADDRESS`, and the row length with `BMA_BYTESPERROW`. For older versions the autodocs disagree: the entry of `LockBitMapTagList()` offers the lock as the way to get address and row length, the one of `AllocBitMapTagList()` says that the lock should not be used on such a bitmap. Which of the two holds on an older version was not tested. A program that must run there avoids the question: allocate the pixels as plain memory with `AllocVecTags()`, where address and row length are your own, and upload with `WritePixelArray()`. The price for the fixed address: `CompositeTags()` cannot use the bitmap in hardware, neither as source nor as destination.
 
 ### Example: a Gradient, Written Correctly into Any Format
 
@@ -209,7 +209,7 @@ int main(void)
         }
     }
     if (bm != NULL) {
-        IGraphics->WaitBlit();
+        IGraphics->WaitBlit();          /* what the autodoc asks for; see the note below */
         IGraphics->FreeBitMap(bm);
     }
     IExec->FreeVec(pix);
@@ -217,6 +217,8 @@ int main(void)
     return rc;
 }
 ```
+
+`WaitBlit()` before `FreeBitMap()` is what the autodoc asks for; for a bitmap on a card it does nothing. Here it does not matter, because the last operation was a lock, and a lock waits for the graphics chip. After a blit or a composite use the form in [Freeing a Bitmap That the GPU Still Reads](acceleration.md#freeing-a-bitmap-that-the-gpu-still-reads).
 
 ---
 

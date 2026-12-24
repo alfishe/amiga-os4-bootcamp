@@ -8,7 +8,7 @@
 
 ## Overview
 
-A regression is something that worked in one release and fails in a later one. This article follows the 38 [known defects](../13_diagnostics/known_defects.md) of this base through the three updates of AmigaOS 4.1 Final Edition: when each one appeared, when it went, which changes only look like errors, and what is mere suspicion. Read it before you install an update, and before you blame one for a problem. Symptoms and ways round are in [Known Defects](../13_diagnostics/known_defects.md), the modules of each update in the [Release Matrix](release_matrix.md).
+A regression is something that worked in one release and fails in a later one. This article follows 38 of the 39 [known defects](../13_diagnostics/known_defects.md) of this base through the three updates of AmigaOS 4.1 Final Edition (the 39th, L3 in loader 53.8, has no row here, because no later loader was disassembled): when each one appeared, when it went, which changes only look like errors, and what is mere suspicion. Read it before you install an update, and before you blame one for a problem. Symptoms and ways round are in [Known Defects](../13_diagnostics/known_defects.md); the defects of graphics drivers, 3D libraries and sound, most of which are not among the 38, are indexed in [Graphics, 3D and Sound Defects](../13_diagnostics/graphics_3d_sound_defects.md). The modules of each update in the [Release Matrix](release_matrix.md).
 
 ## How to Read the Tables
 
@@ -24,6 +24,7 @@ A regression is something that worked in one release and fails in a later one. T
 | exec 54.28 | the hotfix (54.30) and FE U3 repair the mutex error that can stop task switching |
 | FE U2 with hotfix | of the defects listed here FE U3 adds only two crashes in USB drivers (U1, U2), wrong handling of service names (N3) and errors of the performance monitor (K13); on the X5000 one error of trap handlers replaces another (K9 for K8). U1 needs a file with a long line in `DEVS:USB/fdclasses`. Programs that use `getaddrinfo()` gain |
 | hangs with FE U2 | do not expect a cure: the three known causes, K1, K2 and K7, are still in the code of FE U3. See [Diagnosing Hangs](../13_diagnostics/diagnosing_hangs.md) |
+| a system with Enhancer Software | the order of installation decides more than the update does. FE Update 2 installed over Enhancer 2.2 puts back sound.datatype 53.7, and WAV files (probably MP3 too) no longer open: [cause and repair](enhancer_software.md#wav-files-fail-after-fe-update-2-cause-and-repair). These collisions are not among the numbered defects below; see [Conflicts with FE Updates](enhancer_software.md#conflicts-with-fe-updates), and for errors that came with new versions of Nova, ogles2 and the Radeon drivers [Summary: Improvements and New Errors](enhancer_software.md#summary-improvements-and-new-errors) |
 | a support case after an update | compare the module version with the [defect tables](#known-defects-through-three-releases), then ask for a log of the debug kernel |
 
 ## Known Defects Through Three Releases
@@ -101,7 +102,7 @@ The new errors in this group have a pattern: F9, F10, N3 and U1 each came along 
 | [F6](../13_diagnostics/known_defects.md#f6-ngfs-loses-changes-at-dismount), [F7](../13_diagnostics/known_defects.md#f7-ngfs-with-an-invalid-root-directory) | NGFS: changes lost at dismount; crash with an invalid root directory | present, 54.34 | same file | same file | **open**; the file came with the X5000 disc |
 | [F8](../13_diagnostics/known_defects.md#f8-ngfcheck-repairs-only-a-part) | incomplete repair by `NGFCheck` | present, 54.23 | same file | same file | **open** |
 | [F9](../13_diagnostics/known_defects.md#f9-hard-links-in-the-root-of-ram) | hard link in the root of `RAM:` crashes the caller | correct, 53.172 | **present**, 54.24 | same file | **regression of FE U2**, open |
-| [F10](../13_diagnostics/known_defects.md#f10-waitforchildexit-misses-the-end-of-a-child) | `WaitForChildExit()` misses the end of a child | function is a stub | **present**, 54.112 | stated: repaired in 54.120; 54.136 not tested | new with the function; stated as fixed in 54.120 |
+| [F10](../13_diagnostics/known_defects.md#f10-waitforchildexit-misses-the-end-of-a-child) | `WaitForChildExit()` misses the end of a child | function is a stub | **present**, 54.112 | stated: repaired in 54.120; in 54.136 the call waited correctly in 13 of 13 tries, see [Processes](../05_dos/processes.md) | new with the function; stated as fixed in 54.120, so require dos 54.136, the first public version after that |
 | [N1](../13_diagnostics/known_defects.md#n1-name-functions-without-code) | name functions without code | present, 4.307 | present, same file | **fixed**, 4.370 | fixed in FE U3, not in its change log |
 | [N2](../13_diagnostics/known_defects.md#n2-network-interface-added-again) | interface added again | seen, 4.307 | same file | – | unknown |
 | [N3](../13_diagnostics/known_defects.md#n3-service-names-in-getaddrinfo) | service name gives port 0; no socket type gives an error | function had no code | the same | **present** | new, came with the repair of N1 |

@@ -94,6 +94,8 @@ sequenceDiagram
     A->>M: stwcx. 7, stored
 ```
 
+The kernel drops the reservation on purpose, with a dummy `stwcx.` in the code that loads the registers of the next task: [What a Task Switch Saves and Restores](../03_exec/tasks_and_scheduling.md#what-a-task-switch-saves-and-restores).
+
 Besides `lwarx`/`stwcx.`, a mutex, `Forbid()` or `Disable()` solve the problem.
 
 ### Order: a Card That Starts Too Early

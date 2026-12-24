@@ -8,7 +8,7 @@
 
 ## Overview
 
-The system processes are the tasks and processes that AmigaOS starts for itself: helpers of the kernel, drivers, file systems and the services of the desktop. An idle Workbench runs more than 90 of them, and their names turn up in task monitors, crash logs and the serial log. This page lists for each one who creates it, its priority and stack, what it waits for, and which operations stop without it. [Tasks and Scheduling](tasks_and_scheduling.md) explains what tasks, processes and priorities are, [From Startup to Workbench](../02_boot/startup_to_workbench.md) the order in which they appear.
+The system processes are the tasks and processes that AmigaOS starts for itself: helpers of the kernel, drivers, file systems and the services of the desktop. An idle Workbench runs more than 90 of them, and their names turn up in task monitors, crash logs and the serial log. This page lists for each one who creates it, its priority and stack, and which operations stop without it; the signals that the important ones wait for at rest are in [one table](#what-they-wait-for-at-rest). [Tasks and Scheduling](tasks_and_scheduling.md) explains what tasks, processes and priorities are, [From Startup to Workbench](../02_boot/startup_to_workbench.md) the order in which they appear.
 
 ---
 
@@ -37,7 +37,7 @@ flowchart TD
 
 Every process has a number, its process ID (PID), and stores the ID of its parent. The parent IDs of a running system do not always show the real creator.
 
-A parent ID of 0 means "started by a task", not "started by nobody": drivers and Kickstart modules start their processes that way. The parent may also be long gone. `Initial CLI`, process 6, starts the file systems, `ramlib`, `reaper.task`, `IPrefs`, `Workbench` and more, then ends with the Startup-Sequence, and its children go on naming 6 as their parent.
+A parent ID of 0 means "started by a task", not "started by nobody": drivers and Kickstart modules start their processes that way. The parent may also be long gone. `Initial CLI`, process 6, starts the file systems, `ramlib`, `reaper.task`, `IPrefs`, `Workbench` and more, then ends with the Startup-Sequence, and its children go on naming 6 as their parent. Not all of them were wanted by a script: the residents of the AFTERDOS pass are initialized on `Initial CLI`, so the process that such a resident creates, `reaper.task` for example, a resident of the kernel, gets 6 as its parent too.
 
 The parent is not always the owner either. A library that is loaded from disk is initialized on the process `ramlib`, so a server that it starts there becomes a child of `ramlib`: `string.gadget server`, `Camd Wait Proc` and `select.gadget prefs` all look as if `ramlib` had wanted them.[^parents]
 
@@ -67,7 +67,35 @@ Two groups are missing from the table, because nothing waited for them.
 
 "Not blocked" means that none of the tried operations needed the task within that time. A crash can do damage that a suspension cannot, such as a semaphore that is never released or memory left half changed.
 
-For diagnosis this suggests an order of suspicion. If the pointer moves and windows can be dragged, so that the desktop looks healthy, but programs that need a library from disk no longer start, the machine may have lost only `ramlib` or the disk driver. [Diagnosing Hangs](../13_diagnostics/diagnosing_hangs.md) goes on from there.
+For diagnosis this suggests an order of suspicion. If the pointer moves and windows can be dragged, so that the desktop looks healthy, but programs that need a library from disk no longer start, the machine may have lost only `ramlib` or the disk driver. Two tests from a Shell that still answers tell them apart: a command that is resident or already in memory and opens a library that is **not** in memory needs `ramlib` and the disk; a read of a file that was not read since the boot needs only the disk driver. [Diagnosing Hangs](../13_diagnostics/diagnosing_hangs.md#class-g-new-programs-do-not-start) has this case as a class of its own, and [Program Start](../04_executables/program_start.md#where-a-start-can-block) lists every station at which the start of a program can wait.
+
+### What They Wait For at Rest
+
+To judge a stopped system, compare `tc_SigWait` of a task with its value at rest. These are the masks of an idle Workbench, read from outside in one moment:[^waitmasks]
+
+| Task | `tc_SigWait` at rest | Reading |
+|---|---|---|
+| `idle.task` | 0, state running | it never waits |
+| `input.device` | 0x80000000 | one port |
+| `Workbench` | 0x80000000 | one port |
+| `ramlib` | 0x80001000 | a port and Ctrl-C |
+| `ramlib.support` | 0x80005000 | a port, Ctrl-C and Ctrl-E |
+| `reaper.task` | 0x00007000 | the three break signals Ctrl-C, Ctrl-D, Ctrl-E, used as its own signals |
+| `ELF Collector` | 0x00000100 | `SIGF_DOS` |
+| `p5020sata.device Port 0`, `Port 1` | 0xD000F000 | three allocated signals and the four break bits |
+| `USB stack` | 0xF8007000 | five allocated signals and three break bits |
+| `EHCI Controller Task Unit 0`, `1` | 0xBE009000 | |
+| `hub.usbfd` | 0x30000000 | |
+| `hid.usbfd` | 0xE0000000 | |
+| `HID Keyboard`, `HID Mouse` | 0x90001000, 0x80001000 | |
+| SmartFilesystem handler | 0xE0000100 | three signals and `SIGF_DOS` |
+| `CON/con-handler` | 0xA0000100 | |
+| `dos_filedir_notify` | 0x40001000 | |
+| `dos_signal_server` | 0x0000F000 | the four break bits |
+| `dos_lock_handler`, `dos_nbmd_process` | 0x00001100 | Ctrl-C and `SIGF_DOS` |
+| `compose.task` | **0x00000010** | `SIGF_SINGLE`, at rest |
+
+Three things to keep in mind. The upper bits are signals that the task allocated itself, counted down from bit 31, so the same task has the same mask in every boot only as long as it allocates in the same order; treat a different upper bit as a hint, not as a fault. A mask of 0x00000010 alone normally means "waits for a lock" and is the mark of a victim in a hang, but `compose.task` shows it at rest: it uses `SIGF_SINGLE` for its own purpose. And the table is one observation of exec 53.89; for the other systems the masks were not collected.
 
 ---
 
@@ -237,7 +265,7 @@ The driver task `P50x0 Ethernet` runs at priority 20 and the protocol stack at 0
 | `dos_filedir_notify` | stack 16376 | stack 20472 |
 | `ENV` handler | stack 16376; a `CON:` window waits for it | stack 32760; a `CON:` window does not |
 
-The rest of the update is in [What Update 2 Changed](../00_overview/update2_changes.md).
+The rest of the update is in [What FE Update 2 Changed](../00_overview/update2_changes.md).
 
 ### Update 3
 
@@ -297,3 +325,4 @@ If you want to repeat the suspension test, do it on a system without unsaved wor
 [^wb]: Emulated X5000, names and priorities from the running system.
 [^wbpri]: The later session was watched for 6 seconds. No module of that system disk contains a direct call with this constant, and the two systems start different commodities.
 [^u3]: One list from the emulated X5000 with exec 54.57, compared with Update 2 by name and priority. That the boot drivers are a sign of a stack that did not take over is our conclusion.
+[^waitmasks]: Task list of an idle emulated X5000 with exec 53.89, read with the task script of x5000-emu from the stopped guest; `tools/os4probe.py` and `taskstack.py` of [Live Inspection](../13_diagnostics/live_inspection.md) print the same field. The names of the bits: `dos/dos.h` (`SIGBREAKF_CTRL_C` 0x1000 to `SIGBREAKF_CTRL_F` 0x8000) and `exec/tasks.h` (`SIGF_SINGLE` 0x10, `SIGF_DOS` 0x100).

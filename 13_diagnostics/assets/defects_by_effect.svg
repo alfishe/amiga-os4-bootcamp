@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 588" font-family="'Menlo','Consolas','Courier New',monospace" font-size="12">
 <title>Known defects by area and worst effect</title>
-<desc>The 38 entries of the list, placed in a grid of seven areas and four kinds of effect. Kernel: K1, K2, K7 and K10 stop the system; K4, K8, K9 and K13 crash the task; K3, K5, K6, K11 and K12 give wrong results or reports. Data loss is found only in the area of files: F3, F6, F8. Entries that an update repaired are marked fixed.</desc>
+<desc>The 39 entries of the list, placed in a grid of seven areas and four kinds of effect. Kernel: K1, K2, K7 and K10 stop the system; K4, K8, K9 and K13 crash the task; K3, K5, K6, K11 and K12 give wrong results or reports. Data loss is found only in the area of files: F3, F6, F8. Entries that an update repaired are marked fixed.</desc>
 <rect x="0" y="0" width="1000" height="588" rx="6" fill="#1e1e2e"/>
 <text x="500" y="28" fill="#cdd6f4" text-anchor="middle" font-size="15" font-weight="bold">Known defects by area and by the worst effect an entry describes</text>
 <text x="20" y="62" fill="#cdd6f4" font-size="13" font-weight="bold">Area</text>
@@ -52,6 +52,8 @@
 <text x="228" y="233.85" fill="#cdd6f4" text-anchor="middle" font-size="11">L1 fixed?</text>
 <rect x="279" y="218" width="90" height="24" rx="3" fill="#a6e3a1" fill-opacity="0.1" stroke="#a6e3a1" stroke-width="1.5" stroke-dasharray="4 3"/>
 <text x="324" y="233.85" fill="#cdd6f4" text-anchor="middle" font-size="11">L2 fixed</text>
+<rect x="798" y="218" width="90" height="24" rx="3" fill="#89b4fa" fill-opacity="0.3" stroke="#89b4fa" stroke-width="1.5"/>
+<text x="843" y="233.85" fill="#cdd6f4" text-anchor="middle" font-size="11">L3</text>
 <rect x="14" y="256" width="972" height="70" rx="5" fill="#313244" stroke="#585b70" stroke-width="1"/>
 <text x="26" y="278" fill="#cdd6f4" font-size="15" font-weight="bold">F</text>
 <text x="46" y="277" fill="#a6adc8">Files, DOS</text>

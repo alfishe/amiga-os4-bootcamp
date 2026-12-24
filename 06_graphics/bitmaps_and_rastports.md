@@ -10,11 +10,11 @@
 
 A **bitmap** is a rectangle of pixels in memory: a screen, the contents of a window, a picture you loaded. A **RastPort** is the drawing tool that works on a bitmap. It knows the colors, the font, the drawing mode and the current position, and every call such as `RectFill()` or `Text()` takes one as its first argument. With these two objects a program draws in windows, prepares pictures off-screen and copies them to where they are needed. Both belong to graphics.library.
 
-This article shows how to allocate a bitmap, how to draw into it with the right colors, how to copy it, and how the pixels lie in memory. You should know how to call a library through its interface ([Libraries and Interfaces](../03_exec/libraries_and_interfaces.md)) and have seen a window opened. Where a bitmap is stored and how to reach its pixels directly is the subject of [Framebuffers and VRAM](framebuffers_and_vram.md).
+This article shows how to allocate a bitmap, how to draw into it with the right colors, how to copy it, and how the pixels lie in memory. You should know how to call a library through its interface ([Libraries and Interfaces](../03_exec/libraries_and_interfaces.md)) and have seen a window opened ([Intuition on OS 4](../08_gui/intuition_os4.md#basic-use)). Where a bitmap is stored and how to reach its pixels directly is the subject of [Framebuffers and VRAM](framebuffers_and_vram.md).
 
 The functions are those of 1985: a `RastPort` with pens, drawing modes and a font. Behind them are bitmaps with 32 bits per pixel, on a card that knows no pens. So **two color systems live side by side**: the *pen*, a number that a palette translates into a color, and the color itself, 0xAARRGGBB with a byte each for alpha (opacity), red, green and blue. Each call belongs to one of the systems. If you mix them, you get no error message, only the wrong color.
 
-Most calls for true color need graphics.library V54, which came with the Final Edition. `BltBitMapTags()` and the color tags of `SetRPAttrs()` are older (V51), and so is `AllocBitMapTags()` (V53.7).[^versions]
+Most calls for true color need graphics.library V54, which came with the Final Edition ([which release carries which V number](../00_overview/os_versions.md#milestones-for-developers)). `BltBitMapTags()` and the color tags of `SetRPAttrs()` are older (V51), and so is `AllocBitMapTags()` (V53.7).[^versions]
 
 ---
 
@@ -103,6 +103,8 @@ Where a bitmap is stored, when it moves and how to lock it is the subject of [Fr
 #define BMATags_UserPrivate                (TAG_USER+17)
 ```
 
+`BMATags_Displayable` says that the bitmap may be put into the memory of the graphics card; the autodoc equates it with the old flag `BMF_DISPLAYABLE`. Hardware composition needs it, and a bitmap for a screen needs it. It is a permission, not a placement: where the bitmap really lies is in [Where a New Bitmap Goes](framebuffers_and_vram.md#where-a-new-bitmap-goes).
+
 Which tags you need depends on who fills the bitmap and where it goes:
 
 | Purpose | Tags |
@@ -113,7 +115,7 @@ Which tags you need depends on who fills the bitmap and where it goes:
 
 ### What the Friend Does
 
-The *friend* is an existing bitmap that the new one should resemble, so that copies between the two need no conversion. It is usually explained as a matter of speed. It also seems to pass on its **palette**, and that would be the reason why pens work in a bitmap with a friend and fail in one without. The palette is our conclusion; the colors are measured:[^palette]
+The *friend* is an existing bitmap that the new one should resemble, so that copies between the two need no conversion. It is usually explained as a matter of speed. It also seems to pass on its **palette**, and that would be the reason why pens work in a bitmap with a friend and fail in one without. The friend supplies the format, and nothing else is shared: the new bitmap has its own memory, its content is independent of the friend, and it stays valid when the friend is freed. The palette is our conclusion; the colors are measured:[^palette]
 
 | `SetAPen()`, then `RectFill()` | Friend: screen | Private ARGB, no friend |
 |---|---|---|
@@ -280,6 +282,41 @@ After blending, the alpha of the *source* is in the destination: an opaque bitma
 
 Overlapping copies inside one bitmap were correct in the one case tried, a shift of four pixels to the right. Which of these functions uses the graphics processing unit (GPU) is in [Acceleration](acceleration.md).
 
+### Shapes with a Mask: from BltMaskBitMapRastPort() to Alpha
+
+A sprite, an icon or a brush is a rectangle of which only a shape should be drawn. Code from AmigaOS 3.x does that with a *mask*, one bit per pixel, and `BltMaskBitMapRastPort()`. The call still exists with its old description: a single bit plane as mask, and one of two minterms. On AmigaOS 4 there are three ways, and the newest is the simplest:[^mask]
+
+| Way | Transparency lives in | Edges | Call |
+|---|---|---|---|
+| Alpha in the picture | the alpha byte of each pixel of a 32-bit source | soft, 256 steps | `BltBitMapTags()` with `BLITA_UseSrcAlpha`, or `CompositeTags()` |
+| Separate 8-bit mask | an array of one byte per pixel | soft | `BltBitMapTags()` with `BLITA_AlphaMask`, or a `PIXF_ALPHA8` bitmap as `COMPTAG_SrcAlphaMask` |
+| One-bit mask, as in 3.x | a bit plane | hard | `BltMaskBitMapRastPort()`, or `BltBitMapTags()` with `BLITA_MaskPlane` |
+
+```c fragment
+/* A sprite with alpha in its pixels, drawn into a window. */
+int32 r = IGraphics->BltBitMapTags(
+    BLITA_Source,      sprite,                  /* 32-bit bitmap, straight alpha */
+    BLITA_Dest,        win->RPort,
+    BLITA_DestType,    BLITT_RASTPORT,          /* clipped like every RastPort call */
+    BLITA_DestX,       x,
+    BLITA_DestY,       y,
+    BLITA_Width,       w,
+    BLITA_Height,      h,
+    BLITA_UseSrcAlpha, TRUE,
+    TAG_DONE);
+if (r != -1) { /* failed, see the table of return values above */ }
+```
+
+What a port has to decide:
+
+- **Keep the one-bit mask** if the graphics are planar or CLUT pictures with a mask plane and should stay that way. The old call was not tried here on a bitmap of a graphics card. Its autodoc asks for a mask with the dimensions of the source's planes, which says nothing for a bitmap that has no planes; if you keep it, test it with a source in video memory.
+- **Convert once at load time** for everything else: make a 32-bit bitmap and set alpha to 0xFF where the mask bit is 1 and to 0x00 where it is 0. From then on one call draws the sprite, with the blending measured in the table above, and `CompositeTags()` can do it on the graphics chip. picture.datatype delivers pictures with alpha in this form already ([DataTypes](../11_libraries/datatypes.md)).
+- `BLITA_AlphaMask`, `BLITA_UseSrcAlpha` and `BLITA_UseDestAlpha` (the autodoc misspells the last one) exclude one another, and `BLITA_MaskPlane` cannot be combined with any of them. Alpha blits ignore `BLITA_Minterm`. The row length that the driver wants for an alpha mask comes from `GetBoardBytesPerRow()`.
+- A blit with a mask **from** the RastPort of a smart-refresh window does not work, says the autodoc. Keep sources in bitmaps of your own.
+- Remember what blending does to the destination's alpha. Into a window it does not matter; into a bitmap that is blended again later, use `CompositeTags()`.
+
+The fragment uses tags whose effect was measured for this article; the two mask tags were not tried.
+
 ---
 
 ## Clipping for Off-Screen Drawing
@@ -404,10 +441,12 @@ To show the label in a window: `BltBitMapRastPort(bm, 0, 0, window->RPort, x, y,
 |---|---|---|
 | Some rectangles and texts in a window | draw directly into `window->RPort` | a bitmap in between: it costs memory and a copy |
 | Picture that is redrawn often | off-screen bitmap with friend, one copy | many drawing calls in the visible window, which can flicker |
+| Sprite or icon with a shape | 32-bit bitmap with alpha, `BLITA_UseSrcAlpha` or `CompositeTags()` | a one-bit mask for new graphics |
+| Animation at the rate of the monitor | [Full Screen and Frame Loop](fullscreen_and_frame_loop.md) | a loop of drawing calls without a clock |
 | Pixels computed by the CPU | array and `WritePixelArray()` | `WritePixelColor()` for each pixel |
 | Scaling, transparency, many sprites | `CompositeTags()` | `BitMapScale()`; `BLITA_UseSrcAlpha`, which ran on the CPU where it was measured |
 | A bitmap larger than the card accepts | tiles, or an array in memory | one huge bitmap: it ends up in [system memory](framebuffers_and_vram.md#where-a-new-bitmap-goes) |
-| Load an image file | `picture.datatype` | a file parser of your own |
+| Load an image file | `picture.datatype`: [DataTypes](../11_libraries/datatypes.md) | a file parser of your own |
 
 ---
 
@@ -503,6 +542,8 @@ Most of 3.x still works as it did: the RastPort functions, `BltBitMap()` with mi
 - `bm->Planes[0]` and `bm->BytesPerRow` say nothing about a screen or window bitmap, and `BMA_FLAGS` is 0 for the bitmaps of a card.
 - Write masks and color cycling need a palette, thus a CLUT screen.
 - `BitMapScale()` works, but `CompositeTags()` replaces it.
+- `BltMaskBitMapRastPort()` exists, but shapes are better drawn with alpha: [Shapes with a Mask](#shapes-with-a-mask-from-bltmaskbitmaprastport-to-alpha).
+- Sources written for CyberGraphX need other calls and can collide with names of graphics.library: the table of old and new calls in [Choosing the Right API](../15_references/api_selection.md#graphicslibrary-picasso96-cybergraphx).
 - Blitter nodes and `OwnBlitter()` have no relation to the graphics card.
 
 For the `p96…` functions of Picasso96 there are successors in graphics.library, for example `AllocBitMapTags()`, `LockBitMapTags()` and `WritePixelArray()`. The pixel format numbers of the RGB formats are the same as the old `RGBFB_` values.[^p96]
@@ -553,7 +594,10 @@ The comparison ends at the drawing model.[^others] A RastPort resembles a cairo 
 - [Compositing](compositing.md)
 - [Acceleration](acceleration.md)
 - [Displays and Modes](displays_and_modes.md)
+- [Full Screen and Frame Loop](fullscreen_and_frame_loop.md) — the off-screen bitmap in a game loop
+- [Graphics Evolution](graphics_evolution.md) — which generation of calls to use
 
+[^mask]: `graphics.doc/BltMaskBitMapRastPort`, unchanged from 3.x, and `graphics.doc/BltBitMapTagList` with its notes, from which the exclusions, the remark on minterms and the smart-refresh limit are taken; `graphics/blitattr.h`; `graphics/composite.h` for `COMPTAG_SrcAlphaMask`. The advice to convert is ours.
 [^measured]: Pixel values in this article were read back on the emulated X5000 with graphics.library 54.226 and a screen of 1280 × 800 in 32-bit ARGB, where no other source is named.
 [^versions]: `graphics.doc`, entries of the functions, and `graphics/gfx.h`. V54: `RectFillColor()`, `ReadPixelColor()`, `WritePixelArray()`, `BMA_ISRTG`, `BMA_BITSPERPIXEL` and `BMA_PIXELFORMAT`.
 [^formats]: The color was written to the first pixel and the memory read through a lock, on the emulated X5000.

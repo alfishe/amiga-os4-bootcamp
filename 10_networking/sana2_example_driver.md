@@ -4,7 +4,7 @@
 
 <!-- type: guide -->
 
-> **Applies to**: AmigaOS 4.1 Final Edition with Roadshow (`bsdsocket.library` 4.307); built with GCC 11 and run on an emulated X5000 with kernel 53.89
+> **Applies to**: AmigaOS 4.1 Final Edition with Roadshow (`bsdsocket.library` 4.307); the SANA-II part was built with GCC 11 and run on an emulated X5000 with kernel 53.89, before the two additions named in Step 1; the two other files are compiled only
 
 ## Overview
 
@@ -12,7 +12,7 @@
 
 Behind its "cable" sits one virtual host with the address x.y.z.2. The function `softpeer_answer()` plays this host: it turns an ARP (Address Resolution Protocol) request or a ping into the reply and returns TRUE. A real driver has the card in its place. Because nothing else is on the cable, you can test the whole way from `ping` through the TCP/IP stack to the driver and back without hardware.
 
-The listing is complete for everything that is specific to SANA-II. The frame of an Exec device around it is the one in [Exec Device Skeleton](../14_driver_development/exec_device_skeleton.md).
+The driver consists of three files, and all three are printed: the SANA-II part on this page, the frame of an Exec device around it and the virtual host in [Frame and Virtual Host](sana2_example_frame.md). Their status differs. The SANA-II part is the code that carried `ping` on the emulated X5000. The frame and the virtual host of that run were not kept; the two files printed there were written again along the [Exec Device Skeleton](../14_driver_development/exec_device_skeleton.md), compile and link with the first, and were **not run**. Read "the example passed" below as a statement about the SANA-II part.
 
 ## Prerequisites
 
@@ -53,7 +53,7 @@ flowchart LR
 | `flush()`, `flush_all()` | unit task | sends requests back: offline, abort, flush |
 | `event()` | unit task | answers waiting `S2_ONEVENT` requests |
 
-The unit task owns all lists. The mutex exists only because `OpenDevice()` and `CloseDevice()` change the list of openers in the caller's context.
+The unit task owns all lists, and before it ends it replies what is still in them and at its port with `IOERR_ABORTED`: the list of orphan reads and the list of event requests belong to the unit, not to an opener, and would otherwise keep requests of a caller that closed without collecting them. The mutex exists only because `OpenDevice()` and `CloseDevice()` change the list of openers in the caller's context.
 
 One `ping`, followed through these functions:
 
@@ -81,13 +81,17 @@ sequenceDiagram
 
 *The write is answered before the virtual host replies. Before the first ping the same round runs with type 0x0806, for ARP.*
 
-## Step 1: Start from the Device Skeleton
+## Step 1: Lay Out the Files
 
-Not shown in the listing, because it is the same as in the [skeleton](../14_driver_development/exec_device_skeleton.md): the resident tag, open and close with their checks, start and end of the task, `AbortIO()` (sets `io_Error` to `IOERR_ABORTED` and `abort` to TRUE, signals the task) and `NSCMD_DEVICEQUERY` with `NSDEVTYPE_SANA2`.
+| File | Content | Status |
+|---|---|---|
+| `softpeer.c` | everything that is specific to SANA-II: [Step 2](#step-2-the-sana-ii-part) | ran on the emulated X5000. Two additions are newer than that run: `transmit()` passes the frame length to `softpeer_answer()`, and `unit_task()` replies the requests that are left when it quits. With them: compiles; not run |
+| `softpeer_dev.c` | resident tag, init, open and close with their checks, start and end of the task, `AbortIO()`, `NSCMD_DEVICEQUERY`: [Frame and Virtual Host](sana2_example_frame.md#the-device-frame) | compiles; not run |
+| `softpeer_host.c` | `softpeer_answer()`, the virtual host: [Frame and Virtual Host](sana2_example_frame.md#the-virtual-host) | compiles; not run |
 
-The body of `softpeer_answer()` is not printed either; the listing only declares it. It gets the frame, writes the reply over it and returns TRUE, or returns FALSE if the virtual host does not answer.
+The first two files share `struct Base` and `struct Opener`. Both listings print them, so that each is a complete file; in your project, move the two structures into a header.
 
-## Step 2: Add the SANA-II Part
+## Step 2: The SANA-II Part
 
 ```c
 /* softpeer.device: a SANA-II Ethernet driver without hardware.  Behind its
@@ -252,7 +256,7 @@ static void receive(struct Base *b, const uint8 *f, uint32 size)
         deliver(b, &b->orphans, f, size, TRUE);      /* else the frame is lost */
 }
 
-extern BOOL softpeer_answer(uint8 *frame);   /* the other end of the cable */
+extern BOOL softpeer_answer(uint8 *frame, uint32 size);   /* the other end of the cable */
 
 static void transmit(struct Base *b, struct IOSana2Req *io)
 {
@@ -277,7 +281,7 @@ static void transmit(struct Base *b, struct IOSana2Req *io)
     }
     /* A real card starts its DMA here and replies when the frame has left. */
     finish(b, io, 0, 0);
-    if (softpeer_answer(f))
+    if (softpeer_answer(f, size))
         receive(b, f, size);             /* real card: after the receive interrupt */
 }
 
@@ -354,6 +358,11 @@ void unit_task(struct Base *b)
             command(b, (struct IOSana2Req *)m);
         IExec->MutexRelease(b->mutex);
     }
+    IExec->MutexObtain(b->mutex);        /* the last opener has closed: reply */
+    while ((m = IExec->GetMsg(port)) != NULL)   /* what it left behind */
+        finish(b, (struct IOSana2Req *)m, IOERR_ABORTED, 0);
+    flush_all(b, IOERR_ABORTED, FALSE);  /* orphan reads and S2_ONEVENT requests */
+    IExec->MutexRelease(b->mutex);
     IExec->Forbid();                     /* ends when Exec removes the task */
     b->state = 0;
     IExec->Signal(b->waiter, SIGF_SINGLE);
@@ -443,18 +452,36 @@ void begin_io(struct Base *b, struct IOSana2Req *io)
 }
 ```
 
-## Step 3: Add the Duties of a Real Driver
+## Step 3: Add the Frame and the Virtual Host
 
-Two duties are left out, and a real driver must add them:[^duties]
+The two other files are in [SANA-II Example Driver: Frame and Virtual Host](sana2_example_frame.md), each as a complete listing:
+
+- `softpeer_dev.c` is the [device skeleton](../14_driver_development/exec_device_skeleton.md) with one unit. Its `Open()` creates the record of the opener and calls `attach()`, its `BeginIO()` calls `begin_io()`, and its `AbortIO()` sets `io_Error` to `IOERR_ABORTED` and `abort` to TRUE and signals the task.
+- `softpeer_host.c` contains `softpeer_answer()`. It gets a complete frame and its length, writes the reply over it and returns TRUE, or returns FALSE if the virtual host does not answer.
+
+The same article answers whether a SANA-II driver needs a [68k jump table](sana2_example_frame.md#does-a-sana-ii-driver-need-a-68k-jump-table): not for Roadshow.
+
+## Step 4: Add the Duties of a Real Driver
+
+Some duties are left out, and a real driver must add them:[^duties]
 
 - A second `S2_SANA2HOOK`, or one after the first read or write, must fail with `IOERR_UNITBUSY`. The example accepts it.
 - `S2_ONEVENT` with an event that the driver does not know must return at once with `S2ERR_NOT_SUPPORTED` and `S2WERR_BAD_EVENT`. The example lets it wait.
+- The statistics commands, type tracking and the multicast list are missing; see [The Command Set](sana2_drivers.md#the-command-set) for what each one is for.
+- `Open()` refuses a request shorter than `struct IOSana2Req`, as revision 3.1 demands ("must reject all open requests with a request structure that is too short, e.g. an IOStdReq"). The proposal for revision 4 demands the opposite, so that a program can send `NSCMD_DEVICEQUERY` without knowing the device class. The two texts conflict; which rule the shipped drivers follow was not examined.
 
 For a card, replace `softpeer_answer()` with the descriptor rings and the interrupt server described in [Interrupts and DMA](sana2_drivers.md#interrupts-and-dma-in-a-real-driver). The comments in `transmit()` mark the two places.
 
-## Step 4: Bring the Interface Up
+## Step 5: Build It and Bring the Interface Up
 
-Build with `-O1`: a module has no C library, and with more optimization gcc turns the function `move()` into a call of `memcpy()`. Copy the driver to `RAM:` and write an interface file, for example `DEVS:NetInterfaces/softpeer`:
+```sh
+ppc-amigaos-gcc -mcrt=newlib -std=gnu99 -O1 -Wall -Wextra -nostartfiles -nostdlib \
+    -o softpeer.device softpeer_dev.c softpeer.c softpeer_host.c
+```
+
+Build with `-O1`: a module has no C library, and with more optimization gcc turns the function `move()` into a call of `memcpy()`. With `-nostdlib` the linker reports such a call instead of binding it to a C library that nobody has opened. The three files link without an unresolved symbol.[^build]
+
+Copy the driver to `RAM:` and write an interface file, for example `DEVS:NetInterfaces/softpeer`:
 
 ```text
 device=RAM:softpeer.device
@@ -503,11 +530,13 @@ These are the cases that the example passed with a test program as its only user
 ## See Also
 
 - [SANA-II Network Drivers](sana2_drivers.md): the rules behind the code
-- [Exec Device Skeleton](../14_driver_development/exec_device_skeleton.md): the other half of the example
+- [SANA-II Example Driver: Frame and Virtual Host](sana2_example_frame.md): the two other files
+- [Exec Device Skeleton](../14_driver_development/exec_device_skeleton.md): the frame, explained step by step
 - [PCI Drivers](../14_driver_development/pci_drivers.md): registers, interrupts and DMA of a real card
 - [bsdsocket.library](bsdsocket.md): the socket API on top of the stack
 
 [^duties]: SANA-II specification; the first duty is in the proposal for revision 5.
-[^example]: Run on the emulated X5000 with kernel 53.89, with Roadshow and `bsdsocket.library` 4.307.
+[^example]: Run on the emulated X5000 with kernel 53.89, with Roadshow and `bsdsocket.library` 4.307, with the SANA-II part of Step 2 as it was before the frame length for `softpeer_answer()` and the flush at the end of `unit_task()` were added, and a frame and virtual host that are not the files printed in [Frame and Virtual Host](sana2_example_frame.md).
 [^again]: Both observations are from the emulated X5000; the crash with `rtl8139.device` was observed once. The return value of `RemoveNetInterface` was seen in the same runs. The missing `memcpy`: the listing compiled with GCC 11 at `-O1` and `-O2`; only the second object refers to `memcpy`.
-[^tests]: Test program on the emulated X5000, kernel 53.89; it also made an ARP exchange.
+[^tests]: Test program on the emulated X5000, kernel 53.89; it also made an ARP exchange. The frame of that run was not the printed `softpeer_dev.c`, so repeat checks 5 and 6, which exercise `AbortIO()` and the unloading, with your own build.
+[^build]: Compiled and linked with GCC 11 of the cross toolchain; `nm` shows no undefined symbol in the result. The file was not loaded on a system.

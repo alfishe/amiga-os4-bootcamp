@@ -64,11 +64,13 @@ The release string is less precise than the number. It does not contain the word
 | FE Update 1 | 31 Dec 2016 | archive | 53.89 (28.11.2016) | 53.15 (28.12.2016) | Final Edition | fixes in all areas, MUI 5, MiniGL 2.21 |
 | FE Update 2 | 23 Dec 2020 | archive, two builds | 54.28 (21.12.2020) | 53.17 | FE Update 1 | more than 200 components, new functions in exec and dos |
 | FE Update 2, Hotfix | 12 Jan 2021 | hotfix 53.8 and full archive 53.14, both of 12.1.2021 | 54.30 (1.1.2021) | 53.18 | FE Update 2; for the full archive FE Update 1 | six replaced modules, a new debug kernel, and the two MUI libraries of the second December build |
-| FE Update 3 | 18 Oct 2025 | archive 53.34 (17.10.2025) | 54.57 | 53.21 (28.8.2024) | FE Update 2 with Hotfix | new kernels, dos 54.136, USB isochronous transfers, Roadshow 1.15 |
+| FE Update 3 | 18 Oct 2025 | archive 53.34 (17.10.2025) | 54.57 (29.7.2023) | 53.21 (28.8.2024) | FE Update 2 with Hotfix | new kernels, dos 54.136, USB isochronous transfers, Roadshow 1.15 |
 
 <img src="assets/release_time_axis.svg" width="1000" alt="Time axis from 2007 to 2026 with twelve releases and the kernel of each: 4.0 Classic with 52.15 in 2007, five releases of 4.1 between May 2011 and November 2012 with 53.16 to 53.34, the Final Edition with 53.70 in December 2014, the X5000 disc and FE Update 1 with 53.89 at the end of 2016, FE Update 2 with 54.28 and its Hotfix with 54.30 around the turn of 2020 to 2021, FE Update 3 with 54.57 in October 2025">
 
 *The table makes the releases look evenly spaced. On the axis five of the twelve fall into the 18 months from May 2011 to November 2012; after that come gaps of two years, almost two, four and almost five years in which no package changed an installed system.*
+
+The numbers in the column "Package examined" (disc 53.25, hotfix 53.8, archive 53.14 and 53.34) are a numbering of the packages and discs of its own. Do not compare them with the numbers of version.library, of a kernel or of an SDK: 53.14 is also the version.library of the Final Edition, and 53.34 is also a kernel of 2012 and an SDK of 2021.
 
 Public dates and package dates are different things, and in one case even the public date is disputed.[^releases] amigaos.net lists "April 2011" for the Classic edition with Update 2 and, as a second entry, 17 May 2011; dealers had it on 18 May. April fits the date of the disc. The version.library on this disc is 53.2 of 2.12.2009, which the autodoc assigns to Update 1 (Update 2 should have 53.3), although the start script of the disc says "AmigaOS 4.1 Update 2". A tool that maps this number to a release name gives the wrong answer on such a system.
 
@@ -296,7 +298,7 @@ Each time an archive carried a newer file, and the next disc was built without i
 - [Kernel and DOS History](kernel_dos_history.md)
 - [Versions of AmigaOS 4](../00_overview/os_versions.md): how a program asks, and what the `V` marks mean
 - [Module Versions](../15_references/module_versions.md): all modules of the X5000 reference system
-- [What Update 2 Changed](../00_overview/update2_changes.md)
+- [What FE Update 2 Changed](../00_overview/update2_changes.md)
 - [Graphics and GUI History](graphics_gui_history.md)
 - [Kicklayout and the Loader](../02_boot/kicklayout_and_loader.md): where the Kickstart modules are listed
 
@@ -308,6 +310,6 @@ Each time an archive carried a newer file, and the next disc was built without i
 [^installers]: `install.py` of each archive.
 [^machines]: Kernel folders in the archives, for Update 6 folders with machine files; for the Final Edition one disc per machine.
 [^modules]: Version strings of the files in the discs and archives. Crash logs that users published name the same versions of version.library, exec, dos, elf, icon, asl, diskfont and locale: [Update 4](https://forum.hyperion-entertainment.com/viewtopic.php?p=8804) and [Update 5](https://forum.hyperion-entertainment.com/viewtopic.php?p=15680) on Sam boards, the [Final Edition](https://forum.hyperion-entertainment.com/viewtopic.php?p=31821) on a Sam440, which also has CDFileSystem 53.4. A log of an [X1000](https://forum.hyperion-entertainment.com/viewtopic.php?p=34660) of August 2015 differs in diskfont 53.8 and graphics 54.156, probably delivered by AmiUpdate. The Kickstart copy is used where a module also exists elsewhere: 4.0 and the 4.1 disc have a second nonvolatile.library 52.2 in `LIBS:`. That an installed Update 2 has dos 53.58 was read in the installer, not tried.
-[^counts]: Counted over the files of each package, without the emulation bonus files, the `Extras` drawer, catalogs and documentation. Machine folders are counted separately, so one kernel version counts six times in Updates 3 to 5. A changed file without a version string is counted under "Other version". Such a file with an unchanged number is a rebuild or a machine variant.
+[^counts]: Counted over the files of each package, without the emulation bonus files, the `Extras` drawer, catalogs and documentation. Machine folders are counted separately, so one kernel version counts once per machine folder in Updates 3 to 5 (AmigaOne, Pegasos II, Sam440, Sam460, Classic). A changed file without a version string is counted under "Other version". Such a file with an unchanged number is a rebuild or a machine variant.
 [^builds]: Dates, sizes and contents of the files in the packages.
 [^downgrades]: Version strings of the files in the packages.

@@ -8,7 +8,7 @@
 
 ## Overview
 
-This is a list of 38 defects in modules of AmigaOS 4.1 and in some drivers and libraries that are used with it. It answers one question: is it my program or the system? Each entry gives the affected versions, the symptom, a way round where one is known, and the cause as far as it was found. Every entry rests on a disassembly, a reproducible test, or a hang whose locks were examined; rumors and forum reports without a cause are not here. Which release brought a defect and which one removed it is in [Regressions](../16_updates/regressions.md); how to read a crash report is in [Reading Crash Logs](crash_logs.md).
+This is a list of 39 defects in modules of AmigaOS 4.1 and in some drivers and libraries that are used with it. It answers one question: is it my program or the system? Each entry gives the affected versions, the symptom, a way round where one is known, and the cause as far as it was found. Every entry rests on a disassembly, a reproducible test, or a hang whose locks were examined; rumors and forum reports without a cause are not here. Which release brought a defect and which one removed it is in [Regressions](../16_updates/regressions.md); how to read a crash report is in [Reading Crash Logs](crash_logs.md).
 
 ## Find by Symptom
 
@@ -26,6 +26,11 @@ This is a list of 38 defects in modules of AmigaOS 4.1 and in some drivers and l
 | Keyboard and mouse work only with the simple drivers, other USB devices do not | [U1](#u1-long-lines-in-usb-driver-descriptions) |
 | Generated code misbehaves | [K11](#k11-cachecleare-for-generated-code) |
 | Calculations round differently from run to run | [K12](#k12-start-values-of-the-floating-point-registers) |
+| The kernel log of an X5000 has `l2csr0 = 0x00000002` in its line "old registers"; no other symptom is known | [L3](#l3-loader-writes-a-cache-bit-to-the-wrong-register) |
+| Garbage instead of the mouse pointer | [G1](#g1-pcigraphicscard-loses-the-start-of-video-memory) |
+| The picture freezes while the processor runs; a 3D window stays black; wrong colors or textures in 3D; no sound; WAV files do not open | [Graphics, 3D and Sound Defects](graphics_3d_sound_defects.md#find-by-symptom), an index of the defects that other articles describe |
+| The pointer moves, but no new program starts | not a defect of its own: [Diagnosing Hangs, class G](diagnosing_hangs.md#class-g-new-programs-do-not-start) |
+| A driver of your own misbehaves | [Defects That Concern Driver Code](#defects-that-concern-driver-code) |
 
 ## How to Read an Entry
 
@@ -52,7 +57,7 @@ Below the heading of each entry stands a line with three facts.
 
 In the quoted logs, `IP` or `ip` is the address of the instruction that failed, `LR` the address to which the current function returns, and `DAR` the address that the instruction tried to read or write. The *Grim Reaper* is the part of the system that reports a crash, in a window and on the serial port.
 
-Addresses are *link addresses*, the ones a disassembler shows for the module file. A *stock* kernel is the file `kernel`, a *debug* kernel the file `kernel.debug`, which checks and logs more.
+Addresses are *link addresses*, the ones a disassembler shows for the module file. In a running X5000 the code of the kernel lies 0x007FFF80 higher ([Relocation](../02_boot/kicklayout_and_loader.md#relocation)); for any other module, the table that maps an address in memory to its file is described in [The Loader Contract](../02_boot/loader_contract.md#one-entry-of-the-module-table). A *stock* kernel is the file `kernel`, a *debug* kernel the file `kernel.debug`, which checks and logs more.
 
 ## All Defects
 
@@ -75,6 +80,7 @@ The letter names the area: K kernel, L loader and libraries, F files and DOS, N 
 | [K13](#k13-performancemonitorresource) | performancemonitor.resource | three functions do something else than promised | open |
 | [L1](#l1-missing-shared-object) | elf.library or SetPatch | a missing shared object ends in Guru 0100000F | stated as fixed |
 | [L2](#l2-libzso1-is-missing) | system disk of 2021 | Python does not start | fixed |
+| [L3](#l3-loader-writes-a-cache-bit-to-the-wrong-register) | `Kickstart/loader` 53.8 | L2CSR0 gets a value meant for L1CSR1, the instruction cache is not invalidated | read in code; later loaders not examined |
 | [F1](#f1-ram-disk-and-4-gib-offsets) | ram-handler | a seek beyond 4 GiB ends at a wrong position | open |
 | [F2](#f2-foreach) | `C:ForEach` | crash in a counted loop without `STEP` | open |
 | [F3](#f3-smartfilesystem-above-2-tib) | SmartFilesystem 1.293 | writes to the wrong blocks: **data loss** | open |
@@ -99,9 +105,9 @@ The letter names the area: K kernel, L loader and libraries, F files and DOS, N 
 | [G3](#g3-negative-offsets-in-compositing) | ATIRadeon.chip | `CompositeTags()` succeeds and draws nothing | open |
 | [G4](#g4-forced-software-composition) | graphics.library | crash with `COMPFLAG_ForceSoftware` | 54.256 passed a simple test |
 
-The picture sorts the same 38 entries by what they do to the machine, so that the dangerous ones stand out from the merely annoying:
+The picture sorts the same 39 entries by what they do to the machine, so that the dangerous ones stand out from the merely annoying:
 
-<img src="assets/defects_by_effect.svg" width="1000" alt="Grid of seven areas and four effects: K1, K2, K7, K10, L1, L2, F7, F9, U1, I1, I2 and G2 stop the system or a shared part; F3, F6 and F8 lose data; K4, K8, K9, K13, F2, F10, N2, U2 and G4 crash one program or driver or make it wait; the other 14 give wrong results or reports">
+<img src="assets/defects_by_effect.svg" width="1000" alt="Grid of seven areas and four effects: K1, K2, K7, K10, L1, L2, F7, F9, U1, I1, I2 and G2 stop the system or a shared part; F3, F6 and F8 lose data; K4, K8, K9, K13, F2, F10, N2, U2 and G4 crash one program or driver or make it wait; the other 15, L3 among them, give wrong results or reports">
 
 *The left column is the one that costs a session: 12 entries, and only three of them are repaired or stated as repaired. Data loss occurs only in the row of files and DOS. Which release brought or removed an entry is drawn in [Regressions](../16_updates/regressions.md).*[^map]
 
@@ -142,9 +148,11 @@ Kernel command line: serial
 Registers pointing to code:
 ```
 
+The first line belongs to the crash report, which prints the command line of the kernel on its way; the machine did not restart.
+
 What to do: find the bad free. Set pointers to NULL after freeing, see [Memory](../03_exec/memory.md).
 
-**Cause.** `FreeVec()` answers such an address with `Alert(AN_BadFreeAddr)`, number 0x0100000F. Two kernel functions raise this alert while they hold the semaphore of the memory areas. The alert suspends the task, the semaphore stays taken, and the next task that allocates memory waits forever. The report stops because the reporter needs the same semaphore. More on the locks: [An Alert Under a Lock](../03_exec/kernel_locks_and_deadlocks.md#hang-2-an-alert-under-a-lock).
+**Cause.** `FreeVec()` answers such an address with `Alert(AN_BadFreeAddr)`, number 0x0100000F. Two kernel functions raise this alert while they hold the **VM area lock**, the semaphore of the memory areas that every allocation takes first (other articles say memory lock; it is the lock at ExecBase + 652, + 32 of the [lock table](../03_exec/kernel_locks_and_deadlocks.md#lookup-identifying-a-lock), not the memory mutex). The alert suspends the task, the semaphore stays taken, and the next task that allocates memory waits forever. The report stops because the reporter needs the same semaphore. More on the locks: [An Alert Under a Lock](../03_exec/kernel_locks_and_deadlocks.md#hang-2-an-alert-under-a-lock).
 
 The sequence shows why one bad free is enough, and why the report that would explain it never arrives:
 
@@ -152,7 +160,7 @@ The sequence shows why one bad free is enough, and why the report that would exp
 sequenceDiagram
     participant P as Program
     participant K as Kernel
-    participant M as Semaphore of<br/>the memory areas
+    participant M as VM area lock
     participant R as Crash reporter
     participant O as Other tasks
     P->>K: FreeVec(address without a page)
@@ -168,7 +176,7 @@ sequenceDiagram
     deactivate M
 ```
 
-In a test with 54.57, Workbench, a file system and five other tasks soon waited, directly or in a chain, for the memory lock of the suspended program. The observed cases are frees of a garbage address. A second `FreeVec()` of one block should take this path too if its page is already gone; that was not tested.[^k2]
+In a test with 54.57, Workbench, a file system and five other tasks soon waited, directly or in a chain, for the VM area lock that the suspended program held. The observed cases are frees of a garbage address. A second `FreeVec()` of one block should take this path too if its page is already gone; that was not tested.[^k2]
 
 ### K3: Interrupt Chains Do Not Stop
 
@@ -356,6 +364,16 @@ Copy SYS:SObjs/libz.so.1.2.3 SYS:SObjs/libz.so.1
 ```
 
 The defect belongs to this disk of 2021; an installed system was not checked. The change log of FE Update 2 mentions the links, and the installer of FE Update 3 deletes the old names and links them to `libz.so.1.2.13`.[^l2]
+
+### L3: Loader Writes a Cache Bit to the Wrong Register
+
+**Affected**: `Kickstart/loader` 53.8 of the X5000; the loaders 54.2 and 54.3 were not disassembled · **Real hardware**: code; the effect on a board is unknown · **State**: not known for later loaders
+
+The loader here is the boot loader that reads the kernel and the modules, not elf.library. Directly before it jumps into the kernel it handles the cache control registers of the e5500 in three steps. In the third it reads L1CSR1, the control register of the instruction cache, sets bit `0x2`, the flash invalidate, and writes the result to L2CSR0, the control register of the L2 cache. Then it waits until L1CSR1 reads the bit as 0.
+
+Two things follow from the instructions. This loader never invalidates the instruction cache, and L2CSR0 is left with the former content of L1CSR1 plus bit `0x2` in place of what U-Boot had set there. **This was read in the code; what it does on a board was not observed.** The emulator has no caches. There the debug kernel 53.89 prints the value it finds, `l2csr0 = 0x00000002`, and then sets up all caches itself.
+
+What to do: nothing in a program. Do not read the line "old registers" of the kernel log as the state that U-Boot left. The instructions, the addresses and the relation to the boot failure that the change log of loader 54.2 mentions are in [The Loader Contract](../02_boot/loader_contract.md#what-the-loader-does-to-the-caches).[^l3]
 
 ## DOS
 
@@ -642,6 +660,24 @@ What to do: convert unusual formats to ARGB first.
 
 With graphics.library 54.256 each of the 21 source formats alone, copied 1:1 to an ARGB bitmap with this flag, worked. This does not prove a repair: the first test used a mixture and other operations.[^g4]
 
+The defects of RadeonHD.chip, RadeonRX.chip, Warp3D, Warp3D Nova, ogles2, MiniGL and sound are described in the articles on those subjects. [Graphics, 3D and Sound Defects](graphics_3d_sound_defects.md) lists them by symptom, module and version.
+
+## Defects That Concern Driver Code
+
+An author of a driver meets these entries, wherever they are filed:
+
+| Entry | What it means for a driver |
+|---|---|
+| [K3](#k3-interrupt-chains-do-not-stop) | every server of a shared interrupt chain is called, whatever the one before it returned: look at your own hardware in each call |
+| [K2](#k2-alert-with-the-memory-lock-held) | a bad `FreeVec()` in driver code freezes the machine under a stock kernel instead of producing a report |
+| [K11](#k11-cachecleare-for-generated-code) | `CacheClearE()` with `CACRF_ClearI` alone writes back only the first cache line: matters for code that a driver generates or copies |
+| [G2](#g2-atiradeonchip-and-pci-addresses) | `Physical` of a resource range is a bus address under kernel 53.89 and a CPU address from 54.30 on: use `BaseAddress` |
+| [U1](#u1-long-lines-in-usb-driver-descriptions) | usbsys.device 53.31 reads every file in `DEVS:USB/fdclasses` as a description, icons included, and a long line crashes the USB stack: install only the description file there |
+| [N2](#n2-network-interface-added-again) | after a network interface was removed and added again, the next program crashed inside bsdsocket.library; the cause was not found, so a driver that is restarted this way cannot be tested reliably |
+| [I4](#i4-getinterface-on-keyboarddevice) | `GetInterface()` on the base of keyboard.device returns 0xFFFFFFFF, not NULL: a test for "not NULL" passes |
+
+---
+
 ## Suspected, but Not a Defect of AmigaOS
 
 These looked like system errors first and turned out to be something else:[^innocent]
@@ -671,7 +707,7 @@ A useful entry has: module and version (`Version FULL FILE ...`), the smallest p
 - [Module versions](../15_references/module_versions.md): what the examined disk contains
 - [Virtual memory and pager](../03_exec/virtual_memory_pager.md)
 
-[^map]: The placement is our reading of the symptom and cause of each entry; an entry with several effects stands at the worst one that it describes, so K13 stands at the crash of `CounterGet()`. A crash that follows only when the caller uses a wrong result, as in N1 and I4, does not count. The states are those of the table above.
+[^map]: The placement is our reading of the symptom and cause of each entry; an entry with several effects stands at the worst one that it describes, so K13 stands at the crash of `CounterGet()`. A crash that follows only when the caller uses a wrong result, as in N1 and I4, does not count. The states are those of the table above. L3 stands at the wrong register content, the only effect that is certain.
 [^systems]: Tests ran on the emulated X5000 unless the entry names another emulated machine: Pegasos II and Sam460ex with 54.30, Classic with 53.70. The kernels were debug kernels; for K11, K12 and `SetBreakpoint()` of K13 the code of the stock kernels was read too. The kernels 53.89 and 54.30 were patched against K1 and K2 for most measurements in this knowledge base, 54.57 was not.
 [^k1]: x5000-emu, `docs/os4-pager-deadlock.md` §7 and §10; lock orders from the disassembly of the three kernels. For the hang with 54.57 (debug kernel) the lock owners were read from the memory of the hung system.
 [^k2]: x5000-emu, `docs/os4-defects.md` §2, and disassembly. In 54.57 both functions are the same as in 54.30, instruction for instruction (0x010569F4 and 0x01056ED0 in the stock kernel). The test program there called `FreeVec()` with 0x74652031, the address of L1. With a patched kernel the same program gave a normal Grim Reaper window, and the system went on after "Kill".
@@ -687,6 +723,7 @@ A useful entry has: module and version (`Version FULL FILE ...`), the smallest p
 [^k12]: Tests on the emulated machines. On the X5000 and the machines of the last row, the handler for "FPU unavailable" loads nothing, in stock and debug kernels; on Classic the context is allocated and not cleared.
 [^k13]: Stock 54.57: `SetBreakpoint()` 0x01010BC0 to 0x01010BD4, `CounterControl()` 0x01011C98; registers from the e5500 manual, §2.11, and the 604e manual. The tests of `CounterControl()` gave TRUE for `PMCI_L2DCacheMiss` and FALSE for counter 9. On the Pegasos II the function ORs the unmasked value into the register (54.30 debug, 0x01014A6C), but the register was not read before the test. The 604e manual does not say which exception a read of these unlisted numbers raises.
 [^l1]: x5000-emu, `docs/os4-defects.md` §3; the two programs with elf.library 54.5 were run with FE Update 3.
+[^l3]: Disassembly of loader 53.8, 0x01000D84 to 0x01000DEC, and the log line of the emulated X5000: x5000-emu, `docs/os4-boot-chain.md` §5.12. Register and bit names: e5500 Core Reference Manual Rev. 4, sections 2.14 and 2.15. The two consequences are our conclusions from the instructions.
 [^l2]: x5000-emu, `docs/os4-defects.md` §4; Python ran after the copy. Installer and change logs of the update archives.
 [^f1]: The same test program on all three file systems.
 [^f2]: Code of 53.4, 0x01000BD8 and 0x01000BE0. 53.3 crashed once, 53.4 in two of two tries.

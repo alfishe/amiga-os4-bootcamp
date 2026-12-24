@@ -16,7 +16,7 @@ ARexx is a language from 1987. Its interpreter is still 68k code that runs under
 
 Opening such a port is little work. **arexx.class** gives a native program a complete one, with a command table and argument templates, in about 20 lines. This guide shows how, then how to work without the class, and what Python can do on the Amiga. Below the class lies rexxsyslib.library. It has all 16 functions of 3.x, the six from V45 included, and no new ones; `GetRexxBufferFromMsg()` of 3.2 is missing ([API Coverage](../15_references/os3_api_coverage.md)).[^classage]
 
-You should be able to write a Shell command; [Messages and Signals](../03_exec/messages_and_signals.md) explains what a message port is.
+What you need to know before: what a message port is ([Messages and Signals](../03_exec/messages_and_signals.md)), and the argument templates of Shell commands, which ARexx commands share ([Reading Your Own Arguments](../05_dos/starting_programs.md#reading-your-own-arguments-readargs)).
 
 ### A First Script
 
@@ -121,7 +121,28 @@ flowchart TB
 
 The **port** has the name of the program in capitals; arexx.class converts it. Without `AREXX_NoSlot` the class appends a number: `MYPROG.1`, `MYPROG.2`. This is right for programs that can run several times. With `AREXX_NoSlot, TRUE` the second instance gets `RXERR_PORT_ALREADY_EXISTS` (3).
 
-**Commands** are in capitals, a verb first. Every program should know `QUIT`, `VERSION` and `HELP`; this is a convention, the class does not provide them. Their **templates** are those of a Shell command, see `ReadArgs()`. `/N` gives a pointer to an `int32`, `/S` a truth value, `/F` the rest of the line.[^names]
+**Commands** are in capitals, a verb first. The class provides none; which ones a program should have is a convention. The style guide of the system lists 15, among them `QUIT`, `HELP`, `OPEN`, `SAVE`, `CUT`, `COPY` and `PASTE`. Two of them concern every program:[^names]
+
+| Command | Template | Expected |
+|---|---|---|
+| `QUIT` | `FORCE/S` | ends the program; with `FORCE` without asking about unsaved changes |
+| `HELP` | `COMMAND,PROMPT/S` | the list of all commands as text, or the template of the one named |
+
+`VERSION` is not in that list, but many programs answer it with their version as `RESULT`.
+
+Their **templates** are those of a Shell command, and the class parses them with `ReadArgs()`. [Reading Your Own Arguments](../05_dos/starting_programs.md#reading-your-own-arguments-readargs) has the complete table; in short:
+
+| In the template | Meaning | `ac_ArgList[i]` holds |
+|---|---|---|
+| `NAME` | a word or a text in quotes | `STRPTR` |
+| `/A` | required: without it the command fails with 10 | |
+| `/K` | the keyword must be written | |
+| `/N` | a number | **pointer** to an `int32` |
+| `/S` | a switch | not 0 if given |
+| `/M` | all remaining words | array of `STRPTR`, ended by NULL |
+| `/F` | the rest of the line | `STRPTR` |
+
+By the rule of `ReadArgs()`, the entry of an optional argument that was not given is 0. Test it before you follow a `/N` pointer. We ran only the template of the example, with a required number and a switch.
 
 ## Step 2: The Command Table
 
@@ -149,7 +170,23 @@ The second argument of your function, the `struct RexxMsg *`, may be NULL. Test 
 
 ## Step 3: The Event Loop
 
-`AREXX_SigMask` gives a signal mask. Add it to your `Wait()` and call `AM_HANDLEEVENT` when it arrives. In a ReAction program it is one more bit next to `WINDOW_SigMask`; see [window.class and events](../08_gui/reaction_class_catalog.md).
+`AREXX_SigMask` gives a signal mask. Add it to your `Wait()` and call `AM_HANDLEEVENT` when it arrives. In a ReAction program it is one more bit next to `WINDOW_SigMask`:
+
+```c fragment
+/* Fragment: win_obj is a window.class object, port the arexx.class object. */
+IIntuition->GetAttr(AREXX_SigMask, port, &rexx_mask);           /* once */
+while (running) {
+    IIntuition->GetAttr(WINDOW_SigMask, win_obj, &win_mask);    /* each time */
+    got = IExec->Wait(win_mask | rexx_mask | SIGBREAKF_CTRL_C);
+    if (got & rexx_mask) IIntuition->IDoMethod(port, AM_HANDLEEVENT);
+    if (got & win_mask) window_events();    /* WM_HANDLEINPUT until WMHI_LASTMSG */
+    if (got & SIGBREAKF_CTRL_C) running = FALSE;
+}
+```
+
+The mask of the window changes when it is iconified and must be read in every round; the port of the ARexx object stays from creation to disposal. [A Complete ReAction Application](../08_gui/reaction_application.md) is a whole program around this loop, with a menu and a catalog; `window_events()` is the inner loop of [ReAction Basics](../08_gui/reaction_basics.md#step-4-the-event-loop).
+
+**Your command function runs in your own task**, inside `AM_HANDLEEVENT`. It may do what the rest of your event loop does, including changing gadgets. It should not wait for the user: the script waits for the reply.[^context]
 
 What the class does with one message inside that call:[^dispatch]
 
@@ -170,6 +207,18 @@ flowchart TD
 ## Complete Example: A Host That Runs a Macro
 
 The program opens the port `KBCOUNT`, writes a small script to `RAM:` and starts it. The script then sends commands back to the program. A real program would let the user choose the script. Interfaces come from `-lauto`; arexx.class is opened by hand.
+
+The class file is loaded here with `OpenLibrary()`, and the object is created by the public name `"arexx.class"`, which the autodoc names as the way to address the class. `OpenClass("arexx.class", 53, &class)` with `NewObject(class, NULL, ...)`, the form of [ReAction Basics](../08_gui/reaction_basics.md#step-1-open-the-classes), loads the same file and is what [A Complete ReAction Application](../08_gui/reaction_application.md) uses. The example below was run as it stands, so it keeps its form.[^openclass]
+
+`AM_EXECUTE` has six arguments after the method number:[^execute]
+
+| Argument | In the example | Meaning |
+|---|---|---|
+| command string | `SCRIPT` | a command with its arguments. A word that is not in your own table goes to the ARexx server, which takes it as the file name of a script |
+| port name | NULL | another host to send to; NULL is the ARexx server |
+| `int32 *` for RC, `int32 *` for RC2 | `&rc`, `&rc2` | filled at once, but only if the command was one of your own or could not be sent |
+| `STRPTR *` for the result | NULL | the same restriction; the answer of a script arrives later, in `AREXX_ReplyHook` |
+| `BPTR` | `ZERO` | a file handle for the input and output of the script; the class closes it |
 
 ```c
 #include <stdio.h>
@@ -469,7 +518,7 @@ This Python is from 2014 at the latest and has no TLS module. Do not read untrus
 
 ## Best Practices
 
-1. Offer `QUIT`, `VERSION` and `HELP` besides your own commands.
+1. Offer `QUIT` and `HELP` besides your own commands, and `VERSION` if you like.
 2. Give every menu function a command, so that a script can do what the user can.
 3. Reply quickly, and never open a modal requester from a command.
 4. Set `ac_RC` to 5 for a warning, 10 for an error, 20 for a failure, and the reason as a number in `ac_RC2`.
@@ -570,17 +619,22 @@ The requesters of the module `asl` need a user and were not tried. Whether nativ
 
 - SDK 54.25: `classes/arexx.h`, `rexx/storage.h`, `rexx/errors.h`, `Examples/GUI/ARexx`, `Examples/Python`
 - SDK 54.25 autodocs: `arexx_cl.doc`, `rexxsyslib.doc`
+- [UI Style Guide, ARexx](https://wiki.amigaos.net/wiki/UI_Style_Guide_ARexx): the commands a program should offer
 - `SYS:Documentation/Python/AmigaPython.txt` on the system disk
 
 ## See Also
 
 - [Petunia and 68k programs](../04_executables/petunia_68k.md)
 - [application.library](../08_gui/application_library.md): messages between programs without ARexx
+- [A Complete ReAction Application](../08_gui/reaction_application.md): window, menu, ARexx port and catalog in one loop
 - [ReAction classes](../08_gui/reaction_class_catalog.md)
 - [Locale and Character Sets](locale_and_charsets.md)
 
 [^classage]: The autodoc of arexx.class still mentions V40, so the class is older than AmigaOS 4; here it is always present and native. Unless a footnote says otherwise, results are from the emulated X5000.
-[^names]: `arexx_cl.doc`, also for the NULL message in step 2.
+[^names]: Port names and the NULL message in step 2: `arexx_cl.doc`. Commands and their templates: [UI Style Guide, ARexx](https://wiki.amigaos.net/wiki/UI_Style_Guide_ARexx); `VERSION` is not on that page, and the remark about it is our observation of existing programs, not a rule.
+[^context]: `arexx_cl.doc`, datasheet: all methods of the class and the callbacks you give it run in the context of the task that calls the class.
+[^openclass]: `arexx_cl.doc/AREXX_GetClass`: "Use the \"arexx.class\" public class ID instead." `OpenClass()` with this name is listed in the [class catalog](../08_gui/reaction_class_catalog.md); the program that uses it compiles and was not run.
+[^execute]: `arexx_cl.doc/AM_EXECUTE`, `struct apExecute` in `classes/arexx.h`.
 [^copy]: Our conclusion: a reply needs an argument string, and the SDK example returns constants.
 [^example]: Run on the emulated X5000, and with arexx.class 53.6 on the emulated Pegasos II. That `exit 10` reaches a host as a string is concluded from `exit 3`; the return code of `rx` was observed.
 [^launch]: Script and library version tried on the emulated X5000.

@@ -146,6 +146,10 @@ The debug kernel reports every step on the serial port. These lines mark the tra
 
 | Line in the log (shortened) | Meaning |
 |---|---|
+| `U-Boot 2014.04 (Oct 17 2016 - 08:22:22)` | stage 1: U-Boot runs |
+| `## Starting application at 0x00200000 ...` | last line of U-Boot: amigaboot is called |
+| `AmigaOS 4.x U-Boot Bootloader V53.21`, `Loading ...` lines | stage 2: amigaboot reads the Kickstart files |
+| `About to call loader entry at 0x...` | last line of amigaboot; a loader that works prints nothing |
 | `[ColdStart] exec 53.89 (28.11.2016)` | stage 4: the kernel owns the CPU |
 | `[HAL_SetupMMU] Setting up MMU` | the kernel builds its own page table |
 | `No ExecBase found` | normal at a cold start: address 4 holds no valid ExecBase yet |
@@ -155,6 +159,8 @@ The debug kernel reports every step on the serial port. These lines mark the tra
 | `[strap] Handover to dos for "ADH0"` | end of stage 5 |
 | `Adding Task ..., Initial CLI` | the first shell process exists |
 | `BootCli process started, initial doslib create task now ending` | the cold start task removes itself. With dos 54.x: `"Initial CLI" process started, doslib creation task now ending.` |
+
+The first four rows were not taken from the same log as the rest, because the emulated system of this base normally skips the firmware. They are the texts of the two programs, seen in this order when the dumped firmware card was started in the emulator; [What U-Boot and amigaboot Print](firmware_and_amigaboot.md#what-u-boot-and-amigaboot-print) has the full list and its limits.
 
 If the last line on the port comes from the loader, no kernel ran. If there is no output at all, look at the command line before you suspect the kernel. Without the word `serial` in the firmware variable `os4_commandline`, the kernel sends nothing to the port. It writes its debug output to a memory buffer instead, which `C:DumpDebugBuffer` shows after the boot.[^serial]
 
@@ -345,7 +351,7 @@ You image the hard disk, the card dies, you write a new one, and the machine doe
 
 ### 2. The Silent Kernel
 
-There is no serial output, so you replace the kernel, and nothing changes. Silence does not prove a dead kernel. The loader reports an error and then loops forever, and the serial log can be switched off; both look like a dead kernel. Capture the serial port from power-on. U-Boot, amigaboot, loader and kernel each have a banner or a message style of their own.
+There is no serial output, so you replace the kernel, and nothing changes. Silence does not prove a dead kernel. The loader reports an error and then loops forever, and the serial log can be switched off; both look like a dead kernel. Capture the serial port from power-on. U-Boot, amigaboot, loader and kernel each have a banner or a message style of their own: U-Boot starts with `U-Boot 2014.04`, amigaboot with `AmigaOS 4.x U-Boot Bootloader`, every loader message with `Loader:`, and every kernel line with a function name in brackets. The lines are listed in [What U-Boot and amigaboot Print](firmware_and_amigaboot.md#what-u-boot-and-amigaboot-print) and [Loader Messages](kicklayout_and_loader.md#loader-messages).
 
 ### 3. The Boot Time from an Emulator
 

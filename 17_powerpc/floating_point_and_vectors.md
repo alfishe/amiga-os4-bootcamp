@@ -79,7 +79,7 @@ The registers of the three units differ as much as their instructions:
 
 ### What a Program Can Ask
 
-For AltiVec there is a proper question, `GCIT_VectorUnit` = `VECTORTYPE_ALTIVEC`. Ask for the unit and never for the family 74xx, because the X1000 is of another family; its kernel appears to report the unit too.
+For AltiVec there is a proper question, `GCIT_VectorUnit` = `VECTORTYPE_ALTIVEC`. Ask for the unit and never for the family 74xx, because the X1000 is of another family; its kernel appears to report the unit too, which was read in its code and not seen on a running machine. If the tag does not say `VECTORTYPE_ALTIVEC`, take the scalar path. Do not add a second test for the family of the PA6T as a fallback: a machine that has the unit and does not report it only runs the slower, correct code.
 
 There is no tag for a normal FPU. `GCIT_Family` = `CPUFAMILY_E500` should mean that there is none: it is the family of the A1222, while the X5000 has `CPUFAMILY_E5500`. For optional FPU instructions there is no tag either, so leave them out.
 
@@ -216,7 +216,7 @@ The e5500 has no `fsqrt`, `fre`, `frsqrtes`, `fcpsgn`, `frim`, `frin`, `frip`, `
 
 ## The Kernel and the FPU Registers
 
-The registers `f0` to `f31` and FPSCR are 264 bytes. The kernel saves them only for tasks that use them:[^lazy]
+The registers `f0` to `f31` and FPSCR are 264 bytes. The kernel saves them only for tasks that use them; where this stands in the whole sequence of a switch is in [What a Task Switch Saves and Restores](../03_exec/tasks_and_scheduling.md#what-a-task-switch-saves-and-restores):[^lazy]
 
 ```mermaid
 sequenceDiagram
@@ -307,7 +307,7 @@ static void axpy_scalar(float *y, const float *x, float a, uint32 n)
         y[i] += a * x[i];
 }
 
-/* In axpy_altivec.c, compiled with -maltivec -mabi=altivec. NULL in builds
+/* In axpy_altivec.c, compiled with -maltivec. NULL in builds
    without that file. */
 static AxpyFunc axpy_altivec = NULL;
 
@@ -358,7 +358,7 @@ In the system itself, `graphics.library` uses the unit most: 835 `lvx`, 690 `stv
 
 ```c fragment
 /* axpy_altivec.c: not compiled by the gate, because it needs its own options:
-   ppc-amigaos-gcc -O2 -maltivec -mabi=altivec -c axpy_altivec.c */
+   ppc-amigaos-gcc -O2 -maltivec -c axpy_altivec.c */
 #include <altivec.h>
 #include <exec/types.h>
 
@@ -373,6 +373,21 @@ void axpy_altivec(float *y, const float *x, float a, uint32 n)
 ```
 
 The loop is `lvx`, `lvx`, `vmaddfp`, `stvx` and the loop control; the frame contains `mfvrsave` and `mtvrsave`.[^axpy]
+
+#### Which Options Give What
+
+Three spellings occur in this base and elsewhere. With GCC 11.5.0 of the SDK they differ less than their names suggest:[^altiopts]
+
+| Options | Vector instructions for `<altivec.h>` code | Vectors made from plain C loops | `VRSAVE` maintained |
+|---|---|---|---|
+| `-O2 -maltivec` | yes | no | yes |
+| `-O2 -maltivec -mabi=altivec` | yes; the output was identical to the line above | no | yes |
+| `-O2 -mcpu=7450` | yes | no | yes |
+| `-O3 -mcpu=7450`, or `-O3 -maltivec` | yes | **yes** | yes |
+
+`-maltivec` allows the instructions and the `vector` types. `-mabi=altivec` asks for the calling convention that passes vectors in vector registers. With this compiler it is redundant: `-maltivec` switches it on together with the maintenance of `VRSAVE`, and the output for a function with a vector argument was the same with and without it. The rest of this base therefore writes `-maltivec` alone. `-mcpu=7450` switches AltiVec on as part of the CPU and also orders instructions for the G4. `-O3` adds the vectorizer, which then turns ordinary loops of the same file into vector code.
+
+**The recipe of this base: one file for the vector code, compiled with `-O2 -maltivec`.** Write the loops with `<altivec.h>`; the makefile rule for such a file is in [Building Projects](../12_toolchain/building_projects.md#one-file-with-altivec). If you would rather let the compiler vectorize plain C, compile that one file with `-O3 -mcpu=7450`; it is as safe for `VRSAVE`, but check the output, because the vectorizer decides loop by loop.
 
 **A separate file is necessary.** `__attribute__((target("altivec")))` on one function stops with "target attribute or pragma changes AltiVec ABI" in GCC 11.5.0. And with `-maltivec` for the whole program the compiler may use vectors anywhere, before your check has run.
 
@@ -420,7 +435,7 @@ sequenceDiagram
 
 With the bit set in A too, its `v20` is stored and loaded again like that of B. The losses are few because the value can only change at a task switch, and that is the danger: such an error passes a short test.
 
-With `-maltivec -mabi=altivec` GCC maintains `VRSAVE` at the start and end of each function, and you have nothing to do. Hand-written assembly, and objects or tables of instructions taken **from Linux sources**, usually do not. Add `mfvrsave`, `oris`/`ori`, `mtvrsave` and the restore.
+With `-maltivec` GCC maintains `VRSAVE` at the start and end of each function, and you have nothing to do. The same holds for the other ways to get vector code out of this compiler, `-mcpu=7450` and the redundant pair `-maltivec -mabi=altivec`, see [Which Options Give What](#which-options-give-what). Hand-written assembly, and objects or tables of instructions taken **from Linux sources**, usually do not. Add `mfvrsave`, `oris`/`ori`, `mtvrsave` and the restore.
 
 The unit is enabled lazily like the FPU. Here the handler does load something: it sets `VSCR` to 0. That is the "Java" mode, which respects denormalized numbers and can cause an extra exception for them; the mode without them is faster and less exact. The vector registers themselves are not cleared: all of 40 new processes on the Pegasos II found the parent's value in `v20`.[^vscr]
 
@@ -472,9 +487,13 @@ flowchart LR
 
 The left half of the diagram is documented by the change log of FE Update 2 and was not verified here: elf.library 53.30 replaces FPU opcodes by code fragments when a program is loaded, exec 54.30 fixed a scheduler error that destroyed SPE registers at task switches, and newlib gained the native build. A second, slower emulator for programs that the replacement cannot handle is reported by [Intuition Base](https://intuitionbase.com/articles/a1222-plus-amiga-one-plus); the user selects it per program in the Compatibility preferences. We have not examined it, so the diagram leaves it out.[^a1222log]
 
+**What the kernel saves of the SPE state is not known here.** No kernel for the A1222 was available, so the enable bit, the save area for the upper halves of the general registers and for the SPE status register, and the place of the register block behind `SPRG7` in a task were not examined. One thing follows from the header: `struct ExceptionContext` has 32-bit `gpr[]` and no field for upper halves, so the state cannot live in the public context as it is. Where it does live is open.
+
+**No way to build SPE code was verified here.** The compiler of the current SDK, GCC 11.5.0, rejects `-mspe`, and with `-mcpu=8548` it still emits FPU instructions. The one published description, by the author of a Warp3D driver, uses a GCC between 5.4 and 7 with `-mspe -mcpu=8540 -mfloat-gprs=double -mabi=spe`, keeps every public function that takes `float` or `double` compiled for the normal ABI, compiles only the inner routines for SPE, and patches the generated assembly so that the stack is aligned to 16 bytes. It does not say where such a compiler for AmigaOS 4 can be obtained, and we have not built or run anything with it. The newlib of the system is the only SPE library that this base can name; whether any other math, mixer or matrix library has an SPE build is not known. Plan a port for the emulated FPU: one published comparison with the FPU of the Sam460LE gives 11% to 83% of its speed for the fast translator and around 1% for the slow emulator. Code with floating-point math in every inner loop is the worst case for it.[^speroute]
+
 Advice for programs that shall run there:
 
-- Put many operations behind one library call. `sin()` or a matrix routine of a library built for the SPE pays the stub once.
+- Put many operations behind one library call. `sin()` of the system's newlib, or a routine of a library built for the SPE, pays the stub once.
 - Integers and fixed point cost nothing extra.
 - Do not generate FPU code at run time without testing: a translator that works when a file is loaded should not be able to see it.
 - Do not link objects with different conventions. The linker refuses it: "uses hard float, ... uses soft float". The same message appears for **`-mcpu=440`** and `-mcpu=464`: GCC takes these cores for CPUs without FPU and passes `double` in `r3` and `r4`. For the Sam machines use `-mcpu=440fp` or `464fp`.
@@ -484,7 +503,7 @@ Advice for programs that shall run there:
 ## Best Practices
 
 1. Ask for the vector unit, not for the CPU family, and always keep a scalar version.
-2. Put AltiVec code into its own source file with `-maltivec -mabi=altivec`; compile everything else without.
+2. Put AltiVec code into its own source file with `-maltivec`; compile everything else without.
 3. Write constants for `float` code with `f`: `1.1f`.
 4. Set the rounding mode at the start of a process that depends on it, and restore it right after use.
 5. Compile code whose results must be reproducible with `-ffp-contract=off`.
@@ -616,6 +635,8 @@ All runs were emulated, so nothing here says how fast any path is. `GCIT_VectorU
 [^axpy]: Compiler output. The function was run on the emulated Pegasos II, called through the run-time choice of the example below, and gave the right result.
 [^spe]: Registers: EREF 2.0, §2.3 and §3.3.1. Arithmetic: SPE Programming Environments Manual, §3.3.1.3 and §3.3.1.4.
 [^newlib]: Counted in the files; the stub is at 0x01003BA0 of the A1222 build. That the register block is the emulated FPU is our reading of the code.
+[^speroute]: `-mspe` and `-mcpu=8548` were tried with GCC 11.5.0 of the SDK. Compiler versions, options and method: [Kea Sigma Delta, Optimizing Code for the e500 SPE](https://keasigmadelta.com/?p=8295). Speeds: [Intuition Base](https://intuitionbase.com/articles/a1222-plus-amiga-one-plus); not measured here. Context layout: `exec/interrupts.h` in SDK 54.25.
+[^altiopts]: Compiled with `ppc-amigaos-gcc` 11.5.0: a loop `y[i] += a * x[i]` in plain C and the same with `vec_ld`, `vec_madd`, `vec_st` and a `vector float` argument. Looked for `lvx`, `stvx`, `vmaddfp`, `mfvrsave` and `mtvrsave` in the assembly; the two `-maltivec` outputs of the second file were compared byte by byte. Compiled only, not run.
 [^a1222log]: In the change log of FE Update 3 only the section on exec is marked "not applicable" for the A1222; elf.library, newlib and other parts name changes for this machine, and the archive has a newlib but no kernel for it.
 [^example]: Emulated X5000, Pegasos II and Sam460ex with exec 54.30, and an emulated Classic system.
 [^moved]: Run on the emulated X5000, and read in the output of GCC 11.5.0. `-frounding-math`: GCC options for floating point, see References.

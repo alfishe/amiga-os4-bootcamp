@@ -43,7 +43,7 @@ A driver can take a whole function or a single interface. Prefer the interface. 
 
 ### When Not to Write One
 
-If the device follows the HID standard (keyboards, mice, gamepads that conform to it) or the mass storage class, the system has a driver already. If the hardware is a serial adapter or a network adapter, other programs will expect an Exec device of that class, so the function driver should offer one; see [Exec Device Skeleton](exec_device_skeleton.md).
+If the device follows the HID standard (keyboards, mice, gamepads that conform to it) or the mass storage class, the system has a driver already. If the hardware is a serial adapter or a network adapter, other programs will expect an Exec device of that class, so the function driver should offer one. [Offering an Exec Device](#offering-an-exec-device) says what is known about that and what is not.
 
 ---
 
@@ -175,6 +175,114 @@ flowchart TB
     Q -->|"USBERR_BUFFEROVERFLOW, -36"| BO["The device sent more: the rest<br/>is lost. Ask for a multiple of<br/>the maximum packet size"]
     TO --> N["A detach notification<br/>may follow"]
 ```
+
+#### A Control Request
+
+Most vendor devices want a command on the control endpoint before any data flows. Endpoint 0, the default control pipe, belongs to every interface, so `USBGetEndPoint()` with the number 0 finds it from the claimed interface. A control transfer begins with a setup packet of eight bytes, `struct USBBusSetupData` in `usb/usb.h`:
+
+| Field | Size | Content |
+|---|---|---|
+| `sd_RequestType` | 8 bits | direction, type and recipient: one `USBSDT_DIR_`, one `USBSDT_TYP_` and one `USBSDT_REC_` value |
+| `sd_Request` | 8 bits | the command; for a vendor request the device's documentation defines it |
+| `sd_Value`, `sd_Index` | 16 bits each | arguments of the command |
+| `sd_Length` | 16 bits | bytes in the data stage that follows |
+
+The three 16-bit fields are little-endian on the bus. `USBEPControlXfer()` builds the packet, swaps these fields, sends the request and waits for it; it also clears a stall on the endpoint by itself. The data stage is not converted: its bytes are yours. If you fill the structure yourself instead and pass it in `io_SetupData` with `io_SetupLength`, swap the three fields with `LE_WORD()`.[^control]
+
+#### An Interrupt Endpoint
+
+An interrupt endpoint delivers small reports such as key states or a link status. The controller polls it at the interval of the endpoint, and a read returns when the device has something to say. So a driver cannot use `DoIO()` for it: it would never see the detach. It sends the read with `SendIO()` and waits for two signals, the reply of the request and the notification port. Ask for one report at a time, at most the maximum packet size of the endpoint.
+
+Both patterns as functions that a driver calls after `USBClaimInterface()`. They compile; they were not run:
+
+```c
+#include <exec/exec.h>
+#include <interfaces/exec.h>
+#include <interfaces/usbsys.h>
+#include <usb/system.h>
+#include <usb/usb.h>
+
+/* A vendor request that reads a 16-bit value from the device.
+   usbReq: the request from USBAllocRequest().  buf: MEMF_SHARED, 2 bytes or more. */
+int32 read_vendor_word(struct USBSysIFace *IUSBSys, struct IORequest *usbReq,
+                       struct UsbInterface *ifc, uint8 request, uint16 value,
+                       uint8 *buf, uint16 *result)
+{
+    struct UsbEndPoint *ep0 = IUSBSys->USBGetEndPoint(NULL, ifc, 0);
+    int32 got = 0, err;
+
+    if (ep0 == NULL)
+        return USBERR_NOENDPOINT;
+    err = IUSBSys->USBEPControlXfer(usbReq, ep0,
+        request,                                   /* sd_Request */
+        USBSDT_DIR_DEVTOHOST | USBSDT_TYP_VENDOR | USBSDT_REC_DEVICE,
+        value,                                     /* sd_Value, in host byte order */
+        0,                                         /* sd_Index */
+        buf, 2,                                    /* data stage, sd_Length */
+        USBA_DataLength, (uint32)&got,
+        TAG_DONE);
+    if (err == USBERR_NOERROR && got != 2)
+        err = USBERR_BADLENGTH;
+    if (err == USBERR_NOERROR)
+        *result = (uint16)(buf[0] | (buf[1] << 8));    /* the device sent it little-endian */
+    return err;
+}
+
+/* Read reports from an interrupt IN endpoint until the device is pulled out.
+   io: from USBAllocRequest().  buf: MEMF_SHARED, size = maximum packet size. */
+void report_loop(struct ExecIFace *IExec, struct USBIOReq *io, struct UsbEndPoint *in,
+                 struct MsgPort *notify, uint8 *buf, uint32 size,
+                 void (*handle)(const uint8 *report, uint32 length))
+{
+    uint32 ioMask     = 1UL << io->io_Message.mn_ReplyPort->mp_SigBit;
+    uint32 notifyMask = 1UL << notify->mp_SigBit;
+    BOOL attached = TRUE;
+
+    while (attached)
+    {
+        BOOL pending = TRUE;
+
+        io->io_Command     = CMD_READ;
+        io->io_EndPoint    = in;
+        io->io_Data        = buf;
+        io->io_Length      = size;
+        io->io_SetupData   = NULL;                 /* no setup stage on this endpoint */
+        io->io_SetupLength = 0;
+        io->io_TimeOut     = 0;
+        IExec->SendIO((struct IORequest *)io);
+
+        while (pending)
+        {
+            uint32 sigs = IExec->Wait(ioMask | notifyMask);
+            struct USBNotifyMsg *msg;
+
+            if (sigs & notifyMask)
+                while ((msg = (struct USBNotifyMsg *)IExec->GetMsg(notify)) != NULL)
+                {
+                    if (msg->Type == USBNM_TYPE_INTERFACEDETACH)
+                        attached = FALSE;
+                    IExec->ReplyMsg(&msg->Msg);
+                }
+            if (!attached)
+                IExec->AbortIO((struct IORequest *)io);   /* harmless if it just ended */
+            if (!attached || IExec->CheckIO((struct IORequest *)io) != NULL)
+            {
+                IExec->WaitIO((struct IORequest *)io);    /* takes the reply off the port */
+                pending = FALSE;
+            }
+        }
+
+        if (!attached)
+            break;
+        if (io->io_Error == USBERR_NOERROR)
+            handle(buf, io->io_Actual);
+        else if (io->io_Error != USBERR_TIMEOUT)
+            break;                                 /* stall, bus error: give up or destall */
+    }
+}
+```
+
+The loop sets `io_TimeOut` to 0. The header says only that the field counts microseconds; whether 0 means "no limit" is not documented and was not tested here, so the loop treats `USBERR_TIMEOUT` as "no news" and asks again. The reply port of the request is the one the stack created for the driver's process, so its signal arrives in the process that runs this loop.[^interrupt]
 
 ### Step 6: Leave When the Device Leaves
 
@@ -600,6 +708,29 @@ While the stick is plugged in, the stack names `kbinquiry.usbfd` as the owner of
 
 ---
 
+## Offering an Exec Device
+
+A USB serial or network adapter is useful only if programs find an Exec device of the class they know: a serial device, or a SANA-II device for the network stack. The SDK has no guide for this combination and we have not built one. What the system's own driver for USB disks does can be seen from outside:[^usbdisk]
+
+| Observation on `massstorage.usbfd` 53.83 | What it tells |
+|---|---|
+| The resident list has one tag, `massstorage.usbfd`, and none named `usbdisk.device` | one module; the device is not a second resident |
+| `usbdisk.device` 53.83 appeared in the device list when a stick was plugged in | the function driver creates the device in memory when it first needs it |
+| A `MassStorage Device Task` holds the claim; the open count of the library is 0 | the claim and the transfers belong to a task per device, not to the stack's call of the driver |
+| After unplugging, the unit stays and reports "no medium"; the next stick gets a new unit number | a unit outlives its hardware as long as somebody has it open |
+
+How that driver creates the device, whether it ever removes it, and what a request receives that is in flight at the moment of the detach, we have not examined.
+
+From this and from the [device skeleton](exec_device_skeleton.md) follows a design that we recommend but have **not built or tested**:
+
+1. **One file.** The `.usbfd` library contains the device's functions too. On the first attach it builds the device with `IExec->CreateLibrary()` from tags with a `__device` interface, as in the skeleton, and adds it with `IExec->AddDevice()`.
+2. **One unit for each attached interface, and the driver process is its unit task.** `BeginIO()` only queues the request to the unit's port. The process that runs `USBFDRunInterface()` owns the USB requests and waits for three signals: the unit's port, the USB replies and the notification port.
+3. **At detach** the process ends its USB requests, fails every queued request with the error the class defines for vanished hardware, marks the unit as empty, declaims the interface and returns. The unit structure stays while its open count is above 0, because callers still hold a pointer to it in `io_Unit`. `BeginIO()` on an empty unit fails at once.
+4. **Unloading.** The device's code is the library's code. Refuse to expunge the library as long as the device exists, and remove the device only when no unit is open.
+5. **Plugging in again.** A network or serial adapter should get its old unit back, so that the programs that have it open go on. For disks the rule is the opposite, a new unit number for each medium; see [Block Device Driver](block_device_driver.md).
+
+---
+
 ## Best Practices
 
 1. Develop the protocol part as an ordinary program, then move it into the driver.
@@ -726,6 +857,9 @@ AmigaOS 3.x had no USB in the system, so there is no older system API to port fr
 
 [^guide]: `Documentation/Developer Info/USB/FunctionDriverGuide.pdf` in the SDK, also for the two forbidden control transfers.
 [^descriptor]: `usbfd.doc/--descriptor--`; the meaning of the return values in step 3 is in `usbfd.doc/USBFDRunInterface`.
+[^control]: `usb/usb.h` for the structure, the constants and `LE_WORD()`; `usbsys.doc/USBEPControlXferA` for the mapping of the arguments, the byte order and the stall; `usbsys.doc/USBGetEndPoint` for endpoint 0. The example was compiled and not run; the complete driver below uses bulk transfers only.
+[^interrupt]: `usbsys.doc/CMD_READ` for interrupt endpoints and the size of a read; `io_TimeOut` and `struct USBFDStartupMsg` (the reply port) in `usb/system.h`. The complete driver below used the request from `USBAllocRequest()` with `DoIO()` in the driver's process on the emulated X5000.
+[^usbdisk]: Emulated X5000, FE Update 1: the resident list, and the device, the task and the open count with a stick attached as described in [The USB Stack](../09_devices/usb_stack.md); the unit numbers are from [Disks and Partitions](../09_devices/disks_and_partitions.md#unplugging-and-plugging-again). `AddDevice()` and `CreateLibrary()` are in `exec.doc`. The design below is our conclusion.
 [^claim]: `usbsys.doc/USBClaimInterface` and `usbsys.doc/USBUnlockInterface`. The example does not unlock the raw interface, and it works.
 [^install]: The long line was found in the disassembly of usbsys.device 53.31 and the crash seen on the emulated X5000. The stack restart and the registration in memory were tried there with 53.14. That the stack tracks replies is shown by a stage named "Handling FD notify replies" in 53.14; the ban on closing its request is in `usb/system.h`.
 [^run]: Emulated X5000 with an emulated stick (46F4:0001). Registration in memory and by descriptor file gave the same result.

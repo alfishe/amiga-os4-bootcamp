@@ -16,6 +16,8 @@ The errors come later: a value that arrives byte-reversed, because PCI is little
 
 Its example is one small program for a Realtek RTL8139, a network chip. The program sends an Ethernet frame in the chip's internal loopback mode, so no network is involved. The result can then be put into the shell of the right class: a [device](exec_device_skeleton.md) or one of the other [driver models](driver_models.md). How the addresses come about is explained in [PCI Express on the X5000](../01_hardware/pcie.md).
 
+Before step 5 you should have read [Writing an Interrupt Server](../03_exec/interrupts_and_exceptions.md#writing-an-interrupt-server): it has the rules for code that runs in an interrupt, which this guide only applies. Everything here was tried on an X5000; what is known for the other machines is in [Drivers Across Machines](drivers_across_machines.md).
+
 ---
 
 ## The Shortest Example: Read One Register
@@ -111,7 +113,15 @@ To support a family of chips, use `FDT_CandidateList` with an array of vendor an
 
 The lock is only advisory, and the drivers of the system do not all use it. An exclusive lock on the Radeon and on the ES1370 succeeded while `ATIRadeon.chip` and `sb128.audio` were running with these cards. **A successful lock does not prove that a card is free.** Never write to a card of a class that the system drives.
 
-Because the lock belongs to a task, call `Unlock()` in the task that called `Lock()`. A driver that locks in its library init function, in the context of whoever opened it first, has to think about this. Whether the kernel accepts an `Unlock()` from another task is not documented and was not tested.
+**Where to lock.** A signal semaphore is released by the task that obtained it, so take and release the lock in one task:
+
+| The code is | Lock and unlock in |
+|---|---|
+| a program | its own process, as in the example |
+| a module with a task of its own, such as the unit task of a [device](exec_device_skeleton.md) | that task, when it starts and before it ends |
+| a module without a task, for example an [AHI sub-driver](audio_drivers.md), whose functions run in the tasks of its callers | the init and the expunge function, for lack of another place |
+
+The last row is what the audio guide prescribes, and it is the weak one: init and expunge can run in two different tasks. Whether the kernel accepts an `Unlock()` from a task that did not lock is not documented and was not tested here. If such a driver needs the lock to be released reliably, give it a small task that holds the lock for the life of the module.
 
 ### Step 3: Switch the Card On
 
@@ -132,6 +142,8 @@ The field `Physical` of the range is no substitute, because its meaning changed.
 
 The I/O methods swap bytes. For memory there is no method, and the driver needs byte-reversed instructions. The example wraps them in inline functions with two additions. An `eieio` after an access keeps the order between accesses to device memory. A `sync` before a store makes sure that data written to RAM *before* it, for example a descriptor, is visible before the card is told to read it. A compiler does not know either requirement: `volatile` stops it from removing or reordering the accesses, and it does nothing about the CPU.
 
+A register of one byte needs no swap, but it needs the same barriers. The example below writes its one-byte command register with a plain store, `c->reg[R_CR] = 0x0C`, and relies on the `wr32()` or `rd16()` that follows each time. Do not copy that: give a driver `rd8()` and `wr8()` built like the others.
+
 ### Step 5: Install the Interrupt Server
 
 PCI interrupts are levels. If the card asserts its line and no server clears the reason, the CPU enters the interrupt again without end. This order protects against such a storm:
@@ -141,7 +153,7 @@ PCI interrupts are levels. If the card asserts its line and no server clears the
 3. `AddIntServer(dev->MapInterrupt(), irq)`. The first server on a line enables it in the interrupt controller; check the result.
 4. Unmask the sources in the chip.
 
-The server has three duties: decide whether its card interrupted, remove the reason, and hand over the work.
+The server has three duties: decide whether its card interrupted, remove the reason, and hand over the work. What it may call (nothing that waits), that it must not use floating point, and how a task shares data with it, is in [Writing an Interrupt Server](../03_exec/interrupts_and_exceptions.md#writing-an-interrupt-server); the controller and the numbers behind `MapInterrupt()` are in [Interrupts and Timers](../01_hardware/interrupts_and_timers.md#rules-for-a-server).
 
 ```c fragment
 static uint32 card_irq(struct ExceptionContext *ctx, struct ExecBase *sysBase, APTR data)
@@ -186,11 +198,15 @@ sequenceDiagram
 
 *If the two reads and the write in the middle are missing, the line stays asserted and the CPU enters the interrupt again at once, without end. The order of the two servers follows their priorities.*
 
-`ln_Pri` sorts the servers on a line and `ln_Name` helps in debug output, so set both. The graphics driver uses 100, SATA and USB use 10.
+`ln_Pri` sorts the servers on a line and `ln_Name` helps in debug output, so set both. The graphics driver uses 100, SATA and USB use 10. The example sets only the name and leaves the priority at 0, which is enough for a test program.
+
+**Memory that the server touches** must never be paged out, because a server cannot wait for a page. The server's code qualifies: executable memory is locked by default. For its data, allocate with `AVT_Type, MEMF_SHARED`, which is locked by default too ([Memory](../03_exec/memory.md)). The example passes a `static struct Card` from the data segment of the program instead. Whether the data segment of a loaded program or module is locked is not documented; the example ran on the X5000, where nothing is paged out at all. On a Classic machine the pager works, so a driver for all machines allocates the structure.[^resident]
+
+**Data shared with the task.** The server sets bits in `c->status`, and the task reads and clears them. The example clears the word without protection, and gets away with it only because it does so before a transfer is started, when its card has no interrupt pending. In a driver, every place where the task reads and changes such data is bracketed by `Disable()` and `Enable()`; the server itself needs nothing. AmigaOS runs all tasks and servers on one core, so there is no spinlock and none is needed. The pattern is [pitfall 2 of the interrupt article](../03_exec/interrupts_and_exceptions.md#2-the-lock-in-a-handler).
 
 ### Step 6: Prepare Memory for DMA
 
-A card needs the bus address of a buffer. On the X5000 this equals the physical address, while your pointer is an effective address. `StartDMA()` locks the mapping, flushes the caches and returns how many physical pieces the buffer has. `GetDMAList()` fills in an array with address and length of each piece. `EndDMA()` ends the arrangement; from then on the CPU may read the result.
+A card needs the bus address of a buffer. On the X5000 this equals the physical address, while your pointer is an effective address. For the other machines the equality is established only in emulators or not at all, see [the table below](#on-other-machines). `StartDMA()` locks the mapping, flushes the caches and returns how many physical pieces the buffer has. `GetDMAList()` fills in an array with address and length of each piece. `EndDMA()` ends the arrangement; from then on the CPU may read the result.
 
 ```mermaid
 sequenceDiagram
@@ -223,7 +239,41 @@ Four rules from the autodocs are easy to miss:[^dma]
 
 *The buffer looks the same to your program in both cases; only the list tells you what the card will see. Schematic.*
 
-**Which buffers?** For streaming data, map the caller's buffer for each request. For a permanent descriptor ring that both sides write, a pair of calls for each access is not practical. Such a ring needs memory whose cache state is under control. Whether the X5000 keeps the caches coherent with PCIe DMA under AmigaOS is not documented, and we could not test it, because the memory of an emulator is always coherent.
+**Which buffers?** For streaming data, map the caller's buffer for each request, as the example does. A **descriptor ring** is the other case, and every real network, storage or sound chip has one: a table in memory that the card and the driver both write for as long as the driver runs. A pair of calls for each access is not practical there. The recipe, the same on every machine:
+
+1. Allocate the ring once with `MEMF_SHARED`, `AVT_Contiguous` and `AVT_Lock`, aligned to a cache line. Make each descriptor fill whole lines, so that the card and the driver never own parts of the same line.
+2. Fill the ring with its start values, then call `StartDMA()` with `DMAF_ReadFromRAM` and `GetDMAList()` **once** and write the address into the card's ring register. The flag matters: with it the kernels write the cache lines of the range back to memory, and without it they prepare for a card that overwrites the range and, on the machines with 32-byte lines, drop the lines unwritten, your start values with them ([what the two calls do](../17_powerpc/caches_and_dma.md#what-startdma-and-enddma-do)). Keep the arrangement until the driver stops; then stop the engine and call `EndDMA()`. Holding it for hours is within the contract: the autodoc promises that the mapping does not change before `EndDMA()` and names no time limit.
+3. In between, the caches are your job, because `StartDMA()` flushed them only once. Call `CacheClearE(..., CACRF_ClearD)` on a descriptor after you have written it and before you read one that the card may have written.
+
+```c fragment
+/* Excerpt: ring, entry, d, OWN and the register names stand for your chip. */
+/* Once, when the unit goes online, after the ring has its start values.
+   The result must be 1 segment; entry has room for one. */
+n = IExec->StartDMA(ring, RINGBYTES, DMAF_ReadFromRAM);
+if (n == 1) {
+    IExec->GetDMAList(ring, RINGBYTES, DMAF_ReadFromRAM, &entry);
+    wr32(c->reg + R_RINGBASE, (uint32)entry.PhysicalAddress);
+} else if (n != 0) {                 /* in pieces: give it back, do not start */
+    IExec->EndDMA(ring, RINGBYTES, DMAF_ReadFromRAM | DMAF_NoModify);
+}
+
+/* Hand descriptor d to the card: write it, flush it, then tell the card. */
+d->addr = swap32(bufferBus);
+d->ctrl = swap32(length | OWN);
+IExec->CacheClearE(d, sizeof(*d), CACRF_ClearD);
+wr32(c->reg + R_POLL, 1);
+
+/* In the task, after the interrupt: drop the old copy, then look. */
+IExec->CacheClearE(d, sizeof(*d), CACRF_ClearD);
+done = (swap32(d->ctrl) & OWN) == 0;
+
+/* When the unit goes offline: stop the engine first. */
+IExec->EndDMA(ring, RINGBYTES, DMAF_ReadFromRAM);
+```
+
+`CACRF_ClearD` writes a modified line back before it drops it. So never write to a descriptor that the card owns: the flush before your next read would put your stale line over the card's result. The reasons, and the two alternatives (memory without cache, trust in coherent hardware), are in [Descriptors in Memory](../17_powerpc/caches_and_dma.md#descriptors-in-memory).
+
+This recipe follows the autodocs and the cache code of the kernels. No driver with a ring was run for this guide, and an emulator could not have shown an error in step 3, because its memory is always coherent. Whether the X5000 keeps caches coherent with PCIe DMA by itself is not documented; the recipe does not depend on the answer.[^ring]
 
 ### Step 7: Shut Down in Reverse
 
@@ -232,6 +282,16 @@ A card that is still a running bus master writes into memory that by then belong
 Stop the card first, then take away what it uses: mask the interrupts in the chip, stop its DMA engine, read a register to push the writes out, `RemIntServer()`, `EndDMA()`, free the memory. This order is for a driver whose engine and buffers stay active until the end. If each transfer has its own `StartDMA()`, as in the example, `EndDMA()` has already been called before the interrupts are masked. In both cases the engine stops **before** `EndDMA()`.
 
 Then give back the rest: `FreeResourceRange()`, the old value of the command register, `Unlock()`, `FreeDevice()`, `DropInterface()` and `CloseLibrary()`. After the command register has its old value, do not touch the card any more: memory decoding may be off again.
+
+Step 7 covers the orderly end. A crash of the program skips it, and so does a reboot; for the reboot there is a hook.
+
+---
+
+## Stopping the Card at a Reboot
+
+A warm restart does not switch the cards off. A bus master that was running goes on reading and writing memory while the new system loads into it. `IExec->AddResetCallback()` lets a driver stop its card first: the callback is a `struct Interrupt` whose function is called by `ColdReboot()`, in user mode and under `Forbid()`, and it must do nothing but write the registers that silence the card.[^reset]
+
+The callback covers the restart that a user asks for, and nothing else: not the power button, not a crash, not the reset button. A driver must therefore also bring its card into a known state when it **starts**, as step 5 does with the reset of the chip. Prototype, context, the list of events and a complete program are in [Reset and Reboot](reset_callbacks.md).
 
 ---
 
@@ -541,8 +601,25 @@ Two interrupts did the whole job, one for the timer and one for the frame, becau
 | one request at a time | descriptor ring, interrupt acknowledges several completions |
 | fixed 20 ms polling steps | the interrupt signals the unit task, a timer request guards against a dead card |
 | program ends | `Expunge` refuses while units are open |
+| `static struct Card` | allocated with `MEMF_SHARED`, see step 5 |
+| nothing happens at a reboot | a [reset callback](reset_callbacks.md) |
+| started from the Shell | loaded by its class, or with the kernel: [As a Kickstart Module](exec_device_skeleton.md#as-a-kickstart-module) |
 
-The example as printed runs from an ordinary user-mode program.
+The example as printed runs from an ordinary user-mode program. A module runs in user mode as well: "module" names the way the code is loaded, not a privilege level. Only interrupt servers and soft interrupts run in supervisor mode ([Driver Models](driver_models.md#what-all-drivers-share)).
+
+### On Other Machines
+
+The steps are the same on every machine with PCI, and so are the calls. What differs is what stands behind them, and how much of it anybody has checked:[^machines]
+
+| Machine | `BaseAddress` of a memory BAR | Address from `GetDMAList()` for the card | Checked on |
+|---|---|---|---|
+| X5000 | differs from the BAR by a constant per controller | usable as it is: the firmware makes bus and physical addresses equal | emulator |
+| Sam460ex | equal to the BAR | not established | emulator, and only cards in the PCI slot |
+| Pegasos II | equal to the BAR | not established | emulator |
+| X1000 | not known | not known | not at all |
+| Classic with a PCI bus board | not known | not known, including whether a card reaches main memory at all | not at all |
+
+A driver that follows the steps (pointer from `BaseAddress`, number from `MapInterrupt()`, addresses from `GetDMAList()`) contains none of these differences. The rows tell you where a test on a board must come before a promise of support. The complete comparison, with caches, interrupts and a program that prints the facts of the machine it runs on, is in [Drivers Across Machines](drivers_across_machines.md).
 
 **Work in the server or in the task?** Keep the server to reading status, acknowledging and signaling. The caller of `Signal()` in an interrupt pays only a task switch. Use a software interrupt (`IExec->Cause()`) when the delay of the task scheduler is too long, for example for a sound buffer.
 
@@ -559,6 +636,7 @@ The example as printed runs from an ordinary user-mode program.
 7. Handle more than one DMA segment, or allocate with `AVT_Contiguous` and check that the count is 1.
 8. Stop the DMA engine before `EndDMA()` and before you free the buffer.
 9. Restore `PCI_COMMAND`, unlock in the task that locked, and free in reverse order.
+10. Install a [reset callback](reset_callbacks.md) that stops the card, and remove it before the code goes away.
 
 ---
 
@@ -653,9 +731,14 @@ A loop with `CachePreDMA()` from an AmigaOS 3.x driver should not be ported as i
 | Install an interrupt | `AddIntServer()`; every line is shared | `AddIntServer()` on `INTB_PORTS` or `INTB_EXTER` | `request_irq()`, sharing needs a flag |
 | Addresses for DMA | `StartDMA()`, `GetDMAList()` | `CachePreDMA()` | `dma_map_sg()` |
 | Limit of the card's addresses | nobody asks | – | DMA mask |
-| Where it runs | user mode or a module | any program | kernel module |
+| Stop the card at a restart | `AddResetCallback()`, see [Reset and Reboot](reset_callbacks.md) | `KBD_ADDRESETHANDLER` of keyboard.device, for the keyboard reset only. The OS 4 SDK still documents the command; whether keyboard.device 53.x honors it is not documented: [Reset and Reboot](reset_callbacks.md#compared-with-other-systems) | `shutdown()` of the driver |
+| Where it runs | user mode, in a program or in a module | any program | kernel module |
 
-There is no DMA mask: nothing asks whether the card can address the memory. For the 32-bit addresses in `struct DMAEntry` this is no problem for a card with 32-bit DMA.[^compare]
+There is no DMA mask: nothing asks whether the card can address the memory, and `AllocVecTags()` has no tag for "below address X". (`AVT_PhysicalAlignment` constrains the alignment of the physical address, not its range.) `struct DMAEntry` holds each address in an `APTR` of 32 bits, so a card with 32-bit DMA can reach everything that the list can name.
+
+A card that addresses less, for example 24 or 30 bits, gets no help. Its driver checks every address from `GetDMAList()` against the limit of the card. If a piece lies too high, it copies the data through a buffer of its own that passed the check, or fails the request. We know of no documented way to ask for low memory.
+
+Can memory lie where the list cannot name it? An X1000 with 4 GB has half of it above 4 GiB, and AmigaOS uses 2 GB there. The X5000 kernel uses RAM beyond 2 GiB only with the boot option `moremem` ([Address Map](../01_hardware/address_map.md#physical-addresses)). What `GetDMAList()` returns for a buffer in such memory is not documented and was not tested here.[^compare]
 
 ---
 
@@ -669,23 +752,33 @@ There is no DMA mask: nothing asks whether the card can address the memory. For 
 
 ## References
 
-- SDK 54.25: `expansion/pci.h`, `interfaces/expansion.h`, `exec/memory.h` (`struct DMAEntry`), `exec/exectags.h`; `expansion.doc`, `exec.doc`
+- SDK 54.25: `expansion/pci.h`, `interfaces/expansion.h`, `exec/memory.h` (`struct DMAEntry`), `exec/exectags.h`, `exec/interrupts.h`; `expansion.doc`, `exec.doc` (`AddResetCallback`, `RemResetCallback`, `ColdReboot`, `IceColdReboot`, `StartDMA`)
 - [QEMU model of the RTL8139](https://github.com/qemu/qemu/blob/master/hw/net/rtl8139.c): register names, loopback mode and timer
 - x5000-emu, `docs/os4-pcie.md` §7
 
 ## See Also
 
 - [PCI Express on the X5000](../01_hardware/pcie.md): address spaces, interrupts, byte order
+- [Interrupts and Exceptions](../03_exec/interrupts_and_exceptions.md): what a server may call and touch, soft interrupts
+- [Interrupts and Timers of the X5000](../01_hardware/interrupts_and_timers.md): the controller, the three numbers of one interrupt
+- [Caches and DMA](../17_powerpc/caches_and_dma.md): what `StartDMA()` does on each machine, descriptor rings
+- [Drivers Across Machines](drivers_across_machines.md): what a PCI driver must not assume, per machine
+- [Reset and Reboot](reset_callbacks.md): the reset callback in full
+- [A System to Test On](../12_toolchain/test_system.md#a-test-bench-for-drivers): public QEMU machines as a test bench
 - [Driver models by device class](driver_models.md): which shell your driver needs
 - [Exec device skeleton](exec_device_skeleton.md): units, tasks and IORequests
 - [Memory](../03_exec/memory.md): `AllocVecTags()` and memory types
 - [Tasks and scheduling](../03_exec/tasks_and_scheduling.md): signals and priorities
 
 [^find]: `expansion.doc/FindDevice`; the search by class was tried on the emulated X5000.
-[^lock]: `expansion.doc/Lock`, checked with two processes on the emulated X5000. The locks on the Radeon and the ES1370 were tried there too.
+[^lock]: `expansion.doc/Lock`, checked with two processes on the emulated X5000. The locks on the Radeon and the ES1370 were tried there too. `expansion.doc/Unlock` only warns about an `Unlock()` without a successful `Lock()` before it.
+[^resident]: Locked by default: `exec.doc/AllocVecTagList`, tag `AVT_Lock`, and the table of types in [Memory](../03_exec/memory.md). That the code of a loaded file lies in executable memory is how the loader must work for the code to run; that this memory is locked for a loaded file as it is for an allocation is our conclusion. Paging per machine: [Virtual Memory and Pager](../03_exec/virtual_memory_pager.md#paging).
+[^ring]: `exec.doc/StartDMA` for the promise about the mapping; `CACRF_ClearD` as `dcbf` on all machines: the table of flags in [Caches and DMA](../17_powerpc/caches_and_dma.md#cachecleare-flags-on-each-machine). The choice of `DMAF_ReadFromRAM` for a ring is our conclusion from the cache operations that the kernels perform in the two calls, as described there; the autodoc does not mention rings. The fragment was not compiled as a whole.
+[^reset]: `exec.doc/AddResetCallback`. No callback was installed and no restart was watched for this guide.
+[^machines]: X5000: [PCI Express on the X5000](../01_hardware/pcie.md). Sam460ex and Pegasos II: with exec 54.30 on the emulated machines every memory BAR held the address that the CPU uses. The emulated Sam460ex started from a disk at a SiI3112 card and the emulated Pegasos II had a working RTL8139, both with drivers of the system; that says little about the address rule, because we found no `StartDMA()` in the older IDE drivers ([Driver Models](driver_models.md#block-devices)) and an emulator need not model the windows of the bridge. X1000: [AmigaOne X1000](../01_hardware/amigaone_x1000.md#what-is-not-known). Classic: the emulated machine has no PCI bus, [Hardware Access on a Classic Amiga](../01_hardware/classic_hardware_access.md#unknown-or-not-tested).
 [^physical]: x5000-emu, `docs/os4-pcie.md` §6.5, for BARs without an address. The change was read in the kernels 54.30 and 54.57; with 54.30 `Physical` was equal to `BaseAddress` on the emulated X5000, Pegasos II and Sam460ex. The value for an unassigned BAR was read in the code of 54.30.
 [^server]: `exec.doc/AddIntServer`; the priorities are from the server list of the emulated X5000.
 [^dma]: `exec.doc` under `StartDMA`, `GetDMAList`, `EndDMA` and `CachePreDMA`. The segment count comes from the emulated X5000, where we never saw a buffer in several pieces; the picture follows the autodocs.
 [^run]: Exec 53.89. That version of the program took the bus address from `Physical`; the lines that read it from the register instead were compiled, but the whole program was not run again.
 [^views]: Addresses and the value of TCR from the output above. The single bytes and the result of a plain load follow from the little-endian order of the card; they were not read one by one.
-[^compare]: AmigaOS 3.x: *Amiga ROM Kernel Reference Manual: Libraries*, [`FindConfigDev()`](http://amigadev.elowar.com/read/ADCD_2.1/Libraries_Manual_guide/node0417.html), [`struct ConfigDev`](http://amigadev.elowar.com/read/ADCD_2.1/Libraries_Manual_guide/node0416.html) with the flag and the board address, [interrupt servers](http://amigadev.elowar.com/read/ADCD_2.1/Libraries_Manual_guide/node030B.html); [`CachePreDMA()`](http://amigadev.elowar.com/read/ADCD_2.1/Includes_and_Autodocs_3._guide/node01F3.html). Linux: [PCI drivers](https://docs.kernel.org/PCI/pci.html), [PCI functions](https://docs.kernel.org/driver-api/pci/pci.html), [register access](https://docs.kernel.org/driver-api/device-io.html), [DMA API](https://docs.kernel.org/core-api/dma-api-howto.html).
+[^compare]: `AVT_PhysicalAlignment`: `exec.doc/AllocVecTagList`. The memory of the X1000: [AmigaOne X1000](../01_hardware/amigaone_x1000.md#address-map). Reset handler of 3.x: `keyboard.doc/KBD_ADDRESETHANDLER` of the NDK 3.2; SDK 54.25 has the same entry in its `keyboard.doc` and the command number in `devices/keyboard.h`. AmigaOS 3.x: *Amiga ROM Kernel Reference Manual: Libraries*, [`FindConfigDev()`](http://amigadev.elowar.com/read/ADCD_2.1/Libraries_Manual_guide/node0417.html), [`struct ConfigDev`](http://amigadev.elowar.com/read/ADCD_2.1/Libraries_Manual_guide/node0416.html) with the flag and the board address, [interrupt servers](http://amigadev.elowar.com/read/ADCD_2.1/Libraries_Manual_guide/node030B.html); [`CachePreDMA()`](http://amigadev.elowar.com/read/ADCD_2.1/Includes_and_Autodocs_3._guide/node01F3.html). Linux: [PCI drivers](https://docs.kernel.org/PCI/pci.html), [PCI functions](https://docs.kernel.org/driver-api/pci/pci.html), [register access](https://docs.kernel.org/driver-api/device-io.html), [DMA API](https://docs.kernel.org/core-api/dma-api-howto.html).

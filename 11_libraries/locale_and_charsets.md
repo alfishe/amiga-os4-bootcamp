@@ -38,8 +38,8 @@ ILocale->CloseCatalog(cat);             /* the strings are invalid from here */
 
 | Task | Use |
 |---|---|
-| Texts of the program | catalog, built-in strings in ASCII |
-| Dates and numbers for people | `FormatDate()`, `%lD`, formats from `struct Locale` |
+| Texts of the program | catalog, built-in strings in ASCII; [Making a Catalog](making_catalogs.md) |
+| Dates and numbers for people | [`FormatDate()`](#dates), [`%lD`](#format-strings), formats from `struct Locale` |
 | Dates and numbers in files | fixed formats, never the locale |
 | Convert between 8-bit sets and UTF-8 | mapping table and utility.library, see the [example](#complete-example-utf-8-at-the-border) |
 | Unicode case-insensitive comparison | `UTF8Stricmp()` |
@@ -152,16 +152,16 @@ Your program does not see the 0: `OpenCatalog()` reports 4 for such catalogs in 
 
 ## Making a Catalog
 
-Three text files and one tool, `CatComp` from the SDK:
+Two text files are written by people, two files are made by a tool, `CatComp` from the SDK or `flexcat` on a cross-compiler:
 
-| File | Written by | Contains |
+| File | Written or made by | Contains |
 |---|---|---|
-| `program.cd` | programmer | name, number, length limits and default text of each string |
-| `program_strings.h` | `CatComp program.cd CFILE program_strings.h` | constants and the built-in strings |
-| `program.ct` | translator, one per language | header lines and the translated texts |
-| `program.catalog` | `CatComp program.cd program.ct CATALOG Catalogs/german/program.catalog` | the loadable catalog |
+| `program.cd`, the catalog description | programmer | name, number, length limits and English text of each string |
+| `program_strings.h` | tool, from the `.cd` | the numbers and the built-in strings for the C source |
+| `german.ct`, a catalog translation | translator, one per language | header lines and the translated texts |
+| `program.catalog` | tool, from the `.cd` and one `.ct` | the loadable catalog of one language |
 
-Between the programmer and the translator there is one place where a mistake slips through:
+**[Making a Catalog](making_catalogs.md) shows all four files for one program, the commands that were run, a makefile rule and how to test the result.** Between the programmer and the translator there is one place where a mistake slips through:
 
 ```mermaid
 flowchart TB
@@ -170,9 +170,9 @@ flowchart TB
         build["compile the program"]
     end
     subgraph T["translator"]
-        ct["write program.ct<br/>with language and codeset"]
+        ct["write german.ct<br/>with language and codeset"]
     end
-    subgraph C["CatComp"]
+    subgraph C["CatComp or flexcat"]
         hdr["make program_strings.h"]
         cat["make program.catalog"]
     end
@@ -190,27 +190,27 @@ flowchart TB
     open -->|no| def
 ```
 
-The translator's file begins like this:
+The translator's file begins with three header lines:
 
 ```text
 ## version $VER: program.catalog 1.0 (1.2.2026)
 ## language german
 ## codeset 111
-;
-MSG_HELLO
-Größe in €
 ```
 
 - `language` is the **English** name. Names in the language itself, like "deutsch", belong to 3.x.
-- `codeset` must be the set in which the file was **saved**. Nothing checks this. A file edited on a modern system is usually UTF-8: use 106 or convert it.
-- CatComp leaves out strings that are identical with the default text. A missing number is therefore normal.
+- `codeset` must be the set in which the file was **saved**. Nothing checks this. A file edited on a modern system is usually UTF-8: write 106, or convert the file.
+- **106 in the file is safe.** While loading, the library converts the texts to the set of the user and replaces what that set lacks by `?`, as [What a Conversion Loses](#what-a-conversion-loses) shows. The [crash](#asking-for-utf-8-crashes) concerns only a program that passes `OC_WantedCodeSet, 106`.
+- The tools leave out strings that are identical with the built-in text. A missing number is therefore normal.
 - Never change the meaning of a number. Raise the version and ask for it with `OC_Version`; otherwise an old catalog shows wrong texts in the right places.
 
-If your sources have no catalog yet, `Localize` finds the strings in C files and, in a second run, replaces them by calls. It prints a list, you remove what must not be translated (`"SYS:"`, templates), and `LOCALIZE PATCH` writes new sources and a `.cd` file. It does not know types or contexts, so the list needs careful reading. On a cross-compiler `flexcat` does the work of CatComp.[^tools]
+The catalog belongs into `Catalogs/<language>/` next to the program: [`PROGDIR:`](../00_overview/glossary.md), where the search starts, is the directory from which the running program was loaded. A program with a window takes its gadget labels, its title and its menu from the catalog in the same way as the fragment under [Basic Use](#basic-use); [A Complete ReAction Application](../08_gui/reaction_application.md) is such a program.[^tools]
 
 ### Format Strings
 
-Word order differs between languages, so a translation must be able to swap arguments. `FormatString()` can, and because locale.library [replaces `RawDoFmt()`](../03_exec/libraries_and_interfaces.md), `Printf()` of dos and `SNPrintf()` of utility should be able to do it too.[^format]
+Word order differs between languages, so a translation must be able to swap arguments. `FormatString()` can, and the table below was measured with it.
+
+For the other formatting functions we have only a conclusion. locale.library replaces the `RawDoFmt()` of exec with its own ([SetMethod(): Replacing a Function](../03_exec/libraries_and_interfaces.md#setmethod-replacing-a-function) shows the replaced vector), so functions that format through `RawDoFmt()`, such as `Printf()` of dos and `SNPrintf()` of utility, should accept the same commands; this was not tested. The `printf()` of a C library is another implementation: `%lD` and `%1U$s` are not C, and whether newlib accepts `%2$s` was not tested here. Format a translated text with `FormatString32()`, or keep its arguments in a fixed order.[^format]
 
 | Format | Arguments | Result |
 |---|---|---|
@@ -219,6 +219,36 @@ Word order differs between languages, so a translation must be able to swap argu
 | `%lx %lX` | 0xABC twice | `ABC abc`: the reverse of C |
 
 `FormatString()` reads 16-bit values without `l`. `FormatString32()` (V51.12) reads 32 bits and is the better choice for new code.
+
+### Dates
+
+`FormatDate()` writes a date in the form of the user's country. It delivers the text character by character to a [hook](utility_library.md), a structure with a function pointer; the last character is the terminating zero:[^dates]
+
+```c fragment
+/* Fragment: the present date and time in the short form of the country. */
+static TEXT text[64];
+static uint32 used;
+
+static void put_char(struct Hook *hook, struct Locale *locale, TEXT c)
+{
+    (void)hook;
+    (void)locale;
+    if (used < sizeof(text) - 1)
+        text[used++] = c;
+}
+
+struct Hook hook = { .h_Entry = (HOOKFUNC)put_char };
+struct Locale *locale = ILocale->OpenLocale(NULL);
+struct DateStamp now;
+
+IDOS->DateStamp(&now);
+used = 0;
+ILocale->FormatDate(locale, locale->loc_ShortDateTimeFormat, &now, &hook);
+text[used] = '\0';                      /* in case the text was cut */
+ILocale->CloseLocale(locale);
+```
+
+The second argument is a template in the style of `strftime()`; `loc_DateTimeFormat` and `loc_ShortDateTimeFormat` of `struct Locale` are the two that the user has chosen with the country. The date is a `struct DateStamp`, the form in which DOS reports the dates of files.
 
 ---
 
@@ -473,6 +503,8 @@ On 3.x, `loc_CodeSet` was always 0, and now it is a number that you have to resp
 
 **My umlauts appear as two strange characters. Why?** The text is UTF-8 and was shown as 8-bit text. Convert it, or save the source or the `.ct` file in the set that you declare.
 
+**How do I make the catalog file on a cross-compiler?** With `flexcat`; [Making a Catalog](making_catalogs.md) has the commands.
+
 **Do I have to ship an English catalog?** No. The built-in strings are used. One is useful if they shall contain characters outside of ASCII.
 
 ---
@@ -492,6 +524,8 @@ The conversion of built-in strings to UTF-8, announced for V52.2, uses the same 
 
 ## See Also
 
+- [Making a Catalog](making_catalogs.md)
+- [A Complete ReAction Application](../08_gui/reaction_application.md)
 - [utility.library](utility_library.md)
 - [Bitmaps and RastPorts](../06_graphics/bitmaps_and_rastports.md)
 - [Handlers and File Systems](../05_dos/handlers_and_filesystems.md)
@@ -502,8 +536,9 @@ The conversion of built-in strings to UTF-8, announced for V52.2, uses the same 
 [^conversions]: Test catalog opened on the emulated X5000 with locale.library 54.2.
 [^crash]: Disassembly of locale.library 54.2. The case 106 was run, and the crash address is in this place; the case 3 follows from the table and was not run. The same table shows that the suffix for ASCII catalogs is `_US_ASCII`, not `_US-ASCII` as in the document.
 [^shipped]: Counted in the files. A test catalog with 0 and one without the chunk both reported 4. Old names: `Documentation/Localization/Localization.doc`.
-[^tools]: `Documentation/Tools/Locale/CatComp.doc` and `Documentation/Tools/Localize/localize.doc` in the SDK. `flexcat` is in the compiler image `walkero/amigagccondocker`.
-[^format]: The table was measured with `FormatString()`. That the other functions can swap arguments is our conclusion from the replaced `RawDoFmt()`.
+[^tools]: `Documentation/Tools/Locale/CatComp.doc` in the SDK for the file formats; the omission of identical strings and the unchecked codeset line were also seen with FlexCat 2.18, see [Making a Catalog](making_catalogs.md).
+[^format]: The table was measured with `FormatString()` on the emulated X5000. That the other functions can swap arguments is our conclusion from the replaced `RawDoFmt()`.
+[^dates]: `locale.doc/FormatDate`, which gives the arguments of a native hook function as `(struct Hook *, struct Locale *, TEXT)`, and `libraries/locale.h` for the fields. The fragment was compiled inside a test program; it was not run.
 [^sorting]: Measured on the emulated X5000.
 [^fonts]: Fonts: `diskfont.doc/OpenDiskFont`. Menus: `intuition/menuclass.h`.
 [^example]: Run on the emulated X5000.

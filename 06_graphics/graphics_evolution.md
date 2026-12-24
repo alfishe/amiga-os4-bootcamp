@@ -184,6 +184,8 @@ Old programs keep running on the old interfaces, but new code has no reason to t
 | cybergraphics.library | Existing binaries and sources | New code: the library is a compatibility layer, version 43.0 of 2002 |
 | Planar calls, `BltTemplate()` | One-bit masks, icons, fonts | Pictures |
 
+**Porting a source that uses one of the old libraries?** The table of old and new calls, call by call, for Picasso96 and for CyberGraphX is in [Choosing the Right API](../15_references/api_selection.md#graphicslibrary-picasso96-cybergraphx). Read its last paragraph before you compile: `WritePixelArray()`, `ReadPixelArray()` and `LockBitMapTags()` exist in cybergraphics.library and in graphics.library V54 under the same names with different arguments, and with `__USE_INLINE__` the header included last decides without a warning which one old code reaches. Shapes drawn through a one-bit mask are treated in [Bitmaps and RastPorts](bitmaps_and_rastports.md#shapes-with-a-mask-from-bltmaskbitmaprastport-to-alpha).
+
 ---
 
 ## Example: Bitmaps in the Manner of 1985, 1996 and 2008

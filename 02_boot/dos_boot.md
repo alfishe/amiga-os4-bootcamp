@@ -108,6 +108,8 @@ Two properties of `AnnounceDevice()` make this work. First, it can be called bef
 
 The second property is also a trap. A driver that supplies boot disks must wait until the mounter is done, or `strap` may look at an empty list. The tag `MNTA_AnnounceCompletedHook` exists for that. The mounter has no timeout of its own; the driver must implement one. `p5020sata.device` seems to follow this protocol, since its init code returns only after both boot nodes exist.[^announce]
 
+If you write such a driver, four facts complete the picture. The functions are in mounter.library, interface `main`, called `IMounter` in the SDK (`interfaces/mounter.h`); a resident at priority −46 opens it with `OpenLibrary()` and `GetInterface()` like any library, because mounter.library has started at −45. The hook is called with object and message `NULL`, so only its `h_Data` tells you which unit is meant. `DenounceDevice()` with the same name and unit reports that a medium is gone. And the library can be missing: the Kickstarts of the emulated Pegasos II and Sam460ex have none, and there `diskboot` opens the driver by name from `diskboot.config`, so a driver that wants to boot everywhere must simply work when its units are opened and announce only where the library exists. The complete code, with the hook, the wait and the time limit, compiled and not run, is in [Block Device Driver, Step 8](../14_driver_development/block_device_driver.md#step-8-announce-the-unit).
+
 The mounter understands four layouts: GPT (GUID partition table), MBR (master boot record), RDB, and media without partitions. Only the Rigid Disk Block (RDB) carries Amiga boot priorities.
 
 ---
@@ -157,7 +159,7 @@ Only one node ever reaches `BootVolume`; it becomes `SYS:`. A node that loses is
 
 At priority −50 the resident `bootmenu` asks for user input. It must run after the USB stack, because there is no other keyboard, and before `strap`. Both mouse buttons or the Help key open the menu; ScrollLock acts as Help on a PC keyboard. Ctrl or the middle mouse button skip the Startup-Sequence without a menu.
 
-Without a key press the resident waits 5 ticks and continues. If your USB keyboard or mouse is too slow for that, the firmware variable `bootmenu_waitticks` extends the time to 25, 50 or 100 ticks.[^wait]
+Without a key press the resident waits 5 ticks and continues. A tick is the time unit of dos.library, 1/50 s; counted in that unit, 5 ticks are 0.1 s. If your USB keyboard or mouse is too slow for that, the firmware variable `bootmenu_waitticks` extends the time to 25, 50 or 100 ticks (0.5, 1 or 2 s).[^wait]
 
 `bootmenu` also applies the **preferred boot device**. Two sources can name it: a kicklayout module `BootDevice`, or the firmware variable `os4_bootdevice`, which amigaboot turns into such a module. Without either the log says `No preferred BootDevice specified`, and the priority decides.
 
@@ -384,7 +386,7 @@ if (IMounter->AnnounceDeviceTags("my.device", 0,
 return deviceBase;
 ```
 
-The time limit is your job. A disk without a readable partition table must not stop the boot. If the call returns `FALSE`, nothing was sent, and the hook is never called. This follows from the autodoc; we have not provoked the failure.
+The time limit is your job, and the fragment leaves out the wait; a version that compiles is in [Block Device Driver](../14_driver_development/block_device_driver.md#step-8-announce-the-unit). A disk without a readable partition table must not stop the boot. If the call returns `FALSE`, nothing was sent, and the hook is never called. This follows from the autodoc; we have not provoked the failure.
 
 ### 2. Two Partitions with the Same Priority
 
@@ -429,7 +431,7 @@ What programmers of these systems get wrong:
 
 From `strap` on, the emulated Pegasos II, Sam460ex and Classic behave alike. What comes before differs. The Pegasos II and Sam460ex systems have no `mounter.library` in the Kickstart; their nodes appear while `diskboot` runs, which opens the PCI and on-board disk drivers in its list: the older way. Their CD drive was in the list with priority 10 and was skipped as a non-boot node; the disk with priority 5 was chosen.
 
-On Classic, `strap` first treated `DF0` as a boot block device and started the 68k `trackdisk.device` for it, then went on to `DH1`.
+On Classic, `strap` first treated `DF0` as a boot block device and started the 68k `trackdisk.device` for it, then went on to `DH1`. The hard disk partitions of that machine came the older way: the log prints their names (`DH1`, `SWA2`, `XF0`) while `diskboot` runs and `cybppc.device` scans its SCSI targets, although this Kickstart contains mounter.library 53.2 as well. Which module created the node of `DF0` cannot be seen at the debug level of that log.[^classicnodes]
 
 ---
 
@@ -483,7 +485,8 @@ The logs of other machines agree with this explanation. The Pegasos II and Sam46
 [^finders]: Emulated machines; the calls of `massstorage.usbfd` 53.83 and `mediaboot` 53.19 from the disassembly.
 [^node]: Priorities from `expansion.doc/AddBootNode`; the value 1 and the order of the checks below from the disassembly of `strap.kmod` 53.4.
 [^life]: The transitions are those of the sections of this article and have their sources there. The two file system processes, `ADH0/SmartFilesystem 1.293` and `ADH1/SmartFilesystem 1.293`, follow `Initial CLI` in the log of the debug kernel 53.89; `strap` printed a line for `ADH0` only.
-[^wait]: Keys and variable from `bootmenu.doc`. The log shows 5 ticks on the emulated X5000 and Classic, 65 on the Sam460ex and 100 on the Pegasos II.
+[^classicnodes]: Log of the emulated Amiga 4000 with CyberStormPPC, exec 53.70, debug level 1: the three names stand between the line `Initializing module diskboot 53.11` and the next `Initializing` line, among the messages of `cybppc.device`.
+[^wait]: Keys and variable from `bootmenu.doc`. The log shows 5 ticks on the emulated X5000 and Classic, 65 on the Sam460ex and 100 on the Pegasos II. The length of a tick is `TICKS_PER_SECOND` (50) in `dos/dos.h`; that `bootmenu` counts in this unit is our assumption, its documentation names no unit and the wait was not timed.
 [^header]: Conclusion from the disassembly, the address arithmetic and the values in the running system.
 [^dosstart]: Log of dos 53.158 on the emulated X5000. The end of `exec.task` is two lines there: `[_impl_RemTask] Removing 0x6FFAA1E0 (self) = exec.task`, then `[_impl_SuspendTask] Suspending self (exec.task)`. The same pair follows each of the 79 tasks that remove themselves in that log, so the second line is a step of the removal and not a task that stays suspended; the task lists of the running systems contain no `exec.task`. The AFTERDOS pass on this process is documented in `ramlib.doc`; the assigns are strings and code in `dos.library.kmod`.
 [^race]: Order of the tasks in the log with 53.158: `IPrefs`, the USB stack process, `Mounter Companion Process`, `ConClip`, `RexxMaster`, `TCP/IP Log`, `Workbench`, then the other three TCP/IP processes. With 54.112 all four stand before `Workbench`. The use of the `WBStartup` list was read in workbench.library 53.53 and 53.62.

@@ -16,7 +16,7 @@ The way down is shorter than it used to be. On AmigaOS 3.x a read meant a packet
 
 One property of the cache matters to every program: it has a sharp edge at 64 KiB. Smaller reads go through it, while reads of that size and more bypass it. Read the same 4 KiB twice, and the second time the disk stays silent. Read the same 1 MiB twice, and you wait twice.[^cache]
 
-How requests work in general is explained in [The Device Model](device_model.md), which you should know before you use a disk driver yourself. How a disk is found and cut into partitions is told in [Disks and Partitions](disks_and_partitions.md).
+How requests work in general is explained in [The Device Model](device_model.md), which you should know before you use a disk driver yourself. How a disk is found and cut into partitions is told in [Disks and Partitions](disks_and_partitions.md). This page takes the caller's side; what a disk driver itself must implement so that the mounter, the cache and the file systems accept it is in [Block Device Driver](../14_driver_development/block_device_driver.md).
 
 ---
 
@@ -144,7 +144,7 @@ sequenceDiagram
 
 ## Disk Commands and Which Driver Knows Them
 
-Every disk driver still speaks the command set of the floppy driver, extended twice. `trackdisk.doc` in the SDK has not even been rewritten: it talks about floppies, chip memory and track buffers. So the useful question is which driver knows which command. These are the three disk drivers of an X5000:[^commands]
+Every disk driver still speaks the command set of the floppy driver, extended twice. `trackdisk.doc` in the SDK has not even been rewritten: it talks about floppies, chip memory and track buffers. So the useful question is which driver knows which command. These are the three disk drivers of an X5000; which of the commands a new driver must answer is the subject of [Block Device Driver](../14_driver_development/block_device_driver.md):[^commands]
 
 | Command | Number | SATA | USB | diskimage | Remark |
 |---|---|---|---|---|---|
@@ -161,10 +161,10 @@ Every disk driver still speaks the command set of the floppy driver, extended tw
 | `NSCMD_TD_GETGEOMETRY64` | 0xA004 | yes | yes | no | 64-bit sector count |
 | `TD_EJECT` | 23 | no | no | yes | |
 | `HD_SCSICMD` | 28 | partly | yes | yes | See below |
-| `NSCMD_TD_CHANGEUNIT` | 0xA005 | yes | yes | no | For the mounter |
+| `NSCMD_TD_CHANGEUNIT` | 0xA005 | yes | yes | no | For the mounter: it moves the medium behind a unit to another unit number, so that a number a client still has open is never reused for a new medium. The user's side: [Unplugging and Plugging Again](disks_and_partitions.md#unplugging-and-plugging-again); the driver's side: [A Unit Number per Medium](../14_driver_development/block_device_driver.md#step-7-a-unit-number-per-medium) |
 | `NSCMD_TD_ADDSTATCALLBACK` | 0xA006 | no | yes | no | Reports reads and writes, e.g. for an activity light |
 
-Other machines have other lists. `peg2ide.device` (Pegasos II) and `sii3112ide.device` (Sam460ex), both 53.22 from FE Update 2, report the same 22 commands. Against the SATA column they have `TD_SEEK`, `NSCMD_TD_SEEK64` and the `TD_READ64` family in addition, and lack `CMD_UPDATE`, `NSCMD_TD_GETGEOMETRY64` and `NSCMD_TD_CHANGEUNIT`. `cybppc.device` 53.2 on a Classic Amiga lists neither the `TD_READ64` family nor these three, and `trackdisk.device` 52.3 there has no 64-bit command at all. **`NSCMD_TD_READ64` is the only 64-bit read that all tested hard disk drivers have in common.**
+Other machines have other lists. `peg2ide.device` (Pegasos II) and `sii3112ide.device` (Sam460ex), both 53.22 from FE Update 2, report the same list as each other. Against the SATA column they have `TD_SEEK`, `NSCMD_TD_SEEK64` and the `TD_READ64` family in addition, and lack `CMD_UPDATE`, `NSCMD_TD_GETGEOMETRY64` and `NSCMD_TD_CHANGEUNIT`. Rely on these named differences and not on a total: our notes give 22 commands for the two drivers, which these differences do not produce from the 20 of the SATA driver, and the answer itself was not kept.[^idecount] `cybppc.device` 53.2 on a Classic Amiga lists neither the `TD_READ64` family nor these three, and `trackdisk.device` 52.3 there has no 64-bit command at all. **`NSCMD_TD_READ64` is the only 64-bit read that all tested hard disk drivers have in common.**
 
 **Offsets.** The 64-bit commands take the byte offset in two fields: `io_Offset` holds the lower half, `io_Actual` the upper half. Offset and length must be multiples of the sector size; otherwise the driver answers −5 or −4.
 
@@ -480,6 +480,7 @@ What we say about the inside of the SATA driver was read in one version, 54.69. 
 - [The DOS Boot](../02_boot/dos_boot.md)
 - [Handlers and File Systems](../05_dos/handlers_and_filesystems.md)
 - [Memory](../03_exec/memory.md)
+- [Block Device Driver](../14_driver_development/block_device_driver.md)
 - [Driver Models by Device Class](../14_driver_development/driver_models.md)
 
 [^cache]: Sizes, line format, locking and the bypass were read in the disassembly of diskcache.library 3.31. The cache size, the bypass and the commands per read were also observed on the emulated X5000, in the trace of the emulated controller. That no other Kickstart module and nothing in `L:` uses the library comes from a search for its name in these files.
@@ -488,6 +489,7 @@ What we say about the inside of the SATA driver was read in one version, 54.69. 
 [^flush]: Controller trace on the emulated X5000 and disassembly of p5020sata.device 54.69; NGFS with NGFileSystem 54.34. The loss of data after a power failure is our conclusion and was not tried.
 [^driver]: Disassembly of p5020sata.device 54.69; task names, interrupts and the order of execution from the task list, the boot log and the controller trace of the emulated X5000. Offsets of 4, 8, 16 and 32 bytes caused a copy, 64 did not.
 [^descriptor]: Layout from x5000-emu, `docs/x5000-peripherals.md` §9.6, which was derived by disassembly; the two PRDs are from the controller trace. The purpose of `StartDMA()` is described in `exec.doc/StartDMA`.
+[^idecount]: The 20 numbers of `p5020sata.device` 54.69 are listed in [Driver Models](../14_driver_development/driver_models.md#block-devices). Six more (`TD_SEEK`, `NSCMD_TD_SEEK64`, four of the `TD_READ64` family) and three fewer give 23; without the two numbers 0x1D and 0x1E that no SDK header names, 21. Which of the two holds, or whether one named difference is wrong, cannot be decided without a new query on the emulated Pegasos II or Sam460ex.
 [^commands]: Support as reported by `NSCMD_DEVICEQUERY` on the emulated machines: p5020sata.device 54.69, usbdisk.device 53.83 and diskimage.device on the X5000, the others on an emulated Pegasos II, Sam460ex and Classic Amiga. Numbers from `devices/trackdisk.h`, `devices/newstyle.h` and `libraries/mounter.h`. Errors, geometry and the three imitated SCSI commands were tried on the X5000 and read in the SATA driver.
 [^usb]: Trace of an emulated stick and disassembly of massstorage.usbfd 53.83. The first two variables are described in the `usb_massstorage_readme`; the third is known only from the strings of the driver.
 [^example]: Output from the emulated X5000. The behavior of the call is described in `dos.doc/GetDiskFileSystemData`; diskio.library, named under [Choosing the Layer](#choosing-the-layer), in `diskio.doc`; the V51.30 rule of pitfall 5 in `dos.doc/Inhibit`.
