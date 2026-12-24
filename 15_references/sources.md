@@ -6,9 +6,11 @@
 
 > **Applies to**: AmigaOS 4.0 to 4.1 Final Edition; web pages as of December 2026
 
-The header declares `DoPkt64()`, the autodoc describes it, and on FE Update 1 it raises an alert. Every source on AmigaOS 4 is right about something and wrong about something else, the official ones included. This page tells you which one to ask for what, which errors each is known for, and who wins when two of them disagree.
+## Overview
 
-For exact library versions see [Module Versions](module_versions.md), for release dates and their conflicts [History](../00_overview/history.md).
+This page lists the sources on AmigaOS 4: the SDK with its headers and autodocs (the reference texts for each function), running systems, hardware manuals, the publisher's pages, community sites and open source projects. For each it says which questions it answers and which errors it is known for, because every one of them, the official ones included, is right about something and wrong about something else. The rules for conflicts are under [When Sources Disagree](#when-sources-disagree). See [Module Versions](module_versions.md) for exact library versions and [History](../00_overview/history.md) for release dates and their conflicts.
+
+---
 
 ## Which Source for Which Question
 
@@ -22,8 +24,10 @@ For exact library versions see [Module Versions](module_versions.md), for releas
 | How does the kernel do it inside? | disassembly, debug output | x5000-emu notes | wiki pages of the 4.0 era |
 | What does the processor do? | Freescale manuals | QEMU source | |
 | When was it released? | publisher's news item | amiga-news.de | Wikipedia alone |
-| Which version belongs to which update? | `version.library` autodoc, wiki "AmigaOS Versions" | archive of the update | |
+| Which version belongs to which update? | `version.library` autodoc, up to FE Update 2 with Hotfix | archive of the update | wiki "AmigaOS Versions": it lists only main numbers, such as 53 for 4.1 |
 | Does the board behave so? | a real board | Linux device tree, board manual | an emulator alone |
+
+---
 
 ## Primary: the SDK
 
@@ -56,6 +60,8 @@ Some methods have no entry at all: 1 of 217 public methods in exec, 9 of 212 in 
 
 Copies of the autodocs are also on the [wiki](https://wiki.amigaos.net/wiki/Autodocs:Main). They are convenient for links, but may be of another SDK version than yours.
 
+---
+
 ## Primary: a Running System
 
 When documents leave a question open, ask the system itself. Each way of asking has its own blind spot:
@@ -72,6 +78,8 @@ When documents leave a question open, ask the system itself. Each way of asking 
 
 An emulator answers questions about software: which exception a kernel handles, which slot is a stub. For timing, cache effects, analog hardware and errata it proves nothing.
 
+---
+
 ## Primary: Hardware Documents
 
 | Document | For |
@@ -85,17 +93,21 @@ An emulator answers questions about software: which exception a kernel handles, 
 
 The manufacturer is now NXP. Old direct links to these files often fail, among them the usual paths for the P5020 and e5500 documents; search by title on [nxp.com](https://www.nxp.com/) instead.[^web] When you read them, remember that PowerPC manuals number bit 0 as the most significant bit.
 
+---
+
 ## The Publisher
 
 Hyperion's own pages are the first place for dates, and a poor one for behavior. An announcement also stays online when the plan has changed.
 
 | Source | Good for | Known weakness |
 |---|---|---|
-| [Hyperion Entertainment news](https://www.hyperion-entertainment.com/index.php/news/36-amigaos-4x) | Release announcements with dates | Announcements of *plans* stay online beside those of facts. Two items give different months for the release of 4.1: see [History](../00_overview/history.md) |
+| [Hyperion Entertainment news](https://www.hyperion-entertainment.com/index.php/news/36-amigaos-4x) | Release announcements with dates | Announcements of *plans* stay online beside those of facts. For 4.1 they say "mid Q3", then "mid August"; the item on the Final Edition says September 2008: see [History](../00_overview/history.md) |
 | [Download page](https://www.hyperion-entertainment.com/index.php/downloads?view=files&parent=30) | What is offered now, archive names, sizes, dates | Descriptions are not always updated: the entry of `SDK_54.25.lha` is described as version 53.34 |
-| [amigaos.net](https://www.amigaos.net/content/10/history-amigaos) | Features per release, hardware list | Marketing text; use for "announced feature", not for behavior |
-| [wiki.amigaos.net](https://wiki.amigaos.net/wiki/Main_Page) | Manual texts, [AmigaOS Versions](https://wiki.amigaos.net/wiki/AmigaOS_Versions), [Debug Kernel](https://wiki.amigaos.net/wiki/Debug_Kernel), [Release Notes of the SDK](https://wiki.amigaos.net/wiki/SDK_Release_Notes), library tutorial | Much is the 3.x manual in revision: the Workbench manual carries a notice that parts may not yet apply. The SDK notes end at 53.34 |
+| amigaos.net | [History](https://www.amigaos.net/content/10/history-amigaos) with a date for each release up to FE Update 1, [supported hardware](https://www.amigaos.net/content/72/supported-hardware), features | The history ends in December 2016. Marketing text; use for "announced feature", not for behavior |
+| [wiki.amigaos.net](https://wiki.amigaos.net/wiki/Main_Page) | Manual texts, [AmigaOS Versions](https://wiki.amigaos.net/wiki/AmigaOS_Versions) from 0.7 to 4.1 by main number, [Debug Kernel](https://wiki.amigaos.net/wiki/Debug_Kernel), [Release Notes of the SDK](https://wiki.amigaos.net/wiki/SDK_Release_Notes), library tutorial | Much is the 3.x manual in revision: the Workbench manual carries a notice that parts may not yet apply. The SDK notes end at 53.34; the later ones are in the file `sdk_relnotes` of the SDK archive |
 | [Hyperion forum](https://forum.hyperion-entertainment.com/) | Support questions, statements about single functions and bugs | A post is a lead; check the date and who wrote it |
+
+---
 
 ## Community and Press
 
@@ -106,10 +118,12 @@ Hyperion's own pages are the first place for dates, and a poor one for behavior.
 | [amigans.net](https://www.amigans.net/) | User experience, hardware reports, forums of projects | Opinion and measurement mixed |
 | [os4depot.net](https://os4depot.net/) | Programs with source, ports, small libraries | Read the license of each archive |
 | [Aminet](https://aminet.net/) | The general Amiga archive, with mirrors of old documents | For all Amiga systems: check the architecture of each entry |
-| [Intuition Base](https://intuitionbase.com/) | Tests of new boards and cards | Compare only numbers from the same article |
+| [Intuition Base](https://intuitionbase.com/) | Reviews and speed tests of new boards and cards | Compare only numbers from the same article |
 | [exec.pl](https://amigaos.exec.pl/os4preupd-historia.html) | Contents of the developer pre-release updates | Private page, Polish |
-| [wiki.amiga.org](https://wiki.amiga.org/) | User notes on X5000 and Radeon HD | Individual experience |
+| wiki.amiga.org, [archived copy](https://web.archive.org/web/20261013145933/https://wiki.amiga.org/index.php?title=X5000) of October 2026 | User notes on X5000 and Radeon HD | Individual experience. The server itself refused every page on 23 December 2026 |
 | Wikipedia ([AmigaOS 4](https://en.wikipedia.org/wiki/AmigaOS_4)) | Overview, list of further sources | Some release dates differ from the publisher's by days. The former separate page on the version history now leads to a section of this article. Use it to find a source, not as the source |
+
+---
 
 ## Open Source to Read
 
@@ -118,12 +132,14 @@ AmigaOS 4 itself is closed, but several programs around it are not, and they sho
 | Project | Shows |
 |---|---|
 | [QEMU](https://www.qemu.org/docs/master/system/ppc/amigang.html) | AmigaOne, Pegasos II and Sam460ex machines; which parts OS 4 needs from the hardware |
-| [BBoot](https://codeberg.org/qmiga/bboot) | A small loader that starts a Kickstart archive: the handover to the kernel |
-| [minQEMU](https://github.com/derfsss/minQEMU) | An independent X5000 machine for QEMU |
-| [clib4](https://github.com/AmigaLabs/clib4) | A C library on top of OS 4 interfaces: how POSIX calls map to dos and exec |
+| [BBoot](https://codeberg.org/qmiga/bboot) | A small loader for the emulated AmigaOne and Pegasos II that starts a zip archive of the Kickstart: the handover to the kernel, and which PCI devices the firmware must configure |
+| [minQEMU](https://github.com/derfsss/minQEMU) | An independent X5000 machine for QEMU on Windows; beta by its own statement |
+| [clib4](https://github.com/AmigaLabs/clib4) | A C library for OS 4 only, made from clib2: how POSIX calls map to dos and exec |
 | Linux, [device tree of the P5020](https://github.com/torvalds/linux/blob/master/arch/powerpc/boot/dts/fsl/p5020si-post.dtsi) | Addresses and interrupt numbers of the chip |
 | [AHI](../09_devices/ahi_audio.md), in the SDK under `Documentation/AHI` and `Examples/AHI` | Audio driver interface |
 | [P96 driver documentation of iComp](https://wiki.icomp.de/wiki/P96_Driver_Development) | The 3.x side of the graphics driver interface. OS 4 has its own version of it: [Graphics Drivers](../06_graphics/graphics_drivers.md) |
+
+---
 
 ## Background on AmigaOS 3.x
 
@@ -135,13 +151,17 @@ AmigaOS 4 itself is closed, but several programs around it are not, and they sho
 
 A 3.x text explains *why* a mechanism exists. It never proves how OS 4 implements it. Library offsets, `A6`, `MEMF_CHIP` and planar bitmaps are the usual false carry-overs; see [AmigaOS 4 for 3.x Programmers](../00_overview/os4_for_3x_programmers.md).
 
+---
+
 ## Not Public
 
 "x5000-emu" in the footnotes of this knowledge base is a private project: an emulated X5000 with notes on boot chain, kernel, drivers and defects. You cannot look up these notes. Most of them rest on disassembly or on tests in the running system, so the articles quote module, version and offset, with which a claim can be checked in the original binary.
 
-The source code of AmigaOS 4 is proprietary. For the firmware that is delivered with the X5000 and for the loader amigaboot, a search of GitHub, Codeberg and the web in December 2026 found no published source. An independent open replacement for the firmware exists, [u-boot_X5000](https://github.com/derfsss/u-boot_X5000).[^search]
+The source code of AmigaOS 4 is proprietary. For the firmware that is delivered with the X5000 and for the loader amigaboot, a search of GitHub, Codeberg and the web in December 2026 found no published source. An independent open replacement for the firmware is in development, [u-boot_X5000](https://github.com/derfsss/u-boot_X5000).[^search]
 
-The settlement agreements between Hyperion and the Amiga companies are public: [2009](https://www.amiga-news.de/files/hyperion_vs_cloanto/2009-12-11_amiga-hyperion_settlement-agreement.pdf), [2026](https://www.amiga-news.de/files/2026-06-05_hyperion-amiga_settlement-agreement.pdf).
+The settlement agreements between Hyperion and the Amiga companies are public: [2009](https://www.amiga-news.de/files/hyperion_vs_cloanto/2009-12-11_amiga-hyperion_settlement-agreement.pdf), as an exhibit of the judgment, and [2026](https://www.amiga-news.de/files/2026-06-05_hyperion-amiga_settlement-agreement.pdf).
+
+---
 
 ## When Sources Disagree
 
@@ -153,6 +173,8 @@ The settlement agreements between Hyperion and the Amiga companies are public: [
 | Publisher against press | The publisher for the date, unless the item announces a future event | Table of dates in [History](../00_overview/history.md) |
 | Publisher against publisher | Give both | Release of 4.1: August or September 2008 |
 | Emulator against board manual | The manual, until somebody measures a board | [Interrupts and Timers](../01_hardware/interrupts_and_timers.md) |
+
+---
 
 ## References
 
@@ -168,5 +190,5 @@ The settlement agreements between Hyperion and the Amiga companies are public: [
 
 [^sdk]: `SDK-Version.txt` and the `*_sdk_version.txt` files of the SDK; the table below from the directories of SDK 54.25.
 [^holes]: Interface headers compared with the autodocs of SDK 54.25.
-[^web]: Links tried in December 2026, when all pages in the tables of this article were opened.
+[^web]: All links of this article were opened on 23 December 2026 and compared with what the tables say about them. Two did not answer as expected: wiki.amiga.org refused access, and nxp.com returned an error to a command-line download, so its front page was not seen. Direct links to the manuals of the e5500 and e500mc, the EREF and the P5020 data sheet returned "not found".
 [^search]: The search is recorded in x5000-emu, `docs/public-sources.md`.

@@ -1,20 +1,26 @@
 [← Home](../README.md) · [Overview](README.md)
 
-# AmigaOS 4 for 3.x Programmers — What Breaks After It Compiles
+# AmigaOS 4 for 3.x Programmers — Replacements, Porting Steps, Pitfalls
 
 <!-- type: guide -->
 
 > **Applies to**: AmigaOS 4.1 Final Edition, SDK 54.25
 
-Take a clean 3.x program in C, recompile it for AmigaOS 4, and few changes may be enough to build it. [Nine out of ten functions of 3.1](../15_references/os3_api_coverage.md) still exist under their old names. Then you start it, and a loop that has always read its files correctly never comes to an end.
+## Overview
 
-That loop compares a `char` with `EOF`. Plain `char` is unsigned here, so it can never be −1.[^char] The compiler had no reason to complain, and this is typical: what breaks a port is hardly ever a missing function. It is a callback that is called directly, a pointer handed to hardware, a file size that stops at two gigabytes, a chip register that is not there. This guide goes through these places in the order in which you will want to fix them. It assumes that you know AmigaOS 3.x and C.
+AmigaOS 4 keeps the libraries, the function names and most of the ideas of AmigaOS 3.x, but it runs on the PowerPC instead of the 68k. A native program is therefore compiled again, calls the system through *interfaces* (tables of function pointers) instead of negative offsets, and no longer reaches the custom chips. This guide shows a programmer who knows AmigaOS 3.x and C what changes and what replaces it, and leads through a port in seven steps.
+
+The first step is often easy. [Nine out of ten functions of 3.1](../15_references/os3_api_coverage.md) still exist under their old names, and a clean program in C may need few changes to build.
+
+The surprises come when it runs: a loop that has always read its files correctly never comes to an end. That loop compares a `char` with `EOF`. Plain `char` is unsigned here, so it can never be −1.[^char] The compiler had no reason to complain, and this is typical. What breaks a port is hardly ever a missing function. It is a callback that is called directly, a pointer handed to hardware, a file size that stops at two gigabytes, a chip register that is not there. The steps go through these places in the order in which you will want to fix them.
+
+If AmigaOS itself is new to you, begin with [ExecSG Overview](../03_exec/execsg_overview.md) and [Libraries and Interfaces](../03_exec/libraries_and_interfaces.md) instead.
 
 ### Prerequisites
 
 - Source code that builds with a C compiler for 3.x, preferably without warnings
-- The SDK for AmigaOS 4, native or as a cross compiler with `ppc-amigaos-gcc`
-- For testing: any AmigaOS 4 system, and its serial or debug output
+- The SDK for AmigaOS 4, native or as a cross compiler with `ppc-amigaos-gcc`: [Cross Compiling](../12_toolchain/cross_compiling.md)
+- For testing: any AmigaOS 4 system, and its serial or debug output, see [Kernel Debug Output](../13_diagnostics/kernel_debug_output.md)
 
 ## Does the Program Need a Port?
 
@@ -35,7 +41,20 @@ flowchart TB
 
 You cannot do it by halves within one executable. A program is an ELF file for the PowerPC or a HUNK file for the 68k, and the border between the two lies at library calls, hooks and `EmulateTags()`.
 
-## What Breaks
+## What Changes
+
+The smallest visible change is the library call. This is the same call on both systems:
+
+```c fragment
+buffer = AllocVec(size, MEMF_PUBLIC | MEMF_CLEAR);          /* 3.x */
+
+buffer = IExec->AllocVecTags(size,                          /* OS 4 */
+    AVT_Type,           MEMF_SHARED,
+    AVT_ClearWithValue, 0,
+    TAG_DONE);
+```
+
+`IExec` is the interface of exec.library, and the function is a member of it. The options became tags.
 
 Most of the changes have one of two causes. Code now has two instruction sets, so everything that pointed directly at a function goes through the system. And hardware is out of reach: addresses are virtual, bitmaps live on a graphics card, the custom chips are gone.
 
@@ -253,6 +272,18 @@ Delays by counting loops are wrong everywhere: the processor became faster, the 
 | A structure read from disk is shifted | own structure: the compiler aligns `uint32` to 4 bytes; the system headers use 2-byte packing for the old structures, your code does not |
 | Works, but the other program does not see my patch | `SetFunction()` |
 
+## Best Practices
+
+1. Build with `-Wall -Wextra` and read every warning before the first start.
+2. Get the program running with the old calls first, then replace them one library at a time.
+3. Write `IExec->` and `IDOS->` in code that will live on; keep `__USE_INLINE__` for the first build.
+4. Call every hook through `CallHookPkt()`.
+5. Create ports, I/O requests and semaphores with `AllocSysObjectTags()`.
+6. Use the 64-bit file calls and `ExamineDir()` for everything that touches files.
+7. Draw through graphics.library, never into `Planes[]`.
+8. Ask for the version of a library before you call a function that is newer than your oldest target.
+9. Test on more than one system: an old and a new update, and if possible a Classic and a native machine.
+
 ## Pitfalls
 
 ### Keeping the Old Interface "for Now"
@@ -265,19 +296,66 @@ GadToolsBase = IExec->OpenLibrary("gadtools.library", 39);
 IGadTools->FreeGadgets(list);             /* wrong: IGadTools was never set */
 ```
 
-A base without an interface compiles and links, once the program defines both variables. The call reads the method pointer at a small offset from address 0, which is not mapped, and the task is suspended. Obtain the interface and check it, or link with `-lauto` and open nothing by hand.
+A base without an interface compiles and links, once the program defines both variables. The call reads the method pointer at a small offset from address 0, which is not mapped, and the task is suspended. Obtain the interface and check it, or link with `-lauto` and open nothing by hand:
+
+```c fragment
+GadToolsBase = IExec->OpenLibrary("gadtools.library", 53);
+if (GadToolsBase != NULL)
+    IGadTools = (struct GadToolsIFace *)
+        IExec->GetInterface(GadToolsBase, "main", 1, NULL);
+if (IGadTools != NULL)
+    IGadTools->FreeGadgets(list);         /* right */
+```
 
 ### Porting the Workaround
 
 Many 3.x programs contain code for small or old systems: double buffering with `ChangeScreenBuffer()` for chip memory, own memory managers, own font caches, a `Forbid()` around each list. Port the purpose, not the workaround. The new system calls are usually shorter than the old code.
 
+```c fragment
+IExec->Forbid();                          /* works, but stops every other task */
+IExec->AddTail(&list, node);
+IExec->Permit();
+
+IExec->MutexObtain(listMutex);            /* better: only users of the list wait */
+IExec->AddTail(&list, node);
+IExec->MutexRelease(listMutex);
+```
+
 ### Testing Only on One Version
 
-The SDK is newer than many installed systems. A program that calls `IDOS->HexToLongLong()` builds with SDK 54.25, but in FE Update 1 (dos 53.158) and FE Update 2 (54.112) the interface ends before that method, and the call would jump to whatever follows the table. Only 54.136 of FE Update 3 has it.[^slots] Ask for the version in which a function appeared, and compare `Data.PositiveSize` when in doubt.
+The SDK is newer than many installed systems. A program that calls `IDOS->HexToLongLong()` builds with SDK 54.25, but in FE Update 1 (dos 53.158) and FE Update 2 (54.112) the interface ends before that method, and the call would jump to whatever follows the table. Only 54.136 of FE Update 3 has it.[^slots] Ask for the version in which a function appeared, and compare `Data.PositiveSize` when in doubt. [Versions](os_versions.md#asking-at-run-time) has a complete example.
+
+```c fragment
+if (LIB_IS_AT_LEAST(DOSBase, 54, 134))    /* the autodoc says V54.134 */
+    IDOS->HexToLongLong(text, &value);
+```
 
 ### Expecting 3.2
 
 AmigaOS 3.2 (2021) is not an ancestor of AmigaOS 4; it was developed after the two lines had split. What they share by name is listed in [API Coverage](../15_references/os3_api_coverage.md), together with the few 3.2 functions that OS 4 lacks.
+
+## Old and New Compared
+
+| Subject | AmigaOS 3.x | AmigaOS 4 | Linux |
+|---|---|---|---|
+| Processor, byte order | 68k, big-endian | PowerPC, big-endian | depends on the processor; x86 is little-endian |
+| Program file | HUNK | ELF | ELF |
+| Library call | jump at a negative offset of the base | method of an interface | function linked by name |
+| Address space | one for all programs | one for all programs, but virtual | one for each process |
+| 68k programs | run directly | run in emulation | run directly on a 68k machine, elsewhere through an emulator |
+| Shared data | pointer in a message | pointer in a message | pipe, socket or shared memory |
+
+The comparison with Linux ends at protection:[^compare] AmigaOS 4 uses the MMU for virtual memory and access rights, but it does not separate one program from another ([ExecSG Overview](../03_exec/execsg_overview.md)).
+
+## FAQ
+
+**Must I port at all?** Not if the 68k program is fast enough and leaves the hardware alone: see [Does the Program Need a Port?](#does-the-program-need-a-port).
+
+**Can one source serve both systems?** Yes. Start with `__USE_INLINE__`, which keeps the old spelling of the calls, and put the parts that differ under `#ifdef __amigaos4__`.
+
+**Do I have to convert my data files?** No. Both processors are big-endian. Only structures that the compiler lays out differently need attention, see [Troubleshooting](#troubleshooting).
+
+**Can a native program use 68k code?** Yes, through the system: hooks with `CallHookPkt()`, other functions with `EmulateTags()`, see [Petunia](../04_executables/petunia_68k.md). Some 68k libraries have an interface supplied by a separate file, see [Libraries and Interfaces](../03_exec/libraries_and_interfaces.md).
 
 ## References
 
@@ -302,3 +380,4 @@ AmigaOS 3.2 (2021) is not an ancestor of AmigaOS 4; it was developed after the t
 [^bitmap]: Emulated X5000, graphics 54.226.
 [^devices]: Emulated X5000 with exec 53.89, where `ex_EClockFrequency` read 25000000, and emulated Sam460ex. The DAR in the table under Troubleshooting was seen on the X5000 too.
 [^slots]: Size of the interface, read in the running systems of all three updates.
+[^compare]: AmigaOS 3.x: [NDK 3.2](https://aminet.net/package/dev/misc/NDK3.2), `dos/doshunks.h`, `exec.doc/MakeLibrary`, and the ROM Kernel Reference Manual on [library calls](http://amigadev.elowar.com/read/ADCD_2.1/Libraries_Manual_guide/node0012.html). Linux: [byteorder(3)](https://man7.org/linux/man-pages/man3/byteorder.3.html), [elf(5)](https://man7.org/linux/man-pages/man5/elf.5.html), [dlsym(3)](https://man7.org/linux/man-pages/man3/dlsym.3.html), [virtual memory](https://docs.kernel.org/admin-guide/mm/concepts.html), [fork(2)](https://man7.org/linux/man-pages/man2/fork.2.html), [Linux/m68k](https://docs.kernel.org/arch/m68k/kernel-options.html), [foreign binaries](https://docs.kernel.org/admin-guide/binfmt-misc.html), [pipe(7)](https://man7.org/linux/man-pages/man7/pipe.7.html), [unix(7)](https://man7.org/linux/man-pages/man7/unix.7.html), [shm_overview(7)](https://man7.org/linux/man-pages/man7/shm_overview.7.html).

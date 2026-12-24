@@ -1,16 +1,40 @@
 [← Home](../README.md) · [3D Graphics](README.md)
 
-# Warp3D Nova
+# Warp3D Nova — Contexts, Buffers, Submission and Errors
 
 <!-- type: concept -->
 
 > **Applies to**: AmigaOS 4.1 FE; Warp3DNova.library 1.68 with the 1.7x SDK headers; Radeon Southern Islands and Polaris
 
-The name suggests an update of [Warp3D](warp3d.md). It is not one: the two share no function, no structure and no driver. Warp3D takes a triangle and draws it. Nova takes programs. You supply a vertex shader and a fragment shader as SPIR-V binaries, put vertices and constants into **buffer objects**, describe everything else in **state objects**, and record draw calls into a queue. Nothing happens until you **submit** the queue to the GPU (Graphics Processing Unit).
+## Overview
 
-This is the native 3D API for graphics cards with programmable shaders, and it hides little. It tells you when the GPU has finished, but it will not stop you from overwriting a buffer that is still being read. Like its wrapper [OpenGL ES 2](opengl_es2.md), which hides most of this, it belongs to A-EON's [Enhancer Software](../16_updates/enhancer_software.md) and not to AmigaOS.
+Warp3D Nova is the 3D library for graphics cards with programmable shaders, that is, for Radeon cards of the Southern Islands and Polaris generations. A *shader* is a small program that runs on the card: a *vertex shader* computes where the corners of a triangle go, a *fragment shader* computes the color of each pixel inside. Nova loads your shaders, gives them data, and starts the GPU (Graphics Processing Unit).
 
-Objects, frames, synchronization and errors come first. [Nova Shaders and Resources](nova_shaders_and_resources.md) then builds shaders, buffers and textures step by step.
+The name suggests an update of [Warp3D](warp3d.md). It is not one: the two share no function, no structure and no driver. Warp3D takes a triangle and draws it. Nova takes programs, because newer cards no longer have the fixed functions that Warp3D switches on and off ([history](3d_overview.md#why-there-are-two-generations)).
+
+The work of a program looks like this. You supply a vertex shader and a fragment shader as SPIR-V binaries, a compiled intermediate format. You put vertices and constants into **buffer objects**, describe everything else in **state objects**, and record draw calls into a queue. Nothing happens until you **submit** the queue to the GPU.
+
+Nova hides little. It tells you when the GPU has finished, but it will not stop you from overwriting a buffer that is still being read. Its wrapper [OpenGL ES 2](opengl_es2.md) hides most of this and is the better start for most programs. Both belong to A-EON's [Enhancer Software](../16_updates/enhancer_software.md) and not to AmigaOS.
+
+Objects, frames, synchronization and errors are the subject here. [Nova Shaders and Resources](nova_shaders_and_resources.md) then builds shaders, buffers and textures step by step. If you do not know yet which API fits your card, read the [3D Graphics Overview](3d_overview.md) first.
+
+---
+
+## Basic Use
+
+A frame consists of recorded calls, one submission and, where needed, a wait:
+
+```c fragment
+/* Excerpt: ctx is a context with a frame buffer, a pipeline and buffers */
+ctx->Clear(NULL, blue, &far_z, NULL);                /* recorded */
+ctx->DrawElements(NULL, W3DN_PRIM_TRIANGLES, 0, 6, vbo, 2);
+uint32 id = ctx->Submit(&err);                       /* now the GPU starts */
+/* ... prepare the next frame in other buffers ... */
+if (id != 0)
+    err = ctx->WaitDone(id, 1000000);                /* at most one second */
+```
+
+`NULL` as the first parameter means the default set of states. The [complete program](#complete-example-clear-a-bitmap) shows how the context is made; the sections before it explain the parts.
 
 ---
 
@@ -81,11 +105,17 @@ graph TD
 
 In OpenGL one part of a program breaks another by leaving a state behind. In Nova every function that sets or uses state takes a **render state object** (RSO) as its first parameter. NULL stands for the default RSO that each context has. Small programs use NULL everywhere; larger ones create one RSO for each material or pass, set it up once, and select it by passing it to the draw call.
 
-**A master RSO** shares the frame buffer, the viewport and the scissor. After `RSOSetMaster(rso, master)` these three come from the master, and the RSO's own values are ignored. A resized window then costs one update instead of fifty. To name the default RSO as a source or master, pass `W3DN_DEFAULT_RSO`, since NULL already means "no master".
+### Master RSO
 
-**Threads.** Several tasks may render through one context if each uses its own RSOs; no semaphore is needed for the state. This is about state only. The documentation does not promise an order between queues filled by different tasks, and it was not tested here.[^rso]
+A *master RSO* shares the frame buffer, the viewport and the scissor. After `RSOSetMaster(rso, master)` these three come from the master, and the RSO's own values are ignored. A resized window then costs one update instead of fifty. To name the default RSO as a source or master, pass `W3DN_DEFAULT_RSO`, since NULL already means "no master".
 
-**Frame buffer objects.** The default frame buffer object exists but is empty. Attach a color target and, if needed, a depth buffer with `FBBindBuffer()`:
+### Several Tasks
+
+Several tasks may render through one context if each uses its own RSOs; no semaphore is needed for the state. This is about state only. The documentation does not promise an order between queues filled by different tasks, and it was not tested here.[^rso]
+
+### Frame Buffer Objects
+
+A *frame buffer object* names the bitmaps or textures that receive the picture. The default one exists but is empty. Attach a color target and, if needed, a depth buffer with `FBBindBuffer()`:
 
 | Attachment | Tag | Result |
 |---|---|---|
@@ -103,7 +133,7 @@ Depth **test** is off, but depth **write** is on. Culling and stencil are off. A
 
 ---
 
-## One Frame
+## One Frame: Record, Submit, Wait
 
 ```mermaid
 sequenceDiagram
@@ -122,7 +152,67 @@ sequenceDiagram
     G-->>A: W3DNEC_SUCCESS or W3DNEC_TIMEOUT
 ```
 
-A complete program that performs the first half, without shaders:
+The draw calls only fill the queue; `Submit()` hands it to the GPU. The blit to the window can follow at once, and the wait comes last, when the program needs a buffer again.
+
+---
+
+## Submission and Synchronization
+
+Draw calls go into a queue in the driver. Nothing reaches the GPU before `Submit()`, which returns a **submit ID**. IDs are the fences of Nova:
+
+| Call | Behavior |
+|---|---|
+| `Submit(&err)` | sends the queue; returns the ID, or 0 for failure |
+| `IsDone(id)` | TRUE if the GPU has passed this ID; does not wait |
+| `WaitDone(id, timeout)` | waits; the timeout is in microseconds, 0 means forever |
+| `WaitIdle(timeout)` | submits what is queued and waits until the GPU is idle |
+
+An empty queue is not a failure. `Submit()` then sets `W3DNEC_QUEUEEMPTY` and returns the ID of the previous submission. Test the ID, not the error code, to decide about success.
+
+You need a wait when the CPU reads something the GPU wrote, such as the bitmap in the example. You also need one before the CPU overwrites a buffer that a submitted draw call still reads. The API does not protect you here: "in use" is your knowledge. Either wait, or keep two or three copies of every dynamic buffer and rotate them.
+
+```mermaid
+stateDiagram-v2
+    [*] --> Free
+    Free --> Writing: DBOLock
+    Writing --> Ready: BufferUnlock
+    Ready --> InFlight: draw + Submit
+    InFlight --> Free: IsDone / WaitDone
+```
+
+You need no wait for a hardware blit from the back buffer after `Submit()`, because the GPU executes both in order. If graphics.library performs the blit with the CPU, this does not hold.[^submit]
+
+Use one submission for each frame or pass; the author of ogles2.library names the number of submissions as one of Nova's main costs. For the same reason do not call `WaitDone()` directly after every `Submit()`: CPU and GPU then take turns, and neither is busy for the whole frame. With two or three buffers in rotation, the CPU writes the next frame while the GPU still draws the present one:
+
+<img src="assets/submit_turns_or_overlap.svg" width="980" alt="Two timing charts. With WaitDone directly after each Submit, the CPU waits while the GPU draws and the GPU idles while the CPU writes. With buffers A, B and C in rotation, the CPU writes frame 2 into B while the GPU draws frame 1 from A, and so on; both lanes stay filled">
+
+*Taking turns above, overlapping below. The picture shows the principle: no times were measured, and it is not to scale.*[^turns]
+
+---
+
+## The Error Model
+
+Functions that create something return a pointer and write a code through their first parameter, `errCode`, which may be NULL. All others return the code. There is no sticky error as in `glGetError()`. `W3DN_GetErrorString()` turns a code into text.
+
+| Code | Typical cause |
+|---|---|
+| `W3DNEC_NODRIVER` | no GPU matched the tags, or no driver for it |
+| `W3DNEC_UNSUPPORTED` | a feature or setting the GPU lacks |
+| `W3DNEC_NOVRAM` | video memory exhausted; distinct from `W3DNEC_NOMEMORY` |
+| `W3DNEC_ILLEGALBITMAP` | the bitmap lies on another card or in system memory |
+| `W3DNEC_INCOMPLETEFRAMEBUFFER` | drawing before `FBBindBuffer()` |
+| `W3DNEC_NOSHADERPIPELINE` | the RSO has no pipeline |
+| `W3DNEC_MISSINGVERTEXARRAYS`, `W3DNEC_MISSINGSHADERDATABUFFERS` | the shader reads an input that is not bound |
+| `W3DNEC_SHADERERRORS` | SPIR-V was not accepted; read the log |
+| `W3DNEC_TIMEOUT` | `WaitDone()` gave up; the work may still finish |
+
+Check **every** draw call in debug builds. Mistakes in the setup, such as a missing buffer, are reported there and not where the mistake was made. For more information, the developer versions of the libraries write messages to the serial debug output; the Enhancer package contains `.debug` files for the library and both drivers.[^errors]
+
+---
+
+## Complete Example: Clear a Bitmap
+
+The program opens the library, creates a context, clears an off-screen bitmap and reads one pixel back. It needs no shaders.
 
 ```c
 /* nova_clear.c: create a Nova context, clear an off-screen bitmap, wait. */
@@ -247,60 +337,6 @@ out:
 
 ---
 
-## Submission and Synchronization
-
-Draw calls go into a queue in the driver. Nothing reaches the GPU before `Submit()`, which returns a **submit ID**. IDs are the fences of Nova:
-
-| Call | Behavior |
-|---|---|
-| `Submit(&err)` | sends the queue; returns the ID, or 0 for failure |
-| `IsDone(id)` | TRUE if the GPU has passed this ID; does not wait |
-| `WaitDone(id, timeout)` | waits; the timeout is in microseconds, 0 means forever |
-| `WaitIdle(timeout)` | submits what is queued and waits until the GPU is idle |
-
-An empty queue is not a failure. `Submit()` then sets `W3DNEC_QUEUEEMPTY` and returns the ID of the previous submission. Test the ID, not the error code, to decide about success.
-
-You need a wait when the CPU reads something the GPU wrote, such as the bitmap in the example. You also need one before the CPU overwrites a buffer that a submitted draw call still reads. The API does not protect you here: "in use" is your knowledge. Either wait, or keep two or three copies of every dynamic buffer and rotate them.
-
-```mermaid
-stateDiagram-v2
-    [*] --> Free
-    Free --> Writing: DBOLock
-    Writing --> Ready: BufferUnlock
-    Ready --> InFlight: draw + Submit
-    InFlight --> Free: IsDone / WaitDone
-```
-
-You need no wait for a hardware blit from the back buffer after `Submit()`, because the GPU executes both in order. If graphics.library performs the blit with the CPU, this does not hold.[^submit]
-
-Use one submission for each frame or pass; the author of ogles2.library names the number of submissions as one of Nova's main costs. For the same reason do not call `WaitDone()` directly after every `Submit()`: CPU and GPU then take turns, and neither is busy for the whole frame. With two or three buffers in rotation, the CPU writes the next frame while the GPU still draws the present one:
-
-<img src="assets/submit_turns_or_overlap.svg" width="980" alt="Two timing charts. With WaitDone directly after each Submit, the CPU waits while the GPU draws and the GPU idles while the CPU writes. With buffers A, B and C in rotation, the CPU writes frame 2 into B while the GPU draws frame 1 from A, and so on; both lanes stay filled">
-
-*Taking turns above, overlapping below. The picture shows the principle: no times were measured, and it is not to scale.*[^turns]
-
----
-
-## The Error Model
-
-Functions that create something return a pointer and write a code through their first parameter, `errCode`, which may be NULL. All others return the code. There is no sticky error as in `glGetError()`. `W3DN_GetErrorString()` turns a code into text.
-
-| Code | Typical cause |
-|---|---|
-| `W3DNEC_NODRIVER` | no GPU matched the tags, or no driver for it |
-| `W3DNEC_UNSUPPORTED` | a feature or setting the GPU lacks |
-| `W3DNEC_NOVRAM` | video memory exhausted; distinct from `W3DNEC_NOMEMORY` |
-| `W3DNEC_ILLEGALBITMAP` | the bitmap lies on another card or in system memory |
-| `W3DNEC_INCOMPLETEFRAMEBUFFER` | drawing before `FBBindBuffer()` |
-| `W3DNEC_NOSHADERPIPELINE` | the RSO has no pipeline |
-| `W3DNEC_MISSINGVERTEXARRAYS`, `W3DNEC_MISSINGSHADERDATABUFFERS` | the shader reads an input that is not bound |
-| `W3DNEC_SHADERERRORS` | SPIR-V was not accepted; read the log |
-| `W3DNEC_TIMEOUT` | `WaitDone()` gave up; the work may still finish |
-
-Check **every** draw call in debug builds. Mistakes in the setup, such as a missing buffer, are reported there and not where the mistake was made. For more information, the developer versions of the libraries write messages to the serial debug output; the Enhancer package contains `.debug` files for the library and both drivers.[^errors]
-
----
-
 ## Limits and Versions
 
 Both drivers implement only a subset of SPIR-V, and there are no boolean uniforms. A data buffer object (DBO) holds 32-bit data only. Southern Islands has no RGB textures with 8 bits for each channel. Vertex attributes shorter than four components are filled with (0, 0, 0, 1) since 1.47.
@@ -311,7 +347,7 @@ Testing for a version takes care, because the numbers jump. The 1.x series ends 
 
 ---
 
-## When to Use Nova
+## When to Use Nova, and When Not
 
 | Use Nova | Use something else |
 |---|---|
@@ -321,48 +357,109 @@ Testing for a version takes care, because the numbers jump. The 1.x series ends 
 
 ---
 
+## Best Practices
+
+1. State the features you need when you create the context.
+2. Bind color first, then depth, and bind both again after each resize.
+3. Call `SetViewport()` before you draw anything in 3D.
+4. Create one RSO for each material or pass, with a common master for frame buffer and viewport.
+5. Submit once for each frame or pass.
+6. Keep two or three copies of every buffer that changes, and ask `IsDone()` before you reuse one.
+7. Check the result of every draw call in debug builds.
+8. End every tag list with `TAG_DONE`.
+9. Test versions by version and revision, and refuse 54.1 to 54.3 on an RX 570 or 580.
+
+---
+
 ## Pitfalls
 
-### 1. Passing the Context as a Parameter
+### 1. The Second Self: Passing the Context as a Parameter
 
 ```c fragment
-/* the prototype in the header shows "self", the call must not */
+/* WRONG: the prototype in the header shows "self", the call must not */
 context->Destroy(context);          /* too many arguments */
+
+/* RIGHT */
+context->Destroy();
 ```
 
 **Why it fails**: `APICALL` adds the pointer.
 
-**Right**: `context->Destroy();`.
+### 2. The Endless List: Tags Without `TAG_DONE`
 
-### 2. A Tag List Without `TAG_DONE`
+```c fragment
+/* WRONG: excerpt */
+ctx->FBBindBufferTags(NULL, W3DN_FB_COLOR_BUFFER_0, W3DNTag_BitMap, bm);
 
-`FBBindBufferTags()`, `DBOSetBufferTags()` and `CompileShaderTags()` all end in "...". The compiler cannot see a missing terminator, and the function then reads tags from the stack. The SDK readme mentions that its own examples had this mistake. Look here first if a call works in one build and fails in another.
+/* RIGHT */
+ctx->FBBindBufferTags(NULL, W3DN_FB_COLOR_BUFFER_0, W3DNTag_BitMap, bm, TAG_DONE);
+```
 
-### 3. Overwriting a Buffer That Is in Flight
+**Why it fails**: `FBBindBufferTags()`, `DBOSetBufferTags()` and `CompileShaderTags()` all end in "...". The compiler cannot see a missing terminator, and the function then reads tags from the stack. The SDK readme mentions that its own examples had this mistake. Look here first if a call works in one build and fails in another.
 
-The program writes new matrices into the same DBO each frame without a wait. It works while the GPU is faster than the CPU, then objects jump in complex scenes. Use a ring of buffers and check `IsDone()` before you reuse one.
+### 3. The Overtaken GPU: Overwriting a Buffer That Is in Flight
 
-### 4. Nothing Appears, No Error
+```c fragment
+/* WRONG: excerpt. The same buffer in every frame */
+lock = ctx->DBOLock(&err, dbo, 0, 0);
 
-Is `SetViewport()` called? The default is pixel coordinates. Is the picture upside down, so that your culling removes everything? Is the depth test on while the depth buffer was never cleared? Did you call `Submit()`? Check in this order.
+/* RIGHT: a ring of three; id[] holds the submit ID that used each buffer */
+n = (n + 1) % 3;
+if (id[n] != 0 && !ctx->IsDone(id[n]))
+    ctx->WaitDone(id[n], 0);
+lock = ctx->DBOLock(&err, dbo[n], 0, 0);
+```
 
-### 5. The Depth Buffer Has the Old Size
+**Why it fails**: the program writes new matrices without a wait. It works while the GPU is faster than the CPU, then objects jump in complex scenes.
 
-After a resize only the color bitmap was rebound. The private depth buffer keeps the old dimensions. Bind `W3DN_FB_DEPTH_STENCIL` with `W3DNTag_AllocDepthStencil` again.
+### 4. The Silent Screen: Nothing Appears, No Error
 
-### 6. Names in the Autodoc That Do Not Exist
+Is `SetViewport()` called? The default is pixel coordinates. Is the picture upside down, so that your culling removes everything? Is the depth test on while the depth buffer was never cleared? Did you call `Submit()`? Check in this order. A longer list is in [Nova Shaders and Resources](nova_shaders_and_resources.md#checklist-nothing-on-the-screen).
+
+### 5. The Old Depth: Rebinding Only the Color Bitmap
+
+```c fragment
+/* WRONG: excerpt, after a resize */
+ctx->FBBindBufferTags(NULL, W3DN_FB_COLOR_BUFFER_0, W3DNTag_BitMap, bm, TAG_DONE);
+
+/* RIGHT: the depth buffer again as well */
+ctx->FBBindBufferTags(NULL, W3DN_FB_COLOR_BUFFER_0, W3DNTag_BitMap, bm, TAG_DONE);
+ctx->FBBindBufferTags(NULL, W3DN_FB_DEPTH_STENCIL,
+                      W3DNTag_AllocDepthStencil, W3DNPF_DEPTH, TAG_DONE);
+```
+
+**Why it fails**: the private depth buffer keeps the old dimensions.
+
+### 6. The Phantom Methods: Names in the Autodoc That Do Not Exist
 
 The introduction of the autodoc mentions `CreateTextureSampler()`, `UnlockBuffer()` and `DestroyContext()`. The methods are `CreateTexSampler()`, `BufferUnlock()` and `Destroy()`. Its example for `BufferUnlock()` also passes wrong arguments; the correct form is `BufferUnlock(lock, writeOffset, writeSize)`. When both differ, the header is right.[^names]
 
 ---
 
-## For Programmers From Other Systems
+## Compared With Other APIs
 
-If you come from OpenGL, read an RSO as a vertex array object, a program binding and most of the global state in one. There is no `glGetError()`, and `NULL` is a valid object, the default one.
+| Nova | OpenGL | Vulkan | Where the comparison ends[^others] |
+|---|---|---|---|
+| render state object | vertex array object, program binding and most of the global state in one | pipeline plus descriptor sets | `NULL` is a valid object, the default one |
+| shader pipeline from SPIR-V | program from GLSL | pipeline from SPIR-V | two stages only: vertex and fragment |
+| VBO, DBO | vertex buffer, uniform buffer | buffers in memory you allocate | the driver tracks video memory for you |
+| `Submit()`, submit ID | `glFlush()`, sync objects | `vkQueueSubmit()`, fences | no command buffer objects, and no queues to choose from |
+| `WaitDone()` | `glClientWaitSync()` | `vkWaitForFences()` | nobody checks whether a buffer is in use |
+| returned error code | `glGetError()` | `VkResult` | no sticky error |
 
-If you come from Vulkan, SPIR-V and submission look familiar. Missing are command buffer objects, descriptor sets, barriers, memory allocation and queues to choose from. The driver tracks video memory for you, but not whether a buffer is in use.
+If you come from Vulkan, SPIR-V and submission look familiar. Missing are command buffer objects, descriptor sets, barriers, memory allocation and queues to choose from.
 
-If you come from Warp3D, you will not find a hardware lock. You never freeze the system, but you must know when the GPU is finished.
+If you come from Warp3D, you will not find a hardware lock. Your program cannot stop the desktop by holding one, but you must know when the GPU is finished.
+
+---
+
+## FAQ
+
+**Does Nova run my old Warp3D program?** No. The separate driver NovaBridge connects the two, see [Bridges and Newer Paths](3d_overview.md#bridges-and-newer-paths).
+
+**Can I pass GLSL source to Nova?** No, it takes SPIR-V. Compile during your build, or use [ogles2](opengl_es2.md), which contains a compiler.
+
+**Is there software rendering without a supported card?** Do not count on it: the examined installation contained no software driver.
 
 ---
 
@@ -392,3 +489,4 @@ If you come from Warp3D, you will not find a hardware lock. You never freeze the
 [^limits]: Warp3D Nova readme in the versions for 1.58 and 54.16, with known issues and change log. The newer one lists the limits on 32-bit data, boolean uniforms and SPIR-V for both drivers, W3DN_SI and W3DN_GCN. RGB textures: `OpenGLES2.doc`.
 [^versions]: Dates from the readme for 54.16, the announcement of 1.85 from amiga-news.de (see References).
 [^names]: `Warp3DNova.doc` compared with `Warp3DNova/Context.h`.
+[^others]: [OpenGL 4.6](https://registry.khronos.org/OpenGL/specs/gl/glspec46.core.pdf) and [Vulkan 1.0](https://registry.khronos.org/vulkan/specs/1.0/html/vkspec.html).

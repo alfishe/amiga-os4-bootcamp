@@ -1,21 +1,30 @@
 [← Home](../README.md) · [Driver Development](README.md)
 
-# Writing a USB Function Driver — One C File Instead of the SDK Template
+# USB Function Driver — Descriptor File, Claiming, Transfers, Detach
 
 <!-- type: guide -->
 
 > **Applies to**: AmigaOS 4.1 Final Edition; the example was run with usbsys.device 53.14 on an emulated X5000 with an emulated USB stick
 
-The SDK contains a template for a USB function driver, `Examples/USB/FDTemplate`. Do not start from it. It dates from the time before native interfaces and brings an assembler startup file, register parameters and a 68k jump table. A driver for the current system is much simpler, but the template does not show it, and the developer guide explains only the program variant in detail.
+## Overview
 
-A complete native driver fits into one C file. The USB stack finds it by a descriptor file, starts it when a matching device is plugged in, and hands over the device. The example claims the interface, finds the endpoints, sends a SCSI `INQUIRY` to a USB stick by three bulk transfers, waits until the stick is unplugged and leaves cleanly. Replace the middle part with the protocol of your device.
+A USB function driver is a module that knows how to talk to one kind of USB device: a storage stick, a scanner, a programmer for chips. The [USB stack](../09_devices/usb_stack.md) of AmigaOS 4 finds the device, starts the driver when a matching device is plugged in, and transports the data. The driver only has to know the protocol of the device. It never sees the USB controller, an interrupt, or an address on the bus. This guide shows how to write such a driver, with a complete example that was run.
 
-## Prerequisites
+A native driver fits into one C file. In outline it does five things:
 
-- [The USB Stack](../09_devices/usb_stack.md): functions, interfaces, claiming, how a driver is chosen
-- [Writing a Library](../04_executables/writing_a_library.md): the shell around the driver
-- The protocol of the device. For class devices it is a public specification; for vendor devices you must have it or find it out
-- A device that no important driver needs. The example takes a stick away from the mass storage driver
+1. **Describe** the devices it is meant for, in a small text file.
+2. **Accept or refuse** a device that the stack offers.
+3. **Claim** the device's interface and find its *endpoints*, the addresses for data.
+4. **Transfer** data with I/O requests.
+5. **Leave** when the device is unplugged.
+
+The example claims the interface of a USB stick, sends the SCSI command `INQUIRY` to it by three bulk transfers, waits until the stick is unplugged and leaves cleanly. Replace the middle part with the protocol of your device.
+
+The SDK contains a template too, `Examples/USB/FDTemplate`. Do not start from it. It dates from the time before native interfaces and brings an assembler startup file, register parameters and a 68k jump table. A driver for the current system is much simpler, but the template does not show it, and the developer guide explains only the program variant in detail.
+
+---
+
+## Choosing the Form
 
 ### Program or Driver?
 
@@ -31,6 +40,21 @@ Start with the program: errors are easier to find, and the part from `USBClaimIn
 ### Interface or Function?
 
 A driver can take a whole function or a single interface. Prefer the interface. The stack then configures the device and lets other drivers handle its other interfaces. Take the whole function only for a vendor device whose interfaces belong together.
+
+### When Not to Write One
+
+If the device follows the HID standard (keyboards, mice, gamepads that conform to it) or the mass storage class, the system has a driver already. If the hardware is a serial adapter or a network adapter, other programs will expect an Exec device of that class, so the function driver should offer one; see [Exec Device Skeleton](exec_device_skeleton.md).
+
+---
+
+## Prerequisites
+
+- [The USB Stack](../09_devices/usb_stack.md): functions, interfaces, claiming, how a driver is chosen
+- [Writing a Library](../04_executables/writing_a_library.md): the shell around the driver
+- The protocol of the device. For class devices it is a public specification; for vendor devices you must have it or find it out
+- A device that no important driver needs. The example takes a stick away from the mass storage driver
+
+---
 
 ## Steps
 
@@ -202,7 +226,9 @@ int main(void)
 
 Keep the returned key and pass it to `USBResUnregisterFD()` when the entry is no longer wanted.
 
-## Complete Example
+---
+
+## Complete Example: Ask a Stick for Its Name
 
 ```c
 #include <exec/exec.h>
@@ -540,6 +566,21 @@ detached
 
 While the stick is plugged in, the stack names `kbinquiry.usbfd` as the owner of the interface, and the library has an open count of 1. When the stick is removed the count goes back to 0.
 
+---
+
+## Best Practices
+
+1. Develop the protocol part as an ordinary program, then move it into the driver.
+2. Match vendor and product, unless you really support a whole class.
+3. Prefer an interface driver to a function driver.
+4. Return `USBERR_UNSUPPORTED` for everything that is not yours, so that the next driver gets its turn.
+5. Read endpoints from the descriptors; do not assume numbers.
+6. Set all four fields of a request, and a time limit, before each transfer.
+7. Keep all data of a device on the stack or in a structure of its own, never in globals.
+8. Reply every notification, end the I/O, declaim, and only then return.
+
+---
+
 ## Troubleshooting
 
 ### The Driver Is Never Started
@@ -565,31 +606,79 @@ The device sent more than `io_Length`. The buffer is full and the rest is lost. 
 
 The library is still in memory. An open count of 0 does not mean that it has been unloaded; the example stays in the library list after the device is gone. Flush unused libraries or reboot.
 
+---
+
 ## Pitfalls
 
-### Closing What the Stack Has Opened
+### 1. Closing What the Stack Has Opened
 
 `startmsg->USBReq` and its reply port belong to the stack, and the header forbids you to close the one or delete the other. Get your own interface pointer from `io_Device`, and drop only that.
 
-### Forgetting to Reply the Notification
+### 2. The Unanswered Notification
+
+```c fragment
+/* Wrong: leaves without a reply */
+if (IExec->GetMsg(notifyPort) != NULL)
+    return USBERR_NOERROR;
+
+/* Right */
+while ((msg = IExec->GetMsg(notifyPort)) != NULL) {
+    if (((struct USBNotifyMsg *)msg)->Type == USBNM_TYPE_INTERFACEDETACH)
+        detached = TRUE;
+    IExec->ReplyMsg(msg);
+}
+```
 
 The message is more than a signal to leave. It belongs to the stack, which tracks the replies. Call `ReplyMsg()` for every message on the port, also for types that you do not know.[^install]
 
-### Changing the Configuration Behind the Stack
+### 3. The Configuration Changed Behind the Stack
 
 Do not send `SET_CONFIGURATION` or `SET_INTERFACE` as control transfers. The stack has to rebuild its endpoints and forbids these two commands. Use `USBFktSetConfiguration()` and `USBIntSetAltSetting()`.
 
-### Global Data for One Device
+### 4. The Global Endpoint
 
-An endpoint in a global variable works until somebody plugs in a second stick. The library exists once, and two sticks run two processes in the same code. Keep everything in a structure on the stack, like `struct Session` in the example.
+```c fragment
+static struct UsbEndPoint *in;      /* wrong: shared by all devices */
 
-### Matching Too Much
+struct Session {                    /* right: one per device, on the stack */
+    struct UsbEndPoint *in, *out;
+    /* ... */
+};
+```
+
+A global variable works until somebody plugs in a second stick. The library exists once, and two sticks run two processes in the same code.
+
+### 5. Matching Too Much
 
 `CLASS 0xFF` means "vendor specific". Without `VENDOR`, your driver is started for every such device. Give vendor and product.
 
-### What Linux Programmers Get Wrong
+---
 
-`probe()` returns quickly in Linux and the work goes on elsewhere. Here the entry point *is* the driver, and it returns when the device is gone. There is no `disconnect()` callback; the message on the port takes its place.
+## Compared With Other Systems
+
+| Step | AmigaOS 4 | Linux kernel | `libusb` in a program |
+|---|---|---|---|
+| Matching | descriptor file or `USBResRegisterFD()` | ID table in the module | the program searches |
+| Entry | `USBFDRunInterface()`, runs until the device is gone | `probe()`, returns quickly | – |
+| Leaving | message on a port | `disconnect()` callback | error or hotplug callback |
+| Transfer | `DoIO()` or `SendIO()` | URB with a callback | `libusb_bulk_transfer()` |
+| Where the code runs | process of its own | kernel | the program |
+
+The difference that matters most is the second row. `probe()` returns quickly in Linux and the work goes on elsewhere. Here the entry point *is* the driver, and it returns when the device is gone.[^compare]
+
+AmigaOS 3.x had no USB in the system, so there is no older system API to port from.
+
+---
+
+## FAQ
+
+**Do I need to know the USB controller?** No. The same driver works on every controller that the stack supports.
+
+**Can my driver replace a system driver?** Yes, for a certain device: give vendor and product and a higher priority. The example does this with a stick.
+
+**Can I test without the hardware?** The example ran with an emulated stick. For a vendor device you need the device itself.
+
+---
 
 ## References
 
@@ -608,3 +697,4 @@ An endpoint in a global variable works until somebody plugs in a second stick. T
 [^claim]: `usbsys.doc/USBClaimInterface` and `usbsys.doc/USBUnlockInterface`. The example does not unlock the raw interface, and it works.
 [^install]: The long line was found in the disassembly of usbsys.device 53.31 and the crash seen on the emulated X5000. The stack restart and the registration in memory were tried there with 53.14. That the stack tracks replies is shown by a stage named "Handling FD notify replies" in 53.14; the ban on closing its request is in `usb/system.h`.
 [^run]: Emulated X5000 with an emulated stick (46F4:0001). Registration in memory and by descriptor file gave the same result.
+[^compare]: Linux: [Writing USB Device Drivers](https://docs.kernel.org/driver-api/usb/writing_usb_driver.html) and [USB Request Block](https://docs.kernel.org/driver-api/usb/URB.html). `libusb`: [device handling](https://libusb.sourceforge.io/api-1.0/group__libusb__dev.html), [synchronous transfers](https://libusb.sourceforge.io/api-1.0/group__libusb__syncio.html) with their error codes, [hotplug callbacks](https://libusb.sourceforge.io/api-1.0/libusb_hotplug.html).

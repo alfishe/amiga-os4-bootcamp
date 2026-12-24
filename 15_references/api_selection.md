@@ -6,9 +6,11 @@
 
 > **Applies to**: SDK 54.25; availability checked on AmigaOS 4.1 Final Edition Update 1
 
-You know a call from AmigaOS 3.x, Picasso96 or an early OS 4 SDK, and you want to know what belongs in new code instead. Look it up here, one table for each library. Be careful with the newest answers, though: the SDK declares functions that a system with FE Update 1 does not have, or has only as a stub that raises an alert. They are collected in [Do Not Use Yet](#do-not-use-yet).
+## Overview
 
-Whether an old function still exists at all is counted in [API Coverage](os3_api_coverage.md). In which order to work through a port is the subject of [AmigaOS 4 for 3.x Programmers](../00_overview/os4_for_3x_programmers.md).
+These tables give, for each library of AmigaOS 4, the call that belongs in new code instead of an older one from AmigaOS 3.x, Picasso96 or an early OS 4 SDK. The calls are methods of the interfaces in the SDK headers, `include_h/interfaces/`; the versions come from the autodocs. Calls that the SDK declares but FE Update 1 cannot run are collected in [Do Not Use Yet](#do-not-use-yet). See [AmigaOS 4 for 3.x Programmers](../00_overview/os4_for_3x_programmers.md) for the order of work in a port, and [API Coverage](os3_api_coverage.md) for whether an old function still exists.
+
+---
 
 ## How to Read the Tables
 
@@ -19,6 +21,8 @@ Whether an old function still exists at all is counted in [API Coverage](os3_api
 | **Since** | Version of the library in which the *new* call appeared, as the autodoc gives it. "—" means that the autodoc names no version |
 
 "Since" matters for programs that must run on older releases; [Versions](../00_overview/os_versions.md) maps library versions to releases. Outside "Do Not Use Yet", every interface method in a "Use" column exists on the system named above, and no dos method among them is a stub. That it exists does not prove that it works in each case.[^slots]
+
+---
 
 ## exec.library
 
@@ -47,6 +51,8 @@ Most of these replacements follow one idea: you no longer allocate a system stru
 | `kprintf()` of debug.lib | `DebugPrintF()` | V50 | [Kernel Debug Output](../13_diagnostics/kernel_debug_output.md) |
 | `SysBase->AttnFlags` for the processor | `GetCPUInfoTags()` | V50 | |
 | `SysBase->ThisTask` | `FindTask(NULL)` | — | The field is obsolete: [ExecBase](../03_exec/execbase_and_structures.md) |
+
+---
 
 ## dos.library
 
@@ -78,6 +84,8 @@ Most of these replacements follow one idea: you no longer allocate a system stru
 | Assuming that a segment list is a chain of hunks | `GetSegListInfoTags()` | V50 | [ELF Executables](../04_executables/elf_executables.md) |
 
 One change hides behind an unchanged name: `LockRecord()` and `UnLockRecord()` now take 64-bit offsets. Code with the 3.x prototype needs a look, not a rename.
+
+---
 
 ## graphics.library, Picasso96, CyberGraphX
 
@@ -114,6 +122,8 @@ For the PIP functions keep the Picasso96 autodoc at hand. The one of graphics na
 
 cybergraphics.library is present as version 43.0 for existing programs, and its functions carry no deprecation mark in the SDK. For new code we still recommend the graphics.library calls of the same purpose, because that is where the pixel formats and the drivers are maintained; see [Graphics Evolution](../06_graphics/graphics_evolution.md).
 
+---
+
 ## intuition.library and BOOPSI
 
 Little is deprecated here. Many of the old calls remain valid, and the new ones mainly save you from touching structures yourself.[^intuition]
@@ -136,6 +146,8 @@ Little is deprecated here. Many of the old calls remain valid, and the new ones 
 | `GetPrefs()`, `SetPrefs()` | `GetScreenDrawInfo()`, `GetGUIAttrs()` for what the look needs | V36, V50 | Parts of `struct Preferences` are superseded since V36, and `SetPrefs()` ignores some of its fields |
 | Names such as `WINDOWACTIVE`, `GADGETUP` | `WFLG_WINDOWACTIVE`, `IDCMP_GADGETUP` | V36 | The old names are in `intuition/iobsolete.h` |
 
+---
+
 ## layers, icon, asl, workbench, locale
 
 | Old | Use | Since | Note |
@@ -152,6 +164,8 @@ Little is deprecated here. Many of the old calls remain valid, and the new ones 
 | `FormatString()` with 32-bit data | `FormatString32()` | V51.12 | `FormatString()` assumes a data stream aligned to 16 bits, as on the 68k |
 
 The versions are those of the respective library, so V44 and V45 are older than any OS 4.[^small]
+
+---
 
 ## utility.library, amiga.lib, Assembly Helpers
 
@@ -170,6 +184,8 @@ Much of what amiga.lib or a private assembly file used to provide is now in exec
 | `mathieee…` libraries | C floating point | | |
 | Inline 68k assembly, `EmulateTags()` as a shortcut | C | | [`EmulateTags()`](../04_executables/petunia_68k.md) is for calling existing 68k code only |
 
+---
+
 ## Devices and Hardware
 
 | Old | Use | Details |
@@ -185,6 +201,8 @@ Much of what amiga.lib or a private assembly file used to provide is now in exec
 | `GMIT_MemorySize` | `GMIT_MemoryAvailable` | The first is a deprecated alias |
 
 The documentation of these calls is spread over several autodocs; where no article covers a call, the table names the autodoc.[^devices]
+
+---
 
 ## Do Not Use Yet
 
@@ -243,15 +261,19 @@ dos DoPkt64: yes, but dos is 53.158
 
 On FE Update 2 the first line says `yes`, on FE Update 3 the first two.
 
+---
+
 ## Pitfalls
 
 **`FreeVec()` for everything.** The autodoc defines `FreeVec()` only for memory from the `AllocVec…()` calls; `AllocMem()` belongs to `FreeMem()`, which needs the size. Change allocation and release together.
 
-**Mechanical replacement of results.** `Seek()` returned the old position and -1 on error, `ChangeFilePosition()` returns true or false. A test `== -1` compiles and never reports an error.
+**Mechanical replacement of results.** `Seek()` returned the old position and -1 on error, `ChangeFilePosition()` returns true or false. A test `== -1` still compiles and misses every failure, because failure is now 0.
 
 **Comparing with `TRUE`.** Since V50 the dos autodocs demand a test against zero only; some calls return −1, others 1 or a pointer.[^pitfalls]
 
 **Replacing what is not broken.** `GetDiskObject()`, `SetAPen()`, `BltBitMapRastPort()` and `Lock()` are neither deprecated nor slow by nature. Replace a call when it is marked, when it carries a limit you can hit, or when you need the feature.
+
+---
 
 ## References
 

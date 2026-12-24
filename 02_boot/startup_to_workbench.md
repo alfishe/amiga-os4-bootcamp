@@ -1,18 +1,24 @@
 [← Home](../README.md) · [Boot Sequence](README.md)
 
-# From Startup to Workbench — Who Starts What, and in Which Order
+# From Startup to Workbench — Startup-Sequence, Preferences, Network, WBStartup
 
 <!-- type: concept -->
 
 > **Applies to**: AmigaOS 4.1 FE Update 2 with hotfix (exec 54.30, dos 54.112, Startup-Sequence 53.12) on the X5000; differences to Update 1 (exec 53.89, Startup-Sequence 53.11), other machines and Update 3 where stated
 
-Put a program with an icon into `SYS:WBStartup`, reboot, and it may not start. No message appears. The drawer is the documented place for such programs, and the code that reads it still exists. On a normal Final Edition system it is not reached, because a preferences file has taken its place.
+## Overview
 
-The desktop is full of such details, because it is not built by one program. A script of some 30 commands runs from top to bottom. Some commands do their work and end. Others leave a process behind, or send a signal to a driver that has been waiting since the Kickstart. A few start something in the background, and nobody waits for the result. There is no service manager that knows which part depends on which.
+When AmigaOS has mounted its boot disk, it opens a Shell without a window and lets it run a script, `S:Startup-Sequence`. This script turns a bare system into a usable desktop. It sets paths and names, loads screen modes and preferences, starts USB and the network, and ends with the Workbench, the program that draws the desktop. This article explains each step of the script, where to add a program of your own, and how to find the step at which a start gets stuck.
 
-So when the desktop does not come up, or comes up without its network, you have to know who was supposed to start what. The part before the first Shell, from the disk driver to `Initial CLI`, is described in [The DOS Boot](dos_boot.md). What the processes do later, and what stops when one is missing, is in [System Processes](../03_exec/system_processes.md).
+You should know what a Shell command and an assign are; [Shell and Scripts](../05_dos/shell_and_scripts.md) explains both. The part before the first Shell, from the disk driver to the process `Initial CLI`, is described in [The DOS Boot](dos_boot.md). What the processes do later, and what stops when one is missing, is in [System Processes](../03_exec/system_processes.md).
 
-## The Sequence
+The desktop is not built by one program. Some 30 commands run from top to bottom. Some do their work and end. Others leave a process behind, or send a signal to a driver that has been waiting since the Kickstart. A few start something in the background, and nobody waits for the result. There is no service manager that knows which part depends on which.
+
+So when the desktop does not come up, or comes up without its network, you have to know who was supposed to start what. A frequent example: you put a program with an icon into the drawer `SYS:WBStartup`, reboot, and it may not start, without any message. The drawer is the documented place for such programs, and the code that reads it still exists. On a normal Final Edition system it is not reached, because [a preferences file has taken its place](#the-list-has-replaced-the-drawer).
+
+---
+
+## The Sequence at a Glance
 
 ```mermaid
 sequenceDiagram
@@ -49,6 +55,8 @@ sequenceDiagram
 
 Blocks marked `par` run at the same time, so the order between their parts can change from boot to boot. In our log, the four TCP/IP processes appeared before `Workbench`, and the task of the Ethernet driver after it.
 
+---
+
 ## Phase 1: Before the First Command
 
 `Initial CLI` is process 6. It is an ordinary Shell with an unusual start. Before it reads the script it does the following:[^shell]
@@ -61,6 +69,8 @@ Blocks marked `par` run at the same time, so the order between their parts can c
 A [diagram](dos_boot.md#doslibrary-starts) shows which task or process does which step.
 
 From step 2 on, libraries can be loaded from disk, because `ramlib` exists. Before that, every library must be in the Kickstart.
+
+---
 
 ## Phase 2: The Script
 
@@ -86,23 +96,23 @@ The column to watch in the standard `S:Startup-Sequence` 53.12 (26.6.2017) is "W
 | 16 | `Run ... SoundPlayer QUIET` | no | the start sound |
 | 17 | `EndCLI` | | `Initial CLI` ends |
 
-### SetPatch Hardly Patches, It Waits
+### SetPatch: Patches and Waiting for the Disks
 
 `SetPatch` has little left to patch. It can apply corrections for devices that do not follow the New Style Device rules, from `DEVS:NSDPatch.cfg`. Its more important job is `WAITFORVALIDATE`. After a crash a file system repairs its structures at the next start; the option holds the boot until this has ended, because working on a disk that is being repaired is slow. Ctrl+C or both mouse buttons end the wait.[^setpatch]
 
-### LoadMonDrvs Does Not Load the Graphics Driver
+### LoadMonDrvs: Screen Modes
 
-The command runs the files in `DEVS:Monitors`. A monitor file belongs to a graphics card: the tooltype `BOARDNAME` of its icon names it. The chip driver itself does not come from here; `ATIRadeon.chip` was initialized as a Kickstart module long before the first Shell. Monitor files for the wrong card did no harm on the emulated machine: the log shows only a failed search, `Library "Radeon HD 7700 Series.card" not found`, and the desktop came up.
+The command runs the files in `DEVS:Monitors`. A monitor file belongs to a graphics card: the tooltype `BOARDNAME` of its icon names it. The graphics driver itself does not come from here; `ATIRadeon.chip` was initialized as a Kickstart module long before the first Shell. Monitor files for the wrong card did no harm on the emulated machine: the log shows only a failed search, `Library "Radeon HD 7700 Series.card" not found`, and the desktop came up.
 
 The picture shown during the boot is a task of its own, `bootimage`. It ended after the Workbench process had been created.
 
-### IPrefs: Where a Bad Setting Bites
+### IPrefs: Applying the Preferences
 
 `IPrefs` transports settings: it reads the files in `ENV:Sys` and hands them to the libraries that need them. It stays and does this again after each change. If a setting requires it, IPrefs has the Workbench screen closed and opened again.
 
 Its start is followed by timezone.library, application.library, the font engine and about 20 short-lived processes named `datatypes.library`. That makes it the likely place where a damaged preferences file or a broken datatype stops the boot. Whether `IPrefs` returns to the script before all settings are applied was not determined.[^iprefs]
 
-### USBCtrl: A Moment Without a Keyboard
+### USBCtrl: The Full USB Drivers
 
 `USBCtrl START` does not start the USB stack from nothing. The stack in the Kickstart has already found keyboard, mouse and boot disks with simple drivers. The command tells it that disks exist now. A process appears, reads the descriptions of function drivers from disk, and replaces the simple drivers:
 
@@ -134,17 +144,23 @@ The script of the emulated Pegasos II and Sam460ex with Update 2 is the same 53.
 
 The main processes appear in the same order in the logs of the X5000 with Update 2 and Update 3 and of the Pegasos II and Sam460ex with Update 2: `IPrefs`, `USB stack Process`, `ConClip`, `RexxMaster`, `TCP/IP Log`, `Workbench`, `AmiDock`. The archive of Update 3 contains no Startup-Sequence.
 
+---
+
 ## Phase 3: Preferences, `ENV:` and `ENVARC:`
 
 `ENVARC:` is a directory on the disk. `ENV:` holds the values that are valid now. A program in `Prefs` writes to `ENV:` for "Use" and to both for "Save". The resident `env-handler` serves `ENV:`, so it works before the script starts, and the script contains no `Copy ENVARC: ENV:` as on 3.x. That holds for Update 1 and Update 2 alike (`env-handler` 54.5 and 54.18).
 
 This has a practical use. A setting that prevents the desktop from starting is a file under `SYS:Prefs/Env-Archive/Sys`. Boot without the Startup-Sequence, rename that file, and boot again.
 
+---
+
 ## Phase 4: The Network Starts in the Background
 
 `S:Network-Startup` 53.2 contains one command: `AddNetInterface QUIET DEVS:NetInterfaces/~(#?.info)`. It opens bsdsocket.library, which starts four processes and the Ethernet driver. With DHCP the command waits up to 60 seconds for an address, unless `TIMEOUT` says otherwise.[^dhcp]
 
 The script runs in the background, **at the same time as `LoadWB`**. So nothing on the desktop may expect a working network at its start. A program that needs one belongs below `AddNetInterface` in the same script, or it must try again; see [bsdsocket.library](../10_networking/bsdsocket.md).
+
+---
 
 ## Phase 5: Workbench and Its Programs
 
@@ -166,7 +182,22 @@ Two programs edit the list: `WBStartup` in `Prefs` for the user, and the command
 
 Every program on the list becomes a process with the parent `Workbench`. A program with a console output also causes a `CON` handler process; in the Update 2 system that was the case for five of the nine programs.
 
-## Example: The Boot Order After the Fact
+---
+
+## Where to Add Your Own Program
+
+| Your program | Place | Why |
+|---|---|---|
+| has a window or needs the desktop | the list of `WBStartup` | the Workbench screen exists |
+| sets an assign, a path or a variable | `S:User-Startup` | runs before `LoadWB`, so all Shells inherit it |
+| is a server without a window | `S:User-Startup` with `Run >NIL: <NIL:` | the script must not wait |
+| needs the network | `S:Network-Startup`, below the command | a comment in the standard file names this place |
+| is a device or file system | `DEVS:DOSDrivers` | `Mount` does the rest |
+| must be there before the script | Kickstart module | see [Resident Modules](resident_modules.md) |
+
+---
+
+## Example: Print the Boot Order
 
 You can ask a running system how it was started. DOS counts process IDs upward by one and does not use an ID twice while the system runs, at least not over several hundred processes that we watched. So the IDs preserve the order of creation. The program prints all processes sorted by ID, with the name of the parent.
 
@@ -283,7 +314,9 @@ An excerpt from Update 2 (54.30), columns ID, priority, name, parent:
 
 The hook copies and does nothing else. `ProcessScan()` holds the list for this time, and during it no process can start or end.[^scan]
 
-## Which Step Is Guilty?
+---
+
+## Finding the Step That Stops the Boot
 
 When the desktop does not appear, what you see tells you how far the script came. The table follows from the order of the steps; we have not produced these failures on purpose.
 
@@ -296,22 +329,24 @@ When the desktop does not appear, what you see tells you how far the script came
 | Desktop appears, dock and menus missing | 15 | the list of `WBStartup`, wbstartup.library |
 | Desktop appears and freezes seconds later | 17 | programs of the list; disable half of them, then the other half |
 
-For a closer look, hold Ctrl at the start to skip the Startup-Sequence (see [The DOS Boot](dos_boot.md#bootmenu-asks-before-the-disk-is-chosen)) and type the commands one by one. The debug kernel prints each new process, which gives the same answer without a change to the disk, see [Kernel Debug Output](../13_diagnostics/kernel_debug_output.md).
+For a closer look, hold Ctrl at the start to skip the Startup-Sequence (see [The DOS Boot](dos_boot.md#the-boot-menu-and-the-preferred-boot-device)) and type the commands one by one. The Shell that you get lacks the assigns and paths that the script would have set. The debug kernel prints each new process, which gives the same answer without a change to the disk, see [Kernel Debug Output](../13_diagnostics/kernel_debug_output.md).
 
-## Where to Add Your Own Program
+---
 
-| Your program | Place | Why |
-|---|---|---|
-| has a window or needs the desktop | the list of `WBStartup` | the Workbench screen exists |
-| sets an assign, a path or a variable | `S:User-Startup` | runs before `LoadWB`, so all Shells inherit it |
-| is a server without a window | `S:User-Startup` with `Run >NIL: <NIL:` | the script must not wait |
-| needs the network | `S:Network-Startup`, below the command | a comment in the standard file names this place |
-| is a device or file system | `DEVS:DOSDrivers` | `Mount` does the rest |
-| must be there before the script | Kickstart module | see [Resident Modules](resident_modules.md) |
+## Best Practices
+
+1. Put your changes into `S:User-Startup`, never into `S:Startup-Sequence`.
+2. Start everything that does not end by itself with `Run >NIL: <NIL:`.
+3. Add desktop programs with the `WBStartup` preferences or `WBStartupCTRL`, not by copying icons.
+4. Let a network program try again instead of expecting a connection at its start.
+5. Set paths and assigns before `LoadWB`, so that every Shell inherits them.
+6. Change one thing at a time, and remember the Ctrl key at start before you reboot.
+
+---
 
 ## Pitfalls
 
-### "It Is in the Drawer, So It Starts"
+### 1. The Icon in the Unread Drawer
 
 An installer copies the program and its icon to `SYS:WBStartup`, and with a valid `wbstartup.prefs` nobody reads that drawer. Let the installer run the command that exists for this purpose. It is on the disks of Update 1 and Update 2 (version 53.8). The example follows its description and was not run here:
 
@@ -319,7 +354,7 @@ An installer copies the program and its icon to `SYS:WBStartup`, and with a vali
 WBStartupCTRL ADD SYS:Utilities/Commodities/MyProgram QUIET
 ```
 
-### A Server That Keeps the Shell
+### 2. The Server That Keeps the Shell
 
 `User-Startup` runs in the foreground, so this line stops the boot. `LoadWB` waits until `MyServer` ends:
 
@@ -333,20 +368,35 @@ Send it to the background:
 Run >NIL: <NIL: MyServer
 ```
 
-### "User-Startup Runs After the Network"
+### 3. The Program That Is Faster Than the Network
 
-It runs before. A program in `S:User-Startup` that opens a connection and exits on an error finds no network, because `Network-Startup` begins later and in the background. Add the program at the end of `S:Network-Startup`. The standard file has a comment for it: "Add below this line applications that need a running network". It should still survive a failed first attempt, because a cable can be missing.
+`User-Startup` runs before the network. A program in `S:User-Startup` that opens a connection and exits on an error finds no network, because `Network-Startup` begins later and in the background. Add the program at the end of `S:Network-Startup`. The standard file has a comment for it: "Add below this line applications that need a running network". It should still survive a failed first attempt, because a cable can be missing.
 
-### Editing the Startup-Sequence
+### 4. The Edited Startup-Sequence
 
 `S:Startup-Sequence` belongs to the system. Update 2 has a newer version than Update 1, and when an update replaces the file, your additions go with it. Use `S:User-Startup`.
 
-## What 3.x and Linux Programmers Get Wrong
+---
+
+## Compared with AmigaOS 3.x and Linux
+
+| Task | AmigaOS 4.1 FE | AmigaOS 3.x | Linux with systemd[^others] |
+|---|---|---|---|
+| Description of the start | one script, plus `S:User-Startup`, `S:Network-Startup` and the list of `WBStartup` | one script, plus `S:User-Startup` | unit files with dependencies |
+| Drivers | Kickstart; USB drivers from disk | `BindDrivers` for expansion boards | udev loads modules |
+| Settings | handler for `ENV:`, `IPrefs` | copy of `ENVARC:` in RAM, `IPrefs` | files read by each program |
+| Network | script in the background | depends on the TCP/IP stack; AmiTCP, for example, enters its paths in `S:User-Startup` | a service of its own |
+| Programs at login | list of `WBStartup` | drawer `SYS:WBStartup` | autostart entries of the desktop |
+| If a step hangs | the boot stops there | the same | the unit fails after a timeout; units that do not require it start |
+
+In detail:
 
 - **`BindDrivers` and `Copy ENVARC: ENV:` are gone** from the script. Drivers are found by the Kickstart, and a handler serves `ENV:`. `Documentation/C` still describes `BindDrivers` for classic expansion hardware, but `C:` of the X5000 disks does not contain it.
-- **`SetPatch` is not the system update.** The late 3.x versions used it to load new ROM modules. On OS 4 the Kickstart files on the disk are replaced directly.
+- **`SetPatch` is not the system update.** Versions 3.5 and 3.9 used it to load new ROM modules. On OS 4 the Kickstart files on the disk are replaced directly.
 - **There is no dependency graph.** `Run` is the only form of parallel start, and nothing like `After=network.target` exists.
 - **A failed command does not stop the boot.** After `FailAt 21` only return codes from 21 on end the script. The missing part shows up later, in another program.
+
+---
 
 ## What Is Not Known
 
@@ -354,6 +404,8 @@ It runs before. A program in `S:User-Startup` that opens a connection and exits 
 - When exactly `IPrefs` returns to the script.
 - The format of `wbstartup.prefs` beyond what is said above.
 - Update 3 beyond the order of the processes.
+
+---
 
 ## References
 
@@ -383,3 +435,4 @@ It runs before. A program in `S:User-Startup` that opens a connection and exits 
 [^list]: The decision was read in the disassembly, the search order of the library in wbstartup.library 53.8. The two programs in the drawer were missing from both the boot log and the process list.
 [^wbctrl]: Arguments and path: `Documentation/C/WBStartupCTRL.doc`. The bit was compared in the lists of the emulated X5000 with Update 1 and Update 2.
 [^scan]: `dos.doc/ProcessScan`. The program was run on both systems.
+[^others]: For 3.x: [AmigaOS 3.1 Command Reference](https://www.jaruzel.com/amiga/amiga-os-command-reference-help/) (`BindDrivers`, `IPrefs`, `ClickToFront` for the drawer `WBStartup`), [changes of V44](https://www.codewiz.org/projects/amiga/V44_Changes/V44_Changes_guide/node0012.html) and the [3.2 FAQ](https://ftp.fau.de/mirrors/aminet/docs/help/AmigaOS_3.2-FAQ.txt) for `SetPatch`, and the [installation notes of AmiTCP 4.0](https://discmaster.textfiles.com/view/184/Amiga%20Tools%205.iso/internet-tools/amitcp/amitcp-4.0/howtoinstall). For Linux: [systemd.unit(5)](https://man7.org/linux/man-pages/man5/systemd.unit.5.html), [systemd.service(5)](https://man7.org/linux/man-pages/man5/systemd.service.5.html), [systemd-networkd.service(8)](https://man7.org/linux/man-pages/man8/systemd-networkd.service.8.html), [loading modules for new devices](https://docs.kernel.org/driver-api/usb/hotplug.html), and the freedesktop.org specifications for [settings](https://specifications.freedesktop.org/basedir-spec/latest/) and [autostart](https://specifications.freedesktop.org/autostart-spec/latest/).

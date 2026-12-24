@@ -1,22 +1,49 @@
 [← Home](../README.md) · [Executables, Linking and 68k Code](README.md)
 
-# 68k Code and Petunia — How Old Programs Run, and Which Cannot
+# 68k Code and Petunia — Emulation, EmuTrap Stubs, EmulateTags()
 
 <!-- type: concept -->
 
 > **Applies to**: AmigaOS 4.1 FE (exec 53.89, petunia 53.6); differences in 54.x are marked
 
-Type `C:ShowAppList` or start RexxMast on an AmigaOne X5000 and you run Motorola 68k machine code on a PowerPC. Nothing announces it: there is no emulator window, no configuration, and no second operating system. The program opens the same `dos.library` as a native program, gets the same file handles, and appears in the same task list.
+## Overview
+
+The first Amigas had a Motorola 68000 processor or one of its successors, together called **68k**. AmigaOS 4 runs on PowerPC processors, which cannot execute that code. Many old programs run all the same, because the system contains an *emulator*: software that reads 68k instructions and does what they say. *Petunia* is the faster of its two parts.
+
+You start an old program like any other. Type `C:ShowAppList` or start RexxMast on an AmigaOne X5000, and you run 68k machine code on a PowerPC. Nothing announces it: there is no emulator window, no configuration, and no second operating system. The program opens the same `dos.library` as a native program, gets the same file handles, and appears in the same task list.
 
 This is the opposite of an emulator like UAE, which simulates a complete Amiga with its chips and runs the old Kickstart in it. AmigaOS 4 emulates **only the CPU**. The operating system around it is the native one. When 68k code calls `OpenWindow()`, the call leaves the emulation, runs PowerPC code, and returns.
 
 The benefit is integration and speed: most of the time of a typical program is spent in the system, and the system is native. The price is paid by programs that go around the operating system, straight to the hardware. An old program that reaches the machine only through libraries and devices has a good chance. One that writes to 0xDFF000 or takes over the interrupts needs UAE.
 
-If you write native code, you will still meet the 68k. A 68k program can call your library, your program may get a pointer to a 68k function in a hook, and a crash log can show registers of both processors.
+If you write native code, you will still meet the 68k. A 68k program can call your library, your program may get a pointer to a 68k function in a hook, and a crash log can show registers of both processors. For these parts you should know what an interface is, see [Libraries and Interfaces](../03_exec/libraries_and_interfaces.md).
+
+## Basic Use
+
+As a user you need nothing but the program. If it crashes, add it to the list in `Prefs/Compatibility`; it then runs in the slower and more compatible emulator. The other settings are under [Controlling the Emulation](#controlling-the-emulation).
+
+As a programmer you need two calls. `IsNative()` tells whether a pointer leads to PowerPC code, and `EmulateTags()` runs 68k code like a subroutine:
+
+```c fragment
+/* Excerpt: `code` points to a function that takes a number in d0. */
+if (!IExec->IsNative(code))
+    result = IExec->EmulateTags(code, ET_RegisterD0, 6, TAG_DONE);
+```
+
+### What to Do with a 68k Program
+
+| Situation | Advice |
+|---|---|
+| Old tool that works | use it, no action needed |
+| Old tool that crashes | first add it to the Compatibility list, then look for a native version |
+| Game that needs the chipset | UAE |
+| New program or library | native; do not build 68k code for AmigaOS 4 |
+| New library that 68k programs should use | `CLT_Vector68K` with EmuTrap records, only for an existing user base |
+| Plug-in host that must load old plug-ins | `EmulateTags()`, with `IsNative()` before each call |
 
 ## Two Emulators
 
-AmigaOS 4 has two of them, because no single one is good at everything. An interpreter reacts at once and is slow in the long run; a JIT (just-in-time) compiler has to translate first and is fast afterwards.[^two]
+AmigaOS 4 has two emulators, an interpreter and Petunia, because no single one is good at everything. An interpreter reacts at once and is slow in the long run; a JIT (just-in-time) compiler has to translate first and is fast afterwards.[^two]
 
 | | Interpreter | Petunia |
 |---|---|---|
@@ -64,7 +91,7 @@ It does not take much to be a 68k program. A HUNK file of 40 bytes with the two 
 
 ### Where Is 68k Code Still Used?
 
-More than you might expect. A 4.1 FE system disk carries most of its HUNK files in these places:[^scan]
+A 4.1 FE system disk carries most of its HUNK files in these places:[^scan]
 
 | Directory | Files | Examples |
 |---|---|---|
@@ -74,7 +101,7 @@ More than you might expect. A 4.1 FE system disk carries most of its HUNK files 
 
 ARexx is the prominent case: its interpreter is still 68k code. Without the emulator, no ARexx script would run.
 
-## Crossing the Border
+## Calls Between 68k and Native Code
 
 ### From 68k to Native: the EmuTrap
 
@@ -216,55 +243,105 @@ The first row is documented. The others follow from the design described above; 
 
 - **One program without JIT**: add it with `Prefs/Compatibility`. The program edits `DEVS:applications.dos`, where a file is identified by `FILEXSUM` and `FILESIZE`, not by name. Each library and plug-in of the program is a separate file and needs its own entry.
 - **Stop or question a known bad program**: the same file has `RUNOPTION` with 0 = run, 1 = stop, 2 = deny with a message, 3 = ask.
-- **No JIT at all**: put a semicolon before the `petunia.library.kmod` line in `Kickstart/Kicklayout` and reboot. It saves about 1 MB for the module plus the tables and translated code.
+- **No JIT at all**: put a semicolon before the `petunia.library.kmod` line in `Kickstart/Kicklayout` and restart the machine from cold. It saves about 1 MB for the module plus the tables and translated code.
 - **See what runs**: `IDebug->IsIn68kEmulator()` checks a suspended or crashed task (V53.59+). The crash log prints `d0` to `d7` and `a0` to `a7` below the PowerPC registers, zero for a native task.[^control]
 
-## When to Use, When Not
+## Best Practices
 
-| Situation | Advice |
-|---|---|
-| Old tool that works | use it, no action needed |
-| Old tool that crashes | first add it to the Compatibility list, then look for a native version |
-| Game that needs the chipset | UAE |
-| New program or library | native; do not build 68k code for AmigaOS 4 |
-| New library that 68k programs should use | `CLT_Vector68K` with EmuTrap records, only for an existing user base |
-| Plug-in host that must load old plug-ins | `EmulateTags()`, with `IsNative()` before each call |
+1. Build new code natively; 68k code sees only the old functions.
+2. Ask `IsNative()` before you call a function pointer that came from outside.
+3. Call hooks with `CallHookPkt()`, which does this for you.
+4. Set every register that the 68k function reads, `a6` for library functions.
+5. Give `ET_SaveParamRegs, TRUE` when 68k code may be your caller.
+6. Clear the caches after you write or change 68k code.
+7. Put every file of a problem program on the Compatibility list, libraries included.
 
 ## Pitfalls
 
-### 1. "Just a Function Pointer"
+### 1. "Just a Function Pointer": Calling 68k Code as C
 
 ```c fragment
+/* Wrong. */
 uint32 result = ((uint32 (*)(struct Hook *, APTR, APTR))hook->h_Entry)(hook, object, message);
 ```
 
-If the hook came from a 68k program, the PowerPC executes 68k opcodes. The bits form other, valid or invalid, instructions, and the crash is far from the cause. Write `IUtility->CallHookPkt(hook, object, message)`.
+If the hook came from a 68k program, the PowerPC executes 68k opcodes. The bits form other, valid or invalid, instructions, and the crash is far from the cause. Let utility.library decide:
+
+```c fragment
+/* Right: works for native and for 68k hooks. */
+uint32 result = IUtility->CallHookPkt(hook, object, message);
+```
 
 ### 2. "Self-Made Code Without a Cache Clear"
 
+```c fragment
+/* Wrong: the old translation or the old cache line may run. */
+code[0] = 0xD081;                       /* add.l d1,d0 */
+IExec->EmulateTags(code, ET_RegisterD0, 6, ET_RegisterD1, 7, TAG_DONE);
+```
+
 A 68k program, or a native one for the emulator, changes code in memory and runs it again. This failed already on a 68040, and with a JIT there is one more copy that can be stale, the translated code.
 
-You may not notice in a test. Changed code in allocated memory ran correctly through `EmulateTags()` without a cache clear when we tried it, which proves nothing for code that Petunia has translated, or for hardware with real caches. Call `CacheClearE()` or `CacheClearU()` after every change. How long translated code is kept, and what happens when its memory is full, is not described anywhere we found.[^cache]
-
-### 3. "The Registers I Did Not Set"
+You may not notice in a test. Changed code in allocated memory ran correctly through `EmulateTags()` without a cache clear when we tried it, which proves nothing for code that Petunia has translated, or for hardware with real caches. Call `CacheClearE()` or `CacheClearU()` after every change:
 
 ```c fragment
+/* Right. */
+code[0] = 0xD081;
+IExec->CacheClearE(code, code_size, CACRF_ClearI | CACRF_ClearD);
+IExec->EmulateTags(code, ET_RegisterD0, 6, ET_RegisterD1, 7, TAG_DONE);
+```
+
+How long translated code is kept, and what happens when its memory is full, is not described anywhere we found.[^cache]
+
+### 3. "The Registers I Did Not Set": a6 Is Missing
+
+```c fragment
+/* Wrong. */
 IExec->EmulateTags(library_base, ET_Offset, -30, ET_RegisterD1, name, TAG_DONE);
 ```
 
-A 68k library function expects its base in `a6`. A register without a tag is undefined, so `a6` is not the base. Add `ET_RegisterA6, library_base`. If the caller may be 68k code itself, add `ET_SaveParamRegs, TRUE`.
+A 68k library function expects its base in `a6`. A register without a tag is undefined, so `a6` is not the base. Add it. If the caller may be 68k code itself, add `ET_SaveParamRegs, TRUE` as well:
+
+```c fragment
+/* Right. */
+IExec->EmulateTags(library_base,
+    ET_Offset,        -30,
+    ET_RegisterA6,    library_base,
+    ET_RegisterD1,    name,
+    ET_SaveParamRegs, TRUE,
+    TAG_DONE);
+```
 
 ### 4. "Only the Main Program Is on the List"
 
 Add `UnArc` to the Compatibility list, and the JIT is still used. Its work is done in `xadmaster.library` and the files in `LIBS:xad/`, which are separate executables with separate checksums. Add every part, as `emulators.readme` explains for exactly this program.
 
-## What 3.x Programmers Get Wrong
+## Compared with Other Systems
 
-"My 68k build is good enough." It runs, but it sees the old API only. Interfaces, 64-bit file functions, and functions marked "not callable by legacy 68K applications" are missing.
+Changing the processor and keeping the programs is an old problem, and other systems have solved it in a similar way:
 
-"The JIT makes it as fast as native." `emulators.readme` calls that possible in theory. We have no numbers: an emulated X5000 would give misleading ones.
+| System | Old code | New processor | Method | Calls into the system |
+|---|---|---|---|---|
+| **AmigaOS 4** | 68k | PowerPC | interpreter and JIT compiler | through stubs into native libraries |
+| MorphOS | 68k | PowerPC | JIT compiler, part of the system | native libraries |
+| Mac OS 7 to 9 | 68k | PowerPC | interpreter, later a translating emulator, in the system | mixed: parts of the system were 68k code themselves |
+| Mac OS X with Rosetta | PowerPC | x86 | translation at run time, per process | libraries of the old processor, native kernel |
+| macOS with Rosetta 2 | x86-64 | ARM64 | mostly translated before the start | libraries of the old processor, native kernel |
+| UAE | a whole Amiga | any | processor and chips emulated | none: the old system runs inside |
 
-"petunia.library not found means a broken system." The debug kernel prints this for each task that starts before the module is initialized. It is harmless.[^harmless]
+Classic Mac OS is the closest relative: 68k and native code share one address space and call each other, through "universal procedure pointers" there and through `IsNative()` and EmuTrap records here. Rosetta never mixes both in one process, so it needs no such test.[^others]
+
+Three beliefs of 3.x programmers that do not hold:
+
+- **"My 68k build is good enough."** It runs, but it sees the old API only. Interfaces, 64-bit file functions, and functions marked "not callable by legacy 68K applications" are missing.
+- **"The JIT makes it as fast as native."** The documentation does not say so. `emulators.readme` says only that translated code can, in theory, run faster than the original code on its original processor. We have no numbers: an emulated X5000 would give misleading ones.
+- **"petunia.library not found means a broken system."** The debug kernel prints this for each task that starts before the module is initialized. It is harmless.[^harmless]
+
+## FAQ
+
+**How do I see whether a program is 68k?** `GetSegListInfo()` with `GSLI_68KHUNK` tells a program. A HUNK file starts with 0x000003F3, an ELF file with 0x7F454C46.
+
+**Can a 68k program use a PowerPC library?** Yes, if the library has a 68k jump table. Those that already existed in 3.x normally do, some new ones such as application.library do not, see [Foreign Interfaces](../03_exec/libraries_and_interfaces.md#foreign-interfaces-native-calls-into-68k-libraries).
 
 ## References
 
@@ -294,3 +371,4 @@ Add `UnArc` to the Compatibility list, and the JIT is still used. Its work is do
 [^control]: `exec.doc/IsIn68kEmulator`, the comments in `Devs/applications.dos`, `emulators.readme`; the 1 MB is the size of the module file. The crash log was seen on the emulated X5000.
 [^cache]: The danger from translated code is our conclusion from the way a JIT works.
 [^harmless]: Seen in the boot log; explained in x5000-emu, `docs/os4-boot-chain.md`.
+[^others]: MorphOS: [introduction](https://www.morphos-team.net/intro) and [developer manual](https://archive.org/download/morphos-3.17/morphos-3.17.iso/Docs%2FMorphOS-dev.pdf). Mac OS: Inside Macintosh, [PowerPC system software](https://developer.apple.com/legacy/library/documentation/mac/pdf/PPC_System_Software/Intro_to_PowerPC.pdf) and [Mixed Mode Manager](https://developer.apple.com/library/archive/documentation/mac/pdf/PPC_System_Software/Mixed_Mode_Mgr.pdf); the translating emulator: [Technical Note PT39](https://web.archive.org/web/2003/http://developer.apple.com/technotes/pt/pt_39.html). Rosetta: Apple on the [PowerPC version](https://developer.apple.com/library/archive/documentation/MacOSX/Conceptual/universal_binary/universal_binary_exec_a/universal_binary_exec_a.html) and on [Rosetta 2](https://developer.apple.com/documentation/apple-silicon/about-the-rosetta-translation-environment). UAE: [WinUAE](https://www.winuae.net/) and [FS-UAE](https://fs-uae.net/).

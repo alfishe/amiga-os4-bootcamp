@@ -1,22 +1,39 @@
 [← Home](../README.md) · [Exec](README.md)
 
-# Memory System Internals — How 64 Bytes Can Cost a Page
+# Memory System Internals — Slab Caches, Resource Maps, Page Layer
 
 <!-- type: concept -->
 
 > **Applies to**: AmigaOS 4.1 FE; described from exec 54.30 (Update 2 with hotfix), differences to 53.89 are marked
 
-Ask for 64 bytes and you get a slot of 64 bytes. Ask for the same 64 bytes with `AVT_Alignment, 32` and exec takes a whole page of 4096 bytes. 512 such blocks cost 2 MiB instead of 32 KiB, and no message says so.[^fork]
+## Overview
 
-The reason is a fork inside the kernel. A normal small request goes to a *slab cache*, which hands out slots of one size. A request that is larger than 8192 bytes, executable, contiguous, or aligned to more than 16 bytes cannot be served from a slot and goes to the *page layer*. `AVT_Lock` and `AVT_ClearWithValue` do not matter here: such blocks still come from slots. Which way a request takes decides what it costs, how long it lasts, and what happens to the content after `FreeVec()`.
+When a program calls `AllocVecTags()`, the kernel has to find three things: a range of addresses, physical memory to put behind them, and a place to note both. This article follows a request through the parts of the kernel that do this work, the *memory system*. You do not need it to allocate memory; [Memory](memory.md) explains that, and you should read it first. You need it to read a memory dump, to find out who overwrote your data, or to see why a buffer is slow to get.
 
-AmigaOS 3.x kept free memory as a linked list of chunks per memory region. Every allocation walked that list, and the longer the machine ran, the more pieces it had. ExecSG replaced the list with three allocators on top of each other: one for addresses, one for physical pages, one for small objects. The price is a set of internal locks, which [Kernel Locks and Deadlocks](kernel_locks_and_deadlocks.md) describes.
+Three allocators stand on top of each other. One hands out virtual addresses, one hands out physical *pages* of 4096 bytes, and one cuts pages into small *slots* for small objects. The last one is called a slab allocator, and each of its *slab caches* serves one size of slot.
 
-Knowing the way down to the page table helps you to read a memory dump, to find out who overwrote your data, or to see why a buffer is slow to get. The structures below are private and change between kernels, so never use them in a program. How to *use* memory is in [Memory](memory.md); page table, extended memory and paging are in [Virtual Memory and Pager](virtual_memory_pager.md).
+AmigaOS 3.x did with less. It kept free memory as a linked list of chunks per memory region. Every allocation walked that list, and the longer the machine ran, the more pieces it had. The price of the new design is a set of internal locks, which [Kernel Locks and Deadlocks](kernel_locks_and_deadlocks.md) describes.
+
+The most important fact for a programmer is a fork in the way. A normal small request goes to a slab cache. A request that is larger than 8192 bytes, executable, contiguous, or aligned to more than 16 bytes cannot be served from a slot and goes to the *page layer*. Which way a request takes decides what it costs, how long it lasts, and what happens to the content after `FreeVec()`.
+
+The difference can be large. Ask for 64 bytes and you get a slot of 64 bytes. Ask for the same 64 bytes with `AVT_Alignment, 32` and exec takes a whole page. 512 such blocks cost 2 MiB instead of 32 KiB, and no message says so.[^fork]
+
+The first half of the article shows the way of a request and what it costs. The second half looks into each layer and at a machine that runs out of memory. Field offsets for readers of a dump are in [Private Structures](#private-structures) at the end. All these structures change between kernels, so never use them in a program. The page table, extended memory and paging are in [Virtual Memory and Pager](virtual_memory_pager.md).
 
 ---
 
 ## The Path of an Allocation
+
+A request passes up to four layers. The first decides who is responsible, the other three are the allocators named above:
+
+| Layer | Its job | Unit |
+|---|---|---|
+| 1. [VM areas](#layer-1-vm-areas) | choose the heap | address range |
+| 2. [Slab caches](#layer-2-slab-caches) | hand out small objects | slot of 16 to 8192 bytes |
+| 3. [Resource maps](#layer-3-resource-maps) | hand out virtual addresses | page of 4096 bytes |
+| 4. [Pages](#layer-4-pages) | hand out physical memory and enter it in the page table | page of 4096 bytes |
+
+VM stands for virtual memory. In the picture, the left branch is the way of small requests and the right branch that of whole pages. A small request normally ends at the slab cache. Only if the cache has no free slot does it go on to the lower layers, to fetch new pages:
 
 ```mermaid
 flowchart TB
@@ -32,14 +49,19 @@ flowchart TB
     HASH --> PT
 ```
 
-In more detail, `AllocVecTagList()` works like this:[^path]
+Around this search, `AllocVecTagList()` does the following:[^path]
 
 1. It rounds the size up to a multiple of 16.
-2. It obtains the *VM area semaphore*. With `AVT_Wait, FALSE` it only tries, and returns NULL if the semaphore is busy. It then obtains a mutex in addition. In the code examined, this mutex is only taken under the semaphore, so it protects nothing more.
-3. It checks the type: `MEMF_SHARED`, `MEMF_PRIVATE` or `MEMF_EXECUTABLE`. Without `AVT_Type` the start value is 0x1000, `MEMF_SHARED`, although the autodoc says `MEMF_PRIVATE`.
-4. It walks the list of areas, highest priority first. It skips areas with flag 0x01 or 0x08 at +68. Of the allowed types it tests only one bit, `MEMF_EXECUTABLE`: executable requests go only to areas that have it, all others only to areas that do not. Private and shared memory therefore come from the same heap and the same slots.
-5. If nobody can serve the request and `AVT_NoExpunge` is not set, it calls the low-memory handlers and repeats.
-6. It releases first the semaphore, then the mutex, and only then clears the block. A large clear does not hold up other tasks.
+2. It obtains the *VM area semaphore*, the lock that every `AllocVecTags()` call of every task passes. With `AVT_Wait, FALSE` it only tries, and returns NULL if the semaphore is busy.
+3. It walks the list of areas, highest priority first, until one can serve the request.
+4. If nobody can, and `AVT_NoExpunge` is not set, it calls the low-memory handlers and repeats the search.
+5. It releases the semaphore, and only then clears the block. A large clear does not hold up other tasks.
+
+The search in step 3 looks at one property of the type only: is it `MEMF_EXECUTABLE` or not? Private and shared memory therefore come from the same heap and the same slots.
+
+Other tags have less influence than one might think. `AVT_Lock` and `AVT_ClearWithValue` do not decide between slot and pages: such blocks still come from slots.
+
+### Slot or Whole Pages: Time and Advice
 
 Slot or pages makes a difference of orders of magnitude. The numbers are ticks of a 25 MHz time base, best of 50 runs, **taken in an emulator**, so only the ratios count:[^ticks]
 
@@ -52,180 +74,20 @@ Slot or pages makes a difference of orders of magnitude. The numbers are ticks o
 
 The first line only says "short", because the emulated clock advances in steps of 25 ticks. The others grow with the number of pages: every page is mapped, cleared and later unmapped one by one.
 
----
+The table turns the two ways into advice for your own programs:
 
-## Layer 1: VM Areas
-
-A *VM area* describes one range of virtual addresses and says how to allocate in it. ExecBase points to a small structure with two lists of areas and the VM area semaphore. On an X5000 with 2 GiB the list looks like this:[^areas]
-
-| Priority | Name | Range | Allocates |
-|---|---|---|---|
-| 70 | primary heap | 0x10000000–0x6FFFFFFF | yes, all data types |
-| −120 | executable heap | 0x70000000–0x7FFFFFFF | yes, `MEMF_EXECUTABLE` |
-| −127 | Kernel Heap | 0xE0000000–0xEFFFFFFF | yes, but not for `AllocVecTags()`: flag 0x08 excludes it |
-| −128 | kernel text and data, interceptors, configuration space, PCI memory | see [Virtual Memory and Pager](virtual_memory_pager.md#vm-areas-of-a-running-system) | no |
-
-The function pointers in the area structure make it an object with methods. `StartDMA()`, for example, walks the areas, finds the one that contains the address and calls its function; the two PCI windows have other functions than the heaps. The structure takes 15,360 bytes, because it contains its resource map and its bucket table. For readers of a dump, these are the useful fields, offsets in decimal:
-
-```text
- +9    priority             +10   name
- +20   area semaphore       +66   allowed memory types    +68   flags
- +72   lowest address       +76   highest address (inclusive)
- +96   allocate function    +100  free function
- +104  allocate aligned     +108  free aligned
- +124  lock function        +128  unlock function
- +132  StartDMA function    +136  EndDMA     +140  GetDMAList
- +164  page hash            +232  resource map
- +10992 bucket table of the small-block allocator
-```
-
-The word at +66 is what `TypeOfMem()` returns. It explains the odd result 0x180F for every address in the primary heap, private or shared, and 0x1810 in the executable heap.
-
----
-
-## Layer 2: Slab Caches
-
-### Buckets
-
-The primary heap serves small requests from 31 *buckets*. This is the complete list; the debug kernel prints it at boot as `[mem_init] Bucket 0 size = 16` and so on:[^buckets]
-
-```text
-   16   32   48   64   80   96  128  160  192  240  256  320  384  464  512
-  624  752  912 1024 1232 1488 1792 2048 2464 2960 3552 4096 4928 5920 7104 8192
-```
-
-A request takes the first bucket that is large enough. From 64 bytes on, the next bucket is at most a third larger, so a slot wastes little. The cache behind a bucket is created at the first use, with the name `primary heap emu cache 64` for example. If a bucket cannot deliver, exec tries the next larger one before it gives up.
-
-### Slabs, and What a Freed Block Looks Like
-
-The caches follow the slab design that Bonwick published for SunOS, to judge by structure and terms (slab, color, constructor, reap). A *slab* is a run of pages, cut into slots of one size. The decisive question is where the bookkeeping lives:[^slabs]
-
-| Slot size | Description of the slab | Free slots are linked |
+| You need | Use | Why |
 |---|---|---|
-| up to 512 bytes | in the last 48 bytes of the page | **inside the free slot itself**: its first 16 bytes |
-| 624 bytes and more (buckets) | outside, in `kern_SlabCache` | outside, in `kern_BufCtrlCache`; a hash table finds them |
-
-The kernel can also ask for the first layout with larger objects, as it does for `kern_CacheCache` (576 bytes) and `kern_TaskContextCache` (992 bytes).
-
-<img src="assets/slab_layouts.svg" width="960" alt="Left, a page with slots of up to 512 bytes: a coloring gap, used slots, a freed slot that begins with the four pointers next, previous, slab and itself, and the slab header at 0xFD0. Right, slots of 624 bytes and more: no marks in the pages, the description lies in kern_SlabCache and kern_BufCtrlCache, and the freed slot still holds its old content">
-
-*Compare the two freed slots: the small one now begins with four pointers, the large one still holds its old content. The gap before the first slot, the coloring, spreads the slabs over different cache lines.*
-
-You can see the same thing from outside. Fill a block with 0x55, free it, and read it again under `Forbid()`:[^freed]
-
-```text
-   64 6af91680: 6af91fe0 6af91fdc 6af91fd0 6af91680 55555555 55555555  next 6af91680
-  512 6cec84d0: 6cec8fe0 6cec8fdc 6cec8fd0 6cec84d0 55555555 55555555  next 6cec84d0
-  624 6ade84e0: 55555555 55555555 55555555 55555555 55555555 55555555  next 6ade84e0
- 1024 6b150c00: 55555555 55555555 55555555 55555555 55555555 55555555  next 6b150c00
-```
-
-For debugging, these four lines are worth a great deal. **A freed block of up to 512 bytes starts with four pointers** into the same page, and the fourth is the address of the block: a structure that suddenly begins with such a pattern has been freed. **A freed block of 624 bytes or more is unchanged.** Code that reads it after the free works in every test, until another task allocates.
-
-The `next` column shows how soon that happens. The slot that was freed last is handed out first, as long as its slab still has another used slot; only a slab that becomes empty moves to the end of the queue. A stale pointer very soon points to somebody else's data.
-
-Writing is worse than reading. A write to a freed small block destroys the free list of the whole system. The next allocation of that size then uses the broken pointer, in a program that has done nothing wrong.
-
-All pages of a slab are mapped as locked, with or without `AVT_Lock`. Only blocks that have pages of their own could ever be paged out.
-
-### Caches of a Running System
-
-The kernel has caches for itself, too, and keeps all of them in one list. A selection from an idle desktop:[^caches]
-
-| Cache | Object size | Used | Purpose |
-|---|---|---|---|
-| `kern_CacheCache` | 576 | 42 | the cache descriptors |
-| `kern_BufCtrlCache`, `kern_SlabCache` | 16, 48 | 4248, 1048 | bookkeeping of large slots |
-| `kern_TaskContextCache` | 992 | 98 | saved registers of tasks |
-| `kern_ExtendedTaskCache` | 192 | 98 | private part of a task |
-| `user_MutexCache` | 32 | 58 | mutexes |
-| `QCache 00` to `06`, per heap | 4096 to 28,672 | 930 in the first | address ranges, see layer 3 |
-| 31 bucket caches | 16 to 8192 | 7.3 MB of slabs together | your blocks |
-
-`kern_BufCtrlCache` and `kern_SlabCache` had not freed a single object since boot, on 53.89 and on 54.30. So no slab with an outside description had been given back.
+| Many small aligned blocks | one block with room for all of them, aligned once | one page for each otherwise |
+| A few large buffers | `AllocVecTags()`, kept and reused | each allocation maps and unmaps every page |
+| Many objects of one size | `ASOT_ITEMPOOL` | a slab cache of your own, without the system-wide semaphore per call |
+| Sizes just above 8192 | 8192, or go to the next multiple of 4096 | 8193 bytes take 12,288 |
 
 ---
 
-## Layer 3: Resource Maps
+## Measuring What a Block Costs
 
-A *resource map* hands out ranges of numbers. Here the numbers are virtual addresses, in units of 4096. The heap of each area has one, and the kernel also has a global map. The design resembles the "vmem" allocator that belongs to the slab papers:[^rmap]
-
-- Free ranges are kept in one list per power of two. The search starts at the order that fits and takes the first range that is large enough, then splits it.
-- Each range has a descriptor of 28 bytes, called *boundary tag*. When a range is freed, it is merged with free neighbors at once.
-- Used ranges are found through a hash table of 101 lists.
-- Ranges of 1 to 7 pages come from slab caches of their own, the *quantum caches* `QCache 00` to `QCache 06`. The Kernel Heap has none.
-
-With this scheme address space does not fragment easily. After a session with many test programs, the primary heap had 72 free ranges, 1.41 GiB in total, and one of them held 1.41 GiB. Most of the others were single pages.
-
----
-
-## Layer 4: Pages
-
-### Descriptors
-
-Every page of virtual memory that is in use has a descriptor of 48 bytes:[^descr]
-
-| Offset | Content |
-|---|---|
-| +0 | node in one of the four lists below |
-| +8 | next page of the same allocation |
-| +12, +16 | virtual address, physical address |
-| +20 | first page of a block: number of pages; page of a slab: its cache |
-| +24 | lock count |
-| +28 | area |
-| +32 | flags: 0x02 heap page that may be paged when unlocked, 0x04 start of an allocation, 0x08 addresses came from the aligned allocator (alignment above 4096), 0x100 mapped, 0x400 swapped out |
-
-`FreeVec()` uses it to find out what it is dealing with. It finds the area by address, then the descriptor through the page hash. If flag 0x04 is set, the block consists of whole pages. If not, the field at +20 names the slab cache. **There is no header in front of a block, so `FreeVec()` cannot check that your pointer is the start of one.** An address without a descriptor ends in alert 0x0100000F, `AN_BadFreeAddr`. The alert comes while the VM area semaphore is held and can stop the whole system, see [Hang 2](kernel_locks_and_deadlocks.md#hang-2-an-alert-under-a-lock).
-
-Each descriptor is in one of four lists. The numbers are from an X5000 with exec 54.30:
-
-| List | Pages | Meaning |
-|---|---|---|
-| without memory | 316 | address reserved, no physical page |
-| mapped, pageable | 4329 | unlocked blocks: could be written to a pager |
-| mapped, not pageable | 21,296 | slabs, locked blocks, kernel heap, code |
-| swapped | 0 | content is with a pager |
-
-### Why the X5000 Never Pages
-
-The swapped list was empty, and the pointer that marks the next candidate for paging was NULL. The X5000 kernel does contain the paging code, but three 16-bit words keep it switched off.
-
-Three resident tags of the kernel start the parts that paging needs: `pager launch` 52.1 (the process `pager`), `pager backend init` 52.1 (the search for a pager partition) and `page_sweeper launch` 52.2 (the task `page_sweep`, priority 12, which presumably ages the pages). In the kernels for the X5000, and from 54.30 on in those for the X1000, their match word is 0x0000 instead of `RTC_MATCHWORD` (0x4AFC), so exec does not find them.
-
-The kernels for the AmigaOne, Sam440, Sam460ex, Pegasos II and Classic have the valid word. The running systems agree: `pager` and `page_sweep` exist on the Pegasos II and the Sam460ex and not on the X5000.[^pager]
-
-### Backend
-
-The physical pages belong to the *page backend*. It starts as a bitmap during early boot and is converted to a *buddy allocator*: blocks of 2^n pages, which are split and joined in pairs. On the 2 GiB system it managed 524,287 pages, and after the same session the largest block was still 262,144 pages, or 1 GiB.[^backend]
-
-`PageMap`, the kernel function that fetches the pages, asks for the largest power of two that is not more than what it needs, and for smaller blocks if that fails. A buffer on a fresh system is therefore usually contiguous in physical memory, without any promise. `AVT_Contiguous` makes it a promise.
-
-### Struct Allocators
-
-Descriptors need memory themselves, and the page layer cannot call `AllocVecTags()`. Five simple allocators with a fixed size solve this: page (48 bytes), boundary tag (28), vmarea (15,360), buddy_tag (24) and radix_tree_node (256). When one runs low it fetches new pages from the page layer. This loop back into the layer above is one half of a known deadlock.
-
----
-
-## When Memory Runs Out
-
-The handlers of `AddMemHandler()` are not the first resort. When no physical page is left, exec 54.30 goes through its own reserves before:[^short]
-
-1. The slab caches give back empty slabs, one cache after the other.
-2. The memory pools that can be locked at once are asked to give back empty puddles.
-3. The low-memory handlers run, highest priority first; the handler that expunges libraries is at priority 0.
-4. `PageMap` fails without another try. `AllocVecTagList()` then calls the handlers itself and repeats the search as long as one of them reports success.
-
-This order is from the code, and we could not watch it in a real shortage. Three tests that filled the memory through `RAM:` all ended the system, with 53.89, 54.30 and 54.57; see [K7](../13_diagnostics/known_defects.md#k7-extended-memory-when-no-page-is-left).
-
-**In 54.30 `AVT_NoExpunge` does not keep the handlers away in every case.** The tag reaches `PageMap` for large and for executable blocks. It is lost when a slab has to grow and when an alignment above 16 is requested; `PageMap` then runs the handlers if no page is left. In 53.89, `PageMap` itself does not call the handlers; only `AllocVecTagList()` does.
-
-The handlers are called under `Forbid()`, and **with the VM area semaphore held**, when the call comes from `AllocVecTagList()`. The autodoc demands that a handler does not break `Forbid()`. The semaphore is the stronger reason: a handler that waits for another task can wait for one that is itself waiting for memory.
-
----
-
-## What a Block Really Costs
-
-The program allocates 512 blocks per line and compares `AvailMem()` before and after. `IExec` comes from the startup code.
+You can watch the fork from a program of your own. This one allocates 512 blocks per line and compares `AvailMem()` before and after. The second and the last line are the ones that leave the slab caches. `IExec` comes from the startup code.
 
 ```c
 #include <stdio.h>
@@ -302,26 +164,213 @@ whole pages        8200 bytes, alignment  16:  12288 bytes of RAM per block
 
 The slab lines cost nothing the second time, because the caches kept the empty slabs of the first run. 54.30 behaved the same way.
 
-For your own programs this means:
+---
 
-| You need | Use | Why |
-|---|---|---|
-| Many small aligned blocks | one block with room for all of them, aligned once | one page for each otherwise |
-| A few large buffers | `AllocVecTags()`, kept and reused | each allocation maps and unmaps every page |
-| Many objects of one size | `ASOT_ITEMPOOL` | a slab cache of your own, without the system-wide semaphore per call |
-| Sizes just above 8192 | 8192, or go to the next multiple of 4096 | 8193 bytes take 12,288 |
+## Layer 1: VM Areas
+
+A *VM area* describes one range of virtual addresses and says how to allocate in it. The kernel keeps a list of them, and the first step of every request is to find the right one. On an X5000 with 2 GiB the list looks like this:[^areas]
+
+| Priority | Name | Range | Serves `AllocVecTags()` |
+|---|---|---|---|
+| 70 | primary heap | 0x10000000–0x6FFFFFFF | yes, all data types |
+| −120 | executable heap | 0x70000000–0x7FFFFFFF | yes, `MEMF_EXECUTABLE` |
+| −127 | Kernel Heap | 0xE0000000–0xEFFFFFFF | no, the kernel allocates here for itself |
+| −128 | kernel text and data, interceptors, configuration space, PCI memory | see [Virtual Memory and Pager](virtual_memory_pager.md#vm-areas-of-a-running-system) | no, nothing is allocated here |
+
+So an ordinary program meets two areas: the primary heap for data and the executable heap for code.
+
+An area is an object with methods. Its structure contains pointers to the functions that allocate, free and lock memory in this range. `StartDMA()`, for example, walks the areas, finds the one that contains the address and calls its function; the two PCI windows have other functions than the heaps.
+
+The area also explains an odd result of `TypeOfMem()`. The function returns one word of the area structure, the types that the area may serve. That is why it says 0x180F for every address in the primary heap, private or shared, and 0x1810 in the executable heap.
 
 ---
 
-## Differences Between 53.89 and 54.30
+## Layer 2: Slab Caches
 
-Areas, buckets, slab layout and page lists are the same in both, and so is the order of locks when a slab grows. Two things differ. In 54.30, `PageMap` calls the low-memory handlers itself, as described above. And in 53.89 some pages had negative lock counts (0xFFFFFFFF and below), which means that they were unlocked more often than locked. Who did it was not examined; 54.30 showed none.[^diff]
+Small requests end here. A slab cache keeps pages that are already mapped and cut into slots of one size, so that an allocation only has to take a free slot.
+
+### Buckets
+
+The primary heap serves small requests from 31 *buckets*, one slab cache each. This is the complete list of slot sizes; the debug kernel prints it at boot as `[mem_init] Bucket 0 size = 16` and so on:[^buckets]
+
+```text
+   16   32   48   64   80   96  128  160  192  240  256  320  384  464  512
+  624  752  912 1024 1232 1488 1792 2048 2464 2960 3552 4096 4928 5920 7104 8192
+```
+
+A request takes the first bucket that is large enough. From 64 bytes on, the next bucket is at most a third larger, so a slot wastes little. If a bucket cannot deliver, exec tries the next larger one before it gives up.
+
+The cache behind a bucket is created at the first use, with the name `primary heap emu cache 64` for example.
+
+### Slabs, and What a Freed Block Looks Like
+
+A *slab* is a run of pages, cut into slots of one size. The caches follow the slab design that Bonwick published for SunOS, to judge by structure and terms (slab, color, constructor, reap).
+
+The allocator has to remember which slots are free. Where it writes this down depends on the size, and that decides what you see in a dump:[^slabs]
+
+| Slot size | Description of the slab | List of the free slots |
+|---|---|---|
+| up to 512 bytes | in the last 48 bytes of the page | **inside the free slot itself**: its first 16 bytes |
+| 624 bytes and more | outside the slab | outside the slab |
+
+<img src="assets/slab_layouts.svg" width="960" alt="Left, a page with slots of up to 512 bytes: a coloring gap, used slots, a freed slot that begins with the four pointers next, previous, slab and itself, and the slab header at 0xFD0. Right, slots of 624 bytes and more: no marks in the pages, the description lies in kern_SlabCache and kern_BufCtrlCache, and the freed slot still holds its old content">
+
+*Compare the two freed slots: the small one now begins with four pointers, the large one still holds its old content. The gap before the first slot, the coloring, spreads the slabs over different cache lines.*
+
+You can see the same thing from outside. Fill a block with 0x55, free it, and read it again under `Forbid()`. The line shows size, address and the first six words after the free, then the address of the next allocation of that size:[^freed]
+
+```text
+   64 6af91680: 6af91fe0 6af91fdc 6af91fd0 6af91680 55555555 55555555  next 6af91680
+  512 6cec84d0: 6cec8fe0 6cec8fdc 6cec8fd0 6cec84d0 55555555 55555555  next 6cec84d0
+  624 6ade84e0: 55555555 55555555 55555555 55555555 55555555 55555555  next 6ade84e0
+ 1024 6b150c00: 55555555 55555555 55555555 55555555 55555555 55555555  next 6b150c00
+```
+
+For debugging, these four lines are worth a great deal:
+
+- **A freed block of up to 512 bytes starts with four pointers** into the same page, and the fourth is the address of the block. A structure that suddenly begins with such a pattern has been freed.
+- **A freed block of 624 bytes or more is unchanged.** Code that reads it after the free works in every test, until another task allocates.
+
+The `next` column shows how soon that happens. The slot that was freed last is handed out first, as long as its slab still has another used slot; only a slab that becomes empty moves to the end of the queue. A stale pointer very soon points to somebody else's data.
+
+Writing is worse than reading. A write to a freed small block destroys the free list of the whole system. The next allocation of that size then uses the broken pointer, in a program that has done nothing wrong.
+
+### Bookkeeping of the Slabs
+
+For slots of 624 bytes and more, the outside description lies in two caches that belong to the kernel: `kern_SlabCache` for the slab, `kern_BufCtrlCache` for its slots. A hash table finds the slots. The kernel can also ask for the first layout, the one with the description inside, for larger objects. It does so for `kern_CacheCache` (576 bytes) and `kern_TaskContextCache` (992 bytes).[^slabs]
+
+All pages of a slab are mapped as locked, with or without `AVT_Lock`. Only blocks that have pages of their own could ever be paged out.
+
+### Caches of a Running System
+
+The kernel has caches for itself, too, and keeps all of them in one list. A selection from an idle desktop:[^caches]
+
+| Cache | Object size | Used | Purpose |
+|---|---|---|---|
+| `kern_CacheCache` | 576 | 42 | the cache descriptors |
+| `kern_BufCtrlCache`, `kern_SlabCache` | 16, 48 | 4248, 1048 | bookkeeping of large slots |
+| `kern_TaskContextCache` | 992 | 98 | saved registers of tasks |
+| `kern_ExtendedTaskCache` | 192 | 98 | private part of a task |
+| `user_MutexCache` | 32 | 58 | mutexes |
+| `QCache 00` to `06`, per heap | 4096 to 28,672 | 930 in the first | address ranges, see layer 3 |
+| 31 bucket caches | 16 to 8192 | 7.3 MB of slabs together | your blocks |
+
+`kern_BufCtrlCache` and `kern_SlabCache` had not freed a single object since boot, on 53.89 and on 54.30. So no slab with an outside description had been given back.
+
+---
+
+## Layer 3: Resource Maps
+
+Whole pages need addresses first. A *resource map* hands out ranges of numbers, and here the numbers are virtual addresses, in units of 4096. The heap of each area has one, and the kernel also has a global map.
+
+The design resembles the "vmem" allocator that belongs to the slab papers:[^rmap]
+
+- Free ranges are kept in one list per power of two. The search starts at the order that fits and takes the first range that is large enough, then splits it.
+- Each range has a descriptor of 28 bytes, called *boundary tag*. When a range is freed, it is merged with free neighbors at once.
+- Used ranges are found through a hash table of 101 lists.
+- Ranges of 1 to 7 pages come from slab caches of their own, the *quantum caches* `QCache 00` to `QCache 06`. The Kernel Heap has none.
+
+With this scheme address space does not fragment easily. After a session with many test programs, the primary heap had 72 free ranges, 1.41 GiB in total, and one of them held 1.41 GiB. Most of the others were single pages.
+
+---
+
+## Layer 4: Pages
+
+Addresses alone hold no data. The last layer finds physical pages, enters them in the page table, and keeps a record of each page.
+
+### Descriptors
+
+The record is a *page descriptor* of 48 bytes. Every page of virtual memory that is in use has one. It names the virtual and the physical address, the area, a lock count, and what the page belongs to: a block of whole pages or a slab cache.[^descr]
+
+`FreeVec()` uses it to find out what it is dealing with. It finds the area by address, then the descriptor through a hash table, the page hash. If the descriptor is marked as the start of an allocation, the block consists of whole pages. If not, the descriptor names the slab cache.
+
+**There is no header in front of a block, so `FreeVec()` cannot check that your pointer is the start of one.** An address without a descriptor ends in alert 0x0100000F, `AN_BadFreeAddr`. The alert comes while the VM area semaphore is held and can stop the whole system, see [Hang 2](kernel_locks_and_deadlocks.md#hang-2-an-alert-under-a-lock).
+
+Each descriptor is in one of four lists. They say whether a page has memory and whether it may be paged out, that is, written to disk to free its memory. The numbers are from an X5000 with exec 54.30:
+
+| List | Pages | Meaning |
+|---|---|---|
+| without memory | 316 | address reserved, no physical page |
+| mapped, pageable | 4329 | unlocked blocks: could be written to a pager |
+| mapped, not pageable | 21,296 | slabs, locked blocks, kernel heap, code |
+| swapped | 0 | content is with a pager |
+
+### Backend
+
+The physical pages belong to the *page backend*. It starts as a bitmap during early boot and is converted to a *buddy allocator*: blocks of 2^n pages, which are split and joined in pairs. On the 2 GiB system it managed 524,287 pages, and after the same session the largest block was still 262,144 pages, or 1 GiB.[^backend]
+
+`PageMap`, the kernel function that fetches the pages, asks for the largest power of two that is not more than what it needs, and for smaller blocks if that fails. A buffer on a fresh system is therefore usually contiguous in physical memory, without any promise. `AVT_Contiguous` makes it a promise.
+
+### Struct Allocators
+
+Descriptors need memory themselves, and the page layer cannot call `AllocVecTags()`. Five simple allocators, each for one structure of fixed size, solve this:
+
+| Structure | Bytes |
+|---|---|
+| page | 48 |
+| boundary tag | 28 |
+| vmarea | 15,360 |
+| buddy_tag | 24 |
+| radix_tree_node | 256 |
+
+When one runs low it fetches new pages from the page layer. This loop back into the layer above is one half of a known deadlock; see [Kernel Locks and Deadlocks](kernel_locks_and_deadlocks.md).
+
+---
+
+## Why the X5000 Never Pages
+
+The kernel could write unlocked pages to a disk partition and use their memory for something else. The X5000 does not do so. On the running system the list of swapped pages was empty, and the pointer that marks the next candidate for paging was NULL. The X5000 kernel does contain the paging code, but three 16-bit words keep it switched off.
+
+Each part of the kernel that starts by itself has a *resident tag*, a structure that exec recognizes by its first word, `RTC_MATCHWORD` (0x4AFC). Three such tags start what paging needs:
+
+| Resident tag | Starts |
+|---|---|
+| `pager launch` 52.1 | the process `pager` |
+| `pager backend init` 52.1 | the search for a pager partition |
+| `page_sweeper launch` 52.2 | the task `page_sweep`, priority 12, which presumably ages the pages |
+
+In the kernels for the X5000, and from 54.30 on in those for the X1000, the match word of these three is 0x0000, so exec does not find them.
+
+The kernels for the AmigaOne, Sam440, Sam460ex, Pegasos II and Classic have the valid word. The running systems agree: `pager` and `page_sweep` exist on the Pegasos II and the Sam460ex and not on the X5000.[^pager]
+
+---
+
+## When Memory Runs Out
+
+The handlers of `AddMemHandler()` are not the first resort. When no physical page is left, exec 54.30 goes through its own reserves before:[^short]
+
+1. The slab caches give back empty slabs, one cache after the other.
+2. The memory pools that can be locked at once are asked to give back empty puddles.
+3. The low-memory handlers run, highest priority first; the handler that expunges libraries is at priority 0.
+4. `PageMap` fails without another try. `AllocVecTagList()` then calls the handlers itself and repeats the search as long as one of them reports success.
+
+This order is from the code, and we could not watch it in a real shortage. Three tests that filled the memory through `RAM:` all ended the system, with 53.89, 54.30 and 54.57; see [K7](../13_diagnostics/known_defects.md#k7-extended-memory-when-no-page-is-left).
+
+### What a Handler Must Not Do
+
+The handlers are called under `Forbid()`, and **with the VM area semaphore held**, when the call comes from `AllocVecTagList()`. The autodoc demands that a handler does not break `Forbid()`. The semaphore is the stronger reason: a handler that waits for another task can wait for one that is itself waiting for memory.
+
+### AVT_NoExpunge in 54.30
+
+**In 54.30 `AVT_NoExpunge` does not keep the handlers away in every case.** The tag reaches `PageMap` for large and for executable blocks. It is lost when a slab has to grow and when an alignment above 16 is requested; `PageMap` then runs the handlers if no page is left. In 53.89, `PageMap` itself does not call the handlers; only `AllocVecTagList()` does.
+
+---
+
+## Best Practices
+
+1. Leave `AVT_Alignment` at its default of 16 unless something really needs more.
+2. Align one large block instead of many small ones.
+3. Keep large buffers and use them again.
+4. Fill a block with a pattern before you free it while you look for a stale pointer.
+5. Judge a leak by the second and third run of a test, never by the first.
+6. Read the first 16 bytes of a suspicious block in a dump: four pointers into its own page mean "freed".
+7. Free ready objects in a low-memory handler and do nothing else there.
 
 ---
 
 ## Pitfalls
 
-### 1. "Cache Line Alignment Is Free"
+### 1. "Cache Line Alignment Is Free": A Page for Every Node
 
 ```c fragment
 /* Wrong for many blocks: every node takes a page of RAM and a page
@@ -340,17 +389,46 @@ nodes = IExec->AllocVecTags(count * PADDED_SIZE, AVT_Type, MEMF_SHARED,
 
 ### 2. "AvailMem() Did Not Go Back, So I Have a Leak"
 
-Slab caches keep empty slabs until memory is short. Run the test twice in the same session and compare the second run with the third.
+```c fragment
+/* Wrong: the first run fills the slab caches, and they keep the pages. */
+before = IExec->AvailMem(MEMF_ANY);
+test();
+leak = before - IExec->AvailMem(MEMF_ANY);
+```
+
+Slab caches keep empty slabs until memory is short. Run the test twice in the same session and compare the second run with the third:
+
+```c fragment
+/* Right: warm up first. Other tasks still add some noise. */
+test();
+before = IExec->AvailMem(MEMF_ANY);
+test();
+leak = before - IExec->AvailMem(MEMF_ANY);
+```
 
 ### 3. "The Debugger Shows Valid Data, So It Is Not Freed"
 
-Only a freed block of up to 512 bytes shows that it is free, and only in its first 16 bytes. Everything behind them, and every larger slot, keeps its old content. Fill a block with a pattern before you free it while you look for such an error.
+Only a freed block of up to 512 bytes shows that it is free, and only in its first 16 bytes. Everything behind them, and every larger slot, keeps its old content. Fill a block with a pattern before you free it while you look for such an error:
 
-### 4. "FreeVec() Would Have Complained"
+```c fragment
+/* For debugging: a stale pointer now finds 0xDD bytes, not good data. */
+memset(block, 0xDD, size);
+IExec->FreeVec(block);
+block = NULL;
+```
+
+### 4. "FreeVec() Would Have Complained": Freeing Twice
 
 By the code, the stock kernel does not notice a second free of a small block: the slot enters the free list twice, and two later allocations get the same address. We have not tried it. The debug kernel warns about an object that is returned to the wrong cache. Only an address whose page is gone raises an alert.
 
 ### 5. "My Low-Memory Handler Can Save Its Data First"
+
+```c fragment
+/* Wrong: Write() waits, and the handler runs under Forbid() and a kernel lock. */
+IDOS->Write(file, cache->data, cache->size);
+IExec->FreeVec(cache->data);
+return MEM_ALL_DONE;
+```
 
 It runs under `Forbid()` with a kernel lock held. No DOS calls, no messages, no semaphores of other tasks. Free something that is ready to be freed, and return `MEM_ALL_DONE`, or `MEM_DID_NOTHING` if there was nothing.
 
@@ -358,11 +436,92 @@ With `MEM_TRY_AGAIN` exec calls the same handler again, so return it only if the
 
 ---
 
-## What Programmers From Other Systems Get Wrong
+## Compared with Other Systems
 
-A **Linux** programmer recognizes the names, slab and buddy, and draws the wrong conclusion. All of this is one heap for kernel objects *and* programs. `AllocVecTags()` is closer to `kmalloc()` than to `malloc()`, and there is no private heap in between unless you create a pool. There is no per-thread cache either: every allocation of every task passes one semaphore.
+| ExecSG | AmigaOS 3.x | Linux | Where the comparison ends |
+|---|---|---|---|
+| bucket and slab cache | list of free chunks | `kmalloc()` caches, SLUB | ordinary programs allocate from them directly |
+| resource map | none, addresses are physical | vmalloc areas | also serves the heap of all programs |
+| page backend, a buddy allocator | none | buddy allocator (`alloc_pages()`) | one pool, no zones |
+| page descriptor, 48 bytes | none | `struct page` | exists for virtual pages in use, not for all of RAM |
+| low-memory handlers | `AddMemHandler()`, since V39 | shrinkers | programs can install them; there is no counterpart to the OOM (out of memory) killer, which ends a process to get memory |
 
-On **AmigaOS 3.x**, `FreeMem()` with a wrong size corrupted the free list. Here the size is not used on this path, and `FreeVec()` calls `FreeMem()` with size 0. Do not conclude that the size may be wrong; other kernels may use it.
+A **Linux** programmer recognizes the names, slab and buddy, and may draw the wrong conclusion. All of this is one heap for kernel objects *and* programs. `AllocVecTags()` is closer to `kmalloc()` than to `malloc()`, and there is no private heap in between unless you create a pool. There is no per-thread cache either: every allocation of every task passes one semaphore.[^compare]
+
+On **AmigaOS 3.x** the caller of `FreeMem()` had to state the size of the block, and exec returned that many bytes to the free list. Here the size is not used on this path, and `FreeVec()` calls `FreeMem()` with size 0. Do not conclude that the size may be wrong; other kernels may use it.
+
+---
+
+## FAQ
+
+**Is a freed block returned to the system?** To its slab cache. The pages go back when memory is short, see [When Memory Runs Out](#when-memory-runs-out).
+
+**Can memory fragment?** Physical memory hardly matters, because any free pages will do, unless you ask for a contiguous block. Addresses are merged when they are freed, see [Resource Maps](#layer-3-resource-maps). Slabs that are partly used are what remains.
+
+**How do I find out who wrote into my block?** Start from the four pointers of a freed slot, see [Slabs, and What a Freed Block Looks Like](#slabs-and-what-a-freed-block-looks-like), and use guard pages as in [Debugging Programs](../12_toolchain/debugging_programs.md).
+
+---
+
+## Differences Between 53.89 and 54.30
+
+Areas, buckets, slab layout and page lists are the same in both, and so is the order of locks when a slab grows. Two things differ:[^diff]
+
+- In 54.30, `PageMap` calls the low-memory handlers itself, as described [above](#avt_noexpunge-in-5430).
+- In 53.89 some pages had negative lock counts (0xFFFFFFFF and below), which means that they were unlocked more often than locked. Who did it was not examined; 54.30 showed none.
+
+---
+
+## Private Structures
+
+This section is for readers of a dump or a disassembly. The offsets are those of exec 54.30.
+
+### VM Area
+
+ExecBase points to a small structure with two lists of areas and the VM area semaphore. An area takes 15,360 bytes, because it contains its resource map and its bucket table. These are the useful fields, offsets in decimal:[^areas]
+
+```text
+ +9    priority             +10   name
+ +20   area semaphore       +66   allowed memory types    +68   flags
+ +72   lowest address       +76   highest address (inclusive)
+ +96   allocate function    +100  free function
+ +104  allocate aligned     +108  free aligned
+ +124  lock function        +128  unlock function
+ +132  StartDMA function    +136  EndDMA     +140  GetDMAList
+ +164  page hash            +232  resource map
+ +10992 bucket table of the small-block allocator
+```
+
+The word at +66 is what `TypeOfMem()` returns.
+
+### Page Descriptor
+
+| Offset | Content |
+|---|---|
+| +0 | node in one of the four [page lists](#descriptors) |
+| +8 | next page of the same allocation |
+| +12, +16 | virtual address, physical address |
+| +20 | first page of a block: number of pages; page of a slab: its cache |
+| +24 | lock count |
+| +28 | area |
+| +32 | flags, see below |
+
+| Flag at +32 | Meaning |
+|---|---|
+| 0x02 | heap page that may be paged when unlocked |
+| 0x04 | start of an allocation |
+| 0x08 | addresses came from the aligned allocator (alignment above 4096) |
+| 0x100 | mapped |
+| 0x400 | swapped out |
+
+`FreeVec()` tests flag 0x04. If it is not set, the field at +20 names the slab cache.[^descr]
+
+### Details of AllocVecTagList()
+
+These points complete the [steps above](#the-path-of-an-allocation):[^path]
+
+- **The second lock.** After the VM area semaphore the function obtains a mutex in addition. In the code examined, this mutex is only taken under the semaphore, so it protects nothing more. At the end the semaphore is released first, then the mutex, then the block is cleared.
+- **The default type.** The function checks for `MEMF_SHARED`, `MEMF_PRIVATE` or `MEMF_EXECUTABLE`. Without `AVT_Type` the start value is 0x1000, `MEMF_SHARED`, although the autodoc says `MEMF_PRIVATE`.
+- **The choice of the area.** The search skips areas with flag 0x01 or 0x08 at +68; 0x08 is what excludes the Kernel Heap. Of the allowed types it tests only one bit, `MEMF_EXECUTABLE`: executable requests go only to areas that have it, all others only to areas that do not.
 
 ---
 
@@ -396,3 +555,4 @@ On **AmigaOS 3.x**, `FreeMem()` with a wrong size corrupted the free list. Here 
 [^short]: Disassembly of exec 54.30 and, for the difference, 53.89. The priority of the expunge handler: `exec.doc/AddMemHandler`.
 [^diff]: Structures compared on both running systems, lock order and `PageMap` in both disassemblies.
 [^handler]: `exec.doc/AddMemHandler`, and the change log of the kernel.
+[^compare]: Linux: [memory allocation](https://docs.kernel.org/core-api/memory-allocation.html) for `kmalloc()`, vmalloc and `alloc_pages()`, [slab allocator](https://docs.kernel.org/admin-guide/mm/slab.html) for SLUB, [physical memory](https://docs.kernel.org/mm/physical_memory.html) for zones, the buddy allocator and `struct page`, [memory management APIs](https://docs.kernel.org/core-api/mm-api.html) for shrinkers, [concepts](https://docs.kernel.org/admin-guide/mm/concepts.html) for the OOM killer. AmigaOS 3.x: NDK 3.2, `exec/memory.h` (`struct MemHeader`, `struct MemChunk`) and `exec.doc` (`AddMemHandler`, `FreeMem`).

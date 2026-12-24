@@ -1,195 +1,248 @@
 [← Home](../README.md) · [Overview](README.md)
 
-# Classic and Native — One Program File, Two Kinds of Amiga
+# Classic and Native — AmigaOS 4 on Two Kinds of Machine
 
 <!-- type: reference -->
 
 > **Applies to**: AmigaOS 4.0 to 4.1 FE Update 3, on Classic Amigas with a BlizzardPPC or CyberStormPPC card and on "native" machines, designed for PowerPC: AmigaOne, Pegasos II, Sam440, Sam460, X1000, X5000, A1222
 
-Ask an X5000 which chip set it has, the way programs have always asked, and `ChipRevBits0` answers 0x1F: a complete AGA chip set. `AvailMem()` declares all of its memory to be chip memory. There is no custom chip anywhere on that board.[^agalie]
+## Overview
 
-The answers are wrong because AmigaOS 4 runs the same program file on two kinds of machine and tries not to disturb old code on either. On one side stands an Amiga 1200, 3000 or 4000 with a PowerPC card, a 68k that starts the computer, and real chip memory. On the other stand machines that share nothing with the Amiga but the operating system. One binary serves both, as long as it asks the right questions. If you only want those questions, go to [What a Program Must Ask](#what-a-program-must-ask); the sections before it show where the two worlds really differ, and where they do not.
+AmigaOS 4 runs on two kinds of machine. A **Classic Amiga** is an Amiga 1200, 3000 or 4000 with a PowerPC card: a 68k processor starts it, and the graphics and sound chips of the Amiga, the *custom chips*, are there with their own *chip memory*. A **native** machine, such as the AmigaOne X5000 or the Sam460ex, was designed for the PowerPC and shares nothing with the Amiga but the operating system.
 
-## What They Share and What They Do Not
+One program file serves both, if it does not assume the hardware of one of them. This article compares the two subsystem by subsystem. If you only want the rules for a portable program, go to [What a Program Must Ask](#what-a-program-must-ask). The machines one by one are in [Hardware Platforms](hardware_platforms.md), unknown terms in the [Glossary](glossary.md).
+
+## The Differences at a Glance
 
 | Question | Classic | Native |
 |---|---|---|
 | Who starts the computer? | the 68k with the Kickstart 3.x ROM | firmware on the PowerPC |
-| Processor | 603e or 604e, 150 to 240 MHz, level 1 cache only on the chip | from the 440EP at 400 MHz to the P5040 at 2.2 GHz, most with level 2 cache |
+| Processor | 603e or 604e, 150 to 240 MHz | from the 440EP at 400 MHz to the P5040 at 2.2 GHz |
+| Cache on the chip | level 1 only | most with level 2 |
 | Main memory | up to 256 MB on a BlizzardPPC | 128 MB to several GB |
 | Custom chips, chip memory | yes | no |
-| Graphics | custom chips, Zorro cards, PCI Radeon up to R200 behind a bus board | PCI, AGP or PCI Express; the newer machines Radeon HD and RX |
+| Graphics cards | Zorro cards, PCI Radeon up to R200 | PCI, AGP or PCI Express; Radeon HD and RX in the newer machines |
 | 3D interfaces | Warp3D, MiniGL | also Warp3D Nova, OpenGL ES 2, on newer cards |
-| USB | host driver for one clock port controller | host drivers for EHCI (USB 2.0), OHCI and UHCI (USB 1.1) controllers |
+| USB | host driver for one clock port controller | host drivers for USB 2.0 and 1.1 controllers |
 
-Above the hardware the two sides run the same files. On the discs of 2014 for Classic, Pegasos II and Sam460ex, the files of dos, elf, graphics, Intuition, Warp3D, MUI, the USB stack, the network stack and all of ReAction except two gadget classes are the same byte for byte ([comparison](../16_updates/final_edition_and_update1.md#the-three-discs-of-2014-are-not-the-same)). What differs is the kernel, the drivers and the way the machine starts.[^overview]
+Two words in this table belong to the Amiga. *Zorro* is its own expansion bus. A Classic Amiga has no PCI slots; a *bus board* such as the Mediator adds them, behind Zorro III or, in an Amiga 1200, without any Zorro slot.
+
+Above the hardware the two sides run the same files. The discs of 2014 for Classic, Pegasos II and Sam460ex were compared byte for byte. The files of dos, elf, graphics, Intuition, Warp3D, MUI, the USB stack and the network stack are identical, and so is all of ReAction except two gadget classes ([comparison](../16_updates/final_edition_and_update1.md#the-three-discs-of-2014-are-not-the-same)). What differs is the kernel, the drivers and the way the machine starts.[^overview]
 
 <img src="assets/classic_native_layers.svg" width="960" alt="Layers of AmigaOS 4: programs, ReAction, MUI, Intuition, graphics.library, Warp3D, dos, elf, USB and network stack are common to Classic and native machines; kernel, drivers, start and hardware are separate">
 
 *The upper half is one set of files; the split begins at the kernel and the drivers. The following sections go through it, beginning at the power switch.*
 
-## Boot: A Classic Amiga Starts Twice
+## Boot
 
-On a Classic Amiga the 68k comes up with Kickstart 3.x from its ROM and begins the `S:Startup-Sequence` of the boot partition. That script runs `C:BootLoader`, a 68k program, which loads the PowerPC kernel and hands the machine over. Then the same script runs again, this time on the PowerPC.
+A Classic Amiga starts twice. The 68k comes up with Kickstart 3.x from its ROM and begins the `S:Startup-Sequence` of the boot partition. That script runs `C:BootLoader`, a 68k program, which loads the PowerPC kernel and hands the machine over. Then the same script runs again, this time on the PowerPC.
 
-A native machine has no second operating system to lean on. Its firmware reads the boot disk with drivers of its own, which removes the detour and adds a dependency: a new disk controller needs a driver in up to three places, in the firmware, in the Kickstart and on the disk. On the X5000 the chain has seven stages, the first three on a memory card that no disk tool shows; [From Power-On to Workbench](../02_boot/boot_overview.md) walks through them, and [Firmware and amigaboot](../02_boot/firmware_and_amigaboot.md) describes the hand-over.[^boot]
+A native machine has no second operating system to lean on. Its firmware reads the boot disk with drivers of its own. That removes the detour and adds a dependency: a new disk controller needs a driver in up to three places, in the firmware, in the Kickstart and on the disk.
 
 | Aspect | Classic | Native |
 |---|---|---|
-| First program | Kickstart 3.x in ROM, on the 68k | U-Boot (AmigaOne, Sam, X5000, A1222), Open Firmware (Pegasos II), Common Firmware Environment (CFE, X1000) |
-| Loader | `C:BootLoader`, started from `S:Startup-Sequence` | `amigaboot` or `amigaboot.of`, then `Kickstart/loader` or `loader.of` |
-| Kicklayout, the text file that lists kernel and modules | one per model: `KickLayout-A1200`, `-A3000`, `-A4000`, `-A4000T` | one: `Kicklayout` |
+| First program | Kickstart 3.x in ROM, on the 68k | the firmware |
+| Loader | `C:BootLoader` | `amigaboot` or `amigaboot.of`, then `Kickstart/loader` or `loader.of` |
 | Kernel options | argument of `BootLoader` | variable of the firmware |
-| Hardware description | addresses, strings in the ROM | the kernel gets values from the firmware, for example the bus clock on the X5000 |
-| `S:Startup-Sequence` | runs twice; has `BindDrivers`, repaired by FE Update 3 according to its change log | runs once, no `BindDrivers`; from `SetPatch` on nearly the same script |
+| `S:Startup-Sequence` | runs twice | runs once |
 | Warm reset | returns to AmigaOS 4 from the image in memory | starts at the firmware |
 
-## Kernel: One Interface, a File per Machine
+**Firmware.** AmigaOne, Sam, X5000 and A1222 have U-Boot, the Pegasos II has Open Firmware, and the X1000 has the Common Firmware Environment (CFE). The kernel gets values from it, for example the bus clock on the X5000. On a Classic Amiga it works with addresses and with strings in the ROM.
 
-Every machine has its own kernel file with the same version number and the same `IExec` interface. What a program can notice are the edges of the processor.
+**Kicklayout.** This text file lists the kernel and the modules to load. A native machine has one, `Kicklayout`. The Classic disc has one per model: `KickLayout-A1200`, `-A3000`, `-A4000` and `-A4000T`.
+
+**Startup-Sequence.** From `SetPatch` on, the script is nearly the same on both sides. Only the Classic one has `BindDrivers`, the command that starts drivers for Zorro cards; FE Update 3 repaired it according to its change log.
+
+On the X5000 the chain has seven stages, the first three on a memory card that no disk tool shows. [From Power-On to Workbench](../02_boot/boot_overview.md) walks through them, and [Firmware and amigaboot](../02_boot/firmware_and_amigaboot.md) describes the hand-over.[^boot]
+
+## Kernel and Processor
+
+Every machine has its own kernel file, with the same version number and the same `IExec` interface. Of the processors in a machine, AmigaOS 4 uses one: the 68k of a Classic Amiga is held in reset, and the other cores of a native chip with two or four stay unused. What a program can notice are the edges of the processor.
 
 | Aspect | Classic | Native |
 |---|---|---|
 | CPU family | `60X` | `7X0`, `74XX`, `4XX`, `PA6T`, `E5500`, `E500` |
 | Vector unit | none | AltiVec on G4, compatible unit on the PA6T; none on the others |
 | Floating point | hardware | hardware; **emulated** on the A1222 |
-| Processors used | one; the 68k is held in reset | one, also on chips with two or four cores |
-| FPU registers at the start of a task | on; zeros or random values | off until used; then the values of the last user |
-| Trap handlers from `SetTaskTrap()` | all classes work (exec 53.70) | work on Pegasos II and Sam460ex (54.30); on the X5000 [broken for program exceptions](../13_diagnostics/known_defects.md#k8-program-exceptions-jump-to-address-0) in 54.30 and 54.57 |
 | `Disable()` | also writes to a custom chip register over the bus | processor register only |
 
-"Native" is not one target. The step from a Sam440 to an X5000 is, in our judgment, larger than the step from a CyberStormPPC to a Sam440: a 64-bit core, a cache line of 64 bytes instead of 32, another interrupt controller. A binary for the common part runs everywhere. One built with `-mcpu=e5500`, or with AltiVec code outside a guarded path, does not, and the reason differs from machine to machine. The [table of compiler options](../01_hardware/powerpc_for_os4.md#64-bit-cores-in-a-32-bit-system) says which are safe.[^kernel]
+"Native" is not one target. The step from a Sam440 to an X5000 is, in our judgment, larger than the step from a CyberStormPPC to a Sam440: a 64-bit core, a cache line of 64 bytes instead of 32, another interrupt controller. A binary for the common part runs everywhere. One built with `-mcpu=e5500`, or with AltiVec code outside a guarded path, does not, and the reason differs from machine to machine. The [table of compiler options](../01_hardware/powerpc_for_os4.md#64-bit-cores-in-a-32-bit-system) says which are safe.
 
-## Memory: What Runs Out First
+Two differences concern only programs that work close to the processor:
 
-`AllocVecTagList()`, its types and virtual addresses work the same everywhere, but the bottleneck is reversed. A Classic system runs out of **memory** and has addresses left. An X5000 with 4 GB runs out of **addresses** first: all programs share one 32-bit address space, and the primary heap gets 1.5 GiB of it. Large data belongs in an extended memory object, of which the program maps a window. On a Classic machine the same program needs the small-memory path that it should have anyway.
+- **Floating-point registers of a new task.** On Classic the unit is on from the start, and the registers hold zeros or random values. On native machines it is off until the task uses it, and then the registers hold the values of the last user.
+- **Trap handlers.** `SetTaskTrap()` installs a function that is called when the task causes an exception. All classes work on Classic (exec 53.70) and on the Pegasos II and Sam460ex (54.30). On the X5000, handlers for program exceptions are [broken](../13_diagnostics/known_defects.md#k8-program-exceptions-jump-to-address-0) in 54.30 and 54.57.[^kernel]
+
+## Memory
+
+`AllocVecTagList()`, its types and virtual addresses work the same everywhere, but the bottleneck is reversed. A Classic system runs out of **memory** and has addresses left. An X5000 with 4 GB runs out of **addresses** first: all programs share one 32-bit address space, and the primary heap gets 1.5 GiB of it.
+
+Large data therefore belongs in an *extended memory object* (`ASOT_EXTMEM`), memory of which the program maps a window. On native machines this is the way to use more than the shared address space. On a Classic machine with 256 MB it gains little, and the same program needs the small-memory path that it should have anyway.
 
 | Aspect | Classic | Native |
 |---|---|---|
-| Speed classes | accelerator RAM fast; Zorro RAM slow, used as swap; mainboard RAM slow, idle without `NORAMPAGER` | one class of main memory |
-| `MEMF_CHIP`: accepted by `AllocMem()`, refused by `AllocVecTags()` | real memory for the custom chips, at most 2 MB | treated as `MEMF_SHARED` |
-| Page table: never writable for a program | readable | readable on the Pegasos II and Sam460ex, protected on the X5000 with 54.30 |
-| Paging | to Zorro III RAM first, then to a swap partition | to a swap partition only; not on the X5000, nor on the X1000 with exec 54.x, whose kernels do not start the pager |
-| Extended memory objects (`ASOT_EXTMEM`) | little to gain with 256 MB | the way to use more than the shared address space |
+| Speed | accelerator RAM fast, Zorro and mainboard RAM slow | one class of main memory |
+| `MEMF_CHIP` | real memory for the custom chips, at most 2 MB | treated as `MEMF_SHARED` |
+| Paging | to Zorro III RAM first, then to a swap partition | to a swap partition, not on every machine |
 | Page 0: not mapped | `AllowBasePageAccess` maps it | no such option in the kernels from 53.89 on |
+
+**Slow memory.** The Classic kernel uses Zorro RAM as swap space. The RAM on the mainboard lies idle. The option `NORAMPAGER` turns both into ordinary system memory, slower than the memory of the accelerator ([memory classes](../01_hardware/classic_powerpc.md)).
+
+**`MEMF_CHIP`.** On both sides `AllocMem()` accepts the flag and `AllocVecTags()` refuses it. That `AllocMem()` succeeds says nothing about custom chips.
+
+**Paging on native machines.** The X5000 does not page, nor does the X1000 with exec 54.x: their kernels do not start the pager.
+
+**Page table.** This is the kernel's list of which address belongs to which memory page. A program can never write to it. It can read it on Classic, the Pegasos II and the Sam460ex; on the X5000 with 54.30 it is protected.
 
 One rule holds on both sides without exception: only `MEMF_EXECUTABLE` memory can be executed, and `SetMemoryAttrs()` cannot add the right later.[^memory]
 
-## Caches: 32 or 64 Bytes per Line
+## Caches and Address Translation
 
-The size of the cache line is a common trap in native ports. Code that clears memory with `dcbz` in steps of 32 bytes is correct on every Classic card. On the X5000, where a line has 64 bytes, it destroys data. Ask for the value with `GCIT_CacheLineSize`.
+The size of the cache line is a common trap in native ports. A cache line is the block in which the processor moves memory into its cache: 32 bytes on Classic and most native machines, 64 on the X5000 and the X1000. The instruction `dcbz` clears one line. Code that clears memory with it in steps of 32 bytes is correct on every Classic card. On the X5000 it destroys data. Ask for the value with `GCIT_CacheLineSize`.
 
-The page table below it is the kernel's business, but the variety explains why there is a kernel for each machine. All of them give the tasks one address space with pages of 4 KB.[^caches]
+Address translation, from the addresses of a program to those of the memory chips, is the kernel's business. Its variety explains why there is a kernel for each machine. All of them give the tasks one address space with pages of 4 KB, but the tables behind it differ:
+
+| Machine | How the processor finds a page |
+|---|---|
+| Classic | hashed page table of 8 MB; block registers (BAT) for kernel and I/O |
+| AmigaOne, Pegasos II | hashed table and BAT |
+| X1000 | hashed table with segment buffer |
+| Sam440, Sam460 | translation buffer (TLB) filled by software |
+| X5000 | one flat table of 8 MiB, searched by software |
+
+[Memory Management Unit](../17_powerpc/mmu.md) explains these terms. On a Classic Amiga the kernel also uses a page fault for a purpose that was not seen on native machines: with a Mediator 1200 it moves the window through which the processor sees the PCI cards.
+
+Device registers must not be cached. On Classic these are the custom chips, Zorro and the bus board; on native machines the registers of the system-on-chip (SoC, processor and controllers in one chip) and the PCI windows.[^caches]
+
+## Interrupts and Time
+
+The vertical blank is the interrupt at the end of each displayed picture. On a Classic Amiga it comes from the chips. A native machine imitates it, and although `VBlankFrequency` says 50 there too, the real rate is another one: under emulation we counted 63 and 70 calls per second on the X5000 and about 33 on the Pegasos II, and none within 2 seconds on the Sam460ex. An animation that counts vertical blanks runs at a different speed on each.
+
+For measuring time use `ReadEClock()` and its return value, the number of ticks per second. It differs between machines:
+
+| Machine | Ticks per second of `ReadEClock()` |
+|---|---|
+| Classic | measured against the timer chip (CIA) at boot |
+| X5000 | 25 MHz, from the firmware |
+| Pegasos II | 33.3 MHz |
+| Sam460ex | 1150 MHz, the clock of the CPU |
+
+A task runs for 50 ms before another one of the same priority gets its turn, on both sides; on the Sam460ex it is 29 ms, see [Tasks and Scheduling](../03_exec/tasks_and_scheduling.md#the-quantum-is-50-ms). All native rates and clocks in this section come from emulated machines; real boards may differ.
+
+A driver meets another difference. The interrupt numbers 0 to 15, named in `hardware/intbits.h`, are real sources of the custom chips on a Classic Amiga. On a native machine they are mostly empty, and the vertical blank (`INTB_VERTB`) is imitated. The lines of the native interrupt controller have the numbers from 16 on.[^interrupts]
 
 | Aspect | Classic | Native |
 |---|---|---|
-| Address translation | hashed page table of 8 MB, block registers (BAT) for kernel and I/O | X5000: one flat table of 8 MiB, searched by software. AmigaOne, Pegasos II: hashed table and BAT. X1000: hashed table with segment buffer. Sam: software TLB. See [MMU](../17_powerpc/mmu.md) |
-| Access with a fault handler | paging, and also moving the PCI window of a Mediator 1200 | paging; not seen for a bus |
-| Cache line | 32 bytes | 32 bytes; 64 on the X5000 and the X1000 |
-| Uncached device registers | custom chips, Zorro, bus board | registers of the system-on-chip (SoC), PCI windows |
-
-## Interrupts and Time: The Vertical Blank Is Imitated
-
-On a Classic Amiga the vertical blank interrupt comes from the chips. A native machine imitates it, and although `VBlankFrequency` says 50 there too, the real rate is another one: under emulation we counted 63 and 70 calls per second on the X5000 and about 33 on the Pegasos II, and none within 2 seconds on the Sam460ex. An animation that counts vertical blanks runs at a different speed on each.
-
-| Aspect | Classic | Native |
-|---|---|---|
-| Interrupt servers from `AddIntServer()`, called with a context pointer | also 68k servers, run in emulation | PowerPC code |
-| Numbers 0 to 15, named in `hardware/intbits.h` | real sources of the custom chips | mostly empty; the vertical blank (`INTB_VERTB`) is imitated |
+| Servers from `AddIntServer()`, called with a context pointer | also 68k servers, run in emulation | PowerPC code |
 | Numbers from 16 | not used by the PCI drivers of the kernel | lines of the interrupt controller |
-| PCI card, `MapInterrupt()` | Mediator, Prometheus, Firestorm: always 3 (`PORTS`), one chain for all cards | a number for each line; can be shared |
-| Time base, returned by `ReadEClock()` | measured against the CIA at boot | X5000: from the firmware, 25 MHz. Pegasos II: 33.3 MHz. Sam460ex: 1150 MHz, the clock of the CPU |
-| Time slice of a task | 50 ms | 50 ms; Sam460ex 29 ms, see [Tasks and Scheduling](../03_exec/tasks_and_scheduling.md#the-quantum-is-50-ms) |
+| `MapInterrupt()` of a PCI card | always 3 (`PORTS`), with Mediator, Prometheus and Firestorm | a number for each line |
+| Who shares the interrupt | all PCI cards, one chain | cards on the same line |
 
-All native rates and clocks in this section come from emulated machines; real boards may differ.[^interrupts]
+## Graphics
 
-## Graphics: The Same Library over a Slow or a Fast Bus
-
-Both sides use the same graphics.library, with Picasso96 inside. A Classic Amiga can still show a planar screen through its chips. To a PCI card behind a bus board and Zorro III it moves about 8 to 10 MB/s, by the claim of the publisher, so copying whole frames from main memory is out of the question.
+Both sides use the same graphics.library, with Picasso96 inside, the system for graphics cards. A Classic Amiga can still show a planar screen, whose pixels are spread over several bit planes, through its chips. To a PCI card behind a bus board and Zorro III it moves about 8 to 10 MB/s, by the claim of the publisher, so copying whole frames from main memory is out of the question.
 
 | Aspect | Classic | Native |
 |---|---|---|
-| Planar screens | displayed by the chips, `graphics68k.kmod` | no hardware; old mode IDs can be mapped to card modes |
-| Drivers on the FE disc, besides `ATIRadeon`, `3dfxVoodoo`, `3DLabsPermedia2` | 12 card and 8 chip drivers for Zorro, `CVisionPPC.card` | `RadeonHD` (Sam460, X5000), `siliconmotion502` (Sam460) |
-| Newer cards | no `RadeonHD.chip` on the disc | Radeon HD and RX through separately sold drivers |
-| `CompositeTags()`, which also has a software path | accelerated on a Radeon only, up to R200 | Radeon R100 and R200, Radeon HD, Radeon RX |
 | Path to the card | bus board behind Zorro III | PCI, AGP, PCI Express |
-| Help with copying | blitter for chip memory | DMA in the SoC (Sam440, Sam460, X1000, X5000 from FE Update 3), AltiVec copies |
+| Planar screens | displayed by the chips, `graphics68k.kmod` | no hardware; old mode IDs can be mapped to card modes |
+| `CompositeTags()` accelerated on | Radeon up to R200 | Radeon R100 and R200, Radeon HD, Radeon RX |
+| Help with copying | blitter for chip memory | DMA in the SoC, AltiVec copies |
 
-The newer hardware opens most of its possibilities here. A Radeon HD or RX executes shader programs; its drivers draw everything with them, and Warp3D Nova gives your program access to the same units. A card with gigabytes of video memory can hold every bitmap of the desktop. The CPU sees only a part of that memory through its window, so the rule that a locked bitmap is a pointer into video memory is weaker than on older cards ([Framebuffers and VRAM](../06_graphics/framebuffers_and_vram.md)). graphics.library 54.256 copies with the DMA controller of the X5000 when exec 54.46 or later and `fsldma.resource` are present, and [FE Update 3](../16_updates/update3.md) added 4K modes.
+`CompositeTags()` draws with transparency and scaling. It also has a software path, so it works without such a card. The machines with DMA (direct memory access, copying without the processor) for graphics are Sam440, Sam460, X1000 and, from FE Update 3, the X5000.
+
+**Drivers.** All FE discs have `ATIRadeon`, `3dfxVoodoo` and `3DLabsPermedia2`. The Classic disc adds 12 card and 8 chip drivers for Zorro and `CVisionPPC.card`, and has no `RadeonHD.chip`. The native discs add `RadeonHD` (Sam460, X5000) and `siliconmotion502` (Sam460). Drivers for newer Radeon HD and RX cards are sold separately.
+
+**What newer cards add.** A Radeon HD or RX executes shader programs; its drivers draw everything with them, and Warp3D Nova gives your program access to the same units. A card with gigabytes of video memory can hold every bitmap of the desktop. The CPU sees only a part of that memory through its window, so the rule that a locked bitmap is a pointer into video memory is weaker than on older cards ([Framebuffers and VRAM](../06_graphics/framebuffers_and_vram.md)).
+
+**What FE Update 3 adds.** graphics.library 54.256 copies with the DMA controller of the X5000 when exec 54.46 or later and `fsldma.resource` are present, and [FE Update 3](../16_updates/update3.md) added 4K modes.
 
 A program gets all this without a test if it keeps its bitmaps in video memory and calls `BltBitMapTags()` and `CompositeTags()`. It loses it, on both kinds of machine, when it draws pixels with the CPU into a locked bitmap.[^graphics]
 
-## 3D: Warp3D Runs on Both, Nova Does Not
+## 3D Graphics
 
-An old PCI Radeon in a Sam440 and the same card behind a Mediator run the same driver; only the bus and the processor differ. Warp3D and MiniGL are therefore the interfaces that reach everybody. Nova and OpenGL ES 2 need a newer Radeon, and the Classic disc has no driver for any card that they support.[^threed]
+Warp3D runs on both kinds of machine, its successor Warp3D Nova only on native ones. An old PCI Radeon in a Sam440 and the same card behind a Mediator run the same driver; only the bus and the processor differ. Warp3D and MiniGL are therefore the interfaces that reach everybody. Nova and OpenGL ES 2 need a newer Radeon, and the Classic disc has no driver for any card that they support.
 
-| Aspect | Classic | Native |
+| Interface | Classic | Native |
 |---|---|---|
-| Warp3D, MiniGL: the same libraries and five hardware drivers on all four FE discs, newer builds of some on the X5000 disc | Voodoo 3, 4, 5; Radeon R100, R200; Permedia 2, called "beta" | the same cards; commercial drivers bring Warp3D to Radeon HD and RX |
+| Warp3D, MiniGL | Voodoo 3, 4, 5; Radeon R100, R200; Permedia 2 | the same cards; Radeon HD and RX with commercial drivers |
 | Warp3D Nova, OpenGL ES 2 | – | Radeon HD of the Southern Islands family, Radeon RX 400 and 500 |
 | What to expect | fixed functions, small textures over a slow bus | shaders, large buffers |
 
-## Sound: Play It Through AHI
+The same Warp3D libraries and five hardware drivers are on all four FE discs; the X5000 disc has newer builds of some. The driver for the Permedia 2 is called "beta".[^threed]
 
-Paula is the one sound chip a program can count on, on a Classic Amiga. On an X5000 it can count on nothing: sound comes from a card or a USB device. AHI hides the difference, and even `audio.device` is on native machines only a layer above it.[^sound]
+## Sound
+
+Play sound through AHI, the sound system of AmigaOS 4. On a Classic Amiga, Paula, the sound chip of the Amiga, is the one a program can count on. On an X5000 it can count on nothing: sound comes from a card or a USB device. AHI hides the difference.
+
+Old programs use `audio.device`, with the interface of 3.x. On Classic, version 53.2 programs Paula, and its samples must lie in chip memory. On native machines, version 53.3 is only a layer above AHI and takes samples from any memory.
+
+Every disc has the AHI drivers `device.audio` and `filesave.audio`. The Classic disc adds `paula.audio` (68k code), a driver for the ESS Solo-1, and helper files for Zorro sound cards. The native discs add eight or more PCI drivers, among them SB128, Envy24, CMI8738 and the AC97 of the VIA chips, and SM502 on the Sam460.[^sound]
+
+## Storage
+
+On a Classic machine the IDE port runs in PIO (programmed I/O) mode 0, and the processor copies every word itself. On-board SATA moves data by DMA in requests of 128 KiB. So on native machines the size of a request matters, and on a Classic machine each byte costs processor time. Large sequential requests are right for both.
 
 | Aspect | Classic | Native |
 |---|---|---|
-| Drivers on the disc, besides `device.audio` and `filesave.audio` | `paula.audio` (68k code), ESS Solo-1; helper files for Zorro sound cards | eight or more PCI drivers, among them SB128, Envy24, CMI8738, AC97 of the VIA chips; SM502 on the Sam460 |
-| `audio.device`, with the interface of 3.x | 53.2: programs Paula | 53.3: a layer over AHI |
-| Its sample memory | chip memory | any memory |
-
-## Storage: Copied by the Processor or by DMA
-
-On a Classic machine the IDE port runs in PIO (programmed I/O) mode 0, and the processor copies every word itself. On-board SATA moves data by DMA in requests of 128 KiB. So on native machines the size of a request matters, and on a Classic machine each byte costs processor time. Large sequential requests are right for both.[^storage]
-
-| Aspect | Classic | Native |
-|---|---|---|
-| File systems on the FE disc, besides FFS, CDFileSystem, CrossDOS and NTFS | SFS and JXFS; FFS and SFS a second time in `L:` | SFS and JXFS in the Kickstart of the Pegasos II and Sam460ex discs; NGFileSystem on the X5000 disc |
-| PCI controllers | `sii0680`, `sii3112`, `sii3114`, `sii3512`, no start from them | the same, and more |
 | On-board | IDE; SCSI of the CyberStorm; floppy | SATA in the SoC (X5000, Sam460), IDE with DMA (Pegasos II, AmigaOne) |
-| Not supported | SCSI of the BlizzardPPC and of the A4000T | floppy drives: no `trackdisk.device` in the Kicklayouts of the Pegasos II, Sam460ex and X5000 discs |
-| Boot partition | in the first 4 GiB, file system usable by the 68k | what the firmware or `amigaboot` can read |
-| Optical drives (ISO and audio through CDFileSystem) | at IDE or SCSI; a drive at the CyberStorm can start the disc | SATA, IDE or USB |
+| PCI controllers | `sii0680`, `sii3112`, `sii3114`, `sii3512`, no start from them | the same, and more |
+| Optical drives | at IDE or SCSI | SATA, IDE or USB |
+| Not supported | SCSI of the BlizzardPPC and of the A4000T | floppy drives |
+
+**Boot partition.** On Classic it must lie in the first 4 GiB and have a file system that the 68k can use. On a native machine it must be one that the firmware or `amigaboot` can read. A CD drive at the CyberStorm can start the Classic disc.
+
+**File systems.** FFS, CDFileSystem, CrossDOS and NTFS are on every FE disc; CDFileSystem reads ISO and audio discs. SFS and JXFS are on the Classic, Pegasos II and Sam460ex discs, for the last two in the Kickstart. The Classic disc has FFS and SFS a second time in `L:`. NGFileSystem is on the X5000 disc.
+
+**Floppy.** The Kicklayouts of the Pegasos II, Sam460ex and X5000 discs have no `trackdisk.device`.[^storage]
 
 ## USB, Network, Input
 
-The USB stack, Roadshow with its `bsdsocket.library` and input.device are the same files with the same raw key codes. The difference is how much hardware stands behind them. A Classic Amiga has one USB driver, `highway.usbhcd` 1.7, for a controller at the clock port, and no USB 2.0. For its network it has the few drivers in the first row of the table; Zorro network cards need a driver that is not on the disc.
+The USB stack, Roadshow with its `bsdsocket.library` and input.device are the same files with the same raw key codes. The difference is how much hardware stands behind them.
+
+**USB.** A Classic Amiga has one driver, `highway.usbhcd` 1.7, for a controller at the clock port, a small connector on the mainboard, and no USB 2.0. Native machines have three: `ehci` for USB 2.0, since 4.1 Update 3, and `ohci` and `uhci` for USB 1.1. The X5000 has two EHCI controllers in its SoC. Isochronous transfers, used for sound and video, are in the interface since FE Update 2. The EHCI driver has them from FE Update 3 on, which was not tested; for Classic no driver was found.
+
+**Network.** Few drivers are on the discs:
 
 | Aspect | Classic | Native |
 |---|---|---|
-| Network drivers on the FE disc | `rtl8029`, `usbadm8511`, PPP. A NetInterfaces description for an Ariadne card has been in `Storage` since 4.0, its driver has not | also `rtl8139`, `rtl8169`, `eth3com`, `via-rhine`; `ppc460ex_eth` on the Sam460 |
-| On-board network port | none | Sam460, Pegasos II (100 Mbit), X5000 with a driver of 2018 that is not on the disc |
-| USB host drivers | `highway.usbhcd` | `ehci`, `ohci`, `uhci`; the X5000 has two EHCI controllers in its SoC |
-| USB 2.0 | no | since 4.1 Update 3; X5000 on board |
-| Isochronous transfers, in the interface since FE Update 2 | no driver found | EHCI from FE Update 3; not tested |
-| Keyboard and mouse | keyboard and game port of the Amiga, USB with a Highway | USB; PS/2 on the Pegasos II |
-| `gameport.device` | in the Kicklayout | on the Pegasos II; missing on the Sam460ex and the X5000 |
-| Game controllers | `gameport.device`, `lowlevel.library` | USB, game port of a sound card |
+| Drivers on the FE disc | `rtl8029`, `usbadm8511`, PPP | also `rtl8139`, `rtl8169`, `eth3com`, `via-rhine`; `ppc460ex_eth` on the Sam460 |
+| On-board port | none | Sam460, Pegasos II (100 Mbit), X5000 |
 
-The keyboard is the difference that reaches your users. An Amiga keyboard has no Insert, Page Up, Page Down, Home, End, F11, F12, Print Screen, Break or Menu key. Give every function on such a key a second way to reach it. AmigaInput has nearly the same drivers on all discs, but whether it serves the ports of the Amiga was not examined.[^input]
+The driver for the port of the X5000 is of 2018 and not on the disc. Zorro network cards need a driver that is not on the disc either: a NetInterfaces description for an Ariadne card has been in `Storage` since 4.0, its driver has not.
 
-## 68k Programs: The Real 68k Does Not Help
+**Keyboard, mouse, game controllers.** A Classic Amiga has its own keyboard and game port, and USB with a Highway. Native machines use USB, and the Pegasos II also PS/2. Games on Classic reach a controller through `gameport.device` and `lowlevel.library`; on native machines it is a USB device or hangs at the game port of a sound card. `gameport.device` is in the Kicklayout of Classic and the Pegasos II and missing on the Sam460ex and the X5000. AmigaInput has nearly the same drivers on all discs, but whether it serves the ports of the Amiga was not examined.
 
-A Classic Amiga has a 68k on its board and does not use it. The processor is held in reset, and old programs run in the same emulation as on every other machine: an interpreter in the kernel and Petunia, whose 53.6 is the same file on the Classic and the X5000 disc. The 603e or 604e thus imitates a chip that sits next to it, while the faster native machines should be far ahead.
+The keyboard is the difference that reaches your users. An Amiga keyboard has no Insert, Page Up, Page Down, Home, End, F11, F12, Print Screen, Break or Menu key. Give every function on such a key a second way to reach it.[^input]
+
+## 68k Programs
+
+A Classic Amiga has a 68k on its board and does not use it. The processor is held in reset, and old programs run in the same emulation as on every other machine: an interpreter in the kernel and Petunia, a translator, whose 53.6 is the same file on the Classic and the X5000 disc. The 603e or 604e thus imitates a chip that sits next to it, while the faster native machines should be far ahead.
 
 A program that writes to 0xDFF000 reaches real registers on a Classic Amiga and nothing on a native one. That does not make it work: it still runs in a translator, with virtual memory, under an operating system that owns the chips. 68k drivers for Zorro cards are a different matter. The system itself loads them on a Classic Amiga ([68k Code and Petunia](../04_executables/petunia_68k.md)).[^m68k]
 
-## Updates: The Classic Came Later
+## Releases and Updates
 
-| Aspect | Classic | Native |
+Versions 4.0 and 4.1 came to Classic later than to native machines. Since the Final Edition, each update has a kernel for it:
+
+| Release | Classic | Native |
 |---|---|---|
-| First release | 4.0, 30 November 2007 | 4.0 for the AmigaOne, December 2006 |
-| 4.1 | with Update 2, May 2011 | from 2008 |
+| 4.0 | 30 November 2007 | December 2006, for the AmigaOne |
+| 4.1 | May 2011, with Update 2 | from 2008 |
 | Updates 3 to 5 | own kernel | own kernels |
 | Update 6 | no folder of its own | five folders |
-| FE Update 1 to 3 | kernel in each; extra: `BootLoader`, BootVGA in FE Update 1, `p96Config` | FE Update 1: kernels for all but the X5000 and the A1222; FE Update 2 and 3: for all but the A1222; extra: loaders, X5000 drivers |
-| Development | USB, Zorro and custom chip modules date from 2004 to 2016 | graphics, DMA, isochronous USB, SATA were extended until 2025 |
+| FE Update 1 | kernel | kernels for all but the X5000 and the A1222 |
+| FE Updates 2 and 3 | kernel | kernels for all but the A1222 |
+
+Besides the kernels, the three FE updates brought Classic a newer `BootLoader` and BootVGA (both in FE Update 1) and `p96Config`, and native machines new loaders and drivers for the X5000.
+
+Development went on mainly for native machines: graphics, DMA, isochronous USB and SATA were extended until 2025. The Classic modules for USB, Zorro and the custom chips date from 2004 to 2016.
 
 A fix for Classic does not always come early. The memory allocator of the BlizzardPPC was broken from kernel 53.80 to 54.28 according to the change log, that is, in the whole time of FE Update 1; see [Known Regressions](../16_updates/regressions.md). Which machines each package serves is in the [Release Matrix](../16_updates/release_matrix.md#which-machines-a-package-serves).[^updates]
 
 ## What a Program Must Ask
+
+A program that runs on both kinds of machine asks for the property it needs, never for the machine:
 
 | Before you | Ask | Not |
 |---|---|---|
@@ -204,7 +257,7 @@ A fix for Classic does not always come early. The memory allocator of the Blizza
 | allocate a large cache | the allocation itself, plus a user setting | `AvailMem(MEMF_LARGEST)` |
 | play sound | AHI, with the default unit | `audio.device` with fixed memory types |
 
-Every wrong method in the first row says "yes" on an X5000, a Pegasos II and a Sam460ex. `AvailMem(MEMF_CHIP | MEMF_TOTAL)` returns the size of all memory, `TypeOfMem()` sets the `MEMF_CHIP` bit for an ordinary block from `AllocMem()`, and `ChipRevBits0` claims AGA. Only the feature string is honest: on the X5000 it reads `bus.pci bus.pcie`. The strings of the Classic kernels, and a complete program that asks, are in [Hardware Access on a Classic Amiga](../01_hardware/classic_hardware_access.md#example-asking-about-the-machine).[^agalie]
+The old ways to look for custom chips give wrong answers, because AmigaOS 4 tries not to disturb old code. Every wrong method in the first row says "yes" on an X5000, a Pegasos II and a Sam460ex, and there is no custom chip on any of these boards. `AvailMem(MEMF_CHIP | MEMF_TOTAL)` returns the size of all memory, `TypeOfMem()` sets the `MEMF_CHIP` bit for an ordinary block from `AllocMem()`, and `ChipRevBits0` answers 0x1F, a complete AGA chip set. Only the feature string is honest: on the X5000 it reads `bus.pci bus.pcie`. The strings of the Classic kernels, and a complete program that asks, are in [Hardware Access on a Classic Amiga](../01_hardware/classic_hardware_access.md#example-asking-about-the-machine).[^agalie]
 
 ## What a Program Must Never Assume
 

@@ -2,14 +2,14 @@
 
 # Boot Sequence
 
-Between the power button of an AmigaOne X5000 and its desktop, half a dozen programs hand the machine to each other, and each of them can be the one that stops. AmigaOS has no ROM here: a memory card starts the firmware, the firmware reads the Kickstart from disk, a loader links it, and a kernel builds everything else from nothing. Begin with the overview, or go straight to the stage where your machine hangs.
+From power-on to the Workbench on an AmigaOne X5000.
 
-| Article | What you find there |
+| File | Topic |
 |---|---|
-| [From Power-On to Workbench](boot_overview.md) | The whole chain on one page, and how to tell from the serial log which program was running when it stopped. |
-| [Firmware and amigaboot](firmware_and_amigaboot.md) | Why AmigaOS is only a setting in the firmware, which variables decide, and how not to lose them. |
-| [Kicklayout and Loader](kicklayout_and_loader.md) | How fifty files become one Kickstart, how to add a second configuration, and how to translate a crash address. |
-| [Kernel Cold Start](kernel_coldstart.md) | How the kernel gets from no memory and no tasks to multitasking, and which memory it really protects. |
-| [Resident Modules](resident_modules.md) | All 87 Kickstart modules in start order, and the flags and priority that your own module needs. |
-| [The DOS Boot](dos_boot.md) | How a driver announces a disk, how `strap` picks one, and why a partition may be passed over. |
-| [From Startup to Workbench](startup_to_workbench.md) | What each command of the Startup-Sequence starts or waits for, and which step is guilty when the desktop stays away. |
+| [boot_overview.md](boot_overview.md) | The whole boot chain on one page: what the Kickstart is, seven stages and who loads whom, reading the serial log to find the stage that failed, three places for a disk driver, other machines, comparison with AmigaOS 3.x and Linux |
+| [firmware_and_amigaboot.md](firmware_and_amigaboot.md) | U-Boot and its variables, changing them from U-Boot and from AmigaOS, how amigaboot finds and loads a Kickstart, Kickstart and boot volume as two decisions, layout of the boot card, contract with the loader |
+| [kicklayout_and_loader.md](kicklayout_and_loader.md) | Syntax of the kicklayout, adding a second configuration, what the loader does, data files as modules, when to add a module, loader error messages, memory layout, relocation of a crash address, hand-over to the kernel |
+| [kernel_coldstart.md](kernel_coldstart.md) | The seven phases from `HAL_start` to multitasking: address map, MMU set-up and access rights, memory systems, ExecBase, StartExec, first tasks; time base and quantum, kernel options, addresses on other machines |
+| [resident_modules.md](resident_modules.md) | `struct Resident` field by field, the three start passes and the order within them, all 87 residents of a running system with priority, flags, file and role, flags and priority for a new module, other machines and kernels |
+| [dos_boot.md](dos_boot.md) | How a disk becomes a boot node: diskboot, mounter.library and `AnnounceDevice()`; boot menu, how `strap` chooses the boot volume, start of dos.library, which hook to use, a listing of boot priorities |
+| [startup_to_workbench.md](startup_to_workbench.md) | From the first Shell to the desktop: every step of the Startup-Sequence, what waits and what runs in parallel, preferences, network, why the WBStartup drawer is not read, where to add a program, finding the step that hangs |

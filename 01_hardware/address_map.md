@@ -1,16 +1,30 @@
 [← Home](../README.md) · [Hardware](README.md)
 
-# Address Map of the X5000 — What a Pointer Tells You
+# Address Map of the X5000 — Boot, Run Time, Physical, Registers
 
 <!-- type: reference -->
 
 > **Applies to**: AmigaOne X5000/20 with AmigaOS 4.1 FE, exec 53.89 debug kernel; run-time values from the emulated board with 2 GiB and one Radeon 9000
 
-A crash log says 0x7FBDA5B0, and that number alone tells you that the fault lies in code loaded from disk, not in the kernel. The first digit of an address on the X5000 is enough to tell a program from its data, a graphics card from a kernel structure. The tables below give the map before the kernel starts, in the running system, on the physical side, and inside the register window of the P5020. How the kernel manages these ranges is explained in [Virtual Memory and the Pager](../03_exec/virtual_memory_pager.md), the third address space, that of the PCI bus, in [PCI Express on the X5000](pcie.md).
+## Overview
 
-EA is the effective address that a program uses, PA the physical address with 36 bits. An underscore separates the upper four bits, as in 0xF_FE000000.
+The address map lists which range of addresses on the AmigaOne X5000 belongs to what: program code, heap, kernel, graphics memory, or the registers of the P5020 system-on-chip (SoC). It covers the map before the kernel starts, the map of the running system, the physical side, and the register window of the P5020. Use it to classify a pointer from a crash log, or to find the block behind a register address. See [Virtual Memory and Pager](../03_exec/virtual_memory_pager.md) for how the kernel manages these ranges and [PCI Express on the X5000](pcie.md) for the third address space, that of the PCI bus.
+
+---
+
+## Notation
+
+| Term | Meaning |
+|---|---|
+| EA | effective address, the one that a program uses |
+| PA | physical address, 36 bits wide on this processor; an underscore separates the upper four bits, as in 0xF_FE000000 |
+| CCSR | Configuration, Control and Status Registers, the register window of the SoC |
+
+---
 
 ## Reading a Pointer
+
+The first digits of an effective address are enough to tell a program from its data and a graphics card from a kernel structure. A crash log that says 0x7FBDA5B0, for example, points at code loaded from disk, not at the kernel.
 
 | Pointer | It is probably | Typical find in a crash log |
 |---|---|---|
@@ -25,7 +39,9 @@ EA is the effective address that a program uses, PA the physical address with 36
 | 0xFExxxxxx | register of the system-on-chip (SoC) | |
 | 0xDEADBEEF, 0xABADCAFE and similar | a fill pattern of the debug kernel, not an address | use of freed or uninitialized memory |
 
-A small program shows the classification at work. Its table is valid for this machine and this kernel only.[^pointer]
+### A Program That Classifies Addresses
+
+This program shows the classification at work. Its table is valid for this machine and this kernel only.[^pointer]
 
 ```c
 #include <proto/exec.h>
@@ -106,7 +122,9 @@ IDOS->Delay            0x01960468  kernel and Kickstart code
 
 A new kernel shifts the borders. With exec 54.30 on the same board, ExecBase was at 0x023AECC2 and the program said `nothing known`: the Kickstart data of that system ends at 0x0246FFFF. The other lines fell into the same ranges, also on the emulated Pegasos II and Sam460ex. A Classic Amiga uses quite different ranges, see [Kernel Cold Start](../02_boot/kernel_coldstart.md#on-other-machines).
 
-## What U-Boot Hands Over
+---
+
+## The Map at Boot: What U-Boot Hands Over
 
 U-Boot leaves this map to the boot loader and the kernel:[^handoff]
 
@@ -138,7 +156,9 @@ The Kickstart is built in low memory, where the effective address equals the phy
 | 0x02000000 | their constants, then their data | stays |
 | up to 0x02400000 (stock kernel), 0x023A0000 (debug kernel) | end of the data | stays |
 
-## Effective Addresses at Run Time
+---
+
+## The Map at Run Time: Effective Addresses
 
 The kernel divides the address space once, before the memory allocator starts, and says so in its log:
 
@@ -150,7 +170,7 @@ The kernel divides the address space once, before the memory allocator starts, a
 
 The fourth, "Node 0", is the kernel memory below 0x10000000.
 
-### What Is Really Mapped
+### Mapped Pages
 
 A range is only a reservation. The kernel's page table, with one entry for each page of 4 KiB, shows what is behind it. These are all its valid entries in a running system, joined into runs with equal rights:[^mapped]
 
@@ -175,7 +195,7 @@ Rights are bits with the value `1<<n`: 0x01 supervisor read, 0x02 user read, 0x0
 
 **Page 0 is not mapped.** The entries for 0x0000 to 0x2FFF are invalid, so an access through a NULL pointer is caught. The log shows that the kernel maps this range at first, for the vectors.
 
-### Where the Table Is Not the Truth
+### TLB1 Entries That Override the Page Table
 
 The SoC registers do not appear in the page table at all. The window at 0xFE000000 is translated by one large entry of 16 MiB in the CPU (TLB1), which the kernel writes at start-up. It does the same for the page table and for Kickstart code and data, with entries of 64 KiB to 4 MiB. For them the page table has entries too, but the CPU does not need to ask it.
 
@@ -186,7 +206,7 @@ Where both exist, TLB1 decides, and that changes the rights in both directions:[
 
 The last entry of the table, at 0xFE114000, is a mistake of the system. The kernel log contains `Trying to map 0xFE114000 to 0xFE114000, length 0x1000000`, at the time when bootsd.resource starts. The physical address lacks its upper four bits, and the length is 16 MiB for a block of 4 KiB. As far as we can tell, the error has no effect as long as the large TLB1 entry covers the block. A driver that copies this call for a block outside CCSR gets a mapping to nowhere. See [PCI Express](pcie.md) for the 36-bit problem.
 
-### Address Ranges Without Memory Behind Them
+### Ranges Reserved for Old Amiga Hardware
 
 Three ranges exist only to catch old programs that reach for Amiga hardware. They are reserved in the kernel's resource map and have a fault handler of their own; see [Virtual Memory and the Pager](../03_exec/virtual_memory_pager.md).
 
@@ -195,6 +215,8 @@ Three ranges exist only to catch old programs that reach for Amiga hardware. The
 | 0x00BF0000–0x00BFFFFF | interceptor for accesses to the CIA chips of classic Amigas |
 | 0x00DA0000–0x00DFFFFF | the same for the custom chips |
 | 0x00F80000–0x00FFFFFF | the same for the Kickstart ROM |
+
+---
 
 ## Physical Addresses
 
@@ -212,6 +234,8 @@ Only main memory lies below 4 GiB, so a 32-bit physical address, for example fro
 | 0xF_F4000000 | 2 MiB + 2 MiB | Buffer and Queue Manager portals |
 | 0xF_F8000000 | 3 × 64 KiB | PCIe I/O windows |
 | 0xF_FE000000 | 16 MiB | CCSR |
+
+---
 
 ## Registers of the SoC (CCSR)
 
@@ -260,12 +284,16 @@ The blocks are in the physical order of the chip's manual; the gaps are not list
 | 0x050200 + 0x20 × n | internal interrupts, same layout |
 | 0x060000 + 0x1000 × c | per-CPU registers of core c |
 
-## Rules for Drivers
+---
+
+## Pitfalls: Rules for Drivers
 
 - Take the address of a PCI card from `GetResourceRange()`. Constants such as 0x88000000 depend on the cards in the machine.
 - Do not map SoC registers yourself. The window at 0xFE000000 exists for all code.
 - Do not compute a physical address from an effective one. The relation EA = PA holds only for Kickstart code and data.
 - Check the machine before any use of 0xFE000000. This table is wrong on every other AmigaOS 4 machine.
+
+---
 
 ## References
 

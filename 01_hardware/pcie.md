@@ -1,14 +1,47 @@
 [← Home](../README.md) · [Hardware](README.md)
 
-# PCI Express on the X5000 — One Register, Three Addresses
+# PCI Express on the X5000 — Address Spaces, Boot Scan, Interrupts, Byte Order
 
 <!-- type: concept -->
 
 > **Applies to**: AmigaOS 4.1 Final Edition on the AmigaOne X5000 (P5020), kernel 53.89; one difference of 54.30 is marked
 
-One register of a graphics card has three addresses on an X5000, and a driver that uses the wrong one crashes. The driver of the Radeon sees its registers at 0x88000000. The CPU puts 0xC_08000000 on the on-chip bus, a 36-bit number that does not fit in a C pointer. The card itself answers to 0xE8000000, and this is the value in its own configuration space. On earlier AmigaOS 4 machines the first and the last number were the same, so a driver that mixed them up worked, for years. On the X5000 it does not.[^scan]
+## Overview
 
-The second surprise is where the work is done. AmigaOS does not configure PCI Express. The firmware trains the links, numbers the buses and assigns all addresses. The kernel reads what it finds, maps it, and offers it to drivers through the interfaces `pci` and `pci_device` of expansion.library. If a card does not show up, the place to look is therefore the firmware. The code of a driver is in [PCI drivers](../14_driver_development/pci_drivers.md).
+PCI Express (PCIe) is the bus that connects expansion cards to the processor: graphics, sound, network and disk controllers. Older PCI cards use the same programming model. Each card carries a small *configuration space* that says what it is and which address ranges it needs. This article explains how AmigaOS finds the cards of an AmigaOne X5000, at which addresses a driver reaches them, and how interrupts, DMA and byte order work on this machine.
+
+It is the background for driver writers and for everybody who reads a boot log with a missing card. How to write the code of a driver, step by step, is in [PCI Drivers](../14_driver_development/pci_drivers.md).
+
+AmigaOS does not configure PCI Express itself. The firmware trains the links, numbers the buses and assigns all addresses. The kernel reads what it finds, maps it, and offers it to drivers through the interfaces `pci` and `pci_device` of expansion.library. If a card does not show up, the place to look is therefore the firmware.[^scan]
+
+The part that surprises driver writers is the addresses. One register of a graphics card has three of them on an X5000, and a driver that uses the wrong one crashes. The driver of the Radeon sees its registers at 0x88000000. The CPU puts 0xC_08000000 on the on-chip bus, a 36-bit number that does not fit in a C pointer. The card itself answers to 0xE8000000, and this is the value in its own configuration space. On earlier AmigaOS 4 machines the first and the last number were the same, so a driver that mixed them up worked, for years. On the X5000 it does not.
+
+---
+
+## Basic Use
+
+A driver does not need to know the three addresses. It asks for the card and for the range, and gets a pointer that works:
+
+```c fragment
+/* IPCI is the interface "pci" of expansion.library */
+struct PCIDevice *dev = IPCI->FindDeviceTags(FDT_VendorID, 0x10EC,
+    FDT_DeviceID, 0x8139, FDT_Index, 0, TAG_DONE);
+if (dev != NULL)
+{
+    struct PCIResourceRange *r = dev->GetResourceRange(1);     /* BAR 1 */
+    if (r != NULL)
+    {
+        volatile uint8 *regs = (volatile uint8 *)r->BaseAddress;
+        /* ... 16 and 32-bit registers are little-endian ... */
+        dev->FreeResourceRange(r);
+    }
+    IPCI->FreeDevice(dev);
+}
+```
+
+A program that lists all cards is [below](#example-listing-the-bus). The rest of this article explains what stands behind these calls.
+
+---
 
 ## The Three Address Spaces
 
@@ -58,13 +91,15 @@ A driver never does this calculation, because `GetResourceRange()` returns the r
 
 Beware of the field called `Physical`. With exec 53.89 it holds the raw BAR, including its flag bits in the low nibble. That is a *bus* value and not a CPU physical address, whatever the header comment says ("Physical base address of the range"). Exec 54.30 changed this: `Physical` then contains the same value as `BaseAddress`, and the bus address can only be read from the configuration space. See [Graphics Drivers](../06_graphics/graphics_drivers.md).
 
-### The Kernel Cannot Tell You the Physical Address
+### GetPhysicalAddress() Fails for Device Windows
 
 `GetPhysicalAddress()` of the MMU interface returns 0x00000000 for the EA 0x80000000 and 0x08000000 for 0x88000000. The true addresses are 0xC_00000000 and 0xC_08000000. The function returns a 32-bit pointer, so the upper four bits are lost.[^physical] Do not use this call for device windows. For RAM below 4 GiB it works. The kernel uses RAM beyond 2 GiB only with the boot option `moremem`, see [Address Map](address_map.md#physical-addresses).
 
-### What This Means for Large Video Memory
+### Cards with Large Video Memory
 
 The CPU can reach at most 512 MiB of bus space on each controller, for all BARs of all cards behind it. We expect that a graphics card with several gigabytes of memory shows only an aperture of it, typically 256 MiB, through its BAR. Everything beyond that is reachable only by the card itself. This is why a modern driver moves data into place with the card's own engines, and why "the framebuffer is mapped" cannot be assumed for every bitmap in video memory. The size of a board's memory and the size of its BAR are two numbers.
+
+---
 
 ## Configuration Space
 
@@ -73,6 +108,8 @@ PCI Express defines 4 KiB of configuration space for each function. The P5020 re
 The methods do not report the limit. The offset wraps: `ReadConfigLong(0x100)` returns the vendor and device ID from offset 0, and 0x13C returns the word at 0x3C. A write there would hit a standard register.[^config]
 
 The device object hides the byte order. Configuration space is little-endian; `ReadConfigWord()` and `ReadConfigLong()` return native values, and `SetEndian()` does not influence them.
+
+---
 
 ## The Boot Scan
 
@@ -106,13 +143,21 @@ flowchart TB
     I --> D
 ```
 
+### Bus Numbers
+
 **Bus numbers are global**, and they move. The kernel gives each controller a base number, one more than the last bus with a device on the controller before it, and adds the local bus number. A card in a slot of PEX1 therefore changes the bus numbers of PEX2. "3:0.0" above is bus 1 of controller 2. The first entry of each controller, 0:0.0 and 2:0.0, is the root port inside the P5020.
 
+### Cards Without an Address
+
 **What the firmware missed stays unusable.** If a BAR has no address, the kernel creates a range but maps nothing, and the device is visible without being accessible. The scan is not repeated either, so it does not support hot-plugging. 64-bit BARs are treated as 32-bit, and the upper half is skipped. This is safe because the firmware's window ends below 4 GiB on the bus.
+
+### Memory Attributes of a BAR
 
 **The mapping depends on the BAR.** Prefetchable memory gets the MMU attributes 0x86, other memory 0x8E. In the terms of `exec/memory.h` both are cache-inhibited and coherent, readable and writable for user code, and the second is also guarded. Guarded means that the CPU does not access the page speculatively. The CPU may merge or reorder accesses to the first kind, which is right for a framebuffer and wrong for registers.[^attributes]
 
 User code can access device memory directly: the mapping is not restricted to supervisor mode. That makes a user-mode hardware test possible, and it makes a wild pointer into 0x80000000 write to the screen.
+
+---
 
 ## Interrupts
 
@@ -126,17 +171,25 @@ PCI Express has no interrupt wires. A device sends an "assert INTA" message, and
 
 The virtual number is the MPIC index plus 16; the numbers 0 to 15 are reserved for the classic Amiga interrupts such as the vertical blank. `MapInterrupt()` does the addition, so a driver should not do it by hand.[^irq]
 
+### Shared Lines
+
 **Sharing must work.** On the emulated board, an RTL8139 and an ES1370 at 3:0.0 and 3:1.0 both reported interrupt line 41 and virtual interrupt 57. This topology exists only in the emulator. On a real board the bus behind a root port holds one device, number 0, and cards should share a line when a switch or bridge brings several of them to one controller. Level interrupts can be shared safely as long as each server looks at its own card first and lets the others run when the card is innocent.
 
 **The classic rotation is applied only partly.** On conventional PCI the pins rotate with the device number, so that device 1 uses another line than device 0. The kernel applies this rotation only to devices on a global bus number above 4, and it takes the bridge's device number into account only for bridges that sit on bus 4 itself. This is the kernel's knowledge about the X5000 board, coded as a constant.
 
+### Message Signaled Interrupts
+
 **Message Signaled Interrupts (MSI)** are an alternative in which the device writes a value to memory. The SDK defines the capability structure in `expansion/pci.h`, but the API has no function to allocate a vector. Whether any AmigaOS 4 driver for the X5000 uses MSI is not documented; not tested here.
+
+---
 
 ## I/O Space
 
 A few old cards have registers only in I/O space. The CPU has no I/O instructions; each controller maps 64 KiB of I/O space at an EA. The device object knows the right window, so `InLong()` takes the port number.
 
 Ports are per controller as well. The Radeon on PEX1 and the RTL8139 on PEX2 both had an I/O range at port 0x1000. The number 0x1000 passed to the wrong device object silently reaches the other card. An I/O `BaseAddress` is therefore a port number, never a pointer.
+
+---
 
 ## Direct Memory Access
 
@@ -145,6 +198,8 @@ In the other direction a card reads and writes main memory with bus addresses. T
 Write a driver as if nothing protects you, because a wrong address in a descriptor can corrupt memory without a trace. The P5020 does contain an IOMMU, the Peripheral Access Management Unit (PAMU), which can restrict what a bus master reaches, and the Linux device tree names it as the IOMMU of the PCIe controllers. But no function in the exec or expansion autodocs mentions it, and whether firmware or kernel programs it on the board is not documented; not tested here. The emulator has none.[^pamu]
 
 The kernel clears one attribute register of an inbound window (`PIWAR3`) during start-up. Which window of the real firmware this disables, and why, is not known.
+
+---
 
 ## Byte Order at Each Border
 
@@ -178,7 +233,9 @@ Who has to swap depends on the border:
 
 Some cards can swap in their own aperture. The Radeon driver sets such a bit for its register window, so plain loads work there. That is a property of the card and its driver, and no rule for others.
 
-## Listing the Bus
+---
+
+## Example: Listing the Bus
 
 This program prints the same facts as the boot scan, with a normal kernel too. It takes no lock, which is allowed for a scanner that only reads configuration space.[^lock]
 
@@ -225,6 +282,9 @@ static void show(struct PCIDevice *dev)
 int main(void)
 {
     struct Library *ExpansionBase = IExec->OpenLibrary("expansion.library", 53);
+    if (ExpansionBase == NULL)
+        return 20;
+
     struct PCIIFace *IPCI = (struct PCIIFace *)
         IExec->GetInterface(ExpansionBase, "pci", 1, NULL);
 
@@ -264,6 +324,8 @@ Output on the emulated X5000 with a Radeon on PEX1 and two cards on PEX2, exec 5
 
 The two root ports have no interrupt pin. The bus numbers on a real board depend on its slot wiring and on any bridge chip, which were not checked here.
 
+---
+
 ## When to Use Which Access
 
 | Situation | Use | Do not use |
@@ -274,27 +336,76 @@ The two root ports have no interrupt pin. The bus numbers on a real board depend
 | Interrupt number | `MapInterrupt()` | `PCI_INTERRUPT_LINE` plus a constant |
 | Hardware inside the P5020 | the address from the documentation | the PCI interface: on-chip units are not on this bus |
 
+---
+
+## Best Practices
+
+1. Use the pointer from `GetResourceRange()`, field `BaseAddress`, and nothing else, for registers.
+2. Identify a card by bus, device and function, or by its IDs, never by a BAR value.
+3. Call `Lock()` before you touch the card, and set the bits of the command register yourself.
+4. Read and write mapped registers with byte-reversed instructions and a barrier.
+5. Read a register back after a write that must have arrived.
+6. Get addresses for the card from `StartDMA()` and `GetDMAList()`.
+7. Expect a shared interrupt line, and test your own card first.
+8. Test the driver with cards behind both controllers.
+
+---
+
 ## Pitfalls
 
-### Using `Physical` as a Pointer
+### 1. Using `Physical` as a Pointer
 
-`regs = (volatile uint32 *)range->Physical` works on older machines, where the numbers agree; on the emulated Pegasos II and Sam460ex every memory BAR held the address that the CPU uses. On the X5000 with exec 53.89 the field is the bus address, 0x60000000 above the EA. `ATIRadeon.chip` 53.29 has this defect and stops with a data storage exception at 0xE8000E40 on the X5000 memory layout. The documentation invites the mistake: the background section of the `pci` autodoc says to examine the `Physical` field for memory access. The running system contradicts it. Use `range->BaseAddress`.[^defect]
+```c fragment
+regs = (volatile uint32 *)range->Physical;      /* wrong: a bus address */
+regs = (volatile uint32 *)range->BaseAddress;   /* right */
+```
 
-### Reading Registers While Decoding Is Off
+The first line works on older machines, where the numbers agree; on the emulated Pegasos II and Sam460ex every memory BAR held the address that the CPU uses. On the X5000 with exec 53.89 the field is the bus address, 0x60000000 above the EA. `ATIRadeon.chip` 53.29 has this defect and stops with a data storage exception at 0xE8000E40 on the X5000 memory layout. The documentation invites the mistake: the background section of the `pci` autodoc says to examine the `Physical` field for memory access. The running system contradicts it.[^defect]
 
-Do not rely on the command register that the firmware left, because another driver may have changed it. After `rtl8139.device` had been opened and closed, the card's command register was 0x0005: memory decoding off, and all mapped registers read as 0. That is what the emulator does; a real root port reports an unsupported request instead, with a result that was not tested here. Set `PCI_COMMAND_MEMORY`, `PCI_COMMAND_IO` and `PCI_COMMAND_MASTER` as needed after `Lock()`.
+### 2. Reading Registers While Decoding Is Off
 
-### Treating a Write as Done
+Do not rely on the command register that the firmware left, because another driver may have changed it. After `rtl8139.device` had been opened and closed, the card's command register was 0x0005: memory decoding off, and all mapped registers read as 0. That is what the emulator does; a real root port reports an unsupported request instead, with a result that was not tested here. Set the bits you need after `Lock()`:
+
+```c fragment
+uint16 cmd = dev->ReadConfigWord(PCI_COMMAND);
+dev->WriteConfigWord(PCI_COMMAND,
+                     cmd | PCI_COMMAND_MEMORY | PCI_COMMAND_MASTER);
+```
+
+Add `PCI_COMMAND_IO` if you use an I/O range. Restore the old value when the driver ends.
+
+### 3. Treating a Write as Done
 
 A server that writes an interrupt acknowledge and returns may be called again at once. Writes to PCIe are posted: the CPU goes on while the write is still under way, and the level interrupt fires again. Read a register of the same card after the write; a read cannot overtake it.
 
-### Comparing Bus Addresses of Two Cards
+### 4. Comparing Bus Addresses of Two Cards
 
 A table of cards with the BAR as key breaks as soon as both controllers have a card, because PEX1 and PEX2 use the same bus range. Use bus, device and function from `GetAddress()`, or `BaseAddress`.
 
-### What Linux Programmers Get Wrong
+---
+
+## Compared with Other Systems
+
+| Task[^compbus] | X5000 with AmigaOS 4 | Pegasos II, Sam460ex | AmigaOS 3.x with Zorro | Linux |
+|---|---|---|---|---|
+| Who assigns addresses | firmware | firmware | expansion.library, by autoconfig | firmware, changed by the kernel if needed |
+| Find a card | `FindDeviceTags()` | the same | `FindConfigDev()` | table of IDs, the kernel calls `probe()` |
+| Address for the driver | `BaseAddress`, differs from the BAR | `BaseAddress`, equal to the BAR | `cd_BoardAddr` | `ioremap()` of the resource |
+| Byte order of registers | little-endian, the driver swaps | the same | big-endian | `readl()` swaps |
+| Interrupt | `MapInterrupt()`, `AddIntServer()` | the same | `INTB_PORTS` or `INTB_EXTER`, shared by all boards | `request_irq()`, MSI |
+| Plug in at run time | no | no | no | with suitable hardware |
 
 There is no `ioremap()`: the kernel has mapped every BAR at boot, and `GetResourceRange()` only tells where. There is also no `readl()` that swaps and orders. A dereferenced pointer is a big-endian access without a barrier.
+
+---
+
+## FAQ
+
+**My card is not listed. What can I do?** AmigaOS shows what the firmware has enumerated. Look for the card in the [boot scan](#the-boot-scan) of the debug kernel; if it is missing there, try another slot, or look at the firmware.
+
+**Does a card with more than 512 MiB of memory work?** The limit concerns the window through which the CPU looks, not the memory of the card, see [Cards with Large Video Memory](#cards-with-large-video-memory).
+
+---
 
 ## References
 
@@ -323,3 +434,4 @@ There is no `ioremap()`: the kernel has mapped every BAR at boot, and `GetResour
 [^endian]: Emulated X5000 with an RTL8139. The swap bit of the Radeon: x5000-emu, `docs/radeon.md` §3.
 [^lock]: Permitted by `expansion.doc/Lock`.
 [^defect]: The crash of `ATIRadeon.chip` is analyzed in x5000-emu, `docs/graphics-drivers.md`; the emulated machine runs a patched copy of this driver. The advice to use `Physical` is in `expansion.doc/-background-`.
+[^compbus]: 3.x: `expansion.doc`, `libraries/configvars.h` and `hardware/intbits.h` of the [NDK 3.2](https://aminet.net/dev/misc/NDK3.2.lha), and the [Hardware Reference Manual](http://amigadev.elowar.com/read/ADCD_2.1/Hardware_Manual_guide/node0163.html) for the two interrupts. Linux: [`pci.rst`](https://github.com/torvalds/linux/blob/master/Documentation/PCI/pci.rst), [`msi-howto.rst`](https://github.com/torvalds/linux/blob/master/Documentation/PCI/msi-howto.rst), [`pci-common.c`](https://github.com/torvalds/linux/blob/master/arch/powerpc/kernel/pci-common.c), [`device-io.rst`](https://github.com/torvalds/linux/blob/master/Documentation/driver-api/device-io.rst), [`hotplug/Kconfig`](https://github.com/torvalds/linux/blob/master/drivers/pci/hotplug/Kconfig).

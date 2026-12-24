@@ -1,14 +1,44 @@
 [← Home](../README.md) · [3D Graphics](README.md)
 
-# Nova Shaders and Resources
+# Nova Shaders and Resources — From GLSL to a Textured Quad
 
 <!-- type: guide -->
 
 > **Applies to**: AmigaOS 4.1 FE; Warp3DNova.library 1.68 and later; Radeon Southern Islands and Polaris
 
-Before Warp3D Nova draws a single textured triangle, it wants a shader pipeline, vertices in a vertex buffer object (VBO), constants in a data buffer object (DBO), a texture, a sampler for it, and a frame buffer to draw into. Miss one, or describe it in the wrong order, and you may get an error code from the draw call, or a black window and no error at all. Here they are built in the order in which you would write the code, for one example: a textured, tinted quad.
+## Overview
 
-You need a context and a bound frame buffer first. Both are made in [Warp3D Nova](warp3d_nova.md), which also has the rules for `Submit()` and `WaitDone()`. Nova itself is part of A-EON's [Enhancer Software](../16_updates/enhancer_software.md), not of AmigaOS.
+This guide shows how to draw a textured, tinted rectangle with Warp3D Nova, the 3D library for Radeon cards of the Southern Islands and Polaris generations. It covers everything that a draw call needs: writing and compiling the shaders, storing vertices and constants in buffers, uploading an image as a texture, and drawing into a texture instead of the screen.
+
+Nova has no ready-made way to draw "a picture on a rectangle". The card runs only programs that you supply, and it reads only memory that you have described. So before the first triangle appears, six things must exist:
+
+| Object | What it is |
+|---|---|
+| shader pipeline | two programs for the card: the vertex shader places the corners, the fragment shader colors the pixels |
+| vertex buffer object (VBO) | the corners of the triangles, in memory that the card can read |
+| data buffer object (DBO) | constants for the shaders, such as a matrix and a color |
+| texture | the image |
+| sampler | how the image is read: filtered or not, repeated or not |
+| frame buffer | the bitmap that receives the picture |
+
+Miss one, or describe it in the wrong order, and you may get an error code from the draw call, or a black window and no error at all. Here they are built in the order in which you would write the code. For a first 3D program, [OpenGL ES 2](opengl_es2.md) needs less preparation.
+
+> [!IMPORTANT]
+> The code compiles, but nothing here was rendered, because no card that Nova supports was available. What happens at run time is taken from the documentation.[^status]
+
+---
+
+## Prerequisites
+
+- A Nova context and a bound frame buffer. Both are made in [Warp3D Nova](warp3d_nova.md), which also has the rules for `Submit()` and `WaitDone()`.
+- A supported card, see [Which Card Runs What](3d_overview.md#which-card-runs-what). Nova itself is part of A-EON's [Enhancer Software](../16_updates/enhancer_software.md), not of AmigaOS.
+- The headers of the Nova developer package.
+- `glslangValidator`, the compiler for shaders, on the machine where you build.
+- Basic knowledge of 3D graphics: what a vertex, a matrix and a texture coordinate are.
+
+---
+
+## The Way of the Data
 
 ```mermaid
 graph LR
@@ -24,8 +54,7 @@ graph LR
     T --> D
 ```
 
-> [!IMPORTANT]
-> The code compiles, but nothing here was rendered, because no card that Nova supports was available. What happens at run time is taken from the documentation.[^status]
+*From the files on the left to the draw call: every path ends in an object that `DrawElements()` uses.*
 
 ---
 
@@ -151,7 +180,9 @@ Do not leave gaps in the locations. The documentation says that locations set th
 
 Nova separates the **image** (texture) from the **way it is read** (sampler). One texture can be read filtered and unfiltered in the same shader.
 
-**Format.** The type of a texture is the pair of pixel format and element format, for example `W3DNPF_RGBA` with `W3DNEF_UINT8`. Bytes are in the order R, G, B, A **in memory**, on every machine. AmigaOS bitmaps are usually ARGB, and there is no ARGB pixel format. Instead you rotate the channels when the shader reads them:
+### Pixel Format and Byte Order
+
+The type of a texture is the pair of pixel format and element format, for example `W3DNPF_RGBA` with `W3DNEF_UINT8`. Bytes are in the order R, G, B, A **in memory**, on every machine. AmigaOS bitmaps are usually ARGB, and there is no ARGB pixel format. Instead you rotate the channels when the shader reads them:
 
 | Byte in memory | Contains | Format calls it | So set |
 |---|---|---|---|
@@ -162,11 +193,15 @@ Nova separates the **image** (texture) from the **way it is read** (sampler). On
 
 Not every combination works on every GPU. RGB with 8 bits per channel is not supported by Southern Islands. Query with `W3DN_GetTexFmtInfo()`.
 
-**Mipmaps.** Create the texture with `mipmapped` set to TRUE, upload level 0, and call `TexGenMipMaps(tex, 0, 1000)`; a large last level means "down to the smallest". The feature is `W3DN_Q_MIPMAPGENERATION`. Since 1.58, floating-point textures cannot be mipmapped.
+### Mipmaps and Samplers
 
-**Sampler defaults** are nearest filtering and repeat. A NULL texture reads as plain white, which is handy: the same shader draws untextured objects. A mipmap filter such as `W3DN_LINEAR_MIPMAP_LINEAR` needs a mipmapped texture.
+*Mipmaps* are smaller copies of the image for distant surfaces. Create the texture with `mipmapped` set to TRUE, upload level 0, and call `TexGenMipMaps(tex, 0, 1000)`; a large last level means "down to the smallest". The feature is `W3DN_Q_MIPMAPGENERATION`. Since 1.58, floating-point textures cannot be mipmapped.
 
-**Bitmaps as textures.** `BindBitMapAsTexture()` reads an ordinary bitmap without a copy, if `W3DN_Q_BITMAPASTEXTURE` is supported. The bitmap must be in video memory of the same card, and you must unbind it before you free it.[^tex]
+The defaults of a sampler are nearest filtering and repeat. A NULL texture reads as plain white, which is handy: the same shader draws untextured objects. A mipmap filter such as `W3DN_LINEAR_MIPMAP_LINEAR` needs a mipmapped texture.
+
+### A Bitmap as a Texture
+
+`BindBitMapAsTexture()` reads an ordinary bitmap without a copy, if `W3DN_Q_BITMAPASTEXTURE` is supported. The bitmap must be in video memory of the same card, and you must unbind it before you free it.[^tex]
 
 ---
 
@@ -441,41 +476,114 @@ If you want to read the depth values, create a texture with `W3DNPF_DEPTH` (need
 
 ---
 
+## Best Practices
+
+1. Give every shader input, output and uniform a location and every sampler a binding.
+2. Compile shaders to SPIR-V at build time and into GPU code while loading, not during a frame.
+3. Always ask for the shader log, print it, and free it.
+4. Describe the layout of a buffer first, then lock, write and unlock.
+5. Pass 0 and 0 as the read range when you overwrite a buffer.
+6. Compare `ShaderGetTotalStorage()` with the size of your C structure at start-up.
+7. Use four floats for a vertex color and 32-bit indices if old drivers matter.
+8. Have one DBO, or one buffer in it, for each object and frame in flight.
+9. Unbind and wait before you destroy an object.
+
+---
+
 ## Pitfalls
 
-### 1. Describing the Layout After Writing the Data
+### 1. The Late Layout: Describing It After Writing the Data
 
 ```c fragment
-/* the driver cannot know what to swap */
+/* WRONG: the driver cannot know what to swap */
 lock = ctx->VBOLock(&err, vbo, 0, 0);
 memcpy(lock->buffer, vertices, size);
 ctx->BufferUnlock(lock, 0, size);
 ctx->VBOSetArray(vbo, 0, W3DNEF_FLOAT, FALSE, 3, stride, 0, count);
+
+/* RIGHT: the layout first */
+ctx->VBOSetArray(vbo, 0, W3DNEF_FLOAT, FALSE, 3, stride, 0, count);
+lock = ctx->VBOLock(&err, vbo, 0, 0);
+memcpy(lock->buffer, vertices, size);
+ctx->BufferUnlock(lock, 0, size);
 ```
 
-**Why it fails**: byte swapping happens while the data is transferred.
+**Why it fails**: byte swapping happens while the data is transferred. The same order holds for `DBOSetBufferTags()`.
 
-**Right**: `VBOSetArray()` and `DBOSetBufferTags()` first, then lock and write.
+### 2. The Packed Color: Bytes in the Vertex Array
 
-### 2. Packed Byte Colors in the Vertex Array
+```c fragment
+/* WRONG with older drivers: bytes next to floats */
+struct vertex { float pos[3]; uint8 rgba[4]; };
 
-OpenGL programs like to store a vertex color as four bytes next to float positions. Up to Nova 1.58, that breaks the rule about equal element sizes within one VBO. It may not work even in a VBO of its own: the author of ogles2.library noted in August 2018 that Nova did not support vertex attributes with unsigned byte elements, and added a conversion. The readme does not say whether later versions do. Use four floats.
+/* RIGHT */
+struct vertex { float pos[3]; float rgba[4]; };
+```
 
-### 3. Setting zNear Equal to zFar
+**Why it fails**: OpenGL programs like to store a vertex color as four bytes next to float positions. Up to Nova 1.58, that breaks the rule about equal element sizes within one VBO. It may not work even in a VBO of its own: the author of ogles2.library noted in August 2018 that Nova did not support vertex attributes with unsigned byte elements, and added a conversion. The readme does not say whether later versions do. Use four floats.
 
-The autodoc of `SetViewport()` calls equal values illegal. The change log says that W3DN_SI accepts them since 1.49, because Quake III uses them. Avoid them in new code, and do not depend on the rejection.
+### 3. The Flat Depth: zNear Equal to zFar
 
-### 4. Destroying Objects That Are Still in Use
+```c fragment
+/* WRONG: excerpt, the last two values are zNear and zFar */
+ctx->SetViewport(NULL, 0.0, height, width, -height, 0.0, 0.0);
 
-`DestroyTexture()` right after `Submit()` can free memory that the GPU is about to read. The autodoc makes it your responsibility that the texture is no longer in use. The change log says that W3DN_SI got safety code in 1.28, so that destroying items still in the pipeline does not crash; it promises nothing about the picture or about other drivers. Wait for the last submit ID, unbind, then destroy.[^pitfalls]
+/* RIGHT */
+ctx->SetViewport(NULL, 0.0, height, width, -height, 0.0, 1.0);
+```
 
-### 5. Ignoring the Row Length When Uploading
+**Why it fails**: the autodoc of `SetViewport()` calls equal values illegal. The change log says that W3DN_SI accepts them since 1.49, because Quake III uses them. Avoid them in new code, and do not depend on the rejection.
 
-`TexUpdateImage()` takes the bytes in one source row. Image loaders and bitmaps often pad rows. Passing `width * 4` for a padded image gives a sheared picture.
+### 4. The Hasty Cleanup: Destroying Objects That Are Still in Use
 
-### 6. Loading Shaders From a Plain Task
+```c fragment
+/* WRONG: excerpt */
+id = ctx->Submit(&err);
+ctx->DestroyTexture(tex);
 
-`W3DNTag_FileName` works only in a DOS process. A rendering task made with exec functions must receive the SPIR-V data in memory and use `W3DNTag_DataBuffer`.
+/* RIGHT: wait, unbind, destroy */
+id = ctx->Submit(&err);
+ctx->WaitDone(id, 0);
+ctx->BindTexture(NULL, 0, NULL, NULL);
+ctx->DestroyTexture(tex);
+```
+
+**Why it fails**: `DestroyTexture()` right after `Submit()` can free memory that the GPU is about to read. The autodoc makes it your responsibility that the texture is no longer in use. The change log says that W3DN_SI got safety code in 1.28, so that destroying items still in the pipeline does not crash; it promises nothing about the picture or about other drivers.[^pitfalls]
+
+### 5. The Sheared Picture: Ignoring the Row Length
+
+```c fragment
+/* WRONG for an image with padded rows */
+ctx->TexUpdateImage(tex, pixels, 0, 0, width * 4, 0);
+
+/* RIGHT: the bytes from one row to the next, as the source has them */
+ctx->TexUpdateImage(tex, pixels, 0, 0, bytesPerRow, 0);
+```
+
+**Why it fails**: `TexUpdateImage()` takes the bytes in one source row. Image loaders and bitmaps often pad rows. Passing `width * 4` for a padded image gives a sheared picture.
+
+### 6. The Task Without Files: Loading Shaders From a Plain Task
+
+```c fragment
+/* WRONG in a task made with exec functions */
+sh = ctx->CompileShaderTags(&err, W3DNTag_FileName, "PROGDIR:tex.vert.spv", TAG_DONE);
+
+/* RIGHT: a process has loaded the file into memory before */
+sh = ctx->CompileShaderTags(&err, W3DNTag_DataBuffer, data,
+                            W3DNTag_DataSize, size, TAG_DONE);
+```
+
+**Why it fails**: `W3DNTag_FileName` works only in a DOS process.
+
+---
+
+## FAQ
+
+**Can I use the shaders of an OpenGL program?** Often, after small changes: a `#version` that allows locations, a location for each variable, and a compilation with `glslangValidator -G`.
+
+**Why SPIR-V and not GLSL?** Nova contains no GLSL compiler. The driver translates SPIR-V into the code of the GPU; [ogles2.library](opengl_es2.md) adds a compiler for GLSL in front of it.
+
+**Do I have to swap bytes for the card?** No. Describe each buffer correctly, and the driver swaps when you unlock it, see [Step 3](#step-3-geometry-in-a-vertex-buffer).
 
 ---
 

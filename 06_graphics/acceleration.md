@@ -1,20 +1,45 @@
 [← Home](../README.md) · [Graphics](README.md)
 
-# Acceleration — Which Calls Run on the Graphics Chip
+# Acceleration — Which Engine Does Which Call
 
 <!-- type: concept -->
 
 > **Applies to**: AmigaOS 4.1 FE (graphics.library 54.x); the measured table is for ATIRadeon.chip 53.29
 
-Two calls blend a sprite over a background. `BltBitMapTagList()` with `BLITA_UseSrcAlpha` and `CompositeTags()` with `COMPOSITE_Src_Over_Dest` give the same colors, on the same bitmaps in the same video memory (VRAM). On an X5000 with a Radeon 9000, the second one runs on the graphics chip. The first one runs on the CPU, which has to fetch every pixel of the destination back across the bus before it can blend.
+## Overview
 
-Nothing tells you which of the two you got. The software path always gives a result, so a program that takes it does not look broken, only slow. The dividing line is not where intuition puts it, either: with the driver measured here, `RectFill()`, `BltBitMap()` and `Draw()` reach the hardware, while `Text()`, `WritePixelArray()` and `BitMapScale()` do not.[^measured]
+*Acceleration* means that a graphics call is carried out by the graphics card and not by the processor. The graphics processing unit (GPU) fills, copies and blends pixels in its own video memory (VRAM), while the CPU goes on with the program. AmigaOS 4 decides for each call which of the two does the work. This article shows how the decision is made, which calls reached the GPU in a test, and how to write a program so that it stays on the fast path.
+
+Any program works without this knowledge, because the software path always gives a correct result. The knowledge pays off when a program draws a lot: games, players, viewers, anything animated. You should know what a bitmap is ([Bitmaps and RastPorts](bitmaps_and_rastports.md)) and that it can lie in VRAM or in system memory ([Framebuffers and VRAM](framebuffers_and_vram.md)).
+
+Two calls show what is at stake. `BltBitMapTagList()` with `BLITA_UseSrcAlpha` and `CompositeTags()` with `COMPOSITE_Src_Over_Dest` both blend a sprite over a background, and give the same colors, on the same bitmaps in the same VRAM. On an X5000 with a Radeon 9000, the second one runs on the graphics chip. The first one runs on the CPU, which has to fetch every pixel of the destination back across the bus before it can blend.
+
+Nothing tells you which of the two you got. A program that takes the software path does not look broken, only slow. The dividing line is not where intuition puts it, either: with the driver measured here, `RectFill()`, `BltBitMap()` and `Draw()` reach the hardware, while `Text()`, `WritePixelArray()` and `BitMapScale()` do not.[^measured]
 
 ---
 
-## Who Does the Work
+## Basic Use: Three Habits
 
-A graphics call can end up with four different workers. The graphics processing unit (GPU) has a 2D engine for fills and copies and a 3D engine for textured rectangles. The CPU can do everything. Some processor chips also carry a DMA engine (direct memory access) that copies long runs of memory without the CPU.
+Most programs are fast enough if they keep to these three rules:
+
+```c fragment
+/* 1. A friend puts the bitmap into VRAM, in the format of the screen. */
+bm = IGraphics->AllocBitMapTags(w, h, 32, BMATags_Friend, win->RPort->BitMap,
+                                BMATags_Displayable, TRUE, TAG_DONE);
+
+/* 2. Pixels computed by the CPU go up once, in one call. */
+IGraphics->WritePixelArray((uint8 *)pixels, 0, 0, w * 4, PIXF_A8R8G8B8, &rp, 0, 0, w, h);
+
+/* 3. Scaling and transparency are the job of CompositeTags(). */
+IGraphics->CompositeTags(COMPOSITE_Src_Over_Dest, bm, target,
+    COMPTAG_Flags, COMPFLAG_IgnoreDestAlpha, COMPTAG_OffsetX, x, COMPTAG_OffsetY, y, TAG_DONE);
+```
+
+---
+
+## The Four Workers: 2D Engine, 3D Engine, CPU, DMA
+
+A graphics call can end up with four different workers. The GPU has a 2D engine for fills and copies and a 3D engine for textured rectangles. The CPU can do everything. Some processor chips also carry a DMA engine (direct memory access) that copies long runs of memory without the CPU.
 
 | Worker | Reads and writes | Good at | Used by AmigaOS for |
 |---|---|---|---|
@@ -29,7 +54,7 @@ On chips without a 2D engine the driver stands in for it. RadeonRX.chip does the
 
 ---
 
-## How a Call Ends Up on the CPU
+## How the System Chooses between GPU and CPU
 
 ```mermaid
 flowchart TD
@@ -51,7 +76,7 @@ A fallback also costs more than its own time. Before the CPU may touch VRAM, eve
 
 ---
 
-## Which Call Went Where
+## Table of Calls: GPU or CPU
 
 This is the result for one driver, ATIRadeon.chip 53.29, with 64 × 64 bitmaps in 32-bit ARGB in VRAM:
 
@@ -82,7 +107,7 @@ Other drivers draw the line elsewhere. RadeonHD and RadeonRX install other funct
 
 ---
 
-## CompositeTags() Is the Modern Blitter
+## CompositeTags(): Formats the Hardware Accepts
 
 For everything except plain copies, fills and lines, `CompositeTags()` (V53) has the best chance of hardware support. It scales, filters, blends, tints and maps triangles in one step. In return it is particular about what you hand it.
 
@@ -94,22 +119,36 @@ Operators and alpha rules are the subject of [Compositing](compositing.md).
 
 ---
 
-## DMA and Vector Units
+## Choosing the Fast Call
 
-At start-up graphics.library looks at the processor and picks code made for it. What you gain depends on the machine:
+| Task | Fast | Slow |
+|---|---|---|
+| Animation frame rendered by the CPU | Render in system RAM, one `WritePixelArray()` per frame | Render through a lock in VRAM with blending |
+| Sprites and tiles | Bitmaps with a friend, `BltBitMap()` or `CompositeTags()` | `WritePixelArray()` for each tile |
+| Transparent sprites | `CompositeTags()`, ARGB or alpha mask | `BLITA_UseSrcAlpha` |
+| Scaling | `CompositeTags()` with `COMPFLAG_SrcFilter` | `BitMapScale()` |
+| Double buffering in a window | Draw in an off-screen friend bitmap, one `BltBitMapRastPort()` | Read the window, modify, write back |
+| Screenshot | One large `ReadPixelArray()` | `ReadPixelColor()` in a loop |
+| Many texts | Draw once into an off-screen bitmap, blit it | `Text()` every frame |
 
-| Machine or CPU | Special path |
+These recommendations follow from the measured table and from the cost of reading VRAM; they were not timed one by one.[^fast]
+
+---
+
+## When the CPU Is the Better Choice
+
+| Situation | Why |
 |---|---|
-| X5000 (P5020, P5040) | "P50XX optimizations". No DMA in 54.226 and 54.248. **54.256 (FE Update 3) copies with the DMA controller** if exec is 54.46 or later and `fsldma.resource` is present |
-| X1000 (PA6T) | DMA copies through `pasemi_dma.resource`, AltiVec |
-| Sam440, Sam460 (PPC440ep, PPC460ex) | Own optimized paths; DMA was on when asked on an emulated Sam460ex. Hyperion names the on-chip DMA engines of machines since the Sam440 as one purpose of the new library; which calls use them was not examined |
-| G4 and other AltiVec CPUs | AltiVec copy and conversion |
+| A few pixels, or one small update now and then | the difference is rarely visible, and simple code is worth more |
+| A software renderer that reads its own picture | the picture belongs in system memory, where reads are cached; upload the result |
+| Results that must be exact and equal on all machines | scaling filters and rounding belong to the driver and can differ |
+| Many effects per pixel, or thousands of triangles | neither: use [Warp3D Nova](../07_3d/warp3d_nova.md) or [OpenGL ES 2](../07_3d/opengl_es2.md) |
 
-On some cards the DMA path works in one direction only: copies from VRAM to RAM are disabled behind the PEX8112 bridge and for the Radeon 7000.[^dma]
+---
 
-On the X5000, DMA came late. The processor has DMA channels, and the SDK documents `fsldma.resource` for the P5020, P5040 and P1022 with a function `CopyMemDMA()`. But graphics.library 54.226 does not know the resource. The X5000 kernel of FE Update 2 contains it, and graphics.library 54.248 still asks only for the PA6T engine. The two came together in FE Update 3. Since then, copies from RAM to video memory use DMA from 4096 bytes on and copies back from 256 bytes on; smaller ones and every failure go to the CPU. The log message asks for kernel 54.41, while the code requires 54.46.[^fsldma] Whether this is faster on a board is not known here, because the emulator has no such DMA engine. [Graphics and GUI History](../16_updates/graphics_gui_history.md#how-graphicslibrary-54256-copies-with-dma) describes the mechanism.
+## Example: What the Installed Driver Accelerates
 
-The other way to relieve the CPU would be to let the card fetch the data. For that the GPU needs an address table for system memory, the GART. RadeonHD.chip has carried the message that GART is "not supported by memory manager yet" from 2.22 to 3.7, and 3.7 adds "GART based copies not implemented". RadeonRX.chip 2.11 does have GART code, but disables it when the "platform doesn't have full memory coherence"; which machines that excludes was not tested.[^gart] So unless one of the platform paths above applies, an upload is a CPU loop over the window through which the card shows its memory, the aperture.
+The answers differ from card to card, so a program that depends on them should ask.
 
 ### Reading the Current Settings
 
@@ -176,28 +215,24 @@ On the emulated X5000 with a Radeon 9000 it reports DMA off and AltiVec off; CLU
 
 ---
 
-## Staying on the Fast Path
+## Best Practices
 
-| Task | Fast | Slow |
-|---|---|---|
-| Animation frame rendered by the CPU | Render in system RAM, one `WritePixelArray()` per frame | Render through a lock in VRAM with blending |
-| Sprites and tiles | Bitmaps with a friend, `BltBitMap()` or `CompositeTags()` | `WritePixelArray()` for each tile |
-| Transparent sprites | `CompositeTags()`, ARGB or alpha mask | `BLITA_UseSrcAlpha` |
-| Scaling | `CompositeTags()` with `COMPFLAG_SrcFilter` | `BitMapScale()` |
-| Double buffering in a window | Draw in an off-screen friend bitmap, one `BltBitMapRastPort()` | Read the window, modify, write back |
-| Screenshot | One large `ReadPixelArray()` | `ReadPixelColor()` in a loop |
-| Many texts | Draw once into an off-screen bitmap, blit it | `Text()` every frame |
-
-These recommendations follow from the measured table and from the cost of reading VRAM; they were not timed one by one.[^fast]
+1. Allocate all bitmaps of a drawing chain with a friend on the card.
+2. Upload once per frame, in one large `WritePixelArray()`.
+3. Blend and scale with `CompositeTags()`, never with `BLITA_UseSrcAlpha` or `BitMapScale()`.
+4. Draw texts that do not change once, off-screen, and copy them.
+5. Group the work: first all GPU calls, then CPU calls and locks.
+6. Test with `COMPFLAG_HardwareOnly` during development to see which blends reach the GPU.
+7. Measure on the real machine, not in an emulator.
 
 ---
 
-## Pitfalls
+## Pitfalls and Antipatterns
 
 ### Blending with BltBitMapTagList
 
 ```c fragment
-/* Fragment: correct result, but done by the CPU in VRAM. */
+/* Slow: correct result, but done by the CPU in VRAM. */
 IGraphics->BltBitMapTags(BLITA_Source, sprite, BLITA_Dest, target,
     BLITA_Width, w, BLITA_Height, h,
     BLITA_UseSrcAlpha, TRUE, TAG_DONE);
@@ -206,7 +241,7 @@ IGraphics->BltBitMapTags(BLITA_Source, sprite, BLITA_Dest, target,
 For every pixel the CPU reads source and destination through the uncached aperture. The replacement:
 
 ```c fragment
-/* Fragment: the same colors, done by the 3D engine. The destination keeps its alpha. */
+/* Fast: the same colors, done by the 3D engine. The destination keeps its alpha. */
 uint32 err = IGraphics->CompositeTags(COMPOSITE_Src_Over_Dest, sprite, target,
     COMPTAG_Flags, COMPFLAG_IgnoreDestAlpha | COMPFLAG_HardwareOnly,
     COMPTAG_OffsetX, x, COMPTAG_OffsetY, y, TAG_DONE);
@@ -216,6 +251,25 @@ uint32 err = IGraphics->CompositeTags(COMPOSITE_Src_Over_Dest, sprite, target,
 
 ### Mixing Engines in a Loop
 
+```c fragment
+/* Slow: each Text() waits for the fill before it. */
+for (i = 0; i < n; i++) {
+    IGraphics->RectFillColor(rp, x, y[i], x + w - 1, y[i] + h - 1, 0xFF203040);
+    IGraphics->Move(rp, x + 4, y[i] + baseline);
+    IGraphics->Text(rp, line[i], length[i]);
+}
+```
+
+```c fragment
+/* Better: one wait for all fills together. */
+for (i = 0; i < n; i++)
+    IGraphics->RectFillColor(rp, x, y[i], x + w - 1, y[i] + h - 1, 0xFF203040);
+for (i = 0; i < n; i++) {
+    IGraphics->Move(rp, x + 4, y[i] + baseline);
+    IGraphics->Text(rp, line[i], length[i]);
+}
+```
+
 A loop that alternates a hardware fill with `Text()` or a lock makes the CPU wait for the GPU in each round. Sort the work: first all fills and blits, then all CPU drawing.
 
 ### Freeing a Bitmap That the GPU Still Reads
@@ -224,17 +278,66 @@ Drawing calls return before the chip has finished, so it seems natural to call `
 
 What saves you is `FreeBitMap()`, which does wait for the card although the autodoc does not say so. In graphics.library 54.248 it takes the lock of the board and calls the driver's function "wait for the blitter" before it releases the memory.[^freebitmap] Other versions were not checked. To be independent of the version, lock and unlock the bitmap with `LockBitMapTags()` and `UnlockBitMap()` first: a lock [waits for the GPU](framebuffers_and_vram.md#locking).
 
+```c fragment
+/* Independent of the version of graphics.library. */
+APTR lock = IGraphics->LockBitMapTags(bm, TAG_DONE);
+if (lock != NULL) IGraphics->UnlockBitMap(lock);
+IGraphics->FreeBitMap(bm);
+```
+
 ### Trusting Timings from an Emulator
 
 An emulated card executes a blit on the host's processor. The ratio between CPU and GPU work on real hardware cannot be derived from it. Measure on the target machine.
 
-### What a 3.x Programmer Will Get Wrong
+---
 
-`OwnBlitter()`, `BlitMode` tricks and blitter interrupts do nothing useful for a PCI card. `GfxBase` has no chip revision that says how fast the card is. And "use the CPU, it is faster than the blitter" was true for chip RAM on a fast 68k CPU. Over PCI Express the CPU loses on every operation that reads VRAM.
+## DMA and Vector Units
 
-### What a Linux Programmer Will Get Wrong
+At start-up graphics.library looks at the processor and picks code made for it. What you gain depends on the machine:
 
-There is no command buffer that you fill and submit for 2D. Each call goes to the driver at once, and batching is your job. `CompositeTags()` with a vertex array is the only 2D call that takes many primitives.
+| Machine or CPU | Special path |
+|---|---|
+| X5000 (P5020, P5040) | "P50XX optimizations". No DMA in 54.226 and 54.248. **54.256 (FE Update 3) copies with the DMA controller** if exec is 54.46 or later and `fsldma.resource` is present |
+| X1000 (PA6T) | DMA copies through `pasemi_dma.resource`, AltiVec |
+| Sam440, Sam460 (PPC440ep, PPC460ex) | Own optimized paths; DMA was on when asked on an emulated Sam460ex. Hyperion names the on-chip DMA engines of machines since the Sam440 as one purpose of the new library; which calls use them was not examined |
+| G4 and other AltiVec CPUs | AltiVec copy and conversion |
+
+On some cards the DMA path works in one direction only: copies from VRAM to RAM are disabled behind the PEX8112 bridge and for the Radeon 7000.[^dma]
+
+On the X5000, DMA came late. The processor has DMA channels, and the SDK documents `fsldma.resource` for the P5020, P5040 and P1022 with a function `CopyMemDMA()`. But graphics.library 54.226 does not know the resource. The X5000 kernel of FE Update 2 contains it, and graphics.library 54.248 still asks only for the PA6T engine. The two came together in FE Update 3. Since then, copies from RAM to video memory use DMA from 4096 bytes on and copies back from 256 bytes on; smaller ones and every failure go to the CPU. The log message asks for kernel 54.41, while the code requires 54.46.[^fsldma] Whether this is faster on a board is not known here, because the emulator has no such DMA engine. [Graphics and GUI History](../16_updates/graphics_gui_history.md#how-graphicslibrary-54256-copies-with-dma) describes the mechanism.
+
+The other way to relieve the CPU would be to let the card fetch the data. For that the GPU needs an address table for system memory, the GART. RadeonHD.chip has carried the message that GART is "not supported by memory manager yet" from 2.22 to 3.7, and 3.7 adds "GART based copies not implemented". RadeonRX.chip 2.11 does have GART code, but disables it when the "platform doesn't have full memory coherence"; which machines that excludes was not tested.[^gart] So unless one of the platform paths above applies, an upload is a CPU loop over the window through which the card shows its memory, the aperture.
+
+---
+
+## Compared with AmigaOS 3.x
+
+On a classic Amiga the blitter was the accelerator. It worked on chip RAM, the CPU could reach the same memory, and a fast CPU often won. With a graphics card the roles are fixed by the bus.
+
+`OwnBlitter()`, `BlitMode` tricks and blitter interrupts do nothing useful for a PCI card. `GfxBase` has no chip revision that says how fast the card is. And "use the CPU, it is faster than the blitter" was true for chip RAM on a fast 68k CPU. Over PCI Express we expect the CPU to lose on operations that read much VRAM, because every read waits for the card.
+
+---
+
+## Compared with Other Systems
+
+| AmigaOS 4 | Linux | Windows | macOS |
+|---|---|---|---|
+| 2D engine through the chip driver | EXA, later Glamor on the 3D engine | GDI acceleration, later Direct2D on the 3D engine | Core Animation on the graphics hardware |
+| Software fallback in the RTG core | Pixman | GDI in software | Core Graphics, on the CPU |
+| `CompositeTags()` | XRender extension | `AlphaBlend()`, Direct2D bitmaps | layer composition |
+| Calls go to the driver one by one | command buffers, handed to the DRM driver | command buffers of WDDM | Metal command buffers |
+
+On Linux and Windows the direction was the same: 2D drawing moved from the 2D engine to the 3D engine.[^others] AmigaOS has no command buffer that you fill and submit for 2D. Each call goes to the driver at once, and batching is your job. `CompositeTags()` with a vertex array is the one 2D call that takes many textured triangles at once.
+
+---
+
+## FAQ
+
+**How can I see whether a call was accelerated?** Only `CompositeTags()` tells you, with `COMPFLAG_HardwareOnly`. For the others there is no query; the [table of calls](#table-of-calls-gpu-or-cpu) was made by reading registers of the card.
+
+**Is `Text()` slow?** It ran on the CPU in this test. For a few lines that does not matter. A text that is drawn every frame belongs into an off-screen bitmap.
+
+**Is a bitmap in system memory always slow?** No. For drawing by the CPU it is the faster place. It is slow only as a partner of the GPU, which cannot reach it.
 
 ---
 
@@ -265,6 +368,7 @@ There is no command buffer that you fill and submit for 2D. Each call goes to th
 [^fsldma]: `fsldmares.doc`; strings of graphics.library 54.226 and 54.248; resource lists of the emulated X5000 (absent with FE Update 1, present in the kernel of FE Update 2). 54.256 has a resident "GFX FSL DMA" and the messages "gfx FSL DMA enabled" and "not available"; limits and kernel version read in its code. The announcement of Update 3 speaks only of "DMA operation on supported hardware" in the new kernels.
 [^gart]: Strings in RadeonHD.chip 2.22 and 3.7 and RadeonRX.chip 2.11.
 [^example]: Run with graphics.library 54.226 and ATIRadeon.chip 53.29.
-[^fast]: Our conclusion from the table "Which Call Went Where" and from the uncached aperture.
+[^fast]: Our conclusion from the table under "Table of Calls: GPU or CPU" and from the uncached aperture.
 [^waitblit]: Disassembly of `WaitBlit` in graphics.library 54.226 and 54.248; the flag was read on the running system. The demand is in `graphics.doc/FreeBitMap`.
 [^freebitmap]: Disassembly of graphics.library 54.248, `FreeBitMap` at 0x01035644; the driver function is at `BoardInfo` +354. That a lock is a safe substitute is our conclusion from its documented waiting.
+[^others]: Linux: manual page [exa(4)](https://www.x.org/releases/current/doc/man/man4/exa.4.xhtml), [Glamor](https://www.freedesktop.org/wiki/Software/Glamor/), [Pixman](http://www.pixman.org/), the [Render protocol](https://www.x.org/releases/current/doc/renderproto/renderproto.txt) and, for command buffers, [DRM memory management](https://docs.kernel.org/gpu/drm-mm.html). Windows: Microsoft, ["Comparing Direct2D and GDI Hardware Acceleration"](https://learn.microsoft.com/en-us/windows/win32/direct2d/comparing-direct2d-and-gdi), [GDI as fallback of a driver](https://learn.microsoft.com/en-us/windows-hardware/drivers/display/hooking-versus-punting), [`AlphaBlend()`](https://learn.microsoft.com/en-us/windows/win32/api/wingdi/nf-wingdi-alphablend), [command and DMA buffers](https://learn.microsoft.com/en-us/windows-hardware/drivers/display/introduction-to-command-and-dma-buffers). macOS: Apple, [Core Animation](https://developer.apple.com/library/archive/documentation/Cocoa/Conceptual/CoreAnimation_guide/CoreAnimationBasics/CoreAnimationBasics.html), [drawing on the CPU, compositing on the GPU](https://developer.apple.com/library/archive/documentation/Cocoa/Conceptual/CoreAnimation_guide/ImprovingAnimationPerformance/ImprovingAnimationPerformance.html), [`MTLCommandBuffer`](https://developer.apple.com/documentation/metal/mtlcommandbuffer).

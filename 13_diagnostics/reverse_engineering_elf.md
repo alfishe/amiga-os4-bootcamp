@@ -6,9 +6,27 @@
 
 > **Applies to**: AmigaOS 4 programs, libraries and Kickstart modules; examples built with GCC 11.5.0 (`-O2`, stripped), addresses from an X5000 with exec 53.89
 
-A crash report points into a library without source code. Disassembled, it is a stream of instructions in which every call looks the same: `bctrl`, "branch to the address in the count register". No name, no import table, no string that says which function is called. On Linux the dynamic linker needs the names of imported functions, so a stripped file still has them. An OS 4 program has none, because it never asks the system for a function by name.
+## Overview
 
-It asks for an **interface**, and calls through a fixed position in it. That is good news, because the position is public. `lwz r9,424(r3)` followed by a call *is* `IExec->OpenLibrary()` if `r3` holds IExec, on every system and in every version: the SDK header fixes the order. Once you know which interface a register holds, all calls through it have names. We find that out first in a small program written for this purpose, then in a library, then for an address from a running system.
+Reverse engineering means finding out from the machine code what a program does when the source code is not available. On AmigaOS 4 you need it when a crash report points into a library without source code, when a function behaves differently from its documentation, or when you want to know what a system module waits for. This guide shows how to read such a file with the tools of the SDK, and above all how to give the system calls in it their names back.
+
+The names are the difficulty. Disassembled, the code is a stream of instructions in which every call looks the same: `bctrl`, "branch to the address in the count register". No name, no import table, no string that says which function is called. On Linux the dynamic linker needs the names of imported functions, so a stripped file (one without symbols) still has them. An OS 4 program has none, because it never asks the system for a function by name.
+
+It asks for an **interface**, a table of function pointers, and calls through a fixed position in it. That is good news, because the position is public. `lwz r9,424(r3)` followed by a call *is* `IExec->OpenLibrary()` if `r3` holds IExec, on every system and in every version: the SDK header fixes the order. Once you know which interface a register holds, all calls through it have names.
+
+We find that out first in a small program written for this purpose, then in a library, then for an address from a running system.
+
+---
+
+## When to Use It
+
+| Situation | Better way first |
+|---|---|
+| A crash in your own program | `addr2line` with the unstripped file: [Reading Crash Logs](crash_logs.md) |
+| "What does this function do?" | the autodoc and the SDK header, then a small test program |
+| "Does this version have the function?" | [Interface Catalog](../15_references/interface_catalog.md), or a test of the version |
+| A crash or a hang inside a system module | disassembly, as shown here |
+| Code and documentation contradict each other | a test program, then disassembly for the reason |
 
 ---
 
@@ -338,7 +356,7 @@ if __name__ == '__main__':
     main()
 ```
 
-It uses `ifnames.py` in the same directory and [os4probe.py](../tools/os4probe.py). Here it names some return addresses of sleeping tasks, found as described in [Looking Inside a Running System](live_inspection.md):
+It uses `ifnames.py` in the same directory and [os4probe.py](../tools/os4probe.py). Here it names some return addresses of sleeping tasks, found as described in [Live Inspection](live_inspection.md):
 
 ```text
 $ python3 whois.py monitor.sock $SDK/include/include_h 01835bb0 01828fcc 019ca508 01988bcc
@@ -354,7 +372,7 @@ The function behind an address of this kind can also be a stub that jumps to the
 
 ---
 
-## Working Method
+## Best Practices
 
 1. Write down **what you want to know** before you start. "Which signal does it wait for?" is an hour, "how does it work?" is a month.
 2. Start from fixed points: strings, library names, tag values. Tag constants are excellent, because they are large, unique numbers: search the header directories for 0x80000009.
@@ -376,10 +394,14 @@ Interactive tools such as Ghidra and IDA read PowerPC ELF files. They were not t
 | Code looks senseless | data, or 68k code in the module | check relocations and section flags |
 | Address of a string is off by 0x10000 | low half is negative | subtract 1 from the high half |
 
-## What Others Will Get Wrong
+## Compared with Other Systems
 
-- **3.x programmers** look for `JSR -552(A6)`. Offsets are positive here, count from the interface and not from the library base, and are different numbers.
-- **Linux programmers** look for a PLT (procedure linkage table) and `DT_NEEDED`. Only programs linked with `-use-dynld` have these: [Shared Objects](../04_executables/shared_objects.md).
+| Question[^compre] | AmigaOS 4 | AmigaOS 3.x | Linux |
+|---|---|---|---|
+| What does a call of a library look like? | `lwz rF,OFFSET(rI)`, `mtctr`, `bctrl` | `JSR -552(A6)` | a call of an entry in the PLT (procedure linkage table) |
+| What does the offset count from? | the interface, positive | the library base, negative; different numbers | – |
+| Where is the name? | in the SDK header, by position | in the table of vector offsets, by position | in the file itself |
+| Where are the libraries listed? | nowhere; look for the strings of `OpenLibrary()`. Only programs linked with `-use-dynld` have a PLT and `DT_NEEDED`: [Shared Objects](../04_executables/shared_objects.md) | nowhere; the same strings | `DT_NEEDED` |
 
 ## References
 
@@ -389,7 +411,7 @@ Interactive tools such as Ghidra and IDA read PowerPC ELF files. They were not t
 
 ## See Also
 
-- [Looking Inside a Running System](live_inspection.md)
+- [Live Inspection](live_inspection.md)
 - [Crash Logs](crash_logs.md)
 - [PowerPC ABI](../04_executables/ppc_abi.md)
 - [Writing a Library](../04_executables/writing_a_library.md)
@@ -400,3 +422,4 @@ Interactive tools such as Ghidra and IDA read PowerPC ELF files. They were not t
 [^script]: Its table agrees with the [Interface Catalog](../15_references/interface_catalog.md) in the number of slots, 268 for exec and 319 for DOS, and with four exec offsets verified in a running system.
 [^ranges]: Emulated X5000 with exec 53.89, see [Address Map](../01_hardware/address_map.md#reading-a-pointer). The distance of the kernel code: [Relocation](../02_boot/kicklayout_and_loader.md#relocation).
 [^kmod]: Headers of the module files. For the return addresses in the examined reports, the instruction before the address found this way is a call. Kernel: x5000-emu, `docs/debugging-boot.md` §9.2.
+[^compre]: 3.x: [Calling a Library Function](http://amigadev.elowar.com/read/ADCD_2.1/Libraries_Manual_guide/node0290.html) and `lvo/exec_lib.i` of the [NDK 3.2](https://aminet.net/dev/misc/NDK3.2.lha), where -552 is `OpenLibrary()`. Linux: [elf(5)](https://man7.org/linux/man-pages/man5/elf.5.html) and [ld.so(8)](https://man7.org/linux/man-pages/man8/ld.so.8.html).

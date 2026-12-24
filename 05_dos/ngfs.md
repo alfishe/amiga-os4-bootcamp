@@ -1,16 +1,114 @@
 [← Home](../README.md) · [DOS](README.md)
 
-# NGFileSystem and Its Journal
+# NGFileSystem From the Inside — Layout, Journal, Crashes
 
 <!-- type: concept -->
 
 > **Applies to**: NGFileSystem 54.34 (9.11.2016), from the X5000 disc of AmigaOS 4.1 FE; Updates 1 to 3 contain no other version
 
-After a crash, a volume with NGFileSystem (NGFS) is there at once. There is no validation and no waiting, because this file system of the AmigaOne X5000 has a journal. It is tempting to conclude that the volume is also intact.
+## Overview
+
+NGFileSystem (NGFS) is a file system for hard disk partitions that comes with the AmigaOne X5000 edition of AmigaOS 4.1. It stores big files, names of up to 255 characters, long comments and hard links, and the X5000 can boot from it. Programs use it through dos.library like any other file system.
+
+It was built with a *journal*, a small reserved area on the disk. A change is first written there and then to its real place, so that an interrupted write can be repeated at the next start. That is why a volume is there at once after a crash, without the long validation of the older Fast File System. It is tempting to conclude that the volume is also intact.
 
 It need not be. In a test, an emulated machine was "switched off" while a file of 100,000 bytes was being written. On the next start NGFS replayed its journal without a complaint. The file was in the directory with the right size, 64 KiB of its content were missing, and its blocks were marked as **free**. The next file that was written to the volume got these blocks: its header landed on the first data block of the first file.[^method]
 
-The reason is the unit of the journal. It protects one group of 32 blocks against a half-finished write. It does not protect an operation, and a new file changes at least three groups: header, directory and bitmap. You can live with that once you know when NGFS writes, what the order is, and which calls only claim to flush. Its limits and features beside other file systems are in the [File System Catalog](filesystem_catalog.md).
+The reason is the unit of the journal. It protects one group of 32 blocks against a half-finished write. It does not protect an operation, and a new file changes at least three groups: its header, the directory, and the *bitmap*, the table of used and free blocks. You can live with that once you know when NGFS writes, what the order is, and which calls only claim to flush.
+
+If you only want to use NGFS, read the next two sections. The rest shows the mechanism for programmers and for the repair of damaged volumes. The limits of NGFS beside other file systems are in the [File System Catalog](filesystem_catalog.md); how a file system is connected to DOS is told in [Handlers and File Systems](handlers_and_filesystems.md).
+
+---
+
+## Basic Use and Best Practices
+
+1. **Before you switch off, reset or dismount**: stop all writing to the volume and wait two seconds. No command replaces the wait, see [FlushVolume() Does Not Flush](#flushvolume-does-not-flush).
+2. **After a crash**: run `NGFCheck` before the first write to the volume, and read its text, not its return code. See [Checking: NGFCheck](#checking-ngfcheck).
+3. **If a file is reported as "not allocated"**: copy it to another volume, if its content is still good.
+4. **Keep important data twice**, the second copy on another volume.
+5. **Put many thousand files into subdirectories**, because a directory is searched from its first entry to the last.
+6. **In a program**, use a signal of your own from `AllocSignal()` for everything that may be pending during a DOS call, never `SIGF_SINGLE`.
+
+```sh
+NGFCheck DH1:            ; report only
+NGFCheck DH1: List       ; show the planned repairs
+NGFCheck DH1: Repair     ; carry them out
+```
+
+---
+
+## When to Use NGFS, and When Not
+
+| Situation | Advice |
+|---|---|
+| Partition with long comments, hard links, long names | NGFS has all of them |
+| Machine that crashes often: kernel experiments, driver tests | keep your sources on another volume; after a crash run `NGFCheck` before the first write |
+| Data that must survive a power cut | not NGFS alone: copy, wait two seconds, verify the copy; no call can confirm it |
+| Directory with many thousand files | expect slow first access; distribute into subdirectories |
+| Removable disk | the documentation promises immediate writes, and says that files cannot be continued after a removal |
+
+---
+
+## One Write, From the Call to the Disk
+
+```mermaid
+sequenceDiagram
+    participant P as your process
+    participant C as cluster cache
+    participant T as NGFS process
+    participant D as disk
+    P->>C: Write(), CreateDir(), Delete()
+    Note over C: groups of 32 blocks marked dirty
+    P-->>P: call returns
+    Note over T: 1.5 s without a change
+    T->>C: collect dirty groups
+    loop for each dirty group
+        T->>D: journal: group + head, one command
+        T->>D: the same group in its real place
+    end
+    T->>D: clear the journal head
+```
+
+1. **The call runs in your process.** NGFS has a [vector port](handlers_and_filesystems.md): dos.library calls its functions directly. Each function that works on the volume first takes **one semaphore of the volume, exclusively**, for reading too. Two programs that read from the same volume take turns.
+2. **Only the cache changes.** The cache is organized in *clusters*, groups of 32 blocks with an aligned number. By its code, the file `ENVARC:NFS_BLOCKS_PER_CLUSTER` can change the size to 16 or 64; other values fall back to 32, and a cluster must fit into the journal of the volume. This was not tried.
+3. **The write waits.** Each change sets a counter to 15, which a timer counts down. When it reaches zero, about 1.5 seconds after the last change, the NGFS process writes everything.
+4. **Every new change starts the counter again.** A program that created a small file every half second for 14 seconds caused no write at all in this time. Then all 28 files went out in one batch. Before that only a full cache or more than 100 queued commands force a write.[^write]
+
+Step 4 is the important one for crashes: on a busy system the window of unsaved changes is not 1.5 seconds but as long as the activity lasts.
+
+Volumes on `usbdisk.device` take another way. The documentation says that writes to removable media are immediate, and the code does treat this device name specially, but it was not tested.
+
+### What It Costs
+
+Every cluster is written to the [journal](#the-journal) first and then to its real place, and user data go this way as well, so everything is written twice. With 1 KiB blocks:[^cost]
+
+| Operation | Write commands | Blocks written |
+|---|---|---|
+| Change 1 byte in an existing file | 5 | 131 |
+| Create a file of 1 byte | 7 | 196 |
+| Write a new file of 10 MB (9766 blocks) | 621 | 20,151 |
+
+With 4 KiB blocks, as on a large partition, the first line comes to 131 × 4 KiB = 524 KiB for one byte. For an SSD the batches of step 4 soften this considerably.
+
+---
+
+## FlushVolume() Does Not Flush
+
+`FlushVolume()` should return when everything is on the disk. For NGFS 54.34 that is not true. The function of the file system behind it executes the queued commands, which puts their changes into the cache, and returns `TRUE`. It does not call the routine that writes the cache. The call returned after 2 ms without a single write command; the writes came 1.5 s after the last change, as always. `Inhibit()` and the packet `ACTION_FLUSH` behave in the same way.
+
+`DismountDevice()` is worse. It frees the cache without writing it, and every call in these sequences reported success:[^flush]
+
+| Sequence | File after mounting again |
+|---|---|
+| `Close()`, `FlushVolume()`, `DismountDevice()` | missing (2 of 2) |
+| the same with a pause of 1 s before `DismountDevice()` | missing |
+| the same with a pause of 2 s | there |
+
+There is a second layer below. NGFS sends only read, write and status commands to the driver, never `CMD_UPDATE`, and no FLUSH CACHE command reaches the disk. A drive with a write cache of its own may change the order once more. [Block Storage](../09_devices/block_storage.md) describes the same gap for the SATA driver.
+
+**What works**: stop writing, wait two seconds, then dismount, reset or switch off. "Stop writing" includes other programs on the same volume.
+
+---
 
 ## Layout on the Disk
 
@@ -37,7 +135,7 @@ The size is chosen when the volume is formatted, from a table in the handler. A 
 | 1 PiB | 8192 | 256 KiB |
 | 100 PiB | 16384 | 512 KiB |
 
-Keep the last column in mind. It is the smallest amount that NGFS writes, and it will come back when we look at the cost of changing one byte.
+The last column is the smallest amount that NGFS writes. It explains [the cost](#what-it-costs) of changing one byte.
 
 The documentation gives a minimum of 10 MB and a maximum of 2^64−1 bytes. The code accepts 1 MiB and more, and refuses more than 100 PiB with `ERROR_BAD_NUMBER`. Nobody will meet the upper limit; the lower one is useful for test volumes.
 
@@ -79,46 +177,7 @@ Comments take a block of their own as well. This explains why they can be so lon
 
 A directory is an unsorted array of block numbers, 0 for a free slot. A block of 1 KiB has 81 slots, one of 4 KiB 465, and more slots are in extension blocks. There is **no hash and no sorting**: a search walks the array and compares names, which are in the headers of the objects. The first access to a big directory must therefore read the header of every object before the one that is wanted. After that the cache helps.
 
-## One Write, From the Call to the Disk
-
-```mermaid
-sequenceDiagram
-    participant P as your process
-    participant C as cluster cache
-    participant T as NGFS process
-    participant D as disk
-    P->>C: Write(), CreateDir(), Delete()
-    Note over C: groups of 32 blocks marked dirty
-    P-->>P: call returns
-    Note over T: 1.5 s without a change
-    T->>C: collect dirty groups
-    loop for each dirty group
-        T->>D: journal: group + head, one command
-        T->>D: the same group in its real place
-    end
-    T->>D: clear the journal head
-```
-
-1. **The call runs in your process.** NGFS has a [vector port](handlers_and_filesystems.md): dos.library calls its functions directly. Each function that works on the volume first takes **one semaphore of the volume, exclusively**, for reading too. Two programs that read from the same volume take turns.
-2. **Only the cache changes.** The cache is organized in *clusters*, groups of 32 blocks with an aligned number. By its code, the file `ENVARC:NFS_BLOCKS_PER_CLUSTER` can change the size to 16 or 64; other values fall back to 32, and a cluster must fit into the journal of the volume. This was not tried.
-3. **The write waits.** Each change sets a counter to 15, which a timer counts down. When it reaches zero, about 1.5 seconds after the last change, the NGFS process writes everything.
-4. **Every new change starts the counter again.** A program that created a small file every half second for 14 seconds caused no write at all in this time. Then all 28 files went out in one batch. Before that only a full cache or more than 100 queued commands force a write.[^write]
-
-Step 4 is the important one for crashes: on a busy system the window of unsaved changes is not 1.5 seconds but as long as the activity lasts.
-
-Volumes on `usbdisk.device` take another way. The documentation says that writes to removable media are immediate, and the code does treat this device name specially, but it was not tested.
-
-### What It Costs
-
-The journal contains whole clusters, and user data go through it as well, so everything is written twice. With 1 KiB blocks:[^cost]
-
-| Operation | Write commands | Blocks written |
-|---|---|---|
-| Change 1 byte in an existing file | 5 | 131 |
-| Create a file of 1 byte | 7 | 196 |
-| Write a new file of 10 MB (9766 blocks) | 621 | 20,151 |
-
-With 4 KiB blocks, as on a large partition, the first line comes to 131 × 4 KiB = 524 KiB for one byte. For an SSD the batches of step 4 soften this considerably.
+---
 
 ## The Journal
 
@@ -138,7 +197,7 @@ So the journal guarantees one thing: **a cluster is never left half old and half
 
 ### The Order of the Clusters
 
-The documentation says that user data are written first and metadata afterward, and that metadata are consistent after a crash; it does add that the user data themselves are not protected. The disk sees another order. These are the groups of the 100,000-byte file, in the order in which they were written:
+The documentation says that user data are written first and metadata afterward, and that metadata are consistent after a crash; it does add that the user data themselves are not protected. The disk sees another order. These are the groups of the 100,000-byte file in the test volume of 200 MiB, in the order in which they were written:
 
 | Step | Group | Contents |
 |---|---|---|
@@ -191,21 +250,7 @@ What happened after the root directory was gone is worth knowing for every NGFS 
 
 The second step is the price of the vector port: a defect of the file system kills the *program that calls it*. The third probably follows from it, since the dead process still owns the semaphore of the volume. In a [crash log](../13_diagnostics/crash_logs.md) with `NGFileSystem` in the stack trace, the named program is probably innocent, and all other programs that use this volume will hang.
 
-## FlushVolume() Does Not Flush
-
-`FlushVolume()` should return when everything is on the disk. For NGFS 54.34 that is not true. The function of the file system behind it executes the queued commands, which puts their changes into the cache, and returns `TRUE`. It does not call the routine that writes the cache. The call returned after 2 ms without a single write command; the writes came 1.5 s after the last change, as always. `Inhibit()` and the packet `ACTION_FLUSH` behave in the same way.
-
-`DismountDevice()` is worse. It frees the cache without writing it, and every call in these sequences reported success:[^flush]
-
-| Sequence | File after mounting again |
-|---|---|
-| `Close()`, `FlushVolume()`, `DismountDevice()` | missing (2 of 2) |
-| the same with a pause of 1 s before `DismountDevice()` | missing |
-| the same with a pause of 2 s | there |
-
-There is a second layer below. NGFS sends only read, write and status commands to the driver, never `CMD_UPDATE`, and no FLUSH CACHE command reaches the disk. A drive with a write cache of its own may change the order once more. [Block Storage](../09_devices/block_storage.md) describes the same gap for the SATA driver.
-
-**What works**: stop writing, wait two seconds, then dismount, reset or switch off. "Stop writing" includes other programs on the same volume.
+---
 
 ## Checking: NGFCheck
 
@@ -214,6 +259,8 @@ The start of a volume checks the root directory only. `C:NGFCheck` 54.23 checks 
 It found the damage of the test above, but did not repair all of it. It reported `File 'one' seg 99906/98 not allocated`, 98 blocks. Its fault list, however, contained the blocks from 99,935 twice and those from 99,967 not at all, and after `Repair` the last 37 of the 98 blocks were still free in the bitmap. The next `NGFCheck` said `Total of 37 blocks in 2 segments, multiply allocated in bitmap`, then `Volume 'NG0:' looks OK`, with return code 0. A new file then used the same 37 blocks as the old one.[^check]
 
 So **read the text, not the return code**, and do not trust `Repair` for longer runs of blocks: here everything behind the second group of the list was wrong. The safe repair for a file with "not allocated" is to copy it to another volume, if its content is still good, and to delete it only after everything else of value is copied as well. Deleting frees blocks that somebody else may own by then.
+
+---
 
 ## Complete Example
 
@@ -407,19 +454,11 @@ RAM: no such disk device
 
 The program copies the values from the DosList and releases the lock before it opens the device, for the reasons given in [Inside dos.library](dos_internals.md). Two results can mislead you. "Not valid" can also mean that the root directory was just written, because its cluster covers the head for a moment; run the program again. And reading the raw device beside a mounted file system shows the state of the disk, not that of the cache.
 
-## When to Use NGFS
-
-| Situation | Advice |
-|---|---|
-| Partition with long comments, hard links, long names | NGFS has all of them |
-| Machine that crashes often: kernel experiments, driver tests | keep your sources on another volume; after a crash run `NGFCheck` before the first write |
-| Data that must survive a power cut | copy, wait two seconds, verify the copy; no call can confirm it |
-| Directory with many thousand files | expect slow first access; distribute into subdirectories |
-| Removable disk | the documentation promises immediate writes, and says that files cannot be continued after a removal |
+---
 
 ## Pitfalls
 
-### 1. Dismounting Directly After Writing
+### 1. The Hasty Dismount: Dismounting Directly After Writing
 
 ```c fragment
 /* WRONG: excerpt. All three calls succeed, and the file is lost */
@@ -441,7 +480,7 @@ IDOS->DismountDevice("DH1:", DMDF_REMOVEDEVICE, NULL);
 
 This was tested with `DMDF_REMOVEDEVICE`, not with `DMDF_KEEPDEVICE`.
 
-### 2. SIGF_SINGLE Across a DOS Call
+### 2. The Lost Signal: SIGF_SINGLE Across a DOS Call
 
 ```c fragment
 /* WRONG: excerpt */
@@ -452,9 +491,16 @@ IExec->Wait(SIGF_SINGLE);                /* may wait forever */
 
 **Why it fails**: NGFS uses the caller's task for its disk I/O. It lends its reply port to this task, with `SIGF_SINGLE` as the signal, and clears the bit first. A signal that has already arrived is lost. One `Lock()` on an NGFS volume is enough; with `RAM:`, `ENV:` and SFS the bit survives.[^single]
 
-**Right**: `AllocSignal()` for everything that may be pending during a DOS call.
+```c fragment
+/* RIGHT: excerpt. A signal bit of our own */
+int8 bit = IExec->AllocSignal(-1);          /* -1: none is free */
+StartWorker(IExec->FindTask(NULL), bit);
+size = LoadConfig("DH0:config");
+IExec->Wait(1UL << bit);
+IExec->FreeSignal(bit);
+```
 
-### 3. Believing the Quick Start
+### 3. The Clean-Looking Volume: Believing the Quick Start
 
 **Wrong**: after a crash the volume appears at once, so work continues.
 
@@ -462,7 +508,7 @@ IExec->Wait(SIGF_SINGLE);                /* may wait forever */
 
 **Right**: `NGFCheck` before the first write. For the boot volume this is only partly possible, because the startup itself may write to it.
 
-### 4. Killing a Program That Hangs in the File System
+### 4. The Killed Owner: Removing a Program That Hangs in the File System
 
 **Wrong**: remove a process that stopped inside `Lock()` or `Write()`.
 
@@ -470,17 +516,45 @@ IExec->Wait(SIGF_SINGLE);                /* may wait forever */
 
 **Right**: save data on *other* volumes, then restart.
 
-## What 3.x and Linux Programmers Get Wrong
+---
+
+## Compared With Other File Systems
+
+| | NGFS 54.34 | FFS of AmigaOS | ext4 of Linux[^others] |
+|---|---|---|---|
+| After a crash | journal of one cluster, ready at once | validation: the bitmap is calculated again | journal, replayed at the next mount |
+| Unit of protection | one aligned group of 32 blocks | none | all metadata blocks of an operation in one commit |
+| Bitmap wrong after a crash | possible, until `NGFCheck` finds it | repaired by the validation | prevented by the journal |
+| "Write everything now" | wait two seconds | `FlushVolume()`, as documented | `fsync()`, `sync` |
+| Directory | unsorted array of block numbers | hash table | linear list or hashed tree |
+| File data | list of extents | list of blocks | extents |
+| Where the code runs | in the process that calls | in the process of the handler | in the kernel |
 
 If you know ext4, you expect the journal to combine all metadata blocks of an operation in one commit. The one of NGFS protects one aligned group. There is no `fsync()` either: `FlushVolume()` has the right description, but does not do it in this version.
 
 If you know FFS, "validated" meant that the bitmap was calculated again. NGFS never does that by itself.
 
-And in both worlds one is used to the handler process being the file system. Here it is not. Suspending it does not stop reading or changing files; it stops saving them.
+On FFS, the handler process is the file system. On NGFS it is not. Suspending it does not stop reading or changing files; it stops saving them.
+
+---
+
+## FAQ
+
+**Is NGFS safe for a system partition?** It works there, and the X5000 boots from it. It is weaker after a crash than its journal suggests. If you have SFS\2, the [catalog](filesystem_catalog.md#choosing-a-file-system) recommends that for system partitions.
+
+**Can I switch the journal off?** Bit 0x40 of `ENVARC:NFS_SETTINGS` switches it on, and it is part of the default. Clearing it would only remove the one protection that NGFS has.
+
+**Why is the first listing of a big directory slow?** NGFS must read the header of every object in it, see [Directories](#directories).
+
+**All programs that use the volume hang. What now?** Probably one of them died inside the file system and still owns its semaphore. Save data on other volumes and restart.
+
+---
 
 ## What Is Not Known
 
 How often a crash on real hardware leaves such states, and how the drives in a real X5000 divide a 64 KiB or 128 KiB write when the power fails: everything here was done with an emulated machine and disk. Also open are the behavior on USB media and the meaning of the bits in `ENVARC:NFS_SETTINGS`. The default is 0x4051, and bit 0x40 switches the journal on. Versions newer than 54.34 were not available.
+
+---
 
 ## References
 
@@ -512,3 +586,4 @@ How often a crash on real hardware leaves such states, and how the drives in a r
 [^check]: One case was tested, with NGFCheck 54.23; the cause in the program was not examined.
 [^example]: Run on the emulated X5000 with FE Update 2.
 [^single]: Read in the code and tried with dos.library 54.112 and 53.158.
+[^others]: FFS: [*Rom Kernel Reference Manual: DOS*, Thomas Richter](https://ftp.fau.de/aminet/docs/misc/rkrm-dos.pdf) (validation, blocks of directories and files). ext4: kernel documentation of the [journal](https://docs.kernel.org/filesystems/ext4/journal.html), of [directories](https://docs.kernel.org/filesystems/ext4/directory.html) and of [extents](https://docs.kernel.org/filesystems/ext4/ifork.html), [fsync(2)](https://man7.org/linux/man-pages/man2/fsync.2.html) and [sync(2)](https://man7.org/linux/man-pages/man2/sync.2.html).

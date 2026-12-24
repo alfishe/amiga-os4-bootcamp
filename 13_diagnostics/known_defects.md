@@ -1,88 +1,134 @@
 [← Home](../README.md) · [Diagnostics](README.md)
 
-# Known Defects — When It Is Not Your Program
+# Known Defects — Kernel, Libraries, DOS, Network, USB, Graphics
 
 <!-- type: reference -->
 
 > **Applies to**: AmigaOS 4.1 Final Edition on the X5000: a system disk of 2021 with kernel 53.89, FE Update 2 with its hotfix (kernel 54.30) and FE Update 3 (kernel 54.57); a few entries also on other machines, as named there
 
-Copy a file to `RAM:` that is larger than the free memory. You expect the error "disk full". What you get is a dead machine, because the kernel has written a part of your file over its own exception vectors ([K7](#k7-extended-memory-when-no-page-is-left)). No program did anything wrong.
+## Overview
 
-This list has 38 such cases, to answer one question quickly: is it my program or the system? Each entry rests on a disassembly, a reproducible test, or a hang whose locks were examined; rumors and forum reports without a cause are not here. Which release brought a defect and which one removed it is in [Regressions](../16_updates/regressions.md).
+This is a list of 38 defects in modules of AmigaOS 4.1 and in some drivers and libraries that are used with it. It answers one question: is it my program or the system? Each entry gives the affected versions, the symptom, a way round where one is known, and the cause as far as it was found. Every entry rests on a disassembly, a reproducible test, or a hang whose locks were examined; rumors and forum reports without a cause are not here. Which release brought a defect and which one removed it is in [Regressions](../16_updates/regressions.md); how to read a crash report is in [Reading Crash Logs](crash_logs.md).
 
-Some of them you should know before anything happens. Three can lose data: [F3](#f3-smartfilesystem-above-2-tib) on large disks, [F6](#f6-ngfs-loses-changes-at-dismount) and [F8](#f8-ngfcheck-repairs-only-a-part) on NGFS volumes. [K1](#k1-deadlock-in-the-pager), [K2](#k2-alert-with-the-memory-lock-held) and K7 freeze the whole system. And [N3](#n3-service-names-in-getaddrinfo), [F1](#f1-ram-disk-and-4-gib-offsets) and [G3](#g3-negative-offsets-in-compositing) report success and do the wrong thing.
+## Find by Symptom
 
-## Summary
+| What you see | Look at |
+|---|---|
+| The whole desktop freezes, no error | [K1](#k1-deadlock-in-the-pager) |
+| A crash report breaks off, then everything freezes | [K2](#k2-alert-with-the-memory-lock-held), [K10](#k10-zero-bytes-of-executable-memory), [L1](#l1-missing-shared-object) |
+| The machine stands still while a large file is written to `RAM:` | [K7](#k7-extended-memory-when-no-page-is-left) |
+| `RAM:` no longer answers | [F9](#f9-hard-links-in-the-root-of-ram) |
+| Data are lost | [F3](#f3-smartfilesystem-above-2-tib) on large disks, [F6](#f6-ngfs-loses-changes-at-dismount) and [F8](#f8-ngfcheck-repairs-only-a-part) on NGFS volumes |
+| Success is reported, the result is wrong | [N3](#n3-service-names-in-getaddrinfo), [N1](#n1-name-functions-without-code), [F1](#f1-ram-disk-and-4-gib-offsets), [G3](#g3-negative-offsets-in-compositing) |
+| Crash with `ip` 0x00000000 | [K8](#k8-program-exceptions-jump-to-address-0), [K6](#k6-crash-report-cut-off), [G4](#g4-forced-software-composition) |
+| The crash report contradicts itself | [K5](#k5-wrong-statements-in-crash-reports) |
+| Input is dead and windows can no longer be opened, but the log has a crash of input.device | [I1](#i1-nested-lockscreen) |
+| Keyboard and mouse work only with the simple drivers, other USB devices do not | [U1](#u1-long-lines-in-usb-driver-descriptions) |
+| Generated code misbehaves | [K11](#k11-cachecleare-for-generated-code) |
+| Calculations round differently from run to run | [K12](#k12-start-values-of-the-floating-point-registers) |
 
-None of these defects was reproduced on a real board; the tests ran on emulated machines.[^systems] The column "Real hardware" says what follows for yours. **Code** means that the fault is visible in the machine code and does not depend on the emulator, so it exists on a real machine, however often it strikes there. **Likely** means that nothing in the test depends on the hardware, but the cause was not found. With **unknown**, the emulator or the test set-up could have contributed, and **not expected** marks an error whose trigger comes from the emulator.
+## How to Read an Entry
 
-"Open" means present in the newest version named in the second column. "Unchanged file" means that FE Update 3 does not contain the module, so the defect stays by necessity, without a new test.
+Three X5000 systems were examined, and the entries name them by the version of their kernel:
 
-| ID | Module and version | Symptom | Real hardware | State |
-|---|---|---|---|---|
-| [K1](#k1-deadlock-in-the-pager) | kernel 53.89, 54.30, 54.57 | the whole desktop freezes, keyboard and mouse seem dead | code | open in all three; patch exists for the emulator |
-| [K2](#k2-alert-with-the-memory-lock-held) | kernel 53.89, 54.30, 54.57 | one bad `FreeVec()` in one program can freeze the system | code | open in all three; patch as K1 |
-| [K3](#k3-interrupt-chains-do-not-stop) | kernel 53.89, 54.30, 54.57 | an interrupt server's result 1 does not end the chain | code | open |
-| [K4](#k4-extended-memory-policies) | kernel 53.89, 54.30, 54.57 | `Map()` crashes in the kernel | code | open |
-| [K5](#k5-wrong-statements-in-crash-reports) | kernel 53.89, 54.30, 54.57 | the crash report calls a store a load; offsets are too small by 4 or by 0x24 | code | text fixed in 54.30; offsets open in all three |
-| [K6](#k6-crash-report-cut-off) | kernel 53.89 | no disassembly and no stack trace after a jump to address 0 | likely | fixed in 54.30 (FE Update 2) |
-| [K7](#k7-extended-memory-when-no-page-is-left) | kernel 53.89, 54.30, 54.57 | a file in `RAM:` that uses up the memory destroys the exception vectors; the machine stands still | code | open in all three |
-| [K8](#k8-program-exceptions-jump-to-address-0) | kernel 54.28, 54.30 | an illegal instruction or a `trap` ends in a jump to address 0; the trap handler of the task is not called | code | came with FE Update 2; fixed in 54.57 |
-| [K9](#k9-return-from-a-trap-handler) | kernel 54.57; the same code in 54.28 and 54.30 | the task dies after its trap handler for a `trap` instruction has returned | code | open |
-| [K10](#k10-zero-bytes-of-executable-memory) | kernel 53.89 | `AllocVecTags()` with size 0 and `MEMF_EXECUTABLE` crashes in the kernel with a lock held | code | fixed in 54.30 |
-| [K11](#k11-cachecleare-for-generated-code) | kernels for X5000, Sam440 and Sam460: 53.89, 54.30, 54.57 | `CacheClearE()` with `CACRF_ClearI` alone writes back only the first cache line: the CPU may execute old instructions | code | open; easy way round |
-| [K12](#k12-start-values-of-the-floating-point-registers) | all kernels examined | a new process starts with a foreign rounding mode and foreign register contents | code | open; easy way round |
-| [K13](#k13-performancemonitorresource) | performancemonitor.resource 54.1 on the X5000, 52.1 on Pegasos II and Classic | `SetBreakpoint()` writes the wrong register, `CounterControl()` accepts impossible items, `CounterGet()` crashes on an emulated 604e | code; `CounterGet()`: unknown | open; new on the X5000 with FE Update 3 |
-| [L1](#l1-missing-shared-object) | elf.library or SetPatch, disk of 2021 | a missing shared object ends in Guru 0100000F | likely | not seen with elf.library 54.5; stated as fixed there |
-| [L2](#l2-libzso1-is-missing) | system disk of 2021 | Python does not start | code (disk content) | fixed by one copy command; FE Updates 2 and 3 set the links |
-| [F1](#f1-ram-disk-and-4-gib-offsets) | ram-handler 53.172, 54.24 | a seek beyond 4 GiB succeeds at a wrong position | likely | open |
-| [F2](#f2-foreach) | `C:ForEach` 53.3, 53.4 | crash with a counted loop without `STEP` | code for 53.4 | open; easy way round |
-| [F3](#f3-smartfilesystem-above-2-tib) | SmartFilesystem 1.293 (Enhancer Software) | writes go to the wrong blocks: **data loss** | likely | open; 1.290 of AmigaOS not tested |
-| [F4](#f4-other-limits-above-2-tib) | mounter.library, usbdisk.device 53.83 | wrong partition geometry; read errors | likely | mounter: open, unchanged file; USB: 53.86 not tested |
-| [F5](#f5-relative-soft-links-in-the-root-of-ram) | dos.library 53.158 with ram-handler 53.172 | a relative soft link in the root of `RAM:` cannot be locked or opened | likely | fixed in FE Update 2 |
-| [F6](#f6-ngfs-loses-changes-at-dismount) | NGFileSystem 54.34 | a file is missing after `FlushVolume()` and `DismountDevice()`: **data loss** | code | open, unchanged file |
-| [F7](#f7-ngfs-with-an-invalid-root-directory) | NGFileSystem 54.34 | every program that touches the volume crashes or waits forever | code | open, unchanged file |
-| [F8](#f8-ngfcheck-repairs-only-a-part) | `C:NGFCheck` 54.23 | after `Repair` blocks of a file are still marked as free: **data loss** later | likely | open, unchanged file |
-| [F9](#f9-hard-links-in-the-root-of-ram) | ram-handler 54.24 | `MakeLink()` for a hard link in the root of `RAM:` crashes the calling program and blocks `RAM:` | code | open; **new in FE Update 2**; easy way round |
-| [F10](#f10-waitforchildexit-misses-the-end-of-a-child) | dos.library 54.112 | `WaitForChildExit()` waits without a limit if the child ends within 0.2 s after the call | code | stated as fixed in 54.120 (FE Update 3); easy way round |
-| [N1](#n1-name-functions-without-code) | bsdsocket.library 4.307 | `getaddrinfo()` reports success without a result; five others do nothing either | code | fixed in 4.370 (FE Update 3) |
-| [N2](#n2-network-interface-added-again) | bsdsocket.library 4.307 | crash or endless loop in `ping` after adding an interface | unknown | open, cause not found; 4.370 not tested |
-| [N3](#n3-service-names-in-getaddrinfo) | bsdsocket.library 4.370 | `getaddrinfo()` with a service name reports success and port 0; without a socket type it fails | likely | open; new with N1's repair |
-| [U1](#u1-long-lines-in-usb-driver-descriptions) | usbsys.device 53.31 | the USB stack crashes at each start if an icon lies in `DEVS:USB/fdclasses` | code | open; **new in FE Update 3** |
-| [U2](#u2-hidusbfd-without-nonvolatilelibrary) | hid.usbfd 53.23 | the driver for keyboards and mice crashes when `nonvolatile.library` cannot be opened | not expected | open; new in FE Update 3 |
-| [I1](#i1-nested-lockscreen) | intuition.library 54.26, 54.28, 54.33 | input.device crashes, windows can no longer be opened or closed | likely | open |
-| [I2](#i2-catalogs-in-utf-8) | locale.library 54.2 | `OpenCatalog()` crashes when asked for UTF-8 or US-ASCII | code | open, unchanged file |
-| [I3](#i3-mouse-axes-in-amigainput) | Generic_Mouse.driver 52.1 | movements of both axes are added to X | likely | open, unchanged file |
-| [I4](#i4-getinterface-on-keyboarddevice) | keyboard.device 53.12 | `GetInterface()` returns 0xFFFFFFFF instead of NULL | likely | open, unchanged file; seen in all three systems |
-| [G1](#g1-pcigraphicscard-loses-the-start-of-video-memory) | PCIGraphics.card 53.15, 53.18 | garbage instead of the mouse pointer | code | open, unchanged file; patch exists |
-| [G2](#g2-atiradeonchip-and-pci-addresses) | ATIRadeon.chip 53.29 | crash at start on the X5000 with kernel 53.89 and such a card | code | open, unchanged file; no effect expected from kernel 54.30 on |
-| [G3](#g3-negative-offsets-in-compositing) | ATIRadeon.chip 53.29 | `CompositeTags()` succeeds and draws nothing | code | open, unchanged file |
-| [G4](#g4-forced-software-composition) | graphics.library 54.226 | crash with `COMPFLAG_ForceSoftware` | likely | trigger not isolated; 54.256 passed a simple test |
+| Kernel | System |
+|---|---|
+| 53.89 | the system disk of 2021, with the kernel of FE Update 1 |
+| 54.30 | FE Update 2 with its hotfix |
+| 54.57 | FE Update 3, the newest |
+
+Below the heading of each entry stands a line with three facts.
+
+**Affected** names the module and the versions in which the defect was found. Other versions were not examined unless the text says so.
+
+**Real hardware** says what the entry means for your board. None of these defects was reproduced on a real one; the tests ran on emulated machines.[^systems] The words mean:
+
+- **code**: the fault is visible in the machine code and does not depend on the emulator. It exists on a real machine, however often it strikes there.
+- **likely**: nothing in the test depends on the hardware, but the cause was not found.
+- **unknown**: the emulator or the test set-up could have contributed.
+- **not expected**: the trigger comes from the emulator.
+
+**State** tells whether an update repaired it. "Open" means present in the newest version named under "Affected". "Unchanged file" means that FE Update 3 does not contain the module, so the defect stays by necessity, without a new test.
+
+In the quoted logs, `IP` or `ip` is the address of the instruction that failed, `LR` the address to which the current function returns, and `DAR` the address that the instruction tried to read or write. The *Grim Reaper* is the part of the system that reports a crash, in a window and on the serial port.
+
+Addresses are *link addresses*, the ones a disassembler shows for the module file. A *stock* kernel is the file `kernel`, a *debug* kernel the file `kernel.debug`, which checks and logs more.
+
+## All Defects
+
+The letter names the area: K kernel, L loader and libraries, F files and DOS, N network, U USB, I input, windows and locale, G graphics.
+
+| ID | Module | What goes wrong | State |
+|---|---|---|---|
+| [K1](#k1-deadlock-in-the-pager) | kernel | the whole desktop freezes | open |
+| [K2](#k2-alert-with-the-memory-lock-held) | kernel | one bad `FreeVec()` can freeze the system | open |
+| [K3](#k3-interrupt-chains-do-not-stop) | kernel | result 1 of an interrupt server does not end the chain | open |
+| [K4](#k4-extended-memory-policies) | kernel | `Map()` crashes in the kernel | open |
+| [K5](#k5-wrong-statements-in-crash-reports) | kernel | the crash report calls a store a load, offsets are wrong | partly fixed |
+| [K6](#k6-crash-report-cut-off) | kernel | no stack trace after a jump to address 0 | fixed in 54.30 |
+| [K7](#k7-extended-memory-when-no-page-is-left) | kernel | a file that fills `RAM:` stops the machine | open |
+| [K8](#k8-program-exceptions-jump-to-address-0) | kernel | an illegal instruction ends in a jump to address 0 | fixed in 54.57 |
+| [K9](#k9-return-from-a-trap-handler) | kernel | the task dies after its trap handler returned | open |
+| [K10](#k10-zero-bytes-of-executable-memory) | kernel | `AllocVecTags()` with size 0 crashes | fixed in 54.30 |
+| [K11](#k11-cachecleare-for-generated-code) | kernel | `CacheClearE()` writes back only one cache line | open |
+| [K12](#k12-start-values-of-the-floating-point-registers) | kernel | a new process has a foreign rounding mode | open |
+| [K13](#k13-performancemonitorresource) | performancemonitor.resource | three functions do something else than promised | open |
+| [L1](#l1-missing-shared-object) | elf.library or SetPatch | a missing shared object ends in Guru 0100000F | stated as fixed |
+| [L2](#l2-libzso1-is-missing) | system disk of 2021 | Python does not start | fixed |
+| [F1](#f1-ram-disk-and-4-gib-offsets) | ram-handler | a seek beyond 4 GiB ends at a wrong position | open |
+| [F2](#f2-foreach) | `C:ForEach` | crash in a counted loop without `STEP` | open |
+| [F3](#f3-smartfilesystem-above-2-tib) | SmartFilesystem 1.293 | writes to the wrong blocks: **data loss** | open |
+| [F4](#f4-other-limits-above-2-tib) | mounter.library, usbdisk.device | wrong partition geometry, read errors | open; USB not retested |
+| [F5](#f5-relative-soft-links-in-the-root-of-ram) | dos.library, ram-handler | a relative soft link cannot be opened | fixed in FE Update 2 |
+| [F6](#f6-ngfs-loses-changes-at-dismount) | NGFileSystem | a file is missing after a dismount: **data loss** | open |
+| [F7](#f7-ngfs-with-an-invalid-root-directory) | NGFileSystem | every program that touches the volume crashes or waits | open |
+| [F8](#f8-ngfcheck-repairs-only-a-part) | `C:NGFCheck` | used blocks stay marked as free: **data loss** later | open |
+| [F9](#f9-hard-links-in-the-root-of-ram) | ram-handler | a hard link in the root crashes and blocks `RAM:` | open, new in FE Update 2 |
+| [F10](#f10-waitforchildexit-misses-the-end-of-a-child) | dos.library | `WaitForChildExit()` waits without a limit | stated as fixed |
+| [N1](#n1-name-functions-without-code) | bsdsocket.library | `getaddrinfo()` reports success without a result | fixed in FE Update 3 |
+| [N2](#n2-network-interface-added-again) | bsdsocket.library | crash or endless loop in `ping` | open, 4.370 not tested |
+| [N3](#n3-service-names-in-getaddrinfo) | bsdsocket.library | a service name gives port 0 | open, new in FE Update 3 |
+| [U1](#u1-long-lines-in-usb-driver-descriptions) | usbsys.device | an icon in a system drawer crashes the USB stack | open, new in FE Update 3 |
+| [U2](#u2-hidusbfd-without-nonvolatilelibrary) | hid.usbfd | the driver crashes without `nonvolatile.library` | open, new in FE Update 3 |
+| [I1](#i1-nested-lockscreen) | intuition.library | input.device crashes, no window opens or closes | open |
+| [I2](#i2-catalogs-in-utf-8) | locale.library | `OpenCatalog()` crashes when asked for UTF-8 | open |
+| [I3](#i3-mouse-axes-in-amigainput) | Generic_Mouse.driver | movements of both axes are added to X | open |
+| [I4](#i4-getinterface-on-keyboarddevice) | keyboard.device | `GetInterface()` returns 0xFFFFFFFF, not NULL | open |
+| [G1](#g1-pcigraphicscard-loses-the-start-of-video-memory) | PCIGraphics.card | garbage instead of the mouse pointer | open |
+| [G2](#g2-atiradeonchip-and-pci-addresses) | ATIRadeon.chip | crash at start with kernel 53.89 | open, no effect expected from 54.30 on |
+| [G3](#g3-negative-offsets-in-compositing) | ATIRadeon.chip | `CompositeTags()` succeeds and draws nothing | open |
+| [G4](#g4-forced-software-composition) | graphics.library | crash with `COMPFLAG_ForceSoftware` | 54.256 passed a simple test |
 
 ## Kernel
 
 ### K1: Deadlock in the Pager
 
-The functions that map and unmap pages take two locks in opposite orders. If one task allocates a stack while another frees one, both wait forever, and every task that later needs memory joins them. The first visible sign is often dead input, which looks like a USB problem. The typical trigger is commands that start and end in Shells.
+**Affected**: kernel 53.89, 54.30, 54.57 · **Real hardware**: code · **State**: open in all three; a patch exists for the emulator
 
-Under emulation, 53.89 hung in 8 of 12 test boots and 54.30 in about one of 8 to 10 cold boots. A kernel that always takes the page lock first hung in 0 of 16. On a real board the hang should be rarer, because the emulator's clock runs too fast in relation to its instructions, which makes the race more frequent. The order of the locks is the same.[^k1]
+The whole desktop freezes without an error message. The first visible sign is often dead keyboard and mouse input, which looks like a USB problem. The typical trigger is commands that start and end in Shells.
 
-FE Update 3 has not removed K1. The lock orders of `PageGet`, `PageMap` and `PageUnmap` are unchanged, and 54.57 hung once too, without any patch, while a program filled a file in `RAM:` and another task was being created. That hang used another pair of locks of the same layer:
+What to do: allocate once and reuse, and keep worker processes alive. [Diagnosing Hangs](diagnosing_hangs.md) shows how to recognize the defect in a log.
 
-| Task | Holds | Waits for | Code (stock 54.57, link address) |
-|---|---|---|---|
-| the program's process, inside the function that allocates pages for an extended memory object | backend lock | lock of the page descriptor allocator | takes the backend lock at 0x010652E4, asks the allocator at 0x01065324 |
-| the task that starts a new process | lock of the page descriptor allocator, which is empty and has to grow | backend lock | the allocator calls `PageMap`, which takes the backend lock |
+**Cause.** The functions that map and unmap pages take two locks in opposite orders. If one task allocates a stack while another frees one, both wait forever, and every task that later needs memory joins them.
 
-53.89 and 54.30 contain the same two orders.
+**How often.** Under emulation, 53.89 hung in 8 of 12 test boots and 54.30 in about one of 8 to 10 cold boots. A kernel that always takes the page lock first hung in 0 of 16. On a real board the hang should be rarer, because the emulator's clock runs too fast in relation to its instructions, which makes the race more frequent. The order of the locks is the same.[^k1]
 
-What to do: allocate once and reuse, and keep worker processes alive. The mechanism is explained in [Kernel Locks and Deadlocks](../03_exec/kernel_locks_and_deadlocks.md#hang-1-page-lock-against-backend-lock) and [The known deadlock](../03_exec/virtual_memory_pager.md#the-known-deadlock), and [Diagnosing Hangs](diagnosing_hangs.md) shows how to recognize it in a log.
+**In FE Update 3.** The lock orders of `PageGet`, `PageMap` and `PageUnmap` are unchanged, and 54.57 hung once too, without any patch, while a program filled a file in `RAM:` and another task was being created. That hang used another pair of locks of the same layer. 53.89 and 54.30 contain the same two orders:
+
+| Task | Holds | Waits for |
+|---|---|---|
+| the program, while it allocates pages for an extended memory object | backend lock | lock of the page descriptor allocator |
+| the task that starts a new process | lock of the page descriptor allocator | backend lock |
+
+The first task takes the backend lock at 0x010652E4 and asks the allocator at 0x01065324 (stock 54.57). The second one finds the allocator empty. To grow, it calls `PageMap`, which takes the backend lock.
+
+The mechanism is explained step by step in [Kernel Locks and Deadlocks](../03_exec/kernel_locks_and_deadlocks.md#hang-1-page-lock-against-backend-lock) and [The known deadlock](../03_exec/virtual_memory_pager.md#the-known-deadlock).
 
 ### K2: Alert with the Memory Lock Held
 
-`FreeVec()` with an address that lies in a memory area but has no page leads to `Alert(AN_BadFreeAddr)`, number 0x0100000F. Two kernel functions raise this alert while they hold the semaphore of the memory areas. The alert suspends the task, the semaphore stays taken, and the next task that allocates memory waits forever. One wrong pointer in one program thus stops the machine. In a test with 54.57, Workbench, a file system and five other tasks soon waited, directly or in a chain, for the memory lock of the suspended program.
+**Affected**: kernel 53.89, 54.30, 54.57 · **Real hardware**: code · **State**: open in all three; patch as for K1
 
-**How to recognize it.** The report stops, because the reporter needs the same semaphore. These are the last lines on the serial port:
+One wrong pointer in one program can stop the machine. The program frees an address that lies in a memory area but has no page. A crash report begins and breaks off, and then everything freezes. These are the last lines on the serial port:
 
 ```text
 Kernel command line: serial
@@ -90,127 +136,170 @@ Kernel command line: serial
 Registers pointing to code:
 ```
 
-The observed cases are frees of a garbage address. A second `FreeVec()` of one block should take this path too if its page is already gone; that was not tested.[^k2]
+What to do: find the bad free. Set pointers to NULL after freeing, see [Memory](../03_exec/memory.md).
 
-What to do: find the bad free. Set pointers to NULL after freeing, see [Memory](../03_exec/memory.md). The locks involved: [An Alert Under a Lock](../03_exec/kernel_locks_and_deadlocks.md#hang-2-an-alert-under-a-lock).
+**Cause.** `FreeVec()` answers such an address with `Alert(AN_BadFreeAddr)`, number 0x0100000F. Two kernel functions raise this alert while they hold the semaphore of the memory areas. The alert suspends the task, the semaphore stays taken, and the next task that allocates memory waits forever. The report stops because the reporter needs the same semaphore. More on the locks: [An Alert Under a Lock](../03_exec/kernel_locks_and_deadlocks.md#hang-2-an-alert-under-a-lock).
+
+In a test with 54.57, Workbench, a file system and five other tasks soon waited, directly or in a chain, for the memory lock of the suspended program. The observed cases are frees of a garbage address. A second `FreeVec()` of one block should take this path too if its page is already gone; that was not tested.[^k2]
 
 ### K3: Interrupt Chains Do Not Stop
 
-The autodoc says that a server that returns 1 ends the processing of the chain. It does not. In the tests the next server was called every single time, with 53.89, 54.30 and 54.57, and the code shows why: one function walks the chains of all sources and never looks at the result.[^k3]
+**Affected**: kernel 53.89, 54.30, 54.57 · **Real hardware**: code · **State**: open
 
-Whether the code or the documentation is wrong is a matter of opinion. For the author of a driver only the behavior counts: each server must examine its own hardware and tolerate calls for nothing. Details: [Interrupts and exceptions](../03_exec/interrupts_and_exceptions.md).
+Several interrupt servers can share one interrupt; the kernel calls them one after the other. The autodoc says that a server that returns 1 ends the processing of the chain. It does not. In the tests the next server was called every single time, with all three kernels, and the code shows why: one function walks the chains of all sources and never looks at the result.[^k3]
+
+What to do: each server must examine its own hardware and tolerate calls for nothing. Whether the code or the documentation is wrong is a matter of opinion; for the author of a driver only the behavior counts. Details: [Interrupts and exceptions](../03_exec/interrupts_and_exceptions.md).
 
 ### K4: Extended Memory Policies
 
-`Map()` of an extended memory object allocates missing pages only if the policy is `EXTMEMPOLICY_DELAYED`. If a page is missing under another policy, it goes on with a NULL pointer and stores to offset 12 of it, in supervisor mode. This hits `EXTMEMPOLICY_ACCESS`: alone, it died with DAR 0x0000000C, in 54.57 as well. `EXTMEMPOLICY_IMMEDIATE` works; the object was mapped, written and unmapped.[^k4] Use DELAYED. Details: [Virtual memory and pager](../03_exec/virtual_memory_pager.md).
+**Affected**: kernel 53.89, 54.30, 54.57 · **Real hardware**: code · **State**: open
+
+An *extended memory object* is memory without a fixed address, which a program sees through a window ([Virtual Memory and Pager](../03_exec/virtual_memory_pager.md)). Its policy says when it gets its pages. With `EXTMEMPOLICY_ACCESS` alone, `Map()` crashes in the kernel, with DAR 0x0000000C, in 54.57 as well.
+
+What to do: use `EXTMEMPOLICY_DELAYED`. `EXTMEMPOLICY_IMMEDIATE` works too; the object was mapped, written and unmapped.
+
+**Cause.** `Map()` allocates missing pages only if the policy is DELAYED. If a page is missing under another policy, it goes on with a NULL pointer and stores to offset 12 of it, in supervisor mode.[^k4]
 
 ### K5: Wrong Statements in Crash Reports
 
+**Affected**: kernel 53.89, 54.30, 54.57 · **Real hardware**: code · **State**: the wrong "load" is fixed in 54.30, the rest is open
+
 The report itself contains errors, and they send you in the wrong direction:
 
-- "Access was a load operation" is printed also if the instruction is a store. The kernel 53.89 tests the wrong bit. **Fixed in 54.30.**
-- "Access not allowed by page protection" is printed together with "Page not found", which cannot both be the reason. The same in 54.57.
-- The number after "section n @" is too small, in all three kernels: by 4 with 53.89, and with 54.30 and 54.57 by 4 or, where the report says "section **0**", by 0x24. For `C:ForEach` it said "0xB68", and the instruction is at 0xB8C. Compare the instruction words in the report with your disassembly before you trust the number.
-- The function that called the kernel, or that called the crashed function, can be missing in the full stack trace, while the kernel's "Temporary stack trace" shows it.
+- **A store is called a load.** "Access was a load operation" is printed also if the instruction is a store. The kernel 53.89 tests the wrong bit. Fixed in 54.30.
+- **Two reasons at once.** "Access not allowed by page protection" is printed together with "Page not found", which cannot both be the reason. The same in 54.57.
+- **Offsets are too small.** The number after "section n @" is too small by 4 with 53.89. With 54.30 and 54.57 it is too small by 4 or, where the report says "section **0**", by 0x24. For `C:ForEach` it said "0xB68", and the instruction is at 0xB8C.
+- **A caller is missing.** The function that called the kernel, or that called the crashed function, can be missing in the full stack trace, while the kernel's "Temporary stack trace" shows it.
 
-How to work with such a report: [Reading crash logs](crash_logs.md).[^k5]
+What to do: compare the instruction words in the report with your disassembly before you trust an offset. How to work with such a report: [Reading crash logs](crash_logs.md).[^k5]
 
 ### K6: Crash Report Cut Off
 
-If the instruction pointer is not a readable address, the reporter reads from it to disassemble and causes a second exception. The kernel notices the recursion and stops the report. This happened in four of four jumps to address 0. The registers are printed before that point; LR shows where the wrong call was made.
+**Affected**: kernel 53.89 · **Real hardware**: likely · **State**: fixed in 54.30 (FE Update 2)
 
-**Fixed in 54.30:** the report says "No Disassembly (ISI)" and goes on with registers, stack trace, the code around LR and the task lists. The change log of FE Update 2 does not mention it.[^k6]
+After a jump to address 0 the crash report has no disassembly and no stack trace. This happened in four of four such jumps.
+
+What to do: the registers are printed before the report stops; LR shows where the wrong call was made.
+
+**Cause.** If the instruction pointer is not a readable address, the reporter reads from it to disassemble and causes a second exception. The kernel notices the recursion and stops the report. 54.30 says "No Disassembly (ISI)" instead and goes on with registers, stack trace, the code around LR and the task lists. The change log of FE Update 2 does not mention the repair.[^k6]
 
 ### K7: Extended Memory When No Page Is Left
 
-An extended memory object gets its memory page by page. Two functions of the kernel ask for a physical page and store the answer **without looking at it**. If no page is left, the answer is 0, and 0 becomes the physical address of the page. The object then has a mapping to physical address 0, where the exception vectors of the processor are. The first write to this part of the object overwrites them, and the next interrupt or system call ends the system.
+**Affected**: kernel 53.89, 54.30, 54.57 · **Real hardware**: code · **State**: open in all three
 
-`ram-handler` keeps the contents of files in such objects, so the trigger is a program that writes a large file to `RAM:`. With 54.57 it took about 1400 MB. The serial log ended with this line, and the first 4 KB of memory contained zeros, as the file did:
+A program writes a large file to `RAM:`, and the memory runs out. You would expect the error "disk full". Instead the machine stands still. There is no Grim Reaper and no error code: the program that writes gets no chance to see that the disk is full.
+
+What to do: before you write much to `RAM:`, compare the size with `AvailMem(MEMF_ANY)` and leave a generous rest, for example 200 MB. Never grow a file in `RAM:` by `ChangeFileSize()` to a size that comes from outside without this test. For your own extended memory objects the same rule holds.
+
+**Cause.** `ram-handler` keeps the contents of files in extended memory objects (see [K4](#k4-extended-memory-policies)), which get their memory page by page. Two functions of the kernel ask for a physical page and store the answer **without looking at it**. If no page is left, the answer is 0, and 0 becomes the physical address of the page.
+
+At physical address 0 are the exception vectors, the code that the processor jumps to at every interrupt and system call. The first write to this part of the object overwrites them, and the next interrupt or system call ends the system.
+
+**Seen.** With 54.57 it took about 1400 MB. The first 4 KB of memory contained zeros, as the file did, and the serial log ended with this line:
 
 ```text
 [_impl_PageBackendAlloc] ***Warning: Hit high reserve (127 remaining in pool)
 ```
 
-There is no Grim Reaper and no error code: the program that writes gets no chance to see that the disk is full. The kernels 53.89 and 54.30 hung in the same kind of test, once each. The same two places are in the kernels for all other machines, from FE Update 1 to FE Update 3; which address is hit first depends on the program.[^k7]
-
-What to do: before you write much to `RAM:`, compare the size with `AvailMem(MEMF_ANY)` and leave a generous rest, for example 200 MB. Never grow a file in `RAM:` by `ChangeFileSize()` to a size that comes from outside without this test. For your own extended memory objects the same rule holds.
+The kernels 53.89 and 54.30 hung in the same kind of test, once each. The same two places are in the kernels for all other machines, from FE Update 1 to FE Update 3; which address is hit first depends on the program.[^k7]
 
 ### K8: Program Exceptions Jump to Address 0
 
-"Program exception" is the processor's class for illegal instructions, privileged instructions in user mode, `trap` instructions and floating-point errors (vector 0x700). The kernel looks up the handler in a table. Up to 53.89 the table was at a fixed address. In 54.28 and 54.30 a variable holds a *pointer* to the table, but the code for this vector still uses the address of the variable as if the table were there:
+**Affected**: X5000 kernels 54.28, 54.30 · **Real hardware**: code · **State**: came with FE Update 2, fixed in 54.57
 
-| Kernel | Code for the table (stock, link address) | Effect |
-|---|---|---|
-| 53.89 | address of the table (0x010030F0 to 0x01003178) | correct |
-| 54.28, 54.30 | address of the **pointer** 0x010A2108 (0x01005DA4 to 0x01005E34) | takes two unrelated words behind the pointer for the data and the function of the handler, and calls 0 |
-| 54.57 | loads the pointer (0x01005FF4 to 0x01006084) | correct up to the call, then [K9](#k9-return-from-a-trap-handler) |
+"Program exception" is the processor's class for illegal instructions, privileged instructions in user mode, `trap` instructions and floating-point errors (vector 0x700). A task can install a handler for them. In 54.30 the handler is not called: a program with a handler for `TRAPNUM_TRAP` and one `trap` instruction died with `ip` 0x00000000. In 53.89 the handler ran and the program went on.
 
-<img src="assets/k8_table_or_pointer.svg" width="990" alt="Kernel 53.89 goes straight to the table and the handler runs; 54.28 and 54.30 treat the pointer variable as the table and call address 0; 54.57 follows the pointer, but the return from the handler fails">
-
-*In the middle row the kernel takes the pointer for the table itself. In the last row the handler runs, and the return from it fails.*
-
-A program with a handler for `TRAPNUM_TRAP` and one `trap` instruction died with `ip` 0x00000000 in 54.30; in 53.89 the handler ran and the program went on. The code does not ask first whether the task has a handler, so an illegal instruction in any program should end in the same way.
-
-**Only the X5000 is affected.** The kernels for the other machines in the same packages take the table correctly, and they have no code like K9. On the Pegasos II and Sam460ex with 54.30, and on Classic with 53.70, handlers for a `trap`, an illegal and a privileged instruction all ran and the program went on.[^k8]
+The code does not ask first whether the task has a handler, so an illegal instruction in any program should end in the same way.
 
 What to do: do not use these exceptions as a test in a program. In a crash report of 54.30 with `ip` 0, also look for an illegal instruction or a `trap`; see [Traps](../03_exec/interrupts_and_exceptions.md#handlers-for-illegal-instructions-are-broken-in-5430-and-5457).
 
+**Cause.** The kernel looks up the handler in a table. Up to 53.89 the table was at a fixed address. In 54.28 and 54.30 a variable holds a *pointer* to the table, but the code for this vector still uses the address of the variable as if the table were there. It takes two unrelated words behind the pointer for the data and the function of the handler, and calls 0.
+
+<img src="assets/k8_table_or_pointer.svg" width="990" alt="Kernel 53.89 goes straight to the table and the handler runs; 54.28 and 54.30 treat the pointer variable as the table and call address 0; 54.57 follows the pointer, but the return from the handler fails">
+
+*In the middle row the kernel takes the pointer for the table itself. In the last row the handler runs, and the return from it fails, which is [K9](#k9-return-from-a-trap-handler).*
+
+| Kernel (stock) | What the code loads | Where |
+|---|---|---|
+| 53.89 | address of the table: correct | 0x010030F0 to 0x01003178 |
+| 54.28, 54.30 | address of the **pointer** 0x010A2108 | 0x01005DA4 to 0x01005E34 |
+| 54.57 | the pointer: correct up to the call | 0x01005FF4 to 0x01006084 |
+
+**Only the X5000 is affected.** The kernels for the other machines in the same packages take the table correctly, and they have no code like K9. On the Pegasos II and Sam460ex with 54.30, and on Classic with 53.70, handlers for a `trap`, an illegal and a privileged instruction all ran and the program went on.[^k8]
+
 ### K9: Return from a Trap Handler
 
-In 54.57 the handler for a `trap` instruction runs, and the task dies when it returns. Directly behind the call of the handler is code for another case: it skips one instruction by adding 4 to `ip` in the saved context. It expects the address of the context in r3. A branch for one special instruction jumps there with the right r3. The normal return from the handler runs into the same code, and then r3 is the **result of the handler**.
+**Affected**: X5000 kernel 54.57; the same code in 54.28 and 54.30 · **Real hardware**: code · **State**: open
 
-In our test the handler for `TRAPNUM_TRAP` returned 1. The kernel then read address 1 + 12, and the task was suspended:
+In 54.57 the handler for a `trap` instruction runs, but the task dies when the handler returns. In our test the handler for `TRAPNUM_TRAP` returned 1, and the task was suspended:
 
 ```text
 [HAL_SuspendTaskWithUpdate] Suspending 0x6DD3C930 with state=2, DAR=0x0000000D, at IP=0x01808D00, LR=0x01808D00
 ```
 
-Handlers for a data access (`TRAPNUM_DATA_SEGMENT_VIOLATION`) use another path and work in all three kernels.[^k9] What to do: use only those, and ask `GetCPUInfoTags()` for the abilities of the processor.
+What to do: use only handlers for a data access (`TRAPNUM_DATA_SEGMENT_VIOLATION`). They use another path and work in all three kernels. To learn what the processor can do, ask `GetCPUInfoTags()` instead of trying an instruction.
+
+**Cause.** Directly behind the call of the handler is code for another case: it skips one instruction by adding 4 to `ip` in the saved context. It expects the address of the context in r3. A branch for one special instruction jumps there with the right r3. The normal return from the handler runs into the same code, and then r3 is the **result of the handler**. With the result 1, the kernel read address 1 + 12.[^k9]
 
 ### K10: Zero Bytes of Executable Memory
 
-53.89 does not test the size. A request that is served with whole pages then asks for 0 pages, and the kernel uses the index −1 in a table of caches. What it finds there is no semaphore:
+**Affected**: kernel 53.89 · **Real hardware**: code · **State**: fixed in 54.30
+
+`AllocVecTags()` with size 0 and `MEMF_EXECUTABLE` crashes in the kernel with a lock held:
 
 ```text
 [_impl_ObtainSemaphore:108] *** WARNING: "Semaphore might be uninitialized", called from 0x0184B7A8
 [HAL_SuspendTaskWithUpdate] Suspending 0x5BB8AC40 with state=2, DAR=0xC1E4022E, at IP=0x0181CAA8, LR=0x0182C9C4
 ```
 
-The report then broke off at "Registers pointing to code:", as in K2, and the system did not recover. By the code, `AVT_Alignment` above 16 takes the same path; plain shared memory of size 0 gave a valid pointer. **54.30 and 54.57 return NULL** for every type.[^k10] Test the size before the call, see [Memory](../03_exec/memory.md).
+The report then broke off at "Registers pointing to code:", as in K2, and the system did not recover. **54.30 and 54.57 return NULL** for every type.
+
+What to do: test the size before the call, see [Memory](../03_exec/memory.md).
+
+**Cause.** 53.89 does not test the size. A request that is served with whole pages then asks for 0 pages, and the kernel uses the index −1 in a table of caches. What it finds there is no semaphore. By the code, `AVT_Alignment` above 16 takes the same path; plain shared memory of size 0 gave a valid pointer.[^k10]
 
 ### K11: CacheClearE() for Generated Code
 
-`CacheClearE(address, length, CACRF_ClearI)` must write new instructions from the data cache to memory for the whole range before it invalidates the instruction cache. The loop for the first half compares the end address with itself, `cmplw r4,r4`, and so it stops after the first line. A code generator can then work for short functions and fail for a longer one, if its later lines are still only in the data cache.
+**Affected**: kernels 53.89, 54.30, 54.57 for X5000, Sam440 and Sam460 · **Real hardware**: code · **State**: open, easy way round
 
-The kernels for X5000, Sam440 and Sam460 have this error, those for AmigaOne, Pegasos II, Classic and X1000 compare correctly. It was found by **reading the code only**: the emulators keep no separate caches, so no test can show the effect there.[^k11]
+A program that writes machine code must call `CacheClearE()` before it runs the code. With the flag `CACRF_ClearI` alone, the call writes back only the first cache line, and the CPU may execute old instructions. A code generator can then work for short functions and fail for a longer one, if its later lines are still only in the data cache.
 
 What to do: pass `CACRF_ClearD | CACRF_ClearI`. This path has the correct loop on all machines.
 
+**Cause.** The function must write new instructions from the data cache to memory for the whole range before it invalidates the instruction cache. The loop for this first half compares the end address with itself, `cmplw r4,r4`, and so it stops after the first line. The kernels for AmigaOne, Pegasos II, Classic and X1000 compare correctly.
+
+The error was found by **reading the code only**: the emulators keep no separate caches, so no test can show the effect there.[^k11]
+
 ### K12: Start Values of the Floating-Point Registers
 
-The kernel gives a new process no defined floating-point state. A program can therefore calculate with another rounding mode than the one it expects. Whether this is an error or an undocumented rule cannot be decided from the outside: no document of the SDK mentions it.
+**Affected**: all kernels examined · **Real hardware**: code · **State**: open, easy way round
+
+The kernel gives a new process no defined floating-point state. The process can start with the rounding mode and the register contents of another one, and so calculate with another rounding mode than it expects. Whether this is an error or an undocumented rule cannot be decided from the outside: no document of the SDK mentions it.
+
+What to do: set FPSCR, the register with the rounding mode, at the start of each process that depends on it, and never read a vector register before writing it. Example in [Floating Point and Vectors](../17_powerpc/floating_point_and_vectors.md#complete-example-rounding-mode-and-run-time-choice).
+
+Each run of the test started 40 processes on the native machines; on Classic there were 200:
 
 | Machine | What a new process finds |
 |---|---|
-| X5000, 54.30 | in 22 to 26 of 40 processes the rounding mode and `f14` of the parent |
-| Pegasos II, 54.30 | the same, 18 to 24 of 40; the parent's vector register `v20` in 40 of 40 |
-| Sam460ex, 54.30 | the same, 17 to 21 of 40 |
+| X5000, 54.30 | in 22 to 26 of 40 the rounding mode and `f14` of the parent |
+| Pegasos II, 54.30 | the same in 18 to 24 of 40; the parent's vector register `v20` in 40 of 40 |
+| Sam460ex, 54.30 | the same as on the X5000 in 17 to 21 of 40 |
 | Classic, 53.70 | zeros in 195 of 200, random values in 5, also in FPSCR; never the values of the parent |
-| AmigaOne, X1000, Sam440 with 53.89, 54.30, 54.57; the native machines above with 53.89, 54.57 | not tested; the kernel has the same handler as above |
 
-What to do: set FPSCR at the start of each process that depends on it, and never read a vector register before writing it. Example in [Floating Point and Vectors](../17_powerpc/floating_point_and_vectors.md#example-rounding-mode-and-run-time-choice).[^k12]
+Not tested, but with the same handler in the kernel: AmigaOne, X1000 and Sam440 with 53.89, 54.30 and 54.57, and the native machines of the table with 53.89 and 54.57.[^k12]
 
 ### K13: performancemonitor.resource
 
-Three functions of the resource do something else than they promise:
+**Affected**: version 54.1 on the X5000, 52.1 on Pegasos II and Classic · **Real hardware**: code; for `CounterGet()` unknown · **State**: open; new on the X5000 with FE Update 3
 
-| Function | Error | Machines and versions |
-|---|---|---|
-| `SetBreakpoint()` | for a data breakpoint it writes SPR 1013. This is the breakpoint register of the older cores; on the e5500 it is BUCSR, the control of branch prediction. An instruction breakpoint does nothing | X5000, 54.1 in kernel 54.57; read in the code, not tried |
-| `CounterControl()` | returns TRUE for an item that the counter cannot count, against its autodoc, and puts −1 into the control register | X5000, 54.1 in kernel 54.57, read in the code; Pegasos II, 52.1 in 54.30, and Classic, 52.1 in 53.70, tested |
-| `CounterGet()` | reads SPR 937, 938, 941 and 942, which the 604e manual does not list; privilege violation | Classic, 52.1 in kernel 53.70, tested on the emulated CyberStormPPC; same instructions in 54.57 |
+This resource gives access to the event counters of the processor. Three of its functions do something else than they promise.
 
-On the Pegasos II the value −1 probably also spills into other fields of the control register. After one such call, and valid calls after it, MMCR0 read 0x87FFE042, where only the lowest bits belong to the selected events. The privilege violation in the last row is the answer of the emulator; a real 604e may report an illegal instruction instead, or something else.[^k13]
+**`SetBreakpoint()`** writes the wrong register on the X5000. For a data breakpoint it uses SPR 1013. This is the breakpoint register of the older cores; on the e5500 it is BUCSR, the control of branch prediction. An instruction breakpoint does nothing. This was read in the code of 54.1 in kernel 54.57, not tried.
+
+**`CounterControl()`** returns TRUE for an item that the counter cannot count, against its autodoc, and puts −1 into the control register. This was tested on the Pegasos II (52.1 in 54.30) and Classic (52.1 in 53.70), and read in the code for the X5000 (54.1 in 54.57). On the Pegasos II the value −1 probably also spills into other fields of the control register. After one such call, and valid calls after it, MMCR0 read 0x87FFE042, where only the lowest bits belong to the selected events.
+
+**`CounterGet()`** crashes on the emulated CyberStormPPC with a privilege violation (52.1 in 53.70). It reads SPR 937, 938, 941 and 942, which the 604e manual does not list; the same instructions are in 54.57. The violation is the answer of the emulator; a real 604e may report an illegal instruction instead, or something else.[^k13]
 
 What to do: do not call `SetBreakpoint()` on an X5000. Ask `CounterMatch()` before each `CounterControl()`. Leave the resource alone if `GCIT_Family` is `CPUFAMILY_60X`. Details in [Performance](../17_powerpc/performance.md#rules-of-the-resource).
 
@@ -218,15 +307,21 @@ What to do: do not call `SetBreakpoint()` on an X5000. Ask `CounterMatch()` befo
 
 ### L1: Missing Shared Object
 
-If a shared object that a program needs is missing, the requesters "Failed to load shared object ..." appear as they should. After that the error path frees the address 0x74652031, which is the text "te 1" and no pointer. The result is Guru 0100000F, and with the stock kernel the freeze of K2. The call comes from elf.library and passes through code of SetPatch; which of the two supplies the wrong address is not known.
+**Affected**: elf.library or SetPatch, disk of 2021 · **Real hardware**: likely · **State**: not seen with elf.library 54.5; stated as fixed there
 
-With elf.library 54.5 a program with a missing object, and one whose shared object needs a missing object, ended with an error message and "file is not executable", and the system went on. The change log of FE Update 3 states the repair. The old version was not run with the same two programs, so this is no proof that the path of the first observation is gone.[^l1]
+If a shared object that a program needs is missing, the requesters "Failed to load shared object ..." appear as they should. After that comes Guru 0100000F, and with the stock kernel the freeze of [K2](#k2-alert-with-the-memory-lock-held).
 
 What to do: install the missing object. The list of needed objects of a program is in its dynamic section, see [Shared objects](../04_executables/shared_objects.md).
 
+**Cause.** The error path frees the address 0x74652031, which is the text "te 1" and no pointer. The call comes from elf.library and passes through code of SetPatch; which of the two supplies the wrong address is not known.
+
+**In FE Update 3.** With elf.library 54.5 a program with a missing object, and one whose shared object needs a missing object, ended with an error message and "file is not executable", and the system went on. The change log states the repair. The old version was not run with the same two programs, so this is no proof that the path of the first observation is gone.[^l1]
+
 ### L2: `libz.so.1` Is Missing
 
-`SYS:SObjs` of the examined disk contains `libz.so.1.2.3` but not the name `libz.so.1` that `libpython25.so` asks for. `C:Python` then fails with L1. One command repairs it:
+**Affected**: system disk of 2021 · **Real hardware**: code (content of the disk) · **State**: fixed by one copy command; FE Updates 2 and 3 set the links
+
+`C:Python` does not start and fails with [L1](#l1-missing-shared-object). `SYS:SObjs` of the examined disk contains `libz.so.1.2.3` but not the name `libz.so.1` that `libpython25.so` asks for. One command repairs it:
 
 ```sh
 Copy SYS:SObjs/libz.so.1.2.3 SYS:SObjs/libz.so.1
@@ -238,11 +333,17 @@ The defect belongs to this disk of 2021; an installed system was not checked. Th
 
 ### F1: RAM Disk and 4 GiB Offsets
 
-`ChangeFilePosition()` to 4 GiB + 5 in a file of 10 bytes on `RAM:` succeeds, and the position is 5. The handler uses only the low 32 bits, in version 53.172 as in 54.24 of FE Update 2 and 3. FastFileSystem and SmartFilesystem return an error, as they should.[^f1] Do not test 64-bit file code on `RAM:`. Details: [DOS overview](../05_dos/dos_overview.md).
+**Affected**: ram-handler 53.172, 54.24 · **Real hardware**: likely · **State**: open
+
+`ChangeFilePosition()` to 4 GiB + 5 in a file of 10 bytes on `RAM:` succeeds, and the position is 5. The handler uses only the low 32 bits, in version 53.172 as in 54.24 of FE Update 2 and 3. FastFileSystem and SmartFilesystem return an error, as they should.[^f1]
+
+What to do: do not test 64-bit file code on `RAM:`. Details: [DOS overview](../05_dos/dos_overview.md).
 
 ### F2: ForEach
 
-`ForEach i FROM 1 TO 3 COM "Echo n$i"` crashes with an access through a null pointer. `C:ForEach` checks that `FROM` and `TO` were given and then reads the number for `STEP` through its pointer without a check. Without `STEP` the pointer is NULL. **With `STEP` the loop works**, in 53.3 and in 53.4:[^f2]
+**Affected**: `C:ForEach` 53.3, 53.4 · **Real hardware**: code for 53.4 · **State**: open, easy way round
+
+`ForEach i FROM 1 TO 3 COM "Echo n$i"` crashes with an access through a null pointer. **With `STEP` the loop works**, in 53.3 and in 53.4:
 
 ```sh
 ForEach i FROM 1 TO 3 STEP 1 COM "Echo n$i"
@@ -250,84 +351,124 @@ ForEach i FROM 1 TO 3 STEP 1 COM "Echo n$i"
 
 `Lab` and `Skip BACK` with `Eval` do the same job, see [Shell and scripts](../05_dos/shell_and_scripts.md).
 
+**Cause.** The command checks that `FROM` and `TO` were given and then reads the number for `STEP` through its pointer without a check. Without `STEP` the pointer is NULL.[^f2]
+
 ### F3: SmartFilesystem Above 2 TiB
 
-A partition that began at block 6442450944 of a sparse 5 TiB disk was formatted with SFS\2. The writes went to block 2147483648, which is the same number without its upper bits. Whatever lies there is overwritten, and no error is reported.
+**Affected**: SmartFilesystem 1.293 (Enhancer Software) · **Real hardware**: likely · **State**: open; 1.290 of AmigaOS not tested
 
-The version tested, SmartFilesystem 1.293, **is not a file of AmigaOS**. It comes from the Enhancer Software package; the discs and updates of AmigaOS have 1.290 or older, and the X5000 disc has none. Whether 1.290 has the same defect was not tested. p5020sata.device itself reads above 2 TiB correctly.[^f3]
+On a partition that lies beyond 2 TiB of the disk, writes go to the wrong blocks. Whatever lies there is overwritten, and no error is reported: **data loss**.
 
 What to do: keep every partition below 2 TiB, counted from the start of the disk. Details: [Disks and Partitions](../09_devices/disks_and_partitions.md#large-disks).
 
+**Seen.** A partition that began at block 6442450944 of a sparse 5 TiB disk was formatted with SFS\2. The writes went to block 2147483648, which is the same number without its upper bits. p5020sata.device itself reads above 2 TiB correctly.
+
+The tested version **is not a file of AmigaOS**. It comes from the Enhancer Software package; the discs and updates of AmigaOS have 1.290 or older, and the X5000 disc has none. Whether 1.290 has the same defect was not tested.[^f3]
+
 ### F4: Other Limits Above 2 TiB
 
-`usbdisk.device` 53.83 returns error −5 for reads beyond block 2^32. `mounter.library` describes a GPT (GUID partition table) partition on a SATA disk of that size with a geometry that does not fit the device. The partition then appears as "Uninitialized", and formatting it would write to the wrong place. The advice is the same as for F3.[^f4]
+**Affected**: mounter.library, usbdisk.device 53.83 · **Real hardware**: likely · **State**: mounter open, unchanged file; USB: 53.86 not tested
+
+Two more modules fail on such large disks, and the advice is the same as for F3.
+
+`mounter.library` describes a GPT (GUID partition table) partition on a SATA disk of that size with a geometry that does not fit the device. The partition then appears as "Uninitialized", and formatting it would write to the wrong place. `usbdisk.device` 53.83 returns error −5 for reads beyond block 2^32.[^f4]
 
 ### F5: Relative Soft Links in the Root of RAM:
+
+**Affected**: dos.library 53.158 with ram-handler 53.172 · **Real hardware**: likely · **State**: fixed in FE Update 2
+
+A soft link in the root of `RAM:` whose target is a relative path cannot be locked or opened; the error is 205, object not found. For the old system, make links with an absolute target.
 
 The same program ran on three systems. It made a drawer `RAM:kq` with a file `f` and soft links to both:
 
 | Link, target text | dos 53.158, ram-handler 53.172 | dos 54.112 and 54.136, ram-handler 54.24 |
 |---|---|---|
-| `RAM:kl1`, "kq" | `Lock()` fails, error 205 (object not found) | works |
-| `RAM:kl3`, "kq/f" | `Lock()` and `Open()` fail, error 205 | works |
+| `RAM:kl1`, "kq" | `Lock()` fails | works |
+| `RAM:kl3`, "kq/f" | `Lock()` and `Open()` fail | works |
 | `RAM:kl2`, "RAM:kq" | works | works |
 | `RAM:kl1/f`, through the first link | works | works |
 
-Which of the two modules was at fault was not examined.[^f5] For the old system, make links with an absolute target.
+Which of the two modules was at fault was not examined.[^f5]
 
 ### F6: NGFS Loses Changes at Dismount
 
-NGFS writes its cache 1.5 s after the last change. `FlushVolume()`, `Inhibit()` and `ACTION_FLUSH` return success without writing, and `DismountDevice()` frees the cache. A file that was written, closed and "flushed" was gone after an immediate dismount in two of two runs, also with a pause of 1 s; with 2 s it was there. A reset in this time should lose the same changes.[^f6]
+**Affected**: NGFileSystem 54.34 · **Real hardware**: code · **State**: open, unchanged file
+
+A file that was written, closed and "flushed" with `FlushVolume()` was gone after an immediate `DismountDevice()`: **data loss**, in two of two runs, also with a pause of 1 s. With 2 s it was there.
 
 What to do: stop writing, **wait two seconds**, then dismount, reset or switch off. Details: [FlushVolume() Does Not Flush](../05_dos/ngfs.md#flushvolume-does-not-flush).
 
+**Cause.** NGFS writes its cache 1.5 s after the last change. `FlushVolume()`, `Inhibit()` and `ACTION_FLUSH` return success without writing, and `DismountDevice()` frees the cache. A reset in this time should lose the same changes.[^f6]
+
 ### F7: NGFS with an Invalid Root Directory
 
-NGFS mounts a volume with a damaged root directory without a message to the user. The first access stores an error number through a NULL pointer. The code of the file system runs in the calling program, so this *program* crashes, in our case Workbench. It keeps the semaphore of the volume, and every later access waits. The log has one hint:
+**Affected**: NGFileSystem 54.34 · **Real hardware**: code · **State**: open, unchanged file
+
+NGFS mounts a volume with a damaged root directory without a message to the user. Then every program that touches the volume crashes or waits forever, in our case Workbench first. The log has one hint:
 
 ```text
 Assert 'ValidRelAddress (gd, address)' failed at src/objutil.c:35
 ```
 
-The directory was damaged for the test, by an interrupted write over the journal. Whether a real drive can leave this state is not known.[^f7] What to do: restart, and do not access this volume from programs with unsaved work. No repair was tested. Details: [The Journal Overwrites Itself](../05_dos/ngfs.md#the-journal-overwrites-itself).
+What to do: restart, and do not access this volume from programs with unsaved work. No repair was tested. Details: [The Journal Overwrites Itself](../05_dos/ngfs.md#the-journal-overwrites-itself).
+
+**Cause.** The first access stores an error number through a NULL pointer. The code of the file system runs in the calling program, so this *program* crashes. It keeps the semaphore of the volume, and every later access waits.
+
+The directory was damaged for the test, by an interrupted write over the journal. Whether a real drive can leave this state is not known.[^f7]
 
 ### F8: NGFCheck Repairs Only a Part
 
-After a simulated power cut, 98 blocks of a file were marked as free. `NGFCheck` reported them. After `Repair` the last 37 were still free, and the next check said "looks OK" with return code 0. A new file then got these blocks.[^f8]
+**Affected**: `C:NGFCheck` 54.23 · **Real hardware**: likely · **State**: open, unchanged file
+
+After a repair, some blocks of a file can still be marked as free. A new file then gets these blocks and overwrites the old one: **data loss** later.
 
 What to do: read the text of the report, not the return code. Copy a file that is reported as "not allocated" to another volume. Details: [Checking: NGFCheck](../05_dos/ngfs.md#checking-ngfcheck).
 
+**Seen.** After a simulated power cut, 98 blocks of a file were marked as free. `NGFCheck` reported them. After `Repair` the last 37 were still free, and the next check said "looks OK" with return code 0. A new file then got these blocks.[^f8]
+
 ### F9: Hard Links in the Root of RAM:
 
-`MakeLink()` with `LINK_HARD` and a name directly in the root, such as `RAM:link`, crashes in ram-handler 54.24. DOS passes no directory lock for the root, and `FSCreateHardLink()` reads offset 12 from it without a test:
+**Affected**: ram-handler 54.24 · **Real hardware**: code · **State**: open, easy way round; **new in FE Update 2**
+
+`MakeLink()` with `LINK_HARD` and a name directly in the root, such as `RAM:link`, crashes the calling program and blocks `RAM:`. In the test the system answered no further job until it was restarted:
 
 ```text
 DAR=0x0000000C, ram-handler.kmod+0x4644
 ```
 
-The code of the handler runs in the calling program, so this *program* crashes. It keeps the lock of the file system, and in the test the system answered no further job until it was restarted. ram-handler 53.172 does not have this access. FE Update 3 contains no ram-handler, so the defect stays.[^f9]
-
 What to do: create the link in a subdirectory; `RAM:d/link` works. Details: [Hard Links on RAM:](../05_dos/examining_objects.md#hard-links-on-ram).
+
+**Cause.** DOS passes no directory lock for the root, and `FSCreateHardLink()` reads offset 12 from it without a test. The code of the handler runs in the calling program, so this *program* crashes, and it keeps the lock of the file system. ram-handler 53.172 does not have this access. FE Update 3 contains no ram-handler, so the defect stays.[^f9]
 
 ### F10: WaitForChildExit() Misses the End of a Child
 
-Between its check and its sleep, `WaitForChildExit()` of dos.library 54.112 pauses for 10 ticks. A child that ends in this time is missed, and the parent sleeps until some other process starts or ends. Children that ended 0, 4 or 7 ticks after the call were noticed only after 3.5 s, when another process of the test ended; with 12 ticks and more the call returned in time. Without another process nothing limits the wait.
+**Affected**: dos.library 54.112 · **Real hardware**: code · **State**: stated as fixed in 54.120 (FE Update 3); easy way round
 
-The autodoc knows the gap, calls it "remotely possible" and limits it to versions before 54.120. 54.136 was not tested for it. In 53.158 the function is only a stub.[^f10]
+`WaitForChildExit()` waits without a limit if the child ends within 0.2 s after the call. The parent then sleeps until some other process starts or ends.
 
 What to do: call `CheckForChildExit()` in a loop with a short `Delay()`, or wait for the death message. Details: [WaitForChildExit() and CheckForChildExit()](../05_dos/dos_internals.md#waitforchildexit-and-checkforchildexit).
+
+**Cause.** Between its check and its sleep, the function pauses for 10 ticks. A child that ends in this time is missed. Children that ended 0, 4 or 7 ticks after the call were noticed only after 3.5 s, when another process of the test ended; with 12 ticks and more the call returned in time.
+
+The autodoc knows the gap, calls it "remotely possible" and limits it to versions before 54.120. 54.136 was not tested for it. In 53.158 the function is only a stub.[^f10]
 
 ## Network
 
 ### N1: Name Functions Without Code
 
-`getaddrinfo()`, `freeaddrinfo()`, `gai_strerror()`, `getnameinfo()`, `gethostbyname_r()` and `gethostbyaddr_r()` are declared in the interface. In version 4.307 their slots point to the same function as a reserved slot. It returns 0, and for `getaddrinfo()` 0 means **success**: the program goes on with a NULL list and crashes when it reads it. `gai_strerror()` returns NULL. Use `gethostbyname()` and copy the result. Details: [bsdsocket](../10_networking/bsdsocket.md).
+**Affected**: bsdsocket.library 4.307 · **Real hardware**: code · **State**: fixed in 4.370 (FE Update 3)
 
-**Fixed in 4.370** of FE Update 3: all six have code, and numeric addresses and ports work. The change log does not say so. Test the version before you call them, or ask with `SBTC_HAVE_GETHOSTADDR_R_API`: 4.307 does not know the tag, 4.370 answers TRUE.
+`getaddrinfo()` turns a host name into addresses. In version 4.307 it returns 0, which means **success**, but no result. The program goes on with a NULL list and crashes when it reads it. Five other functions do nothing either: `freeaddrinfo()`, `gai_strerror()`, which returns NULL, `getnameinfo()`, `gethostbyname_r()` and `gethostbyaddr_r()`.
+
+What to do: use `gethostbyname()` and copy the result. Before you call one of the six, test the version, or ask with `SBTC_HAVE_GETHOSTADDR_R_API`: 4.307 does not know the tag, 4.370 answers TRUE. Details: [bsdsocket](../10_networking/bsdsocket.md).
+
+**Cause.** The functions are declared in the interface, but their slots point to the same function as a reserved slot, and it returns 0. In 4.370 all six have code, and numeric addresses and ports work. The change log does not say so.
 
 The function of the C library depends on the same gap, but `getaddrinfo()` of newlib 53.62 (FE Update 2) at least returns an error a program can see, −11 with the text "no reentrant resolve functions".[^n1]
 
 ### N2: Network Interface Added Again
+
+**Affected**: bsdsocket.library 4.307 · **Real hardware**: unknown · **State**: open, cause not found; 4.370 not tested
 
 After `RemoveNetInterface ... FORCE` and a second `AddNetInterface` for the same `rtl8139.device`, the next `ping` crashed inside `bsdsocket.library`:
 
@@ -336,13 +477,17 @@ After `RemoveNetInterface ... FORCE` and a second `AddNetInterface` for the same
 Trap type: DSI exception
 ```
 
-The crashed function returns chains of packet buffers to a free list. In another run, with a test driver and a first `ping` directly after `AddNetInterface`, the same function ran in an endless loop: a buffer in the chain pointed to itself, as it does after being freed twice. Other runs with the same steps worked. Each failure was observed once and the cause is not known.[^n2]
-
 What to do: configure interfaces once, at boot. Restart after removing one.
+
+**What is known.** The crashed function returns chains of packet buffers to a free list. In another run, with a test driver and a first `ping` directly after `AddNetInterface`, the same function ran in an endless loop: a buffer in the chain pointed to itself, as it does after being freed twice. Other runs with the same steps worked. Each failure was observed once and the cause is not known.[^n2]
 
 ### N3: Service Names in getaddrinfo()
 
-With bsdsocket.library 4.370, `getaddrinfo()` accepts a service name, returns 0 for success, and delivers the port 0:
+**Affected**: bsdsocket.library 4.370 · **Real hardware**: likely · **State**: open; new with the repair of N1
+
+`getaddrinfo()` accepts a service name such as "http", returns 0 for success, and delivers the port 0. A `connect()` to port 0 then fails with a message that does not lead to the cause. Without a socket type the call fails altogether.
+
+What to do: **always set `ai_socktype` in the hints**, and pass the port as a decimal number, or replace a port 0 with the result of `getservbyname()`.
 
 | Service, socket type | Result | Port |
 |---|---|---|
@@ -352,42 +497,50 @@ With bsdsocket.library 4.370, `getaddrinfo()` accepts a service name, returns 0 
 | "telnet", 0 | −8 | – |
 | "80", 0, or no hints at all | −8 | – |
 
-`getservbyname("http", "tcp")` in the same program gave 80, so the list of services was readable. By the autodoc an unknown name is an error (`EAI_SERVICE` or `EAI_NONAME`). A `connect()` to port 0 then fails with a message that does not lead to the cause.
+`getservbyname("http", "tcp")` in the same program gave 80, so the list of services was readable. By the autodoc an unknown name is an error (`EAI_SERVICE` or `EAI_NONAME`).
 
 The value −8 is `EAI_SERVICE`. For a number without a socket type the autodoc announces it; ported code that passes NULL for the hints fails for this reason.[^n3]
-
-What to do: **always set `ai_socktype` in the hints**, and pass the port as a decimal number, or replace a port 0 with the result of `getservbyname()`.
 
 ## USB
 
 ### U1: Long Lines in USB Driver Descriptions
 
-An icon can stop the USB stack. At start `usbsys.device` reads all files in `DEVS:USB/fdclasses`, icons included, and a binary file has long "lines". Version 53.22 (FE Update 2) cuts a line at 1024 characters and reports an error in the file. Version 53.31 (FE Update 3) starts with 1028 bytes; for a longer line it allocates **one** larger buffer of 2052 bytes and copies the **whole** line into it. With the line end and the zero byte that follow, a line of 2051 characters or more, counted without its end, writes behind the buffer.
+**Affected**: usbsys.device 53.31 · **Real hardware**: code · **State**: open; **new in FE Update 3**
 
-With a third-party icon, 9418 bytes up to the first line end, "USB stack Process" crashed in every start that was examined:
+An icon can stop the USB stack. At start `usbsys.device` reads all files in `DEVS:USB/fdclasses`, icons included, and a binary file has long "lines". With a third-party icon, 9418 bytes up to the first line end, "USB stack Process" crashed in every start that was examined:
 
 ```text
 [HAL_SuspendTaskWithUpdate] Suspending 0x6DBF5AE0 with state=2, DAR=0x6D6CA000, at IP=0x0187111C, LR=0x01871328
 ```
 
-Keyboard and mouse go on with the simple drivers from the Kickstart; drivers from disk are not started. Without the icon the stack started completely. A shorter line that ends before the next unmapped page should damage foreign memory without a message.[^u1]
+Keyboard and mouse go on with the simple drivers from the Kickstart; drivers from disk are not started. Without the icon the stack started completely.
 
-What to do: keep nothing but driver descriptions in this drawer. Background: [Drivers and Network History](../16_updates/drivers_network_history.md#one-icon-stops-the-usb-stack).
+What to do: keep nothing but driver descriptions in this drawer. Background: [Drivers and Network History](../16_updates/drivers_network_history.md#usb-stack-crash-on-long-lines-in-fdclasses).
+
+**Cause.** Version 53.22 (FE Update 2) cuts a line at 1024 characters and reports an error in the file. Version 53.31 (FE Update 3) starts with 1028 bytes; for a longer line it allocates **one** larger buffer of 2052 bytes and copies the **whole** line into it.
+
+With the line end and the zero byte that follow, a line of 2051 characters or more, counted without its end, writes behind the buffer. A shorter line that ends before the next unmapped page should damage foreign memory without a message.[^u1]
 
 ### U2: hid.usbfd Without nonvolatile.library
 
-If `nonvolatile.library` does not open, `hid.usbfd` 53.23 calls through an interface pointer that is NULL. It crashed twice in one start, once for each device:
+**Affected**: hid.usbfd 53.23 · **Real hardware**: not expected · **State**: open; new in FE Update 3
+
+`hid.usbfd` is the driver for keyboards and mice. If `nonvolatile.library` does not open, version 53.23 calls through an interface pointer that is NULL. It crashed twice in one start, once for each device:
 
 ```text
 USB FD Starter {6D7F4980}: Unable to open nonvolatile.library v52!
 [HAL_SuspendTaskWithUpdate] Suspending 0x6D7F4B00 with state=2, DAR=0x000000CC, at IP=0x7FCE5D4C, LR=0x7FCE2DF8
 ```
 
-`hid.usbfd` 53.14 of FE Update 2 survives the missing library. The library never opens in the emulator, which has no NVRAM (nonvolatile memory). **On a real X5000 we expect it to open**, so this entry is no explanation for trouble on a board. If the message does appear in the log of a board, the driver of FE Update 2 should be the way round.[^u2]
+The library never opens in the emulator, which has no NVRAM (nonvolatile memory). **On a real X5000 we expect it to open**, so this entry is no explanation for trouble on a board.
+
+What to do: if the message does appear in the log of a board, the driver of FE Update 2 should be the way round. Its `hid.usbfd` 53.14 survives the missing library.[^u2]
 
 ## Input, Windows, Locale
 
 ### I1: Nested LockScreen()
+
+**Affected**: intuition.library 54.26, 54.28, 54.33 · **Real hardware**: likely · **State**: open
 
 If a task calls `LockScreen()` twice, the second call returns FALSE, as documented. Shortly after `UnlockScreen()`, input.device takes an exception inside a call from intuition.library:
 
@@ -395,41 +548,71 @@ If a task calls `LockScreen()` twice, the second call returns FALSE, as document
 [HAL_SuspendTaskWithUpdate] Suspending 0x6FF3A540 with state=2, DAR=0x00000000, at IP=0x0181DAA4, LR=0x019EE1B4
 ```
 
-From then on no program can open or close a window; with 54.57, two Shell processes waited for a semaphore that the dead input.device owned. A single lock and unlock is harmless. All three versions of intuition.library, 54.26, 54.28 and 54.33, do this, and the invalid address is not always 0.[^i1] Details: [Intuition](../08_gui/intuition_os4.md#nested-lockscreen).
+From then on no program can open or close a window; with 54.57, two Shell processes waited for a semaphore that the dead input.device owned. All three versions of intuition.library do this, and the invalid address is not always 0.[^i1]
+
+What to do: never lock twice from one task. A single lock and unlock is harmless. Details: [Intuition](../08_gui/intuition_os4.md#nested-lockscreen).
 
 ### I2: Catalogs in UTF-8
 
-`OpenCatalog()` with `OC_WantedCodeSet` 106 passes NULL to `strlen()`. The value 3, US-ASCII, does the same. The crashed task keeps a semaphore of locale.library, so Workbench and the Shells soon wait, too.[^i2] Open the catalog without the tag and convert the strings. Details: [Locale and Character Sets](../11_libraries/locale_and_charsets.md#asking-for-utf-8-crashes).
+**Affected**: locale.library 54.2 · **Real hardware**: code · **State**: open, unchanged file
+
+`OpenCatalog()` crashes when it is asked for UTF-8: with `OC_WantedCodeSet` 106 it passes NULL to `strlen()`. The value 3, US-ASCII, does the same. The crashed task keeps a semaphore of locale.library, so Workbench and the Shells soon wait, too.[^i2]
+
+What to do: open the catalog without the tag and convert the strings. Details: [Locale and Character Sets](../11_libraries/locale_and_charsets.md#asking-for-utf-8-crashes).
 
 ### I3: Mouse Axes in AmigaInput
 
-In event mode, `AIN_ReadDevice()` reported x = 13, y = 0 after a movement of (9, 4), in three of three runs. The events are correct. Use either events or polling, not both. Details: [AmigaInput](../09_devices/amigainput.md).
+**Affected**: Generic_Mouse.driver 52.1 · **Real hardware**: likely · **State**: open, unchanged file
+
+In event mode, `AIN_ReadDevice()` adds the movements of both axes to X. It reported x = 13, y = 0 after a movement of (9, 4), in three of three runs. The events are correct.
+
+What to do: use either events or polling, not both. Details: [AmigaInput](../09_devices/amigainput.md).
 
 ### I4: GetInterface() on keyboard.device
 
-The device exports only `__device`. `GetInterface()` on its base returned 0xFFFFFFFF for `main` and for an invented name; nine other devices returned NULL or a valid pointer. A test for "not NULL" passes, and `DropInterface()` did not return in earlier tests, probably because of this value.[^i4] Use the device through its commands only. Details: [Device Model](../09_devices/device_model.md).
+**Affected**: keyboard.device 53.12 · **Real hardware**: likely · **State**: open, unchanged file; seen in all three systems
+
+The device exports only `__device`. `GetInterface()` on its base returned 0xFFFFFFFF for `main` and for an invented name; nine other devices returned NULL or a valid pointer. A test for "not NULL" passes, and `DropInterface()` did not return in earlier tests, probably because of this value.[^i4]
+
+What to do: use the device through its commands only. Details: [Device Model](../09_devices/device_model.md).
 
 ## Graphics
 
 ### G1: PCIGraphics.card Loses the Start of Video Memory
 
-To read the ROM of the graphics card, the driver changes the mapping of the first 64 KiB of video memory and passes the effective address as the physical one. On the X5000 the two differ. The mapping is not restored correctly, and everything that is written to the first 64 KiB is lost. The hardware pointer image lies there, so you see garbage instead of the mouse pointer.
+**Affected**: PCIGraphics.card 53.15, 53.18 · **Real hardware**: code · **State**: open, unchanged file; a patch exists
 
-It concerns classic Radeon cards (R100 and R200 family) with a ROM. The RadeonHD driver of a normal X5000 does not use this path.[^g1]
+You see garbage instead of the mouse pointer. It concerns classic Radeon cards (R100 and R200 family) with a ROM. The RadeonHD driver of a normal X5000 does not use this path.
+
+**Cause.** To read the ROM of the graphics card, the driver changes the mapping of the first 64 KiB of video memory and passes the effective address, the one a program uses, as the physical one. On the X5000 the two differ. The mapping is not restored correctly, and everything that is written to the first 64 KiB is lost. The hardware pointer image lies there.[^g1]
 
 ### G2: ATIRadeon.chip and PCI Addresses
 
-The driver uses the bus address from `Physical` of a resource range as a pointer. On the X5000 with kernel 53.89 nothing is mapped at this address, and the driver stops with a data storage exception. The driver is active in the kicklayout of the X5000 disc, but only a card of the R100 to R300 families brings it into use.
+**Affected**: ATIRadeon.chip 53.29 · **Real hardware**: code · **State**: open, unchanged file; no effect expected from kernel 54.30 on
 
-From kernel 54.30 on, `Physical` holds the CPU address, the same as `BaseAddress`, so the mistake should have no effect there; the unpatched driver was not tested with it.[^g2] A driver of your own must use `BaseAddress`, see [Graphics Drivers](../06_graphics/graphics_drivers.md#using-the-bus-address-as-a-cpu-pointer) and [PCI Express](../01_hardware/pcie.md).
+On the X5000 with kernel 53.89 the driver stops with a data storage exception at start. It is active in the kicklayout of the X5000 disc, but only a card of the R100 to R300 families brings it into use.
+
+**Cause.** The driver uses the bus address from `Physical` of a resource range as a pointer, and with this kernel nothing is mapped at that address. From kernel 54.30 on, `Physical` holds the CPU address, the same as `BaseAddress`, so the mistake should have no effect there; the unpatched driver was not tested with it.[^g2]
+
+What to do in a driver of your own: use `BaseAddress`, see [Graphics Drivers](../06_graphics/graphics_drivers.md#using-the-bus-address-as-a-cpu-pointer) and [PCI Express](../01_hardware/pcie.md).
 
 ### G3: Negative Offsets in Compositing
 
-ATIRadeon.chip compares negative values of `COMPTAG_OffsetX` and `COMPTAG_OffsetY` as unsigned numbers. The rectangle seems empty; the call returns success and draws nothing.[^g3] Enlarge `COMPTAG_SrcX` and `COMPTAG_SrcY` instead. Details: [Compositing](../06_graphics/compositing.md).
+**Affected**: ATIRadeon.chip 53.29 · **Real hardware**: code · **State**: open, unchanged file
+
+`CompositeTags()` with a negative `COMPTAG_OffsetX` or `COMPTAG_OffsetY` returns success and draws nothing. The driver compares the values as unsigned numbers, so the rectangle seems empty.[^g3]
+
+What to do: enlarge `COMPTAG_SrcX` and `COMPTAG_SrcY` instead. Details: [Compositing](../06_graphics/compositing.md).
 
 ### G4: Forced Software Composition
 
-`CompositeTags()` with `COMPFLAG_ForceSoftware` and a set of mixed source formats jumped to address 0 inside graphics.library. The format that causes it was not isolated. With graphics.library 54.256 each of the 21 source formats alone, copied 1:1 to an ARGB bitmap with this flag, worked. This does not prove a repair: the first test used a mixture and other operations.[^g4] Convert unusual formats to ARGB first.
+**Affected**: graphics.library 54.226 · **Real hardware**: likely · **State**: trigger not isolated; 54.256 passed a simple test
+
+`CompositeTags()` with `COMPFLAG_ForceSoftware` and a set of mixed source formats jumped to address 0 inside graphics.library. The format that causes it was not isolated.
+
+What to do: convert unusual formats to ARGB first.
+
+With graphics.library 54.256 each of the 21 source formats alone, copied 1:1 to an ARGB bitmap with this flag, worked. This does not prove a repair: the first test used a mixture and other operations.[^g4]
 
 ## Suspected, but Not a Defect of AmigaOS
 

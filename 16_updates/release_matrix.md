@@ -1,20 +1,32 @@
 [← Home](../README.md) · [Updates and Releases](README.md)
 
-# Release Matrix — Which AmigaOS 4 Is This?
+# Release Matrix — Dates, Packages, Prerequisites, Module Versions
 
 <!-- type: reference -->
 
 > **Applies to**: AmigaOS 4.0 for Classic Amigas (2007) to AmigaOS 4.1 Final Edition Update 3 (2025)
 
-A crash log says exec 53.89, and you want to know what else was on that system. Or your program needs a function of dos 54.107, and you want to know which update your users must have. Three tables answer most of such questions: one that names a release from three version numbers, one of the packages with date and prerequisite, and one with some fifty modules and their version in each package.
+## Overview
+
+The release matrix lists every release of AmigaOS 4 from 4.0 (2007) to Final Edition Update 3 (2025) that could be examined: its date, its packages, what it requires, which machines it serves, and the version of some fifty modules in it. Use it to name a release from the version numbers in a crash log, or to find out which update contains a module version that your program needs. What the numbers and the `V5x` marks mean is explained in [Versions](../00_overview/os_versions.md); what changed is told in the articles on [4.0 to Update 6](os40_to_update6.md), on the [Final Edition and its Update 1](final_edition_and_update1.md), on [Update 2 of the Final Edition](../00_overview/update2_changes.md) and on [Update 3 of the Final Edition](update3.md).
+
+## Names and Sources
+
+"4.1 Update 3" is from August 2011, "4.1 Final Edition Update 3" from October 2025. This section always writes FE or "Final Edition" for the second line.
 
 The numbers were read from the files on the original discs and in the archives, not from announcements, and that matters. The disc of 4.1 Update 2 calls itself by the number of Update 1, a few Final Edition discs bring back older files than the updates before them, and several files share a version number and differ inside.
 
-"4.1 Update 3" is from August 2011, "4.1 Final Edition Update 3" from October 2025. This section always writes FE or "Final Edition" for the second line. What the numbers and the `V5x` marks mean is explained in [Versions](../00_overview/os_versions.md); what changed is told in the articles on [4.0 to Update 6](os40_to_update6.md), on the [Final Edition and its Update 1](final_edition_and_update1.md), and on [Update 2 of the Final Edition](../00_overview/update2_changes.md).
-
 ## Recognize a Release
 
-Check version.library first and confirm with exec and dos. Single modules can be newer, because AmiUpdate delivered components between releases from 2012 on.[^recognize]
+Three version numbers name a release. A Shell shows them:
+
+```sh
+Version version.library
+Version exec.library
+Version dos.library
+```
+
+Look up version.library first and confirm with exec and dos. Single modules can be newer, because AmiUpdate delivered components between releases from 2012 on.[^recognize]
 
 | version.library | exec | dos | Release |
 |---|---|---|---|
@@ -46,7 +58,7 @@ The release string is less precise than the number. It does not contain the word
 | 4.1 Update 4 | 22 Dec 2011 | archive | 53.25 (9.12.2011) | 53.8 | Update 3 | 3.x ROM files for UAE, vector-port file systems in DOS, fixes |
 | 4.1 Update 5 | 16 Aug 2012; X1000 disc January 2012 (press release of 25 January) | archive | 53.34 (15.7.2012) | 53.10 | Update 4 | DMA copy on the 440EP and 460EX, UDMA by default, camd.library |
 | 4.1 Update 6 | 30 Nov 2012 | archive | none | 53.11 | Update 5 | AmiUpdate and its preferences; 12 program files in total |
-| 4.1 Final Edition | 18 Dec 2014 | discs for Pegasos II, Sam460ex and Classic | 53.70 (16.10.2014) | 53.14 | – | complete system; one graphics.library, new console, extended memory |
+| 4.1 Final Edition | 18 Dec 2014 | discs for Pegasos II, Sam460ex and Classic | 53.70 (16.10.2014) | 53.14 (8.10.2014) | – | complete system; one graphics.library, new console, extended memory |
 | Final Edition, X5000 | 30 Nov 2016, called pre-release | disc 53.25 (28.11.2016) | 53.89 (28.11.2016) | 53.15 (7.5.2016) | – | complete system at the level of FE Update 1, plus X5000 drivers |
 | FE Update 1 | 31 Dec 2016 | archive | 53.89 (28.11.2016) | 53.15 (28.12.2016) | Final Edition | fixes in all areas, MUI 5, MiniGL 2.21 |
 | FE Update 2 | 23 Dec 2020 | archive, two builds | 54.28 (21.12.2020) | 53.17 | FE Update 1 | more than 200 components, new functions in exec and dos |
@@ -57,7 +69,7 @@ Public dates and package dates are different things, and in one case even the pu
 
 The X1000 got its system on discs of its own, which were not available for this comparison. No kernel for it is in Updates 3 to 6. Update 6, which has no kernel at all, is the first archive here that knows the machine; its folders are AmigaOne, AmigaOne X1000, Pegasos II, Sam440EP and Sam460ex, none for Classic Amigas. The first package here with an X1000 kernel is FE Update 1. An X5000, on the other hand, needs no FE Update 1: its disc has that level already, and the archive has no X5000 kernel.
 
-### Final Edition Discs, Real and Rewritten
+### Final Edition Disc Images
 
 The discs of 2014 have a media number per machine: 53.54 for the Pegasos II, 53.58 for the Sam460ex and 53.71 for Classic. The first one is also written on the disc, in `CD-Version.txt`: "AmigaOS-Pegasos2 53.54 (28.10.2014)".
 
@@ -81,7 +93,7 @@ The line of 2011 and 2012 is a strict chain: each archive contains only what cha
 
 The diagram shows the Classic line, where Update 2 came as a disc. On the AmigaOne, Sam440ep and Pegasos II, Update 2 was itself an update and needed Update 1, which had to be installed on a clean partition.[^chain]
 
-### What the Installers Really Test
+### Prerequisite Tests of the Installers
 
 The old archives ask you to check the prerequisite yourself. From FE Update 2 on, the script runs `Version` on `LIBS:version.library` and stops when the number is too low:[^installers]
 
@@ -199,7 +211,7 @@ An installed 4.1 Update 2 does not have the dos of its own disc. The disc starts
 
 The column FE holds for all three discs of 2014. Every module in the tables that is on a disc has the same version on the others and, except for two, the same bytes. The two are the kernel, built per machine, and newlib 53.30, with one build for the Sam460ex and one for the Pegasos II and Classic. The Classic disc has no EHCI, OHCI and UHCI drivers. Outside these tables the discs do differ: see [The Three Discs of 2014](final_edition_and_update1.md#the-three-discs-of-2014-are-not-the-same).
 
-## Same Number, Different File
+## Same Version Number, Different File
 
 A version check cannot see a file that was rebuilt under its old number, and there are more of these than one would like: up to 25 per package, in the column "Same version, other bytes".[^counts]
 
@@ -244,7 +256,7 @@ A newer package can bring an **older** file back. No change log mentions these c
 
 Each time an archive carried a newer file, and the next disc was built without it. The cause is not documented; a disc source tree that did not get the change is the simplest explanation. If a bug that was fixed in Update 3 or 4 is back in the Final Edition, compare the file first. Errors that a *newer* file brought are in [Regressions](regressions.md).
 
-## What Is Missing Here
+## Releases Not Examined
 
 | Release | State |
 |---|---|

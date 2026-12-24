@@ -2,12 +2,12 @@
 
 # Executables, Linking and 68k Code
 
-An AmigaOS 4 program is an ELF file that claims to live at address 0x01000000, and the system moves it somewhere else every time. Next to it, old 68k programs run without anybody starting an emulator. These articles follow a program from the file to its first instruction, and show how to build the other kind of file that the system loads: a library.
+ELF programs, shared objects, the PowerPC ABI, building libraries, running 68k code.
 
-| Article | What you find there |
+| File | Topic |
 |---|---|
-| [ELF Executables](elf_executables.md) | What happens between `LoadSeg()` and `main()`, why `strip -R` ruins a program, and what a seglist looks like now |
-| [Shared Objects](shared_objects.md) | Why a `.so` file is loaded once per program, how symbols are found, and when a library is the better choice |
-| [PowerPC ABI](ppc_abi.md) | Which register holds what in a call, a stack frame or a crash log, and how methods with variable arguments differ |
-| [Writing a Library](writing_a_library.md) | A complete library in one C file, with the build, a test of its whole life, and the mistakes that crash it |
-| [68k Code and Petunia](petunia_68k.md) | How 68k code runs inside the native system, how to call it from yours, and which old programs cannot work |
+| [elf_executables.md](elf_executables.md) | ELF files and their sections, what `LoadSeg()` accepts, load-time relocation in seven steps, access rights, the seglist in memory in three layouts, `$STACK:`, HUNK files and scripts, a program that inspects itself |
+| [shared_objects.md](shared_objects.md) | Shared objects: when to use them instead of a library, `SObjs:`, search path, eager and lazy binding, `dlopen()` and `DLOpen()`, a plug-in example, missing symbols and objects |
+| [ppc_abi.md](ppc_abi.md) | PowerPC ABI: registers, stack frame, arguments and results, variable arguments, interface calls, small data, base-relative code, type sizes, predefined macros, comparison with other ABIs |
+| [writing_a_library.md](writing_a_library.md) | A complete library in one C file: when a library is the right choice, manager and main interface, init tags, building, testing, expunge, design choices, six typical errors with corrections, troubleshooting |
+| [petunia_68k.md](petunia_68k.md) | 68k emulation: interpreter and Petunia, what to do with an old program, EmuTrap stubs, `EmulateTags()`, `IsNative()` and hooks, what cannot work, the Compatibility list, comparison with Rosetta and Mac OS |

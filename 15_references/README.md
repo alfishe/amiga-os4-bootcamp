@@ -2,15 +2,15 @@
 
 # References
 
-Which call replaces the one you know, does it exist on the version your users have, and who says so? The tables of this section answer such questions. The newest SDK declares functions that an older system lacks or answers with an alert, so look here before you trust a prototype.
+Tables to look things up: which call replaces which, what each library exports, which versions belong to a system, and where the information comes from.
 
-| Article | What you find there |
+| File | Topic |
 |---|---|
-| [Which Call to Use](api_selection.md) | The modern replacement for each old call, library by library, with the version it needs and the new calls to avoid |
-| [AmigaOS 3.x API Coverage](os3_api_coverage.md) | What is missing, renamed or deprecated against 3.1 and 3.2, and which functions kept their name but changed their behavior |
-| [Interface Catalog](interface_catalog.md) | All libraries of a running system with their interfaces, and the methods that the SDK promises but the system does not have |
-| [Module Versions](module_versions.md) | Version, date and size of each system file on the X5000 measured here, to compare with your own installation |
-| [Sources](sources.md) | Which source to ask for what, the errors each is known for, and who wins when two disagree |
+| [interface_catalog.md](interface_catalog.md) | Every library of a running system with its interfaces and slot counts; methods the SDK declares that a 53.x system lacks or fills with a stub, for FE Updates 1 to 3; checking for a method at run time |
+| [module_versions.md](module_versions.md) | Versions, dates and sizes of the Kickstart modules, libraries, devices and handlers of the first live system (X5000, FE Update 1), with its third-party files listed |
+| [os3_api_coverage.md](os3_api_coverage.md) | How complete OS 4 is against 3.1 and 3.2: counts per library, missing and renamed functions, same name with other behavior |
+| [api_selection.md](api_selection.md) | Old call to new call for exec, dos, graphics, Picasso96, Intuition, layers, icon, utility and devices, with the version each new call needs and the SDK calls that do not work on 53.x |
+| [sources.md](sources.md) | SDK, autodocs, live tests, hardware manuals, publisher and community sites: which source answers which question, known errors, and what to do when they disagree |
 
 ## The Test Systems
 

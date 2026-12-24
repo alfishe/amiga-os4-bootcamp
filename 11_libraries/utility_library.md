@@ -1,16 +1,60 @@
 [← Home](../README.md) · [Libraries](README.md)
 
-# utility.library — Tags, Hooks, Strings and Sorted Containers
+# utility.library — Tags, Hooks, Strings, UTF-8, Sorted Containers
 
 <!-- type: concept -->
 
 > **Applies to**: AmigaOS 4.1 FE; utility.library 54.1 and 54.2 (FE Update 2)
 
-Copy "abcdef" into a buffer of 4 bytes. `Strlcpy()` returns 6, `SNPrintf()` returns 7, and both leave "abc". One counts the final NUL and the other does not, so the test for "was it cut?" is `>=` for one and `>` for the other. A program that gets this wrong works until a string has exactly the size of the buffer.
+## Overview
 
-Such details matter because utility.library is under everything. It is linked into the kernel, starts before all disk-based modules, and had 121 openers on an idle desktop. Tag lists and hook calls all over the system pass through its functions. It is also the only C-library-like service for code that has no C library: shared libraries, devices, handlers.[^openers]
+utility.library is a collection of small services that nearly every program and library needs: walking a list of *tags*, the name-and-value pairs that most system calls accept; calling a *hook*, a function that one program hands to another; copying and formatting strings, converting dates, handling UTF-8 text, and keeping sorted lists. It is part of the kernel image and always present.
 
-If you know the library from 3.x, little is missing. Of 38 functions of 3.1, 32 have the same name. The six missing ones are the 32-bit and 64-bit multiply and divide routines, which existed because the 68000 had no such instructions; C operators replace them. OS 4 added 37 methods ([API Coverage](../15_references/os3_api_coverage.md)), most of them for strings, UTF-8 and sorted containers. On tags and hooks you find here only what differs or surprises.
+Much of this looks like the C library, and an ordinary program can use either: the C library if the code shall be portable, utility.library for tags, hooks and text that follows the language of the user. The difference is that utility.library belongs to the system, not to your program. It is therefore the only C-library-like service for code that has no C library: shared libraries, devices, handlers. It is also under everything else. It starts before all disk-based modules, had 121 openers on an idle desktop, and tag lists and hook calls all over the system pass through its functions.[^openers]
+
+The functions are simple, but some details differ from C and from each other. Copy "abcdef" into a buffer of 4 bytes. `Strlcpy()` returns 6, `SNPrintf()` returns 7, and both leave "abc". One counts the final NUL and the other does not, so the test for "was it cut?" is `>=` for one and `>` for the other. A program that gets this wrong works until a string has exactly the size of the buffer.
+
+If you know the library from 3.x, little is missing. Of 38 functions of 3.1, 32 have the same name. The six missing ones are the 32-bit and 64-bit multiply and divide routines, which existed because the 68000 had no such instructions; C operators replace them. OS 4 added 37 methods ([API Coverage](../15_references/os3_api_coverage.md)), most of them for strings, UTF-8 and sorted containers.
+
+You should know what an interface is, see [Libraries and Interfaces](../03_exec/libraries_and_interfaces.md).
+
+---
+
+## Basic Use
+
+A function that accepts tags, as most functions of the system do:
+
+```c fragment
+#define NOTE_Prio (TAG_USER + 1)
+
+static int32 priority_of(const struct TagItem *tags)
+{
+    return (int32)IUtility->GetTagData(NOTE_Prio, 0, tags);  /* 0 if the tag is absent */
+}
+```
+
+Formatting a string into a buffer:
+
+```c fragment
+TEXT line[24];
+
+if (IUtility->SNPrintf(line, sizeof(line), "%ld files", count) > (LONG)sizeof(line))
+    printf("text was cut\n");                   /* count is an int32: %ld, not %d */
+```
+
+Both are excerpts. `IUtility` is opened by the C startup code; the [complete example](#complete-example-a-sorted-registry-with-tags) uses both and says what a library has to do.
+
+### When to Use What
+
+| Task | Use | Not |
+|---|---|---|
+| Compare names as a user sees them | `Stricmp()` | `strcasecmp()`, which knows ASCII only in the C locale |
+| Compare keywords of a file or protocol | `strcasecmp()` or your own ASCII comparison | `Stricmp()`, depends on the user's language |
+| Sort for display in the order of a language | `ILocale->StrnCmp()` with a collation type | `Stricmp()` |
+| Some hundred sorted items, walked and searched | skip list | sorting an exec list again and again |
+| Cache with few hot keys | splay tree with a mutex | splay tree with a shared semaphore |
+| Large nodes that you allocate yourself | AVL tree of exec | skip list |
+| Formatted text in a library | `ASPrintf()`, `SNPrintf()` | newlib without its initialization |
 
 ---
 
@@ -44,13 +88,27 @@ A tag list is an array of `struct TagItem`, two 32-bit words each. The control t
 | `TAG_MORE` | 2 | go on at the array in `ti_Data`; this array ends here |
 | `TAG_SKIP` | 3 | skip this item and the next `ti_Data` items |
 
-`NextTagItem()` hides all four, and it is the only correct way to walk a list. `CloneTagItems()` gives a flat copy: control tags resolved, chained lists appended, duplicates kept. `CloneTagItems(NULL)` gives an empty list and not NULL.
+`NextTagItem()` hides all four, and it is the only correct way to walk a list:
+
+```c fragment
+struct TagItem *state = (struct TagItem *)tags, *tag;
+
+while ((tag = IUtility->NextTagItem(&state)) != NULL) {
+    switch (tag->ti_Tag) {
+        case NOTE_Date: date = tag->ti_Data;        break;
+        case NOTE_Prio: prio = (int32)tag->ti_Data; break;
+        /* unknown tags are ignored */
+    }
+}
+```
+
+`CloneTagItems()` gives a flat copy: control tags resolved, chained lists appended, duplicates kept. `CloneTagItems(NULL)` gives an empty list and not NULL.
 
 `GetTagData()` returns the **first** match. If a caller chains its defaults behind the tags of the user with `TAG_MORE`, the user wins. The lookup is a linear search, so for a method with many attributes walk the list once with `NextTagItem()` and a `switch` instead of calling `GetTagData()` for each attribute.
 
 Watch the sizes. `AllocateTagItems(n)` gives exactly `n` slots. The word behind them is foreign memory, so `n` must include the place for `TAG_DONE`. And `ti_Data` has 32 bits: a 64-bit value goes in by pointer, or as two tags.
 
-### Tables Instead of Code
+### Tables Instead of Code: `PackStructureTags()`
 
 `PackStructureTags()` copies tags to the fields of a structure, driven by a table from the macros in `utility/pack.h`. It truncates without a message: a tag value of 70,000 for a `PKCTRL_UWORD` field arrived as 4464. The table has 13 bits for the offset of a field and 10 bits for the distance of a tag from its base, so a structure beyond 8 KB cannot be described.
 
@@ -106,7 +164,7 @@ The format is that of `RawDoFmt()`. Without `l`, integers are 16 bits wide, and 
 | `"%ld"` with 70000 | `70000` |
 | `"%lld"` with 5000000000 | `5000000000` |
 | `"%05ld"` with −42 | `-0042` |
-| `"%f"` with 1.5 | `f`: floating point is not supported |
+| `"%f"` with 1.5 | `f`: floating point is not supported; use `snprintf()` of C |
 
 In the first line, 70000 is `0x00011170`, and `%d` takes only the upper half, `0x0001`. The lower half is left over for the next format:
 
@@ -169,7 +227,7 @@ Which one is faster depends on what you ask for. With 10,000 nodes, random 8-cha
 
 The splay tree pays for its reorganization and wins when the same few keys are asked again and again. That is a cache.
 
-Neither has a lock, and for the splay tree **a search is a write**: `FindSplayNode()` needs exclusive access. A shared semaphore would corrupt it, and the `const` in its prototype is misleading. For the skip list the document says nothing about several readers at the same time. Use exclusive access there too, unless you accept the risk.
+Neither has a lock: if several tasks use one, protect it yourself. For the splay tree **a search is a write**: `FindSplayNode()` needs exclusive access. A shared semaphore would corrupt it, and the `const` in its prototype is misleading. For the skip list the document says nothing about several readers at the same time. Use exclusive access there too, unless you accept the risk.
 
 ### Duplicate Keys
 
@@ -181,7 +239,7 @@ exec has an AVL tree with nodes in your own memory (`IExec->AVL_AddNode()` and o
 
 ---
 
-## Small Services
+## Dates, Random Numbers, SHA-1, Named Objects
 
 **Dates.** `Amiga2Date()` and `Date2Amiga()` convert seconds since 1 January 1978, unsigned. The end is 7 February 2114, 06:28:15. `CheckDate()` returns 0 for a bad date, and also for the valid date 1 January 1978, 00:00:00. It rejects 29 February 2100 and hour 24, but accepts the year 2200 with a result that has overflowed. Check the year yourself.
 
@@ -314,38 +372,54 @@ pager    2026-12-24 prio 0
 
 ---
 
-## When to Use What
+## Best Practices
 
-| Task | Use | Not |
-|---|---|---|
-| Compare names as a user sees them | `Stricmp()` | `strcasecmp()`, which knows ASCII only in the C locale |
-| Compare keywords of a file or protocol | `strcasecmp()` or your own ASCII comparison | `Stricmp()`, depends on the user's language |
-| Sort for display in the order of a language | `ILocale->StrnCmp()` with a collation type | `Stricmp()` |
-| Some hundred sorted items, walked and searched | skip list | sorting an exec list again and again |
-| Cache with few hot keys | splay tree with a mutex | splay tree with a shared semaphore |
-| Large nodes that you allocate yourself | AVL tree of exec | skip list |
-| Formatted text in a library | `ASPrintf()`, `SNPrintf()` | newlib without its initialization |
+1. Walk tag lists with `NextTagItem()` only; read many attributes in one pass.
+2. Call hooks with `CallHookPkt()`.
+3. Write `l` in every integer format: `%ld`, `%lu`, `%lx`, `%lc`.
+4. Compare the result of `Strlcpy()` with `>=`, that of `SNPrintf()` with `>`.
+5. Use `ASPrintf()` when you do not know the length, and release with `IExec->FreeVec()`.
+6. Do not build files or protocols on the order of `Stricmp()`.
+7. Give `CreateSkipList()` about log2 of the expected number of nodes as `max_levels`.
+8. Protect containers with a mutex; for a splay tree also while searching.
+9. Keep the key inside the node, or alive as long as the node.
 
 ---
 
-## Pitfalls
+## Pitfalls and Antipatterns
 
-### One Test for Both Kinds of Result
+### 1. One Test for Two Kinds of Result
 
 ```c fragment
+TEXT buf[8];
+
 /* Wrong: SNPrintf() returns 8 for 7 characters, so a text that just fits is reported as cut */
-if (IUtility->SNPrintf(buf, sizeof(buf), "%s", name) >= sizeof(buf))
+if (IUtility->SNPrintf(buf, sizeof(buf), "%s", name) >= (LONG)sizeof(buf))
 /* Right */
 if (IUtility->SNPrintf(buf, sizeof(buf), "%s", name) > (LONG)sizeof(buf))
 ```
 
 The reverse mistake, `>` with `Strlcpy()`, does harm: it misses the loss of one character.
 
-### Calling `h_Entry`
+### 2. The Direct Hook: Calling `h_Entry`
+
+```c fragment
+result = hook->h_Entry(hook, obj, msg);                 /* wrong */
+result = IUtility->CallHookPkt(hook, obj, msg);         /* right */
+```
 
 `hook->h_Entry(hook, obj, msg)` works in every test with native programs and crashes with the first 68k client.
 
-### A Key on the Stack
+### 3. The Short Format: `%d` for a 32-Bit Value
+
+```c fragment
+IUtility->SNPrintf(buf, sizeof(buf), "%d of %d", done, total);      /* wrong */
+IUtility->SNPrintf(buf, sizeof(buf), "%ld of %ld", done, total);    /* right */
+```
+
+Both numbers are wrong in the first line, because `%d` reads 16 bits, see [The Format Is Not That of C](#the-format-is-not-that-of-c).
+
+### 4. The Stack Key: a Key That Dies Before the Node
 
 ```c fragment
 /* Wrong: the list keeps the pointer, the array is gone after the return */
@@ -356,25 +430,45 @@ return IUtility->InsertSkipNode(list, key, sizeof(struct Note));
 
 The next search compares with whatever is on the stack. The list looks unsorted, or the hook crashes.
 
-### `sizeof` of the Extra Data Only
+### 5. The Short Node: `sizeof` of the Extra Data Only
+
+```c fragment
+struct Note { struct SkipNode node; uint32 date; };
+
+IUtility->InsertSkipNode(list, key, sizeof(uint32));        /* wrong: extra data only */
+IUtility->InsertSkipNode(list, key, sizeof(struct Note));   /* right */
+```
 
 `InsertSkipNode()` wants the size of the whole extended node, `InsertSplayNode()` the size of the extra data. Four bytes for a skip node give NULL and `INSERTNODE_TOO_SHORT`. A size between `sizeof(struct SkipNode)` and the real structure is accepted, and the program then writes beyond the node.
 
-### Reading New Nodes
+### 6. The Unwashed Node: Reading Fields You Did Not Set
 
 The extra space is not cleared, and fresh nodes contain old data. Set every field.[^nodes]
 
 ---
 
-## What Programmers From Other Systems Get Wrong
+## Compared with Other Systems
+
+| Subject[^computil] | AmigaOS 4 | AmigaOS 3.x | C and POSIX | Windows | Where the comparison ends |
+|---|---|---|---|---|---|
+| Open list of parameters | tags | tags | `setsockopt()`: one option for each call, with its length | `STARTUPINFOEX` attribute list | unknown tags are ignored without an error |
+| Callback | `struct Hook`, `CallHookPkt()` | the same, with a register stub | function pointer and `void *` | function pointer and `LPARAM` | a hook may contain 68k code |
+| Bounded copy | `Strlcpy()` | none; `Strncpy()` in 3.2 | `strlcpy()` of BSD, in POSIX since 2024 | `StringCchCopy()` | |
+| Format into a buffer | `SNPrintf()` | `RawDoFmt()` of exec; `VSNPrintf()` in 3.2 | `snprintf()` | `StringCchPrintf()` | 16-bit `%d`, no `%f` |
+| Sorted container | skip list, splay tree | AVL trees in exec 45, removed again in 3.1.4 | `tsearch()` | `RtlInsertElementGenericTable()` in the kernel | |
+| Epoch | 1 January 1978 | the same | 1 January 1970 | 1 January 1601 | |
 
 `SNPrintf()` is not the `snprintf()` of POSIX: 16-bit `%d`, NUL counted, no `%f`, no size query with length 0. `MoveMem()` has the arguments in reverse. The epoch is 1 January 1978, and the count is unsigned.
 
 In 3.x sources, a hook function with register arguments (`__reg`, `__asm`) becomes a plain C function with the order hook, object, message. `UMult32()` and the other math routines are gone from the interface. 68k programs that call them were not tested.
 
+---
+
 ## Unknown or Not Tested
 
 All times are from an emulator, and none is known for real hardware. The four methods that locale.library replaces were tried with English only. Whether versions after 54.2 refuse duplicate keys in a skip list is open.
+
+---
 
 ## References
 
@@ -401,3 +495,4 @@ All times are from an emulator, and none is known for real hardware. The four me
 [^small]: `utility.doc`; dates, random numbers, the digest and the three named objects were checked on the emulated X5000.
 [^key]: `utility.doc/InsertSkipNode`. The example was run on the emulated X5000.
 [^nodes]: Both pitfalls with nodes were seen on the emulated X5000.
+[^computil]: 3.x: `utility.doc`, `exec.doc`, `exec_lib.sfd` and the release notes of exec in the [NDK 3.2](https://aminet.net/dev/misc/NDK3.2.lha); hooks: [ROM Kernel Reference Manual: Libraries](https://archive.org/stream/1990-beats-steve-amiga-rom-kernel-ref-3rd/1990-beats-steve-amiga-rom-kernel-ref-3rd_djvu.txt). C and POSIX: [N1570](https://www.open-std.org/jtc1/sc22/wg14/www/docs/n1570.pdf) for the callback of `thrd_create()`, [`strlcpy()`](https://pubs.opengroup.org/onlinepubs/9799919799/functions/strlcpy.html) and [the Epoch](https://pubs.opengroup.org/onlinepubs/9799919799/basedefs/V1_chap04.html) in POSIX, [`strlcpy()` in OpenBSD](https://man.openbsd.org/strlcpy.3), [setsockopt(3p)](https://man7.org/linux/man-pages/man3/setsockopt.3p.html), [snprintf(3)](https://man7.org/linux/man-pages/man3/snprintf.3.html), [tsearch(3)](https://man7.org/linux/man-pages/man3/tsearch.3.html). Windows: [`STARTUPINFOEX`](https://learn.microsoft.com/en-us/windows/win32/api/winbase/ns-winbase-startupinfoexw), [`EnumWindows()`](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-enumwindows), [`StringCchCopy()`](https://learn.microsoft.com/en-us/windows/win32/api/strsafe/nf-strsafe-stringcchcopyw), [`StringCchPrintf()`](https://learn.microsoft.com/en-us/windows/win32/api/strsafe/nf-strsafe-stringcchprintfw), [generic tables](https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/ntddk/nf-ntddk-rtlinsertelementgenerictable), [`FILETIME`](https://learn.microsoft.com/en-us/windows/win32/api/minwinbase/ns-minwinbase-filetime).

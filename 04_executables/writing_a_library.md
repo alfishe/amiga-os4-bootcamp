@@ -1,24 +1,39 @@
 [← Home](../README.md) · [Executables, Linking and 68k Code](README.md)
 
-# Writing a Library — One C File, No Assembler
+# Writing a Library — Interfaces, Init Tags, Building, Expunge
 
 <!-- type: guide -->
 
 > **Applies to**: AmigaOS 4.1 FE (exec 53.89 and 54.30); built with GCC 11.5.0
 
-You can write an AmigaOS 4 library in plain C, without assembler and without the jump table of negative offsets that 3.x wanted. A library is an ordinary [ELF executable](elf_executables.md) with a `struct Resident` in it. That structure points to a tag list. exec passes the list to `CreateLibrary()`, which allocates the base, builds the interfaces, and calls your init function.
+## Overview
 
-Here is the whole of `kbdemo.library`, in one C file. It has two interfaces, a private lock, a method with variable arguments, and a clean expunge, and you can load it, use it, and remove it from memory again.[^tested]
+A library is a file with functions that several programs use at the same time. It is loaded once, on the first `OpenLibrary()`, and stays in memory at least as long as somebody has it open. You write one when more than one program shall share code or data, or when a part of your program shall be replaceable without a new build.
+
+This guide builds a complete library, `kbdemo.library`, in one C file. It has two interfaces, a private lock, a method with variable arguments, and a clean end, and you can load it, use it, and remove it from memory again.[^tested]
+
+AmigaOS 4 needs neither assembler for this nor the jump table of negative offsets that 3.x wanted. A library is an ordinary [ELF executable](elf_executables.md) with a `struct Resident` in it, a small record that tells the system what the file contains. The record points to a tag list. exec passes the list to `CreateLibrary()`, which allocates the base, builds the interfaces, and calls your init function.
 
 One change of thinking is needed. In 3.x the first three functions of every library (Open, Close, Expunge) shared one jump table with the real functions. Here they live in an interface of their own, named `__library`. Programs call the functions of the interface `main` and never see the other one. [Libraries and Interfaces](../03_exec/libraries_and_interfaces.md) explains the model from the side of the user.
 
 ### Prerequisites
 
-- A cross compiler or the native SDK with `gcc`
+- A cross compiler or the native SDK with `gcc`, see [Cross Compiling](../12_toolchain/cross_compiling.md)
 - Knowledge of `OpenLibrary()` and `GetInterface()`
 - The section on interface calls in [PowerPC ABI](ppc_abi.md#interface-calls)
 
-## The Parts
+### Do You Need a Library?
+
+| Situation | Better choice |
+|---|---|
+| Several programs share functions, or data and a lock | a library |
+| Plug-ins that other developers write | a library, because its interface has a version |
+| Functions that one program uses | a static link library, `.a`: nothing to install |
+| A ported program with its own `.so` files | [shared objects](shared_objects.md) |
+| A service that works while no program calls it | a process with a [message port](../03_exec/messages_and_signals.md) |
+| Access to hardware with requests that wait | a device, see [Exec Device Skeleton](../14_driver_development/exec_device_skeleton.md) |
+
+## The Parts of a Library
 
 ```mermaid
 flowchart TB
@@ -414,11 +429,23 @@ After an expunge, copy the new version and open it again. A library that some pr
 
 Two version numbers look alike and work differently. The library version is "at least": `OpenLibrary("x.library", 5)` accepts 6. The interface version is "exactly": `GetInterface()` fails if it is not equal. Appending a method keeps the interface version. Changing the meaning or the arguments of a method needs a new one, and the old interface should stay in the list.
 
+## Best Practices
+
+1. Keep the order of the methods for ever; append new ones at the end and raise the library version.
+2. Put `VARARGS68K` on every implementation with `...`.
+3. Keep everything that must be freed in the base, and free it in `lib_Expunge()`.
+4. Refuse the expunge while somebody uses the library.
+5. Let the caller supply buffers for results.
+6. Protect shared data with a mutex, and hold it for a short time.
+7. Keep `lib_Init()` and `lib_Expunge()` short, without waiting.
+8. Test the refusals, the last close and a second open, not only the calls.
+
 ## Pitfalls
 
-### 1. "The Global That Nobody Opened"
+### 1. "The Global That Nobody Opened": Calling IDOS in a Library
 
 ```c fragment
+/* Wrong. */
 #include <proto/dos.h>
 
 static int32 kb_Exists(struct KbDemoIFace *Self, CONST_STRPTR name)
@@ -427,31 +454,72 @@ static int32 kb_Exists(struct KbDemoIFace *Self, CONST_STRPTR name)
     ...
 ```
 
-In programs the startup code or `-lauto` sets `IDOS`. A library has no startup code. The symbol is undefined at link time, or it links against `libauto.a` and stays `NULL`. Open dos.library and its interface in `lib_Init()`, keep both in the base, and drop them in `lib_Expunge()`.
-
-### 2. "Freed Before Read"
+In programs the startup code or `-lauto` sets `IDOS`. A library has no startup code. The symbol is undefined at link time, or it links against `libauto.a` and stays `NULL`. Open dos.library and its interface in `lib_Init()`, keep both in the base, and drop them in `lib_Expunge()`:
 
 ```c fragment
+/* Right: base->IDOS was set in lib_Init(). */
+static int32 kb_Exists(struct KbDemoIFace *Self, CONST_STRPTR name)
+{
+    struct DOSIFace *IDOS = ((struct KbDemoBase *)Self->Data.LibBase)->IDOS;
+    BPTR lock = IDOS->Lock(name, SHARED_LOCK);
+    ...
+```
+
+### 2. "Freed Before Read": The Seglist in the Base
+
+```c fragment
+/* Wrong. */
 IExec->DeleteLibrary(&base->lib);
 return (APTR)base->segList;
 ```
 
-The base is freed memory by the second line. The value is often still correct, so the error appears only on a busy system. Copy the seglist to a local variable first, as `lib_Expunge()` does.
+The base is freed memory by the second line. The value is often still correct, so the error appears only on a busy system. Copy the seglist to a local variable first, as `lib_Expunge()` does:
 
-### 3. "Sum of Garbage"
+```c fragment
+/* Right. */
+APTR seglist = (APTR)base->segList;
+IExec->DeleteLibrary(&base->lib);
+return seglist;
+```
 
-`static int32 kb_Sum(struct KbDemoIFace *Self, uint32 count, ...)`, without `VARARGS68K`, compiles and returns nonsense. The caller, through `APICALL`, puts the variable arguments on the stack, and the function looks for them in `r5` to `r10`. The table of vectors holds untyped pointers, so the compiler cannot warn. Put `VARARGS68K` on every implementation with `...`.
+### 3. "Sum of Garbage": VARARGS68K Forgotten
+
+```c fragment
+/* Wrong. */
+static int32 kb_Sum(struct KbDemoIFace *Self, uint32 count, ...)
+/* Right. */
+static int32 VARARGS68K kb_Sum(struct KbDemoIFace *Self, uint32 count, ...)
+```
+
+The first form compiles and returns nonsense. The caller, through `APICALL`, puts the variable arguments on the stack, and the function looks for them in `r5` to `r10`. The table of vectors holds untyped pointers, so the compiler cannot warn. Put `VARARGS68K` on every implementation with `...`.
 
 ### 4. "Expunge That Waits"
 
+```c fragment
+/* Wrong: waits for a helper process, inside somebody's allocation. */
+IExec->Signal(base->helper, SIGBREAKF_CTRL_C);
+IExec->WaitPort(base->helper_done);
+```
+
 Do not open a requester, wait for a helper process, or write a file in `lib_Expunge()`. exec may call it from inside an allocation of any task when memory runs out, and that task can hold locks that your code needs.
 
-If something is still active, set `LIBF_DELEXP` and return `NULL`. End helper processes in `lib_Close()` when the last opener leaves.
+Set `LIBF_DELEXP` and return `NULL` instead:
+
+```c fragment
+/* Right: refuse as long as something is active. */
+if (base->lib.lib_OpenCnt > 0 || base->helper != NULL)
+{
+    base->lib.lib_Flags |= LIBF_DELEXP;
+    return NULL;
+}
+```
+
+End helper processes in `lib_Close()` when the last opener leaves.
 
 ### 5. "Clean Up in the Init Function"
 
 ```c fragment
-/* in lib_Init(), after a failure */
+/* Wrong: in lib_Init(), after a failure */
 IExec->DeleteLibrary(lib);
 return NULL;
 ```
@@ -462,7 +530,19 @@ In the same version exec calls the init function under `Forbid()`. A call that w
 
 ### 6. "One Variable for All Programs"
 
-The data of a library exists once, and two programs can be in the same function at the same time. A `static` buffer for a result that is returned to the caller will be overwritten sooner or later. Let the caller supply the buffer, or lock the data as `count_call()` does.
+```c fragment
+/* Wrong: two callers share one buffer. */
+static char text[32];
+IUtility->SNPrintf(text, sizeof(text), "%ld", value);
+return text;
+```
+
+The data of a library exists once, and two programs can be in the same function at the same time. A `static` buffer for a result that is returned to the caller will be overwritten sooner or later. Let the caller supply the buffer, or lock the data as `count_call()` does:
+
+```c fragment
+/* Right: the method gets buffer and size as arguments. */
+IUtility->SNPrintf(buffer, size, "%ld", value);
+```
 
 ## Troubleshooting
 
@@ -476,6 +556,19 @@ The data of a library exists once, and two programs can be in the same function 
 | Crash in small functions with global data | built with `-msdata` or `-mbaserel` options, see [PowerPC ABI](ppc_abi.md#data-addressing) |
 
 The SDK contains a command that removes an unused library from memory; its page describes the options (`SDK:C/Expunge`).
+
+## Compared with Other Systems
+
+| | AmigaOS 4 | AmigaOS 3.x | Linux `.so` | Windows COM server |
+|---|---|---|---|---|
+| Entry into the file | `struct Resident` | `struct Resident` | table of symbols | `DllGetClassObject()` |
+| Functions reached by | interface, offset | jump table, offset | name | interface, offset |
+| Set-up code | `CLT_InitFunc` | init function or `RTF_AUTOINIT` table | constructors | class factory |
+| Data | one base for all programs | one base for all programs | one copy per process | per object |
+| When unloaded | nobody has it open, and memory is low or somebody asks | the same | last `dlclose()` or end of the process | `DllCanUnloadNow()` says yes |
+| New functions | append, raise the version | append, raise the version | add a symbol | new interface identifier |
+
+The comparison with a `.so` misleads most.[^others] One base serves all programs, so every function of a library must be safe for several callers at once.
 
 ## References
 
@@ -499,3 +592,4 @@ The SDK contains a command that removes an unused library from memory; its page 
 [^ramlib]: `ramlib.doc`, also for the watching of files.
 [^life]: The test program wrote the library to `RAM:` and opened it by path. exec 53.89 and 54.30 gave the same results. Exact and minimum version, and the case of names: `exec.doc/GetInterface` and `exec.doc/OpenLibrary`.
 [^init]: Disassembly of exec 54.30; other versions were not examined. That a waiting expunge can block on a lock of the allocating task, in pitfall 4, is our conclusion.
+[^others]: AmigaOS 3.x: [NDK 3.2](https://aminet.net/package/dev/misc/NDK3.2), `exec.doc/InitResident`, `MakeLibrary`, `RemLibrary` and `AllocMem` (`MEMF_NO_EXPUNGE`). Linux: [dlopen(3)](https://man7.org/linux/man-pages/man3/dlopen.3.html) and [ld.so(8)](https://man7.org/linux/man-pages/man8/ld.so.8.html). COM: [DllGetClassObject](https://learn.microsoft.com/en-us/windows/win32/api/combaseapi/nf-combaseapi-dllgetclassobject), [IClassFactory](https://learn.microsoft.com/en-us/windows/win32/com/implementing-iclassfactory), [DllCanUnloadNow](https://learn.microsoft.com/en-us/windows/win32/api/combaseapi/nf-combaseapi-dllcanunloadnow), [interface design rules](https://learn.microsoft.com/en-us/windows/win32/com/interface-design-rules).

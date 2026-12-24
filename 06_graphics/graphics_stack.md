@@ -1,16 +1,38 @@
 [← Home](../README.md) · [Graphics](README.md)
 
-# Graphics Stack — From a Drawing Call to the Monitor
+# Graphics Stack — From Application Call to GPU Register
 
 <!-- type: concept -->
 
 > **Applies to**: AmigaOS 4.1 FE (graphics.library 54.x); differences in other versions are marked
 
-Call `IGraphics->RectFill()` on a window and nothing on the monitor changes. The call returns, the pixels exist, but they are in the window's own surface in video memory (VRAM). The visible picture is assembled later by a different task and a different unit of the graphics chip. A program that reads the screen bitmap right after drawing gets the old pixels.[^front]
+## Overview
 
-On AmigaOS 3.x this could not happen. There a window is a set of rectangles on the screen bitmap, the chipset displays that bitmap from chip RAM, and a graphics card is an add-on that patches the system. Current AmigaOS 4.1 machines have no chipset below the system. The add-on, Picasso96, became the native graphics system, and a compositor was put between window and screen.
+The graphics stack is everything between a drawing call in a program and the picture on the monitor. In AmigaOS 4.1 these are five layers: the application, windowing (Intuition and the layers library), graphics.library with its RTG core (retargetable graphics, the part that works with any graphics card), a pair of drivers, and the card with its graphics processing unit (GPU). This article shows what each layer does, follows one drawing call through all of them, and helps you choose the function to call.
 
-So a pixel now passes through five layers: the application, windowing (Intuition and layers), graphics.library with its RTG core (retargetable graphics), a pair of drivers, and the card with its graphics processing unit (GPU).
+A program normally sees only the top. It opens a window, gets a *RastPort*, the object that says where and how to draw, and passes it to graphics.library. You need to know what a library and its interface are ([Libraries and Interfaces](../03_exec/libraries_and_interfaces.md)); everything about bitmaps and colors is in [Bitmaps and RastPorts](bitmaps_and_rastports.md).
+
+On AmigaOS 3.x the way was shorter. There a window is a set of rectangles on the screen bitmap, the chipset displays that bitmap from chip RAM, and a graphics card is an add-on that patches the system. Current AmigaOS 4.1 machines have no chipset below the system. The add-on, Picasso96, became the native graphics system, and a compositor was put between window and screen: a task that assembles the visible picture from the contents of all windows.
+
+The compositor has one consequence that surprises almost everybody. Call `IGraphics->RectFill()` on a window, and when the call returns, **nothing on the monitor has changed**. The pixels exist, but they are in the window's own surface in video memory (VRAM). A different task and a different unit of the graphics chip bring them to the screen later, so a program that reads the screen bitmap right after drawing gets the old pixels.[^front]
+
+---
+
+## Basic Use: Draw in a Window
+
+For most programs the whole stack is one pointer and a few calls:
+
+```c fragment
+/* win was opened with IIntuition->OpenWindowTags(). */
+struct RastPort *rp = win->RPort;
+
+IGraphics->RectFillColor(rp, 20, 30, 119, 79, 0xFF204060);   /* corners, 0xAARRGGBB */
+IGraphics->SetRPAttrs(rp, RPTAG_APenColor, 0xFFFFFFFF, RPTAG_DrMd, JAM1, TAG_DONE);
+IGraphics->Move(rp, 24, 50);
+IGraphics->Text(rp, "Hello", 5);
+```
+
+Clipping, the choice between GPU and CPU, and the way to the monitor are the business of the layers below. The rest of this article explains them.
 
 ---
 
@@ -59,35 +81,9 @@ On an X5000 with FE Update 1, these are the modules behind the boxes:[^modules]
 | Board driver | PCIGraphics.card | 53.15 | PCI scan, address windows, interrupt |
 | Chip driver | ATIRadeon.chip | 53.29 | Modes, cursor, 2D engine, composition |
 
-### One File, Six Libraries
-
-On disk most of this is a single Kickstart file. `graphics.library.kmod` contains graphics.library, rtg.library, layers.library, Picasso96API.library, cybergraphics.library and cgxvideo.library. Hyperion announced it for the Final Edition in 2014 as a "unified graphics library with RTG support", and its strings still carry the Picasso96 copyright of 1996 by Alexander Kneer and Tobias Abt.[^kmod]
-
-For a program this means that RTG is no longer optional, and that the P96 functions have moved into graphics.library. From graphics.library 54.177 the `p96` calls are documented as deprecated in favor of functions such as `AllocBitMapTags()`, `LockBitMapTags()` and `WritePixelArray()`.[^p96]
-
-### Where 3D Is Attached
-
-Warp3D drivers do not draw through graphics.library. They need the 2D side for two things: to pin a bitmap in video memory, and to share the chip with the 2D driver. For the pinning there is `LockBitMapToBoardTagList()`, which the autodoc reserves for 3D drivers.
-
-How the chip is shared depends on the driver. On the R200, the command packets of the 3D driver go through ATIRadeon.chip, while W3D_R200 writes the surface registers itself; see [Warp3D](../07_3d/warp3d.md#how-a-call-reaches-the-card).[^threed] The Nova drivers submit their work through the resource of the RadeonHD or RadeonRX driver; see [Graphics Drivers](graphics_drivers.md#sharing-the-gpu-with-3d). The [3D Overview](../07_3d/3d_overview.md) covers the 3D side.
-
 ---
 
-## How the Stack Comes Up
-
-There is a picture before there is a file system. That order explains why graphics drivers are Kickstart modules and not files in `DEVS:`.
-
-1. **Cold start, priority 63.** The graphics start-up resident runs before DOS exists. See [Kicklayout and Loader](../02_boot/kicklayout_and_loader.md).
-2. **Board driver.** graphics.library opens `PCIGraphics.card`. This driver holds a table of PCI vendor and product IDs and maps each to a chip driver name.
-3. **Chip driver.** It receives a `BoardInfo` structure and fills it with function pointers: set a mode, pan, fill, blit, draw a line, compose.
-4. **Mode.** The boot picture is shown in a mode of its own, 640 × 480 with 8 bits. The Workbench screen opens later, on the X5000 observed here with mode ID 0x500B1300, 1280 × 800 with 32 bits.
-5. **DOS.** Monitor files in `DEVS:Monitors` are read later. They add configuration such as mode settings; they do not contain the driver.
-
-If no driver accepts the card, graphics.library has the message "cannot configure your graphics board!" ready.[^startup] On a machine without custom chips you will find it only in the serial log. There is no other display path, and the text console is itself a client of the graphics system.
-
----
-
-## The Life of One RectFill
+## How One RectFill() Reaches the Screen
 
 ```mermaid
 sequenceDiagram
@@ -109,15 +105,32 @@ sequenceDiagram
     C->>V: 2D engine updates the visible bitmap
 ```
 
-The first trap is right at the beginning. With compositing active, `window->RPort->BitMap` is the **screen** bitmap, for every window. The real target is `RPort->Layer->BitMap`, which the header describes as the "layer's own off-screen bitmap".
+The diagram has five steps worth a closer look.
 
-graphics.library clips against the layer, and here a 3.x programmer expects many small rectangles. There was exactly one `ClipRect` per composited layer, however many windows covered it. An obscured window is still drawn completely.
+**1. The target.** With compositing active, `window->RPort->BitMap` is the **screen** bitmap, for every window. The real target is `RPort->Layer->BitMap`, which the header describes as the "layer's own off-screen bitmap".
 
-Now the RTG core checks three things. Is the bitmap in VRAM, is the pixel format supported, and does the chip driver provide this operation? If all three are true, the chip draws; otherwise the CPU does. [Acceleration](acceleration.md) has the list of calls.
+**2. Clipping.** graphics.library clips against the layer, and here a 3.x programmer expects many small rectangles. There was exactly one `ClipRect` per composited layer, however many windows covered it. An obscured window is still drawn completely.
 
-The call returns. Reading the pixel back through the window's `RastPort` gives the new color, while the front buffer, the bitmap that the monitor shows, still has the old one. Then compose.task redraws the changed area, with the same two public functions that a program would use, `CompositeTags()` and `BltBitMap()`. On the emulated X5000 the front buffer had the new color after two `WaitTOF()` calls; on real hardware the number may differ.[^life] [Window to Screen](window_to_screen.md#phase-1-and-2-drawing-and-damage) follows this part in detail.
+**3. Choice of the worker.** Now the RTG core checks three things. Is the bitmap in VRAM, is the pixel format supported, and does the chip driver provide this operation? If all three are true, the chip draws; otherwise the CPU does. [Acceleration](acceleration.md) has the list of calls.
+
+**4. Return.** The call returns. Reading the pixel back through the window's `RastPort` gives the new color, while the front buffer, the bitmap that the monitor shows, still has the old one.
+
+**5. Composition.** Then compose.task redraws the changed area, with the same two public functions that a program would use, `CompositeTags()` and `BltBitMap()`. On the emulated X5000 the front buffer had the new color after two `WaitTOF()` calls; on real hardware the number may differ.[^life] [Window to Screen](window_to_screen.md#phase-1-and-2-drawing-and-damage) follows this part in detail.
 
 Without compositing, the layer draws into the screen bitmap directly, as on 3.x, and there is nothing to assemble afterwards. Which of the two applies is a property of the screen; see [Compositing](compositing.md).
+
+---
+
+## Choosing the Right Call
+
+| You want | Use | Avoid |
+|---|---|---|
+| Draw in a window | `GraphicsIFace` with `window->RPort` | Anything that locks the screen bitmap |
+| Upload a finished image | `WritePixelArray()` or an off-screen bitmap | `WritePixelColor()` in a loop |
+| Scale, blend, rotate a bitmap | `CompositeTags()` | `BitMapScale()`, which ran on the CPU where it was measured |
+| Touch pixels directly | `LockBitMapTags()` for a short time | Computing from `bm->Planes[0]` |
+| Full 3D | Warp3D Nova or OpenGL ES 2 | Emulating it with `CompositeTags()` triangles |
+| Support old source code | `Picasso96API`, `cybergraphics` | Either of them in new code |
 
 ---
 
@@ -181,7 +194,91 @@ int main(void)
 
 ---
 
-## What Is Left of 3.x
+## Best Practices
+
+1. Draw through `window->RPort`, never into the screen bitmap.
+2. Read back through the window too, with `ReadPixelArray()` or `ClipBlit()`.
+3. Let the system choose the driver: ask `GetBitMapAttr()` and `GetBoardDataTags()` instead of testing for library names.
+4. Draw only what changed. A covered window is drawn completely all the same, and that costs time on the GPU.
+5. Keep bitmap locks short and do not lock the screen bitmap at all.
+6. Report driver and version in every bug report; the [example](#example-print-the-active-stack) prints the names.
+
+---
+
+## Pitfalls and Antipatterns
+
+### Reading the Screen to See Your Own Drawing
+
+```c fragment
+/* Wrong with compositing: the screen bitmap is one or more frames late. */
+IGraphics->RectFill(win->RPort, 0, 0, 9, 9);
+IGraphics->BltBitMap(scr->RastPort.BitMap, win->LeftEdge, win->TopEdge,
+                     myBitMap, 0, 0, 10, 10, 0xC0, 0xFF, NULL);
+```
+
+```c fragment
+/* Right: the window's RastPort leads to the surface that was just drawn. */
+static uint32 copy[10][10];                         /* 0xAARRGGBB */
+IGraphics->RectFill(win->RPort, 0, 0, 9, 9);
+IGraphics->ReadPixelArray(win->RPort, 0, 0, (uint8 *)copy, 0, 0,
+                          sizeof(copy[0]), PIXF_A8R8G8B8, 10, 10);
+```
+
+The front buffer has not been composed yet, and it may show another window on top. `ReadPixelArray()` or `ClipBlit()` with `win->RPort` uses the layer's own surface.
+
+### Drawing into the Front Buffer
+
+```c fragment
+/* Wrong: visible only until the compositor redraws this area. */
+IGraphics->RectFillColor(&scr->RastPort, 100, 100, 299, 101, 0xFFFF0000);
+```
+
+```c fragment
+/* Right: an overlay is a window of its own, here half transparent. */
+struct Window *overlay = IIntuition->OpenWindowTags(NULL,
+    WA_PubScreen, scr, WA_Left, 100, WA_Top, 100, WA_Width, 200, WA_Height, 2,
+    WA_Borderless, TRUE, WA_Opaqueness, 128, TAG_DONE);
+```
+
+A write into the screen bitmap at the position of a window is visible, but only until the next composition of that area replaces it. The window's own content never changes.[^overlay] Rubber bands and overlays that rely on drawing "over everything" into `screen->RastPort` therefore vanish. Use a borderless window with transparency.
+
+### Looking for the Fault in the Board Driver
+
+`PCIGraphics.card` knows no chip. A card that is found but shows no picture is usually a problem of the `.chip` file: a wrong module in the kicklayout, or a chip ID the driver does not know.
+
+---
+
+## Start-Up: Why Graphics Drivers Are Kickstart Modules
+
+The system shows a picture before it has a file system. Graphics drivers are therefore Kickstart modules, loaded together with the kernel, and not files in `DEVS:`.
+
+1. **Cold start, priority 63.** The graphics start-up resident runs before DOS exists. See [Kicklayout and Loader](../02_boot/kicklayout_and_loader.md).
+2. **Board driver.** graphics.library opens `PCIGraphics.card`. This driver holds a table of PCI vendor and product IDs and maps each to a chip driver name.
+3. **Chip driver.** It receives a `BoardInfo` structure and fills it with function pointers: set a mode, pan, fill, blit, draw a line, compose.
+4. **Mode.** The boot picture is shown in a mode of its own, 640 × 480 with 8 bits. The Workbench screen opens later, on the X5000 observed here with mode ID 0x500B1300, 1280 × 800 with 32 bits.
+5. **DOS.** Monitor files in `DEVS:Monitors` are read later. They add configuration such as mode settings; they do not contain the driver.
+
+If no driver accepts the card, graphics.library has the message "cannot configure your graphics board!" ready.[^startup] On a machine without custom chips you will find it only in the serial log. There is no other display path, and the text console is itself a client of the graphics system.
+
+---
+
+## Inside the Modules
+
+### graphics.library.kmod: Six Libraries in One File
+
+On disk most of this is a single Kickstart file. `graphics.library.kmod` contains graphics.library, rtg.library, layers.library, Picasso96API.library, cybergraphics.library and cgxvideo.library. Hyperion announced it for the Final Edition in 2014 as a "unified graphics library with RTG support", and its strings still carry the Picasso96 copyright of 1996 by Alexander Kneer and Tobias Abt.[^kmod]
+
+For a program this means that RTG is no longer optional, and that the P96 functions have moved into graphics.library. From graphics.library 54.177 the `p96` calls are documented as deprecated in favor of functions such as `AllocBitMapTags()`, `LockBitMapTags()` and `WritePixelArray()`.[^p96]
+
+### Where 3D Drivers Are Attached
+
+Warp3D drivers do not draw through graphics.library. They need the 2D side for two things: to pin a bitmap in video memory, and to share the chip with the 2D driver. For the pinning there is `LockBitMapToBoardTagList()`, which the autodoc reserves for 3D drivers.
+
+How the chip is shared depends on the driver. On the R200, the command packets of the 3D driver go through ATIRadeon.chip, while W3D_R200 writes the surface registers itself; see [Warp3D](../07_3d/warp3d.md#how-a-call-reaches-the-card).[^threed] The Nova drivers submit their work through the resource of the RadeonHD or RadeonRX driver; see [Graphics Drivers](graphics_drivers.md#sharing-the-gpu-with-3d). The [3D Overview](../07_3d/3d_overview.md) covers the 3D side.
+
+---
+
+## Compared with AmigaOS 3.x
 
 Nearly all names of 3.x are still there. This is what stands behind them now:[^analog]
 
@@ -196,51 +293,38 @@ Nearly all names of 3.x are still there. This is what stands behind them now:[^a
 | Smart refresh and simple refresh | API kept. With compositing every layer has a surface |
 | `SetFunction()` patches for RTG | Not needed, and they do not catch internal interface calls |
 
----
-
-## Choosing the Entry Point
-
-| You want | Use | Avoid |
-|---|---|---|
-| Draw in a window | `GraphicsIFace` with `window->RPort` | Anything that locks the screen bitmap |
-| Upload a finished image | `WritePixelArray()` or an off-screen bitmap | `WritePixelColor()` in a loop |
-| Scale, blend, rotate a bitmap | `CompositeTags()` | `BitMapScale()`, which ran on the CPU where it was measured |
-| Touch pixels directly | `LockBitMapTags()` for a short time | Computing from `bm->Planes[0]` |
-| Full 3D | Warp3D Nova or OpenGL ES 2 | Emulating it with `CompositeTags()` triangles |
-| Support old source code | `Picasso96API`, `cybergraphics` | Either of them in new code |
-
----
-
-## Pitfalls
-
-### Reading the Screen to See Your Own Drawing
-
-```c fragment
-/* Fragment: wrong with compositing. The screen bitmap is one or more frames late. */
-IGraphics->RectFill(win->RPort, 0, 0, 9, 9);
-IGraphics->BltBitMap(scr->RastPort.BitMap, win->LeftEdge, win->TopEdge,
-                     myBitMap, 0, 0, 10, 10, 0xC0, 0xFF, NULL);
-```
-
-The front buffer has not been composed yet, and it may show another window on top. Read through the window instead: `ReadPixelArray()` or `ClipBlit()` with `win->RPort` uses the layer's own surface.
-
-### Drawing into the Front Buffer
-
-A write into the screen bitmap at the position of a window is visible, but only until the next composition of that area replaces it. The window's own content never changes.[^overlay] Rubber bands and overlays that rely on drawing "over everything" into `screen->RastPort` therefore vanish. Use a borderless window with transparency.
-
-### Treating the Board Driver as the GPU Driver
-
-`PCIGraphics.card` knows no chip. A card that is found but shows no picture is usually a problem of the `.chip` file: a wrong module in the kicklayout, or a chip ID the driver does not know.
-
-### What a 3.x Programmer Will Get Wrong
+Three habits of 3.x lead to wrong results:
 
 - Opening `Picasso96API.library` to find out whether RTG exists. The RTG code always exists, also on a Classic without a graphics card, where `GetBoardDataTags()` finds no board 0.[^noboard] Ask `GetBitMapAttr()` for the properties of the bitmap you have.
 - Expecting `LVO` patches of `RectFill` to see everything. System modules call through interfaces.
 - Believing that covered window areas are not drawn. They are, and they cost time on the GPU.
 
-### What a Linux Programmer Will Get Wrong
+---
 
-There is no kernel and user split here, no `/dev/dri`, no context per process and no memory protection between GPU clients. The board memory is mapped readable and writable for user mode, so any program can overwrite the screen.[^aperture] The equivalent of a display server is a set of shared libraries that run in the caller's task, plus one compositor task.
+## Compared with Other Systems
+
+| Layer in AmigaOS 4 | Linux with Wayland | Windows | macOS | Where the comparison ends |
+|---|---|---|---|---|
+| Intuition | Toolkit and shell | USER | AppKit | Windows and screens belong to a shared library, not to a server process |
+| compose.task | Wayland compositor | Desktop Window Manager | WindowServer | It is a task in the shared address space, and cannot be replaced |
+| graphics.library | Cairo or Skia | GDI, Direct2D | Core Graphics | Bitmaps can live in VRAM, and many calls go straight to the GPU |
+| PCIGraphics.card and `.chip` | DRM/KMS driver and Mesa | WDDM driver | I/O Kit graphics family in the kernel, and Metal | No border between kernel and user mode |
+
+AmigaOS has no kernel and user split,[^others] no `/dev/dri`, no context per process and no memory protection between GPU clients. The board memory is mapped readable and writable for user mode, so any program can overwrite the screen.[^aperture] The equivalent of a display server is a set of shared libraries that run in the caller's task, plus one compositor task.
+
+The other systems of the Amiga family took the same step from chipset to graphics card: MorphOS and AROS offer the interface of CyberGraphX in a cybergraphics.library, and on AmigaOS 3.2 Picasso96 is still installed separately.[^family]
+
+---
+
+## FAQ
+
+**Do I have to do anything to get compositing?** No. It is a property of the screen, and drawing through `window->RPort` works with and without it.
+
+**Do I need Picasso96API.library?** Only for existing source code. Its functions have moved into graphics.library, see [Six Libraries in One File](#graphicslibrarykmod-six-libraries-in-one-file).
+
+**How do I know whether the GPU or the CPU did the work?** The call does not tell you. [Acceleration](acceleration.md) lists which call went where with one driver.
+
+**When is my drawing visible?** Later, and not at a fixed time. [Window to Screen](window_to_screen.md#latency) has measured values.
 
 ---
 
@@ -270,7 +354,9 @@ There is no kernel and user split here, no `/dev/dri`, no context per process an
 [^startup]: Order and priority from the boot log; the ID table from PCIGraphics.card 53.15; the functions of the chip driver from x5000-emu, `docs/amigaos-compositing.md` §5.1; the boot mode from x5000-emu, `docs/graphics-drivers.md` §6.1; the Workbench mode with `GetVPModeID()`; the message from the strings of `graphics.library.kmod` 54.226. That it reaches only the serial log is our conclusion.
 [^life]: `graphics/clip.h` for the layer's bitmap; the rest observed on the running system by reading layers, clip rectangles and pixels before and after the call.
 [^example]: Run with graphics.library 54.226. 54.248 and 54.256 know the tag. `graphics.doc/GetBoardDataTagList`.
-[^analog]: Our comparison, from the SDK interfaces, the library list and the measurements above.
+[^analog]: Our comparison. Names and functions of 3.x: [NDK 3.2](https://aminet.net/package/dev/misc/NDK3.2), `graphics.doc` and `layers.doc`. AmigaOS 4: from the SDK interfaces, the library list and the measurements above.
 [^overlay]: Tried on the running system.
 [^noboard]: Emulated Classic (UAE) with AGA.
+[^family]: MorphOS: header of the MorphOS SDK as quoted in the [Free Pascal unit](https://gitlab.com/freepascal.org/fpc/source/-/blob/main/packages/morphunits/src/cybergraphics.pas). AROS: [definition of its library](https://github.com/aros-development-team/AROS/blob/master/workbench/libs/cgfx/cybergraphics.conf). AmigaOS 3.2: [AmigaOS 3.2 FAQ](https://ftp.fau.de/mirrors/aminet/docs/help/AmigaOS_3.2-FAQ.txt), sections 4.6 and 4.7.
 [^aperture]: `GetMemoryAttrs()` on the aperture of the card.
+[^others]: Linux: [Wayland FAQ](https://wayland.freedesktop.org/faq.html) and [architecture](https://wayland.freedesktop.org/architecture.html), [Cairo](https://www.cairographics.org/manual/cairo-cairo-t.html), [Skia](https://skia.org/docs/), [DRM](https://docs.kernel.org/gpu/drm-internals.html). Windows: Microsoft, [windows](https://learn.microsoft.com/en-us/windows/win32/winmsg/about-windows), [Desktop Window Manager](https://learn.microsoft.com/en-us/windows/win32/dwm/dwm-overview), [Direct2D and GDI](https://learn.microsoft.com/en-us/windows/win32/direct2d/comparing-direct2d-and-gdi), [WDDM](https://learn.microsoft.com/en-us/windows-hardware/drivers/display/windows-vista-and-later-display-driver-model-architecture). macOS: Apple, [AppKit](https://developer.apple.com/documentation/appkit), [the WindowServer process](https://developer.apple.com/library/archive/technotes/tn2083/_index.html), [Quartz 2D](https://developer.apple.com/library/archive/documentation/GraphicsImaging/Conceptual/drawingwithquartz2d/dq_overview/dq_overview.html), [I/O Kit families](https://developer.apple.com/library/archive/documentation/DeviceDrivers/Conceptual/IOKitFundamentals/Families_Ref/Families_Ref.html), [Metal](https://developer.apple.com/documentation/metal).

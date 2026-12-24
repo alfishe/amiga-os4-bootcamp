@@ -1,18 +1,34 @@
 [← Home](../README.md) · [Updates and Releases](README.md)
 
-# Regressions — Did the Update Break It?
+# Regressions — What a Release Broke, Repaired or Left Broken
 
 <!-- type: reference -->
 
 > **Applies to**: AmigaOS 4.1 Final Edition with FE Update 1 (exec 53.89), FE Update 2 with its hotfix (54.30) and FE Update 3 (54.57); older releases as far as their change logs name an error
 
-usbsys.device used to cut every line of a driver description at 1024 characters. FE Update 3 reads longer lines in full, but it enlarges its buffer only once, whatever the length. An icon file whose first line has 9419 bytes is now copied into a buffer of 2052, and the USB stack crashes at boot.
+## Overview
 
-Such cases are the minority. Of 38 [known defects](../13_diagnostics/known_defects.md), most were already present in FE Update 1 and are there still. Each of the two later updates repaired a handful and brought a few of its own. This article sorts them: when each one appeared, when it went, which changes only look like errors, and what is mere suspicion. Read it before an update, and before you blame one. Symptoms and ways round are in Known Defects.
+A regression is something that worked in one release and fails in a later one. This article follows the 38 [known defects](../13_diagnostics/known_defects.md) of this base through the three updates of AmigaOS 4.1 Final Edition: when each one appeared, when it went, which changes only look like errors, and what is mere suspicion. Read it before you install an update, and before you blame one for a problem. Symptoms and ways round are in [Known Defects](../13_diagnostics/known_defects.md), the modules of each update in the [Release Matrix](release_matrix.md).
 
-"FE U1", "FE U2" and "FE U3" stand for the updates of the Final Edition. FE U1 is represented by the X5000 disc of 2016 with kernel 53.89, and "FE U2" always means with the hotfix.
+## How to Read the Tables
+
+- "FE U1", "FE U2" and "FE U3" stand for the updates of the Final Edition. FE U1 is represented by the X5000 disc of 2016 with kernel 53.89, and "FE U2" always means with the hotfix.
+- Every defect has an ID, such as K1 for the first one of the kernel. The ID leads to its entry in Known Defects.
+- "Same file" means that the release does not contain the module, so nothing can have changed, and a dash means not examined. "Open" says that the newest release still has the defect.
+- Nearly all of this was seen on emulated machines, not on boards.[^tables]
+
+## Should You Update?
+
+| Starting point | Effect |
+|---|---|
+| exec 54.28 | the hotfix (54.30) and FE U3 repair the mutex error that can stop task switching |
+| FE U2 with hotfix | of the defects listed here FE U3 adds only two crashes in USB drivers (U1, U2), wrong handling of service names (N3) and errors of the performance monitor (K13); on the X5000 one error of trap handlers replaces another (K9 for K8). U1 needs a file with a long line in `DEVS:USB/fdclasses`. Programs that use `getaddrinfo()` gain |
+| hangs with FE U2 | do not expect a cure: the three known causes, K1, K2 and K7, are still in the code of FE U3. See [Diagnosing Hangs](../13_diagnostics/diagnosing_hangs.md) |
+| a support case after an update | compare the module version with the [defect tables](#known-defects-through-three-releases), then ask for a log of the debug kernel |
 
 ## Known Defects Through Three Releases
+
+Most of the 38 defects were already present in FE Update 1 and are there still. Each of the two later updates repaired a handful and brought a few of its own.
 
 **The three defects that can stop the whole system have survived both updates**: two locks taken in opposite orders (K1), an alert raised while the memory lock is held (K2), and what happens when no page is left (K7).
 
@@ -23,8 +39,6 @@ FE Update 3 closed K8 and, by the autodoc, F10, and gave the name functions of t
 <img src="assets/defects_through_updates.svg" width="1000" alt="38 known defects at the levels FE Update 1, 2 and 3: most rows stay present in all three; rows with a yellow bar were repaired, appeared or changed; cells that were not examined are marked">
 
 *Follow a row from left to right: most never change color. K5 has two rows, because only one half of it was repaired. K8, K9 and K13 describe the X5000.*
-
-In the tables, "same file" means that the release does not contain the module, so nothing can have changed, and a dash means not examined. "Open" says that the newest release still has the defect. Nearly all of this was seen on emulated machines, not on boards.[^tables]
 
 ### Kernel
 
@@ -122,9 +136,9 @@ A regression counts as proven only if it was read in the code or seen in a test.
 | FE U2 | ram-handler 54.24 | a hard link in the root of `RAM:` crashes the caller, F9 | open |
 | FE U2, first archive | exec 54.28 | a failed `MutexAttempt()` leaves task switching off, see [the hotfix](kernel_dos_history.md#what-the-hotfix-repaired) | 54.30 |
 
-### How a Harmless Cut Became a Crash
+### usbsys.device 53.31: Overflow on Long Lines
 
-The line reader of usbsys.device before and after the change:[^usbsys]
+usbsys.device used to cut every line of a driver description at 1024 characters. FE Update 3 reads longer lines, but it enlarges its buffer only once, whatever the length. An icon file in the drawer of the descriptions, with a first line of more than 9400 bytes, is copied into a buffer of 2052, and the USB stack crashes at boot. The line reader before and after the change:[^usbsys]
 
 | Step | 53.22 (0x010017EC to 0x01001820) | 53.31 (0x010013A0 to 0x01001454) |
 |---|---|---|
@@ -178,7 +192,7 @@ These are not errors of the new version. A program that relied on the old behavi
 
 `HexToLong()` was the only difference that a comparison of the everyday functions of dos.library brought to light, although FE Update 3 restructured that library. Strings, patterns, dates, paths, files, links and arguments behave in 54.136 as in 54.112. Notifications, asynchronous I/O and packets were not compared.
 
-## Regressions That the Change Logs Name
+## Regressions Named in the Change Logs
 
 A line such as "broken since" in a change log tells which release had an error, even when the author wrote it for another reason. These are claims of the authors, not checked by us:[^logs]
 
@@ -206,9 +220,9 @@ The row about `EXD_IS_SOFTLINK` concerns you as a developer, because the macro i
 
 The soft link row could not be reproduced: relative and absolute links in `RAM:` resolve correctly in 54.112 and in 54.136. The error probably existed only in versions between the two, or on other file systems. And `listbrowser.gadget` 53.81 accepts the Tab key in inline editing "again?", with the question mark in the log; in which version it was lost is not known.
 
-Older updates had their own errors, for example the wrong loop bounds in the kernels from 4.0 to 4.1 Update 3: [From 4.0 to 4.1 Update 6](os40_to_update6.md#three-kernels-and-one-memory-lock). Files that a later package replaced by an **older** version are in [Release Matrix](release_matrix.md#downgrades-by-installation).
+Older updates had their own errors, for example the wrong loop bounds in the kernels from 4.0 to 4.1 Update 3: [From 4.0 to 4.1 Update 6](os40_to_update6.md#unlockmem-wrong-page-counts-up-to-update-3). Files that a later package replaced by an **older** version are in [Release Matrix](release_matrix.md#downgrades-by-installation).
 
-## Suspicions, Not Proven
+## Unproven Suspicions
 
 | Module | What was noticed | Why it is not proven |
 |---|---|---|
@@ -220,15 +234,6 @@ Older updates had their own errors, for example the wrong loop bounds in the ker
 | elf.library 54.5 | constructors are now called by the library, no longer by code in the program | programs from other compilers may have relied on the old way. Programs built with the current compiler ran |
 
 In elf, intuition, console, ehci and hub no proven new error was found. That is a weak statement, because the compiler or the structure of these modules changed so much that no complete reading was possible.[^suspicions]
-
-## Should You Update?
-
-| Starting point | Effect |
-|---|---|
-| exec 54.28 | the hotfix (54.30) and FE U3 repair the mutex error that can stop task switching |
-| FE U2 with hotfix | of the defects listed here FE U3 adds only U1, U2, N3 and K13; K9 replaces K8. U1 needs a file with a long line in `DEVS:USB/fdclasses`. Programs that use `getaddrinfo()` gain |
-| hangs with FE U2 | K1, K2 and K7 are still in the code of FE U3. See [Diagnosing Hangs](../13_diagnostics/diagnosing_hangs.md) |
-| a support case after an update | compare the module version with the first table, then ask for a log of the debug kernel |
 
 ## Not Known
 

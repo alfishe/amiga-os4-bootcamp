@@ -1,26 +1,67 @@
 [← Home](../README.md) · [User Interface](README.md)
 
-# Intuition in AmigaOS 4 — A Window You Can Change While It Is Open
+# Intuition in AmigaOS 4 — Window Attributes, New Events, Shared Resources
 
 <!-- type: concept -->
 
 > **Applies to**: AmigaOS 4.0 (V50) to 4.1 FE, intuition.library 54.26 and 54.28; items of V54.31 are marked and do not exist in these versions
 
-A 3.x program opens its window on AmigaOS 4 without a change, and then two things surprise its author. The mouse wheel does nothing, because wheel events come in a message class that 3.x did not have. And `window->Flags` says nothing about transparency, because the new properties of a window are not in `struct Window` at all.
+## Overview
 
-They are attributes. In 3.x, `OpenWindowTags()` took tags once, and each later change needed a function of its own, if there was one. AmigaOS 4 treats **a window or screen as an object with attributes that can be read and changed at any time**: `SetWindowAttrs()` and `GetWindowAttrs()` accept many of the same tags for the life of the window. So use tags and attributes, and never write to the fields of `struct Window`. For a form with buttons, do not use Intuition directly but [ReAction](reaction_basics.md).
+Intuition is the part of AmigaOS that manages the user interface: screens, windows, menus, the mouse pointer, and the delivery of clicks and key presses to the right program. It is a shared library, `intuition.library`, and every program with a window calls it. This article describes what a programmer finds in the Intuition of AmigaOS 4: how windows are created and changed, which messages they receive, and what is new compared with AmigaOS 3.x.
+
+The central idea is that **a window or screen is an object with attributes that can be read and changed at any time**. An attribute is a named property, such as the title, the size limits or the transparency. You pass a list of attributes when you open the window, and `SetWindowAttrs()` and `GetWindowAttrs()` accept many of the same names for the life of the window. In 3.x the list was read once, and each later change needed a function of its own, if there was one.
+
+A 3.x program opens its window on AmigaOS 4 without a change, but two things surprise its author. The mouse wheel does nothing, because wheel events come in a message class that AmigaOS up to 3.1 did not have. And `window->Flags` says nothing about transparency, because the new properties of a window are not in `struct Window` at all. So use tags and attributes, and never write to the fields of `struct Window`.
+
+For a form with buttons and lists, do not use Intuition directly but [ReAction](reaction_basics.md), which is built on it. You should know how a program waits for messages: see [Messages and Signals](../03_exec/messages_and_signals.md).
 
 ---
 
-## Nothing Was Taken Away
+## Basic Use
+
+```c fragment
+/* Excerpt: error checks and the event loop are in the complete example */
+struct Window *win = IIntuition->OpenWindowTags(NULL,
+    WA_Title,       "Hello",
+    WA_InnerWidth,  300,
+    WA_InnerHeight, 100,
+    WA_CloseGadget, TRUE,
+    WA_DragBar,     TRUE,
+    WA_IDCMP,       IDCMP_CLOSEWINDOW,      /* the events that we want */
+    TAG_DONE);
+
+/* Later: change a property of the open window. */
+IIntuition->SetWindowAttrs(win, WA_Title, "Hello again", TAG_DONE);
+
+IIntuition->CloseWindow(win);
+```
+
+Events arrive as messages at `win->UserPort`, and only those that `WA_IDCMP` names. IDCMP is the Intuition Direct Communications Message Port. The [complete example](#example-two-windows-one-port-wheel) shows the loop that reads them.
+
+### When to Use What
+
+| Goal | Choice |
+|---|---|
+| Form, dialog, tool with buttons | window.class, [ReAction Basics](reaction_basics.md) |
+| Game or video in a window | Intuition window, own drawing, `WA_UserPort` if there are several |
+| Full screen without compositing | Own screen, `SA_Compositing` FALSE; see [Displays and Modes](../06_graphics/displays_and_modes.md) |
+| Palette or toolbar | `WA_ToolBox`, handle `AWCODE_INTERIM` |
+| Skinned window | `WA_Borderless` with `WA_AlphaClips`; keep a keyboard way to close it |
+| Window that must be visible for a moment | `WindowToFront()` on a user action, not `WA_StayTop` |
+| React to screen changes | `StartScreenNotifyTags()` with a port |
+
+---
+
+## What Changed Since AmigaOS 3.x
 
 All 124 functions of the 3.1 library still exist ([API coverage](../15_references/os3_api_coverage.md)). What came on top:[^coverage]
 
 | Area | AmigaOS 3.x | AmigaOS 4 |
 |---|---|---|
-| Screens, windows, gadgets, requesters, messages (IDCMP, Intuition Direct Communications Message Port) | V36 to V40 | Same functions, structures and tags |
+| Screens, windows, gadgets, requesters, messages (IDCMP) | V36 to V40 | Same functions, structures and tags |
 | Change window properties later | `SetWindowTitles()`, `WindowLimits()`, `ModifyIDCMP()`, ... | The same, plus `SetWindowAttrs()` (V50) |
-| Hide a window | close and reopen | `HideWindow()`, `ShowWindow()`, `WA_Hidden` (V50) |
+| Hide a window | close and reopen; since 3.2 `HideWindow()`, `ShowWindow()` (V46), `WA_Hidden` | `HideWindow()`, `ShowWindow()`, `WA_Hidden` (V50) |
 | Several windows on one port | `CloseWindowSafely()`, copied from the autodoc | `WA_UserPort` (V50) |
 | Mouse wheel | none in V40; added in 3.2 (V47) | `IDCMP_EXTENDEDMOUSE` (V51) |
 | Window shape, transparency, shadow | rectangles, opaque | `WA_ShapeRegion` (V50), `WA_Opaqueness` and others (V53) |
@@ -32,7 +73,7 @@ The development went both ways: AmigaOS 3.2 has `IDCMP_EXTENDEDMOUSE`, `WA_Hidde
 
 ---
 
-## Two Tasks Share One Intuition
+## Where Intuition's Code Runs
 
 Intuition is mostly not a task. It is code that runs in two places, and the gadget class code appears twice in the picture because it is the same code, called by whichever task needs it at the moment:[^twotasks]
 
@@ -156,38 +197,6 @@ The deltas of the wheel are signed. The autodoc declares the two fields unsigned
 
 ---
 
-## Watching Screens and Windows
-
-A program that wanted to know when a public screen closes, or that listed windows, polled in 3.x or patched functions. `StartScreenNotifyTags()` (V50) sends a message, a signal or calls a hook. `SNA_PubName` selects the screen, NULL means all. `SNA_Notify` selects events: screen or window opened, about to close, closed; Workbench opening and closing; locks of public screens; depth changes.
-
-When another process opens and closes a window on Workbench, three messages arrive, `SNOTIFY_AFTER_OPENWINDOW`, `SNOTIFY_BEFORE_CLOSEWINDOW` and `SNOTIFY_AFTER_CLOSEWINDOW`, all with the same `snm_Object`. Your own actions are not reported.
-
-Compare `snm_Object`, but do not follow the pointer: the window can be gone. It can also be NULL, usually after a failed attempt to open something. Two events are safe, `SNOTIFY_LOCKPUBSCREEN` and `SNOTIFY_UNLOCKPUBSCREEN`: there the pointer is a string that stays valid until you reply. For all others only `SNOTIFY_WAIT_REPLY` keeps the object alive, by stopping Intuition until you reply. If your program crashes in that moment, Intuition is blocked for good.[^notify]
-
-The most useful case is `SNOTIFY_BEFORE_CLOSEWB`: close or iconify the windows, so that the user can change the screen mode without a "please close all windows" requester.
-
----
-
-## Shared Pictures
-
-`ObtainBitMapSource()` loads a picture through datatypes, `ObtainBitMapInstance()` converts it for a screen. Both keep a system-wide cache with use counts: two requests for one PNG file give the same source, the same instance and the same `struct BitMap`, and the entry goes with the last release. An instance also contains a backfill hook, optionally with a gradient, ready for `WA_BackFill`.[^bitmaps]
-
-Never draw into such a bitmap. It belongs to everyone.
-
-## Look and Preferences
-
-`DrawInfo` has version 3 with 45 pens, a pointer to its screen and an opaque handle to the GUI settings. `GetGUIAttrs()` reads the settings behind the handle: frame style, scroller style, fonts, spacing. The header states that applications should treat them as read-only and that only the system component IPrefs may change the global ones.[^look]
-
-Do not trust `dri_Depth`. It was 8 on a screen whose bitmap has depth 24. Use `GetBitMapAttr(screen->RastPort.BitMap, BMA_DEPTH)` for decisions about color.
-
-For custom drawing in the style of the system there are `ShadeRect()`, `DrawGradient()`, `EmbossDisableRect()` and `DoScrollHook()` (all V50, with autodocs).
-
-### Functions Without Documentation
-
-These methods are in `interfaces/intuition.h` but in no autodoc: `DrawSysImage()`, `FindMenuKey()`, `GetMarkedBlock()`, `SetMarkedBlock()`, `LockGUIPrefs()`, `OpenGUIPlugin()`, `ObtainIPluginList()`, `SetScreenBitMapInstance()`, `DisableTemplateRGB()`, `SetDisplayBeepHook()`, `IntuitionControl()`, and the class functions `FindClass()` and `LockClassList()`.[^undocumented] For `IntuitionControl()` the header adds: "No public tags defined so far". Do not build on them without tests.
-
----
-
 ## Example: Two Windows, One Port, Wheel
 
 The wheel changes the transparency of the active window. Links with `-lauto`.
@@ -288,17 +297,51 @@ new size 259x146
 
 ---
 
-## When to Use What
+## Watching Screens and Windows
 
-| Goal | Choice |
-|---|---|
-| Form, dialog, tool with buttons | window.class, [ReAction Basics](reaction_basics.md) |
-| Game or video in a window | Intuition window, own drawing, `WA_UserPort` if there are several |
-| Full screen without compositing | Own screen, `SA_Compositing` FALSE; see [Displays and Modes](../06_graphics/displays_and_modes.md) |
-| Palette or toolbar | `WA_ToolBox`, handle `AWCODE_INTERIM` |
-| Skinned window | `WA_Borderless` with `WA_AlphaClips`; keep a keyboard way to close it |
-| Window that must be visible for a moment | `WindowToFront()` on a user action, not `WA_StayTop` |
-| React to screen changes | `StartScreenNotifyTags()` with a port |
+A program that wanted to know when a public screen closes, or that listed windows, polled in 3.x or patched functions. `StartScreenNotifyTags()` (V50) sends a message, a signal or calls a hook. `SNA_PubName` selects the screen, NULL means all. `SNA_Notify` selects events: screen or window opened, about to close, closed; Workbench opening and closing; locks of public screens; depth changes.
+
+When another process opens and closes a window on Workbench, three messages arrive, `SNOTIFY_AFTER_OPENWINDOW`, `SNOTIFY_BEFORE_CLOSEWINDOW` and `SNOTIFY_AFTER_CLOSEWINDOW`, all with the same `snm_Object`. Your own actions are not reported.
+
+Compare `snm_Object`, but do not follow the pointer: the window can be gone. It can also be NULL, usually after a failed attempt to open something. Two events are safe, `SNOTIFY_LOCKPUBSCREEN` and `SNOTIFY_UNLOCKPUBSCREEN`: there the pointer is a string that stays valid until you reply. For all others only `SNOTIFY_WAIT_REPLY` keeps the object alive, by stopping Intuition until you reply. If your program crashes in that moment, Intuition is blocked for good.[^notify]
+
+The most useful case is `SNOTIFY_BEFORE_CLOSEWB`: close or iconify the windows, so that the user can change the screen mode without a "please close all windows" requester.
+
+---
+
+## Shared Pictures
+
+`ObtainBitMapSource()` loads a picture through datatypes, `ObtainBitMapInstance()` converts it for a screen. Both keep a system-wide cache with use counts: two requests for one PNG file give the same source, the same instance and the same `struct BitMap`, and the entry goes with the last release. An instance also contains a backfill hook, optionally with a gradient, ready for `WA_BackFill`.[^bitmaps]
+
+Never draw into such a bitmap. It belongs to everyone.
+
+---
+
+## Look and Preferences
+
+`DrawInfo` has version 3 with 45 pens, a pointer to its screen and an opaque handle to the GUI settings. `GetGUIAttrs()` reads the settings behind the handle: frame style, scroller style, fonts, spacing. The header states that applications should treat them as read-only and that only the system component IPrefs may change the global ones.[^look]
+
+Do not trust `dri_Depth`. It was 8 on a screen whose bitmap has depth 24. Use `GetBitMapAttr(screen->RastPort.BitMap, BMA_DEPTH)` for decisions about color.
+
+For custom drawing in the style of the system there are `ShadeRect()`, `DrawGradient()`, `EmbossDisableRect()` and `DoScrollHook()` (all V50, with autodocs).
+
+### Functions Without Documentation
+
+These methods are in `interfaces/intuition.h` but in no autodoc: `DrawSysImage()`, `FindMenuKey()`, `GetMarkedBlock()`, `SetMarkedBlock()`, `LockGUIPrefs()`, `OpenGUIPlugin()`, `ObtainIPluginList()`, `SetScreenBitMapInstance()`, `DisableTemplateRGB()`, `SetDisplayBeepHook()`, `IntuitionControl()`, and the class functions `FindClass()` and `LockClassList()`.[^undocumented] For `IntuitionControl()` the header adds: "No public tags defined so far". Do not build on them without tests.
+
+---
+
+## Best Practices
+
+1. Set and read window properties through tags, never through the fields of `struct Window`.
+2. Request only the message classes that you handle.
+3. Copy what you need from a message, reply it, then act.
+4. Use one port for all windows of a program, with `WA_UserPort`.
+5. Ignore `AWCODE_INTERIM`, and do expensive layout only at `NSCODE_FINAL`.
+6. Give each window a `WA_WindowName`.
+7. Put doubtful tags last in `SetWindowAttrs()`: the list stops at the first error.
+8. Test the version of the library before you rely on a tag that is newer than V50.
+9. Clear the VERIFY flags before a DOS call.
 
 ---
 
@@ -317,7 +360,7 @@ IIntuition->UnlockScreen(screen);
 
 Shortly after the unlock, input.device crashes with an access to an invalid address, called from intuition.library. From then on no window can be opened or closed by any program. A single lock and unlock does no harm.[^lockscreen] Keep one lock per screen in your program and never call the function to find out whether the screen is locked. Whether a second *task* that runs into the time limit causes the same was not tested.
 
-### Reply First, Then Close
+### Closing Before the Reply
 
 ```c fragment
 /* Fragment: wrong. CloseWindow() frees or strips the message you still hold. */
@@ -325,11 +368,31 @@ if (msg->Class == IDCMP_CLOSEWINDOW) IIntuition->CloseWindow(win);
 IExec->ReplyMsg((struct Message *)msg);
 ```
 
-Copy what you need, reply, then act. The example does this with a flag.
+```c fragment
+/* Fragment: right. */
+BOOL close = msg->Class == IDCMP_CLOSEWINDOW;
+
+IExec->ReplyMsg((struct Message *)msg);
+if (close) IIntuition->CloseWindow(win);
+```
 
 ### VERIFY Messages and DOS
 
-With `IDCMP_MENUVERIFY`, `IDCMP_SIZEVERIFY` or `IDCMP_REQVERIFY`, Intuition waits for your reply. If your task is inside a DOS call that opened a requester, both wait for each other. A timeout limits the damage since V36, but the user sees a frozen system. Clear these flags with `ModifyIDCMP()` before file access.[^verify]
+```c fragment
+/* Fragment: wrong. If Open() shows a requester, both sides wait. */
+file = IDOS->Open(name, MODE_OLDFILE);
+```
+
+With `IDCMP_MENUVERIFY`, `IDCMP_SIZEVERIFY` or `IDCMP_REQVERIFY`, Intuition waits for your reply. If your task is inside a DOS call that opened a requester, both wait for each other. A timeout limits the damage since V36, but the user sees a frozen system. Clear these flags before file access:[^verify]
+
+```c fragment
+/* Fragment: right. */
+uint32 flags = win->IDCMPFlags;
+
+IIntuition->ModifyIDCMP(win, flags & ~(IDCMP_MENUVERIFY | IDCMP_SIZEVERIFY | IDCMP_REQVERIFY));
+file = IDOS->Open(name, MODE_OLDFILE);
+IIntuition->ModifyIDCMP(win, flags);
+```
 
 ### Assuming a Version
 
@@ -341,9 +404,19 @@ With `IDCMP_MENUVERIFY`, `IDCMP_SIZEVERIFY` or `IDCMP_REQVERIFY`, Intuition wait
 - Waiting for wheel events as raw key codes 0x7A and 0x7B, the convention of 3.x (`RAWKEY_WHEEL_UP` in the NDK 3.2). Request `IDCMP_EXTENDEDMOUSE`.
 - `SetPointer()` with sprite data for a wait pointer. Use `WA_BusyPointer` or `WA_PointerType`.
 
-### What a Linux Programmer Will Get Wrong
+---
 
-There is no window manager process to restart and no protocol between client and server. Your drawing calls and part of your gadget code execute inside shared system state. A program that crashes with a lock held takes the desktop with it.
+## Compared With Other Systems
+
+| | AmigaOS 4 | AmigaOS 3.x | Linux (X11, Wayland) | Windows |
+|---|---|---|---|---|
+| Who manages windows | Intuition, code in the caller and in input.device | the same | X11: a display server and a window manager; Wayland: a compositor, which is also the display server | the system itself |
+| How events arrive | messages at a port, one or several windows | the same | events on a connection | message queue of a thread |
+| Choice of events | `WA_IDCMP` | the same | event mask, Wayland listeners | every message arrives; the rest goes to `DefWindowProc()` |
+| Change a property later | `SetWindowAttrs()` | one function per property | window properties, protocol requests | `SetWindowLongPtr()` and others |
+| Transparent windows | with compositing, V53 | none | compositor | layered windows, desktop compositor |
+
+AmigaOS has no window manager process to restart and no protocol between client and server.[^others] Your drawing calls and part of your gadget code execute inside shared system state. A program that crashes with a lock held takes the desktop with it.
 
 ---
 
@@ -363,7 +436,7 @@ There is no window manager process to restart and no protocol between client and
 - [Displays and Modes](../06_graphics/displays_and_modes.md)
 - [Messages and Signals](../03_exec/messages_and_signals.md)
 
-[^coverage]: `intuition/intuition.h`, `intuition/screens.h` and `intuition.doc`. The values of 3.2 were compared in the NDK 3.2 R4 and SDK 54.25.
+[^coverage]: `intuition/intuition.h`, `intuition/screens.h` and `intuition.doc`. The functions and values of 3.2 are from the [NDK 3.2](https://aminet.net/package/dev/misc/NDK3.2) R4, compared with SDK 54.25.
 [^twotasks]: x5000-emu, `docs/os4-internals.md` §6. The messages after `SizeWindow()` were recorded on the emulated X5000, like all behavior described in this article: with 54.26, most of it repeated on 54.28 with the same results.
 [^tags]: `intuition/intuition.h` and `intuition.doc/OpenWindowTagList`.
 [^readable]: Found by calling `GetWindowAttr()` with each tag on 54.26, which does not know `WA_IconifyGadget`. The return values are also in the autodoc; defaults and the stop at the first error were tested.
@@ -380,3 +453,4 @@ There is no window manager process to restart and no protocol between client and
 [^example]: Run on the emulated X5000 with injected events.
 [^lockscreen]: Intuition 54.26: all three runs, with time limits of 1,000 and 200,000 µs for the second call. 54.28 (FE Update 2): the same in one run. Emulated X5000.
 [^verify]: Documented in `intuition.doc/ModifyIDCMP`.
+[^others]: AmigaOS 3.x: [NDK 3.2](https://aminet.net/package/dev/misc/NDK3.2), `intuition.doc` and `intuition/intuition.h`. Linux: [X11 protocol](https://www.x.org/releases/current/doc/xproto/x11protocol.html) for connection and event mask, [ICCCM](https://www.x.org/releases/current/doc/xorg-docs/icccm/icccm.html) for window properties, [Wayland architecture](https://wayland.freedesktop.org/architecture.html), [client library](https://wayland.freedesktop.org/docs/html/apb.html) for listeners, [xdg-shell](https://wayland.app/protocols/xdg-shell) for requests such as the title. Windows: Microsoft, [windows](https://learn.microsoft.com/en-us/windows/win32/winmsg/about-windows), [messages and message queues](https://learn.microsoft.com/en-us/windows/win32/winmsg/about-messages-and-message-queues), [`DefWindowProc()`](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-defwindowprocw), [`SetWindowLongPtr()`](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-setwindowlongptrw), [layered windows](https://learn.microsoft.com/en-us/windows/win32/winmsg/window-features), [Desktop Window Manager](https://learn.microsoft.com/en-us/windows/win32/dwm/dwm-overview).

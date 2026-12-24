@@ -2,14 +2,14 @@
 
 # Overview
 
-AmigaOS 4 was written for a machine that did not exist, released in the middle of a dispute about its license, and still calls itself 4.1 after eighteen years. Start here if you want to know why it looks the way it does, which machines it runs on, and what happens to your 3.x program when you move it over.
+Where AmigaOS 4 comes from, what it runs on and what changes for a 3.x programmer.
 
-| Article | What you find there |
+| File | Topic |
 |---|---|
-| [AmigaOS 4 for 3.x Programmers](os4_for_3x_programmers.md) | What breaks after your old program has compiled, and seven steps to repair it in a sensible order |
-| [The Machines of AmigaOS 4](hardware_platforms.md) | Every computer from the PowerPC cards of 1997 to the A1222, with its processor, its story and the first release that ran on it |
-| [History of AmigaOS 4](history.md) | How a contract of 2001 led to releases, lawsuits and a settlement in 2026, and which traces of it are still in the system |
-| [Versions of AmigaOS 4](os_versions.md) | How to find out what a system really contains, and which kernel, library and SDK versions belong to which release |
-| [What Update 2 Changed](update2_changes.md) | Which functions Update 2 added, which only stopped complaining, and which old defects it left in place |
-| [Glossary](glossary.md) | Short definitions of all terms, and the familiar words that mean something else here |
-| [Classic and Native](classic_and_native.md) | Where an Amiga with a PowerPC card and an X5000 really differ, and how one program file can serve both |
+| [os4_for_3x_programmers.md](os4_for_3x_programmers.md) | A porting map from 3.x to 4.x: what breaks, what replaces it, in which order to fix it, best practices, comparison with 3.x and Linux |
+| [hardware_platforms.md](hardware_platforms.md) | All AmigaOS 4 machines from PowerPC cards to X5000 and A1222: CPU, chipset, firmware, dates, first supported release, choosing a machine for tests |
+| [history.md](history.md) | Origin, releases and rights from the contract of 2001 to Update 3 and the settlement of 2026: dated facts, related systems, what was announced and not released, conflicts between sources, traces in the system |
+| [os_versions.md](os_versions.md) | Release names, version.library numbers, kernel and SDK versions, what V50 to V54 marks mean, checking a version in code |
+| [update2_changes.md](update2_changes.md) | Final Edition Update 1 and Update 2 compared from the inside: interface slots, stubs that changed, modules by real code size, residents, processes, kernel, and what the update did not repair |
+| [glossary.md](glossary.md) | Terms and abbreviations in alphabetical order with a link to the explaining article; words that mean something else on 3.x or Linux |
+| [classic_and_native.md](classic_and_native.md) | AmigaOS 4 on Classic Amigas and on machines designed for PowerPC, subsystem by subsystem: the same, Classic, native; what a program must ask and never assume |

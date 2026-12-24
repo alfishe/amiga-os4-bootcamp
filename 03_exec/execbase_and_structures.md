@@ -1,20 +1,22 @@
 [← Home](../README.md) · [Exec](README.md)
 
-# ExecBase and Structures — Sizes, Offsets and Live Values
+# ExecBase and Structures — Offsets, Sizes, Live Values
 
 <!-- type: reference -->
 
 > **Applies to**: AmigaOS 4.1 FE; offsets from the headers of SDK 54.25, live values from exec 53.89 (debug kernel) on the emulated X5000
 
-You have a memory dump of a task that does not run. Offset 0x16 holds `0x00000010`, and that one word tells the story: the task sleeps and waits for a lock. With the right offsets, a crash log or a disassembly gives away most of what the system was doing.
+## Overview
 
-The headers do not give you those offsets. They have names and order, and the packing makes manual counting unreliable. So the tables below were computed by the compiler and checked on a running system.[^offsets] They are for reading dumps. In programs use the field names or, better, the functions, which [Tasks and Scheduling](tasks_and_scheduling.md), [Libraries and Interfaces](libraries_and_interfaces.md) and [Synchronization](synchronization.md) explain.
+ExecBase is the central data structure of the kernel: the base of exec.library, with the lists of all tasks, libraries, devices and ports. This page gives the offsets, sizes and typical values of ExecBase and of the structures that hang on it, such as `Task`, `Process`, `Library` and `ExceptionContext`, for reading memory dumps, crash logs and disassemblies. The definitions are in the SDK headers under `exec/` and in `dos/dosextens.h`; the headers give names and order only, so the offsets were computed by the compiler and checked on a running system.[^offsets] In programs use the field names or, better, the [functions](#fields-that-have-a-function); [Tasks and Scheduling](tasks_and_scheduling.md), [Libraries and Interfaces](libraries_and_interfaces.md) and [Synchronization](synchronization.md) explain what the structures are for.
 
 ---
 
-## The Layout Is Still That of the 68k
+## Layout, Alignment and Sizes
 
-Most exec headers contain `#pragma pack(2)`, so a 32-bit field may start at any even address. This is the 68k layout, and it is the reason that 68k programs can read the same structures. Four structures that are new in OS 4 use the default PowerPC alignment: `ExtendedLibrary`, `InterfaceData`, `Interface` and `ExceptionContext`.
+All values in memory are big-endian: the most significant byte comes first, so a dump can be read from left to right.
+
+Most exec headers contain `#pragma pack(2)`, so a 32-bit field may start at any even address. This is the 68k layout, and it is the reason that 68k programs can read the same structures. It also makes counting offsets by hand unreliable. Four structures that are new in OS 4 use the default PowerPC alignment: `ExtendedLibrary`, `InterfaceData`, `Interface` and `ExceptionContext`.
 
 If you know the offsets of AmigaOS 3.2 by heart, you can go on using them. **Every field that exists in both systems has the same offset**, among them all of `Task`, `Process`, `MsgPort`, `SignalSemaphore`, `IOStdReq` and `Resident`.[^ndk] Only these differ:
 
@@ -59,7 +61,7 @@ Sizes such as 34 and 46 are not multiples of 4. If you put your own data behind 
 
 ## ExecBase
 
-`SysBase` points to it. In the examined system it was at `0x022E7CB2`; the address differs between kernels, and address 4 of the 68k is not the way to get it. The structure begins with a `struct Library`, so offsets 0 to 33 are in the [Library](#library-and-extendedlibrary) table.
+The global variable `SysBase` of a program points to it. In the examined system it was at `0x022E7CB2`; the address differs between kernels, and address 4 of the 68k is not the way to get it. The structure begins with a `struct Library`, so offsets 0 to 33 are in the [Library](#library-and-extendedlibrary) table.
 
 "Obsolete" marks fields that the header wraps in `FieldIsObsolete()`.[^execbase]
 
@@ -150,7 +152,7 @@ The bits 8 to 13 name old PowerPC types and are 0 on a P5020. Native code asks `
 
 ## Task and Process
 
-`tc_SigWait` is usually the first field to look at: it says what a sleeping task waits for. `tc_State` tells whether it sleeps at all.[^task]
+`tc_SigWait` is usually the first field to look at: it says what a sleeping task waits for. If offset 0x16 of a task holds `0x00000010`, the task sleeps until it gets a lock. `tc_State` tells whether it sleeps at all.[^task]
 
 | Offset | Hex | Size | Field | Note |
 |---|---|---|---|---|
@@ -207,6 +209,8 @@ A native library has a `struct ExtendedLibrary` at `base + lib_PosSize`. The pla
 | 12 | 14 | `Interfaces` | list of `InterfaceData` |
 | 28 | 4 | `ExtFlags` | 0 |
 | 32 | 4 | `MainIFace` | the interface for 68k calls |
+
+---
 
 ## InterfaceData
 
@@ -270,6 +274,8 @@ An empty list is recognized by `lh_TailPred` pointing to the list itself. A free
 
 Node types most often seen in dumps: 1 task, 2 68k interrupt server, 3 device, 4 port, 5 message pending, 6 message without reply port, 7 message replied, 8 resource, 9 library, 13 process, 15 semaphore, 20 native interrupt, 21 queued native soft interrupt, 25 interface, 28 vector port of a file system.[^nodes]
 
+---
+
 ## ExceptionContext
 
 The register dump that a crash leaves behind. [Interrupts and Exceptions](interrupts_and_exceptions.md#the-context) says which registers are valid in it.
@@ -292,6 +298,21 @@ The register dump that a crash leaves behind. [Interrupts and Exceptions](interr
 | 432 | 0x1B0 | 16 | `vscr` |
 | 448 | 0x1C0 | 512 | `vr` |
 | 960 | 0x3C0 | 4 | `vrsave` |
+
+---
+
+## Fields That Have a Function
+
+Reading a field directly ties a program to today's kernel. For most of them there is a call:
+
+| Instead of reading | Call |
+|---|---|
+| `ThisTask` | `FindTask(NULL)` |
+| `IDNestCnt`, `TDNestCnt` | `GetSystemInfoTags()` with `GSITAG_InterruptState`, `GSITAG_SchedulerState`, V54.27+; nothing on 53.x |
+| `AttnFlags` | `GetCPUInfoTags()` |
+| any field of another task | no function. `GetTaskAttrsTags()` with `GTATAG_IsValidTask` tells whether the pointer is a task; copy the fields within `Forbid()` |
+| `ex_EClockFrequency` | `ITimer->ReadEClock()`, see [timer.device](../09_devices/timer_device.md) |
+| `LibList`, `DeviceList`, `PortList` | `OpenLibrary()`, `FindPort()`; for a listing walk the list within `Forbid()` and copy what you need |
 
 ---
 
@@ -382,18 +403,7 @@ Resident        rt_MatchTag   +2    points to the tag itself
 
 The private structures behind `tc_ETask`, the mutex object and everything behind ExecBase + 678 have no header and may change with every kernel.
 
-## Fields That Have a Function
-
-Reading a field directly ties a program to today's kernel. For most of them there is a call:
-
-| Instead of reading | Call |
-|---|---|
-| `ThisTask` | `FindTask(NULL)` |
-| `IDNestCnt`, `TDNestCnt` | `GetSystemInfoTags()` with `GSITAG_InterruptState`, `GSITAG_SchedulerState`, V54.27+; nothing on 53.x |
-| `AttnFlags` | `GetCPUInfoTags()` |
-| any field of another task | no function. `GetTaskAttrsTags()` with `GTATAG_IsValidTask` tells whether the pointer is a task; copy the fields within `Forbid()` |
-| `ex_EClockFrequency` | `ITimer->ReadEClock()`, see [timer.device](../09_devices/timer_device.md) |
-| `LibList`, `DeviceList`, `PortList` | `OpenLibrary()`, `FindPort()`; for a listing walk the list within `Forbid()` and copy what you need |
+---
 
 ## References
 

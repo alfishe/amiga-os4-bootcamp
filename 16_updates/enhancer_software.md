@@ -1,18 +1,29 @@
 [← Home](../README.md) · [Updates and Releases](README.md)
 
-# Enhancer Software — Third-Party Files on Your System Disk
+# Enhancer Software — Releases, Module Versions, Conflicts with FE Updates
 
 <!-- type: reference -->
 
 > **Applies to**: Enhancer Software 1.3 to 2.2 of A-EON Technology (2017 to 2022), on AmigaOS 4.1 Final Edition; compared with FE Updates 1, 2 and 3
 
-Install Enhancer Software 2.2, then FE Update 2, and answer "Always" when the installer asks whether to overwrite. From then on WAV files should no longer open, as on the one disk that we found in this state. The update has put its sound.datatype 53.7 in the place of the Enhancer's 54.14, while wav.datatype 54.14 stayed, and the new WAV class asks the old sound class for a method that it does not have. The [repair](#why-wav-files-stop-working-and-the-repair) is one file and a restart.
+## Overview
 
-Two publishers share one system disk here. Enhancer Software is a commercial package by A-EON Technology for AmigaOS 4.1. **It is a third-party product, not an update of the operating system**, yet it replaces system files: Shell commands, datatypes.library, ReAction classes, preferences, and since version 2.0 even `Copy` and `Version`. It is also where RadeonHD.chip 2.x and 3.x, RadeonRX.chip, Warp3D Nova and ogles2.library come from.
+Enhancer Software is a commercial package by A-EON Technology for AmigaOS 4.1, with drivers for Radeon graphics cards, 3D libraries, datatypes, ReAction classes, Shell commands and programs. **It is a third-party product, not an update of the operating system**, yet it replaces system files. This article helps you to find out whether a file belongs to the package or to AmigaOS, what each release brought, and what happens when the package and an FE update are installed over each other. The drivers themselves are described in [RadeonHD and RadeonRX Drivers](../06_graphics/radeon_hd_and_rx_drivers.md) and [Warp3D Nova](../07_3d/warp3d_nova.md).[^archives]
 
-This article helps you to find out which of the two a file belongs to, what each release of the package brought, and what happens when the two are installed over each other. The drivers themselves are described in [RadeonHD and RadeonRX Drivers](../06_graphics/radeon_hd_and_rx_drivers.md) and [Warp3D Nova](../07_3d/warp3d_nova.md).[^archives]
+## What the Package Contains
 
-## Whose File Is This?
+| Part | Modules | More |
+|---|---|---|
+| Drivers for graphics cards | RadeonHD.chip 2.x and 3.x, RadeonRX.chip | [RadeonHD.chip](#radeonhdchip), [RadeonRX.chip](#radeonrxchip) |
+| 3D and video | Warp3D Nova, ogles2.library (OpenGL ES 2), Warp2D, va.library | [Warp3D Nova](#warp3d-nova), [ogles2.library](#ogles2library) |
+| Network and audio drivers | `p50x0_eth.device` for the X5000, `A1222eth.device`, hdaudio, oxygenhd | [New Components](#new-components) |
+| File system | SmartFilesystem 1.293, diskcache.library 3.31 | [File System and Cache](#file-system-and-cache) |
+| Replacements for system files | datatypes.library, preferences, ReAction classes; since release 2.0 also Shell commands such as `Copy` and `Version` | [Replacements for Files of AmigaOS](#replacements-for-files-of-amigaos) |
+| Programs | MultiViewer, MultiEdit, TuneNet, PartitionWizard and others | [New Components](#new-components) |
+
+If WAV files no longer open after FE Update 2 was installed over Enhancer 2.2, go to [the repair](#wav-files-fail-after-fe-update-2-cause-and-repair): it is one file and a restart.
+
+## Identifying the Publisher of a File
 
 Ask for version *and* date. The two datatypes libraries, the betas and the finals can only be told apart that way.
 
@@ -31,7 +42,20 @@ Even inside the package the number fell, from 54.20 in beta 32 to 54.2 in beta 3
 
 All 63 slots of the SDK interface that hold methods are filled in the replacement. Reserved and private ones share a function that returns 0, so an application that relies on private functions of the original gets 0.
 
-## When Enhancer and an FE Update Meet
+## Recommended Versions for an X5000
+
+This advice rests on change logs and on the code; nothing was measured on a board. The causes of freezes in the kernel are independent of this package: [Diagnosing Hangs](../13_diagnostics/diagnosing_hangs.md).
+
+| Part | Relevance |
+|---|---|
+| RadeonHD.chip | 3.7 is worth having over 2.22 and 0.65: paging crash (3.2), addresses above 4 GiB (3.7). It does **not** remove the endless wait for a hung GPU, which was found by reading the code and not on a board |
+| RadeonRX.chip | 2.11 is the newest here; do not stay on a beta (1.12 to 2.2). Those miss the corrections of 2.9 and 2.10: endless loops, buffer overflow, DSI (data storage interrupt, an access to a bad address) |
+| Nova and ogles2 | 54.16 and 3.3, both from the same release. An RX 570 or 580 needs at least 1.84 or 54.4 |
+| SmartFilesystem 1.293 | keep partitions below 2 TiB, counted from the start of the disk |
+| datatypes.library, `AddDataTypes` | run at each start. On FE Update 3 prefer the files of the update |
+| `p50x0_eth.device` 52.6 | unchanged since 1.4; its behavior is described in [SANA-II Drivers](../10_networking/sana2_drivers.md) |
+
+## Conflicts with FE Updates
 
 No FE update contains RadeonHD.chip, RadeonRX.chip, SmartFilesystem, diskcache.library, Nova or ogles2.library, so an update never replaces the drivers of this package. The conflict is about the other files. In the table, bold marks the higher number, and for two files also the newer date. The Enhancer files are those of 2.2:[^collisions]
 
@@ -64,11 +88,11 @@ flowchart TD
     E -->|Skip| G["Enhancer files stay, update is incomplete"]
 ```
 
-### Enhancer After an FE Update
+### Installing Enhancer After an FE Update
 
 The version test compares two unrelated families and lets the Enhancer file win, whatever its date. On **FE Update 3** this removes two corrections that its change log states: memory damage in datatypes.library when it is opened before `AddDataTypes` has run, and an error in `AddDataTypes` that could crash other programs such as MultiView at random. It happens only if you select these two parts in the Enhancer installer. Whether the Enhancer files have the same errors is unknown.
 
-### FE Update After the Enhancer
+### Installing an FE Update After Enhancer
 
 **It can replace the Enhancer files, although their numbers are higher.** The FE updates use the Installation Utility, and its requester asks "already exists. Do you want to overwrite it?", with Overwrite, Skip, Always and Never, and says nothing about versions.[^after]
 
@@ -76,9 +100,11 @@ The version test compares two unrelated families and lets the Enhancer file win,
 
 One system disk shows the result. It carries parts of Enhancer 2.2 and FE Update 2, and all 14 programs and libraries that the two packages share under one path with different content are there in the version of FE Update 2: seven commands, sound.datatype, datatypes.library, `Format`, `Clock`, z, expat and ssh2-handler. What only Enhancer has, or FE Update 2 does not touch, is the Enhancer file: CLI 54.5, wav.datatype 54.14, the Sound and Time preferences, RadeonHD.chip, RadeonRX.chip, Nova and ogles2. Next to all seven AK- descriptors lies the old one for the same format: 8SVX, BMP, GIF, ILBM, JPEG, PNG and TIFF.
 
-### Why WAV Files Stop Working, and the Repair
+### WAV Files Fail After FE Update 2: Cause and Repair
 
-wav.datatype 54.14 asks its superclass for the method `SDTM_FETCH` (0x661), which came with sound.datatype 53.23. If it is missing, the class sets error 236, and `NewDTObject()` returns NULL. sound.datatype 53.7 does not have it. The same file on two disks, one mixed and one with matching classes:[^wav]
+FE Update 2 puts its sound.datatype 53.7 in the place of the 54.14 of Enhancer 2.2, while wav.datatype 54.14 stays. From then on WAV files should no longer open, as on the one disk that was found in this state.
+
+The cause is a missing method. wav.datatype 54.14 asks its superclass for the method `SDTM_FETCH` (0x661), which came with sound.datatype 53.23. If it is missing, the class sets error 236, and `NewDTObject()` returns NULL. sound.datatype 53.7 does not have it. The same file on two disks, one mixed and one with matching classes:[^wav]
 
 | | Mixed classes | Matching classes |
 |---|---|---|
@@ -90,22 +116,9 @@ wav.datatype 54.14 asks its superclass for the method `SDTM_FETCH` (0x661), whic
 
 8SVX still failed after the repair, so it has another cause, which is not known. mpega.datatype 54.11 contains the same method number and error, so MP3 files probably fail in the same way as WAV.
 
-## What to Run on an X5000
+## Behavior of the Installer
 
-This advice rests on change logs and on the code; nothing was measured on a board. The causes of freezes in the kernel are independent of this package: [Diagnosing Hangs](../13_diagnostics/diagnosing_hangs.md).
-
-| Part | Relevance |
-|---|---|
-| RadeonHD.chip | 3.7 is worth having over 2.22 and 0.65: paging crash (3.2), addresses above 4 GiB (3.7). It does **not** remove the endless wait for a hung GPU, which was found by reading the code and not on a board |
-| RadeonRX.chip | 2.11 is the newest here; do not stay on a beta (1.12 to 2.2). Those miss the corrections of 2.9 and 2.10: endless loops, buffer overflow, DSI |
-| Nova and ogles2 | 54.16 and 3.3, both from the same release. An RX 570 or 580 needs at least 1.84 or 54.4 |
-| SmartFilesystem 1.293 | keep partitions below 2 TiB, counted from the start of the disk |
-| datatypes.library, `AddDataTypes` | run at each start. On FE Update 3 prefer the files of the update |
-| `p50x0_eth.device` 52.6 | unchanged since 1.4; its behavior is described in [SANA-II Drivers](../10_networking/sana2_drivers.md) |
-
-## What the Installer Does
-
-It is a script for the Amiga Installer, and it says little about what it does. It does not check the version of AmigaOS, although the drivers and Nova require 4.1 and Nova the Final Edition. Most modules are copied with the version test of the Installer (`copylib`), where only a higher number replaces a file. There is no warning when a system file from another publisher is replaced. An expert can force the copy.[^installer]
+The installer is a script for the Amiga Installer, and it says little about what it does. It does not check the version of AmigaOS, although the drivers and Nova require 4.1 and Nova the Final Edition. Most modules are copied with the version test of the Installer (`copylib`), where only a higher number replaces a file. There is no warning when a system file from another publisher is replaced. An expert can force the copy.[^installer]
 
 RadeonHD.chip and RadeonRX.chip are an exception. If the installed driver has a higher *major* version, the script asks, with "No (recommended)" as the default; on "Yes" it deletes the newer file and installs its own. The warning "a newer revision is already installed" for RadeonRX prints the version numbers of RadeonHD, which is an error in the script. Icons, descriptors, clipview.library and some preferences are copied without a test.
 
@@ -117,7 +130,7 @@ Three sections (Calendar, Clock, PTP) copy a missing gadget to `SYS:Classes` ins
 
 The backup is optional and goes to a drawer under `SYS:Storage`. Take it, for a second reason: the old picture descriptors are deleted only if you choose the backup. Without it, both sets stay in `DEVS:DataTypes`, and nothing tells you which files were replaced. Otherwise copy `C`, `Libs`, `Classes`, `Devs` and `Kickstart` yourself.
 
-### A New Driver That Does Nothing
+### New Driver Without a Kicklayout Line
 
 The installer does not change the Kicklayout, as the documentation says. RadeonRX.chip, SmartFilesystem and diskcache.library only lie in `SYS:Kickstart` until you add a line. A RadeonHD.chip already listed is used at the next start. See [Kicklayout](../02_boot/kicklayout_and_loader.md).
 
@@ -125,7 +138,7 @@ The installer does not change the Kicklayout, as the documentation says. RadeonR
 
 Nova 54.x with ogles2 2.11 shows wrong graphics, for reasons that the author describes. Replace `Warp3DNova.library`, both drivers in `LIBS:Warp3DNova/` and ogles2.library together. Release 1.5 has no W3DN_GCN: installed over 1.4 it would leave the driver 1.58 next to the library 1.65, and whether that pair works is not known.
 
-### Scripts That Use FOLLOWLINKS or MULTI
+### Scripts That Use `FOLLOWLINKS` or `MULTI`
 
 The `Copy` of this package lacks `FOLLOWLINKS`, and its `List` lacks `MULTI`. A script that uses them should get an argument error after the installation; see [Shell Commands](#shell-commands).
 
@@ -180,13 +193,13 @@ What did not change is the wait for the GPU. The function is the same in 0.65 fr
 | 1.15 | 64-bit addresses cut off, damaged graphics above 4 GiB; handlers that prepare the card for a restart of the machine |
 | 1.18 | compressed firmware; an endless loop in PCI bridge code corrected. **Broke the firmware loading** |
 | 1.19 | repairs 1.18; takes back command buffer optimizations that damaged graphics |
-| 2.1, 2.3 | GART added; switched off again on machines without cache coherency, because the Sam460 froze |
+| 2.1, 2.3 | GART (graphics address remapping table, through which the card reaches RAM) added; switched off again on machines without cache coherency, because the Sam460 froze |
 | 2.7 | copy routine that knows the cache line size of the X1000 and X5000 |
 | 2.9 | complete GART; further endless loops corrected |
 | 2.10 | buffer overflow and DSI exceptions with large copies corrected; list calls for DMA run in supervisor mode |
 | 2.11 | missing graphics in a Quake 3 port, **an error that 2.10 had introduced** |
 
-Messages about a timeout, a hung ring and a GPU reset are in every version from 1.12 on. Versions 1.12 to 1.17 say that GART is not supported; 2.11 has the message that turns GART off on a machine without coherency. The driver file shrank from 3.7 MB to 1.8 MB when the firmware was compressed. What the reset does is described in [RadeonHD and RadeonRX Drivers](../06_graphics/radeon_hd_and_rx_drivers.md).
+Messages about a timeout, a hung ring and a GPU reset are in every version from 1.12 on. Versions 1.12 to 1.17 say that GART is not supported; 2.11 has the message that turns GART off on a machine without coherency. The driver file shrank from 3.7 MB to 1.8 MB when the firmware was compressed. What the reset does is described in [RadeonHD and RadeonRX Drivers](../06_graphics/radeon_hd_and_rx_drivers.md#when-the-gpu-hangs).
 
 ### Warp3D Nova
 
@@ -271,7 +284,7 @@ Three libraries are the very files of FE Update 2; three others only share their
 | Sound preferences 53.23 | stated: wrong program name at start, volume of the EMU10k driver |
 | NotificationServer 53.72 | stated: damaged pens corrected |
 
-### The Balance
+### Summary: Improvements and New Errors
 
 New errors came with improvements, mostly in 3D, and the authors admit them in their logs. The other columns are as stated in the package, too:
 

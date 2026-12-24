@@ -1,16 +1,41 @@
 [← Home](../README.md) · [Exec](README.md)
 
-# Tasks and Scheduling — Who Runs, for How Long, on Which Stack
+# Tasks and Scheduling — Priorities, Quantum, Stacks
 
 <!-- type: concept -->
 
 > **Applies to**: AmigaOS 4.1 FE (exec 53.x); differences in 54.x are marked
 
-A program starts a worker task, waits for its "done" signal, frees everything and exits. It passes every test. One day the machine freezes: the worker had sent the signal but had not yet executed its last two instructions, and by then the code of the program was no longer in memory. A small test program of ours did exactly this and took the whole system down.
+## Overview
 
-The scheduler had kept its promises. AmigaOS 4 uses the model of AmigaOS 3.x: fixed priorities, preemption, round robin among equals. The highest-priority ready task runs, and a lower one gets nothing until every higher one waits. Write your program against these rules, not against the timing that a test happens to show.
+A *task* is a piece of a program that runs on its own: it has its own stack and its own place in the queue for the processor. AmigaOS 4 runs many tasks at once by switching between them. A *process* is a task that can also use files and the console, because dos.library has added its data to it. Every program that you start from the Shell or Workbench is a process, and it can create more tasks and processes as helpers.
 
-Around the rules, much is new. `struct Task` is only the public half of a task; register context and bookkeeping are in private structures. `CreateTaskTags()` replaces the link-library function `CreateTask()` and passes arguments. A crashed task is a visible state, `TS_CRASHED`, and not the end of the system. And the stack of a process is guarded against overflow, while the stack of a task is not.
+The *scheduler* is the part of the kernel that decides who runs. AmigaOS 4 uses the model of AmigaOS 3.x: fixed priorities, preemption, round robin among equals. The highest-priority ready task runs, and a lower one gets nothing until every higher one waits. This makes good manners a part of every program: a task that has nothing to do must sleep in `Wait()`, never loop.
+
+Around these rules, much is new. `struct Task` is only the public half of a task; register context and bookkeeping are in private structures. `CreateTaskTags()` replaces the link-library function `CreateTask()` and passes arguments. A crashed task is a visible state, `TS_CRASHED`, and not the end of the system. And the stack of a process is guarded against overflow, while the stack of a task is not.
+
+The hard part is not the start of a helper but its end. A program starts a worker task, waits for its "done" signal, frees everything and exits. It passes every test. One day the machine freezes: the worker had sent the signal but had not yet executed its last two instructions, and by then the code of the program was no longer in memory. A small test program of ours did exactly this and took the whole system down. The [complete example](#complete-example-a-worker-that-ends-safely) shows the safe way.
+
+Write your program against the rules, not against the timing that a test happens to show. You should know what a signal is; [Messages and Signals](messages_and_signals.md) explains it. How tasks protect shared data is in [Synchronization](synchronization.md), and processes have an article of their own, [Processes](../05_dos/processes.md).
+
+---
+
+## Basic Use
+
+```c fragment
+/* Excerpt: start a helper task. worker() is a function of this program. */
+struct Task *task = IExec->CreateTaskTags("example.worker",
+    -1,                     /* priority, one below normal programs */
+    worker,                 /* where it starts */
+    16384,                  /* stack in bytes */
+    AT_Param1, &job,        /* first argument of worker() */
+    TAG_DONE);
+
+if (task == NULL)
+    printf("no memory for the task\n");
+```
+
+The task ends when `worker()` returns. Do not store `task` for later use: when the helper has ended, the pointer points to freed memory. And the program must not end before the helper does; the complete example shows how to wait for it.
 
 ---
 
@@ -28,33 +53,6 @@ When in doubt, create a process. `printf()`, `fopen()` and a debugging message t
 | Typical use | small loop serving a device or a timer | everything else |
 
 The rule about libraries is stricter than the implementation. When a plain task calls `OpenLibrary()`, ramlib passes the request to its own process and waits for the answer, so the file is found and loaded. The library's open code, however, runs in your task. We let a task open lowlevel.library from disk; the library was loaded and initialized, opened AmigaInput.library in turn, and the call never returned.[^openlib] Open libraries in the process and pass the interface to the task.
-
-### The Public Structure
-
-```c sdk=exec/tasks.h
-struct Task
-{
-    struct Node tc_Node;
-    uint8       tc_Flags;
-    uint8       tc_State;
-    int8        tc_IDNestCnt;  /* intr disabled nesting*/
-    int8        tc_TDNestCnt;  /* task disabled nesting*/
-    uint32      tc_SigAlloc;   /* sigs allocated */
-    uint32      tc_SigWait;    /* sigs we are waiting for */
-    uint32      tc_SigRecvd;   /* sigs we have received */
-    uint32      tc_SigExcept;  /* sigs we will take excepts for */
-```
-
-The rest holds the pointers for exception and trap code, the stack bounds `tc_SPLower` and `tc_SPUpper`, the list `tc_MemEntry` of memory that exec frees with the task, and `tc_UserData`. The excerpt stops before `tc_ETask`: that field is a pointer to a private structure which, says the header, "must *NOT* be accessed". The CPU registers are in a third block, the context, allocated from the kernel heap. The debug kernel prints all three addresses for each new task:
-
-```text
-[HAL_InitTaskContext] Context at 0xEF84C3E0 (physical 0x1E70D3E0)
-[_impl_AddTask] Task = 0x56E84840, ETask = 0xEF812010, Context = 0xEF84C3E0
-[_impl_AddTask] Stack bottom = 0x586AF000, Stack top = 0x586B3000, Stack pointer = 0x586B2FD0
-[_impl_AddTask] Task added to ready list
-```
-
----
 
 ## States
 
@@ -258,6 +256,35 @@ The output on the emulated X5000:
 
 ---
 
+## The Task Structure
+
+`IExec->FindTask(NULL)` returns a pointer to the structure of the calling task. This is its public part:
+
+```c sdk=exec/tasks.h
+struct Task
+{
+    struct Node tc_Node;
+    uint8       tc_Flags;
+    uint8       tc_State;
+    int8        tc_IDNestCnt;  /* intr disabled nesting*/
+    int8        tc_TDNestCnt;  /* task disabled nesting*/
+    uint32      tc_SigAlloc;   /* sigs allocated */
+    uint32      tc_SigWait;    /* sigs we are waiting for */
+    uint32      tc_SigRecvd;   /* sigs we have received */
+    uint32      tc_SigExcept;  /* sigs we will take excepts for */
+```
+
+The rest holds the pointers for exception and trap code, the stack bounds `tc_SPLower` and `tc_SPUpper`, the list `tc_MemEntry` of memory that exec frees with the task, and `tc_UserData`. The excerpt stops before `tc_ETask`: that field is a pointer to a private structure which, says the header, "must *NOT* be accessed". The CPU registers are in a third block, the context, allocated from the kernel heap. The debug kernel prints all three addresses for each new task:
+
+```text
+[HAL_InitTaskContext] Context at 0xEF84C3E0 (physical 0x1E70D3E0)
+[_impl_AddTask] Task = 0x56E84840, ETask = 0xEF812010, Context = 0xEF84C3E0
+[_impl_AddTask] Stack bottom = 0x586AF000, Stack top = 0x586B3000, Stack pointer = 0x586B2FD0
+[_impl_AddTask] Task added to ready list
+```
+
+---
+
 ## Multiple Cores
 
 The P5020 processor of the X5000 has two cores. exec 53.89 has one ready list and one running task, so it uses only one of them. Whether any 54.x kernel uses the second we do not know.[^cores]
@@ -268,11 +295,38 @@ Code that uses `Forbid()` as a lock depends on there being one core. Use a mutex
 
 ---
 
+## When to Use a Helper, and When Not
+
+| Situation | Use |
+|---|---|
+| The program waits for windows, ports and timers | no helper: one `Wait()` on several signals does it |
+| A long calculation, while the window must react | a process at priority −1 or lower |
+| Slow file or network work beside the window | a process, because a task may not call dos.library |
+| A small loop with exact timing beside a device | a task with a locked stack (`CT_LockStack`) |
+| Many short jobs | one worker that waits for messages, not one task per job |
+| Another program must run | `SystemTags()` or a process, see [Processes](../05_dos/processes.md) |
+| More speed from a second processor core | nothing to gain with exec 53.89, see [Multiple Cores](#multiple-cores) |
+
+---
+
+## Best Practices
+
+1. Create a process, unless you are sure that the helper never needs dos.library.
+2. Stay at priority 0 or below; go higher only for work that takes microseconds.
+3. Sleep in `Wait()`. Never test a variable in a loop.
+4. Pass arguments with `AT_Param1`, and keep them valid until the helper has reported.
+5. Signal when the helper is ready, and signal when it is done.
+6. Call `Forbid()` before the last signal of a task.
+7. Give a task at least 16 KiB of stack, and check the deepest use.
+8. Do not leave the program while a helper still runs.
+
+---
+
 ## Pitfalls
 
 ### 1. "Signaled Means Gone"
 
-This is the bug from the beginning of the article:
+This is the bug from the overview:
 
 ```c fragment
 /* Wrong: the worker is still inside this function when the parent wakes. */
@@ -304,7 +358,15 @@ sequenceDiagram
     end
 ```
 
-In our test the result was an instruction fault that froze the system. Call `Forbid()` before the signal, as in the example. For processes, dos.library offers death messages and child tags, which are the better tool.
+In our test the result was an instruction fault that froze the system. Call `Forbid()` before the signal, as in the example:
+
+```c fragment
+/* Right: the parent cannot run until this task is gone. */
+IExec->Forbid();
+IExec->Signal(job->parent, job->done_mask);
+```
+
+For processes, dos.library offers death messages and child tags, which are the better tool.
 
 ### 2. "Busy Waiting Is Harmless at Priority 0"
 
@@ -314,19 +376,55 @@ while (!job.finished)
     ;
 ```
 
-Equal tasks lose half of their time, and lower ones never run. If the worker has a lower priority, the loop never ends. `Wait()` costs nothing.
+Equal tasks lose half of their time, and lower ones never run. If the worker has a lower priority, the loop never ends. `Wait()` costs nothing:
+
+```c fragment
+/* Right: sleep until the worker signals. */
+IExec->Wait(job.done_mask);
+```
 
 ### 3. "Forbid() Holds While I Wait"
 
-`Wait()` gives up a `Forbid()` until the task runs again. Many functions wait internally: semaphores, I/O, memory allocation. A `Forbid()` around them protects nothing.
+```c fragment
+/* Wrong: DoIO() waits, and other tasks change the list meanwhile. */
+IExec->Forbid();
+entry = find_entry(list, name);
+IExec->DoIO(io);
+IExec->Remove(entry);
+IExec->Permit();
+```
+
+`Wait()` gives up a `Forbid()` until the task runs again. Many functions wait internally: semaphores, I/O, memory allocation. A `Forbid()` around them protects nothing. Protect the list with a mutex, which stays locked while its owner waits.
 
 ### 4. "The Child Has Already Started"
 
-After `CreateTaskTags()` a higher-priority child may not run for up to 50 ms. Do not read results or rely on its message port. Handshake with a signal.
+After `CreateTaskTags()` a higher-priority child may not run for up to 50 ms. Do not read results or rely on its message port. Handshake with a signal:
+
+```c fragment
+/* Wrong: the child has not created its port yet. */
+IExec->CreateTaskTags("server", 1, server, 16384, AT_Param1, &start, TAG_DONE);
+IExec->PutMsg(start.port, msg);
+```
+
+```c fragment
+/* Right: the child signals when start.port is ready. */
+if (IExec->CreateTaskTags("server", 1, server, 16384, AT_Param1, &start, TAG_DONE) != NULL) {
+    IExec->Wait(start.ready_mask);
+    IExec->PutMsg(start.port, msg);
+}
+```
 
 ### 5. "RemTask() Stops the Worker"
 
 `RemTask()` on another task frees only the memory in `tc_MemEntry`; the autodoc calls the use on other tasks "very dangerous". Semaphores stay locked, I/O keeps running and libraries stay open. Ask it to stop with a signal, usually `SIGBREAKF_CTRL_C`, and wait for the answer.[^pitfalls]
+
+```c fragment
+/* Wrong. */
+IExec->RemTask(worker_task);
+/* Right: the worker checks for this signal and reports as in the example. */
+IExec->Signal(worker_task, SIGBREAKF_CTRL_C);
+IExec->Wait(job.done_mask);
+```
 
 ### 6. "4 KiB Was Enough on the 68k"
 
@@ -334,11 +432,30 @@ A task stack that is too small destroys the block below without any message. Ove
 
 ---
 
-## What Programmers From Other Systems Get Wrong
+## Compared with Other Systems
+
+| | AmigaOS 4 | AmigaOS 3.x | Linux | Windows |
+|---|---|---|---|---|
+| Unit that runs | task, process | task, process | thread | thread |
+| Normal policy | fixed priority, round robin | fixed priority, round robin | fair share of time | priority with temporary boosts |
+| Higher number means | more important | more important | `nice`: less important | more important |
+| Low priority under load | gets nothing | gets nothing | gets a small share | gets an occasional boost |
+| End of a helper is reported by | your own signal; for a process also a death message | your own signal | `pthread_join()` | wait for the thread handle |
+| Memory of a program | shared by all | shared by all | private to the process | private to the process |
+
+The closest relative on Linux is the real-time policy SCHED_RR: fixed priorities, and equal tasks take turns. The comparison ends at the limits, because Linux reserves some time for normal threads by default, and exec reserves none.[^others]
 
 On **Linux**, `nice` is a hint. Here priorities are absolute, higher numbers are more important, and there is no time-sharing between different priorities. Those who know **POSIX threads** will miss `join`, thread-local cleanup and cancellation: build the end handshake yourself.
 
 Coming from **AmigaOS 3.x**, do not build `struct Task` by hand with `AddTask()`; the autodoc says to use `CreateTask()` instead. `tc_Switch` and `tc_Launch` hooks, and reading `ThisTask` from ExecBase, are obsolete practice: use `FindTask(NULL)`.
+
+---
+
+## FAQ
+
+**Why does my program freeze the desktop?** It probably loops without `Wait()` at a priority above that of Workbench or input.device, see [Which Priority Should My Task Have?](#which-priority-should-my-task-have).
+
+**Can I use POSIX threads?** Some C libraries offer them, see [C Runtimes](../12_toolchain/c_runtimes.md).
 
 ---
 
@@ -351,6 +468,8 @@ Coming from **AmigaOS 3.x**, do not build `struct Task` by hand with `AddTask()`
 ## See Also
 
 - [ExecSG Overview](execsg_overview.md)
+- [Processes](../05_dos/processes.md)
+- [Messages and Signals](messages_and_signals.md)
 - [Memory](memory.md)
 - [Virtual Memory and Pager](virtual_memory_pager.md)
 - [Libraries and Interfaces](libraries_and_interfaces.md)
@@ -369,3 +488,4 @@ Coming from **AmigaOS 3.x**, do not build `struct Task` by hand with `AddTask()`
 [^newstack]: All from the autodoc, `exec.doc/NewStackRun`.
 [^cores]: One list and one running task: disassembly of exec 53.89; that this means one core is our conclusion. The new calls: `exec.doc/SetTaskAffinity`, `GetSystemInfo` and `AddTask`; which kernel has them was checked on the running systems.
 [^pitfalls]: `exec.doc/RemTask`; for `Forbid()` in pitfall 3 `exec.doc/Forbid`.
+[^others]: AmigaOS 3.x: ROM Kernel Reference Manual on [scheduling](http://amigadev.elowar.com/read/ADCD_2.1/Libraries_Manual_guide/node0287.html), [priorities](http://amigadev.elowar.com/read/ADCD_2.1/Libraries_Manual_guide/node02BF.html) and [missing memory protection](http://amigadev.elowar.com/read/ADCD_2.1/Libraries_Manual_guide/node000C.html); [NDK 3.2](https://aminet.net/package/dev/misc/NDK3.2), `exec.doc/AddTask` and `RemTask`. Linux: [sched(7)](https://man7.org/linux/man-pages/man7/sched.7.html), [nice(2)](https://man7.org/linux/man-pages/man2/nice.2.html), [pthread_join(3)](https://man7.org/linux/man-pages/man3/pthread_join.3.html), [pthread_cleanup_push(3)](https://man7.org/linux/man-pages/man3/pthread_cleanup_push.3.html). Windows: [scheduling priorities](https://learn.microsoft.com/en-us/windows/win32/procthread/scheduling-priorities), [priority boosts](https://learn.microsoft.com/en-us/windows/win32/procthread/priority-boosts), [creating threads](https://learn.microsoft.com/en-us/windows/win32/procthread/creating-threads), [address space](https://learn.microsoft.com/en-us/windows/win32/memory/virtual-address-space).

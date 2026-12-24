@@ -1,16 +1,47 @@
 [← Home](../README.md) · [Hardware](README.md)
 
-# Interrupts and Timers of the X5000 — Interrupt Numbers, Time Base, Decrementer
+# Interrupts and Timers of the X5000 — MPIC, Interrupt Numbers, Decrementer, Time Base
 
 <!-- type: concept -->
 
 > **Applies to**: AmigaOne X5000/20 with AmigaOS 4.1 FE, exec 53.89, timer.device 53.2; measured on the emulated board
 
-The SATA controller of the X5000 has the interrupt number 52, or 68, or 84. All three are correct. The chip manual counts the internal sources, the interrupt controller counts all its inputs, and AmigaOS adds 16 because the numbers 0 to 15 belong to a chip that this machine does not have. A driver that passes the number of the manual to `AddIntServer()` gets no error. It gets the interrupt of another device, or none.
+## Overview
+
+An **interrupt** is a signal with which a device stops the processor for a moment: the disk has finished, a network packet has arrived. The processor leaves the running program, calls a function of the driver, the *interrupt server*, and goes back. A **timer** does the same after a certain time. The operating system needs both, interrupts to serve devices without asking them all the time, and timers to share the processor between tasks and to wake programs.
+
+This article describes the hardware side on the AmigaOne X5000: the controller that collects the interrupts of all devices, the numbers a driver has to use, and the counters from which AmigaOS makes its time. The software side, with rules for servers, soft interrupts and traps, is in [Interrupts and Exceptions](../03_exec/interrupts_and_exceptions.md), and [Tasks and Scheduling](../03_exec/tasks_and_scheduling.md) explains what the scheduler does with a tick. If you only want to wait or to measure time in a program, start with [timer.device](../09_devices/timer_device.md).
+
+The first thing that confuses everybody is the numbers. The SATA controller of the X5000 has the interrupt number 52, or 68, or 84, and all three are correct. The chip manual counts the internal sources, the interrupt controller counts all its inputs, and AmigaOS adds 16, because the numbers 0 to 15 belong to a chip that this machine does not have. A driver that passes the number of the manual to `AddIntServer()` gets no error. It gets the interrupt of another device, or none.
 
 Time has a similar surprise. The board has eight hardware timers in the interrupt controller. The kernel programs all eight at start-up and never uses one. Task switching, `Delay()`, and every timer request run on a single register of the CPU core, the decrementer.
 
-This is the hardware side of the story. The software side, with rules for servers, soft interrupts and traps, is in [Interrupts and Exceptions](../03_exec/interrupts_and_exceptions.md), and [Tasks and Scheduling](../03_exec/tasks_and_scheduling.md) explains what the scheduler does with a tick.
+---
+
+## Basic Use
+
+A driver installs its server with `AddIntServer()`. For a PCI card, the device object knows the right number:
+
+```c fragment
+uint32 number = dev->MapInterrupt();        /* never a constant */
+if (!IExec->AddIntServer(number, irq))      /* irq: ASOT_INTERRUPT object */
+    return FALSE;
+/* ... */
+IExec->RemIntServer(number, irq);
+```
+
+A program that needs time asks timer.device and reads the frequency instead of assuming one:
+
+```c fragment
+struct EClockVal a, b;
+uint32 freq = ITimer->ReadEClock(&a);       /* ticks per second */
+work();
+ITimer->ReadEClock(&b);
+```
+
+A complete program follows in [the example](#example-accuracy-of-waits-and-the-vertical-blank).
+
+---
 
 ## From Device to Server
 
@@ -52,6 +83,8 @@ In the kernel's handler this takes five steps:[^handler]
 5. The kernel reads the acknowledge register **again** and repeats steps 3 and 4 until it gets the spurious vector. Several pending interrupts are handled in one exception.
 
 While a server runs, its own line is masked, so it cannot be entered twice for one source. But if it returns without clearing the cause in the device, a level interrupt is pending again right after step 4, and the loop never ends: the machine freezes. If your new driver stops the whole system at its first interrupt, look here first.
+
+---
 
 ## Three Numbers for One Interrupt
 
@@ -114,7 +147,9 @@ This table is for reading logs. Drivers for PCI cards must call `MapInterrupt()`
 
 Two devices share virtual IRQ 19: the PHY of the first Ethernet port and any card with INTD on controller 1. The Ethernet server for the PHY always reports the interrupt as its own. By the autodoc the chain would end there, and the card's server would starve. Exec 53.89 ignores the return value and calls all servers, so the error has no effect in this version ([Interrupts and Exceptions](../03_exec/interrupts_and_exceptions.md)).
 
-## All Sources Are Equal
+---
+
+## Priorities: All Sources Are Equal
 
 On the classic Amiga, Paula had six fixed levels, and a disk interrupt could wait behind the serial port. Here every source has the same priority. The controller, not AmigaOS, decides which of two devices is served first, and `ln_Pri` of the `struct Interrupt` orders only the servers **within one chain**.
 
@@ -132,7 +167,9 @@ The registers of a running system show it; bits are given as values, `1<<n`:[^mp
 
 The kernel initializes 248 sources; the log says `Hardware reports 195 interrupt sources`. The second number comes from the feature register of the emulated controller, so the value of a real board may differ.
 
-## What This Means for a Server
+---
+
+## Rules for a Server
 
 [Interrupts and Exceptions](../03_exec/interrupts_and_exceptions.md) has the prototype, the rules and an example. Four points follow from the hardware described here:
 
@@ -153,7 +190,11 @@ On an idle Workbench there is little to do. In one second, on the emulated machi
 
 `Disable()` stops the exception for the whole machine, including the decrementer: no interrupt, no task switch, no timer. The autodoc warns about holding it for more than about 250 microseconds. The time base keeps counting, so the time of day is not lost. For data shared by tasks use a mutex or a semaphore; `Disable()` is only for data that a server also touches.
 
+---
+
 ## Where Time Comes From
+
+The processor core has two counters that run with the same clock. The **time base** counts up and tells what time it is. The **decrementer** counts down and raises an exception when it reaches zero; it wakes whatever has to happen next.
 
 ```mermaid
 flowchart TD
@@ -213,16 +254,7 @@ Each decrementer exception clears the watchdog status. If none happens for one t
 
 The MPIC has two groups of four timers. The kernel gives them a count and a vector and leaves them masked, and nothing touched them later in the trace of a complete boot. The fixed-interval timer of the core is off. A driver should not take one of these for itself: nothing arbitrates them.[^unused]
 
-## Choosing a Time Source
-
-| Need | Use | Not |
-|---|---|---|
-| Wait for 1 ms or longer | `TR_ADDREQUEST`, `UNIT_MICROHZ` | a loop |
-| Wait until a point in time, without drift | `UNIT_WAITECLOCK` | repeated relative waits |
-| Seconds | `IDOS->Delay()`, in steps of 20 ms; or `UNIT_VBLANK`, which is [the same unit as `UNIT_MICROHZ`](../09_devices/timer_device.md) and not coarse | |
-| Measure a duration | `ReadEClock()` | `UNIT_VBLANK`, system time that the user can change |
-| A few microseconds in a driver or a server | `MicroDelay()` | an empty loop with a constant |
-| Time stamp in inline code | `mftbu`, `mftb`, `mftbu`, repeat if the high words differ | `mftb` alone for long times |
+---
 
 ## Example: Accuracy of Waits and the Vertical Blank
 
@@ -361,43 +393,119 @@ vertical blank: 58 calls, 17251 us apart
 
 These are not hardware timings. No request came back early in these runs. A request can be late by any amount, on hardware too, because after the reply your task has to wait until it is scheduled. In the other run the wait for 10 ms took 57 ms.
 
+---
+
+## Choosing a Time Source
+
+| Need | Use | Not |
+|---|---|---|
+| Wait for 1 ms or longer | `TR_ADDREQUEST`, `UNIT_MICROHZ` | a loop |
+| Wait until a point in time, without drift | `UNIT_WAITECLOCK` | repeated relative waits |
+| Seconds | `IDOS->Delay()`, in steps of 20 ms; or `UNIT_VBLANK`, which is [the same unit as `UNIT_MICROHZ`](../09_devices/timer_device.md) and not coarse | |
+| Measure a duration | `ReadEClock()` | `UNIT_VBLANK`, system time that the user can change |
+| A few microseconds in a driver or a server | `MicroDelay()` | an empty loop with a constant |
+| Time stamp in inline code | `mftbu`, `mftb`, `mftbu`, repeat if the high words differ | `mftb` alone for long times |
+
+---
+
+## Best Practices
+
+1. Take interrupt numbers from `MapInterrupt()`; use the tables here only to read logs.
+2. Clear the cause in the device before the server returns, and read a register back.
+3. Give the server a name in `ln_Name`; it helps everybody who reads a list of servers.
+4. Do the work in a task, and let the server only signal it.
+5. Use `Disable()` only for data that a server touches, and for microseconds.
+6. Read the clock frequency at run time.
+7. Remove the server before you free its data or close the device.
+
+---
+
 ## Pitfalls
 
-### Using the Number from the Chip Manual
+### 1. The Number from the Chip Manual
 
 ```c fragment
 /* Wrong: excerpt, 28 is the number of USB 1 in the manual */
 IExec->AddIntServer(28, irq);
 ```
 
-28 means MPIC source 12, and nothing is connected there. The call succeeds and the server never runs. Use `n + 32` for an internal source of the P5020, `MapInterrupt()` for a PCI card.
+28 means MPIC source 12, and nothing is connected there. The call succeeds and the server never runs. Use `n + 32` for an internal source of the P5020, `MapInterrupt()` for a PCI card:
 
-### Leaving the Cause in the Device
+```c fragment
+/* Right: excerpt, internal source 28 is virtual IRQ 60 */
+IExec->AddIntServer(28 + 32, irq);
+```
 
-The server counts the interrupt, signals a task, and lets the task clear the status register. The task never runs: the source is pending again as soon as the kernel unmasks it, and the handler loops. Clear or mask the cause in the server, and leave only the data for the task.
+### 2. Leaving the Cause in the Device
 
-### Assuming the PAL or 68k E-Clock
+```c fragment
+/* Wrong: excerpt, the device still asserts its line on return */
+static uint32 server(struct ExceptionContext *ctx, struct ExecBase *sys, APTR data)
+{
+    struct Unit *u = data;
+    IExec->Signal(u->task, u->mask);    /* the task shall clear the status */
+    return 1;
+}
+```
+
+```c fragment
+/* Right: excerpt; READ() and WRITE() access a register of the device */
+static uint32 server(struct ExceptionContext *ctx, struct ExecBase *sys, APTR data)
+{
+    struct Unit *u = data;
+    uint32 status = READ(u, STATUS);
+
+    if (status == 0)
+        return 0;                       /* not our device */
+    WRITE(u, STATUS, status);           /* clear the cause ... */
+    READ(u, STATUS);                    /* ... and wait until it has arrived */
+    u->pending |= status;
+    IExec->Signal(u->task, u->mask);
+    return 1;
+}
+```
+
+The wrong server signals a task, and lets the task clear the status register. The task never runs: the source is pending again as soon as the kernel unmasks it, and the handler loops. Clear or mask the cause in the server, and leave only the data for the task.
+
+### 3. The E-Clock of a PAL Amiga
 
 709,379 Hz is a fact about a PAL Amiga. Code with this constant runs 35 times too fast on the X5000. Use the return value of `ReadEClock()`.
 
-### Reading Interrupt Registers to Have a Look
+### 4. Reading the Acknowledge Register
 
 Reading the acknowledge register at offset 0x0400A0 takes an interrupt away from the kernel. The source stays in service until someone writes the end-of-interrupt register, and since all sources have the same priority, no further one should get through. All other MPIC registers mentioned here can be read.
 
-### Programming the Decrementer
+### 5. Programming the Decrementer
 
 It works only in supervisor mode, and `timer.device` overwrites it at the next exception. Every timer request of the system depends on it. Use the device.
 
-## What a 3.x or Linux Programmer Will Get Wrong
+---
 
-- **3.x:** there are no CIA timers and no Paula levels. `INTB_VERTB` still exists; it is a software chain that graphics.library calls.
-- **Linux:** there is no threaded interrupt handler and no bottom half with a queue of its own. Use a signal to a task, or `Cause()` for a software interrupt.
-- **Linux:** interrupt affinity does not exist; one core does everything.
+## Compared with AmigaOS 3.x and Linux
+
+| | X5000 with AmigaOS 4 | AmigaOS 3.x on a 68k Amiga | Linux on the same chip[^compirq] |
+|---|---|---|---|
+| Collects the interrupts | MPIC in the processor chip | Paula, the CIAs | MPIC |
+| Priority of devices | all equal | six levels | all equal by default |
+| Install a handler | `AddIntServer()` with a virtual IRQ | `AddIntServer()` with an `INTB_` number | `request_irq()` with a virtual number |
+| Origin of the number | `MapInterrupt()`, or manual + 32 | fixed | device tree, PCI |
+| Work outside the interrupt | signal a task, `Cause()` | signal a task, `Cause()` | threaded handler, work queue |
+| End of a time slice | decrementer, one shot | counted in vertical blanks, four since 2.0 | decrementer |
+| Precise time | time base, 25 MHz | CIA timers, 709,379 Hz (PAL) | time base |
+
+What changes for you on the X5000:
+
+- **If you come from 3.x:** there are no CIA timers and no Paula levels. `INTB_VERTB` still exists; it is a software chain that graphics.library calls.
+- **If you come from Linux:** AmigaOS has no threaded interrupt handlers and no work queues. Use a signal to a task, or `Cause()` for a software interrupt. Interrupt affinity does not exist either, because one core does everything.
+
+---
 
 ## What Is Not Known
 
 - Interrupt sources of the X5000/40. The kernel uses the same table size, but the numbers were not checked.
 - The internals of exec 54.x. From outside, 54.30 behaves the same where it was tried: the example runs, virtual IRQ 28 is accepted, and 264, 300 and the trap numbers 0x01000000 and 0x02000000 are refused.
+
+---
 
 ## References
 
@@ -426,3 +534,4 @@ It works only in supervisor mode, and `timer.device` overwrites it at the next e
 [^decrementer]: `kernel.debug` 53.89, 0x01003B40 to 0x01003BB0. The hook is installed in `timer.device` 53.2, 0x01000FCC to 0x01000FD4; the other field is cleared in the kernel at 0x0103B764 and 0x0103C5D4. The samples of the decrementer were taken on the emulated X5000.
 [^watchdog]: The timer control register is 0xCC140000 in the running system; the period follows from that value. Handler: `kernel.debug` 53.89, 0x0100E824 to 0x0100E854.
 [^unused]: x5000-emu, `docs/x5000-peripherals.md` §2.5. In the running system the timers were counting and masked.
+[^compirq]: 3.x: [Hardware Reference Manual](http://amigadev.elowar.com/read/ADCD_2.1/Hardware_Manual_guide/node0160.html) for the levels, its [appendix F](http://amigadev.elowar.com/read/ADCD_2.1/Hardware_Manual_guide/node014D.html) for the clock of the CIAs, [Exec Interrupts](https://wiki.amigaos.net/wiki/Exec_Interrupts), and the [ROM Kernel Reference Manual: Libraries](https://archive.org/stream/1990-beats-steve-amiga-rom-kernel-ref-3rd/1990-beats-steve-amiga-rom-kernel-ref-3rd_djvu.txt), "Task Switching", for the time slice. Linux: [`mpic.c`](https://github.com/torvalds/linux/blob/master/arch/powerpc/sysdev/mpic.c), [`time.c`](https://github.com/torvalds/linux/blob/master/arch/powerpc/kernel/time.c), [`manage.c`](https://github.com/torvalds/linux/blob/master/kernel/irq/manage.c), [`workqueue.rst`](https://github.com/torvalds/linux/blob/master/Documentation/core-api/workqueue.rst), [`p5020si-post.dtsi`](https://github.com/torvalds/linux/blob/master/arch/powerpc/boot/dts/fsl/p5020si-post.dtsi).

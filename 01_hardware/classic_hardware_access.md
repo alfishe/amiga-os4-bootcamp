@@ -1,37 +1,50 @@
 [← Home](../README.md) · [Hardware](README.md)
 
-# Hardware Access on a Classic Amiga
+# Hardware Access on a Classic Amiga — Chip Memory, Interrupts, Zorro, 68k Drivers
 
 <!-- type: concept -->
 
 > **Applies to**: AmigaOS 4.0 for Classic (kernel 52.15) to 4.1 FE Update 3 (kernel 54.57) on BlizzardPPC and CyberStormPPC
 
-A program allocates a sound sample as shared memory, hands it to `audio.device`, and plays it without trouble on an AmigaOne X5000. On a Classic Amiga with a PowerPC card the same code points Paula at memory that Paula cannot address. The X5000 has no Paula; its `audio.device` copies the data to the sound system AHI and accepts any memory. On the Classic machine the chip is real, and so are its limits.
+## Overview
 
-Under AmigaOS 4 these machines still have their custom chips, CIAs, Zorro boards and PCI bus boards, and the PowerPC reaches all of them over the mainboard bus or a connector of the accelerator board. Most programs need none of this. Whoever writes a driver, plays samples through Paula or moves many pixels has to know which memory the chips can read, who calls an interrupt server, and how slow the buses are.
+A *Classic Amiga* is one of the original Commodore machines, here an Amiga 1200, 3000 or 4000 with a PowerPC accelerator card, on which AmigaOS 4 can run. Unlike the machines built for AmigaOS 4, it still has the hardware that made the Amiga famous: the **custom chips** for graphics, sound and disk DMA, the CIA chips for timers and ports, and Zorro slots for expansion boards, some of them with a PCI bus board. The PowerPC reaches all of this over the mainboard bus or a connector of the accelerator board. This article explains how programs and drivers reach that hardware under AmigaOS 4.
+
+Most programs need none of this, because Intuition, graphics.library and the sound system AHI hide the difference. You need it if you write a driver, play samples through the sound chip Paula, or move many pixels. Then you have to know which memory the chips can read, who calls an interrupt server, and how slow the buses are.
+
+The usual mistake shows why. A program allocates a sound sample as shared memory, hands it to `audio.device`, and plays it without trouble on an AmigaOne X5000. On a Classic Amiga the same code points Paula at memory that Paula cannot address. The X5000 has no Paula; its `audio.device` copies the data to AHI and accepts any memory. On the Classic machine the chip is real, and so are its limits.
 
 How the PowerPC takes over the computer, and what happens to accelerator, mainboard and Zorro memory, is the subject of [AmigaOS 4 on Classic PowerPC Cards](classic_powerpc.md). As there, "the running system" is an **emulated** Amiga 4000 with CyberStormPPC, and everything about the BlizzardPPC was read from code.[^emu] Programming of the custom chips themselves belongs to [amiga-bootcamp](https://github.com/alfishe/amiga-bootcamp).
 
-## Chip Memory Is Real Here
+---
 
-Only chip memory works for Paula, the blitter, the display of the custom chips and the floppy controller. `MEMF_CHIP` is therefore not obsolete on this platform, although it is everywhere else: the autodoc makes it mandatory for data of the custom chips and turns it into `MEMF_SHARED` on other machines.
+## When to Write Code for This Platform
 
-The flag works with one call only. `AllocMem()` returns chip memory; the modern `AllocVecTags()` refuses it, here as on every other machine:[^chip]
+For most programs the answer is never. What helps the users of such a machine is modest use of memory and of the bus. The table shows for each task whether special code is needed, and whether it still works on other machines.
 
-| Call | Result |
-|---|---|
-| `AllocMem(n, MEMF_CHIP)`, also with `MEMF_FAST` added | chip memory, `TypeOfMem()` 0x0703 |
-| `AllocVecTags(n, AVT_Type, MEMF_CHIP, ...)` | **NULL**, as on every other machine (53.70) |
-| `AllocMem(n, MEMF_24BITDMA)`, `MEMF_LOCAL` | ordinary memory, although chip memory has both flags |
-| `TypeOfMem()` of ordinary memory | 0x180D: the bit of `MEMF_CHIP` is clear. On the X5000, Pegasos II and Sam460ex it is 0x180F |
+| Task | Approach on a Classic machine | Portable to PowerPC-only machines |
+|---|---|---|
+| Application with a window | nothing special: Intuition, graphics.library, ReAction | yes |
+| Sound | AHI; the user chooses Paula or a card | yes |
+| Fast graphics | bitmaps in video memory, compositing with a software path | yes |
+| Copper effects, sprites, audio modulation | custom chips, after the test for `classic.customchips` | no |
+| Zorro board driver | expansion.library, interrupt server on `INTB_PORTS` | no |
+| PCI card driver | the same interfaces as on an AmigaOne, short interrupt server | yes, if it does not assume a fast bus |
+| Moving work to the 68k processor | not possible: it is in reset | – |
 
-The kernel keeps chip RAM apart from everything else. It maps it from 0x3000 with the same virtual and physical address and adds it as a memory list of its own, "chip memory", with the attributes 0x703 (`MEMF_PUBLIC`, `MEMF_CHIP`, `MEMF_LOCAL`, `MEMF_24BITDMA`, `MEMF_KICK`) and priority −20. In the running system it is the only such list, 0x3020 to 0x200000, 2,084,832 bytes.
-
-The memory is mapped without a cache, so CPU access is slow for two reasons: the bus and the missing cache.
+---
 
 ## Example: Asking About the Machine
 
-One binary runs on all AmigaOS 4 machines, so a program that wants the custom chips has to ask for them. The feature string of expansion.library has the answer. This program compares whole words in it, allocates chip memory only if there are chips, and lists the Zorro boards.
+One binary runs on all AmigaOS 4 machines, so a program that wants the custom chips has to ask for them. The feature string of expansion.library has the answer. In short:
+
+```c fragment
+CONST_STRPTR features = "";
+IExpansion->GetMachineInfoTags(GMIT_Extensions, &features, TAG_DONE);
+BOOL chips = strstr(features, "classic.customchips") != NULL;
+```
+
+The complete program compares whole words in the string, allocates chip memory only if there are chips, and lists the Zorro boards.
 
 ```c
 #include <exec/exec.h>
@@ -153,7 +166,28 @@ The feature string of a Classic machine is a constant of the kernel, so it can b
 
 The kernels 52.15 and 53.16 have only the first string, so an A3000 with these versions claims to have AGA. And `bus.pci` is always present, also on a machine like the one above, which has no PCI bus: look for a card with `FindDevice()` instead.
 
-## Interrupts Are Those of an Amiga
+---
+
+## Chip Memory Is Real Here
+
+Chip memory is the part of the RAM that the custom chips can address, at most 2 MB. Only chip memory works for Paula, the blitter, the display of the custom chips and the floppy controller. `MEMF_CHIP` is therefore not obsolete on this platform, although it is everywhere else: the autodoc makes it mandatory for data of the custom chips and turns it into `MEMF_SHARED` on other machines.
+
+The flag works with one call only. `AllocMem()` returns chip memory; the modern `AllocVecTags()` refuses it, here as on every other machine:[^chip]
+
+| Call | Result |
+|---|---|
+| `AllocMem(n, MEMF_CHIP)`, also with `MEMF_FAST` added | chip memory, `TypeOfMem()` 0x0703 |
+| `AllocVecTags(n, AVT_Type, MEMF_CHIP, ...)` | **NULL**, as on every other machine (53.70) |
+| `AllocMem(n, MEMF_24BITDMA)`, `MEMF_LOCAL` | ordinary memory, although chip memory has both flags |
+| `TypeOfMem()` of ordinary memory | 0x180D: the bit of `MEMF_CHIP` is clear. On the X5000, Pegasos II and Sam460ex it is 0x180F |
+
+The kernel keeps chip RAM apart from everything else. It maps it from 0x3000 with the same virtual and physical address and adds it as a memory list of its own, "chip memory", with the attributes 0x703 (`MEMF_PUBLIC`, `MEMF_CHIP`, `MEMF_LOCAL`, `MEMF_24BITDMA`, `MEMF_KICK`) and priority −20. In the running system it is the only such list, 0x3020 to 0x200000, 2,084,832 bytes.
+
+The memory is mapped without a cache, so CPU access is slow for two reasons: the bus and the missing cache.
+
+---
+
+## Interrupts: Custom Chip Sources and 68k Servers
 
 A driver on the X5000 deals with an interrupt controller inside the processor chip. Here the six interrupt levels of the 68000 are still in use, and the PowerPC kernel does what the 68k did: it finds the source in the custom chip registers and calls a vector in `ExecBase`.[^irq]
 
@@ -173,11 +207,13 @@ The vectors are the known ones: serial port, disk, soft interrupt, `PORTS`, copp
 
 Many drivers for Zorro boards are 68k code, and their servers still work. The kernel runs them in the emulator inside the interrupt, with the register contents that a 68k server expects: `A0` = 0xDFF000, `A1` = data, `A5` = code, `A6` = `SysBase`. This is not a rare case: some of the system's own servers are 68k code and share a chain with native ones. In the running system `ciaa.resource`, `cybppc.device` and the server "AT-IDE" of the IDE driver all sat on the number 3. "AT-IDE" and the vectors of `disk.resource` (1 and 12) and graphics.library (6) were 68k code; those of `ciaa.resource`, `cybppc.device` and `audio.device` were native.
 
-### `Disable()` Goes Over the Mainboard Bus
+### The Cost of `Disable()`
 
 On other machines, `Disable()` changes one bit in a processor register. The Classic kernel first writes 0x4000 to INTENA at 0xDFF09A and orders the store with `eieio` and `sync`, then clears that bit; `Enable()` writes 0xC000. An outermost pair costs two accesses to the custom chips, whatever the clock rate of the CPU is. A nested `Disable()` writes again, a nested `Enable()` does not. `Forbid()` leaves the chips alone.
 
 We have not measured the time. But the rule "do not use `Disable()` as a cheap lock" has a second reason here, and [Synchronization](../03_exec/synchronization.md) lists the alternatives.[^disable]
+
+---
 
 ## Old Drivers Run in Emulation
 
@@ -201,13 +237,15 @@ Programs reach Paula in two ways: directly, or through AHI (Audio Hardware Inter
 
 For AHI programs, Paula is one more card: the mode file `PAULA` offers 8-bit modes and calibrated 14-bit modes, made from pairs of 8-bit channels. A PCI sound card with the ESS Solo-1 chip is the other supported choice, through a driver in `Storage`.
 
-### Can You Swap to the IDE Disk?
+### Swap Space on the IDE Disk
 
 The sources disagree. The 68k IDE driver was written when an address was an address, so paging needed a patch. Version 1.4 of the PowerPC patch came with 4.1 Update 4, for the A1200, A4000 and A4000T; see [4.0 to Update 6](../16_updates/os40_to_update6.md#update-4-december-2011). The FE disc has it only in the drawer and the Kicklayout of the A1200, and why the other two lost it is not stated.
 
 The FAQ of 2014, however, restricts swap partitions to `cybppc.device` and the `sii` drivers. Which one is right for the IDE port was not tested; a partition at `cybppc.device` worked as swap space.
 
-## Buses: Moving Pixels Is Expensive
+---
+
+## Bus Speeds and PCI Bus Boards
 
 Everything outside the accelerator board is far away, and how far depends on the bus. The [block diagram](classic_powerpc.md#what-is-in-the-machine) shows what is attached where.
 
@@ -223,7 +261,7 @@ Everything outside the accelerator board is far away, and how far depends on the
 
 A 1024 × 768 picture with 32 bits has 3 MB. At 10 MB/s, sending it once takes 0.3 seconds by simple division, so a program that redraws a full screen from main memory reaches about three frames per second. Everything that keeps pixels on the graphics card is therefore worth much more here than on a modern machine.
 
-### PCI Windows That Move
+### The Sliding PCI Window of the Mediator
 
 Behind the Mediator of the A1200 only a part of the PCI space is visible at once. The kernel registers an area named "Mediator Window Slider" with a fault handler of its own. An access outside the current window raises a data exception; the handler writes the new window position to the bus board, changes the segment mapping, and reports the fault as handled, so that the instruction can repeat.
 
@@ -239,23 +277,23 @@ Kernel 53.70 has a driver, enabled by the kernel option `GREX`; the kernels of 4
 
 Without the driver, a G-REX in the local slot can stop the start: the detection of the CyberVision PPC and BlizzardVision PPC crashes with it. The option `IgnoreCVPPC` skips that code.
 
-## When to Write Code for This Platform
+---
 
-For most programs the answer is never. What helps their users is modest use of memory and of the bus.
+## Best Practices
 
-| Task | Approach on a Classic machine | Portable to PowerPC-only machines |
-|---|---|---|
-| Application with a window | nothing special: Intuition, graphics.library, ReAction | yes |
-| Sound | AHI; the user chooses Paula or a card | yes |
-| Fast graphics | bitmaps in video memory, compositing with a software path | yes |
-| Copper effects, sprites, audio modulation | custom chips, after the test for `classic.customchips` | no |
-| Zorro board driver | expansion.library, interrupt server on `INTB_PORTS` | no |
-| PCI card driver | the same interfaces as on an AmigaOne, short interrupt server | yes, if it does not assume a fast bus |
-| Moving work to the 68k processor | not possible: it is in reset | – |
+1. Ask for `classic.customchips` before you touch a chip register or allocate chip memory.
+2. Allocate chip memory with `AllocMem()` and `MEMF_CHIP`, and only as much as the chips need.
+3. Use AHI for sound and leave the choice of the output to the user.
+4. Keep pixels on the graphics card; do not read them back.
+5. Check your own board first in an interrupt server, and return 0 at once if it is not the source.
+6. Work on one region of PCI memory at a time.
+7. Lock data between tasks with a mutex, not with `Disable()`.
+
+---
 
 ## Pitfalls
 
-### Testing for Chips With the 3.x Methods
+### 1. The 3.x Test for Custom Chips
 
 ```c fragment
 /* WRONG: all three are true on an AmigaOne X5000 */
@@ -266,25 +304,50 @@ if (GfxBase->ChipRevBits0 & GFXF_AA_ALICE) ...
 
 These answers keep old programs running. They say nothing about the hardware. On the emulated X5000, `AvailMem(MEMF_CHIP | MEMF_TOTAL)` returned 2,147,479,552, and `TypeOfMem()` gave 0x180F for a block from `AllocMem()`, with the bit of `MEMF_CHIP` set. `ChipRevBits0` was 0x1F, the value of a complete AGA chip set, there and on the emulated Pegasos II, Sam460ex and Classic alike.[^chiptest]
 
-Look for the word `classic.customchips` in `GMIT_Extensions` instead, as in the example. The autodoc also warns against the shortcut through the machine type: an extension or an emulation may provide the chips on another machine.
+Look for the word `classic.customchips` in `GMIT_Extensions` instead, as in the [example](#example-asking-about-the-machine). The autodoc also warns against the shortcut through the machine type: an extension or an emulation may provide the chips on another machine.
 
-### Handing Ordinary Memory to a Custom Chip
+### 2. The Sample in Ordinary Memory
 
 ```c fragment
 /* WRONG on Classic: MEMF_SHARED is accelerator memory */
 UBYTE *sample = IExec->AllocVecTags(size, AVT_Type, MEMF_SHARED, TAG_DONE);
 ```
 
-The chips cannot address this memory. A chip that uses the lower address bits should read whatever is in chip RAM there; this is a conclusion, not a test. Use AHI, which owns the buffers. For direct use of `audio.device` on a Classic machine, allocate with `MEMF_CHIP`.
+The chips cannot address this memory. A chip that uses the lower address bits should read whatever is in chip RAM there; this is a conclusion, not a test. Use AHI, which owns the buffers. For direct use of `audio.device` on a Classic machine, allocate with `MEMF_CHIP`:
 
-### Reading Performance From the X5000
+```c fragment
+/* Right on Classic, also accepted elsewhere */
+UBYTE *sample = IExec->AllocMem(size, MEMF_CHIP);
+/* ... */
+IExec->FreeMem(sample, size);
+```
+
+### 3. Performance Judged on the X5000
 
 A loop that reads back pixels, a lock with `Disable()`, a table of 200 MB: all three pass a test on an X5000. On a Classic machine the first waits for Zorro, the second for the custom chips, and the third is larger than the memory. The FE needs only 128 MB ([Hyperion](https://www.hyperion-entertainment.com/index.php/where-to-buy/direct-downloads/174-amigaos-41-final-edition-for-classic)).
 
-### What 3.x Programmers Get Wrong
+### 4. Expectations From AmigaOS 3.x
 
 - **"The hardware is the same, so my hardware tricks work."** The registers are there, but the system uses virtual memory. The address of an ordinary buffer is not a physical address, `Forbid()` does not reserve the blitter, and code that depends on 68k timing runs in a translator.
 - **"The registers are protected now."** They are not: a program could read 0xDFF000 and 0xBFE000, and the attributes of these pages allow writing too.
+
+---
+
+## Compared with the X5000 and AmigaOS 3.x
+
+| Subject[^comp3x] | Classic Amiga, AmigaOS 4 | X5000, AmigaOS 4 | Classic Amiga, AmigaOS 3.x |
+|---|---|---|---|
+| `MEMF_CHIP` | real chip memory, through `AllocMem()` only | treated as `MEMF_SHARED` | real chip memory |
+| Interrupt numbers 0 to 15 | sources of the custom chips | only the vertical blank, imitated by a timer | sources of the custom chips |
+| 68k interrupt servers | run in the emulator, inside the interrupt | nothing calls them for hardware | run directly |
+| Sound | Paula or a card | a card, through AHI | Paula, or AHI as an add-on |
+| Expansion | Zorro, PCI bus boards | PCI Express, PCI | Zorro, PCI bus boards |
+| `Disable()` | two accesses to the custom chips | one bit in a processor register | one access to the custom chips |
+| Addresses | virtual | virtual | physical |
+
+The arrangement resembles a Linux kernel on an old PC with ISA cards: a modern memory system on top, and below it devices with a small DMA range (compare `GFP_DMA`) and shared interrupt lines. The comparison ends at the drivers: many of those used here are 68k code and run in the emulator.
+
+---
 
 ## Drivers on the Final Edition Disc
 
@@ -310,11 +373,15 @@ The table lists what is on the disc, not what was tested.[^drivers]
 
 Some hardware has no driver. According to the FAQ this holds for SCSI on the BlizzardPPC, the on-board SCSI of the A4000T and the Fastlane Z3. For the on-board SCSI of the A3000 the Kicklayout has only a line that is commented out, and the disc has no such file.
 
+---
+
 ## Unknown or Not Tested
 
 - **PCI, USB and graphics cards.** The emulated machine has no PCI bus, no USB and no card of another graphics chip. What is said about them comes from code and documents.
 - **Speed.** No bus and no lock was measured on a real board.
 - **`BindDrivers`**, which starts the drivers of Zorro boards from the start script, did not work correctly on Classic machines for a long time; the change log of FE Update 3 states the repair. Which boards were affected is not said.
+
+---
 
 ## References
 
@@ -340,3 +407,4 @@ Some hardware has no driver. According to the FAQ this holds for SCSI on the Bli
 [^graphics]: Blitter switch: `graphics.doc/GraphicsControlTagList`. Compositing: Classic FAQ. The use of `x86emu.resource` was read in the kernel, the sound paths in the drivers and mode files of the disc.
 [^buses]: Classic FAQ of 2014 on the FE disc, also for the G-REX and the option `GREX`; `IgnoreCVPPC` is described in `BootLoader.doc`. The window slider is `Med1200_DataFault` in kernel 53.16, and the area is also in 54.57; the interrupt constant comes from 53.16.
 [^chiptest]: Exec 54.30 on the emulated X5000. The recommended test is in `expansion.doc/GetMachineInfo`.
+[^comp3x]: 3.x, from the [NDK 3.2](https://aminet.net/dev/misc/NDK3.2.lha): `hardware/intbits.h`, `exec/ables.i` for `Disable()`, `exec.doc`. Expansion and Paula: [Amiga Hardware Reference Manual](http://amigadev.elowar.com/read/ADCD_2.1/Hardware_Manual_guide/node0000.html), [AHI](https://aminet.net/driver/audio/ahiusr_4.18.readme), [openpci.library](https://aminet.net/driver/other/openpci68k.readme). Physical addresses hold as long as no MMU tool is installed: [mmu.library](https://aminet.net/util/libs/MMULib.readme). `GFP_DMA`: Linux, [`gfp_types.h`](https://github.com/torvalds/linux/blob/master/include/linux/gfp_types.h).

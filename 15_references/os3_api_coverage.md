@@ -1,16 +1,18 @@
 [← Home](../README.md) · [References](README.md)
 
-# AmigaOS 3.x API Coverage in OS 4
+# AmigaOS 3.x API Coverage in OS 4 — Counts, Missing, Renamed and Changed Functions
 
 <!-- type: reference -->
 
 > **Applies to**: SDK 54.25 headers against the NDK 3.1 and NDK 3.2 function lists; behavior measured on AmigaOS 4.1 Final Edition Update 1
 
-How much of AmigaOS 3.1 is still there? By name, almost everything: nine of ten functions exist in the native interfaces of AmigaOS 4, and most of the rest belongs to math libraries that a PowerPC does not need. By behavior, less. The parts that stand for custom hardware are empty, and some calls kept their name and changed their meaning.
+## Overview
 
-This page has the counts for each library, and the names of all functions that are missing, renamed or deprecated. If you port a program, start with [Same Name, Different Behavior](#same-name-different-behavior), because there the compiler will not help you. [AmigaOS 4 for 3.x Programmers](../00_overview/os4_for_3x_programmers.md) goes through a port step by step.
+This page compares the functions of the AmigaOS 3.1 and 3.2 libraries with the interfaces of AmigaOS 4: how many exist per library, and the names of all that are missing, renamed or deprecated. By name almost everything is still there, nine of ten functions of 3.1; most of the rest belongs to math libraries that a PowerPC does not need. By behavior it is less, because the parts that stand for custom hardware are empty and some calls changed their meaning; [Same Name, Different Behavior](#same-name-different-behavior) lists those, which a compiler does not report. See [AmigaOS 4 for 3.x Programmers](../00_overview/os4_for_3x_programmers.md) for a port step by step, and [Which Call to Use](api_selection.md) for the replacements.
 
-## Result
+---
+
+## Result in Numbers
 
 | 3.1 functions, 43 libraries, devices and resources | Count | Share |
 |---|---|---|
@@ -28,6 +30,8 @@ This page has the counts for each library, and the names of all functions that a
 
 In the 35 modules that do have an interface, 906 of 919 functions (99 %) are present. The same 35 interfaces add **413** methods that 3.1 did not have, not counting private slots and variable-argument twins.
 
+---
+
 ## What a Match Does Not Prove
 
 The numbers compare names in lists. A match says nothing about **behavior**; the tables below list known differences, and there may be others. It does not prove that the module is **present on a machine**, since a header may describe one that a given system does not have ([Modules](#modules-on-a-running-system)). Nor does it prove that the function is **implemented**: some new methods are declared and only raise an alert ([Declared but Not Implemented](#declared-but-not-implemented)). And it concerns native code only. 68k programs call the old jump tables, not these interfaces.
@@ -43,6 +47,8 @@ This is how the lists were made and matched:
 | Not counted | private and reserved slots; static functions of `amiga.lib`; device commands |
 
 AmigaOS 3.2 (2021) was developed after the split. A function of 3.2 that OS 4 lacks is therefore not a *loss*, and one that both have may have been ported in either direction. The release notes of 3.2 say that some gadget attributes were "backported from OS4", and that jump table slots were reserved to stay compatible with intuition.library of OS 4.[^os32]
+
+---
 
 ## Coverage by Module
 
@@ -94,6 +100,8 @@ AmigaOS 3.2 (2021) was developed after the split. A function of 3.2 that OS 4 la
 
 The ReAction gadget and image classes of 3.5/3.9 are present as well: 75 of their 77 functions; `ShowChooser()` and `HideChooser()` are missing. From 3.2, OS 4 lacks trackfile.device (8 functions), the listview class, and `HighlightSetFormat()` of texteditor.gadget.
 
+---
+
 ## Missing by Name
 
 | Library | 3.1 function | Instead |
@@ -113,6 +121,8 @@ Functions of 3.2 that OS 4 does not have:
 - utility: `Strncpy()`, `Strncat()`, `SDivMod64()`, `UDivMod64()`; OS 4 has `Strlcpy()`, `Strlcat()`
 - gadtools: `SetDesignFontA()`, `ScaleGadgetRectA()`
 - rexxsyslib: `GetRexxBufferFromMsg()`
+
+---
 
 ## Renamed
 
@@ -153,6 +163,8 @@ Sixteen were only renamed for consistency:
 
 `dos/obsolete.h` defines all the old names of the second table as macros. It also maps 12 of the 17 names of the first table to their `OBSOLETE…` versions; `Exit()`, `VFWritef()`, `InternalLoadSeg()`, `InternalUnLoadSeg()` and `NewLoadSeg()` are left out.
 
+---
+
 ## Deprecated in exec.library
 
 Of the 3.1 functions the header marks 22, and a compiler warns about each use:[^deprecated]
@@ -166,6 +178,8 @@ Of the 3.1 functions the header marks 22, and a compiler warns about each use:[^
 | Structures, stack | `InitStruct`, `StackSwap` | C initializers, `NewStackRun()` |
 
 Three more are obsolete by the autodoc, but not marked in the header, so no warning reminds you: `MakeLibrary()` (only for 68k libraries, use `CreateLibrary()`), and `CachePreDMA()` / `CachePostDMA()` (use `StartDMA()` / `EndDMA()`).
+
+---
 
 ## Same Name, Different Behavior
 
@@ -191,6 +205,8 @@ graphics.library shows best how little a name can mean. It scores 163 of 163, an
 | `OBSOLETESeek()` on files over 2 GB | cannot express the position; the return value is ambiguous |
 | `OpenDevice("audio.device")` | a wrapper that plays through [AHI](../09_devices/ahi_audio.md) |
 
+---
+
 ## Declared but Not Implemented
 
 A header can be newer than the system. These methods of SDK 54.25 are **not usable** on FE Update 1 with dos 53.158 and exec 53.89:[^declared]
@@ -204,6 +220,8 @@ A header can be newer than the system. These methods of SDK 54.25 are **not usab
 A call beyond the table jumps to whatever follows it. Check `Data.PositiveSize` or the library version first, as the [Interface Catalog](interface_catalog.md) shows.
 
 FE Update 2 (dos 54.112, exec 54.30) closes a part of the gaps. In FE Update 3 (dos 54.136, exec 54.57) every dos, exec, graphics, utility, elf and usbresource method of this table has a slot of its own. The [Interface Catalog](interface_catalog.md#slots-that-exist-but-do-nothing) has the state for each method; usbsys.device was not compared again.
+
+---
 
 ## Modules on a Running System
 
@@ -228,6 +246,8 @@ Absent here does not mean absent everywhere. AmigaOS 4 also runs on Classic Amig
 
 Block devices have the largest practical difference. The X5000 has no `scsi.device` and no `trackdisk.device`; its disks belong to `p5020sata.device` and to USB. The *protocol* survived: the new devices still answer as type "trackdisk" with the commands of that family; [Device Model](../09_devices/device_model.md) lists them. A program must take the device name from the DOS list or from the user.
 
+---
+
 ## New in OS 4
 
 | Area | Methods or modules |
@@ -242,6 +262,8 @@ Block devices have the largest practical difference. The X5000 has no `scsi.devi
 | New modules with interfaces | Picasso96API, Warp3D, elf, hunk, application, screenblanker, diskio, filesysbox, mounter, usbsys, usbfd, usbhcd, camd, AmigaInput, AmiSSL, expat, z, bzip2, lzma, timezone, timesync |
 | Resources | fsldma, i2c, bootsd, nvram, xena, performancemonitor |
 
+---
+
 ## Pitfalls
 
 **Counting names is not testing.** `GetCC()` compiles, links, runs, and raises an alert. Read the behavior table before trusting a clean build.
@@ -251,6 +273,8 @@ Block devices have the largest practical difference. The X5000 has no `scsi.devi
 **Private use of public structures.** The lists say nothing about fields. `struct GfxBase` still has its chip fields, and `ChipRevBits0` read `0x1F` on a machine without a chipset. It cannot be used to detect one.
 
 **3.2 code does not port by name either.** A program that uses `ErrorOutput()` works on both; one that uses `SelectError()` does not.
+
+---
 
 ## References
 

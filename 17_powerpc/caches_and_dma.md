@@ -1,20 +1,63 @@
 [← Home](../README.md) · [PowerPC](README.md)
 
-# Caches and DMA — Generated Code and Buffers for Devices
+# Caches and DMA — Lines, Coherency, CacheClearE, StartDMA
 
 <!-- type: concept -->
 
 > **Applies to**: AmigaOS 4.1 FE on all PowerPC models; the kernels differ, and the text says where
 
-A program writes ten instructions into memory and calls `CacheClearE()` with the flag `CACRF_ClearI`, "clear the instruction cache". On a G4 the kernel writes all changed data lines back to memory, then discards the old instructions, and the new code runs. On an X5000, a Sam440 or a Sam460 the same call writes back **only the first cache line**. The loop in the kernel compares a register with itself and ends after one round, so the rest of the new code may still sit in the data cache, where the instruction fetch does not look.[^onlyfirst]
+## Overview
 
-Add a second flag, `CACRF_ClearD`, and the kernel takes another path that works on every machine. Always pass both. The defect is also typical of the subject: cache errors depend on the core, on the length and on what the cache happened to do before. An emulator that has no caches never shows them, and the developer's own board often does not either.
+A *cache* is a small, fast memory inside the processor. It holds copies of those parts of main memory that were used last, so that most loads and stores need not wait for the RAM. A PowerPC core has one cache for data and a separate one for instructions, and it moves everything between them and memory in *lines* of 32 or 64 bytes. With *DMA* (direct memory access) a device, for example a disk controller or a network card, reads and writes main memory by itself, without asking the processor.
 
-Most programs can forget that caches exist. You have to think about them when you generate code, when a device reads or writes your memory, and when two users of the same data share a cache line.
+Most programs can forget both. The processor keeps its caches right for its own loads and stores, and tasks that share data need nothing special. You have to think about caches in three situations: when you **generate or patch machine code**, when **a device reads or writes your memory**, and when two users of the same data share one cache line.
+
+The problem is always a stale copy. Write ten instructions into memory and jump to them, and the processor may execute what was there before: the new instructions are still in the data cache, where the instruction fetch does not look. In the same way a disk controller can write old bytes to the disk, because the new ones have not left the cache.
+
+ExecSG, the kernel of AmigaOS 4, has functions for both cases: `CacheClearE()` for code, `StartDMA()` and `EndDMA()` for devices. This article shows which one to call, then what they do on the different machines. One rule deserves to be known at once: **for generated code always pass two flags, `CACRF_ClearD | CACRF_ClearI`**. `CACRF_ClearI` alone, "clear the instruction cache", is right by the documentation and works on a G4, but on an X5000, a Sam440 or a Sam460 the kernel then writes back [only the first cache line](#a-defect-cacrf_cleari-alone-writes-back-one-line).[^onlyfirst]
+
+Such errors depend on the core, on the length and on what the cache happened to do before. An emulator that has no caches never shows them, and the developer's own board often does not either. So this is a subject where knowing the rule beats testing.
+
+You should know what a pointer and an address are; the processors are introduced in [PowerPC for AmigaOS 4](../01_hardware/powerpc_for_os4.md), allocation in [Memory](../03_exec/memory.md).
 
 ---
 
-## A Cache Holds Lines, Not Bytes
+## Basic Use
+
+After writing machine code into memory of the type `MEMF_EXECUTABLE`:
+
+```c fragment
+IExec->CacheClearE(code, size, CACRF_ClearD | CACRF_ClearI);
+```
+
+Around a transfer in which a device writes into your buffer:
+
+```c fragment
+frags = IExec->StartDMA(buffer, size, 0);       /* 0: the call failed */
+if (frags != 0)
+{
+    /* ... GetDMAList(), start the device, wait for its interrupt ... */
+    IExec->EndDMA(buffer, size, 0);             /* same address and size, at least the same flags */
+}
+```
+
+If the device *reads* the buffer, pass `DMAF_ReadFromRAM` to both calls. If the transfer did not take place, add `DMAF_NoModify` in `EndDMA()`. Both excerpts are used in the [complete program](#complete-example-generated-code-and-a-dma-buffer) below.
+
+### Which Call for Which Situation
+
+| Situation | Call |
+|---|---|
+| Ordinary data shared by tasks | nothing |
+| Generated or patched code | `CacheClearE(p, n, CACRF_ClearD \| CACRF_ClearI)` |
+| Device reads a buffer | `StartDMA(p, n, DMAF_ReadFromRAM)`, later `EndDMA()` with the same flags |
+| Device writes a buffer | `StartDMA(p, n, 0)`, later `EndDMA(p, n, 0)` |
+| Descriptor ring in cached memory | `CacheClearE(p, n, CACRF_ClearD)` |
+| Bitmap in video memory | nothing for the CPU; the memory is caching-inhibited on the X5000 |
+| "Something is wrong, maybe the cache" | not `CacheClearU()`; find the missing call |
+
+---
+
+## Cache Lines
 
 Everything below works on whole *lines*. Flush four bytes, and you flush the 32 or 64 bytes around them, whoever they belong to.
 
@@ -27,7 +70,7 @@ Everything below works on whole *lines*. Flush four bytes, and you flush the 32 
 
 The kernels step through memory with the same numbers. A program asks for the value with `GCIT_CacheLineSize` instead of building it in.[^lines]
 
-### Two Caches That Do Not Talk to Each Other
+### The Caches of the X5000
 
 On the X5000 each core has three caches:
 
@@ -43,28 +86,9 @@ Even the "yes" in the last column has a condition. The hardware watches accesses
 
 ---
 
-## The Instructions Underneath
+## Generated Code
 
-| Instruction | Effect on the line | Privileged |
-|---|---|---|
-| `dcbst` | write back if modified; the line may stay | no |
-| `dcbf` | write back if modified, then discard | no |
-| `dcbi` | discard **without** writing back | yes |
-| `dcbz` | set the line to zero without reading memory | no |
-| `icbi` | discard the instruction line | no |
-| `dcbt` | hint: will be read soon | no |
-
-The cores take liberties with this table. The e5500 executes `dcbst` exactly as `dcbf`, so the line is gone afterwards. Its `dcbi` discards only if the page has M = 0; with M = 1 it writes back like `dcbf`.[^instr]
-
-The instruction that breaks old programs is `dcbz`. It clears one line, which means 64 bytes on the X5000, and by its line size also on the X1000. Code written for a G3 or G4 walks forward in steps of 32 and clears twice as much as it wants. The authors of the kernel avoided the problem: `dcbz` is used in the kernels for 32-byte machines and missing in those for the X1000 and X5000. A second trap is the memory type. In write-through and caching-inhibited memory, such as video memory, `dcbz` raises an alignment exception.[^dcbz]
-
-All of these except `dcbi` work in user mode, but there is rarely a reason to use them directly. Clearing large blocks with `dcbz` is the exception, with the line size asked from the system; the function `Clear()` in [PowerPC for AmigaOS 4](../01_hardware/powerpc_for_os4.md) does it.
-
----
-
-## Code That a Program Writes
-
-To the processor, a new instruction is data at first. It enters the L1 data cache, and it has to travel from there to a place where the instruction cache can fetch it:
+A program generates code when it contains a just-in-time compiler, builds trampolines, or patches functions. To the processor, a new instruction is data at first. It enters the L1 data cache, and it has to travel from there to a place where the instruction cache can fetch it:
 
 ```mermaid
 flowchart LR
@@ -80,7 +104,7 @@ The complete sequence is `dcbst` (or `dcbf`), `sync`, `icbi`, `sync`, `isync`. F
 
 `IExec->CacheClearE(address, length, caps)` does all of this. `LoadSeg()`, `MakeLibrary()` and `SetFunction()` call for it themselves; a just-in-time compiler, a trampoline generator or a program that patches code must do it on its own.[^whocalls]
 
-### What the Kernel Does With the Flags
+### `CacheClearE()` Flags on Each Machine
 
 `CacheClearE()` enters supervisor mode, disables interrupts, rounds the start down and the end up to whole lines, and calls one function of the HAL (hardware abstraction layer). That function is different on each machine, and so is the meaning of the flags. The names stand for `CACRF_ClearD` and so on:[^flags]
 
@@ -91,7 +115,9 @@ The complete sequence is `dcbst` (or `dcbf`), `sync`, `icbi`, `sync`, `isync`. F
 | `ClearI` | `dcbst`, `icbi` | `dcbst` **first line only**, `icbi` | `dcbst`, `icbi` | `dcbst` **first line only**, `icbi` |
 | `ClearD` + `ClearI` | `dcbf`, `icbi` | `dcbf`, `icbi` | `dcbf`, `icbi` | `dcbf`, `icbi` |
 
-Read the `ClearI` row again. On three machines the first step stops after one line, and this is the loop that does it on the X5000:
+#### A Defect: `CACRF_ClearI` Alone Writes Back One Line
+
+In the `ClearI` row, three machines stop the first step after one line. On a G4 the kernel writes all changed data lines back to memory, then discards the old instructions, and the new code runs. On an X5000, a Sam440 or a Sam460 the rest of the new code may still sit in the data cache. The loop in the kernel compares a register with itself and ends after one round:
 
 ```asm
 1:      dcbst   0,r3
@@ -116,9 +142,9 @@ The error is in the kernels of all three updates of the Final Edition. The stock
 | Sam460 | 0x010109A0 | 0x01003EF4 | 0x01003F08 |
 | X5000 | 0x01001598 | 0x010041D4 | 0x010044C0 |
 
-We read the failure from the code and have not seen it happen, because the emulator keeps no separate caches. It takes `ClearI` without `ClearD`, new code longer than one line, and a line that is still waiting in the cache. The list of [Known Defects](../13_diagnostics/known_defects.md#k11-cachecleare-for-generated-code) has it as K11.
+We read the failure from the code and have not seen it happen, because the emulator keeps no separate caches. It takes `ClearI` without `ClearD`, new code longer than one line, and a line that is still waiting in the cache. With the second flag, `CACRF_ClearD`, the kernel takes another path that works on every machine. The list of [Known Defects](../13_diagnostics/known_defects.md#k11-cachecleare-for-generated-code) has it as K11.
 
-### Everything at Once, and Emulated Code
+### `CacheClearU()`, and Emulated 68k Code
 
 A length of -1 stands for all memory and leads to `CacheClearU()`. On the X5000 this invalidates the whole L1 instruction cache, reads 64 KiB to displace the data cache, executes `dcbf` over the same 64 KiB and flushes the L2 cache, all with interrupts disabled.
 
@@ -128,7 +154,7 @@ Emulated 68k programs that call the cache functions get functions of their own. 
 
 ## Memory for Devices
 
-With DMA (direct memory access) a device reads and writes memory without asking the CPU. If the newest data is still in the data cache when a device reads, the device gets old bytes. In the other direction, an old line in the cache hides what the device wrote. Worse, if that line was modified, it is written back later and destroys the new data.
+If the newest data is still in the data cache when a device reads, the device gets old bytes. In the other direction, an old line in the cache hides what the device wrote. Worse, if that line was modified, it is written back later and destroys the new data.
 
 Whether the hardware prevents this depends on the machine, and for some of them nobody has said so in public:[^coherent]
 
@@ -209,7 +235,7 @@ With the first method, remember that `CACRF_ClearD` before a read writes back a 
 
 ---
 
-## Example: Generated Code and a DMA Buffer
+## Complete Example: Generated Code and a DMA Buffer
 
 The program generates a small function three times at the same address and prepares a buffer for a device:
 
@@ -293,23 +319,43 @@ The complete DMA path with descriptor, interrupt and fragments is in [PCI Driver
 
 ---
 
-## When to Call What
+## Cache Instructions
 
-| Situation | Call |
-|---|---|
-| Ordinary data shared by tasks | nothing |
-| Generated or patched code | `CacheClearE(p, n, CACRF_ClearD \| CACRF_ClearI)` |
-| Device reads a buffer | `StartDMA(p, n, DMAF_ReadFromRAM)`, later `EndDMA()` with the same flags |
-| Device writes a buffer | `StartDMA(p, n, 0)`, later `EndDMA(p, n, 0)` |
-| Descriptor ring in cached memory | `CacheClearE(p, n, CACRF_ClearD)` |
-| Bitmap in video memory | nothing for the CPU; the memory is caching-inhibited on the X5000 |
-| "Something is wrong, maybe the cache" | not `CacheClearU()`; find the missing call |
+The functions above are built from a few PowerPC instructions. You meet them in a disassembly, and rarely need them in your own code.
+
+| Instruction | Effect on the line | Privileged |
+|---|---|---|
+| `dcbst` | write back if modified; the line may stay | no |
+| `dcbf` | write back if modified, then discard | no |
+| `dcbi` | discard **without** writing back | yes |
+| `dcbz` | set the line to zero without reading memory | no |
+| `icbi` | discard the instruction line | no |
+| `dcbt` | hint: will be read soon | no |
+
+The cores take liberties with this table. The e5500 executes `dcbst` exactly as `dcbf`, so the line is gone afterwards. Its `dcbi` discards only if the page has M = 0; with M = 1 it writes back like `dcbf`.[^instr]
+
+The instruction that breaks old programs is `dcbz`. It clears one line, which means 64 bytes on the X5000, and by its line size also on the X1000. Code written for a G3 or G4 walks forward in steps of 32 and clears twice as much as it wants. The authors of the kernel avoided the problem: `dcbz` is used in the kernels for 32-byte machines and missing in those for the X1000 and X5000. A second trap is the memory type. In write-through and caching-inhibited memory, such as video memory, `dcbz` raises an alignment exception.[^dcbz]
+
+All of these except `dcbi` work in user mode, but there is rarely a reason to use them directly. Clearing large blocks with `dcbz` is the exception, with the line size asked from the system; the function `Clear()` in [PowerPC for AmigaOS 4](../01_hardware/powerpc_for_os4.md) does it.
 
 ---
 
-## Pitfalls
+## Best Practices
 
-### Only `ClearI` for Generated Code
+1. After writing code, call `CacheClearE()` with `CACRF_ClearD | CACRF_ClearI`, for exactly the range you wrote.
+2. Leave DMA to `StartDMA()` and `EndDMA()`. Give both the same address and size, and `EndDMA()` at least the flags of `StartDMA()`.
+3. Start a DMA buffer on a cache line and make its size a multiple of the line.
+4. Ask for the line with `GCIT_CacheLineSize`; do not write 32 into the source.
+5. Do not write to a buffer or a descriptor while the device owns it.
+6. Split large ranges, so that interrupts are not disabled for long.
+7. Do not flush "to be safe": ordinary data between tasks needs nothing.
+8. Add barriers where the *order* matters; a flush does not replace them, and [they do not replace a flush](memory_model_and_atomics.md#5-the-barrier-that-should-have-been-a-flush).
+
+---
+
+## Pitfalls and Antipatterns
+
+### 1. The Half Flush: `ClearI` Without `ClearD`
 
 ```c fragment
 IExec->CacheClearE(code, size, CACRF_ClearI);                   /* wrong */
@@ -318,33 +364,75 @@ IExec->CacheClearE(code, size, CACRF_ClearD | CACRF_ClearI);    /* right */
 
 A fragment, because it shows the two calls only. The first one is right by the documentation and works on G3, G4 and PA6T. On 440, 460EX and e5500 it flushes one line.
 
-### `InvalidateD` to Save Time
+### 2. The Cheap Invalidate: `CACRF_InvalidateD` Before a Transfer
+
+```c fragment
+IExec->CacheClearE(buffer, size, CACRF_InvalidateD);            /* wrong */
+frags = IExec->StartDMA(buffer, size, 0);                       /* right */
+```
 
 `CACRF_InvalidateD` looks like the cheap choice before a device writes. On machines with `dcbi` it throws away modified data of neighbors, on the X1000 it does nothing at all. Use `StartDMA()`, with a buffer of whole lines.
 
-### Clearing Megabytes in One Call
+### 3. The Long Silence: Megabytes in One Call
+
+```c fragment
+IExec->CacheClearE(p, bytes, CACRF_ClearD);                     /* wrong for 16 MiB */
+
+while (bytes > 0)                                               /* right */
+{
+    uint32 part = bytes > 65536 ? 65536 : bytes;
+
+    IExec->CacheClearE(p, part, CACRF_ClearD);
+    p += part;                                                  /* p is a uint8 * */
+    bytes -= part;
+}
+```
 
 `CacheClearE()` works through the range with interrupts disabled. For 16 MiB on the X5000 that means 262,144 `dcbf` instructions without an interrupt. Call it in pieces, for example of 64 KiB.
 
-### Two Structures in One Line
+### 4. The Shared Line: 32 Bytes Taken for Granted
+
+```c fragment
+AVT_Alignment, 32,      /* wrong on X1000 and X5000 */
+AVT_Alignment, line,    /* right: the value of GCIT_CacheLineSize */
+```
 
 A structure allocated with 32-byte alignment because "a line has 32 bytes" shares its line with a neighbor on X1000 and X5000. Ask for the size at run time.
 
-### `dcbz` on a Bitmap
+### 5. `dcbz` on Video Memory
 
-A fast clear routine that uses `dcbz` causes an alignment exception as soon as the bitmap lies in video memory. The kernel emulates the instruction, one slow exception per line, and its emulation clears 32 bytes; see [PowerPC for AmigaOS 4](../01_hardware/powerpc_for_os4.md).
+A fast clear routine that uses `dcbz` causes an alignment exception as soon as the bitmap lies in video memory. The kernel emulates the instruction, one slow exception per line, and its emulation clears 32 bytes; see [PowerPC for AmigaOS 4](../01_hardware/powerpc_for_os4.md). Let graphics.library fill bitmaps, for example with `RectFillColor()`.
 
-### Testing on the Emulator Only
+### 6. The Green Test: Trusting an Emulator
 
 An emulator without cache simulation passes every program shown here, with and without the calls. Cache errors must be found by reading the code, or on a board.
 
 ---
 
-## What a 3.x or Linux Programmer Will Get Wrong
+## Compared with Other Systems
 
-Coming from 3.x, you may call `CacheClearU()` after `LoadSeg()` "to be safe". It is unnecessary, and on the X5000 it flushes three caches with interrupts off. `CachePreDMA()` in a loop with `DMA_Continue` still compiles, but new code uses `StartDMA()`. And do not look for a memory type for DMA: `MEMF_CHIP` never meant "uncached for the device" on OS 4. All memory is cached, and the functions make it safe.
+The first Amigas had a 68000 without any cache, and a program could write code and jump to it. Later 68k processors brought caches, and AmigaOS 2.04 (V37) had `CacheClearU()`, `CacheClearE()`, `CachePreDMA()` and `CachePostDMA()` for them. AmigaOS 4 keeps the first two and has `StartDMA()` and `EndDMA()` in place of the DMA pair. They do more than handle caches: memory is virtual here, so a buffer can lie in many physical pieces, and its pages must be locked while a device uses them.
 
-For a Linux programmer, `dma_map_single()` is `StartDMA()` plus `GetDMAList()`, and `dma_unmap_single()` is `EndDMA()`. `dma_alloc_coherent()` has no counterpart. If you come from x86, the surprise is the generated code: instruction caches follow stores there, while on PowerPC the software does it.
+| Task[^compdma] | AmigaOS 4 | AmigaOS 3.x | Linux | Windows | Where the comparison ends |
+|---|---|---|---|---|---|
+| New code | `CacheClearE()` | `CacheClearE()` | `__builtin___clear_cache()` in a program | `FlushInstructionCache()` | on x86 the instruction cache follows stores, so the missing call shows only on other processors |
+| Start a transfer | `StartDMA()`, `GetDMAList()` | `CachePreDMA()` | `dma_map_single()`, `dma_map_sg()` in a driver | `MapTransfer()` in a driver | the Linux call returns bus addresses at once; here the list is a second call |
+| End a transfer | `EndDMA()` | `CachePostDMA()` | `dma_unmap_single()` | `FlushAdapterBuffers()` | |
+| Memory that is always consistent | none in the public interface | none | `dma_alloc_coherent()` | `AllocateCommonBuffer()` | see [Descriptors in Memory](#descriptors-in-memory) for the substitutes |
+
+Coming from 3.x, you may call `CacheClearU()` after `LoadSeg()` "to be safe". It is unnecessary, and on the X5000 it flushes three caches with interrupts off. `CachePreDMA()` in a loop with `DMA_Continue` still compiles, but new code uses `StartDMA()`. And do not look for a memory type for DMA: `MEMF_CHIP` never meant "uncached for the device" on OS 4. Ordinary memory is always cached, and the functions make it safe.
+
+---
+
+## FAQ
+
+**Do two tasks that share a buffer need a cache call?** No. They run on the same core and see the same data cache. They need a lock, see [Synchronization](../03_exec/synchronization.md).
+
+**Do I have to flush after `LoadSeg()` or `SetFunction()`?** No, these functions call for it themselves.
+
+**Is `volatile` enough for memory that a device writes?** No. It binds the compiler, not the cache. Use `StartDMA()` and `EndDMA()`, or `CacheClearE()` for a descriptor.
+
+**Do I need this for bitmaps?** Not for drawing with the CPU into video memory, which is caching-inhibited on the X5000.
 
 ---
 
@@ -375,7 +463,7 @@ How the `dcbst` defect behaves on real boards and what a flush costs on hardware
 - [PCI Drivers](../14_driver_development/pci_drivers.md): the complete DMA sequence
 - [PowerPC for AmigaOS 4](../01_hardware/powerpc_for_os4.md): line size, alignment, `dcbz`
 
-[^onlyfirst]: Disassembly of the kernels of exec 53.89, 54.30 and 54.57 for the three machines; addresses in the table under "What the Kernel Does With the Flags".
+[^onlyfirst]: Disassembly of the kernels of exec 53.89, 54.30 and 54.57 for the three machines; addresses in the table in "A Defect: `CACRF_ClearI` Alone Writes Back One Line".
 [^lines]: 603e to G4: Linux `cpu_specs_book3s_32.h`; 440 and 460: Linux `cpu_specs_44x.h`; e5500: e5500 Core Reference Manual Rev. 4, §5.1, and measured on the emulated X5000. PA6T, and the comparison with the other cores: step of the cache loops in the 54.57 kernels, 32 for A1, Pegasos II, Classic, Sam440 and Sam460, 64 for X1000 and X5000.
 [^x5000caches]: e5500 Core Reference Manual Rev. 4, §5.1, §5.5.2, §5.9.1.
 [^m]: The attribute: EREF 2.0, §6.4. Page tables read on the emulated X5000, Pegasos II, Sam460ex and Classic system.
@@ -391,5 +479,6 @@ How the `dcbst` defect behaves on real boards and what a flush costs on hardware
 [^dmaflags]: Meaning of the flags: `exec/execbase.h`; effect: disassembly as before. `CachePreDMA()`: `exec.doc/CachePreDMA`, and exec 54.30 at 0x01042EC0.
 [^sharedpic]: Case 1 is drawn for the kernels of A1, Pegasos II, Classic and Sam, case 2 for the X5000, all 54.57. The instructions are read from the kernels, the course of events is concluded from them.
 [^overlap]: `exec.doc/CachePreDMA`; HAL functions of A1, Sam460, X1000 and X5000 disassembled, 54.57. Alignment: `exec.doc/AllocVecTagList`.
-[^example]: Run with exec 54.30 on the emulated X5000, Pegasos II and Sam460ex, and with 53.70 on an emulated Classic system. That `CacheClearE()` works with interrupts disabled, as the pitfalls below say, is read from the kernels.
+[^example]: Run with exec 54.30 on the emulated X5000, Pegasos II and Sam460ex, and with 53.70 on an emulated Classic system. That `CacheClearE()` works with interrupts disabled, as pitfall 3 says, is read from the kernels.
 [^e500]: e5500 Core Reference Manual Rev. 4, comparison of cache block sizes.
+[^compdma]: 3.x: `exec.doc` of the [NDK 3.2](https://aminet.net/dev/misc/NDK3.2.lha). Linux: [`__builtin___clear_cache()`](https://gcc.gnu.org/onlinedocs/gcc/Other-Builtins.html) of GCC, [`dma-api.rst`](https://github.com/torvalds/linux/blob/master/Documentation/core-api/dma-api.rst), [`dma-api-howto.rst`](https://github.com/torvalds/linux/blob/master/Documentation/core-api/dma-api-howto.rst). Windows: [`FlushInstructionCache()`](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-flushinstructioncache), [`MapTransfer()`](https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/wdm/nc-wdm-pmap_transfer), [`FlushAdapterBuffers()`](https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/wdm/nc-wdm-pflush_adapter_buffers), [`AllocateCommonBuffer()`](https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/wdm/nc-wdm-pallocate_common_buffer). x86: [Intel SDM](https://cdrdv2-public.intel.com/825743/325462-sdm-vol-1-2abcd-3abcd-4.pdf), volume 3, section 12.6.

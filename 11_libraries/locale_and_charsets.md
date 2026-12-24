@@ -1,20 +1,56 @@
 [← Home](../README.md) · [Libraries](README.md)
 
-# Locale and Character Sets — Catalogs, 8-Bit Text and UTF-8
+# Locale and Character Sets — Catalogs, 8-Bit Text, UTF-8 at the Border
 
 <!-- type: concept -->
 
 > **Applies to**: AmigaOS 4.1 FE; locale.library 54.2, diskfont.library 53.9, utility.library 54.1
 
-The byte `0xA4` is a currency sign on one AmigaOS 4 system and a euro sign on the next. The text is the same, the program is the same; the user has chosen "english" on one and "english_ISO-8859-15" on the other. AmigaOS 3.x did not have this problem because it had only one character set, ISO-8859-1, and translators of other languages replaced the fonts. AmigaOS 4 gave every text a **character set number**. It did not switch to Unicode.
+## Overview
 
-The system works with 8-bit text in one default character set, chosen by the first language in the locale preferences. Data that comes from elsewhere can have another set: catalogs, fonts and keymaps carry their number, and the system converts them when they are loaded. UTF-8 exists only as a **format at the border**, in catalogs, in some file systems and in conversion functions. Screens, gadgets and `Text()` do not understand it.
+*Localization* means that a program speaks the language of its user: menus and messages in German or French, dates and numbers in the form that is usual in the country. AmigaOS 4 does this with locale.library. The program contains its texts in one language and asks the system for a *catalog*, a file with the same texts in the language of the user. The user chooses languages and country once, in the locale preferences, for all programs.
 
-If you know locale.library from 3.x, you know most of this one, because all 24 functions exist ([API Coverage](../15_references/os3_api_coverage.md)). New are `IsBlank()`, `FormatString32()` and two undocumented functions, `Locale_DateToStr()` and `Locale_StrToDate()`, plus everything about character sets. One of the new features is broken, and you should know it before you try: asking `OpenCatalog()` for UTF-8 [crashes the calling program](#asking-for-utf-8-crashes).
+The second subject of this page is the *character set*, the rule that says which character a byte stands for. AmigaOS 4 uses 8-bit text: each character is one byte, and one byte has only 256 values, too few for all languages. The byte `0xA4` is therefore a currency sign on one system and a euro sign on the next. The text is the same, the program is the same; the user has chosen "english" on one and "english_ISO-8859-15" on the other.
+
+AmigaOS 3.x did not have this problem because it had only one character set, ISO-8859-1, and translators of other languages replaced the fonts. AmigaOS 4 gave every text a **character set number**. It did not switch to Unicode. Data that comes from elsewhere can have another set: catalogs, fonts and keymaps carry their number, and the system converts them when they are loaded. UTF-8 exists only as a **format at the border**, in catalogs, in some file systems and in conversion functions. Screens, gadgets and `Text()` do not understand it.
+
+For most programs this means: keep the built-in texts in pure ASCII, open a catalog, and convert text from the network or from modern files at the point where it enters or leaves.
+
+If you know locale.library from 3.x, you know most of this one, because all 24 functions exist ([API Coverage](../15_references/os3_api_coverage.md)). New are `IsBlank()`, `FormatString32()` and two undocumented functions, `Locale_DateToStr()` and `Locale_StrToDate()`, plus everything about character sets. One of the new features is broken: asking `OpenCatalog()` for UTF-8 [crashes the calling program](#asking-for-utf-8-crashes).
 
 ---
 
-## Who Decides What
+## Basic Use
+
+```c fragment
+struct Catalog *cat = ILocale->OpenCatalog(NULL, "program.catalog",
+    OC_BuiltInLanguage, "english",      /* language of the texts in the program */
+    TAG_DONE);                          /* NULL is a normal result */
+
+printf("%s\n", ILocale->GetCatalogStr(cat, 1, "Open file"));
+
+ILocale->CloseCatalog(cat);             /* the strings are invalid from here */
+```
+
+`NULL` as the first argument means "the language settings of the user". The number 1 names the string in the catalog, and `"Open file"` is used if there is no catalog or no such string. The program does not have to know which of these cases it is in.
+
+### When to Use What
+
+| Task | Use |
+|---|---|
+| Texts of the program | catalog, built-in strings in ASCII |
+| Dates and numbers for people | `FormatDate()`, `%lD`, formats from `struct Locale` |
+| Dates and numbers in files | fixed formats, never the locale |
+| Convert between 8-bit sets and UTF-8 | mapping table and utility.library, see the [example](#complete-example-utf-8-at-the-border) |
+| Unicode case-insensitive comparison | `UTF8Stricmp()` |
+| Sort for display | `StrnCmp()` with `SC_COLLATE2` |
+| File names from a UTF-8 source | convert first; what happens on disk depends on the [file system](../05_dos/handlers_and_filesystems.md) |
+
+---
+
+## Languages, Countries and Character Sets
+
+The system works with 8-bit text in one default character set, chosen by the first language in the locale preferences. The country is a separate choice and decides about dates, numbers and currency.
 
 ```mermaid
 flowchart TB
@@ -60,7 +96,7 @@ A catalog is a file in the Interchange File Format (IFF, type `CTLG`) with numbe
 
 NULL is a normal result. A user whose language is "english-british" gets it whenever there is no such catalog, with `IoErr()` 205. Pass the NULL on: `GetCatalogStr(NULL, id, default)` returns the default.
 
-The reverse is not true either. A catalog that is not NULL does not prove that a translation was found. From V52.2 the result can be a catalog that contains only your own strings in another character set, with a version number from `OC_BuiltInVersion`.[^opencatalog]
+Nor does a catalog that is not NULL prove that a translation was found. From V52.2 the result can be a catalog that contains only your own strings in another character set, with a version number from `OC_BuiltInVersion`.[^opencatalog]
 
 ### What a Conversion Loses
 
@@ -85,7 +121,7 @@ The reason is visible in the code. For the names of the catalog directories ther
 
 FE Updates 2 and 3 keep version 54.2, so the crash remains there. **Do not use these two values.** Open the catalog normally and convert it yourself, as in the example below. This loses characters which the system set does not have.
 
-### What Is Really Shipped
+### Character Sets of the Shipped Catalogs
 
 The 1073 catalogs in `LOCALE:Catalogs` are almost all in 8-bit sets. One, the only Hebrew catalog, is in UTF-8. 133 say 0, "not given", and two have no such chunk.
 
@@ -319,23 +355,23 @@ The return value of `from_utf8()` is the important design decision. A user who o
 
 ---
 
-## When to Use What
+## Best Practices
 
-| Task | Use |
-|---|---|
-| Texts of the program | catalog, built-in strings in ASCII |
-| Dates and numbers for people | `FormatDate()`, `%lD`, formats from `struct Locale` |
-| Dates and numbers in files | fixed formats, never the locale |
-| Convert between 8-bit sets and UTF-8 | mapping table and utility.library, as above |
-| Unicode case-insensitive comparison | `UTF8Stricmp()` |
-| Sort for display | `StrnCmp()` with `SC_COLLATE2` |
-| File names from a UTF-8 source | convert first; what happens on disk depends on the [file system](../05_dos/handlers_and_filesystems.md) |
+1. Write built-in strings in English and in pure ASCII.
+2. Give `OC_BuiltInLanguage`, pass a NULL catalog on, and keep the default string next to each number.
+3. Give `OC_Version` as soon as the texts of a released program change, and never reuse a number.
+4. Let the user's settings decide; `OC_Language` is for tests.
+5. Convert UTF-8 at the border, and count what gets lost.
+6. Use fixed formats in files and protocols, the locale only for people.
+7. Sort lists for the user with `SC_COLLATE2`, and do not store data in this order.
+8. Leave enough room in the layout: a translation is often longer than the original.
+9. Do not pass `OC_WantedCodeSet` 106 or 3.
 
 ---
 
-## Pitfalls
+## Pitfalls and Antipatterns
 
-### A Missing Catalog Is Treated as an Error
+### 1. The English Exit: a Missing Catalog Treated as an Error
 
 ```c fragment
 /* Wrong: ends for every English user */
@@ -344,33 +380,74 @@ if (cat == NULL)
     return RETURN_FAIL;
 ```
 
-### Strings Used After `CloseCatalog()`
+```c fragment
+/* Right: no test at all; GetCatalogStr() accepts NULL */
+cat = ILocale->OpenCatalog(NULL, "program.catalog", OC_BuiltInLanguage, "english", TAG_DONE);
+text = ILocale->GetCatalogStr(cat, 1, "Open file");
+```
+
+### 2. The Dangling Label: Strings Used After `CloseCatalog()`
+
+```c fragment
+label = ILocale->GetCatalogStr(cat, 1, "Open file");
+ILocale->CloseCatalog(cat);                     /* wrong: the menu still shows label */
+IIntuition->ClearMenuStrip(window);
+
+IIntuition->ClearMenuStrip(window);             /* right: first the menu, */
+ILocale->CloseCatalog(cat);                     /* then the catalog       */
+```
 
 The pointers from `GetCatalogStr()` point into the catalog. Menus and gadgets with these labels must be gone first. This is also true for default strings: from V52.2 the function may return a converted copy of your string and not your pointer.[^pitfalls]
 
-### Non-ASCII Characters in Built-In Strings
+### 3. The Local Character: Non-ASCII in Built-In Strings
 
 `"\xA9 2026"` is a copyright sign on a Western system and something else on a Greek one, and the default string is returned unchanged, whatever the set of the catalog. Write "(c)", or pass `OC_BuiltInLanguage, "ASCIIenglish"` and ship an English catalog with the real characters, as the developers recommend.
 
-### `toupper()` and `isalpha()` of C
+### 4. The Wrong Library: `toupper()` and `isalpha()` of C
+
+```c fragment
+c = toupper(*s);                                /* wrong: C locale, signed char */
+c = ILocale->ConvToUpper(locale, (uint8)*s);    /* right */
+```
 
 They follow the C library's own locale. For text of the user take `ConvToUpper()` and `IsAlpha()` of locale.library, and pass bytes as `uint8`. A signed `char` with an umlaut is negative.
 
-### Buffer Sizes After Conversion
+### 5. The Tight Buffer: Sizes After a Conversion
 
 One byte becomes up to three in UTF-8 for the characters of an 8-bit set, for example the euro sign. Do not cut UTF-8 with `Strlcpy()`: it can divide a character. `to_utf8()` above stops between characters.
 
 ---
 
-## What Programmers From Other Systems Get Wrong
+## Compared with Other Systems
+
+| Subject[^complocale] | AmigaOS 4 | AmigaOS 3.x | Linux | Windows | Where the comparison ends |
+|---|---|---|---|---|---|
+| Text in the system | 8 bits, with a character set number | 8 bits, ISO-8859-1 | UTF-8 | UTF-16 | no Unicode on the screen here |
+| Translations | catalogs | catalogs | gettext, `.mo` files | string resources | catalogs use numbers, gettext the English text |
+| Choice of language | list in the preferences | the same | `LANG`, `LC_ALL` | user setting | one setting for all programs |
+| Missing translation | built-in string | the same | the English key | language list of the resources | |
+| Sort order | `StrnCmp()` with a collation type | the same | `strcoll()` | `CompareStringEx()` | |
+| Conversion | mapping table and `UTF8Encode()` | none in the system | `iconv()` | `MultiByteToWideChar()` | no single function for a string here |
 
 A Linux programmer will look for the UTF-8 locale, and there is none. `setlocale()` does not make the system understand UTF-8, and a source file in UTF-8 with `"Größe"` shows two wrong characters for each umlaut. Another habit comes from gettext, which uses the English text as key. Catalogs use numbers, so changing the default text does not invalidate the translations.
 
 On 3.x, `loc_CodeSet` was always 0, and now it is a number that you have to respect. Languages have English names, "german" and not "deutsch"; the old names are only a fallback in the search for catalogs.
 
+---
+
+## FAQ
+
+**My umlauts appear as two strange characters. Why?** The text is UTF-8 and was shown as 8-bit text. Convert it, or save the source or the `.ct` file in the set that you declare.
+
+**Do I have to ship an English catalog?** No. The built-in strings are used. One is useful if they shall contain characters outside of ASCII.
+
+---
+
 ## Unknown or Not Tested
 
 The conversion of built-in strings to UTF-8, announced for V52.2, uses the same search as the call that crashes and was not run. All results are from a system in British English. Whether a locale.library newer than 54.2 corrects the tables is not known, and 53.7 of the Classic edition was not tested.
+
+---
 
 ## References
 
@@ -397,3 +474,4 @@ The conversion of built-in strings to UTF-8, announced for V52.2, uses the same 
 [^fonts]: Fonts: `diskfont.doc/OpenDiskFont`. Menus: `intuition/menuclass.h`.
 [^example]: Run on the emulated X5000.
 [^pitfalls]: `locale.doc/GetCatalogStr`. The unchanged default string of the next paragraph was observed; the recommendation is in `Localization.doc`.
+[^complocale]: 3.x: `locale.doc`, `diskfont.doc`, `libraries/locale.h` and the release notes of locale.library in the [NDK 3.2](https://aminet.net/dev/misc/NDK3.2.lha). The autodoc there describes character set numbers since V46, but the release notes say that 46.8 has them switched off. Linux: [utf-8(7)](https://man7.org/linux/man-pages/man7/utf-8.7.html), [locale(7)](https://man7.org/linux/man-pages/man7/locale.7.html), [gettext(3)](https://man7.org/linux/man-pages/man3/gettext.3.html), [strcoll(3)](https://man7.org/linux/man-pages/man3/strcoll.3.html), [iconv(3)](https://man7.org/linux/man-pages/man3/iconv.3.html). Windows: [Unicode](https://learn.microsoft.com/en-us/windows/win32/intl/unicode), [string resources](https://learn.microsoft.com/en-us/windows/win32/menurc/stringtable-resource), [user interface languages](https://learn.microsoft.com/en-us/windows/win32/intl/user-interface-language-management), [`CompareStringEx()`](https://learn.microsoft.com/en-us/windows/win32/api/stringapiset/nf-stringapiset-comparestringex), [`MultiByteToWideChar()`](https://learn.microsoft.com/en-us/windows/win32/api/stringapiset/nf-stringapiset-multibytetowidechar).

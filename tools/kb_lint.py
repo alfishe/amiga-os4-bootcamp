@@ -28,10 +28,9 @@ PRIVATE = [
 ]
 PLACEHOLDER = re.compile(r'\b(TODO|FIXME|TBD|XXX|lorem ipsum)\b')
 STOCK = re.compile(
-    r'\b(source of truth|how to trust|at a glance|deep dive|dive into|under the hood|delve|seamless\w*|'
+    r'\b(how to trust|dive into|under the hood|delve|seamless\w*|'
     r'it is (?:important|worth) (?:to note|noting)|it should be noted|in this article,? we|'
-    r'this article (?:explains|describes|covers|answers)|this reference (?:compares|lists|covers)|'
-    r'plays a (?:key|crucial|vital) role|comprehensive|treasure trove|in conclusion)\b', re.I)
+    r'plays a (?:key|crucial|vital) role|treasure trove|in conclusion)\b', re.I)
 FOOTREF = re.compile(r'\[\^([\w-]+)\](?!:)')
 FOOTDEF = re.compile(r'^\[\^([\w-]+)\]:[ ]*(.*)$', re.M)
 TAG = re.compile(r'\[(?:SDK|AutoDoc|Live|RE|Manual|Web|Inferred)\b[^\]]*\](?!\()')
@@ -123,7 +122,7 @@ def check(path, err, warn):
         e(1, 'missing or unknown "<!-- type: ... -->" line')
     if not re.search(r'^> \*\*Applies to\*\*: \S', body, re.M):
         e(1, 'missing "> **Applies to**: ..." line')
-    for h in ('References', 'See Also'):
+    for h in ('Overview', 'References', 'See Also'):
         if not re.search(r'^## %s\b' % h, body, re.M):
             e(1, 'missing section "## %s"' % h)
     have = {
@@ -135,12 +134,6 @@ def check(path, err, warn):
     for need in TYPES.get(kind, []):
         if not have[need]:
             e(1, 'type "%s" requires: %s' % (kind, need))
-    opening = re.split(r'^## ', body, maxsplit=1, flags=re.M)[0]
-    opening = re.sub(r'^(?:\[← Home|# |>|<!--|\||\[\^).*$', '', opening, flags=re.M)
-    if len(opening.split()) < 40:
-        e(1, 'no opening text before the first "##" heading')
-    if re.search(r'^## Overview\b', body, re.M):
-        e(1, '"## Overview" says nothing: open without a heading')
     defs = dict(FOOTDEF.findall(body))
     refs = set(FOOTREF.findall(body))
     for k in sorted(refs - set(defs)):

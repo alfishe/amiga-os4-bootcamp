@@ -1,19 +1,20 @@
 [← Home](../README.md) · [Overview](README.md)
 
-# Glossary — Terms, Abbreviations and False Friends
+# Glossary — Terms and Abbreviations
 
 <!-- type: reference -->
 
 > **Applies to**: AmigaOS 4.0 to 4.1 Final Edition
 
-Some words of AmigaOS 4 mislead you precisely because you know them. A shared object is not shared: each program gets a copy of its own. Private memory is not protected from anybody. A Kickstart ROM is a drawer full of files. Words like these, which mean something else on AmigaOS 3.x or on Linux, stand together under [False Friends](#false-friends), and it pays to read that table once from top to bottom.
+## Overview
 
-The rest is for looking up: the terms that the articles use without explaining them each time, in alphabetical order. The definitions are short, and the linked article has the mechanism and the sources.
+This glossary explains the terms and abbreviations that the articles of this knowledge base use, in alphabetical order. Each entry has a short definition and a link to the article with the mechanism and the sources. Words that mean something else on AmigaOS 3.x or on Linux, such as *shared object* or *library*, stand together under [False Friends](#false-friends); read that table once from top to bottom if you come from one of these systems.
 
 ## A to C
 
 | Term | Meaning | More |
 |---|---|---|
+| **68k** | The Motorola 68000 family, the processors of the first Amigas. Their programs run in emulation | [Petunia](../04_executables/petunia_68k.md) |
 | **A1222, A1222 Plus** | Small board with a P1022 processor. Its cores have no classic floating-point unit | [Hardware Platforms](hardware_platforms.md) |
 | **AHI** | The sound system: `ahi.device`, a mode database and one driver library per card type. `audio.device` is a client of it | [Sound](../09_devices/ahi_audio.md) |
 | **AltiVec** | Vector unit of the G4 and, in a compatible form, of the PA6T. The X5000 has none | [PowerPC](../01_hardware/powerpc_for_os4.md) |
@@ -30,7 +31,9 @@ The rest is for looking up: the terms that the articles use without explaining t
 | **BPTR** | Pointer from the time of BCPL: an address divided by 4. Locks and file handles are passed this way; treat it as an opaque value | [DOS Overview](../05_dos/dos_overview.md) |
 | **Card driver, chip driver** | The two halves of a graphics driver: one finds the card on the bus, one knows the chip family | [Graphics Drivers](../06_graphics/graphics_drivers.md#the-parts) |
 | **Chunky** | One value per pixel, side by side in memory. The opposite of *planar* | [Graphics Evolution](../06_graphics/graphics_evolution.md) |
-| **Compositing** | Combining images by the graphics chip, with alpha. Both a system feature for windows and a call, `CompositeTags()` | [Compositing](../06_graphics/compositing.md) |
+| **Classic Amiga** | Amiga 1200, 3000 or 4000 with a PowerPC card, as opposed to a *native* machine that was designed for PowerPC | [Classic and Native](classic_and_native.md) |
+| **Compositing** | Combining images with alpha, by the graphics chip if the driver supports it. Both a system feature for windows and a call, `CompositeTags()` | [Compositing](../06_graphics/compositing.md) |
+| **Custom chips** | The graphics, sound and I/O chips of the Amiga. Only a Classic Amiga has them | [Classic and Native](classic_and_native.md) |
 | **CyberGraphX** | Graphics system for cards on 3.x. On OS 4 a library for old programs | [Graphics Evolution](../06_graphics/graphics_evolution.md) |
 
 ## D to F
@@ -46,6 +49,7 @@ The rest is for looking up: the terms that the articles use without explaining t
 | **Directory context** | Object that holds the state of a directory scan with `ExamineDir()` | [Examining Objects](../05_dos/examining_objects.md) |
 | **diskcache.library** | Block cache between file system and device | [Block Storage](../09_devices/block_storage.md) |
 | **Display ID** | 32-bit number of a screen mode. Do not store it as a constant | [Displays and Modes](../06_graphics/displays_and_modes.md) |
+| **DMA** | Direct memory access: a device reads or writes memory without the processor | [Memory](../03_exec/memory.md#memory-for-devices) |
 | **DosType** | 32-bit number that names a file system, such as 0x53465302 for `SFS\2` | [File System Catalog](../05_dos/filesystem_catalog.md) |
 | **DSI** | Data Storage Interrupt: the exception after an access to an address that is not mapped or not allowed | [Crash Logs](../13_diagnostics/crash_logs.md) |
 | **EA** | Effective address: the address that a program uses, before translation by the MMU | [PCI Express](../01_hardware/pcie.md#the-three-address-spaces) |
@@ -55,6 +59,7 @@ The rest is for looking up: the terms that the articles use without explaining t
 | **Endpoint** | Address inside a USB device that data goes to | [USB Stack](../09_devices/usb_stack.md) |
 | **Enhancer Software** | Separately sold package of A-EON Technology, not a part of AmigaOS. Contains RadeonHD.chip, RadeonRX.chip, Warp3D Nova and ogles2.library, and replaces commands, classes and datatypes of the system | [Enhancer Software](../16_updates/enhancer_software.md) |
 | **ExceptionContext** | Structure with the saved registers of interrupted code; an interrupt server gets a pointer to it | [Interrupts and Exceptions](../03_exec/interrupts_and_exceptions.md#the-context) |
+| **exec** | The kernel of AmigaOS: tasks, memory, messages, interrupts, libraries. In AmigaOS 4 it is *ExecSG* | [ExecSG Overview](../03_exec/execsg_overview.md) |
 | **ExecSG** | "Second generation" exec: the kernel of AmigaOS 4 | [ExecSG Overview](../03_exec/execsg_overview.md) |
 | **Extended memory object** | Memory without a fixed address, seen through a movable window; for more than the address space can hold | [Virtual Memory](../03_exec/virtual_memory_pager.md) |
 | **FE** | Final Edition, the edition of 4.1 published in 2014 | [Versions](os_versions.md) |
@@ -79,6 +84,7 @@ The rest is for looking up: the terms that the articles use without explaining t
 | **IDCMP** | Messages from Intuition to a window: clicks, keys, size changes | [Intuition](../08_gui/intuition_os4.md#new-and-extended-messages) |
 | **Interface** | Table of function pointers with data, reference count and version, obtained from a library with `GetInterface()`. Most libraries call theirs `main` | [Libraries and Interfaces](../03_exec/libraries_and_interfaces.md) |
 | **Interrupt server** | Function in the chain of one interrupt number; returns whether the interrupt was its own | [Interrupts and Exceptions](../03_exec/interrupts_and_exceptions.md#writing-an-interrupt-server) |
+| **Intuition** | The library for screens, windows, menus and gadgets | [Intuition](../08_gui/intuition_os4.md) |
 | **IORequest** | Message that asks a device for an operation | [Device Model](../09_devices/device_model.md) |
 | **ISI** | Instruction Storage Interrupt: execution at an address that holds no executable code | [Crash Logs](../13_diagnostics/crash_logs.md) |
 | **Item pool** | Allocator for many objects of one size | [Memory](../03_exec/memory.md#pools) |
@@ -95,6 +101,7 @@ The rest is for looking up: the terms that the articles use without explaining t
 | **LVO** | Library vector offset: the negative offset of a function in a 68k library. Native code does not use it | [Libraries and Interfaces](../03_exec/libraries_and_interfaces.md) |
 | **`MEMF_SHARED`, `MEMF_PRIVATE`, `MEMF_EXECUTABLE`** | The three memory types of `AllocVecTags()` | [Memory](../03_exec/memory.md#three-types-two-heaps) |
 | **MiniGL** | OpenGL 1.x subset on top of Warp3D | [MiniGL](../07_3d/minigl.md) |
+| **MMU** | Memory Management Unit: the part of the processor that translates the addresses of programs into addresses of the hardware | [MMU](../17_powerpc/mmu.md) |
 | **Mounter** | `mounter.library`: reads partition tables and creates the DOS devices | [Disks and Partitions](../09_devices/disks_and_partitions.md) |
 | **MPIC** | Interrupt controller in the P5020 | [Interrupts and Timers](../01_hardware/interrupts_and_timers.md) |
 | **Mutex** | Lock for one owner at a time, recursive by default, without shared access | [Synchronization](../03_exec/synchronization.md#mutex) |
@@ -122,7 +129,7 @@ The rest is for looking up: the terms that the articles use without explaining t
 | **Quantum** | Time after which a task of equal priority gets its turn: 50 ms on the X5000, the Pegasos II and Classic, 29 ms on the emulated Sam460ex[^clock] | [Tasks and Scheduling](../03_exec/tasks_and_scheduling.md#the-quantum-is-50-ms) |
 | **Quick I/O** | Device operation done inside the call, without a message | [Device Model](../09_devices/device_model.md) |
 | **RadeonHD, RadeonRX, ATIRadeon** | Chip drivers for three generations of Radeon cards | [Graphics Drivers](../06_graphics/graphics_drivers.md#chip-drivers) |
-| **RastPort** | Drawing state: bitmap, layer, pens, font, mode | [Bitmaps and RastPorts](../06_graphics/bitmaps_and_rastports.md#two-objects) |
+| **RastPort** | Drawing state: bitmap, layer, pens, font, mode | [Bitmaps and RastPorts](../06_graphics/bitmaps_and_rastports.md#the-two-objects-bitmap-and-rastport) |
 | **RDB** | Rigid Disk Block: the partition table of the Amiga, in blocks 0 to 15 | [Disks and Partitions](../09_devices/disks_and_partitions.md) |
 | **ReAction** | The set of BOOPSI classes for forms: windows, layouts, gadgets | [ReAction Basics](../08_gui/reaction_basics.md) |
 | **Resident module, RomTag** | Code or data that announces itself with a `struct Resident` and is started by priority | [Resident Modules](../02_boot/resident_modules.md) |
@@ -130,6 +137,7 @@ The rest is for looking up: the terms that the articles use without explaining t
 | **RTG** | Retargetable graphics: drawing through a driver, independent of the hardware | [Graphics Stack](../06_graphics/graphics_stack.md) |
 | **SANA-II** | Driver standard for network cards | [SANA-II Drivers](../10_networking/sana2_drivers.md) |
 | **Segment list** | What `LoadSeg()` returns. Its structure depends on the file type; ask `GetSegListInfoTags()` | [ELF Executables](../04_executables/elf_executables.md) |
+| **Semaphore** | Lock with one owner or several readers | [Synchronization](../03_exec/synchronization.md#signalsemaphore) |
 | **SetPatch** | Command early in the `Startup-Sequence` that installs corrections in the running system | [Memory](../03_exec/memory.md#the-old-calls) |
 | **Shared object** | ELF file `*.so` linked at run time. Each program gets its own copy | [Shared Objects](../04_executables/shared_objects.md) |
 | **Signal** | One of 32 bits per task, with which tasks wake each other | [Messages and Signals](../03_exec/messages_and_signals.md) |
@@ -160,6 +168,7 @@ The rest is for looking up: the terms that the articles use without explaining t
 | **Virtual IRQ** | Interrupt number as `AddIntServer()` takes it, as opposed to the source number of the controller | [Interrupts and Timers](../01_hardware/interrupts_and_timers.md) |
 | **VRAM** | Video memory on the graphics card | [Framebuffers and VRAM](../06_graphics/framebuffers_and_vram.md) |
 | **Warp3D** | The older 3D interface, for chips with fixed functions | [Warp3D](../07_3d/warp3d.md) |
+| **Workbench** | The desktop of AmigaOS | [From Startup to Workbench](../02_boot/startup_to_workbench.md) |
 | **X1000, X5000** | AmigaOne boards with PA6T and P5020 or P5040 | [Hardware Platforms](hardware_platforms.md) |
 | **Xena, Xorro** | XMOS microcontroller on the X1000 and X5000, and the slot that belongs to it | [AmigaOne X5000](../01_hardware/amigaone_x5000.md) |
 
@@ -169,7 +178,7 @@ If you come from Linux, start with *library*, *shared object* and *shared memory
 
 | Word | Elsewhere | On AmigaOS 4 |
 |---|---|---|
-| **Kickstart ROM** | A chip (classic Amiga) | Files in `SYS:Kickstart` |
+| **Kickstart ROM** | A chip (classic Amiga)[^elsewhere] | Files in `SYS:Kickstart` |
 | **Library** | Code linked by name (Linux) | A module opened at run time, one copy for all programs, with interfaces |
 | **Shared object** | One copy of code for all (Linux) | A copy for each program |
 | **Shared memory** | Must be requested and mapped (Linux) | The normal case: all tasks use one address space |
@@ -195,3 +204,4 @@ If you come from Linux, start with *library*, *shared object* and *shared memory
 [^clock]: Read on the emulated machines, for the time slice also on an emulated Classic Amiga; the linked articles have the measurements.
 [^private]: Read in the disassembly of exec 53.89. In 54.30 and 54.57 shared and private blocks still have the same access rights.
 [^sdk]: `exec/interfaces.h`, `exec/exectags.h`, `exec/resident.h` and `utility/tagitem.h` of SDK 54.25.
+[^elsewhere]: Classic Amiga: Amiga ROM Kernel Reference Manual, Libraries, [memory](http://amigadev.elowar.com/read/ADCD_2.1/Libraries_Manual_guide/node0018.html) and [libraries in ROM](http://amigadev.elowar.com/read/ADCD_2.1/Libraries_Manual_guide/node0012.html). Linux: manual pages [dlsym(3)](https://man7.org/linux/man-pages/man3/dlsym.3.html), [shm_overview(7)](https://man7.org/linux/man-pages/man7/shm_overview.7.html), [mmap(2)](https://man7.org/linux/man-pages/man2/mmap.2.html), [signal(7)](https://man7.org/linux/man-pages/man7/signal.7.html), [null(4)](https://man7.org/linux/man-pages/man4/null.4.html), [netdevice(7)](https://man7.org/linux/man-pages/man7/netdevice.7.html); kernel documentation of [interrupt handlers](https://docs.kernel.org/core-api/genericirq.html) and [CPU exceptions](https://docs.kernel.org/arch/x86/exception-tables.html); shared code in Ulrich Drepper, ["How To Write Shared Libraries"](https://www.akkadia.org/drepper/dsohowto.pdf). Languages: [exceptions in C++](https://eel.is/c++draft/except.pre), [interfaces in Java](https://docs.oracle.com/javase/specs/jls/se21/html/jls-9.html).

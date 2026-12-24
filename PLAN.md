@@ -40,7 +40,7 @@ Order of work. Priority is the machine from the inside: boot, kernel, drivers by
 | ✅ | `01_hardware/pcie.md` | concept | Three address spaces, configuration access, BAR mapping, endian borders | x5000-emu `os4-pcie.md`; `expansion.doc` |
 | ✅ | `01_hardware/interrupts_and_timers.md` | concept | MPIC, vector numbers, decrementer, time base | x5000-emu `x5000-peripherals.md` §2; `interrupts.h` |
 | ✅ | `01_hardware/classic_powerpc.md` | concept | OS 4 on BlizzardPPC and CyberStormPPC: two processors, start from the 68k side, memory classes and Zorro memory, board registers, address map | Classic discs 52.21, 53.46, 53.71; Classic kernels; Kicklayouts |
-| ✏️ | `01_hardware/classic_hardware_access.md` | concept | Custom chips and Paula under a PowerPC kernel: chip memory, interrupts, 68k and native drivers, Zorro and PCI buses, how a program asks for the chips | Classic disc 53.71; Classic kernels; Classic FAQ; `expansion.doc`, `exec.doc` |
+| ✅ | `01_hardware/classic_hardware_access.md` | concept | Custom chips and Paula under a PowerPC kernel: chip memory, interrupts, 68k and native drivers, Zorro and PCI buses, how a program asks for the chips | Classic disc 53.71; Classic kernels; Classic FAQ; `expansion.doc`, `exec.doc` |
 
 ## 02 — Boot Sequence
 
@@ -86,7 +86,8 @@ Order of work. Priority is the machine from the inside: boot, kernel, drivers by
 | Status | Article | Type | Scope | Primary sources |
 |---|---|---|---|---|
 | ✅ | `05_dos/dos_overview.md` | concept | What changed since 3.x: objects, tags, errors, large files, obsolete calls | `dos.doc`, `dos.obsolete.doc`; `dos_sdk 54` |
-| ✅ | `05_dos/examining_objects.md` | concept | `ExamineObjectTags()`, `ObtainDirContext()`, notification, path handling | `dos.doc`; Live run |
+| ✅ | `05_dos/examining_objects.md` | concept | `ExamineObjectTags()`, `ObtainDirContext()`, links, path handling | `dos.doc`; Live run |
+| ✅ | `05_dos/file_notification.md` | concept | `StartNotify()`, the three methods, triggers, `NotifyVar()` | `dos.doc`, `dos/notify.h`; Live run |
 | ✅ | `05_dos/processes.md` | concept | `CreateNewProcTags()`, child processes, NP_ tags, death messages, launching programs | `dos.doc`, `dos/dostags.h`; Live run |
 | ✅ | `05_dos/handlers_and_filesystems.md` | concept | Packets versus vector ports, DosList, FileSysBox | `filesysbox.doc`, `dos/filehandler.h`, `dos.dospackets.doc` |
 | ✅ | `05_dos/filesystem_catalog.md` | reference | FFS2, SFS, NGFS, CDFS, NTFS, RAM, special handlers: limits and module versions | Live module list; x5000-emu; web |
@@ -106,7 +107,8 @@ Order of work. Priority is the machine from the inside: boot, kernel, drivers by
 | ✅ | `06_graphics/graphics_evolution.md` | concept | From planar chip RAM through CyberGraphX and Picasso96 to RGBA surfaces in hundreds of MB of PCIe video memory: what each step changed for applications and drivers | NDK 3.2, `Picasso96API.doc`, `graphics.doc`; x5000-emu; web |
 | ✅ | `06_graphics/framebuffers_and_vram.md` | concept | Where a bitmap lives: VRAM layout, apertures, pitch, pixel formats, endian swapping, eviction, mapping over PCIe | x5000-emu `graphics-drivers.md` §2, §5, `radeon.md`; Live run |
 | ✅ | `06_graphics/acceleration.md` | concept | Who draws: 2D engine, 3D engine, DMA, CPU; which call is accelerated on which chip, measured costs | x5000-emu `amigaos-compositing.md`, `graphics-drivers.md`; Live run |
-| ✅ | `06_graphics/radeon_hd_and_rx_drivers.md` | concept | The chip drivers of current cards: start-up, microcode, rings, memory manager, display engine, differences from ATIRadeon.chip | RadeonHD.chip, RadeonRX.chip binaries and debug builds; x5000-emu Polaris research |
+| ✅ | `06_graphics/radeon_hd_and_rx_drivers.md` | concept | The chip drivers of current cards for users and programmers: versions, choice of a card, display and power, differences from ATIRadeon.chip, behavior in a GPU hang, serial log | RadeonHD.chip, RadeonRX.chip binaries and debug builds; x5000-emu Polaris research |
+| ✅ | `06_graphics/radeon_driver_internals.md` | concept | Inside these drivers: patch module, start-up, microcode, rings, memory manager, the waits in the code, comparison with Linux amdgpu | RadeonHD.chip, RadeonRX.chip binaries and debug builds; x5000-emu Polaris research |
 | ✅ | `06_graphics/window_to_screen.md` | concept | One frame from RectFill() in a window to the monitor: layers, damage, compose.task, page flip, pointer | `graphics.doc`, `layers.doc`; Live trace |
 
 ## 07 — 3D Graphics
@@ -151,13 +153,15 @@ Order of work. Priority is the machine from the inside: boot, kernel, drivers by
 |---|---|---|---|---|
 | ✅ | `10_networking/bsdsocket.md` | concept | Roadshow stack, `ISocket`, per-task state, event loop, newlib sockets | `bsdsocket.doc`; Live run |
 | ✅ | `10_networking/sana2_drivers.md` | concept | SANA-II on OS 4, network configuration files, driver life cycle | `devices/sana2.h`; `DEVS:NetInterfaces`; Live |
+| ✅ | `10_networking/sana2_example_driver.md` | guide | `softpeer.device`, a complete SANA-II driver with a virtual host behind it: structure, listing, build, test, troubleshooting | `devices/sana2.h`; SANA-II specification; Live run |
 
 ## 11 — Libraries
 
 | Status | Article | Type | Scope | Primary sources |
 |---|---|---|---|---|
 | ✅ | `11_libraries/utility_library.md` | concept | Tags, hooks, dates, 64-bit math, strings, `SkipList` | `utility.doc`; Live run |
-| ✅ | `11_libraries/datatypes.md` | concept | Loading pictures and sound, alpha, writing a class | `datatypes.doc`, `picture_dtc.doc`; Live run |
+| ✅ | `11_libraries/datatypes.md` | concept | Loading pictures and sound, alpha, layout, display | `datatypes.doc`, `picture_dtc.doc`; Live run |
+| ✅ | `11_libraries/datatypes_class.md` | guide | Writing a decoder class: `OM_NEW`, private class, library and descriptor (split from `datatypes.md`) | `datatypes.doc`, `picture_dtc.doc`, `interfaces/dtclass.h`; Live run |
 | ✅ | `11_libraries/locale_and_charsets.md` | concept | Catalogs, character sets, UTF-8 limits, `Localize` and CatComp | `locale.doc`, `diskfont.doc`; SDK tools |
 | ✅ | `11_libraries/scripting_arexx_python.md` | guide | ARexx ports with arexx.class, Python 2.5 and its amiga modules | `arexx_cl.doc`, `rexxsyslib.doc`; Live run |
 

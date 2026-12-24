@@ -1,16 +1,24 @@
 [← Home](../README.md) · [Hardware](README.md)
 
-# PowerPC for AmigaOS 4 — One Name, Several Targets
+# PowerPC for AmigaOS 4 — CPU Families, FPU, Vector Units, Caches
 
 <!-- type: concept -->
 
 > **Applies to**: AmigaOS 4.1 FE, all PowerPC models; measured with exec 53.89 on the emulated AmigaOne X5000; other machines and versions where marked
 
-Compile a program with `-mcpu=e5500` for the e5500 core of the AmigaOne X5000, and it can compute wrong numbers without crashing. The option allows GCC to use the 64-bit registers of that core. AmigaOS is a 32-bit system and saves only the lower half of each register when it interrupts a task. In a test, a 64-bit value kept in one register had lost its upper half in 126 of 20,000 rounds.[^lost]
+## Overview
 
-"PowerPC" is therefore not one target. The machines that run AmigaOS 4 range from the 603e to 64-bit e5500 cores. They share the 32-bit user instruction set, and differ in four things a program can notice: the floating-point unit, the vector unit, the cache line size, and the set of optional instructions. One binary runs on all of them only if it uses the common part, asks the system about the rest, and selects its fast paths at run time.
+PowerPC is the family of processors on which AmigaOS 4 runs. Apple, IBM and Motorola designed it in the early 1990s; the original Amiga had a Motorola 68000, a different kind of processor with other machine code. This article tells a C programmer what the PowerPC means for a program on AmigaOS 4: what is the same on all machines, what differs, how to ask the system about it, and which compiler options are safe.
 
-Register use and calling rules are a separate subject, see [PowerPC ABI](../04_executables/ppc_abi.md); the machines are listed in [Hardware Platforms](../00_overview/hardware_platforms.md).
+For most programs the answer is short. Compile with the default options, and one binary runs on every machine. You need the details if you write fast inner loops, use vector instructions, generate code at run time, or access data at odd addresses.
+
+"PowerPC" is not one target. The machines that run AmigaOS 4 range from the 603e to 64-bit e5500 cores. They share the 32-bit user instruction set, and differ in four things a program can notice: the floating-point unit, the vector unit, the cache line size, and the set of optional instructions. One binary runs on all of them only if it uses the common part, asks the system about the rest, and selects its fast paths at run time.
+
+What happens otherwise can be hard to find. Compile a program with `-mcpu=e5500` for the core of the AmigaOne X5000, and it can compute wrong numbers without crashing. The option allows GCC to use the 64-bit registers of that core. AmigaOS is a 32-bit system and saves only the lower half of each register when it interrupts a task. In a test, a 64-bit value kept in one register had lost its upper half in 126 of 20,000 rounds.[^lost]
+
+Register use and calling rules are a separate subject, see [PowerPC ABI](../04_executables/ppc_abi.md); the machines are listed in [Hardware Platforms](../00_overview/hardware_platforms.md), and the processor itself is explained in the section [PowerPC](../17_powerpc/README.md).
+
+---
 
 ## The Model a Program Sees
 
@@ -31,6 +39,21 @@ flowchart TD
 Whatever the core can do, a program sees a **32-bit** machine. Pointers, `long` and the saved registers have 32 bits, also on the e5500 and the PA6T, which are 64-bit cores. It is always **big-endian**, while PCI devices are little-endian; see [PCI Express on the X5000](pcie.md). It has **one CPU**: `GCIT_NumberOfCPUs` is 1 on the X5000, whose P5020 has two cores, see [Tasks and Scheduling](../03_exec/tasks_and_scheduling.md). And programs run in **user mode**, where supervisor instructions are forbidden. Reading the time base is allowed: `mftb` and `mftbu` work.
 
 AmigaOS 3.x described the CPU with the bits of `ExecBase->AttnFlags`. `GetCPUInfo()` replaces that mechanism. The field still exists, but its low bits describe the 68k processor and FPU that [Petunia](../04_executables/petunia_68k.md) offers to old programs, and only a few high bits name PowerPC families.[^attn]
+
+---
+
+## Which Options to Use
+
+| Goal | Build | Selection |
+|---|---|---|
+| One binary for all machines | default options | none needed |
+| Tuned instruction order for one CPU, still portable | default instruction set, `-mtune=` | none needed |
+| AltiVec inner loop | one extra file with `-maltivec` | `GCIT_VectorUnit` |
+| Fast code for the e5500 | one extra file with `-mcpu=e500mc` | `GCIT_Family == CPUFAMILY_E5500` |
+| SPE code for the A1222 | GCC 5 to 7 with SPE support | `GCIT_Family == CPUFAMILY_E500` |
+| 64-bit integers in registers | not possible on AmigaOS 4 | |
+
+---
 
 ## Families
 
@@ -61,7 +84,18 @@ The kernel sorts CPUs into families. The numbers are in an enumeration:
 
 A constant in the header does not prove that a machine with this CPU ran AmigaOS 4: no supported machine with a 405 was found. The autodoc describes only the first three families and sends the reader to the header for the others.[^families]
 
+---
+
 ## Asking the System
+
+In short, a program that wants to use the vector unit asks like this:
+
+```c fragment
+uint32 vector = VECTORTYPE_NONE;            /* stays valid if the tag is unknown */
+IExec->GetCPUInfoTags(GCIT_VectorUnit, &vector, TAG_DONE);
+if (vector == VECTORTYPE_ALTIVEC)
+    transform = transform_altivec;
+```
 
 `GetCPUInfo()` takes a tag list. The data of each tag is a **pointer to the variable** that receives the answer. Three values are 64 bits wide: `GCIT_FrontsideSpeed`, `GCIT_ProcessorSpeed` and `GCIT_TimeBaseSpeed`. A `uint32` variable there means that the call overwrites the next four bytes too.
 
@@ -93,6 +127,8 @@ And a zero is an answer about the kernel, not about the chip. The P5020 does hav
 
 The machine has its own query, `IExpansion->GetMachineInfo()`. Its answers for the X5000 are in [AmigaOne X5000](amigaone_x5000.md). Do not derive CPU features from the machine type.
 
+---
+
 ## Floating Point
 
 Interface calls pass `float` and `double` in the registers `f1` to `f8`, so the classic FPU is part of the ABI. All supported CPUs except the e500 have one.
@@ -109,6 +145,8 @@ Its e500v2 cores have no floating-point registers. They calculate in the general
 
 Code compiled for the SPE is fast but has a different ABI, because its floating-point arguments travel in general registers. A library can therefore use SPE code only inside, behind functions with the normal ABI. GCC 11.5.0 for AmigaOS cannot produce it: the option `-mspe` is rejected.
 
+---
+
 ## Vector Units
 
 AltiVec exists on the G4 and, in a compatible form, on the PA6T. `GCIT_VectorUnit` returns `VECTORTYPE_ALTIVEC` for an AltiVec unit. On the emulated Pegasos II with a G4 it did, and `GCIT_Extensions` was `performancemonitor altivec`. The kernel for the PA6T contains the same value, see [Floating Point and Vectors](../17_powerpc/floating_point_and_vectors.md#what-a-program-can-ask). The header has no constant for the SPE of the e500.[^altivec]
@@ -116,6 +154,8 @@ AltiVec exists on the G4 and, in a compatible form, on the PA6T. `GCIT_VectorUni
 An AltiVec instruction on an X5000 is an illegal instruction, and this decides how to build. Put vector code in **its own source file**, compiled with `-maltivec`, and keep the rest free of it. With the option on, the compiler may use vector registers wherever it likes, also in code that runs before your check. Ask once, store a function pointer, and call through it. Always have the scalar version.
 
 The system does the same: graphics.library contains AltiVec routines for the G4 and selects other code on the X5000, see [Acceleration](../06_graphics/acceleration.md). exec saves vector registers only for tasks that use the unit, and of these only the registers whose bit is set in `VRSAVE`: see [VRSAVE Is Not Optional](../17_powerpc/floating_point_and_vectors.md#vrsave-is-not-optional).
+
+---
 
 ## 64-Bit Cores in a 32-Bit System
 
@@ -157,6 +197,8 @@ The compiler does not protect you. This is what GCC 11.5.0 makes of the same sma
 
 With `-mcpu=e5500`, GCC also copied a 16-byte structure with `ld` and `std`. Code of this kind is the usual victim: no `long long` appears in the source.
 
+---
+
 ## Caches
 
 The size of a cache line is the difference that breaks programs. It is 64 bytes on the X5000, and `dcbz` clears 64 bytes there. The 604e, G3, G4, 440, 460EX and e500v2 have 32. A loop written for those CPUs, with one `dcbz` for every 32 bytes, clears memory behind the end of the buffer on the X5000. `GCIT_CacheLineSize` also gives the alignment that `CacheClearE()` uses.[^lines]
@@ -171,6 +213,8 @@ What the cache calls do on each machine is in [Caches and DMA](../17_powerpc/cac
 `LoadSeg()`, `MakeLibrary()` and `SetFunction()` flush the caches themselves. `CacheClearU()` flushes everything and costs accordingly; the autodoc recommends the version with an address. `CacheControl()` switches caches for the **whole system**, never for one task.
 
 `CachePreDMA()` and `CachePostDMA()` have been obsolete since V50. Their autodoc adds a rule that is new compared with 3.x: memory is virtual, so a driver must expect that one buffer is several physical pieces.
+
+---
 
 ## Alignment
 
@@ -197,6 +241,8 @@ The kernel emulates only a part of them:[^alignkernel]
 | `dcbz` | clears **32 bytes**, whatever the line size is |
 
 After a failure the exception goes to the trap handler of the task, and without one the program has crashed. For the emulated instructions a kernel message says: "Execution will continue, but may be slowed down due to emulation." The debug command `alignment` with `warn` or `nowarn` switches it.
+
+---
 
 ## Example: Ask Once, Then Choose
 
@@ -291,20 +337,24 @@ L1 32768, L2 524288, line 64, vector unit none
 
 The example shows the method, not a speed-up. Whether `dcbz` beats `memset()` was not measured on hardware.
 
-## Which Options to Use
+---
 
-| Goal | Build | Selection |
-|---|---|---|
-| One binary for all machines | default options | none needed |
-| Tuned instruction order for one CPU, still portable | default instruction set, `-mtune=` | none needed |
-| AltiVec inner loop | one extra file with `-maltivec` | `GCIT_VectorUnit` |
-| Fast code for the e5500 | one extra file with `-mcpu=e500mc` | `GCIT_Family == CPUFAMILY_E5500` |
-| SPE code for the A1222 | GCC 5 to 7 with SPE support | `GCIT_Family == CPUFAMILY_E500` |
-| 64-bit integers in registers | not possible on AmigaOS 4 | |
+## Best Practices
+
+1. Build with the default options, and tune only with `-mtune=`.
+2. Keep code for one CPU in a source file of its own, with its own options.
+3. Ask for features with `GetCPUInfoTags()`, once at start, and store a function pointer.
+4. Initialize every variable that receives an answer, and use `uint64` for the three clocks.
+5. Always have a plain version of each fast routine.
+6. Take the cache line size from `GCIT_CacheLineSize`.
+7. Copy unaligned floating-point values with `memcpy()` before you use them.
+8. Look at the assembler output if you use an option for one CPU: `ld`, `std` and `mulld` must not appear.
+
+---
 
 ## Pitfalls
 
-### Assuming a 32-Byte Cache Line
+### 1. Assuming a 32-Byte Cache Line
 
 ```c fragment
 /* Wrong: excerpt, clears beyond the buffer when a line has 64 bytes */
@@ -318,7 +368,7 @@ for (i = 0; i < size; i += 32)
 
 If the buffer starts on a 64-byte border and `size` is an odd multiple of 32, the last `dcbz` clears 32 bytes behind the end. With 96 bytes, that is the range from +96 to +127. Use `GCIT_CacheLineSize` as in the example, and require a size that is a multiple of it.
 
-### Passing a 32-Bit Variable for a 64-Bit Answer
+### 2. A 32-Bit Variable for a 64-Bit Answer
 
 ```c fragment
 /* Wrong: excerpt, the kernel writes 8 bytes */
@@ -328,27 +378,56 @@ IExec->GetCPUInfoTags(GCIT_ProcessorSpeed, &mhz, TAG_DONE);
 
 The compiler does not warn, because the tag list has no types. Memory next to the variable is overwritten, and `mhz` holds the upper half, which is 0. Declare it as `uint64`.
 
-### Testing the Family to Find a Feature
+### 3. Testing the Family to Find a Feature
+
+```c fragment
+if (family == CPUFAMILY_74XX)       use_altivec();   /* wrong */
+if (vector == VECTORTYPE_ALTIVEC)   use_altivec();   /* right */
+```
 
 `family == CPUFAMILY_74XX` misses the X1000, which also has a vector unit. Ask for the feature: `GCIT_VectorUnit`. Compare families only for instructions that no tag describes, and treat an unknown family as the plain case, because new constants have been added over time.
 
-### Generated Code Without a Cache Flush
+### 4. Generated Code Without a Cache Flush
 
 It works on an emulator, and it often works on hardware, until the line happens to be in the instruction cache. Call `CacheClearE()` with both `CACRF_ClearD` and `CACRF_ClearI`, and allocate the memory as `MEMF_EXECUTABLE`; see [Memory](../03_exec/memory.md).
 
-### Measuring Speed in an Emulator
+### 5. Measuring Speed in an Emulator
 
 The emulator reports 2000 MHz because the simulated firmware says so. Instruction timings, cache effects and alignment costs are not those of the board.
 
-## What a Linux Programmer Will Get Wrong
+---
+
+## Compared with AmigaOS 3.x and Linux
+
+| | AmigaOS 4 | AmigaOS 3.x on 68k | Linux on PowerPC[^compcpu] |
+|---|---|---|---|
+| Program model | 32-bit, big-endian | 32-bit, big-endian | 32 or 64-bit, big or little-endian |
+| Ask for features | `GetCPUInfo()` | `ExecBase->AttnFlags` | auxiliary vector, `/proc/cpuinfo` |
+| Registers saved at an interrupt | lower 32 bits; FPU only if the interrupted program [had used it](../17_powerpc/exceptions_and_privilege.md#fpu-and-altivec-off-until-used); AltiVec with `VRSAVE` | those a server may use: `D0`, `D1`, `A0`, `A1`, `A5`, `A6` | general registers, 64 bits with a 64-bit kernel; FPU and vector registers at a task switch |
+| Missing FPU | emulated on the A1222 | the math libraries calculate in software; `68040.library` emulates single instructions that the 68040 lacks | emulated in the kernel, if configured |
+| Address of data at odd places | integers yes, floating point no | an address error on the 68000 | mostly completed by the kernel |
+
+For a Linux programmer three things are different in daily work:
 
 - There is no `/proc/cpuinfo` and no auxiliary vector with capability bits. `GetCPUInfo()` takes their place.
 - An illegal instruction is not a signal to a handler of your program. By default it ends with the task suspended and a crash report.
 - Tuning for the build machine is a bad default. A binary built with the option of one CPU is not a "faster PowerPC binary"; it may fail on other machines, and on its own as shown above.
 
+---
+
+## FAQ
+
+**Is `long` 32 or 64 bits wide?** 32 bits, on every machine. Use `uint64` or `long long` for 64-bit numbers; the compiler builds them from two registers.
+
+**Do I need a special version for the A1222?** Not to run: ordinary programs work there with emulated floating point. Programs that calculate much are slow and profit from SPE code.
+
+---
+
 ## What Is Not Known
 
 - What `GCIT_VectorUnit` and `GCIT_Extensions` return on a running A1222 or X1000.
+
+---
 
 ## References
 
@@ -377,3 +456,4 @@ The emulator reports 2000 MHz because the simulated firmware says so. Instructio
 [^lines]: X5000: reported by the kernel and tried with `dcbz` in the emulator. Other CPUs: definitions in QEMU, [`target/ppc/cpu_init.c`](https://gitlab.com/qemu-project/qemu/-/blob/master/target/ppc/cpu_init.c). Rules for the calls: `exec.doc`, entries `GetCPUInfo`, `CacheClearE`, `CacheClearU`, `CacheControl` and `CachePreDMA`.
 [^align]: *e5500 Core Reference Manual*, §3.4.3.2 and §4.9.7. QEMU completed misaligned `lwz`, `lfs` and `lfd` without an exception.
 [^alignkernel]: Handler at 0x0105FCF4 and table of primary opcodes at 0x010D99C4 in `kernel.debug` 53.89; message and debug command are strings in the same file. A misaligned `lwarx` in a test arrived at the trap handler with the vector 0x600.
+[^compcpu]: 3.x: `exec/execbase.h` and `68040.doc` in the [NDK 3.2](https://aminet.net/dev/misc/NDK3.2.lha), [Exec Interrupts](https://wiki.amigaos.net/wiki/Exec_Interrupts), [Task Traps](http://amigadev.elowar.com/read/ADCD_2.1/Libraries_Manual_guide/node02C6.html), and the [ROM Kernel Reference Manual: Libraries](https://archive.org/stream/1990-beats-steve-amiga-rom-kernel-ref-3rd/1990-beats-steve-amiga-rom-kernel-ref-3rd_djvu.txt) for the math libraries. Linux: [getauxval(3)](https://man7.org/linux/man-pages/man3/getauxval.3.html), [`process.c`](https://github.com/torvalds/linux/blob/master/arch/powerpc/kernel/process.c), [`align.c`](https://github.com/torvalds/linux/blob/master/arch/powerpc/kernel/align.c), [`Kconfig`](https://github.com/torvalds/linux/blob/master/arch/powerpc/Kconfig), [`Kconfig.cputype`](https://github.com/torvalds/linux/blob/master/arch/powerpc/platforms/Kconfig.cputype).

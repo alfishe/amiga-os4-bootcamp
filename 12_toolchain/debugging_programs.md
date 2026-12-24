@@ -1,21 +1,31 @@
 [← Home](../README.md) · [Toolchain](README.md)
 
-# Debugging Programs — Make the Error Stop Where It Happens
+# Debugging Programs — Output, gdb, Guard Pages, Traps, Munging
 
 <!-- type: guide -->
 
 > **Applies to**: AmigaOS 4.1 FE (exec 53.89, debug kernel), GCC 11.5.0, SDK 54.25; tested on the emulated X5000 unless another machine is named
 
-A function writes one byte behind a 16-byte block. On Linux you start the program under AddressSanitizer or Valgrind and read the line number. On OS 4 neither exists. The byte lands in a neighboring block, perhaps one that belongs to another program, and the crash comes minutes later somewhere else. The debugger is GDB 6.3 from 2005, and when we tried it, it could stop a program once, but not step.
+## Overview
 
-The way out is to make errors **stop at the place where they happen**. The system then prints a crash report with module, function and offset, and the cross compiler's `addr2line` turns that into a line. Three mechanisms do this on OS 4 without extra software: guard pages through the `mmu` interface, trap instructions that GCC inserts, and a kernel option that fills memory with recognizable values.
+This guide shows how to find errors in your own programs on AmigaOS 4: with messages from the program, with the crash report of the system, and with checks that stop a program at the moment of the error. It names what each tool can do and which one fits which problem.
+
+AmigaOS 4 makes such a guide necessary, because the comfortable tools of other systems are missing. Take a function that writes one byte behind a 16-byte block. On Linux you start the program under AddressSanitizer or Valgrind and read the line number. On OS 4 neither exists. The byte lands in a neighboring block, perhaps one that belongs to another program, and the crash comes minutes later somewhere else. The debugger is GDB 6.3 from 2005, and when we tried it, it could stop a program once, but not step.
+
+The way out is to make errors **stop at the place where they happen**. The system then prints a crash report with module, function and offset, and the cross compiler's `addr2line` turns that into a line. Three mechanisms do this on OS 4 without extra software:
+
+- *guard pages*: a page of memory without access rights behind your block, set up through the `mmu` interface;
+- *traps*: instructions that GCC inserts and that stop the program when a check fails;
+- *munging*: a kernel option that fills new and freed memory with recognizable values.
+
+You should be able to build a program, see [Cross Compiling](cross_compiling.md). If you have a crash report in front of you already, start with [Crash Logs](../13_diagnostics/crash_logs.md).
 
 ---
 
 ## Prerequisites
 
 - The compiler container, alias `os4`: [Cross Compiling](cross_compiling.md)
-- The debug kernel, or at least access to the debug buffer: [Kernel Debug Output](../13_diagnostics/kernel_debug_output.md)
+- The debug kernel, which prints far more than the release kernel, or at least access to the debug buffer: [Kernel Debug Output](../13_diagnostics/kernel_debug_output.md)
 - [Crash Logs](../13_diagnostics/crash_logs.md): how to read a report
 
 ## Which Tool for Which Problem
@@ -49,6 +59,12 @@ os4 ppc-amigaos-addr2line -f -e prog.debug 0x10007b4     # 0x010000b4 + 0x6FC + 
 ```
 
 ## Step 2: Print
+
+The simplest tool is a line of output at the right place:
+
+```c fragment
+IExec->DebugPrintF("[myprog] block %p, size %lu\n", block, size);
+```
 
 `IExec->DebugPrintF()` writes to the kernel's debug output. It works in drivers, before DOS and after a crash of the console, and its text appears in the right order between the kernel's own messages. Details, levels and how to read the buffer: [Kernel Debug Output](../13_diagnostics/kernel_debug_output.md).
 
@@ -356,6 +372,58 @@ The C libraries of the SDK offer almost no help here. **clib2** has the variable
 
 A small wrapper of your own is quickly written and works with every runtime: macros that pass `__FILE__` and `__LINE__` to functions which keep a list of blocks, and a report at the end. What is still in the list is a leak. Remember that leaks of `AllocVecTags()` are permanent on OS 4, those of `malloc()` are not: [C Runtimes](c_runtimes.md#start-up).
 
+## Best Practices
+
+1. Run the unstripped program while you develop.
+2. Compile with `-Wall -Wextra`, and correct the warnings before you search for anything else.
+3. Give every debug line a prefix with the name of your program.
+4. Test with `munge` from the first day, not only when something breaks.
+5. Put a guard page behind the one block that you suspect.
+6. Save the crash report before you restart.
+7. Restart after a crash or a memory error before you trust the next test.
+8. Remove guard pages, traps and debug output from the release.
+
+---
+
+## Pitfalls
+
+### 1. "printf() Shows Where It Crashed": Lost Output
+
+```c fragment
+/* Wrong: the line is still in the buffer when the program crashes. */
+printf("before parse()\n");
+parse(data);
+/* Right. */
+IExec->DebugPrintF("[myprog] before parse()\n");
+parse(data);
+```
+
+### 2. "DebugPrintF() Is printf()": 64-Bit Values
+
+```c fragment
+/* Wrong: the 64-bit value after a 32-bit one is read from the wrong place. */
+IExec->DebugPrintF("%lu %lld\n", index, offset);
+/* Right: two halves. */
+IExec->DebugPrintF("%lu 0x%08lx%08lx\n", index,
+                   (uint32)(offset >> 32), (uint32)offset);
+```
+
+### 3. "Free the Guarded Block Like Any Other"
+
+```c fragment
+/* Wrong: the closed page goes back to the system, and the next owner crashes. */
+IExec->FreeVec(g.base);
+/* Right: open the page first. */
+set_attrs(g.guard, g.attrs);
+IExec->FreeVec(g.base);
+```
+
+### 4. "No Crash, so It Is Correct"
+
+One address space holds the memory of all programs, so a wrong address often hits something valid. The damage can be in another program, and a clean run of yours proves little. Test with the mechanisms of steps 3 to 6, which turn a silent error into a loud one.
+
+---
+
 ## Troubleshooting
 
 | Symptom | Cause | Cure |
@@ -368,11 +436,20 @@ A small wrapper of your own is quickly written and works with every runtime: mac
 | Guest hangs after a gdb session | exception loop, see above | restart; do not run crashing programs under gdb |
 | Window "Please insert volume" while debugging | build path in the debug information | `-fdebug-prefix-map` |
 
-## What a Linux Programmer Will Get Wrong
+## Compared with Other Systems
 
-A crashed program does not end. It stays suspended, with its memory, locks and windows. There is no core file either: the report in the debug output is all there is, so save it before the restart.
+| Purpose | AmigaOS 4 | Linux | Windows |
+|---|---|---|---|
+| Write behind a heap block | guard page by hand | AddressSanitizer, Valgrind | PageHeap, AddressSanitizer |
+| Use after free | `munge` | AddressSanitizer, Valgrind | AddressSanitizer |
+| Undefined behavior | `-fsanitize=undefined` with traps | the same with full messages | a few checks of the compiler, `/RTC` |
+| Debugger | gdb 6.3, one stop; host gdb under QEMU | current gdb, lldb | Visual Studio, WinDbg |
+| After a crash | report in the debug output, task suspended | core file | dump file, if switched on |
+| Log of the system | `DebugPrintF()`, debug buffer | `printk()`, `dmesg` | `OutputDebugString()` |
 
-A wild pointer rarely crashes. Memory of all programs is in one address space, so a wrong address often hits something valid. For the same reason a clean run proves less than you are used to. The damage can be in another program.
+The guard page of step 3 is the idea of PageHeap, made by hand.[^others] The comparison ends at the shared address space: a write that jumps over the guard page can hit another program here.
+
+What a Linux programmer should know in addition: a crashed program does not end. It stays suspended, with its memory, locks and windows. There is no core file either: the report in the debug output is all there is, so save it before the restart.
 
 ## References
 
@@ -396,3 +473,4 @@ A wild pointer rarely crashes. Memory of all programs is in one address space, s
 [^munge]: Debug kernel 53.89. The release kernel 53.89 contains the option too, see [Kernel Cold Start](../02_boot/kernel_coldstart.md), but was not tested.
 [^gdb]: gdb 6.3, exec 53.89, emulated X5000. The files of the SDKs were compared byte by byte.
 [^clib2]: `clib2/include/dos.h` and `stdlib.h` in the SDK, and an attempt to link.
+[^others]: Linux: [AddressSanitizer](https://clang.llvm.org/docs/AddressSanitizer.html), [UndefinedBehaviorSanitizer](https://clang.llvm.org/docs/UndefinedBehaviorSanitizer.html), [Memcheck of Valgrind](https://valgrind.org/docs/manual/mc-manual.html), [GDB](https://www.sourceware.org/gdb/), [LLDB](https://lldb.llvm.org/), [core(5)](https://man7.org/linux/man-pages/man5/core.5.html), [dmesg(1)](https://man7.org/linux/man-pages/man1/dmesg.1.html), [printk](https://docs.kernel.org/core-api/printk-basics.html). Windows: [PageHeap](https://learn.microsoft.com/en-us/windows-hardware/drivers/debugger/gflags-and-pageheap), [AddressSanitizer](https://learn.microsoft.com/en-us/cpp/sanitizers/asan), [`/RTC`](https://learn.microsoft.com/en-us/cpp/build/reference/rtc-run-time-error-checks), [Visual Studio debugger](https://learn.microsoft.com/en-us/visualstudio/debugger/what-is-debugging), [WinDbg](https://learn.microsoft.com/en-us/windows-hardware/drivers/debugger/), [dumps](https://learn.microsoft.com/en-us/windows/win32/wer/collecting-user-mode-dumps), [OutputDebugString](https://learn.microsoft.com/en-us/windows/win32/api/debugapi/nf-debugapi-outputdebugstringw).

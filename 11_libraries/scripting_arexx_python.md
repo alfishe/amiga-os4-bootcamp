@@ -1,14 +1,60 @@
 [← Home](../README.md) · [Libraries](README.md)
 
-# Scripting — ARexx Ports and Python
+# Scripting — ARexx Ports and Python 2.5
 
 <!-- type: guide -->
 
 > **Applies to**: AmigaOS 4.1 FE; arexx.class 53.5, rexxsyslib.library 53.4, Python 2.5.6
 
-ARexx is a language from 1987. Its interpreter is still 68k code that runs under [Petunia](../04_executables/petunia_68k.md), and in our emulator an empty loop in it was 20 to 90 times slower than in Python. It is still worth supporting because of its message port. Commands are **text**, so a caller needs no header, no interface and no knowledge of processors. A program with an ARexx port can be controlled by any script, by any other program, and by Python, which speaks the same protocol on AmigaOS 4.
+## Overview
 
-Opening such a port is little work. **arexx.class** gives a native program a complete one, with a command table and argument templates, in about 20 lines. Python 2.5.6 belongs to the system, with modules for ARexx, requesters, catalogs and icons. Below that, rexxsyslib.library has all 16 functions of 3.x, the six from V45 included, and no new ones; `GetRexxBufferFromMsg()` of 3.2 is missing ([API Coverage](../15_references/os3_api_coverage.md)).[^classage]
+A program with a *scripting interface* can be controlled by other programs. A script tells it to load a file, change something and save it, and no user has to click. On the Amiga this is done with *ARexx*, a simple interpreted language that belongs to the system. A program opens a message port with a public name, a script sends commands to this name as **text**, and the program answers with text. The caller needs no header, no interface and no knowledge of processors.
+
+AmigaOS 4 also contains Python 2.5.6, which speaks the same protocol. So one port in your program serves ARexx scripts, Python scripts and every other program.
+
+ARexx is a language from 1987. Its interpreter is still 68k code that runs under [Petunia](../04_executables/petunia_68k.md), and in our emulator an empty loop in it was 20 to 90 times slower than in Python. It is worth supporting all the same because of its port: the slow part is only the script, your commands run at full speed.
+
+Opening such a port is little work. **arexx.class** gives a native program a complete one, with a command table and argument templates, in about 20 lines. This guide shows how, then how to work without the class, and what Python can do on the Amiga. Below the class lies rexxsyslib.library. It has all 16 functions of 3.x, the six from V45 included, and no new ones; `GetRexxBufferFromMsg()` of 3.2 is missing ([API Coverage](../15_references/os3_api_coverage.md)).[^classage]
+
+You should be able to write a Shell command; [Messages and Signals](../03_exec/messages_and_signals.md) explains what a message port is.
+
+### A First Script
+
+Save this as `RAM:first.rexx` and start it with `rx RAM:first.rexx`:
+
+```rexx
+/* The first line must be a comment */
+options results                              /* I want answers */
+address 'WORKBENCH'                          /* the port to talk to */
+'GETATTR APPLICATION.SCREEN'                 /* a command, as text */
+say 'Workbench runs on' result
+```
+
+`address` chooses the program, the text in quotes is the command, and `result` is the answer. Workbench is one of the programs with a port of its own.[^first]
+
+### When to Offer an ARexx Port, and When Not
+
+| Situation | Choice |
+|---|---|
+| Users shall automate your program or connect it with others | an ARexx port |
+| Macros inside your program | an ARexx port and `AM_EXECUTE` |
+| A tool that does one thing and ends | a Shell command with a template is enough |
+| Two parts of your own program | a private [message port](../03_exec/messages_and_signals.md); text costs time and types |
+| Large data, many commands per second | exchange a file or shared memory, and send only its name by command |
+| Notices between programs, without scripts | [application.library](../08_gui/application_library.md) |
+
+### ARexx or Python
+
+| Task | Choice |
+|---|---|
+| Connect two programs with ports | ARexx: `address` changes the partner in one line |
+| Macro inside your program | ARexx: started by `AM_EXECUTE`, finds the port by itself |
+| Process files, text, XML, network | Python |
+| Speed | Python: 100,000 empty loops in 0.02 s; ARexx 1.6 s in six runs, 0.36 s in an earlier one (emulated) |
+| Precise decimal arithmetic | ARexx: `numeric digits` |
+| Must run without the user's preparation | both are on the system disk |
+
+A new program should offer an **ARexx port** in either case, because both languages reach it.[^speed]
 
 ---
 
@@ -308,7 +354,7 @@ This function does **not** request a result string. A script with `return b a`, 
 | `dorexx('WORKBENCH', 'NOSUCH')` | `(10, 209, None)` |
 | `dorexx('NOPORT', 'X')` | exception `LookupError` |
 
-The first call shows a useful trick: the port `REXX` runs any line of ARexx, so Python can use function libraries that exist only for ARexx.
+The first call shows a useful trick: the port `REXX` runs any line of ARexx, so Python can use function libraries that exist only for ARexx. That port belongs to RexxMast, which must be running. A command to the port of another program, as in the second call, goes there directly.
 
 With a dictionary as the third argument, a host can set variables. Stems become nested dictionaries:
 
@@ -392,18 +438,53 @@ This Python is from 2014 at the latest and has no TLS module. Do not read untrus
 
 ---
 
-## ARexx or Python
+## Best Practices
 
-| Task | Choice |
-|---|---|
-| Connect two programs with ports | ARexx: `address` changes the partner in one line |
-| Macro inside your program | ARexx: started by `AM_EXECUTE`, finds the port by itself |
-| Process files, text, XML, network | Python |
-| Speed | Python: 100,000 empty loops in 0.02 s; ARexx 1.6 s in six runs, 0.36 s in an earlier one (emulated) |
-| Precise decimal arithmetic | ARexx: `numeric digits` |
-| Must run without the user's preparation | both are on the system disk |
+1. Offer `QUIT`, `VERSION` and `HELP` besides your own commands.
+2. Give every menu function a command, so that a script can do what the user can.
+3. Reply quickly, and never open a modal requester from a command.
+4. Set `ac_RC` to 5 for a warning, 10 for an error, 20 for a failure, and the reason as a number in `ac_RC2`.
+5. Keep `ac_Result` in static or allocated memory until the reply.
+6. Compare `rm_Args[0]` in the reply hook; replies can come in any order.
+7. In scripts, start with a comment, write `options results`, and put commands in quotes.
+8. Wait for a port with `WaitForPort` before the first command.
 
-A new program should offer an **ARexx port** in either case, because both languages reach it.[^speed]
+---
+
+## Antipatterns
+
+### 1. The Local Answer: `ac_Result` on the Stack
+
+```c fragment
+static void cmd_get(struct ARexxCmd *cmd, struct RexxMsg *msg)
+{
+    TEXT text[16];                              /* wrong: gone after the return */
+
+    IUtility->SNPrintf(text, sizeof(text), "%ld", counter);
+    cmd->ac_Result = text;
+}
+```
+
+The class reads the pointer after your function has returned. Declare the array `static`, as `result` in the example.
+
+### 2. The Busy Host: a Command That Asks the User
+
+A command function that opens a requester waits for a user who may not be there. The script waits for the reply, and so does every other script that talks to the program. Take the file name from the argument of the command, and return an error if it is missing.
+
+### 3. The Careless Client: Reading `RESULT` Without a Look at `RC`
+
+```rexx
+'GET size'
+say 'size is' result                    /* wrong: RESULT is not set after an error */
+
+'GET size'
+if rc = 0 then say 'size is' result     /* right */
+else say 'failed with' rc
+```
+
+### 4. The Numeric Failure: `exit 10`
+
+A script that ends with `exit 10` has not failed for its caller: the number arrives as the string `"10"` with severity 0. Let the script report an error by a command to the host, or let the host read the string.
 
 ---
 
@@ -434,11 +515,27 @@ So a name in quotes works only without arguments. Use names without spaces for m
 
 ---
 
+## Compared with Other Systems
+
+| Subject[^compscript] | ARexx on AmigaOS 4 | AmigaOS 3.x | Linux | Windows | macOS | Where the comparison ends |
+|---|---|---|---|---|---|---|
+| Address of a program | name of a message port | the same | D-Bus name | COM ProgID | application name | an ARexx name is not reserved: the first program gets it |
+| Command | text line | the same | method with typed arguments | method with typed arguments | Apple event | no types and no list of the commands by the system |
+| Script language | ARexx, Python 2.5 | ARexx | any with a D-Bus binding | PowerShell; VBScript, now deprecated | AppleScript, JavaScript | |
+| Commands declared in | table of `struct ARexxCmd` | your own parser, or `arexx.class` of ReAction | introspection data | type library | scripting dictionary | |
+| Rights | none: every program may send | the same | policy files on the system bus | security descriptors | asks the user | |
+
+The nearest relative is AppleScript, which also controls programs from outside with readable commands. Apple events carry typed objects, however, while ARexx passes one line of text, which each program interprets with its own template.
+
+---
+
 ## Unknown or Not Tested
 
 What happens when a macro sends a command to a program that is already in `DisposeObject()`? With a macro that only waited two seconds, `DisposeObject()` blocked until the macro had ended, and the reply hook was not called. End your macros first, or wait for the hook.
 
 The requesters of the module `asl` need a user and were not tried. Whether native ARexx function libraries (with an interface instead of an offset) are possible is open. The function `ADDLIB()` takes an offset, `-30`, which is a jump table entry; locale.library still provides one for this purpose.[^open]
+
+---
 
 ## References
 
@@ -462,3 +559,5 @@ The requesters of the module `asl` need a user and were not tried. Whether nativ
 [^speed]: Loops timed on the emulated X5000. The advice about untrusted data above is ours.
 [^rx]: Each line was typed in a Shell on the emulated X5000.
 [^open]: `DisposeObject()` was tried with arexx.class 53.5. The jump table entry: `locale.doc`.
+[^first]: Built from the command that was tried with `dorexx()` from Python, see [Python as a Client](#python-as-a-client); there the answer was `Workbench`. The script in this form was not run.
+[^compscript]: 3.x: `arexx_cl.doc` of the [NDK 3.2](https://aminet.net/dev/misc/NDK3.2.lha). Linux: [D-Bus specification](https://dbus.freedesktop.org/doc/dbus-specification.html) and [dbus-daemon](https://dbus.freedesktop.org/doc/dbus-daemon.1.html). Windows: [ProgID](https://learn.microsoft.com/en-us/windows/win32/com/-progid--key), [Automation](https://learn.microsoft.com/en-us/previous-versions/windows/desktop/automat/overview-of-automation), [`CoInitializeSecurity()`](https://learn.microsoft.com/en-us/windows/win32/api/combaseapi/nf-combaseapi-coinitializesecurity), [COM objects in PowerShell](https://learn.microsoft.com/en-us/powershell/scripting/samples/creating-.net-and-com-objects--new-object-), [deprecated features](https://learn.microsoft.com/en-us/windows/whats-new/deprecated-features). macOS: [How Mac Scripting Works](https://developer.apple.com/library/archive/documentation/LanguagesUtilities/Conceptual/MacAutomationScriptingGuide/HowMacScriptingWorks.html) and [the permission to control other apps](https://support.apple.com/guide/mac-help/allow-apps-to-automate-and-control-other-apps-mchl108e1718/mac).

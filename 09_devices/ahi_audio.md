@@ -1,16 +1,62 @@
 [← Home](../README.md) · [Devices](README.md)
 
-# Sound — How AHI Plays, Mixes and Shares the Card
+# Sound — AHI, audio.device and the Path to the Card
 
 <!-- type: concept -->
 
 > **Applies to**: AmigaOS 4.1 Final Edition with ahi.device 6.6 and audio.device 53.3, examined with an ES1370 PCI card in an emulated X5000
 
-`audio.device` still opens on an X5000, and its four channels are still panned hard left and right. But there is no Paula below it. An X5000 has no built-in sound at all, a PCI or PCIe card has to provide it, and no other machine designed for PowerPC has a Paula either. What answers is 19 KB of code that acts like Paula in software.
+## Overview
 
-That code is itself only a client. The system component for sound is **AHI** (`DEVS:ahi.device`, by Martin Blom), once an add-on for 3.x. A program hands it samples in any format and rate. A software mixer combines them into one stream, a driver library in `DEVS:AHI/` copies the stream into a DMA (direct memory access) buffer, and the card's interrupt asks for more.
+Sound on AmigaOS 4 goes through **AHI**, the audio system behind `DEVS:ahi.device`. A program hands it samples, that is, numbers that describe a sound wave, in nearly any format and rate. A software mixer combines the sounds of all programs into one stream, a driver library in `DEVS:AHI/` copies the stream into a DMA (direct memory access) buffer, and the sound card plays it. This page shows how to play a stream or single notes, what happens on the way to the card, and why a program sometimes gets no sound.
 
-Newcomers trip over two properties. `ahi.device` is a device *and* a library: the same base serves `CMD_WRITE` and has an interface with 28 functions. And a card belongs to **one** client at a time. Programs share it only if all of them use the same device unit, which is why one player that never closes its unit can silence a game.
+The old Amiga had its own sound chip, Paula, with four channels, and programs used it through `audio.device` or directly. No machine designed for PowerPC has a Paula, and an X5000 has no built-in sound at all: a PCI or PCIe card has to provide it. AHI, written by Martin Blom and once an add-on for 3.x, became the system component that hides the differences between the cards. `audio.device` still opens on such a machine, but what answers is a program of 19 KB that acts like Paula in software and is itself a client of AHI; see [audio.device without Paula](#audiodevice-without-paula).
+
+Two properties of AHI are worth knowing from the start:
+
+- **`ahi.device` is a device *and* a library.** You can send it requests, which is the simple way for a stream, or call the 28 functions of its interface, which gives you channels and exact timing.
+- **A card belongs to one client at a time.** Programs share it only if all of them use the same device unit. One player that never closes its unit can therefore silence a game.
+
+You should know how a request is sent to a device: [The Device Model](device_model.md).
+
+---
+
+## Basic Use
+
+This excerpt plays one buffer through unit 0, the default, and waits until it has been heard:
+
+```c fragment
+/* io is a struct AHIRequest from AllocSysObjectTags(ASOT_IOREQUEST, ...) */
+io->ahir_Version = 6;                       /* before OpenDevice() */
+if (IExec->OpenDevice(AHINAME, AHI_DEFAULT_UNIT, (struct IORequest *)io, 0) == 0) {
+    io->ahir_Std.io_Command = CMD_WRITE;
+    io->ahir_Std.io_Data    = samples;      /* 16-bit stereo, big-endian */
+    io->ahir_Std.io_Length  = bytes;
+    io->ahir_Std.io_Offset  = 0;
+    io->ahir_Type           = AHIST_S16S;
+    io->ahir_Frequency      = 44100;        /* AHI converts to the card's rate */
+    io->ahir_Volume         = 0x10000;      /* 1.0 */
+    io->ahir_Position       = 0x8000;       /* center */
+    io->ahir_Link           = NULL;
+    IExec->DoIO((struct IORequest *)io);    /* returns when it has been played */
+    IExec->CloseDevice((struct IORequest *)io);
+}
+```
+
+A stream longer than one buffer needs two requests that take turns, as in the [complete example](#complete-example-a-gapless-stream). `OpenDevice()` can fail on a machine with perfectly good sound, for example because another program holds the card. A program should then go on silently.
+
+### Choosing an Interface
+
+| Situation | Use |
+|---|---|
+| Play a file, a stream, a system sound | device, unit 0, two linked requests |
+| Record | device, `CMD_READ` (not tested) |
+| Notes and effects with exact timing | low-level interface |
+| Low-level program that must share the card | low-level interface with a `device.audio` mode; not for latencies below 20 ms |
+| Render to a file, faster than real time | low-level interface with a `filesave.audio` mode; opens a file requester |
+| Port of an old Paula program | audio.device; see [below](#audiodevice-without-paula) |
+
+---
 
 ## The Path of a Sample
 
@@ -61,6 +107,70 @@ sequenceDiagram
 
 Step 3 decides what your hook may do. It runs on top of whatever task has just been interrupted, `idle.task` or an unrelated Shell, and not on the stack of the program that installed it. So the rules of interrupts apply: no `Wait()`, no memory allocation, no DOS. A few drivers mix in a task instead (`oxygenhd.audio` 4.1, priority 20), so do not rely on running above all tasks either.[^path]
 
+---
+
+## The Two Interfaces in Detail
+
+### Device Interface: Streams
+
+A request is a `struct AHIRequest`, an extended `IOStdReq`:
+
+```c sdk=devices/ahi.h
+struct AHIRequest
+{
+	struct	IOStdReq	 ahir_Std;		/* Standard IO request */
+	UWORD			 ahir_Version;		/* Needed version */
+	ULONG			 ahir_Type;		/* Sample format */
+	ULONG			 ahir_Frequency;	/* Sample/Record frequency */
+	Fixed			 ahir_Volume;		/* Sample volume */
+	Fixed			 ahir_Position;		/* Stereo position */
+	struct AHIRequest 	*ahir_Link;		/* For double buffering */
+};
+```
+
+(Private fields omitted.) The structure is packed to 2 bytes and is 80 bytes long. `ahir_Version` is read during `OpenDevice()`: set it to 6 before the call to use 32-bit samples and a valid `io_Actual` after an abort. After the reply to a `CMD_WRITE` the fields that describe the sound no longer hold your values: fill them in again before you send the request a second time.[^write]
+
+| Command | Effect | Scope |
+|---|---|---|
+| `CMD_WRITE` | play, mixed with everything else on the unit | this request |
+| `CMD_READ` | record, converted to the wanted format and rate | this request |
+| `CMD_STOP`, `CMD_START` | hold and release all writes; they nest | **all programs** |
+| `CMD_FLUSH`, `CMD_RESET` | abort all requests; reset also rereads the prefs | **all programs** |
+| `NSCMD_DEVICEQUERY` | lists the commands above | — |
+
+`ahir_Link` makes gapless streams. A request that links to an earlier one starts when that one ends, on the exact sample. Two requests with one buffer each are enough.
+
+### Low-Level Interface: Channels
+
+With `AHI_NO_UNIT`, no unit is opened; the program gets the interface `main` from the device base and controls the mixer itself. It allocates a mode with `AHI_AllocAudio()`, loads up to 65535 sounds, and starts, retunes or pans channels at any time. A `PlayerFunc` hook is called at a fixed rate, which is how a music player keeps time.
+
+For a player at 50 Hz, AHI computed a mixing rate of 48000 Hz, 960 frames per pass (48000 / 50), and a 7760-byte mix buffer of 32-bit stereo frames. The hook ran 50 times per second, with single intervals between 10 and 28 ms in the emulator.
+
+---
+
+## Who Can Play at the Same Time
+
+With one card in the machine, only two of six combinations work:[^share]
+
+| First client | Second client | Result |
+|---|---|---|
+| unit 0 | unit 0 | both play, mixed |
+| unit 0 | unit 1, same card | `OpenDevice()` fails with −1 |
+| unit 0, open but silent | low-level, same card | `AHI_AllocAudio()` returns `NULL` |
+| low-level | unit 0, same card | `OpenDevice()` fails with −1 |
+| low-level | low-level, same card | `AHI_AllocAudio()` returns `NULL` |
+| unit 0 | low-level, `device.audio` mode for unit 0 | both play, mixed |
+
+The driver claims its card in `AHIsub_AllocAudio()` and refuses the next caller. ahi.device allocates a mode once **per unit** and shares it among all openers of the unit. Different units mean different allocations, and hence need different cards.
+
+So open unit 0 unless the user chose another one, close it when idle, and treat a failed open as a normal state. AHI does not free the card of a crashed program; the card stays claimed until the reboot.
+
+### Volume and the Number of Channels
+
+The two interfaces scale differently. The low-level mixer divides the amplitude by the number of *allocated* channels, even if only one of them plays, and even though the global scale mode in the prefs was `AHI_SCALE_FIXED_0_DB`. So `AHIA_Channels, 16` costs 24 dB: allocate what you need. The device interface does not have this effect. It scales by the number of openers and of active requests, and one writer on a unit with 16 channels came out at full level.[^volume]
+
+---
+
 ## Modes, Drivers and Preferences
 
 ### AudioIDs
@@ -86,7 +196,7 @@ These drivers were on the system disk of an X5000. Those for southbridges have n
 | `device.audio` | 6.2 | `0x0003` | none: plays through an AHI unit |
 | `filesave.audio` | 6.5 | `0x0001` | none: writes a sound file |
 
-### The Errors in Your Log Are Not Errors
+### How Sound Cards Are Detected
 
 A file in `DEVS:AudioModes/` lists the modes of one driver. The first program that opens ahi.device triggers a scan; on a stock system that is the start-up sound of `S:Startup-Sequence`. AHI reads each mode file, opens the driver named in it, and adds the modes if the driver opens.
 
@@ -122,76 +232,9 @@ Units 0 to 3 are for the device interface. The fifth entry, unit 255 (`AHI_NO_UN
 
 AHI reads the file again when a unit is opened, so a changed file in `ENV:` works without a reboot. If the entry names a card that is not installed, the open fails and the system is silent, although the card and its driver are fine. **This is the first thing to check after changing a card.**[^prefs]
 
-## Two Interfaces
+---
 
-### Device: Streams
-
-A request is a `struct AHIRequest`, an extended `IOStdReq`:
-
-```c sdk=devices/ahi.h
-struct AHIRequest
-{
-	struct	IOStdReq	 ahir_Std;		/* Standard IO request */
-	UWORD			 ahir_Version;		/* Needed version */
-	ULONG			 ahir_Type;		/* Sample format */
-	ULONG			 ahir_Frequency;	/* Sample/Record frequency */
-	Fixed			 ahir_Volume;		/* Sample volume */
-	Fixed			 ahir_Position;		/* Stereo position */
-	struct AHIRequest 	*ahir_Link;		/* For double buffering */
-};
-```
-
-(Private fields omitted.) The structure is packed to 2 bytes and is 80 bytes long. `ahir_Version` is read during `OpenDevice()`: set it to 6 before the call to use 32-bit samples and a valid `io_Actual` after an abort.[^write]
-
-| Command | Effect | Scope |
-|---|---|---|
-| `CMD_WRITE` | play, mixed with everything else on the unit | this request |
-| `CMD_READ` | record, converted to the wanted format and rate | this request |
-| `CMD_STOP`, `CMD_START` | hold and release all writes; they nest | **all programs** |
-| `CMD_FLUSH`, `CMD_RESET` | abort all requests; reset also rereads the prefs | **all programs** |
-| `NSCMD_DEVICEQUERY` | lists the commands above | — |
-
-`ahir_Link` makes gapless streams. A request that links to an earlier one starts when that one ends, on the exact sample. Two requests with one buffer each are enough.
-
-### Library: Channels
-
-With `AHI_NO_UNIT`, no unit is opened; the program gets the interface `main` from the device base and controls the mixer itself. It allocates a mode with `AHI_AllocAudio()`, loads up to 65535 sounds, and starts, retunes or pans channels at any time. A `PlayerFunc` hook is called at a fixed rate, which is how a music player keeps time.
-
-For a player at 50 Hz, AHI computed a mixing rate of 48000 Hz, 960 frames per pass (48000 / 50), and a 7760-byte mix buffer of 32-bit stereo frames. The hook ran 50 times per second, with single intervals between 10 and 28 ms in the emulator.
-
-### When to Use Which
-
-| Situation | Use |
-|---|---|
-| Play a file, a stream, a system sound | device, unit 0, two linked requests |
-| Record | device, `CMD_READ` (not tested) |
-| Notes and effects with exact timing | low-level interface |
-| Low-level program that must share the card | low-level interface with a `device.audio` mode; not for latencies below 20 ms |
-| Render to a file, faster than real time | low-level interface with a `filesave.audio` mode; opens a file requester |
-| Port of an old Paula program | audio.device; see [below](#audiodevice-without-paula) |
-
-## Who Can Play at the Same Time
-
-With one card in the machine, only two of six combinations work:[^share]
-
-| First client | Second client | Result |
-|---|---|---|
-| unit 0 | unit 0 | both play, mixed |
-| unit 0 | unit 1, same card | `OpenDevice()` fails with −1 |
-| unit 0, open but silent | low-level, same card | `AHI_AllocAudio()` returns `NULL` |
-| low-level | unit 0, same card | `OpenDevice()` fails with −1 |
-| low-level | low-level, same card | `AHI_AllocAudio()` returns `NULL` |
-| unit 0 | low-level, `device.audio` mode for unit 0 | both play, mixed |
-
-The driver claims its card in `AHIsub_AllocAudio()` and refuses the next caller. ahi.device allocates a mode once **per unit** and shares it among all openers of the unit. Different units mean different allocations, and hence need different cards.
-
-So open unit 0 unless the user chose another one, close it when idle, and treat a failed open as a normal state. AHI does not free the card of a crashed program; the card stays claimed until the reboot.
-
-### Sixteen Channels Cost 24 dB
-
-The two interfaces scale differently. The low-level mixer divides the amplitude by the number of *allocated* channels, even if only one of them plays, and even though the global scale mode in the prefs was `AHI_SCALE_FIXED_0_DB`. So `AHIA_Channels, 16` costs 24 dB: allocate what you need. The device interface does not have this effect. It scales by the number of openers and of active requests, and one writer on a unit with 16 channels came out at full level.[^volume]
-
-## Example: a Gapless Stream
+## Complete Example: A Gapless Stream
 
 This program plays a 440 Hz tone through unit 0 with two linked requests. It is built with `-lauto`, which opens the interfaces of exec and dos.
 
@@ -312,9 +355,11 @@ Aborting a one-second request after 200 ms returned `io_Error` −2 (`IOERR_ABOR
 
 The recorded tone had 446 Hz, not 440. The driver reports 48000 Hz, but the ES1370 derives its rate by an integer division, 1411200 / 29 = 48662 Hz, and that ratio is exactly the error. A mixing rate is what the driver *claims*, so synchronize video to the count of played frames and not to a computed rate.
 
-The `busy` flags are not decoration. `WaitIO()` removes the request from the reply port, and a debug kernel fills the removed node with `0xCCCCCCCC`. A second `WaitIO()` on the same request removes it again and crashes. `CheckIO()` does not help, because it reports such a request as finished.
+The `busy` flags are necessary. `WaitIO()` removes the request from the reply port, and a debug kernel fills the removed node with `0xCCCCCCCC`. A second `WaitIO()` on the same request removes it again and crashes. `CheckIO()` does not help, because it reports such a request as finished.
 
-## Example: Notes from a Player Hook
+---
+
+## Complete Example: Notes From a Player Hook
 
 An arpeggio through the low-level interface. Its tempo comes from the audio hardware: 101 calls of the hook in 2 seconds.
 
@@ -412,6 +457,8 @@ out:
 }
 ```
 
+---
+
 ## audio.device without Paula
 
 AmigaOS for Classic Amigas has audio.device 53.2, which still programs Paula; see [Hardware Access on a Classic Amiga](../01_hardware/classic_hardware_access.md#sound). The Pegasos II, the Sam460ex and the X5000 have 53.3. It calls itself a "simple AHI wrapper" in its version string, a fact that the autodoc in the SDK does not mention; it still describes Paula.
@@ -428,19 +475,41 @@ The first open starts a process named `audio.device` with priority 32. It opens 
 
 Sample data may lie in any memory: `MEMF_CHIP` has no special meaning here. What cannot work is everything below the device: `ADKCON` modulation, audio interrupts through `SetIntVector()`, and writes to `0xDFF0A0`. A program that opens audio.device also occupies an AHI unit, with the consequences described in [Who Can Play at the Same Time](#who-can-play-at-the-same-time).
 
+---
+
+## Best Practices
+
+1. Set `ahir_Version` to 6 before `OpenDevice()`, and use a request of the full size.
+2. Open unit 0 unless the user chose another one, and only while you play.
+3. Treat a failed open as a normal state: go on without sound and try again later.
+4. Give samples in big-endian order; the driver swaps bytes for the card.
+5. For a stream use two requests linked by `ahir_Link`, and render the next buffer at once.
+6. Allocate only the channels you need, see [Volume and the Number of Channels](#volume-and-the-number-of-channels).
+7. Do not send `CMD_STOP`, `CMD_FLUSH` or `CMD_RESET`: they affect all programs.
+8. Synchronize video to the frames that were played, not to a computed rate.
+
+---
+
 ## Pitfalls
 
-### Opening the Device without a Version
+### 1. The Short Request
 
 ```c fragment
+/* Wrong twice: too small, and no version */
 struct AHIRequest *io = IExec->AllocSysObjectTags(ASOT_IOREQUEST,
     ASOIOR_Size, sizeof(struct IOStdReq), ASOIOR_ReplyPort, port, TAG_DONE);
 IExec->OpenDevice(AHINAME, 0, (struct IORequest *)io, 0);
+
+/* Right */
+struct AHIRequest *io = IExec->AllocSysObjectTags(ASOT_IOREQUEST,
+    ASOIOR_Size, sizeof(struct AHIRequest), ASOIOR_ReplyPort, port, TAG_DONE);
+io->ahir_Version = 6;
+IExec->OpenDevice(AHINAME, 0, (struct IORequest *)io, 0);
 ```
 
-Wrong twice: the request is too small for the fields after `ahir_Std`, and `ahir_Version` is not set. Use `sizeof(struct AHIRequest)` and `ahir_Version = 6` before `OpenDevice()`.
+The first request has no room for the fields after `ahir_Std`, and without `ahir_Version` the device does not know which version of the structure you use. Test `io` for NULL in both cases.
 
-### Doing Real Work in a Hook
+### 2. The Working Hook
 
 ```c fragment
 static uint32 player(struct Hook *h, struct AHIAudioCtrl *ctrl, APTR msg)
@@ -450,19 +519,71 @@ static uint32 player(struct Hook *h, struct AHIAudioCtrl *ctrl, APTR msg)
 }
 ```
 
-The hook runs in a software interrupt. `Read()` waits, and waiting in an interrupt hangs or crashes the machine. Signal a process and let it fill a buffer that the hook only switches to.
+The hook runs in a software interrupt. `Read()` waits, and waiting in an interrupt hangs or crashes the machine. Let a process do the work, and only switch buffers in the hook:
 
-### Assuming that 0x10000 Is a Frequency of 65536
+```c fragment
+static uint32 player(struct Hook *h, struct AHIAudioCtrl *ctrl, APTR msg)
+{
+    struct Player *p = h->h_Data;
+
+    current ^= 1;                         /* switch to the buffer that is full */
+    IExec->Signal(p->loader, p->refill);  /* the process reads the next one */
+    return 0;
+}
+```
+
+### 3. The Fixed-Point Frequency
+
+```c fragment
+AHIA_PlayerFreq, 50,                      /* works, for old programs only */
+
+AHIA_PlayerFreq,    50 << 16,             /* right: 16.16 fixed point */
+AHIA_MinPlayerFreq, 50 << 16,
+AHIA_MaxPlayerFreq, 50 << 16,
+```
 
 `AHIA_PlayerFreq` is a 16.16 fixed-point number, but values below `0x10000` are read as integers, for old programs. Always write `50 << 16`, and always give `AHIA_MinPlayerFreq` and `AHIA_MaxPlayerFreq` with it.[^freq]
 
-### Keeping the Unit Open
+### 4. The Hoarded Unit
 
 A player that opens unit 0 at start and never closes it blocks every low-level program, even while it is silent. Open when playback begins, close when it ends.
 
-### For a Linux Programmer
+### 5. The Buffer Changed Too Early
 
-`CMD_WRITE` is not `write()` on a PCM device: it does not return when the data is *copied*, but when it has been *played*. Do not touch the buffer until the reply. There is also no sound server: mixing is done inside the device, in interrupt context, and there is no routing or resampling layer to configure beyond the unit prefs.
+```c fragment
+/* Wrong: the samples have not been played yet */
+IExec->SendIO((struct IORequest *)io);
+render(samples);
+```
+
+`CMD_WRITE` returns the request when the data has been *played*, not when it has been copied. Render into a second buffer, as the first example does.
+
+---
+
+## Compared With Other Systems
+
+| | AmigaOS 4 | AmigaOS 3.x | Linux |
+|---|---|---|---|
+| Interface for a stream | `ahi.device`, `CMD_WRITE` | `audio.device`; AHI as an add-on | ALSA PCM, PulseAudio or PipeWire |
+| Interface for notes and effects | functions of AHI | `audio.device`, or the registers of Paula | a library such as OpenAL |
+| Who mixes | software inside `ahi.device`, in interrupt context | Paula, four channels in hardware | a sound server in user space, or `dmix` |
+| Sharing the card | only within one unit | channels are allocated by priority | the sound server shares it |
+| Choice of the card | unit in the AHI preferences | none for Paula; the same with AHI | card and device number, or the server's default |
+| Sample memory | any | chip memory for Paula; any with AHI | any |
+
+For a Linux programmer the first difference is the most important one.[^compare] `CMD_WRITE` is not `write()` on a PCM device: it does not return when the data is *copied*, but when it has been *played*. Do not touch the buffer until the reply. There is also no sound server, and no routing or resampling layer to configure beyond the unit prefs.
+
+---
+
+## FAQ
+
+**There is no sound, though the card is installed. What do I check?** First the AHI preferences: they may still name an old card ([Units Are Presets](#units-are-presets)). Then whether another program holds the card.
+
+**The debug log says `No cards found! :-(`. Is something broken?** No. Every driver whose card is absent says so, see [How Sound Cards Are Detected](#how-sound-cards-are-detected).
+
+**Do old programs for Paula work?** Those that use `audio.device` do. Those that write to the chip registers or use its interrupts do not; only a Classic Amiga has the chip.
+
+---
 
 ## References
 
@@ -472,6 +593,8 @@ A player that opens unit 0 at start and never closes it blocks every low-level p
 
 ## See Also
 
+- [Audio Drivers](../14_driver_development/audio_drivers.md)
+- [The Device Model](device_model.md)
 - [PCI Drivers](../14_driver_development/pci_drivers.md)
 - [Driver Models by Device Class](../14_driver_development/driver_models.md)
 - [Libraries and Interfaces](../03_exec/libraries_and_interfaces.md)
@@ -482,9 +605,10 @@ A player that opens unit 0 at start and never closes it blocks every low-level p
 [^drivers]: x5000-emu, `docs/audio.md` §1 and §3.10, from the driver files. `CloneAudioModes` is described in `Examples/AHI/Extras/CloneAudioModes/README` of the SDK.
 [^modes]: Serial log and mode database of the emulated X5000, debug kernel 53.89. The advice that the drivers ignore is in `ahi_sub.doc`.
 [^prefs]: Chunk structure from `devices/ahi.h`; the entries from the preferences of the emulated X5000. That the file is read at each open comes from x5000-emu, `docs/audio.md` §3.10.
-[^write]: `devices/ahi.h` and `ahi.doc/CMD_WRITE`. Recording with `CMD_READ` was not tested, because the emulator had no input. The 20 ms of `device.audio` in the last table of this section are from `Documentation/AHI/ChangeLog` in the SDK, the figures for the 50 Hz player from the emulated X5000.
+[^write]: `devices/ahi.h` and `ahi.doc/CMD_WRITE`. Recording with `CMD_READ` was not tested, because the emulator had no input. The 20 ms of `device.audio` in the table of [Choosing an Interface](#choosing-an-interface) are from `Documentation/AHI/ChangeLog` in the SDK, the figures for the 50 Hz player from the emulated X5000.
 [^share]: Tried with one emulated ES1370, ahi.device 6.6 and sb128.audio 5.23.
 [^volume]: Peak of the mix buffer with 1, 2, 4, 8 and 16 allocated channels. The scaling of the device interface is described in `Documentation/AHI/ChangeLog`, entry of 2003-07-06.
 [^stream]: Both examples were run on the emulated X5000 with exec 53.89; the recorded tone had no gaps. The time for rendering was not measured, and the gap after a late buffer is our conclusion. The explanation of the 446 Hz is inferred from the measured pitch and the clock formula of the chip.
 [^wrapper]: Disassembly of audio.device 53.3, checked by running it on the emulated X5000. The table shows 8000 samples per test, timed in the emulator.
 [^freq]: Described in `ahi.doc/AHI_AllocAudioA`; `AHIA_MinPlayerFreq` in the same place.
+[^compare]: AmigaOS 3.x: *Amiga ROM Kernel Reference Manual: Devices*, [channel allocation](http://amigadev.elowar.com/read/ADCD_2.1/Devices_Manual_guide/node0028.html) and [`CMD_WRITE`](http://amigadev.elowar.com/read/ADCD_2.1/Devices_Manual_guide/node0033.html) with the rule for chip memory; *Hardware Reference Manual*, [sound hardware](http://amigadev.elowar.com/read/ADCD_2.1/Hardware_Manual_guide/node00D7.html); [AHI 4.18 for the 68k](https://aminet.net/package/driver/audio/ahiusr_4.18) and its [autodoc](https://www.lysator.liu.se/ahi/v4-site/files/ahi/doc/ahi.html). Linux: [ALSA PCM interface](https://www.alsa-project.org/alsa-doc/alsa-lib/pcm.html), [PCM plug-ins](https://www.alsa-project.org/alsa-doc/alsa-lib/pcm_plugins.html) for `dmix` and card numbers, [PulseAudio](https://www.freedesktop.org/wiki/Software/PulseAudio/About/), [PipeWire](https://docs.pipewire.org/page_overview.html), [OpenAL 1.1 specification](https://www.openal.org/documentation/openal-1.1-specification.pdf).

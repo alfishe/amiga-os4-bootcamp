@@ -1,22 +1,39 @@
 [← Home](../README.md) · [Overview](README.md)
 
-# History of AmigaOS 4 — Contracts, Releases and Rights Since 2001
+# History of AmigaOS 4 — Origin, Releases, Rights, and What They Left in the Code
 
 <!-- type: history -->
 
 > **Applies to**: AmigaOS 4.0 to 4.1 Final Edition Update 3; web sources read in December 2026
 
-On 24 December 2006 Hyperion released AmigaOS 4.0, five years after signing the contract for it. According to the company that owned the name Amiga, that contract had ended four days earlier. A lawsuit followed, a settlement, a bankruptcy that was lifted again, more lawsuits, and a second settlement in 2026. New releases appeared through all of it. Version 4.1 came in 2008 and is still the current one: its "Final Edition" of 2014 has received three updates since, the last in October 2025.
+## Overview
+
+AmigaOS 4 is the PowerPC version of AmigaOS, the operating system of the Amiga computers that Commodore sold until 1994. The Belgian company Hyperion Entertainment has developed it since 2001, starting from AmigaOS 3.1. This article follows the releases, the companies behind them and the rights to the name and the code, with a source for each date, and shows which traces of that history a programmer still finds in the system.
+
+It was not a quiet history. On 24 December 2006 Hyperion released AmigaOS 4.0, five years after signing the contract for it. According to the company that owned the name Amiga, that contract had ended four days earlier. A lawsuit followed, a settlement, a bankruptcy that was lifted again, more lawsuits, and a second settlement in 2026.
+
+New releases appeared through all of it. Version 4.1 came in 2008 and is still the current one: its "Final Edition" of 2014 has received three updates since, the last in October 2025.
 
 If you only want to program, some of this still concerns you. Systems in use differ by a decade of kernel work and all call themselves 4.1, while the SDK describes the newest. Modules carry names, version numbers and copyright lines from several eras. And old forum posts speak of version 4.2 and a multicore kernel as if they existed. Which module version belongs to which release is in [Versions of AmigaOS 4](os_versions.md); the machines are in [Hardware Platforms](hardware_platforms.md).
 
-## Two Lines with Confusing Numbers
+## AmigaOS 4 and the 68k Line
 
 <img src="assets/release_lines.svg" width="1000" alt="Time axis from 1994 to 2026 with two lines. The 68k line has 3.1, 3.5, 3.9, then 3.1.4 in 2018 and 3.2 in 2021. AmigaOS 4 branches off from 3.1 with the contract of 2001 and leads through 4.0 and 4.1 to the Final Edition of 2014 and its updates of 2016, 2020 and 2025">
 
 *AmigaOS 4 leaves the older line at 3.1, not at 3.9. The dashed line stands for the few modules of the 3.9 era that are still in the system, see [What the History Left in the System](#what-the-history-left-in-the-system).*
 
 AmigaOS 3.1.4 of 2018 and 3.2 of 2021 have lower numbers than 4.1 and are younger. They continue the 68k system and are not ancestors of AmigaOS 4.[^lines]
+
+### Related Systems
+
+Two more systems run Amiga programs or offer the programming interface of the Amiga. They are independent developments, and programs for them are not AmigaOS 4 programs.[^related]
+
+| System | Processor | Relation to AmigaOS 3.1 | Who develops it |
+|---|---|---|---|
+| AmigaOS 3.1.4, 3.2 | 68k | continues it | Hyperion |
+| AmigaOS 4 | PowerPC | based in part on it, with a new kernel | Hyperion |
+| MorphOS | PowerPC | an independent system that runs its 68k programs in emulation | the MorphOS team |
+| AROS | several, among them x86 | an open-source reimplementation of its interface | the AROS Development Team |
 
 ## Before 2001
 
@@ -83,7 +100,7 @@ Update 6 fixed no bugs, but it changed how the system is versioned. With AmiUpda
 
 In source code, the unified graphics.library is the change you will meet first. The functions with the prefix `p96` became deprecated in favor of functions in graphics.library from V54.177 on. [Graphics Evolution](../06_graphics/graphics_evolution.md) follows this line back to the first graphics cards.
 
-## Announced, Not Released
+## Announced, Not Released: 4.2 and Several Cores
 
 Two features have been on their way for so long that many posts describe them in the present tense.
 
@@ -126,6 +143,16 @@ Look at the version strings of an X5000 with FE Update 1, and the layers lie ope
 | Names such as `ChipRevBits0` in `struct GfxBase` | the custom chips of the first Amigas; the fields have no meaning on newer machines |
 
 So a low version number does not mean an old or broken module, and a high one does not mean that the whole system is new.[^traces] The same feature can exist in several generations: there are three interfaces to draw pixels, and [API Selection](../15_references/api_selection.md) names the current one. Documentation written before 2014 is often right about concepts and wrong about the recommended function.
+
+## FAQ
+
+**Is AmigaOS 3.2 newer than AmigaOS 4.1?** Its first release is younger, 2021 against 2008, but it is a different system for another processor. Neither replaces the other.
+
+**Is there an AmigaOS 4.2?** No release was found. The current version is 4.1 Final Edition with Update 3.
+
+**Is the Final Edition the last version?** No. It has had three updates since 2014.
+
+**Can I tell the release from the version of a module?** Only with a table, because components are updated one by one: see [Versions](os_versions.md#kernel-and-system-libraries-by-release).
 
 ## Where the Sources Disagree
 
@@ -179,3 +206,4 @@ The assessments are ours.[^disagree]
 [^traces]: Version strings read on an installed system with FE Update 1 and later additions; the full list is in [Module Versions](../15_references/module_versions.md).
 [^disagree]: [3.1](https://en.wikipedia.org/wiki/AmigaOS_version_history), with the date of exec 40.10 read in the ROM; 4.1 [gone gold](https://www.hyperion-entertainment.com/index.php/news/36-amigaos-4x/59-amigaos-41-gone-gold), [first users](https://amiga-news.de/en/news/AN-2008-09-00017-EN.html) and [Sam440](https://www.hyperion-entertainment.com/index.php/news/36-amigaos-4x/58-oem-version-of-amigaos-41-for-sam440ep-imminent); [amigaos.net](https://www.amigaos.net/content/10/history-amigaos); Classic [4.0](https://amiga-news.de/en/news/AN-2007-11-00123-EN.html), 4.1 at [Hyperion](https://www.hyperion-entertainment.com/index.php/news/36-amigaos-4x/144-amigaos-41-for-classics-imminent) and at [amiga-news.de](https://amiga-news.de/en/news/AN-2011-05-00032-EN.html); [X1000 in April 2012](https://amiga-news.de/en/news/AN-2012-04-00061-EN.html). Dates of the Classic disc and its version.library: read from the disc.
 [^carton]: [Declaration, paragraphs 25 to 31](https://cases.justia.com/federal/district-courts/washington/wawdce/2:2007cv00631/143245/26/0.pdf), which also quotes the contract.
+[^related]: MorphOS: the team's [introduction](https://www.morphos-team.net/intro) and [FAQ](https://www.morphos-team.net/faq), which also says that parts of MorphOS came from AROS. AROS: [introduction](https://aros.sourceforge.io/introduction/), with AmigaOS 3.1 as the goal of compatibility. AmigaOS 3.1.4 and 3.2: Hyperion's announcements, linked above.

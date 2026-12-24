@@ -1,18 +1,41 @@
 [← Home](../README.md) · [DOS](README.md)
 
-# Inside dos.library
+# Inside dos.library — Servers, Lists, Process Cleanup, Asynchronous I/O
 
 <!-- type: concept -->
 
 > **Applies to**: AmigaOS 4.1 FE Update 2 (dos.library 54.112); differences to Update 1 (53.158) are marked
 
-Update 2 brings `WaitForChildExit()`, a function that waits until a child process has ended. Start a child, call the function at once, and it returns immediately: `FALSE`, `ERROR_OBJECT_NOT_FOUND`. The child has not even begun to run. The function does what its code says: it searches the list of processes, and a new process enters that list by itself, as its first act.[^opening]
+## Overview
 
-Many surprises of dos.library are of this kind. The library has no central loop and no kernel mode. Most of its code runs in the process that called it, on shared lists protected by semaphores, and a handful of small server processes do the rest, some of them deliberately slowly. Once you know which part runs where, you can explain why a volume appears half a second late, why a program needs six seconds to disappear, and what stops when one process dies at the wrong moment.
+This article describes how [dos.library](dos_overview.md) works inside: which processes belong to it, how it guards its lists of volumes and processes, what it does when a process ends, and how its asynchronous I/O is made. You do not need this to read a file or to start a program. You need it when a program hangs in a DOS call, when a volume or a change signal comes late, when you write a file system, or when you want to use `WaitForChildExit()` and `AsyncIO()`, the new functions of Update 2.
 
-How to use child processes is the subject of [Processes](processes.md); how a name leads to a file system is told in [Handlers and File Systems](handlers_and_filesystems.md). Here is what lies behind both.
+dos.library has no central loop and no kernel mode. Most of its code runs in the process that called it, on shared lists protected by semaphores. A handful of small server processes do the rest, some of them deliberately slowly. Once you know which part runs where, you can explain why a volume appears half a second late, why a program needs six seconds to disappear, and what stops when one process dies at the wrong moment.
 
-## Who Runs What
+An example shows how the inside becomes visible. Update 2 brings `WaitForChildExit()`, a function that waits until a child process has ended. Start a child, call the function at once, and it returns immediately: `FALSE`, `ERROR_OBJECT_NOT_FOUND`. The child has not even begun to run. The function does what its code says: it searches the list of processes, and a new process enters that list by itself, as its first act.[^opening]
+
+You should know processes and semaphores. How to use child processes is the subject of [Processes](processes.md); how a name leads to a file system is told in [Handlers and File Systems](handlers_and_filesystems.md), and semaphores are explained in [Synchronization](../03_exec/synchronization.md).
+
+---
+
+## Which Function to Use
+
+The practical result first; the sections below give the reasons.
+
+| Task | Use |
+|---|---|
+| One large copy beside a user interface | `AsyncIOTags()`, if Update 2 can be required |
+| Many small files | one child process with a loop and ordinary `Read()`, `Write()` |
+| The same on Update 1 | a child process with a death message |
+| End of a child: result needed, or fast | death message |
+| Last safety net before `main()` returns | a loop with `CheckForChildExit(0)` and `Delay()`, after every child has reported its start; `WaitForChildExit(0)` only from 54.120 on |
+| List of volumes | `DOS_VOLUMELIST` |
+| React to inserted disks | `NotifyDosListChange()`, then a new snapshot |
+| Handler adds or removes its volume node | `NonBlockingModifyDosEntry()` |
+
+---
+
+## The Parts and Who Runs Them
 
 ```mermaid
 flowchart LR
@@ -40,6 +63,8 @@ flowchart LR
     F -->|"UnLock() after a dismount"| K
 ```
 
+### The Start of the Library
+
 When the resident `dos.library.ppc` starts, it builds itself in this order:[^init]
 
 1. Ten private semaphores and the two public ones, `DosCliProc` and `DosResident`.
@@ -62,9 +87,11 @@ When the resident `dos.library.ppc` starts, it builds itself in this order:[^ini
 
 All of them carry the flag `PRF_SERVERPROCESS` in `pr_Flags`. Version 53.158 has a fifth, `dos_appdir_server` with priority −120, because `APPDIR:` was a part of dos.library there. In Update 2 a separate module, `appdir-handler` 54.17, has taken over, and its process `appdir envarc manager` carries the same flag.[^servers]
 
-**`dos_filedir_notify`** does not watch any disk. The DOS functions that change an object report it: `Delete()`, `Rename()`, `CreateDir()`, `MakeLink()`, `SetComment()`, `SetDate()`, `SetProtection()`, the functions for owners, and `Close()`, which tells a file that was written from one that was not. The caller only posts a message and continues. A change that a program makes with a hand-made packet bypasses these functions, so by our reading the server never learns of it. [Examining Objects](examining_objects.md#notification) shows how to use notification.
+**`dos_filedir_notify`** does not watch any disk. The DOS functions that change an object report it: `Delete()`, `Rename()`, `CreateDir()`, `MakeLink()`, `SetComment()`, `SetDate()`, `SetProtection()`, the functions for owners, and `Close()`, which tells a file that was written from one that was not. The caller only posts a message and continues. A change that a program makes with a hand-made packet bypasses these functions, so by our reading the server never learns of it. [File Notification](file_notification.md) shows how to use notification.
 
 **`dos_lock_handler`** is the reason why a program can still close its file after the volume has gone. For each object that a dismounted file system leaves behind, DOS rewrites the port in it, and from then on the packets go to this server. It knows five types and answers all others with `ERROR_ACTION_NOT_KNOWN`: `ACTION_COLLECT` (3001) takes over an object, `ACTION_FREE_LOCK`, `ACTION_END` and `ACTION_REMOVE_NOTIFY` end its life, and `ACTION_INHIBIT` holds the other packets back until it is revoked.
+
+---
 
 ## The DosList and Its Lock
 
@@ -103,6 +130,8 @@ signal at 1514 ms, after change 76
 ```
 
 The signal carries no count and no name. Compare the whole list each time, and do not take a quiet half second for "no change".
+
+---
 
 ## The Life of a Process
 
@@ -167,6 +196,8 @@ The second trap is the one from the beginning. Before 54.121 a process was regis
 
 Let the child signal the parent as its first action, and wait for this signal; a child that can signal has already passed the entry into the list. When you need a result or a fast answer, use the death message, which works in both versions. If you use both, still take the message from the port before you leave. When the child is no longer found, the message may not have arrived, because it comes five steps later.
 
+---
+
 ## Asynchronous I/O
 
 `AsyncIO()` reads, writes or copies in the background and reports by message, hook, flag or counter. There is no asynchronous path into the file system behind it, only a process that calls `Read()` and `Write()` for you:[^async]
@@ -214,6 +245,8 @@ req 3 at 406 ms result -1 ioerr 304
 Every request is reported, the aborted ones too, so collect the notifications after an abort exactly as after a success.
 
 `Close()` on a handle with running requests sends the same abort and then closes the file **at once**. Nothing in the code waits for the process, which may be inside `Write()` with this handle. The autodoc forbids it, for good reason; we did not try what happens.
+
+---
 
 ## Complete Example
 
@@ -360,18 +393,7 @@ needs dos.library 54.107, this is 53.158
 
 The buffer, the port and both file handles must live until the message has arrived, so there is no way out of `copy()` before that, and the files are closed only after the last request has been answered. `job` may be on the stack of `main()` only because the loop with `CheckForChildExit()` stands before every return that follows the creation of the child. Do not drop the version check either: in 53.158 the slot of `AsyncIO()` exists and leads to a stub.
 
-## When to Use What
-
-| Task | Use |
-|---|---|
-| One large copy beside a user interface | `AsyncIOTags()`, if Update 2 can be required |
-| Many small files | one child process with a loop and ordinary `Read()`, `Write()` |
-| The same on Update 1 | a child process with a death message |
-| End of a child: result needed, or fast | death message |
-| Last safety net before `main()` returns | a loop with `CheckForChildExit(0)` and `Delay()`, after every child has reported its start; `WaitForChildExit(0)` only from 54.120 on |
-| List of volumes | `DOS_VOLUMELIST` |
-| React to inserted disks | `NotifyDosListChange()`, then a new snapshot |
-| Handler adds or removes its volume node | `NonBlockingModifyDosEntry()` |
+---
 
 ## Where the Whole System Can Stop
 
@@ -387,9 +409,23 @@ At a few points of dos.library one process can block all the others. The table i
 
 Exec does not release the semaphores of a dead task. When a child took a semaphore and ended, `AttemptSemaphore()` failed from then on, and the owner field still held the address of the task that no longer existed.[^dead] On a hung machine, look at what the stopped tasks wait for. Many tasks in `ObtainSemaphore()` called from `LockDosList()` point to the first row, and the owner in the semaphore is the culprit, if its task still exists. The article on [live inspection](../13_diagnostics/live_inspection.md) shows how to get such lists.
 
+---
+
+## Best Practices
+
+1. Take the death message as the normal way to learn of the end of a child.
+2. Before 54.120, do not call `WaitForChildExit()`; poll with `CheckForChildExit()` after a start signal.
+3. Check the version of dos.library before you call `AsyncIOTags()`: in 53.158 it is a stub.
+4. Read volumes from `DOS_VOLUMELIST`; hold `LockDosList()` only for a few instructions.
+5. After a change signal, compare the whole list, because one signal stands for many changes.
+6. Keep hooks for processes and notifications short, without waiting.
+7. Collect the message of every asynchronous request, also after an abort, and only then close the file.
+
+---
+
 ## Pitfalls
 
-### 1. Waiting Directly After Creating
+### 1. The Unborn Child: Waiting Directly After Creating
 
 ```c fragment
 /* WRONG: excerpt. In 54.112 this returns at once, and the child still runs */
@@ -400,9 +436,18 @@ FreeEverything();
 
 **Why it fails**: the child is not in the list yet.
 
-**Right**: a start signal from the child first and then a loop with `CheckForChildExit()`, as in the example, or a death message.
+```c fragment
+/* RIGHT: excerpt. The child signals first, so it is in the list */
+IDOS->CreateNewProcTags(NP_Start, worker, NP_Child, TRUE, TAG_END);
+IExec->Wait(started);
+while (IDOS->CheckForChildExit(0))
+    IDOS->Delay(5);
+FreeEverything();
+```
 
-### 2. DOS Calls Under the DosList Lock
+A [death message](processes.md#basic-use) does the same without a loop.
+
+### 2. The Locked Question: DOS Calls Under the DosList Lock
 
 ```c fragment
 /* WRONG: excerpt */
@@ -414,41 +459,89 @@ IDOS->UnLockDosList(LDF_VOLUMES | LDF_READ);
 
 **Why it fails**: the call goes to a file system. If this file system is just now trying to change the list, both wait for each other.
 
-**Right**: copy the names, unlock, then ask.
+```c fragment
+/* RIGHT: excerpt. A snapshot needs no lock */
+struct List *volumes = IDOS->AllocDosObjectTags(DOS_VOLUMELIST,
+    ADO_Type, LDF_VOLUMES, ADO_AddColon, TRUE, TAG_END);
+if (volumes != NULL) {
+    for (struct Node *n = IExec->GetHead(volumes); n != NULL; n = IExec->GetSucc(n))
+        ShowFreeSpace(n->ln_Name);
+    IDOS->FreeDosObject(DOS_VOLUMELIST, volumes);
+}
+```
 
-### 3. Freeing an AsyncInfoMsg, or Keeping It
+Or copy the names, unlock, then ask.
+
+### 3. The Kept Message: Freeing an AsyncInfoMsg, or Keeping It
+
+```c fragment
+/* WRONG: excerpt */
+IExec->ReplyMsg(&aim->Msg);
+if (aim->Result < 0)                    /* the message is gone already */
+    ShowError(aim->IoErr);
+
+/* RIGHT: copy, reply, do not touch it again */
+int64 result = aim->Result;
+int32 error  = aim->IoErr;
+IExec->ReplyMsg(&aim->Msg);
+```
 
 **Why it fails**: the message belongs to an item pool of dos.library. After `ReplyMsg()` it is gone. Without the reply the process never ends.
 
-**Right**: copy `Result` and `IoErr`, reply, do not touch it again.
+### 4. The Moved Position: Two Requests on One File Handle
 
-### 4. Two Requests at Different Positions of One File
-
-**Wrong**: treat the queue of a handle as a set of parallel requests, with `ChangeFilePosition()` between the calls.
+```c fragment
+/* WRONG: excerpt. Both requests may read at the second position */
+IDOS->ChangeFilePosition(fh, first, OFFSET_BEGINNING);
+IDOS->AsyncIOTags(AIO_ReadFileHandle, fh, /* ... */ TAG_END);
+IDOS->ChangeFilePosition(fh, second, OFFSET_BEGINNING);
+IDOS->AsyncIOTags(AIO_ReadFileHandle, fh, /* ... */ TAG_END);
+```
 
 **Why it fails**: the requests carry no position. They are executed later, at the position that the handle has then.
 
 **Right**: one handle per position, or the next request after the message of the previous one.
 
-### 5. A Pointer to a Local Buffer
+### 5. The Lost Buffer: a Request Into a Local Array
 
-**Wrong**: start a request with a buffer on the stack and return from the function.
+```c fragment
+/* WRONG: excerpt */
+static void start(BPTR fh, struct MsgPort *port)
+{
+    uint8 block[4096];
+    IDOS->AsyncIOTags(AIO_ReadFileHandle, fh, AIO_Buffer, block,
+                      AIO_Length, sizeof(block), AIO_NotifyPort, port, TAG_END);
+}                                       /* block is gone, the request runs */
+```
 
 **Why it fails**: the process writes into the memory of whatever function runs next.
 
 **Right**: allocate the buffer, or stay in the function until the notification.
 
-## What 3.x and Linux Programmers Get Wrong
+---
 
-Coming from 3.x, you may take the DosList lock for a semaphore. Here it is `Forbid()` plus a semaphore that every path lookup may need, so keep it short.
+## Compared With Other Systems
 
-Coming from Linux, you will look for `waitpid()` and find nothing equivalent that is free of races. The process list knows no zombies: who has left the list leaves no result behind, and the result comes only with the death message. `AsyncIO()` is no `io_uring` either. It creates one thread per file and queues calls, which makes a program responsive but does not raise the throughput of a file system by overlapping requests.
+| AmigaOS 4 | AmigaOS 3.x | Linux | Where the comparison ends[^others] |
+|---|---|---|---|
+| DosList, `LockDosList()` | the same call | mount table | every path lookup may need the lock, and it includes `Forbid()` |
+| process list, `ProcessScan()` | shell processes only: `MaxCli()`, `FindCliProc()` | `/proc` | knows no zombies: who has left the list leaves no result behind |
+| `WaitForChildExit()` | none | `waitpid()` | before 54.120 not free of races, and without a result |
+| death message | own handshake | `SIGCHLD` with `waitpid()` | delivers the result by itself |
+| `AsyncIO()` | none; `SendPkt()` sends a packet without waiting | a thread with a queue, not `io_uring` | makes a program responsive, but does not raise the throughput of a file system by overlapping requests |
+| `dos_signal_server` and the others | – | kernel threads | ordinary processes, which a busy task of higher priority can starve |
 
-And a server process is not a kernel thread. A busy task of higher priority can starve it. `dos_signal_server` runs at −5, so we expect no change reports at all while a program calculates at priority 0.
+Coming from 3.x, you may take the DosList lock for a mere semaphore. It was more there too: `LockDosList()` also called `Forbid()`, for the sake of programs from the time of 1.3. OS 4 has kept that, and every path lookup may need the semaphore, so hold it only briefly.
+
+The last row has a practical effect. `dos_signal_server` runs at −5, so we expect no change reports at all while a program calculates at priority 0.
+
+---
 
 ## What Is Not Known
 
 What `Close()` with a running request finally does to the asynchronous process is open, and so is whether later versions report the result of a change made by `dos_nbmd_process`. Of 54.121 and newer we checked only that 54.136 waits correctly directly after `CreateNewProcTags()` ([Processes](processes.md#how-a-process-ends)). That the gap is closed in 54.120 is the word of the autodoc.
+
+---
 
 ## References
 
@@ -479,3 +572,4 @@ What `Close()` with a running request finally does to the asynchronous process i
 [^abort]: The log is from 54.112; the return values are also visible in the code.
 [^example]: Run on the emulated X5000 with 54.112 and 53.158.
 [^dead]: Tried on both versions.
+[^others]: For 3.x: [dos.library autodocs of 3.x](http://amigadev.elowar.com/read/ADCD_2.1/Includes_and_Autodocs_3._guide/node0138.html) (`LockDosList`, `MaxCli`, `FindCliProc`, `SendPkt`) and the comments in [`dos/dostags.h`](http://amigadev.elowar.com/read/ADCD_2.1/Includes_and_Autodocs_3._guide/node0658.html), where notification of a death is "not functional yet". For Linux: [proc_pid_mountinfo(5)](https://man7.org/linux/man-pages/man5/proc_pid_mountinfo.5.html), [wait(2)](https://man7.org/linux/man-pages/man2/wait.2.html), [io_uring(7)](https://man7.org/linux/man-pages/man7/io_uring.7.html) and the source of [kernel threads](https://github.com/torvalds/linux/blob/master/kernel/kthread.c).

@@ -1,44 +1,32 @@
 [← Home](../README.md) · [Boot Sequence](README.md)
 
-# From Power-On to Workbench — A Kickstart Without a ROM
+# Boot Overview — Stages, Programs, Reading the Serial Log
 
 <!-- type: concept -->
 
 > **Applies to**: AmigaOS 4.1 FE on the AmigaOne X5000; other machines are compared below
 
-Replace one file on the hard disk, `Kickstart/kernel`, and the next reset runs a different kernel. Nothing is flashed and no installer runs, because an AmigaOne has no Kickstart ROM. About fifty separate files, nearly all of them ELF programs, are read from the boot partition at every power-on and linked into a ROM-like image in RAM.[^chain]
+## Overview
 
-That creates a problem that 3.x never had. Something must read files from a partitioned disk before AmigaOS exists, and something else must link them, and neither can use exec, dos or an AmigaOS driver. The X5000 solves it with a chain of programs. Each one runs in the state that its predecessor left behind, does one job, and passes on a few registers and memory structures.
+Booting is everything that happens between pressing the power button and seeing the desktop. No single program does it. A chain of programs does, in which each one prepares the machine a little further, loads the next one, and hands over. On an AmigaOne X5000 the chain begins with U-Boot, the firmware on a small memory card, continues with the kernel and the system modules of AmigaOS, and ends with the Workbench, the desktop.
 
-If your machine does not start, the chain is good news: the failure belongs to one program, and the programs fail differently. U-Boot has a prompt, the loader stops in an endless loop, the kernel writes to a serial port. Find out first which of them was running.
+This article shows the whole chain on one page: which programs take part, where they are stored, what each one leaves for the next, and how to see where a start has stopped. Each stage has an article of its own, linked below. You need no knowledge of AmigaOS internals here; unknown terms are in the [Glossary](../00_overview/glossary.md).
 
-If you write a disk driver, the chain is less pleasant. The controller of the boot disk needs a driver up to three times: in U-Boot, so that amigaboot can read the Kickstart; in the Kickstart, so that dos.library can mount the boot volume; and on disk for everything else. A controller that works perfectly under Workbench may still be one the machine cannot boot from.
+The core of the system is called the **Kickstart**: the kernel *exec*, the DOS library, the graphics library and the drivers that are needed to reach the first disk. In the Amigas of the 1980s and 1990s it was a ROM chip. An AmigaOne has no such ROM. About fifty separate files, nearly all of them ELF programs, are read from the boot partition at every power-on and linked into a ROM-like image in RAM.[^chain] So you can replace one file on the hard disk, `Kickstart/kernel`, and the next reset runs a different kernel. Nothing is flashed and no installer runs.
 
-```mermaid
-flowchart LR
-    subgraph S1["Firmware"]
-        AB["amigaboot"] -->|"UBootAPI table"| UD["driver in U-Boot"]
-    end
-    subgraph S2["Kickstart"]
-        DOS["dos.library and<br/>file system"] --> KD["driver module"]
-    end
-    subgraph S3["Running system"]
-        WB["Workbench and<br/>programs"] --> DD["driver from disk"]
-    end
-    UD -->|"reads the<br/>Kickstart files"| C1["Controller 1:<br/>bootable"]
-    KD -->|"mounts the<br/>boot volume"| C1
-    DD -->|"mounts more<br/>volumes"| C2["Controller 2: visible in<br/>Workbench, not bootable"]
-```
+That creates a problem that AmigaOS 3.x never had. Something must read files from a partitioned disk before AmigaOS exists, and something else must link them, and neither can use exec, dos.library or an AmigaOS driver. The chain of small programs is the answer. Each one runs in the state that its predecessor left behind, does one job, and passes on a few registers and memory structures.
 
-*Three places for a disk driver. That amigaboot reaches only disks with a driver in U-Boot is our conclusion: its only access to disks is a table of functions that U-Boot offers. See [Firmware and amigaboot](firmware_and_amigaboot.md).*
+If your machine does not start, the chain is good news: the failure belongs to one program, and the programs fail differently. U-Boot has a prompt, the loader stops in an endless loop, the kernel writes to a serial port. Find out first [which of them was running](#how-far-did-it-get-reading-the-serial-log).
 
-## Seven Stages, Two Owners
+---
 
-The first three stages belong to the board. Stage 0 is part of the processor, and the next two live on a microSD card inside the case. That card has no file system and no disk tool shows it, so it is easily forgotten.[^card] Stages 3 to 6 belong to the installation, which is why two partitions can hold two complete and different Kickstarts.
+## The Seven Stages
+
+The first three stages belong to the board, the other four to the installation of AmigaOS. Stage 0 is part of the processor, and the next two live on a microSD card inside the case. That card has no file system and no disk tool shows it, so it is easily forgotten.[^card] Stages 3 to 6 are files on the boot partition, which is why two partitions can hold two complete and different Kickstarts.
 
 | Stage | Program | Stored on | Started by | Ends when |
 |---|---|---|---|---|
-| 0 | P5020 pre-boot loader (hardware) | SoC; reads the boot card at byte 0x1000 | power-on | U-Boot is in on-chip static RAM (SRAM) |
+| 0 | P5020 pre-boot loader (hardware) | system-on-chip (SoC); reads the boot card at byte 0x1000 | power-on | U-Boot is in on-chip static RAM (SRAM) |
 | 1 | U-Boot 2014.04, board name CYRUS | boot card | stage 0 | `boota` calls amigaboot |
 | 2 | amigaboot 53.21 | boot card, byte 0x800000 | U-Boot command `boota` | it jumps to the first byte of the loader |
 | 3 | `Kickstart/loader` 53.8 | boot partition | amigaboot | it calls `HAL_start` in the kernel |
@@ -64,6 +52,8 @@ flowchart TB
 ```
 
 Look at the arrow from the card to the boot partition. amigaboot loads **all** Kickstart files and understands none of them: it copies them into RAM as raw bytes, builds a list, and jumps to byte 0 of the file that the `EXEC` line names. Only the loader knows what an ELF file is. Thanks to this split, a new loader or a new file format can ship with the operating system, without a firmware update.
+
+---
 
 ## What Each Stage Leaves Behind
 
@@ -91,8 +81,10 @@ sequenceDiagram
 2. **amigaboot.** The Kickstart files sit in the top 64 MiB of usable RAM, described by an Exec-style list.
 3. **Loader.** The modules have been taken apart and sorted into three areas: code from 0x01800000, read-only data from 0x02000000, and the data behind it. A module table at 0x3200 describes them. See [Kicklayout and Loader](kicklayout_and_loader.md).
 4. **Kernel.** There is a new page table, there are memory lists, an ExecBase, a list of residents, and at the end the first tasks. See [Kernel Cold Start](kernel_coldstart.md).
-5. **Residents.** 58 modules start in the COLDSTART pass of the observed system and bring up graphics, USB, SATA and the file systems. See [Resident Modules](resident_modules.md).
+5. **Residents.** A *resident* is a module that exec finds by a small header, the RomTag, and starts by itself. 58 of them start in the COLDSTART pass of the observed system and bring up graphics, USB, SATA and the file systems. See [Resident Modules](resident_modules.md).
 6. **DOS.** The boot volume is mounted, 9 more residents start, and the first shell runs the Startup-Sequence. See [The DOS Boot](dos_boot.md).[^leaves]
+
+---
 
 ## How Far Did It Get? Reading the Serial Log
 
@@ -112,6 +104,32 @@ The debug kernel reports every step on the serial port. These lines mark the tra
 
 If the last line on the port comes from the loader, no kernel ran. If there is no output at all, look at the command line before you suspect the kernel. Without the word `serial` in the firmware variable `os4_commandline`, the kernel sends nothing to the port. It writes its debug output to a memory buffer instead, which `C:DumpDebugBuffer` shows after the boot.[^serial]
 
+---
+
+## Three Places for a Disk Driver
+
+The chain has a consequence for everybody who writes or chooses a disk controller. The controller of the boot disk needs a driver up to three times: in U-Boot, so that amigaboot can read the Kickstart; in the Kickstart, so that dos.library can mount the boot volume; and on disk for everything else. A controller that works perfectly under Workbench may still be one the machine cannot boot from.
+
+```mermaid
+flowchart LR
+    subgraph S1["Firmware"]
+        AB["amigaboot"] -->|"UBootAPI table"| UD["driver in U-Boot"]
+    end
+    subgraph S2["Kickstart"]
+        DOS["dos.library and<br/>file system"] --> KD["driver module"]
+    end
+    subgraph S3["Running system"]
+        WB["Workbench and<br/>programs"] --> DD["driver from disk"]
+    end
+    UD -->|"reads the<br/>Kickstart files"| C1["Controller 1:<br/>bootable"]
+    KD -->|"mounts the<br/>boot volume"| C1
+    DD -->|"mounts more<br/>volumes"| C2["Controller 2: visible in<br/>Workbench, not bootable"]
+```
+
+*Three places for a disk driver. That amigaboot reaches only disks with a driver in U-Boot is our conclusion: its only access to disks is a table of functions that U-Boot offers. See [Firmware and amigaboot](firmware_and_amigaboot.md).*
+
+---
+
 ## On Other Machines
 
 From the kernel on, the story is the same everywhere: the emulated Pegasos II, Sam460ex and Classic Amiga print the same milestones in the same order. What differs is the way to the kernel. The Pegasos II has Open Firmware and a loader of its own, and on a Classic Amiga a 68k program under the old Kickstart starts the kernel directly.[^machines]
@@ -126,22 +144,42 @@ From the kernel on, the story is the same everywhere: the emulated Pegasos II, S
 
 The addresses are compared in [Kernel Cold Start](kernel_coldstart.md#on-other-machines), and [Classic PowerPC Cards](../01_hardware/classic_powerpc.md) follows the hand-over from the 68k.
 
-## Where Classic Knowledge Misleads
+---
 
-| Topic | 3.x on a 68k Amiga | AmigaOS 4 on the X5000 |
+## Compared with AmigaOS 3.x and Other Systems
+
+A 68000 Amiga had its Kickstart in ROM at a fixed address, linked at the factory for one kind of hardware. AmigaOS 4 runs on boards with different processors and controllers, and its modules are updated one by one. So the ROM became a drawer of files, and the link step moved to your machine.
+
+| Topic | 3.x on a 68k Amiga[^old] | AmigaOS 4 on the X5000 |
 |---|---|---|
-| Kickstart | mask ROM or EPROM at 0xF80000 | files in `SYS:Kickstart/`, linked at every boot |
+| Kickstart | ROM of 512 KB at 0xF80000 | files in `SYS:Kickstart/`, linked at every boot |
 | Who links the modules | the ROM build at the factory | the loader, on your machine |
 | Reset | CPU fetches its vector from ROM | the P5020 reads a microSD card |
-| Hardware set-up before exec | minimal: overlay off, chip select | DDR, PCI Express, SATA, USB in U-Boot |
+| Hardware set-up before exec | minimal: the copy of the ROM at address 0 is switched off | DDR, PCI Express, SATA, USB in U-Boot |
 | Choice of the Kickstart | change the ROM or use a kick tool | choose a partition or a `LABEL` |
 | Resident flags | COLDSTART, SINGLETASK, AFTERDOS | the same three passes, same structure |
-| Boot code of a disk | 68k code in the boot block | only if the partition declares boot blocks; otherwise dos.library is started directly |
+| Boot code of a disk | floppy: 68k code in the boot block; hard disk: usually boot code in the ROM of its controller | only if the partition declares boot blocks; otherwise dos.library is started directly |
 | Early Startup Control | both mouse buttons | both mouse buttons or Help, but also a separate U-Boot menu |
 
 The last three rows sound familiar on purpose. RomTags, priorities, `strap`, boot nodes and `S:Startup-Sequence` still work as in the ROM Kernel Manuals. The part below exec was replaced and the part above it was kept, in our view because third-party software depends on it.
 
-If you come from Linux, you expect one kernel image, a device tree and an initial RAM disk. The nearest equivalents are the linked Kickstart image, a kernel **built for one board** instead of a device tree, and the module list. amigaboot does pass a flattened device tree (FDT), but all it contains is a `/memory` node.
+### Modern Equivalents
+
+If you come from Linux, you expect one kernel image, a device tree and an initial RAM disk. These are the nearest equivalents:
+
+| AmigaOS 4 on the X5000 | Linux on a similar board | Where the comparison ends[^linux] |
+|---|---|---|
+| U-Boot | U-Boot | the same program, in a version with an added menu and the command `boota` |
+| amigaboot with the kicklayout | GRUB with `grub.cfg` | amigaboot loads some fifty files, not a kernel and one RAM disk |
+| loader | the linker that built the kernel | it runs at every boot, not once when the kernel is built |
+| kernel | kernel image | **built for one board** instead of reading its devices from a device tree |
+| Kickstart modules | drivers built into the kernel, or loaded from the initial RAM disk | they are linked sections in memory, not files in a mounted volume |
+| resident priorities | the order of initcalls | visible in each module as one signed number |
+| `S:Startup-Sequence` | an `rc` script before the time of systemd | no dependencies between services, no supervision |
+
+amigaboot does pass a flattened device tree (FDT), but all it contains is a `/memory` node.
+
+---
 
 ## Example: Report How the System Was Started
 
@@ -198,6 +236,8 @@ SYS: is ADH0:
 
 The three counts need not add up to the total. A module can belong to two passes, as one does here, and 16 others belong to none: they start on demand.
 
+---
+
 ## Which Stage Do You Need to Change?
 
 | Goal | Change | Do not change |
@@ -210,24 +250,48 @@ The three counts need not add up to the total. A module can belong to two passes
 
 Put code into the Kickstart only when it must run before the boot volume is mounted. Everything else is easier to update and easier to repair from disk.
 
+---
+
+## Best Practices
+
+1. Keep one configuration that works, and test new Kickstart files in a second `LABEL` or on a second partition.
+2. Capture the serial port from power-on; a log that begins later does not show the stage that failed.
+3. Back up the boot card as well as the hard disk.
+4. Compare your log with the milestones above before you replace a file.
+5. Put code on disk, not into the Kickstart, unless the boot volume cannot be mounted without it.
+
+---
+
 ## Pitfalls
 
-### A Disk Backup Does Not Contain the Firmware
+### 1. The Backup Without the Firmware
 
 You image the hard disk, the card dies, you write a new one, and the machine does not boot. U-Boot, its variables and amigaboot exist only on the card. Without the saved variables, U-Boot falls back to built-in defaults that know nothing about AmigaOS and, as far as the default environment in the binary shows, try to load a Linux kernel over the network. Image both, the disk and the card.
 
-### No Serial Output Does Not Prove a Dead Kernel
+### 2. The Silent Kernel
 
-There is no output, so you replace the kernel, and nothing changes. The loader reports an error and then loops forever, and the serial log can be switched off; both look like a dead kernel. Capture the serial port from power-on. U-Boot, amigaboot, loader and kernel each have a banner or a message style of their own.
+There is no serial output, so you replace the kernel, and nothing changes. Silence does not prove a dead kernel. The loader reports an error and then loops forever, and the serial log can be switched off; both look like a dead kernel. Capture the serial port from power-on. U-Boot, amigaboot, loader and kernel each have a banner or a message style of their own.
 
-### Timing the Boot in an Emulator
+### 3. The Boot Time from an Emulator
 
 The emulated X5000 used here jumps straight to the loader and skips stages 0 to 2. The order of events is that of the real modules, the durations are not. Use emulation to learn about order and structures, and a real board to measure time.
+
+---
+
+## FAQ
+
+**Can I have two versions of AmigaOS on one machine?** Yes. Each partition can have its own `Kickstart` drawer, and amigaboot lists all it finds, see [Firmware and amigaboot](firmware_and_amigaboot.md).
+
+**Is there a kernel for all machines?** No. Each board has its own kernel file. Programs and libraries are common.
+
+---
 
 ## What Is Not Known
 
 - U-Boot in the version `2018-10-05` was released later for the board. Whether it kept the card layout of the 2016 version is not confirmed by a dump.
 - An X5000 with FE Update 2 and its hotfix has exec 54.30. The stages are the same, but the addresses in this section were measured with 53.89.
+
+---
 
 ## References
 
@@ -251,3 +315,5 @@ The emulated X5000 used here jumps straight to the loader and skips stages 0 to 
 [^log]: Log of the debug kernel 53.89 on the emulated X5000, `debuglevel=7`. Lines are shortened.
 [^serial]: The role of `serial` was read in the disassembly; the memory buffer and `C:DumpDebugBuffer` are described on the [Debug Kernel](https://wiki.amigaos.net/wiki/Debug_Kernel) page.
 [^machines]: Logs of the three emulated machines, and the Kicklayouts of the Final Edition discs. The emulated Pegasos II starts with substitutes for its firmware and for `amigaboot.of`, so its first two stages are known only from the disc and the documentation.
+[^old]: [memory map of the A3000](http://amigadev.elowar.com/read/ADCD_2.1/Hardware_Manual_guide/node00D4.html), [reset](http://amigadev.elowar.com/read/ADCD_2.1/Hardware_Manual_guide/node0171.html), [boot process of 3.x](http://amigadev.elowar.com/read/ADCD_2.1/Devices_Manual_guide/node007C.html), [`exec/resident.h`](http://amigadev.elowar.com/read/ADCD_2.1/Includes_and_Autodocs_3._guide/node0643.html) and [Early Startup in the AmigaOS manual](https://wiki.amigaos.net/wiki/AmigaOS_Manual:_Early_Startup); a kick tool is [SKick](https://generic.aminet.net/util/boot/skick346.readme).
+[^linux]: [U-Boot](https://docs.u-boot.org/en/latest/usage/cmd/bootm.html), [GRUB manual](https://web.archive.org/web/2023/https://www.gnu.org/software/grub/manual/grub/grub.html), [initramfs](https://docs.kernel.org/filesystems/ramfs-rootfs-initramfs.html), [booting PowerPC with a device tree](https://docs.kernel.org/arch/powerpc/booting.html), the order of initcalls in [`init/main.c`](https://github.com/torvalds/linux/blob/master/init/main.c), and [boot(7)](https://man7.org/linux/man-pages/man7/boot.7.html) for the scripts.

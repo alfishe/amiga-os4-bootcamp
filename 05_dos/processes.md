@@ -1,14 +1,62 @@
 [← Home](../README.md) · [DOS](README.md)
 
-# Processes
+# Processes — Children, Death Messages, Launching Programs
 
 <!-- type: concept -->
 
 > **Applies to**: AmigaOS 4.1 FE; described for dos.library 53.158. Functions of V54 are marked
 
-A program starts a helper with `CreateNewProcTags()` and later returns from `main()`. If the helper still runs, it now executes code from memory that the parent has given back. In a test the whole system froze.[^freeze] There is no segmentation fault that ends just the helper: all processes share one address space, and a "child" on AmigaOS is in fact a thread with DOS on top.
+## Overview
+
+A *process* is the unit in which AmigaOS runs a program. It is a [task](../03_exec/tasks_and_scheduling.md), the thing that exec gives processor time to, plus everything that dos.library needs: a current directory, input and output streams, variables and an error code. A shell command, a Workbench program and a background helper of your own are all processes.
+
+You create one for two reasons. Either a part of your program shall work beside the rest, a long calculation behind a window for example, and then you call `CreateNewProcTags()` with a function of your own. Or you want to run another program, and then you call `SystemTags()` with a command line.
+
+All processes share one address space. A "child" on AmigaOS is therefore not like a child process on Linux, but like a thread with DOS on top. That makes sharing data easy, and it makes the end dangerous: if a program returns from `main()` while its helper still runs, the helper executes code from memory that the parent has given back. In a test the whole system froze.[^freeze] No segmentation fault ends just the helper.
 
 Starting a process is easy, then. Knowing that it has ended is the hard part. In 3.x every program invented its own handshake: a message as the last act of the child, `Forbid()` before it, and hope. If the child crashed, the message never came. OS 4 moves this into dos.library. DOS itself sends a **death message** with the return code, whatever happened to the child.
+
+You should know signals and message ports ([Messages and Signals](../03_exec/messages_and_signals.md)) and the basics of DOS ([dos.library Overview](dos_overview.md)). What the library does inside is the subject of [Inside dos.library](dos_internals.md).
+
+---
+
+## Basic Use
+
+```c fragment
+/* Excerpt: port is a message port of this program, worker() a function in it */
+struct DeathMessage death = { 0 };
+death.dm_Msg.mn_ReplyPort = port;
+death.dm_Msg.mn_Length    = sizeof(death);
+
+if (IDOS->CreateNewProcTags(
+        NP_Start,                worker,     /* runs in the new process */
+        NP_Name,                 "my worker",
+        NP_Child,                TRUE,       /* belongs to this process */
+        NP_StackSize,            65536,
+        NP_NotifyOnDeathMessage, &death,     /* DOS sends it at the end */
+        TAG_DONE) != NULL) {
+    /* ... do something else ... */
+    IExec->WaitPort(port);                   /* the worker has ended */
+    IExec->GetMsg(port);
+}
+```
+
+The child ends by returning from its function. The death message then arrives at the port, with the return value in `dm_ReturnCode`. Until it is there, the parent must not leave `main()`. A [complete program](#complete-example-a-worker-pool) with several workers follows below.
+
+### Which Call for Which Purpose?
+
+Choose by what the new process should see:
+
+| Task | Way |
+|---|---|
+| command line, with redirection and scripts | `SystemTags()` |
+| as if its icon had been double-clicked | `OpenWorkbenchObject()` of workbench.library |
+| with a Workbench message under your control | `WBStartup` message, by hand |
+| loaded segment list, in your own process | `RunCommand()` |
+| own function, with DOS | `CreateNewProcTags()` |
+| own function without DOS | `CreateTaskTags()` of exec, see [Tasks and Scheduling](../03_exec/tasks_and_scheduling.md) |
+
+---
 
 ## Task, Process, Shell Process
 
@@ -24,26 +72,7 @@ Starting a process is easy, then. Knowing that it has ended is the hard part. In
 
 Never remove a process with `DeleteTask()`, or its locks and files stay open forever. It ends by returning from its start function. [Tasks and Scheduling](../03_exec/tasks_and_scheduling.md) describes how it gets the processor in between.
 
-Whichever way you start something, you arrive at the same code inside DOS:[^flow]
-
-```mermaid
-flowchart TD
-    S["SystemTags(): command line"] --> C["CreateNewProcTags()"]
-    O["old: Execute(), CreateProc()"] --> C
-    C --> E["new process: enters the<br/>process list, NP_EntryCode"]
-    E --> I["Internal_RunCommand():<br/>allocate the user stack"]
-    R["RunCommand(): same process"] --> I
-    I --> F["start function(args, length, SysBase)"]
-    F -->|"RunCommand()"| B["return code to the caller,<br/>the process goes on"]
-    F -->|"new process"| X["NP_ExitCode, then NP_FinalCode"]
-    X --> Q["leaves the process list"]
-    Q --> K["DOS cleanup: streams, locks, variables"]
-    K --> W["wait until no child made<br/>with NP_Child is left"]
-    W --> U["unload the code"]
-    U --> D["death message, then death signal"]
-```
-
-`RunCommand()` shares only the middle part: it returns to its caller, and nothing of the process is cleaned up. The last steps hold two surprises. The process is missing in the process list before its streams are closed. And the wait for the children comes so late that `NP_Child` alone does not protect you, as shown [below](#what-np_child-does-and-does-not-do). [Inside dos.library](dos_internals.md#the-order-of-the-cleanup) has the complete list of steps.
+---
 
 ## What a New Process Gets
 
@@ -54,6 +83,7 @@ flowchart TD
 | Input, output | newly opened `NIL:` | `NP_Input`, `NP_Output` |
 | Error stream | `ZERO` | `NP_Error`, `NP_CloseError` |
 | Current directory | copy of the parent's | `NP_CurrentDir` |
+| Program directory (`PROGDIR:`) | copy of the parent's | `NP_ProgramDir` |
 | Local variables | copied | `NP_CopyVars`, `NP_LocalVars` |
 | CLI structure | none | `NP_Cli` |
 | Arguments | pointer is `NULL`, length −1 | `NP_Arguments` |
@@ -78,6 +108,33 @@ In the emulator, `CreateNewProcTags()` returned after 1.2 to 2.2 ms, and in all 
 
 On success `IoErr()` returns the process ID, from 51.94 on. It is never 0, and no two running processes have the same.
 
+---
+
+## From the Call to the Cleanup
+
+Whichever way you start something, you arrive at the same code inside DOS:[^flow]
+
+```mermaid
+flowchart TD
+    S["SystemTags(): command line"] --> C["CreateNewProcTags()"]
+    O["old: Execute(), CreateProc()"] --> C
+    C --> E["new process: enters the<br/>process list, NP_EntryCode"]
+    E --> I["Internal_RunCommand():<br/>allocate the user stack"]
+    R["RunCommand(): same process"] --> I
+    I --> F["start function(args, length, SysBase)"]
+    F -->|"RunCommand()"| B["return code to the caller,<br/>the process goes on"]
+    F -->|"new process"| X["NP_ExitCode, then NP_FinalCode"]
+    X --> Q["leaves the process list"]
+    Q --> K["DOS cleanup: streams, locks, variables"]
+    K --> W["wait until no child made<br/>with NP_Child is left"]
+    W --> U["unload the code"]
+    U --> D["death message, then death signal"]
+```
+
+`RunCommand()` shares only the middle part: it returns to its caller, and nothing of the process is cleaned up. The last steps hold two surprises. The process is missing in the process list before its streams are closed. And the wait for the children comes so late that `NP_Child` alone does not protect you, as shown [below](#what-np_child-does-and-does-not-do). [Inside dos.library](dos_internals.md#the-order-of-the-cleanup) has the complete list of steps.
+
+---
+
 ## How a Process Ends
 
 A child with all hooks set goes through these stations:
@@ -92,6 +149,8 @@ A child with all hooks set goes through these stations:
 ```
 
 `NP_FinalCode` belongs to the parent and is restored if the child changes it; `NP_ExitCode` may be overwritten by foreign code. In the emulator the message arrived 1.6 to 2.9 ms after the child's function had returned, once after 19 ms.
+
+### Six Ways to Learn of the End
 
 The parent has six ways to learn of the end, and they differ in what happens when the child crashes:[^ways]
 
@@ -136,6 +195,8 @@ sequenceDiagram
 ```
 
 The tag is a safety net for the code only. Always wait before leaving `main()`.
+
+---
 
 ## Complete Example: A Worker Pool
 
@@ -255,17 +316,11 @@ The workers are stopped by a flag in the job, not by a signal through a process 
 
 Their lower priority keeps the calculation from blocking the desktop. Do not expect the pool to be faster than one process, though. AmigaOS 4.1 uses one CPU core, see [Tasks and Scheduling](../03_exec/tasks_and_scheduling.md); a pool makes a program responsive.
 
+---
+
 ## Starting Other Programs
 
-Do not load a foreign program with `LoadSeg()` and start it with `CreateNewProcTags()`. Programs expect either a CLI structure or a Workbench startup message. The function provides neither, and startup code without a CLI waits for a message forever. Choose by what the program should see:
-
-| Task | Way |
-|---|---|
-| command line, with redirection and scripts | `SystemTags()` |
-| as if its icon had been double-clicked | `OpenWorkbenchObject()` of workbench.library |
-| with a Workbench message under your control | `WBStartup` message, by hand |
-| loaded segment list, in your own process | `RunCommand()` |
-| own function | `CreateNewProcTags()` |
+Do not load a foreign program with `LoadSeg()` and start it with `CreateNewProcTags()`. Programs expect either a CLI structure or a Workbench startup message. The function provides neither, and startup code without a CLI waits for a message forever. The table under [Which Call for Which Purpose?](#which-call-for-which-purpose) lists the right ways.
 
 `OpenWorkbenchObject()` can return success although the program could not be launched.[^owo]
 
@@ -278,7 +333,8 @@ Do not load a foreign program with `LoadSeg()` and start it with `CreateNewProcT
 | Not startable | −1 | −1 |
 | `IoErr()` on success | not useful | PID, from 51.77 |
 | Streams you pass | stay open, you close them | **closed** by DOS, input and output; an error stream from `SYS_Error` only with `SYS_CloseError, TRUE` |
-| Streams you do not pass | the parent's are used | the parent's are used **and closed** |
+| Input or output you do not pass | the parent's are used | the parent's are used **and closed** |
+| Error stream you do not pass | the parent's is used | none (`ZERO`); it is not inherited |
 
 The rows about streams are the ones that hurt. If the asynchronous call returns −1, all file handles that you passed still belong to you. If it returns 0, they no longer do.[^system]
 
@@ -363,7 +419,9 @@ ended
 
 Before 54.121 a process that was just created may not be in the list yet; a shell started with `SystemTags()` was found at once.[^scan] Polling with `Delay()` keeps the example short. In a real program, `NotifyProcListChange()` sends you a signal for each change.
 
-## When to Use What
+---
+
+## When to Use a Process, and When Not
 
 | Situation | Use |
 |---|---|
@@ -372,10 +430,29 @@ Before 54.121 a process that was just created may not be in the list yet; a shel
 | very many small jobs | a fixed pool and a message port; creation costs about 2 ms in the emulator |
 | helper that outlives the program | separate program through `SystemTags()`; not `NP_Child` |
 | no DOS needed at all | task |
+| one large copy beside a user interface | child process, or `AsyncIOTags()` from Update 2 on, see [Inside dos.library](dos_internals.md#asynchronous-io) |
+
+A second process does not make a calculation faster, since AmigaOS 4.1 uses one CPU core. It helps when something must wait or calculate while the program still answers its user.
+
+---
+
+## Best Practices
+
+1. Give every child a death message, and count the messages before you leave `main()`.
+2. Set `NP_Child, TRUE` as a safety net, not as a replacement for waiting.
+3. State `NP_StackSize`; the default is the size of the parent's stack.
+4. Pass data with `NP_EntryData`, not through a global variable.
+5. Return from the start function; never call `exit()`, `DeleteTask()` or `RemTask()` for a process.
+6. Use the return codes `RETURN_OK` to `RETURN_FAIL`, and `SetIoErr()` for the reason.
+7. Refer to a foreign process by its PID, and touch its structure only inside a `ProcessScan()` hook.
+8. Pass both streams to an asynchronous `SystemTags()`, and do not close them after success.
+9. Let long work check a stop flag or Ctrl-C.
+
+---
 
 ## Pitfalls
 
-### 1. Leaving `main()` Early
+### 1. The Early Exit: Leaving `main()` While a Child Runs
 
 ```c fragment
 /* WRONG: excerpt */
@@ -385,17 +462,38 @@ if (!OpenWindow())
 
 **Why it fails**: the normal path waits for the child, the error path does not. The machine can freeze.
 
-**Right**: one exit point that stops and awaits all children, or start the children last.
+```c fragment
+/* RIGHT: excerpt. One exit point that stops and awaits all children */
+if (!OpenWindow()) {
+    rc = RETURN_FAIL;
+    job.stop = TRUE;
+}
+/* ... */
+while (running > 0) {
+    IExec->WaitPort(port);
+    while (IExec->GetMsg(port) != NULL)
+        running--;
+}
+return rc;
+```
 
-### 2. `exit()` in a Child
+Or start the children last, when nothing else can fail.
 
-**Wrong**: `exit(0)` in the start function, also hidden in an `assert()` or in a library's error handler.
+### 2. The Borrowed Cleanup: `exit()` in a Child
 
-**Why it fails**: `exit()` runs the parent's cleanup, while the parent still works.
+```c fragment
+/* WRONG: excerpt, in the start function of a child */
+if (error)
+    exit(RETURN_ERROR);
 
-**Right**: `return`.
+/* RIGHT */
+if (error)
+    return RETURN_ERROR;
+```
 
-### 3. An Own Handshake Under `Forbid()`
+**Why it fails**: `exit()` runs the parent's cleanup, while the parent still works. It can also hide in an `assert()` or in a library's error handler.
+
+### 3. The Home-Made Goodbye: an Own Handshake Under `Forbid()`
 
 ```c fragment
 /* WRONG: excerpt, the 3.x pattern at the end of a child */
@@ -406,9 +504,9 @@ return 0;
 
 **Why it fails**: the DOS cleanup after `return` calls `UnLock()` and `Close()`. They can wait, and `Wait()` breaks the `Forbid()`. The parent runs and unloads the code.[^forbid]
 
-**Right**: the death message.
+**Right**: `NP_NotifyOnDeathMessage`, as under [Basic Use](#basic-use). DOS sends it after the cleanup.
 
-### 4. Asynchronous `SystemTags()` Without Streams
+### 4. The Stolen Streams: Asynchronous `SystemTags()` Without Streams
 
 ```c fragment
 /* WRONG: excerpt. DOS closes the Input() and Output() of this process */
@@ -421,41 +519,68 @@ IDOS->SystemTags("Copy a b", SYS_Asynch, TRUE,
 
 The same handle for input and output is wrong as well: it is closed twice.
 
-### 5. Arguments Without Input
+### 5. The Homeless Arguments: `NP_Arguments` Without Input
 
-**Wrong**: `NP_Input, ZERO` together with `NP_Arguments`.
+```c fragment
+/* WRONG: excerpt */
+IDOS->CreateNewProcTags(NP_Start, worker, NP_Input, ZERO,
+                        NP_Arguments, "FILE=x\n", TAG_DONE);
+
+/* RIGHT: without NP_Input, a NIL: handle is opened */
+IDOS->CreateNewProcTags(NP_Start, worker,
+                        NP_Arguments, "FILE=x\n", TAG_DONE);
+```
 
 **Why it fails**: DOS puts the argument string into the buffer of the input handle, for `ReadArgs()`. There is none.
 
-**Right**: leave `NP_Input` out. A `NIL:` handle is opened.
+### 6. The Reserved −1: Return Values Outside the Convention
 
-### 6. Return Values Outside the Convention
+```c fragment
+/* WRONG: excerpt, as in many C programs */
+return -1;
 
-**Wrong**: return −1 for "error", as many C programs do.
+/* RIGHT */
+IDOS->SetIoErr(ERROR_NO_FREE_STORE);
+return RETURN_ERROR;
+```
 
-**Why it fails**: −1 is reserved for "could not be started". `RunCommand()` changes it to `RETURN_FAIL` (20). The death message of a child made with `CreateNewProcTags()` still contains the −1.[^minusone]
+**Why it fails**: −1 is reserved for "could not be started". `RunCommand()` changes it to `RETURN_FAIL` (20). The death message of a child made with `CreateNewProcTags()` still contains the −1.[^minusone] Use `RETURN_OK`, `RETURN_WARN`, `RETURN_ERROR` and `RETURN_FAIL`.
 
-**Right**: `RETURN_OK`, `RETURN_WARN`, `RETURN_ERROR`, `RETURN_FAIL`, and the reason through `SetIoErr()`.
+---
 
-## Compared With 3.x and Linux
+## Compared With Other Systems
 
 All functions of 3.x exist, and `CreateNewProc()` accepts its old tags; `NP_Entry` is now an alias of `NP_Start`. New are the child relation, death notification, the PID, entry and final code, and variables by tag. Two old friends have lost their use: `CreateProc()` is only a stub that creates a bare process, and `Exit()` is not available to native code.
 
-If you come from Linux, translate like this:
+| Linux and POSIX | AmigaOS 3.x | AmigaOS 4 | Where the comparison ends[^others] |
+|---|---|---|---|
+| `fork()` | does not exist | does not exist | |
+| `pthread_create()`, `pthread_join()` | `CreateNewProc()`, own handshake | `CreateNewProcTags()`, death message | the child is a full process with its own directory and streams |
+| `waitpid()` | none | death message | there are no zombies, a result that nobody asked for is lost |
+| `posix_spawn()`, `system()` | `SystemTagList()` | `SystemTags()` | the program runs in the same address space |
+| `kill(pid, SIGINT)` | `Signal()` with a task pointer | Ctrl-C signal through `ProcessScan()` | the program must check for it |
+| `kill(pid, SIGKILL)` | `RemTask()`, very dangerous for another task | no safe equivalent | |
+| own address space | shared | shared | a child can damage everything |
 
-| Linux | AmigaOS 4 |
-|---|---|
-| `fork()` | does not exist |
-| `pthread_create()`, `pthread_join()` | `CreateNewProcTags()`, death message |
-| `waitpid()` | death message; there are no zombies, a result that nobody asked for is lost |
-| `posix_spawn()`, `system()` | `SystemTags()` |
-| `kill(pid, SIGINT)` | Ctrl-C signal through `ProcessScan()`; the program must check for it |
-| `kill(pid, SIGKILL)` | no safe equivalent |
-| own address space | shared; a child can damage everything |
+---
+
+## FAQ
+
+**Is there a difference between a thread and a process?** Only in what you start. Your own function in a new process is what other systems call a thread; it shares memory, but has its own current directory and streams.
+
+**Can I kill a process that hangs?** Not safely. Its locks, files and memory would stay behind, and a semaphore it holds stays taken. Send Ctrl-C and let the program end itself.
+
+**How do I get the return code of a background command?** Call `SystemTags()` synchronously in a child of your own; see [Synchronous and Asynchronous](#systemtags-synchronous-and-asynchronous).
+
+**Why does my program take six seconds to close?** It probably left a child behind; see [Inside dos.library](dos_internals.md#waiting-for-children-has-a-coarse-clock).
+
+---
 
 ## What Is Not Known
 
 Whether an inherited 8 MiB stack takes physical memory at creation. What `WaitForChildExit()` does when the child crashes. What creating a process costs on real hardware.
+
+---
 
 ## References
 
@@ -481,3 +606,4 @@ Whether an inherited 8 MiB stack takes physical memory at creation. What `WaitFo
 [^scan]: `dos.doc/ProcessScan`; the shell was found in our run of the example with 53.158.
 [^forbid]: Explained in `dos.doc/CreateNewProc`.
 [^minusone]: `dos.doc/RunCommand` for the conversion; the death message was observed.
+[^others]: For 3.x: [dos.library autodocs of 3.x](http://amigadev.elowar.com/read/ADCD_2.1/Includes_and_Autodocs_3._guide/node0138.html) (`CreateNewProc`, `SystemTagList`), [`RemTask()`](http://amigadev.elowar.com/read/ADCD_2.1/Includes_and_Autodocs_3._guide/node0234.html) and [`dos/dostags.h`](http://amigadev.elowar.com/read/ADCD_2.1/Includes_and_Autodocs_3._guide/node0658.html), whose `NP_NotifyOnDeath` never worked. For Linux and POSIX: [fork(2)](https://man7.org/linux/man-pages/man2/fork.2.html), [pthread_create(3)](https://man7.org/linux/man-pages/man3/pthread_create.3.html), [pthread_join(3)](https://man7.org/linux/man-pages/man3/pthread_join.3.html), [wait(2)](https://man7.org/linux/man-pages/man2/wait.2.html), [posix_spawn(3)](https://man7.org/linux/man-pages/man3/posix_spawn.3.html), [system(3)](https://man7.org/linux/man-pages/man3/system.3.html), [kill(2)](https://man7.org/linux/man-pages/man2/kill.2.html) and [signal(7)](https://man7.org/linux/man-pages/man7/signal.7.html).

@@ -1,22 +1,50 @@
 [← Home](../README.md) · [Driver Development](README.md)
 
-# Driver Models — Which Kind of Module Your Hardware Needs
+# Driver Models — Contracts, Loading and Hardware Access by Device Class
 
 <!-- type: concept -->
 
 > **Applies to**: AmigaOS 4.1 Final Edition, mainly the drivers of an AmigaOne X5000 with FE Update 1. Classic Amiga, Pegasos II and Sam460ex are named where they differ
 
-Put a new PCI card into an AmigaOS 4 machine, copy its driver to `DEVS:`, reboot, and nothing happens. No part of the system walks the PCI bus, matches IDs and opens drivers. There is no common driver structure, no device tree of bound hardware, and nobody calls a `probe()` as in Linux. Only USB matches devices with drivers by itself.
+## Overview
 
-Each class of hardware has its own contract instead, and only some of these contracts are Exec devices. A SATA driver is an Exec device. A graphics driver is a library that ends in `.chip`, an audio driver a library that another device opens. A USB function driver is a library that runs as a process, and a joystick driver a library that is read from a timer interrupt. So the first question for a new driver is which contract it has to fulfill, and who will call it.
+A driver is a module that knows one piece of hardware and offers it to the rest of the system in a form that others can use. This page is the starting point if you want to write one, or if you want to know which file on your disk serves which hardware. It answers three questions for each class of hardware: what kind of module the driver is, who loads it and when, and how it finds its card.
 
-What all classes share is small:[^common]
+These answers differ from class to class, because AmigaOS 4 has no common driver model. Each class has its own **contract**, that is, a set of functions or commands that somebody else expects from the driver. Only some of these contracts are Exec devices. A SATA driver is an Exec device. A graphics driver is a library that ends in `.chip`, an audio driver a library that another device opens. A USB function driver is a library that runs as a process, and a joystick driver a library that is read from a timer interrupt.
+
+The classes grew at different times, and each came with its own framework: Picasso96 for graphics, AHI for sound, SANA-II for networks. AmigaOS 4 kept these frameworks and put a new hardware layer below them, but it did not unify them.
+
+This has a consequence that programmers from other systems do not expect. Put a new PCI card into the machine, copy its driver to `DEVS:`, reboot, and nothing happens. No part of the system walks the PCI bus, matches IDs and opens drivers, and nobody calls a `probe()` as in Linux. Only USB matches devices with drivers by itself. For everything else you hook the driver into the framework of its class.
+
+You should know what a library and an interface are ([Libraries and Interfaces](../03_exec/libraries_and_interfaces.md)) and how a program uses a device ([The Device Model](../09_devices/device_model.md)). Four of the contracts are built step by step in other articles: [an Exec device](exec_device_skeleton.md), [a PCI driver core](pci_drivers.md), [an AHI driver](audio_drivers.md) and [a USB function driver](usb_function_driver.md).
+
+---
+
+## What All Drivers Share
 
 1. Every native driver is an ELF module with a **resident tag** and at least one **interface**. A device exports a manager interface called `__device`, a library exports `__library`. On a Classic Amiga some 68k drivers remain, without interfaces: `trackdisk.device` 52.3, `scsi.device` 52.5 and `paula.audio` 4.33.
-2. Hardware on PCI is found through the `pci` interface of expansion.library. Hardware inside the P5020 is not enumerated at all; the driver knows the address.
-3. Interrupts go through one call, `IExec->AddIntServer()`, for PCI cards and on-chip units alike.
+2. Hardware on PCI is found through the `pci` interface of expansion.library. Hardware inside the P5020, the processor of the X5000, is not enumerated at all; the driver knows the address.
+3. Interrupts go through one call, `IExec->AddIntServer()`, for PCI cards and on-chip units alike.[^common]
 
-Four of the contracts are built step by step in other articles: [an Exec device](exec_device_skeleton.md), [a PCI driver core](pci_drivers.md), [an AHI driver](audio_drivers.md) and [a USB function driver](usb_function_driver.md).
+---
+
+## Choosing the Contract
+
+| You have | Write |
+|---|---|
+| A storage controller | an Exec device with the trackdisk and 64-bit commands, `HD_SCSICMD`, and an announcement to mounter.library |
+| A PCI network card | a SANA-II device in `DEVS:Networks` |
+| A sound card | an AHI library in `DEVS:AHI` and a mode file |
+| A USB gadget with a vendor protocol | a function driver, or an ordinary program that claims the interface |
+| A gamepad on USB | perhaps nothing: `Generic_usb.driver` may handle it; otherwise an AmigaInput driver |
+| A data acquisition card for one program | code in the program itself: `FindDeviceTags()`, `Lock()`, `AddIntServer()` need no driver module |
+| A graphics card | not possible from the SDK alone: `BoardInfo` is not documented |
+
+An Exec device is the right default when several tasks must share the hardware, or when existing software expects the class commands. It is the wrong tool when the callers want functions with several arguments and results: every operation has to be squeezed into an IORequest. Then a library, or a device with a `main` interface like `timer.device`, is the better shape.
+
+A module is not needed at all if one program uses the hardware alone. Start there: the code can move into a module later, and a restart of a program is faster than a reboot.
+
+---
 
 ## Who Calls Whom
 
@@ -84,6 +112,8 @@ struct DeviceManagerInterface
 
 A device may add interfaces of its own next to `__device`, and whether it does tells you much about its character. Drivers for a piece of hardware are plain command devices and export nothing else: `p5020sata.device`, `p50x0_eth.device`, `rtl8139.device`, `serial.device`, `keyboard.device`. The devices that also have a `main` interface are system services: `timer.device`, `input.device`, `console.device`, `clipboard.device`, `ramdrive.device`, `ahi.device`, `usbsys.device`, `diskimage.device`, `printtofile.device`. The one exception is the USB host controller driver, `*.usbhcd`, whose `main` interface manages endpoints.
 
+---
+
 ## Who Loads a Driver, and When
 
 The time of loading decides what a driver may use. The bold arrow is the border: to the left of it there is no DOS, no process and no file.
@@ -141,6 +171,8 @@ The same for each class, to look up:
 | Serial | `serial.device` in `DEVS:` | `OpenDevice()` or the port handler | first use |
 | Printer | `printer.device`, then a file in `DEVS:Printers` | `PRT:` or a program | first use |
 | Resources | resident module | nobody: `OpenResource()` only looks it up | cold start |
+
+---
 
 ## The Classes One by One
 
@@ -254,6 +286,8 @@ Resources give access to small shared pieces of hardware, such as `i2c.resource`
 
 `fsldma.resource`, the interface to the DMA engines of the P5020, is documented in the SDK for the X5000, but FE Update 1 does not have it. The X5000 kernels of FE Update 2 and 3 contain it ([Kernel and DOS History](../16_updates/kernel_dos_history.md)).
 
+---
+
 ## Interrupts, DMA and Buffers Compared
 
 | Class | Finds hardware by | Interrupt server | Who moves the data | Buffer handling |
@@ -274,24 +308,9 @@ The numbers are the *virtual* interrupt numbers that `AddIntServer()` takes, on 
 
 The column on buffers hides the most important difference between old and new drivers. Memory is not physically contiguous for a program in general, so a driver must translate the buffer page by page. The current API for it is `StartDMA()`, `GetDMAList()` and `EndDMA()`. But in the whole FE Update 1 installation only `p5020sata.device`, `p50x0_eth.device` and `eth3com.device` seem to use all three. The old way is a private contiguous buffer or a translation through the MMU interface; which of the two each of the others takes, we have not traced. A new driver should follow the three, not the majority. [PCI Drivers](pci_drivers.md) shows how.[^dma]
 
-## What Changed Against AmigaOS 3.x
+---
 
-The layers are the same as those of a well-equipped AmigaOS 3.x system with a graphics card. What disappeared is the custom chipset below them, and with it `trackdisk.device` for real floppies, `gameport.device`, `parallel.device` and `cd.device` on the X5000.
-
-| Topic | AmigaOS 3.x | AmigaOS 4 |
-|---|---|---|
-| Autoconfiguration | Zorro boards, `FindConfigDev()` | PCI scan by the kernel, `pci` interface |
-| Device entry | register-based vectors at negative offsets | `__device` interface with `Self` |
-| Interrupts | `INTB_PORTS`, Paula level | source of the machine's interrupt controller (MPIC on the X5000), number from `MapInterrupt()` |
-| DMA address | `CachePreDMA()` | `StartDMA()`; `CachePreDMA()` is obsolete since V50 |
-| Graphics | Picasso96 card and chip files as an add-on | the same architecture inside the system |
-| Audio | audio.device on Paula, AHI as an add-on | AHI is the system; `audio.device` 53.3 calls itself a "simple AHI wrapper" in its version text |
-| USB | third-party stacks | part of the Kickstart |
-| Hardware banging | common | no chipset to bang; other hardware belongs to its driver |
-
-This describes machines designed for PowerPC. On a Classic Amiga the chips and Zorro boards are still there, and so are their drivers: `trackdisk.device`, `scsi.device`, `gameport.device`, `parallel.device`, and an `audio.device` 53.2 that programs Paula. See [Hardware Access on a Classic Amiga](../01_hardware/classic_hardware_access.md#old-drivers-run-in-emulation).
-
-## A Complete Example: Which Drivers Are in Memory?
+## Complete Example: List the Drivers in Memory
 
 This program lists the driver modules in memory. It copies the facts between `Forbid()` and `Permit()` and prints afterwards, because output waits and a wait would break the exclusion.
 
@@ -380,41 +399,96 @@ library sb128.audio                5.23  open=1   native
 
 The open count shows use, not presence: `uhci.usbhcd` is resident with count 0 because the machine has no UHCI controller. `hub.usbfd` has 3 openers, and `hid.usbfd` has one opener for each input device.
 
-## When to Use Which Contract
+---
 
-| You have | Write |
-|---|---|
-| A storage controller | an Exec device with the trackdisk and 64-bit commands, `HD_SCSICMD`, and an announcement to mounter.library |
-| A PCI network card | a SANA-II device in `DEVS:Networks` |
-| A sound card | an AHI library in `DEVS:AHI` and a mode file |
-| A USB gadget with a vendor protocol | a function driver, or an ordinary program that claims the interface |
-| A gamepad on USB | perhaps nothing: `Generic_usb.driver` may handle it; otherwise an AmigaInput driver |
-| A data acquisition card for one program | code in the program itself: `FindDeviceTags()`, `Lock()`, `AddIntServer()` need no driver module |
-| A graphics card | not possible from the SDK alone: `BoardInfo` is not documented |
+## Best Practices
 
-An Exec device is the right default when several tasks must share the hardware, or when existing software expects the class commands. It is the wrong tool when the callers want functions with several arguments and results: every operation has to be squeezed into an IORequest. Then a library, or a device with a `main` interface like `timer.device`, is the better shape.
+1. Find out first who will call your driver; that decides its form.
+2. Take the function and command set from the header of the class, and implement the base set completely.
+3. Look for the hardware in the init function or in `Open()`, and fail cleanly when it is absent.
+4. Test your own chip first in every PCI interrupt server: lines are shared.
+5. Translate buffers with `StartDMA()`, `GetDMAList()` and `EndDMA()`.
+6. Use tasks instead of processes, and no DOS, in a driver that belongs into the Kickstart.
+7. Release everything in reverse order, and refuse `Expunge` while something is active.
+
+---
 
 ## Pitfalls
 
-### Expecting a Probe Callback
+### 1. Waiting for the Probe
 
 A PCI driver in `DEVS:` waits forever for the system to notice its card, because nothing walks the PCI devices and opens drivers. Hook into the loader of the class instead: a kicklayout entry, a mode file, an interface file.
 
-### Relying on DOS in a Kickstart Driver
+### 2. DOS Before DOS
+
+```c fragment
+/* Wrong in the init function of a Kickstart driver */
+DOSBase = IExec->OpenLibrary("dos.library", 53);
+if (DOSBase == NULL)
+    return NULL;            /* always taken during a cold start */
+```
 
 Storage, graphics and USB host drivers are initialized before DOS exists. If your init function opens dos.library and fails without it, the driver never starts. Treat dos.library as optional and use Exec tasks, not processes, for units.
 
-### Testing for a Device With FindName
+### 3. The Device That Is Not in the List
 
-Searching the device list for `serial.device` does not tell you whether the machine has a serial port, because disk-based devices appear only after the first open. Call `OpenDevice()` and handle the error.
+```c fragment
+/* Wrong: says "no" until somebody has opened the device */
+found = IExec->FindName(&base->DeviceList, "serial.device") != NULL;
 
-### Assuming the New Style Query Always Works
+/* Right: open it and look at the result */
+found = IExec->OpenDevice("serial.device", 0, io, 0) == 0;
+```
+
+Disk-based devices appear in the list only after the first open. If the open succeeds, close the device again.
+
+### 4. The Query as a Verdict
 
 A failed `NSCMD_DEVICEQUERY` does not mean "not a usable device". `p50x0_eth.device` rejects it and works, and `usbsys.device` answers it only in a request from `USBAllocRequest()` ([Device Model](../09_devices/device_model.md#new-style-devices)). Use the query to find *additional* commands, and keep the class's base set as the fallback.
 
-### What Linux Programmers Get Wrong
+### 5. The Forgotten Interrupt Server
 
-There is no `devm_` cleanup and no driver core reference that keeps a module loaded. If a driver is expunged with its interrupt server still installed, the next interrupt jumps into freed memory. A driver releases everything in the reverse order, and `Expunge` must refuse while something is active.
+If a driver is expunged with its interrupt server still installed, the next interrupt jumps into freed memory. Nothing cleans up for you, as `devm_` functions do in Linux, and no reference of a driver core keeps the module loaded. A driver releases everything in the reverse order, and `Expunge` must refuse while something is active.
+
+---
+
+## Compared With AmigaOS 3.x and Other Systems
+
+The layers are the same as those of a well-equipped AmigaOS 3.x system with a graphics card. What disappeared is the custom chipset below them, and with it `trackdisk.device` for real floppies, `gameport.device`, `parallel.device` and `cd.device` on the X5000.
+
+| Topic | AmigaOS 3.x | AmigaOS 4 |
+|---|---|---|
+| Autoconfiguration | Zorro boards, `FindConfigDev()` | PCI scan by the kernel, `pci` interface |
+| Device entry | register-based vectors at negative offsets | `__device` interface with `Self` |
+| Interrupts | `INTB_PORTS` or `INTB_EXTER`, Paula levels 2 and 6 | source of the machine's interrupt controller (MPIC on the X5000), number from `MapInterrupt()` |
+| DMA address | `CachePreDMA()` | `StartDMA()`; `CachePreDMA()` is obsolete since V50 |
+| Graphics | Picasso96 card and chip files as an add-on | the same architecture inside the system |
+| Audio | audio.device on Paula, AHI as an add-on | AHI is the system; `audio.device` 53.3 calls itself a "simple AHI wrapper" in its version text |
+| USB | third-party stacks | part of the Kickstart |
+| Hardware banging | possible, the chip registers are documented | no chipset to bang; other hardware belongs to its driver |
+
+This describes machines designed for PowerPC.[^old] On a Classic Amiga the chips and Zorro boards are still there, and so are their drivers: `trackdisk.device`, `scsi.device`, `gameport.device`, `parallel.device`, and an `audio.device` 53.2 that programs Paula. See [Hardware Access on a Classic Amiga](../01_hardware/classic_hardware_access.md#old-drivers-run-in-emulation).
+
+A driver author from Linux or Windows will look for these things:[^others]
+
+| You look for | Linux | Windows | AmigaOS 4 |
+|---|---|---|---|
+| Match a card with its driver | ID table and `probe()` | Plug and Play manager, INF file | only for USB; otherwise the driver searches |
+| List of all hardware | sysfs | Plug and Play device tree | none |
+| One form for all drivers | kernel module with a class interface | driver object with dispatch table | device, library or handler, by class |
+| Shared interrupt line | flag in `request_irq()` | declared resource | every line is shared |
+| Scatter-gather list | `dma_map_sg()` | `GetScatterGatherList()` | `StartDMA()`, `GetDMAList()` |
+| Protection between drivers | none in the kernel | none in the kernel | none |
+
+---
+
+## FAQ
+
+**Where do I put my driver file?** Where its framework looks: `DEVS:AHI` for audio, `DEVS:Networks` for a network card, `DEVS:USB/fd` for a USB function, the kicklayout for storage. The [table of classes](#who-loads-a-driver-and-when) lists all of them.
+
+**Must a driver be in the Kickstart?** Only if it is needed before dos.library runs, for example for the boot disk or the first screen.
+
+---
 
 ## References
 
@@ -444,3 +518,5 @@ There is no `devm_` cleanup and no driver core reference that keeps a module loa
 [^serial]: The table of machines from x5000-emu, `docs/x5000-peripherals.md` §3.4; the interrupt server from the kernel log of the emulated X5000. `parallel.device` was opened on four emulated machines.
 [^resources]: `i2cres.doc` and `fsldmares.doc`, compared with the resource list of the emulated X5000 with FE Update 1.
 [^dma]: Interrupts from the kernel log of the emulated X5000. For DMA every driver module was searched for calls at the interface offsets 672, 676 and 680, and for `CacheClearE()` at 492. `CachePreDMA()` is declared obsolete since V50 in `exec.doc/CachePreDMA`; the "AHI wrapper" is a text in the file of audio.device 53.3.
+[^old]: AmigaOS 3.x: [`FindConfigDev()`](http://amigadev.elowar.com/read/ADCD_2.1/Libraries_Manual_guide/node0417.html), [`BeginIO()`](http://amigadev.elowar.com/read/ADCD_2.1/Includes_and_Autodocs_3._guide/node0023.html), [`CachePreDMA()`](http://amigadev.elowar.com/read/ADCD_2.1/Includes_and_Autodocs_3._guide/node01F3.html); the [external interrupts](http://amigadev.elowar.com/read/ADCD_2.1/Hardware_Manual_guide/node0168.html) and the [sound hardware](http://amigadev.elowar.com/read/ADCD_2.1/Hardware_Manual_guide/node00D7.html) in the *Hardware Reference Manual*; [P96 driver development](https://wiki.icomp.de/wiki/P96_Driver_Development); [AHI 4.18](https://aminet.net/package/driver/audio/ahiusr_4.18); [Poseidon](https://aminet.net/package/driver/other/PoseidonMain) as an example of a USB stack.
+[^others]: Linux: [PCI drivers](https://docs.kernel.org/PCI/pci.html), [driver model and sysfs](https://docs.kernel.org/driver-api/driver-model/overview.html), [DMA API](https://docs.kernel.org/core-api/dma-api-howto.html), ["No memory protection"](https://docs.kernel.org/kernel-hacking/hacking.html). Windows: [device nodes and the device tree](https://learn.microsoft.com/en-us/windows-hardware/drivers/gettingstarted/device-nodes-and-device-stacks), [INF files](https://learn.microsoft.com/en-us/windows-hardware/drivers/install/overview-of-inf-files), [driver objects](https://learn.microsoft.com/en-us/windows-hardware/drivers/kernel/introduction-to-driver-objects), [resource descriptors](https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/wdm/ns-wdm-_cm_partial_resource_descriptor) for shared interrupts, [`GetScatterGatherList()`](https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/wdm/nc-wdm-pget_scatter_gather_list), [user mode and kernel mode](https://learn.microsoft.com/en-us/windows-hardware/drivers/gettingstarted/user-mode-and-kernel-mode).

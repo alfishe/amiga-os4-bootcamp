@@ -6,17 +6,52 @@
 
 > **Applies to**: AmigaOS 4.1 (V53) and later; measured on graphics.library 54.226
 
-Blend a half-transparent red over an empty bitmap with `CompositeTags()`, then blend the result over a window. The red comes out too dark. Nothing failed: the function takes colors with *straight* alpha as input and writes *premultiplied* colors as output, so the second pass multiplied by alpha again. If you remember one thing about this function, let it be this asymmetry. The autodoc mentions only half of it.[^measured]
+## Overview
 
-`CompositeTags()` is the public half of the machinery. It blends, scales, tints and maps triangles from one bitmap to another. The other half is the system compositor. Each window draws into a surface of its own, and `compose.task`, a task of intuition.library, blends the surfaces into the picture on the screen. That is why windows can be transparent, have shadows and arbitrary shapes, and need no refresh when uncovered.
+*Compositing* means that a picture is put together from several others, with transparency where wanted. AmigaOS 4.1 uses the word for two things, and this article covers both:
 
-AmigaOS 4.1 introduced both in 2008 for Radeon R100 and R200 cards. The Radeon HD families followed one after the other during 2012.[^history]
+- The **system compositor** builds the desktop. Each window draws into a bitmap of its own, its *surface*, and `compose.task`, a task of intuition.library, blends the surfaces into the picture on the screen. That is why windows can be transparent, have shadows and arbitrary shapes, and need no refresh when uncovered.
+- **`CompositeTags()`** is the function of graphics.library that does the blending, and programs may use it too. It blends, scales, tints and maps triangles from one bitmap to another, on the graphics processing unit (GPU) if the driver supports it.
 
-A card without hardware composition does not switch the compositor off. On an emulated Pegasos II and an emulated Sam460ex, a screen with `SA_Compositing` still gave its windows surfaces, and the CPU did the blending. Only on an emulated Classic with AGA did a window have no surface.[^software]
+Before, on AmigaOS 3.x, a window was a part of the screen bitmap. Moving it meant repairing the damage behind it, transparency was not possible, and scaling was the job of the simple `BitMapScale()`. AmigaOS 4.1 introduced compositing in 2008 for Radeon R100 and R200 cards. The Radeon HD families followed one after the other during 2012.[^history]
+
+If you only open windows, you get the first part without doing anything. For the second part you should know bitmaps, RastPorts and colors of the form 0xAARRGGBB ([Bitmaps and RastPorts](bitmaps_and_rastports.md)). The first two digits are *alpha*, the opacity of a pixel: 0xFF hides what is behind it, 0x00 is invisible.
+
+One property of `CompositeTags()` is good to know from the start. Blend a half-transparent red over an empty bitmap, then blend the result over a window, and the red comes out too dark. Nothing failed. The function takes colors with *straight* alpha as input and writes *premultiplied* colors, already multiplied by alpha, as output, so the second pass multiplied again. The autodoc mentions only half of this asymmetry; [The Alpha Rules](#the-alpha-rules) explain how to live with it.[^measured]
+
+---
+
+## Basic Use
+
+A transparent picture over an opaque one, at position 40, 30:
+
+```c fragment
+/* sprite has straight alpha, target is opaque; both were allocated with a friend. */
+uint32 err = IGraphics->CompositeTags(COMPOSITE_Src_Over_Dest, sprite, target,
+    COMPTAG_Flags,   COMPFLAG_IgnoreDestAlpha,      /* target stays opaque */
+    COMPTAG_OffsetX, 40,
+    COMPTAG_OffsetY, 30,
+    TAG_DONE);
+if (err != COMPERR_Success)
+    printf("CompositeTags failed: %lu\n", err);
+```
+
+A window that lets the desktop shine through needs one tag, and the compositor does the rest:
+
+```c fragment
+struct Window *win = IIntuition->OpenWindowTags(NULL,
+    WA_Title, "Half transparent", WA_Width, 300, WA_Height, 200,
+    WA_Opaqueness, 128,                             /* 0 to 255 */
+    TAG_DONE);
+```
 
 ---
 
 ## Part 1: The System Compositor
+
+Whether a screen is composited is a property of the screen, set by the user's preference or by the program that opens it.
+
+A card without hardware composition does not switch the compositor off. On an emulated Pegasos II and an emulated Sam460ex, a screen with `SA_Compositing` still gave its windows surfaces, and the CPU did the blending. Only on an emulated Classic with AGA did a window have no surface.[^software]
 
 ### Surfaces
 
@@ -35,7 +70,7 @@ On a composited Workbench every layer has a 32-bit ARGB bitmap of its own: windo
 
 *A program draws into a bitmap at the left; the monitor shows the one at the right. Between them, note the mask and opaqueness of window B, and that only the damaged rectangle reaches the screen bitmap. Window positions are examples, not to scale.*[^stack]
 
-### One Update of the Screen
+### How the Screen Is Updated
 
 ```mermaid
 sequenceDiagram
@@ -260,7 +295,7 @@ Line 2 shows the premultiplied result: the red component is 0x80, not 0xFF. Beca
 
 ---
 
-## When to Use What
+## When to Use What, and What Not
 
 | Goal | Choice |
 |---|---|
@@ -271,23 +306,75 @@ Line 2 shows the premultiplied result: the red component is 0x80, not 0xFF. Beca
 | Many layers with alpha, own effects | [Warp3D Nova](../07_3d/warp3d_nova.md) or [OpenGL ES 2](../07_3d/opengl_es2.md) |
 | Full-screen game with own buffers | Own screen, `SA_Compositing` FALSE: saves a surface and a pass |
 
+Reasons **not** to use `CompositeTags()`:
+
+- The copy is plain and opaque. `BltBitMap()` is simpler and has no alpha rules.
+- The result is a layer with alpha that will be blended again. No flag marks a source as premultiplied, see [The Alpha Rules](#the-alpha-rules).
+- The program must rotate pictures on machines without hardware composition. The triangle mode has no software path.
+- Source or destination is a `BMATags_UserPrivate` bitmap. The CPU does the work then.
+
 ---
 
-## Pitfalls
+## Best Practices
 
-### Chaining Results with Alpha
+1. Keep the final target opaque and pass `COMPFLAG_IgnoreDestAlpha`.
+2. Store pictures with straight alpha, not premultiplied.
+3. Position with `COMPTAG_OffsetX` and `COMPTAG_OffsetY`; use `COMPTAG_DestX` and its relatives only to clip.
+4. Test for `!= COMPERR_Success`, and use `COMPFLAG_HardwareOnly` while you develop.
+5. Convert unusual formats to ARGB first.
+6. Clip negative positions yourself, by moving the source rectangle.
+7. Do not keep large hidden windows open: each costs its full surface.
+
+---
+
+## Pitfalls and Antipatterns
+
+### The Double Multiplication
 
 ```c fragment
-/* Fragment: wrong. temp becomes premultiplied, the second call multiplies again. */
+/* Wrong: temp becomes premultiplied, the last call multiplies again. */
+IGraphics->CompositeTags(COMPOSITE_Src_Over_Dest, shadow, temp, TAG_DONE);
 IGraphics->CompositeTags(COMPOSITE_Src_Over_Dest, sprite, temp, TAG_DONE);
 IGraphics->CompositeTags(COMPOSITE_Src_Over_Dest, temp, window_bm, TAG_DONE);
 ```
 
-Edges and shadows get dark. Compose both steps onto the opaque target with `COMPFLAG_IgnoreDestAlpha`.
+```c fragment
+/* Right: every step goes onto the opaque target. */
+IGraphics->CompositeTags(COMPOSITE_Src_Over_Dest, shadow, window_bm,
+    COMPTAG_Flags, COMPFLAG_IgnoreDestAlpha, TAG_DONE);
+IGraphics->CompositeTags(COMPOSITE_Src_Over_Dest, sprite, window_bm,
+    COMPTAG_Flags, COMPFLAG_IgnoreDestAlpha, TAG_DONE);
+```
+
+In the first version `temp` is a transparent bitmap that collects the shadow and the sprite; edges and shadows get too dark in the window.
+
+### DestX Instead of OffsetX
+
+```c fragment
+/* Wrong: the picture stays at 0, 0 and loses its left and upper part. */
+IGraphics->CompositeTags(COMPOSITE_Src_Over_Dest, sprite, target,
+    COMPTAG_DestX, 40, COMPTAG_DestY, 30, TAG_DONE);
+```
+
+```c fragment
+/* Right: the offset is the position. */
+IGraphics->CompositeTags(COMPOSITE_Src_Over_Dest, sprite, target,
+    COMPTAG_OffsetX, 40, COMPTAG_OffsetY, 30, TAG_DONE);
+```
+
+`COMPTAG_DestX` and `COMPTAG_DestY` are the corner of a clip rectangle; see [The Order of Operations](#the-order-of-operations).
 
 ### Negative Offsets on the R100 and R200 Driver
 
-The autodoc allows negative `COMPTAG_OffsetX` and `COMPTAG_OffsetY`. ATIRadeon.chip 53.29 compares them as unsigned numbers while clipping. The rectangle then seems to be empty, and the driver returns success **without drawing**: a centered picture that is larger than the target disappears. Enlarge `COMPTAG_SrcX` and `COMPTAG_SrcY` by the hidden part instead.[^negative]
+The autodoc allows negative `COMPTAG_OffsetX` and `COMPTAG_OffsetY`. ATIRadeon.chip 53.29 compares them as unsigned numbers while clipping. The rectangle then seems to be empty, and the driver returns success **without drawing**: a centered picture that is larger than the target disappears. Enlarge `COMPTAG_SrcX` and `COMPTAG_SrcY` by the hidden part instead:[^negative]
+
+```c fragment
+/* x is negative: skip the part of the source that lies outside. No scaling here. */
+if (x < 0) { src_x = -x; width += x; x = 0; }
+IGraphics->CompositeTags(COMPOSITE_Src_Over_Dest, sprite, target,
+    COMPTAG_SrcX, src_x, COMPTAG_SrcWidth, width,
+    COMPTAG_OffsetX, x, TAG_DONE);
+```
 
 ### Assuming That a Software Path Always Exists
 
@@ -301,14 +388,48 @@ A `BMATags_UserPrivate` bitmap never enters VRAM, so with `COMPFLAG_HardwareOnly
 
 The screen bitmap shows the last composition. See [Graphics Stack](graphics_stack.md#reading-the-screen-to-see-your-own-drawing).
 
-### What a 3.x Programmer Will Get Wrong
+---
+
+## Compared with AmigaOS 3.x
+
+| | AmigaOS 3.x | AmigaOS 4.1 with compositing |
+|---|---|---|
+| Contents of a window | visible part in the screen bitmap | complete, in a surface of its own |
+| Uncovering | copy from a backing store, or a refresh by the program | next composition |
+| Transparency, shadows, shapes | rectangular windows, no transparency | alpha per window and per pixel |
+| Scaling a bitmap | `BitMapScale()` | `CompositeTags()`, by the 3D engine |
+| Price | memory only for the hidden parts of smart refresh windows | VRAM for every window, visible or not |
+
+The left column holds for AmigaOS up to 3.2.[^old]
+
+Two habits from there are of no use any more:
 
 - Avoiding `WFLG_SMART_REFRESH` to save memory. With compositing, simple refresh layers have a full surface too.
 - Waiting for `IDCMP_REFRESHWINDOW` as a sign that the window became visible. When the surface is intact, uncovering should cause no refresh event; we conclude this from the complete surface and did not trace the event itself.
 
-### What a Linux Programmer Will Get Wrong
+---
 
-The compositor is not replaceable, there is no protocol to hand it buffers, and no frame callback. Synchronize with `WaitTOF()` and accept that composition happens later. The blend functions of OpenGL or Cairo expect premultiplied input; this function does not.
+## Compared with Other Systems
+
+| | AmigaOS 4.1 | Linux, Wayland | Windows | macOS |
+|---|---|---|---|---|
+| Compositor | `compose.task` | Mutter, KWin and others | Desktop Window Manager | WindowServer |
+| How a window delivers its picture | draws into its surface, read at any time | commits a finished buffer | redirected surface or swap chain | layers with backing store |
+| Blend function for programs | `CompositeTags()` | XRender, Cairo | `AlphaBlend()`, Direct2D | Core Graphics |
+| Alpha expected from the source | straight | premultiplied | premultiplied | either; the image states which |
+| Notice before the next frame | none | frame callback | `WaitForVBlank()` | display link |
+
+The compositor of AmigaOS is not replaceable, there is no protocol to hand it buffers, and no frame callback. Synchronize with `WaitTOF()` and accept that composition happens later.[^others] Cairo and `AlphaBlend()` expect premultiplied input; this function does not. OpenGL leaves the choice to the program through the blend factors.[^premul]
+
+---
+
+## FAQ
+
+**Is compositing active on my screen?** Look at the layer: `win->WLayer->BitMap` is neither `NULL` nor the bitmap of the screen. The program in [Graphics Stack](graphics_stack.md#example-print-the-active-stack) does this.
+
+**Can I rotate a bitmap?** Yes, with [triangles](#triangles), but only on hardware that supports it.
+
+**When does my drawing become visible?** At the next round of the compositor. [Window to Screen](window_to_screen.md) has the times.
 
 ---
 
@@ -340,5 +461,8 @@ The compositor is not replaceable, there is no protocol to hand it buffers, and 
 [^maxmin]: Whether driver or emulator is to blame for the hardware result was not found. Software path: emulated Pegasos II (QEMU). RadeonRX: disassembly, x5000-emu, `research/radeon-polaris/re`.
 [^errors]: Names from `graphics/composite.h`; codes 0, 3 and 6 were seen, the others not. `graphics.doc/CompositeTagList`.
 [^yuv]: `graphics.doc/CompositeTagList`; RadeonHD Readme; the refusal was measured.
-[^example]: Output from the emulated X5000 with a Radeon 9000. Error 3 was seen on an emulated Pegasos II, Sam460ex and Classic. The advice in the table that follows is concluded from the mechanisms above.
+[^example]: Output from the emulated X5000 with a Radeon 9000. Error 3 was seen on an emulated Pegasos II, Sam460ex and Classic. The advice in the table under "When to Use What, and What Not" is concluded from the mechanisms described.
+[^premul]: Cairo manual, [`CAIRO_FORMAT_ARGB32`](https://www.cairographics.org/manual/cairo-Image-Surfaces.html); Microsoft, [`BLENDFUNCTION`](https://learn.microsoft.com/en-us/windows/win32/api/wingdi/ns-wingdi-blendfunction).
 [^negative]: Disassembly of ATIRadeon.chip 53.29, `.text` 0xC680 and following; x5000-emu, `docs/amigaos-compositing.md` §6.2. The emulated X5000 runs a copy of the driver with the comparison corrected; there a negative offset draws as documented.
+[^old]: [NDK 3.2](https://aminet.net/package/dev/misc/NDK3.2): `layers.doc` for the clip rectangles and the backing store of smart refresh layers, `graphics.doc/BitMapScale`, and the window tags in `intuition/intuition.h`, none of which sets a shape or a transparency.
+[^others]: Linux: Wayland, [`wl_surface`](https://wayland.app/protocols/wayland); [Mutter](https://mutter.gnome.org/); [KWin](https://invent.kde.org/plasma/kwin/-/blob/master/README.md); [Render protocol](https://www.x.org/releases/current/doc/renderproto/renderproto.txt). Windows: Microsoft, [Desktop Window Manager](https://learn.microsoft.com/en-us/windows/win32/dwm/dwm-overview), [flip model](https://learn.microsoft.com/en-us/windows/win32/direct3ddxgi/for-best-performance--use-dxgi-flip-model), [alpha modes of Direct2D](https://learn.microsoft.com/en-us/windows/win32/direct2d/supported-pixel-formats-and-alpha-modes), [`WaitForVBlank()`](https://learn.microsoft.com/en-us/windows/win32/api/dxgi/nf-dxgi-idxgioutput-waitforvblank). macOS: Apple, [Quartz Window Services](https://developer.apple.com/documentation/coregraphics/quartz-window-services), [the WindowServer process](https://developer.apple.com/library/archive/technotes/tn2083/_index.html), [Core Animation](https://developer.apple.com/library/archive/documentation/Cocoa/Conceptual/CoreAnimation_guide/CoreAnimationBasics/CoreAnimationBasics.html), [`CGImageAlphaInfo`](https://developer.apple.com/documentation/coregraphics/cgimagealphainfo), [`CADisplayLink`](https://developer.apple.com/documentation/quartzcore/cadisplaylink). OpenGL: [`glBlendFunc()`](https://registry.khronos.org/OpenGL-Refpages/gl4/html/glBlendFunc.xhtml).

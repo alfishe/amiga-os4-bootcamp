@@ -1,14 +1,36 @@
 [← Home](../README.md) · [PowerPC](README.md)
 
-# Performance — Measuring, Compiler Options, Loops and Memory
+# Performance — Measuring, Compiler Options, Loops, Memory
 
 <!-- type: guide -->
 
 > **Applies to**: AmigaOS 4.1 FE on PowerPC machines; details for the e5500 (X5000); GCC 11.5.0 (adtools)
 
-The obvious loop over an array of `double` values gives an X5000 one addition every 7 cycles, although its floating-point unit can start one in every cycle. Each addition waits for the sum of the one before. The same loop on a G3 waits 3 cycles. Nothing in the source shows the difference, and a rewrite that can win a factor of seven on the X5000 can win at most three on the G3.
+## Overview
 
-So the order of work is: measure, choose the compiler options, then change loops and memory access, and measure again. This needs the real machine. All statements about cycles here come from manuals; **no timing was measured**, because our test systems are emulated, and an emulator has no pipeline ([below](#what-emulation-cannot-show)). The numbers for the single cores are in [Cores Compared](cores_compared.md).[^opening]
+This guide shows how to make a program faster on a PowerPC Amiga: how to measure how long a piece of code takes, which options to give the compiler, and how to change loops and memory access so that the processor does not have to wait. It is written for C programmers. You need it when a program is too slow and you know, or want to find out, which part is to blame; for code that runs once, clear source is worth more than any step below.
+
+Waiting is the main subject. A modern core works on several instructions at the same time, but an instruction that needs the result of another one must wait for it. How long depends on the core. The obvious loop over an array of `double` values gives an X5000 one addition every 7 cycles, although its floating-point unit can start one in every cycle: each addition waits for the sum of the one before. The same loop on a G3 waits 3 cycles. Nothing in the source shows the difference, and a rewrite that can win a factor of seven on the X5000 can win at most three on the G3.[^opening]
+
+So the order of work is: measure, choose the compiler options, then change loops and memory access, and measure again. This needs the real machine. All statements about cycles here come from manuals; **no timing was measured**, because our test systems are emulated, and an emulator has no pipeline ([below](#what-emulation-cannot-show)). The numbers for the single cores are in [Cores Compared](cores_compared.md).
+
+### Where to Start
+
+| What you see | Go to |
+|---|---|
+| "It is slow", nothing else known | [Step 1](#step-1-measure-with-the-time-base): find the part that takes the time |
+| Sums, filters, matrices over `float` or `double` | [Step 4](#step-4-break-dependency-chains), and AltiVec where it exists: [Floating Point and Vectors](floating_point_and_vectors.md) |
+| Decisions on data inside a hot loop | [Step 5](#step-5-branches) |
+| Fast with little data, slow with much | [Step 6](#step-6-memory) |
+| Scaling, blending, filling of images | the graphics card: [Compositing](../06_graphics/compositing.md) |
+| Many small allocations | an item pool: [Memory](../03_exec/memory.md#pools) |
+
+### When Not to Optimize
+
+- The part takes a small share of the run time. Making 5% of the time twice as fast saves 2.5%.
+- The program waits for a disk, the network or the user.
+- The system already offers the operation, for example `CopyMem()` or a blit of the graphics card. Try that before you write your own loop.
+- You cannot measure on the machine in question. Then stop after step 3.
 
 ---
 
@@ -57,7 +79,7 @@ The time base says how long something takes. The performance monitor says why: t
 
 A program must therefore be able to live without it. If it is there, **the resource is the interface.** `OpenResource()` returns the pointer to a `struct PerformanceMonitorIFace`, ready for use, and `GetInterface()` on it returns NULL. The kernel makes the interface with `MakeInterface()`, writes a name and the node type 8 (`NT_RESOURCE`) into it, and hands the interface itself to `AddResource()`.[^iface]
 
-### Twenty-Two Items, Four That Count
+### The Four Items That Count
 
 The header lists 22 items, from `PMCI_Hold` to `PMCI_DataBreak`. The autodoc calls the list "preliminary and incomplete", and the X5000 kernel supports four of them:[^items]
 
@@ -425,6 +447,61 @@ The alternate time base shows how convincing a wrong number can be. It must run 
 
 ---
 
+## Best Practices
+
+1. Measure before and after each change, on the machine you optimize for.
+2. Take the minimum of several runs with the real data size.
+3. Compile everything with `-O2`; give special `-mcpu` options only to files with hot loops.
+4. Choose the variant at run time with `GCIT_Family` and `GCIT_VectorUnit`.
+5. Use several accumulators for long sums; the longer the latency, the more of them.
+6. Go through memory in order and in blocks that fit into the L1 data cache.
+7. Move conversions between integer and floating point out of the loop.
+8. Look into the listing; an option promises, the listing shows.
+9. Keep the simple version as a reference for correct results.
+
+---
+
+## Antipatterns
+
+### 1. The Wrong CPU: `-mcpu=e5500`
+
+```sh
+ppc-amigaos-gcc -O2 -mcpu=e5500 -c loop.c       # wrong: 64-bit registers
+ppc-amigaos-gcc -O2 -mcpu=e500mc -c loop.c      # right for the X5000
+```
+
+The name fits the machine, and the program may pass a short test. The upper halves of the registers get lost at a task switch, see [step 3](#step-3-choose-the-compiler-options).
+
+### 2. The Global G4 Build
+
+`-O3 -mcpu=7450` for the whole program puts AltiVec code anywhere, also in front of your test for the vector unit. Give the option only to the files that you call after the test.
+
+### 3. The Vanished Work
+
+```c fragment
+start = time_base();
+for (i = 0; i < n; i++)
+    s += a[i];
+ticks = time_base() - start;        /* wrong if s is never used: no loop is left */
+sink = s;                           /* right: a store to a volatile variable */
+```
+
+### 4. The Unrolled Chain
+
+```c fragment
+s += a[i];                          /* wrong: unrolled, but still one chain */
+s += a[i + 1];
+
+s0 += a[i];                         /* right: two chains, added at the end */
+s1 += a[i + 1];
+```
+
+### 5. The Column Walk
+
+Reading a large image column by column needs a new cache line for every pixel, and with rows of 4 KiB or more also a new page. On the X5000 each page that is not in the TLB costs an exception. Exchange the two loops; [MMU](mmu.md#5-the-page-hopper-large-tables-with-a-wide-stride) has the code.
+
+---
+
 ## Troubleshooting
 
 | Symptom | Reason | Remedy |
@@ -441,11 +518,21 @@ The alternate time base shows how convincing a wrong number can be. It must run 
 | Everything slower after a debugging session on an X5000 | possibly `SetBreakpoint()`, see step 2 | restart |
 | Unrolling brings nothing | the chain is still there | separate accumulators, step 4 |
 
-### What a 68k Programmer Will Get Wrong
+---
+
+## Compared with the 68k and x86
 
 Counting the cycles of single instructions and adding them up does not work here. The time of an instruction depends on its neighbors. Self-modifying code, unrolling to save every branch, and shifts instead of multiplications were good on a 68000; on an e5500 a multiplication by a variable takes 4 cycles in the background, and a predicted branch is almost free.
 
-### What Is Not Known
+| Subject[^compperf] | PowerPC under AmigaOS 4 | 68k under AmigaOS 3.x | x86-64 under Linux | Where the comparison ends |
+|---|---|---|---|---|
+| Clock for short times | `mftb` | E clock, `ReadEClock()` | `rdtsc`, `clock_gettime()` | the time base is much slower than the core clock |
+| Event counters | `performancemonitor.resource`, four items | none | `perf stat` | `perf` offers cache and branch events, too |
+| Prefetch of data by the hardware | none described for the e5500 | none described for the 68060 | yes | a sequential loop needs `dcbt` here |
+
+---
+
+## What Is Not Known
 
 Memory latency and bandwidth of the X5000, X1000 and Sam boards under OS 4, and the effect of `-mtune` in real programs, need somebody with the hardware. So does the question whether the counters of `performancemonitor.resource` 54.1 work on a real X5000; its code was read, not run.
 
@@ -485,3 +572,4 @@ Memory latency and bandwidth of the X5000, X1000 and Sam boards under OS 4, and 
 [^dcbt]: e5500 manual, table 3-36; nine open misses and the collecting of stores: section 5.1; misaligned accesses: section 4.9.7. That a loop gains is our conclusion.
 [^cheap]: e5500 manual, table 10-4, and section 10.3.2 for the update forms; string instructions: [Exceptions and Privilege](exceptions_and_privilege.md#instructions-that-the-kernel-emulates).
 [^example]: Run on four emulated systems. X5000 and Sam460ex (54.30) have no resource, the Classic system (53.70) is excluded by the test of the CPU family, and on the Pegasos II (54.30) the part with the counters ran.
+[^compperf]: 3.x and 68k: `timer.doc` of the [NDK 3.2](https://aminet.net/dev/misc/NDK3.2.lha); cycles of shifts and multiplications: [M68000 User's Manual](https://bitsavers.org/components/motorola/68000/68000/M68000UM_AD_M68000_Microprocessor_Users_Manual_Rev8_1993.pdf), section 8; [M68060 User's Manual](https://bitsavers.org/components/motorola/68000/68060/MC68060UM_AD_Rev1_M68060_Users_Manual_1994.pdf), which describes neither event counters nor a prefetch of data. x86-64: [Intel SDM](https://cdrdv2-public.intel.com/825743/325462-sdm-vol-1-2abcd-3abcd-4.pdf), volumes 1 and 3; [clock_gettime(3)](https://man7.org/linux/man-pages/man3/clock_gettime.3.html), [perf-stat(1)](https://man7.org/linux/man-pages/man1/perf-stat.1.html), [perf-list(1)](https://man7.org/linux/man-pages/man1/perf-list.1.html).

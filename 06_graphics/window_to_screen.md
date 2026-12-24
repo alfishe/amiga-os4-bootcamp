@@ -1,20 +1,45 @@
 [← Home](../README.md) · [Graphics](README.md)
 
-# Window to Screen — How the Compositor Updates the Display
+# Window to Screen — One Frame from RectFill() to the Monitor
 
 <!-- type: concept -->
 
 > **Applies to**: AmigaOS 4.1 FE with compositing (intuition.library 54.26 and 54.28)
 
-A program filled a small window without a pause: 246,000 times in one second. The visible screen changed 29 times. Not 60, although the display ran at 60 Hz and `WaitTOF()` returned every 16.7 ms.[^measured]
+## Overview
 
-A faster graphics processing unit (GPU) would not help. A composited screen has a task of its own, `compose.task`, that copies window contents to the screen at a pace it sets itself. With vertical synchronization on, as it was on both test systems, it waits twice in each round: once for a timer of 1/60 second, then for the next vertical blank. On a 60 Hz display the two waits do not fit into one frame, so it takes two.
+When a program draws into a window on a modern AmigaOS 4 desktop, the pixels go into a private picture of that window, its *surface*. A task of the system, `compose.task`, one for each composited screen, later combines the surfaces of the windows and copies the result to the bitmap that the monitor shows. This way of building the desktop is called compositing. The article follows one drawing call through it, from `RectFill()` to the monitor, with the time that each step takes.
+
+You need this when something about the picture is wrong in time: an animation that is not smooth, a window that flickers, a screen that stands still while the pointer moves. It presupposes that you can open a window and draw into it ([Bitmaps and RastPorts](bitmaps_and_rastports.md)) and know what a task is ([Tasks and Scheduling](../03_exec/tasks_and_scheduling.md)). What surfaces are for, and how transparency works, is in [Compositing](compositing.md).
+
+On AmigaOS 3.x there was nothing to follow: a program drew into the bitmap on the monitor, and the change was visible at once. Now there is a second party with a rhythm of its own, and that has a measurable effect. A test program filled a small window without a pause, 246,000 times in one second. **The visible screen changed 29 times.** Not 60, although the display ran at 60 Hz and `WaitTOF()` returned every 16.7 ms.[^measured]
+
+A faster graphics processing unit (GPU) would not help. `compose.task` copies window contents to the screen at a pace it sets itself. With vertical synchronization on, as it was on both test systems, it waits twice in each round: once for a timer of 1/60 second, then for the next vertical blank, the pause of the monitor between two pictures. On a 60 Hz display the two waits do not fit into one frame, so it takes two.
 
 The same task explains other oddities: a window that shows half of what you drew although you held its lock, a pointer that glides over a dead screen, and why reading the screen right after drawing returns the old picture.
 
 ---
 
-## The Whole Path
+## Basic Use: Draw Complete Pictures, Once per Frame
+
+The compositor may read the surface at any moment. A window animation therefore prepares its picture off-screen, transfers it in one call, and waits before it draws the next:
+
+```c fragment
+/* off is a RastPort with an off-screen bitmap of w x h pixels. */
+while (running) {
+    draw_picture(&off);                               /* as many calls as you like */
+    IGraphics->BltBitMapRastPort(off.BitMap, 0, 0, win->RPort,
+                                 x, y, w, h, 0xC0);   /* one call: no half pictures */
+    IGraphics->WaitTOF();                             /* leaves time to others */
+    running = handle_input(win);
+}
+```
+
+[Phase 4](#phase-4-composition-and-copy) shows why the single transfer matters.
+
+---
+
+## The Path in Five Phases
 
 ```mermaid
 sequenceDiagram
@@ -72,7 +97,7 @@ struct LayerComposeMsg
 
 Intuition installs this hook when it opens a composited screen, with the tags `LAYERINFO_ComposeHook` and `LAYERINFO_ComposeLock`. **The compositor is a part of intuition.library**, not of graphics.library, which only supplies the tools `CompositeTags()` and `BltBitMap()`.[^hook]
 
-### Now or Later?
+### Composition Now or Later: the Layer_Info Flags
 
 The bits in `Layer_Info.Flags` decide what the layer code asks for:
 
@@ -227,12 +252,24 @@ While the user drags a window or another gadget, Intuition raises `compose.task`
 | Cause | What is seen |
 |---|---|
 | A busy task with priority 2 or higher | Nothing is updated; the pointer moves. No update came in 200 ms, and all was normal again after returning to priority 0 |
-| A hung GPU | The same, permanently; see [RadeonHD and RadeonRX](radeon_hd_and_rx_drivers.md#what-a-lock-costs-and-what-a-hang-does) |
+| A hung GPU | The same, permanently; see [RadeonHD and RadeonRX](radeon_hd_and_rx_drivers.md#when-the-gpu-hangs) |
 | A task that keeps the compose lock | Damage is collected, not shown |
 | A crash inside a drawing call | That program stops; if it held a graphics lock, all |
 | `Forbid()` for a long time | Everything except interrupts stops |
 
 Only the first line was provoked; the others follow from the code and the mechanism.[^stop] It is also the easiest mistake. Priority 1 is low: a video player that "needs" priority 5 and polls instead of waiting blocks its own output.
+
+---
+
+## Choosing a Technique
+
+| Goal | Do | Do not |
+|---|---|---|
+| Animation in a window | Draw at most once per frame, `WaitTOF()` or a timer in between | Draw as fast as possible: most pictures are never seen |
+| No flicker | Off-screen bitmap, then one `BltBitMapRastPort()` | Rely on `LockLayer()` |
+| 60 pictures per second | Own screen with own buffers, `SA_Compositing` FALSE | A window on a composited 60 Hz screen |
+| Know when a picture is visible | Not possible exactly; count on up to two frames | Read the screen bitmap |
+| Background computation | Priority 0 or lower | Priority above 1 without waiting |
 
 ---
 
@@ -328,30 +365,30 @@ On a real machine the program shows two things at once: whether the rule of two 
 
 ---
 
-## When to Use What
+## Best Practices
 
-| Goal | Do | Do not |
-|---|---|---|
-| Animation in a window | Draw at most once per frame, `WaitTOF()` or a timer in between | Draw as fast as possible: most pictures are never seen |
-| No flicker | Off-screen bitmap, then one `BltBitMapRastPort()` | Rely on `LockLayer()` |
-| 60 pictures per second | Own screen with own buffers, `SA_Compositing` FALSE | A window on a composited 60 Hz screen |
-| Know when a picture is visible | Not possible exactly; count on up to two frames | Read the screen bitmap |
-| Background computation | Priority 0 or lower | Priority above 1 without waiting |
+1. Draw into an off-screen bitmap and copy once per frame.
+2. Do not draw more often than the monitor shows pictures; the rest is never seen.
+3. Wait with `WaitTOF()` or timer.device, never in a polling loop.
+4. Keep busy work at priority 0 or below. From priority 2 on a busy task stops the desktop.
+5. Use an own screen without compositing for 60 pictures per second.
+6. Do not treat a lock on the layer as protection against the compositor.
+7. Test on screens with and without compositing.
 
 ---
 
-## Pitfalls
+## Pitfalls and Antipatterns
 
 ### Erase, Then Draw
 
 ```c fragment
-/* Fragment: a round of the compositor can start between the two calls. */
+/* Wrong: a round of the compositor can start between the two calls. */
 IGraphics->RectFill(win->RPort, 0, 0, w - 1, h - 1);   /* background */
 draw_objects(win->RPort);
 ```
 
 ```c fragment
-/* Fragment: the window gets the finished picture in one operation. */
+/* Right: the window gets the finished picture in one operation. */
 IGraphics->RectFill(&off, 0, 0, w - 1, h - 1);         /* off-screen RastPort */
 draw_objects(&off);
 IGraphics->BltBitMapRastPort(off.BitMap, 0, 0, win->RPort, 0, 0, w, h, 0xC0);
@@ -360,24 +397,69 @@ IGraphics->BltBitMapRastPort(off.BitMap, 0, 0, win->RPort, 0, 0, w, h, 0xC0);
 ### Waiting for the Vertical Blank to Avoid Tearing
 
 ```c fragment
-/* Fragment: synchronizes the drawing into the surface, not the copy to the screen. */
+/* Useless against tearing: synchronizes the drawing into the surface,
+   not the copy to the screen. */
 IGraphics->WaitTOF();
 IGraphics->RectFill(win->RPort, 0, 0, w - 1, h - 1);
 ```
 
 In a composited window `WaitTOF()` is useful as a clock, not against tearing. Program and compositor wake up at the same vertical blank. Which one comes first depends on priorities, and by default `compose.task` has the higher one, so the new picture waits for the next round.
 
+### The Player That Blocks Its Own Output
+
+```c fragment
+/* Wrong: a polling loop above priority 1. compose.task never runs. */
+IExec->SetTaskPri(IExec->FindTask(NULL), 5);
+while (running)
+    if (time_for_next_picture()) show_picture();
+```
+
+```c fragment
+/* Right: the same priority does no harm if the task sleeps between pictures. */
+while (running) {
+    IExec->Wait(1UL << timer_port->mp_SigBit);
+    IExec->GetMsg(timer_port);
+    show_picture();
+    start_timer_for_next_picture();
+}
+```
+
+`compose.task` has priority 1. Whoever computes at a higher priority without waiting stops the picture, also his own; see [What Can Stop the Screen](#what-can-stop-the-screen).
+
 ### Testing Without Compositing
 
 Compositing is a user setting. On a screen without it there is no `compose.task` and no surface, and drawing is visible after less than 0.1 ms.[^nocomp] A program that was tested only there can flicker on other systems, and the reverse. Test both; `SA_Compositing` selects the mode for a screen of your own.
 
-### What a 3.x Programmer Will Get Wrong
+---
+
+## Compared with AmigaOS 3.x
 
 On 3.x drawing was visible when the call returned, and `WaitTOF()` before drawing was the way to a clean picture. Both are wrong in a composited window.
 
-### What a Linux Programmer Will Get Wrong
+The gain is on the other side: a window can be moved, covered and uncovered without any work for the program, because its surface stays complete.
+
+---
+
+## Compared with Other Systems
+
+The table compares the path of one window. Descriptions of the other systems follow their public documentation:[^others]
+
+| | AmigaOS 4.1 | Linux, Wayland | Windows |
+|---|---|---|---|
+| Who combines the windows | `compose.task`, one per composited screen | compositor process | Desktop Window Manager |
+| What it reads | the surface, while the program may draw into it | the last committed buffer | an off-screen surface to which the drawing is redirected, or the buffers of a swap chain |
+| Clock for programs | `WaitTOF()` | frame callback | `DwmFlush()`, waitable swap chain |
+| Way past the compositor | own screen, `SA_Compositing` FALSE | up to the compositor | independent flip |
 
 A Wayland client commits a finished buffer, and the compositor shows only committed buffers. Here the compositor reads the same surface that the program draws into, at any moment. There is no commit, no frame callback and no presentation time.
+
+---
+
+## FAQ
+
+**Why does my animation run at 30 pictures per second?** Because `compose.task` needs two frames of a 60 Hz display for each round, see [Why This Gives 30 Updates per Second](#why-this-gives-30-updates-per-second).
+
+**Can I ask the compositor to run now?** No public call is known here. The rate can be changed only by private calls of Intuition.
 
 ---
 
@@ -418,5 +500,6 @@ A Wayland client commits a finished buffer, and the compositor shows only commit
 [^pointer]: The screen bitmap was read under the pointer. That the pointer survives a hang is our conclusion from the way input.device drives it.
 [^move]: The explanation by the regular tick is our conclusion. The priority change: intuition.library 54.28, `startGadget` 0x010633A8 and `dGadget` 0x0106382C.
 [^stop]: Busy task: measured. Compose lock: disassembly. The GPU, the crash and `Forbid()`: concluded.
-[^example]: The numbers of fills say something about the emulator only. The 12 updates were counted on emulated machines, too, and are no value for real boards. The advice in the table that follows is concluded from the measurements.
+[^example]: The numbers of fills say something about the emulator only. The 12 updates were counted on emulated machines, too, and are no value for real boards. The advice in the table under "Choosing a Technique" is concluded from the measurements.
 [^nocomp]: Measured on 54.28 with special effects switched off. The order of wake-ups in the paragraph above is concluded from the priorities.
+[^others]: Wayland protocol, [`wl_surface`](https://wayland.app/protocols/wayland) (`commit`, `frame`), and [linux-dmabuf](https://wayland.app/protocols/linux-dmabuf-v1), where direct scan-out is a choice of the compositor; Microsoft, [Desktop Window Manager](https://learn.microsoft.com/en-us/windows/win32/dwm/dwm-overview), [`DwmFlush()`](https://learn.microsoft.com/en-us/windows/win32/api/dwmapi/nf-dwmapi-dwmflush), [flip model and independent flip](https://learn.microsoft.com/en-us/windows/win32/direct3ddxgi/for-best-performance--use-dxgi-flip-model), [waitable swap chains](https://learn.microsoft.com/en-us/windows/uwp/gaming/reduce-latency-with-dxgi-1-3-swap-chains).

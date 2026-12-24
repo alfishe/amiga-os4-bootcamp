@@ -1,20 +1,68 @@
 [← Home](../README.md) · [User Interface](README.md)
 
-# BOOPSI on PowerPC — Your Gadget Runs in Another Task
+# BOOPSI on PowerPC — Dispatchers, Task Context, Custom Gadgets
 
 <!-- type: concept -->
 
 > **Applies to**: AmigaOS 4.0 (V50) to 4.1 FE; behavior checked on intuition.library 54.26 and layout.gadget 54.2
 
-A gadget class written for 3.x often compiles for AmigaOS 4 after a few changes and then crashes at the first object. The cause is almost always the dispatcher. On the 68k it received its arguments in registers `A0`, `A2` and `A1`, in an order that compilers hid behind macros. On the PowerPC it is an ordinary C function, and the order is class, object, message.[^dispatcher]
+## Overview
 
-Once that is fixed, a second trap waits, as old as BOOPSI itself. **Your methods do not all run in your program's task.** When the user resizes a window or clicks, Intuition calls the class from the task of input.device, and a `printf()` there is no longer harmless. [Below](#which-task-runs-your-method) is a measured list of which methods run where.
+BOOPSI, the Basic Object Oriented Programming System for Intuition, is the object system of the Amiga's user interface. Buttons, lists, images and windows are *objects*; each belongs to a *class* that says what it can do. BOOPSI works from plain C: you create an object with `NewObject()`, set its attributes with tags, and call its methods with a number and arguments. All [ReAction](reaction_basics.md) gadgets are BOOPSI classes, so you use the system in every window.
+
+This article is for the next step: writing a class of your own, for a control that the [class catalog](reaction_class_catalog.md) does not offer. The center of a class is its **dispatcher**, one C function that receives all method calls for all objects of the class. What it does not handle, it passes on to the class from which it is derived, the *superclass*. So a new gadget only has to contain what is different about it.
+
+Two things need attention on the PowerPC. The first is the dispatcher itself. On the 68k it received its arguments in registers `A0`, `A2` and `A1`, in an order that compilers hid behind macros. On the PowerPC it is an ordinary C function, and the order is class, object, message.[^dispatcher] A class written for 3.x often compiles after a few changes and then crashes at the first object, almost always for this reason.
+
+The second is as old as BOOPSI. **Your methods do not all run in your program's task.** When the user resizes a window or clicks, Intuition calls the class from the task of input.device, and there a harmless `printf()` is an error. [Which Task Runs Your Method](#which-task-runs-your-method) has a measured list.
+
+You should know how a ReAction window is built ([ReAction Basics](reaction_basics.md)) and what a [task](../03_exec/tasks_and_scheduling.md) is.
 
 ---
 
-## What Stayed and What Moved
+## Basic Use
 
-BOOPSI (Basic Object Oriented Programming System for Intuition) itself did not change: classes, methods, attributes, `struct IClass`. What changed is how code reaches it. The helper functions of amiga.lib became methods of the Intuition interface, disk classes are opened with a function made for them, and there are new methods for redrawing without flicker.[^moved]
+This is the smallest useful class: it draws a filled box and leaves everything else to its superclass, `gadgetclass`.
+
+```c fragment
+/* Fragment: a complete class with attributes and input follows below. */
+static uint32 box_dispatcher(Class *cl, Object *o, Msg msg)
+{
+    if (msg->MethodID == GM_RENDER) {
+        struct Gadget *g = (struct Gadget *)o;
+        struct RastPort *rp = ((struct gpRender *)msg)->gpr_RPort;
+
+        IGraphics->SetAPen(rp, 1);
+        IGraphics->RectFill(rp, g->LeftEdge, g->TopEdge,
+            g->LeftEdge + g->Width - 1, g->TopEdge + g->Height - 1);
+        return 1;
+    }
+    return IIntuition->IDoSuperMethodA(cl, o, msg);     /* all other methods */
+}
+
+Class *box_class = IIntuition->MakeClass(NULL, "gadgetclass", NULL, 0, 0);
+box_class->cl_Dispatcher.h_Entry = (HOOKFUNC)box_dispatcher;
+Object *box = IIntuition->NewObject(box_class, NULL, GA_ID, 1, TAG_DONE);
+```
+
+`MakeClass()` returns NULL if it fails, and `FreeClass()` ends the life of the class after all its objects are gone.
+
+### When to Write a Class, and When Not
+
+Often you do not need one:
+
+| Situation | Better |
+|---|---|
+| Own picture, no input | space.gadget with `SPACE_RenderHook`, or draw into its box |
+| Existing gadget with a small difference | Subclass of the disk class; get the class pointer from `OpenClass()` |
+| New behavior in several places | Own class |
+| Fast animation or video | No gadget: draw into the area of a space.gadget from your own loop |
+
+---
+
+## What Changed Since AmigaOS 3.x
+
+BOOPSI itself did not change: classes, methods, attributes, `struct IClass`. What changed is how code reaches it. The helper functions of amiga.lib became methods of the Intuition interface, disk classes are opened with a function made for them, and there are new methods for redrawing without flicker.[^moved]
 
 | Topic | AmigaOS 3.x | AmigaOS 4 |
 |---|---|---|
@@ -23,8 +71,8 @@ BOOPSI (Basic Object Oriented Programming System for Intuition) itself did not c
 | `DoMethod()`, `DoSuperMethod()`, `CoerceMethod()`, `SetSuperAttrs()` | Functions of amiga.lib | `IIntuition->IDoMethod()`, `IDoSuperMethod()`, `ICoerceMethod()`, `ISetSuperAttrs()` (V50) |
 | Loading a class | `OpenLibrary()` and `XYZ_GetClass()` | `OpenClass()`, `CloseClass()` (V50) |
 | Redrawing after an attribute change | `ObtainGIRPort()`, build a `gpRender` message, `ReleaseGIRPort()` | `DoRender()` (V50) |
-| Refresh without flicker | erase, then draw | `GM_EXTENT` (V51), `IM_EXTENT` |
-| Wheel, help text, menu of a gadget | none | `GM_HANDLESCROLL` (V52), `GM_QUERY` (V53), `GM_MENUPICK` (V54) |
+| Refresh without flicker | no method for it | `GM_EXTENT` (V51), `IM_EXTENT` |
+| Wheel, help text, menu of a gadget | `GM_HANDLESCROLL` since 3.2 (V47); no method for the other two | `GM_HANDLESCROLL` (V52), `GM_QUERY` (V53), `GM_MENUPICK` (V54) |
 
 ---
 
@@ -96,6 +144,24 @@ With a built-in superclass, a call through a C function pointer would make the p
 
 ---
 
+## Methods of a Gadget Class
+
+| Method | Handle it when | Return |
+|---|---|---|
+| `OM_NEW` | always | the object from the superclass, or 0 after releasing everything |
+| `OM_DISPOSE` | `OM_NEW` allocated something | result of the superclass, called **last** |
+| `OM_SET`, `OM_UPDATE` | there are attributes | not 0 if the caller has to refresh |
+| `OM_GET` | attributes can be read | 1 if known |
+| `GM_DOMAIN` | the class is used in layouts | 1. Without it the layout has no minimum size to work with |
+| `GM_RENDER` | always | — |
+| `GM_EXTENT` | the drawing covers the whole box | `GMR_FULLHBOX` |
+| `GM_HITTEST` | the shape is not a rectangle; gadgetclass itself answers `GMR_GADGETHIT` | `GMR_GADGETHIT` or 0 |
+| `GM_GOACTIVE`, `GM_HANDLEINPUT`, `GM_GOINACTIVE` | the user can operate it | `GMR_MEACTIVE`, or `GMR_NOREUSE` with `GMR_VERIFY` |
+
+`GM_EXTENT` (V51) tells Intuition which pixels the gadget will certainly redraw. Intuition then skips erasing them, and resizing does not flicker. The rule is strict: answer only if the object is of exactly your class, or if `GPEF_ALLOWSUPER` is set. A subclass might draw less than you promise.[^methods]
+
+---
+
 ## Which Task Runs Your Method
 
 A test class recorded the current task in each call, while its program opened a window, changed an attribute, called `SizeWindow()` and received a click:[^tasks]
@@ -135,24 +201,6 @@ The autodoc of layout.gadget says that deferring moves `GM_LAYOUT` to the applic
 In `GM_LAYOUT`, `GM_RENDER` and all input methods there is no DOS, no `printf()`, no `Wait()` and no requester. input.device runs as a task, not as a process, so DOS calls and C library functions that rely on per-process data are not allowed there. Load pictures and fonts in `OM_NEW`.
 
 A semaphore that your program holds during long work and that `GM_RENDER` wants stops the user interface. Copy the data that is needed for drawing into the instance. But remember that two tasks can now change the instance data: `SetGadgetAttrs()` arbitrates, writing into the instance from outside does not.
-
----
-
-## Methods of a Gadget Class
-
-| Method | Handle it when | Return |
-|---|---|---|
-| `OM_NEW` | always | the object from the superclass, or 0 after releasing everything |
-| `OM_DISPOSE` | `OM_NEW` allocated something | result of the superclass, called **last** |
-| `OM_SET`, `OM_UPDATE` | there are attributes | not 0 if the caller has to refresh |
-| `OM_GET` | attributes can be read | 1 if known |
-| `GM_DOMAIN` | the class is used in layouts | 1. Without it the layout has no minimum size to work with |
-| `GM_RENDER` | always | — |
-| `GM_EXTENT` | the drawing covers the whole box | `GMR_FULLHBOX` |
-| `GM_HITTEST` | the shape is not a rectangle; gadgetclass itself answers `GMR_GADGETHIT` | `GMR_GADGETHIT` or 0 |
-| `GM_GOACTIVE`, `GM_HANDLEINPUT`, `GM_GOINACTIVE` | the user can operate it | `GMR_MEACTIVE`, or `GMR_NOREUSE` with `GMR_VERIFY` |
-
-`GM_EXTENT` (V51) tells Intuition which pixels the gadget will certainly redraw. Intuition then skips erasing them, and resizing does not flicker. The rule is strict: answer only if the object is of exactly your class, or if `GPEF_ALLOWSUPER` is set. A subclass might draw less than you promise.[^methods]
 
 ---
 
@@ -363,31 +411,48 @@ A class on disk is a library with the usual [life cycle and interface](../04_exe
 
 `FreeClass()` fails while objects or subclasses exist, but a public class disappears from the list even then. If it returns FALSE, the code must stay in memory.
 
-### When to Write a Class
+---
 
-Often you do not need one:
+## Best Practices
 
-| Situation | Better |
-|---|---|
-| Own picture, no input | space.gadget with `SPACE_RenderHook`, or draw into its box |
-| Existing gadget with a small difference | Subclass of the disk class; get the class pointer from `OpenClass()` |
-| New behavior in several places | Own class |
-| Fast animation or video | No gadget: draw into the area of a space.gadget from your own loop |
+1. Pass every method that you do not handle to the superclass, unchanged.
+2. In `OM_NEW` call the superclass first, in `OM_DISPOSE` last.
+3. Get your data with `INST_DATA()`, never with a constant offset.
+4. Treat `GM_LAYOUT`, `GM_RENDER` and all input methods as code in input.device: no DOS, no waiting, no printing.
+5. Load pictures and fonts in `OM_NEW`.
+6. Answer `GM_DOMAIN`, so that a layout knows the size of the gadget.
+7. Answer `GM_EXTENT` only for objects of exactly your class or with `GPEF_ALLOWSUPER`.
+8. Redraw with `DoRender()`, and draw only into `gpr_RPort`.
+9. Send larger results with `OM_NOTIFY`; the message code has 16 bits.
+10. Dispose all objects before `FreeClass()`.
 
 ---
 
 ## Pitfalls
 
-### A 68k Dispatcher Declaration
+### The Swapped Dispatcher Arguments
 
 ```c fragment
 /* Fragment: wrong. Hook order: object second, message third, but swapped here. */
 static uint32 dispatcher(Class *cl, Msg msg, Object *o);
 ```
 
+```c fragment
+/* Fragment: right. */
+static uint32 dispatcher(Class *cl, Object *o, Msg msg);
+```
+
 A normal hook function has the order hook, object, message. The dispatcher follows it: class, object, message. The cast to `HOOKFUNC` hides any mistake from the compiler.
 
 ### Drawing With the Wrong RastPort
+
+```c fragment
+/* Fragment: wrong. */
+IGraphics->RectFill(msg->gpr_GInfo->gi_RastPort, x1, y1, x2, y2);
+
+/* Right, in GM_RENDER: */
+IGraphics->RectFill(msg->gpr_RPort, x1, y1, x2, y2);
+```
 
 `GadgetInfo` contains `gi_RastPort`, and the autodoc forbids drawing with it. In `GM_RENDER` use `gpr_RPort`. Elsewhere call `DoRender()`, which obtains the right one and calls your `GM_RENDER`. Applications use `RefreshGList()` instead.[^rastport]
 
@@ -401,7 +466,15 @@ uint32 MyDoMethod(Object *o, uint32 method, ...)
 }
 ```
 
-The 68k stub worked because all arguments were on the stack. On the PowerPC they are in registers. Use `IDoMethod()`, or declare the function with `VARARGS68K`; see [Variable Arguments](../04_executables/ppc_abi.md#variable-arguments).
+The 68k stub worked because all arguments were on the stack. On the PowerPC they are in registers. Use `IDoMethod()`, or fill a structure and pass its address:
+
+```c fragment
+/* Fragment: right. The message is a structure in memory. */
+struct opGet get = { OM_GET, METER_Level, &value };
+IIntuition->IDoMethodA(o, (Msg)&get);
+```
+
+A wrapper with a variable number of arguments of its own must be declared with `VARARGS68K`; see [Variable Arguments](../04_executables/ppc_abi.md#variable-arguments).
 
 ### Pushing Pointers Through 16 Bits
 
@@ -409,7 +482,30 @@ The 68k stub worked because all arguments were on the stack. On the PowerPC they
 
 ### Unknown Methods Treated as Errors
 
-Classes receive methods that no header names. Our test class saw the numbers `0x54007`, `0x5400A` and `0x5400F` from layout.gadget. Pass everything unknown to the superclass. A dispatcher with `default: return 0` breaks with the next class version.
+Classes receive methods that no header names. Our test class saw the numbers `0x54007`, `0x5400A` and `0x5400F` from layout.gadget. A dispatcher that rejects them breaks with the next class version:
+
+```c fragment
+default:
+    return 0;                                           /* wrong */
+
+default:
+    return IIntuition->IDoSuperMethodA(cl, o, msg);     /* right */
+```
+
+---
+
+## Compared With Other Object Systems
+
+| BOOPSI | GObject (GTK) | Qt | Cocoa | Where the comparison ends |
+|---|---|---|---|---|
+| `Class`, `MakeClass()` | `GType`, `g_type_register_static()` | C++ class with `Q_OBJECT` | Objective-C class | BOOPSI and GObject classes are registered by a call at run time; those of Qt and Cocoa normally come from the compiler |
+| Dispatcher with a `switch` over method numbers | table of functions in the class structure | virtual functions | message dispatch by selector | one function for all methods |
+| `IDoSuperMethodA()` | call through the parent class | `Base::method()` | `[super method]` | you pass the message on yourself |
+| Attributes in tags, `OM_SET`, `OM_GET` | properties, `g_object_set()` | `Q_PROPERTY` | properties | an unknown attribute is ignored |
+| `OM_NOTIFY` to `ICA_TARGET` | `notify` signal | signal and slot | key-value observing | one target; several through `modelclass` |
+| Object handled by the task that calls | main loop thread | GUI thread | main thread | methods also arrive from input.device |
+
+The comparison helps with the ideas.[^others] The last line is where habits from other toolkits fail: there, all code of a widget runs in one thread, here it does not.
 
 ---
 
@@ -429,7 +525,7 @@ Classes receive methods that no header names. Our test class saw the numbers `0x
 - [Writing a Library](../04_executables/writing_a_library.md)
 
 [^dispatcher]: The hook registers of the 68k are in `asl.doc`, the order of the arguments in the section `--boopsi--` of `intuition.doc`.
-[^moved]: `intuition.doc`, `gadget_gc.doc` and `intuition/gadgetclass.h`.
+[^moved]: AmigaOS 3.x: [NDK 3.2](https://aminet.net/package/dev/misc/NDK3.2), `amiga_lib.doc`, `intuition.doc`, `window_cl.doc`, `intuition/gadgetclass.h`. AmigaOS 4: `intuition.doc`, `gadget_gc.doc` and `intuition/gadgetclass.h`.
 [^memory]: Header from `intuition/classes.h`; the offsets are `cl_InstOffset` of direct subclasses of gadgetclass and imageclass, read with intuition.library 54.26 on the emulated X5000, like the sizes below.
 [^entry]: Read from the class structures of the running system; `IsNative()` returned 0 for the address in the built-in classes.
 [^domethod]: Documented in `intuition.doc/DoGadgetMethodA`.
@@ -439,3 +535,4 @@ Classes receive methods that no header names. Our test class saw the numbers `0x
 [^example]: Run on the emulated X5000 with injected events. The window was enlarged until the gadget had 300 × 62 pixels. `GetAttr()` returned 80 as well, and `SetGadgetAttrs()` with 65 redrew the bar.
 [^disk]: `intuition/classes.h`; the rules for freeing are in `intuition.doc/FreeClass`.
 [^rastport]: Documented in `gadget_gc.doc`.
+[^others]: GObject: [concepts](https://docs.gtk.org/gobject/concepts.html), [tutorial](https://docs.gtk.org/gobject/tutorial.html), [`notify`](https://docs.gtk.org/gobject/signal.Object.notify.html), and [threads in GTK](https://docs.gtk.org/gtk4/question_index.html). Qt: [meta-object system](https://doc.qt.io/qt-6/metaobjects.html), [signals and slots](https://doc.qt.io/qt-6/signalsandslots.html), [properties](https://doc.qt.io/qt-6/properties.html), [event handlers](https://doc.qt.io/qt-6/eventsandfilters.html), [threads](https://doc.qt.io/qt-6/threads-qobject.html). Cocoa: Apple, [messaging](https://developer.apple.com/library/archive/documentation/Cocoa/Conceptual/ObjCRuntimeGuide/Articles/ocrtHowMessagingWorks.html), [`super`](https://developer.apple.com/library/archive/documentation/Cocoa/Conceptual/ProgrammingWithObjectiveC/WorkingwithObjects/WorkingwithObjects.html), [properties](https://developer.apple.com/library/archive/documentation/Cocoa/Conceptual/ProgrammingWithObjectiveC/EncapsulatingData/EncapsulatingData.html), [key-value observing](https://developer.apple.com/library/archive/documentation/Cocoa/Conceptual/KeyValueObserving/KeyValueObserving.html), [thread safety](https://developer.apple.com/library/archive/documentation/Cocoa/Conceptual/Multithreading/ThreadSafetySummary/ThreadSafetySummary.html).

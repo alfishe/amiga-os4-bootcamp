@@ -2,15 +2,13 @@
 
 # 3D Graphics
 
-AmigaOS 4 has two worlds of 3D, and your graphics card decides in which one you live. On older Radeon and Voodoo cards, Warp3D fills triangles that the CPU has computed. On Southern Islands and Polaris cards, Warp3D Nova runs your shaders. Each has an OpenGL on top, and neither runs on the other's cards without a bridge.
+Warp3D, Warp3D Nova, OpenGL ES 2 and MiniGL.
 
-Read the overview first; it tells you which of the other articles apply to your machine.
-
-| Article | What you find there |
+| File | Topic |
 |---|---|
-| [3D Graphics Overview](3d_overview.md) | Which API runs on which card, how to choose one, and a program that asks the machine at run time. |
-| [Warp3D](warp3d.md) | How to draw with the older cards, why the hardware lock can freeze the system, and which driver bugs to avoid. |
-| [MiniGL](minigl.md) | How to port an OpenGL 1.x program, which functions are declared but missing, and where colors go wrong. |
-| [Warp3D Nova](warp3d_nova.md) | How contexts, state objects and submissions work together, and when you must wait for the GPU. |
-| [Nova Shaders and Resources](nova_shaders_and_resources.md) | How to get from GLSL source to a textured quad, one resource after the other, with complete code. |
-| [OpenGL ES 2](opengl_es2.md) | How to create a context without EGL, port existing ES 2 code, and avoid the hidden costs of the wrapper. |
+| [3d_overview.md](3d_overview.md) | Warp3D, MiniGL, Warp3D Nova and OpenGL ES 2: which runs on which card, how to choose, why there are two generations, what each leaves to the program, asking the hardware at run time, bridges such as NovaBridge, GL4ES and Mesa, what belongs to AmigaOS and what to Enhancer Software |
+| [warp3d.md](warp3d.md) | Warp3D for the older cards: context and state, the hardware lock, a frame step by step, separate and interleaved vertex arrays, textures, multitexturing, API levels V1 to V5, a triangle as complete program, driver bugs to work around |
+| [warp3d_nova.md](warp3d_nova.md) | Warp3D Nova: finding a GPU, contexts, render state objects, frame buffers, defaults that surprise, submission and waits, the error model, versions and their limits, comparison with OpenGL and Vulkan |
+| [nova_shaders_and_resources.md](nova_shaders_and_resources.md) | Nova step by step: GLSL to SPIR-V, pipelines, vertex and data buffers, byte order, textures and samplers, rendering into a texture, the complete unit for a textured quad, checklist for a black screen |
+| [opengl_es2.md](opengl_es2.md) | `ogles2.library`: context creation and its tags, the complete triangle program, porting code that uses `GLES2/gl2.h`, extensions by version, what the wrapper adds to Nova, performance, comparison with EGL and WebGL |
+| [minigl.md](minigl.md) | MiniGL and MGLUT: OpenGL 1.x over Warp3D, programs with and without GLUT, missing functions and limits, locking, porting notes, wrong integer colors, versions |

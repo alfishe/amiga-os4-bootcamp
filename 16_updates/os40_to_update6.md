@@ -1,90 +1,29 @@
 [← Home](../README.md) · [Updates and Releases](README.md)
 
-# From 4.0 to 4.1 Update 6 — What the Read-Me Files Left Out
+# From 4.0 to 4.1 Update 6 — Changes Library by Library
 
 <!-- type: reference -->
 
 > **Applies to**: AmigaOS 4.0 for Classic (2007), 4.1 with Update 2 for Classic (2011), 4.1 Updates 3 to 6 (2011–2012)
 
-In the Classic kernels of 4.0 (2007) and of 4.1 Update 2 (2011), `UnlockMem()` unlocks nothing. The function computes how many pages to visit, and because of a wrong mask the answer is always zero. Update 3 repaired it and unlocked one page too many. Update 4 made it agree with `LockMem()`, and its read-me says only that a problem in low-memory situations was fixed.
+## Overview
 
-That is typical of these years. The packages came with a few lines of text, Update 6 with no list of fixes at all, and some of the changes that matter most to a programmer appear nowhere: a different result from `Obtain()`, cleared system objects, a DOS that calls file systems directly. The sections below tell those stories first; after them come the tables, package by package, for looking up when a module changed.
+This article lists what changed between AmigaOS 4.0 for Classic Amigas (2007) and Update 6 of AmigaOS 4.1 (2012), the last package before the Final Edition. The first part has one table per package with the version of each module before and after, what the read-me states and what a comparison of the files showed. The second part explains the changes that matter to a programmer, many of which no read-me mentions. Dates, prerequisites and the version table are in the [Release Matrix](release_matrix.md); the next step is in [Final Edition and FE Update 1](final_edition_and_update1.md).
 
-"Update 3" in this article is the update of **August 2011**, not FE Update 3 of 2025. Dates, prerequisites and the version table are in the [Release Matrix](release_matrix.md); the next step is in [Final Edition and FE Update 1](final_edition_and_update1.md).
+## The Packages at a Glance
 
-## Three Kernels and One Memory Lock
+"Update 3" in this article is the update of **August 2011**, not FE Update 3 of 2025.[^glance]
 
-Locked memory must not be paged out. Each page has a lock count, and unlocking must visit exactly the pages that locking visited. `LockMem()` and `UnlockMem()` find the memory area of an address and call the lock or unlock method of that area. The lock method stayed the same; the loop bounds of the unlock method were wrong twice:[^unlock]
-
-| Kernel | Release | First page | Number of pages | Effect |
+| Package | Date | exec | dos | Main content |
 |---|---|---|---|---|
-| all | lock method, for comparison | `address & ~0xFFF` | `(size + 0xFFF) >> 12` | |
-| 52.15, 53.16 | 4.0 Classic, Update 2 | `address & 0xFFF`, the offset instead of the page | always 0 | the loop never runs: **no page is unlocked** |
-| 53.22 | Update 3 | `address & ~0xFFF` | `(size + 0x1000) >> 12` | one page too many when the size is a multiple of 4096 |
-| 53.25, 53.34 | Updates 4, 5 | `address & ~0xFFF` | `(size + 0xFFF) >> 12` | the same pages as the lock method |
+| [4.0 for Classic](#40-classic-to-41-update-2) | November 2007 | 52.15 | 52.22 | complete system for Classic Amigas with a PowerPC card |
+| [4.1 with Update 2](#40-classic-to-41-update-2), Classic | May 2011 | 53.16 | 53.58 | complete system: paging to disk and Zorro memory, compositing, notifications, JXFS |
+| [Update 3](#update-3-august-2011) | August 2011 | 53.22 | 53.76 | USB 2.0, I2C on the Sam boards, argument checks in DOS |
+| [Update 4](#update-4-december-2011) | December 2011 | 53.25 | 53.90 | DOS calls file systems through vector ports, 3.x ROM files for UAE, fixes |
+| [Update 5](#update-5-august-2012) | August 2012 | 53.34 | 53.112 | DMA copy on two Sam boards, UDMA by default, camd.library |
+| [Update 6](#update-6-november-2012) | November 2012 | 53.34 | 53.112 | online updates with AmiUpdate |
 
-For a block of two whole pages, 8192 bytes, that makes 0, 3 and 2 pages:
-
-<img src="assets/unlock_page_counts.svg" width="1000" alt="Pages visited when 8192 aligned bytes are unlocked: none in 52.15 and 53.16, three in 53.22, the right two in 53.25 and 53.34. Below, 4096 bytes that start in the middle of a page touch two pages and only the first is visited">
-
-*Only the last kernels visit the pages that were locked. The lower part shows the flaw that stayed.*
-
-On a kernel up to 53.16, every page that was ever locked stays locked, so a system with swap slowly loses memory that it could page out. 53.22 errs in the other direction: it lowers the lock count of the page behind the block, and if somebody else had locked that page, it can be paged out too early. The correction in 53.25 is the only edit of memory code in that Classic kernel, which makes it the probable subject of the read-me's low-memory fix.
-
-One flaw is left in 53.34, for locking and unlocking alike. The count ignores the offset of the start address, and `UnlockMem()` passes the address on without aligning it. If 4096 bytes begin in the middle of a page, they cover two pages, and only the first is visited. A driver for these kernels is safe if its locked buffers are page-aligned. Whether the Final Edition still has this flaw is not known. See [Virtual Memory and the Pager](../03_exec/virtual_memory_pager.md).
-
-## Two Silent Changes in exec
-
-Kernel 53.34 in Update 5 changed two habits of exec on all six machines, and the read-me mentions neither.[^silent]
-
-The default `Obtain()` and `Release()` of an interface used to return the reference count from *before* the call. Since 53.34 they return the *new* count. `DropInterface()` depends on that kind of information. After the release it looks at the count, and if it is zero, the interface is a clone and `IFLF_CLONE_EXPUNGE` is set, it calls `Expunge()`. Before, `DropInterface()` called `Release()` and nothing else.
-
-The other change can hide a bug for years. `AllocSysObject()` allocated hooks, nodes, memory pools and interrupts without `MEMF_CLEAR`; since 53.34 it adds the flag. Extra space that a program asks for, for example with `ASOHOOK_Size`, is zero from Update 5 on and random before. Code that forgets to initialize that space can work on every newer system and fail on an older one.
-
-So do not use the result of `Obtain()`, and clear your part of a system object yourself if the program shall run on anything older than Update 5. Both behaviors still hold in FE Update 3.
-
-## Update 4 Made DOS Ready for Vector Ports
-
-A vector port lets dos call functions of a file system directly instead of sending packets; [DOS Internals](../05_dos/dos_internals.md) explains the mechanism. The Final Edition uses it for its ram-handler, but the calling side had been in the field for three years by then. It arrived with Update 4, whose read-me does not mention dos.
-
-The new function in that dos is called `Get_FSVP`. It tests whether a message port has the node type 28, which the SDK calls `NT_FILESYSTEM`, and whether the table of vectors has the wanted version. More than 40 public functions ask it before they do their work, from `Open`, `Read` and `Write` over `ExamineDir`, `Rename` and `SetComment` to `GetDiskInfo` and `StartNotify`. When it finds nothing, the function apparently sends a packet as before. The same version implements `IsFileSystemPort`, `InhibitPort`, `FormatPort`, `SerializePort` and `FlushVolumePort`, and gives the record locks 64-bit offsets.[^fsvp]
-
-### A Slot Comes Before Its Code
-
-From release to release, dos follows the same habit: a new slot of the interface first points to a common empty function, and a later release fills it.[^slots]
-
-| dos | Slots | Slots that got code | New empty slots |
-|---|---|---|---|
-| 53.48 (disc) | 289 | `AddBuffers` | `FlushVolume`, `ObtainConsoleData` to `DevNameFromPort` |
-| 53.58 (Update 2) | 293 | `LockTagList`, `GetPID`, `FlushVolume` | `SameFH`, `LockRecord` and `UnLockRecord` with 64 bits, `IsFileSystemPort` |
-| 53.76 (Update 3) | 300 | `ObtainConsoleData`, `NameFromPort`, `DevNameFromPort`, `SameFH`, `Serialize` | `InhibitPort` to `FlushVolumePort`, `FileHandleScan`, `GetFileSystemVectorPort`, `ResolvePath` |
-| 53.90 (Update 4) | 307 | the five `…Port` functions, 64-bit record locks | `WriteProtectVolumePort`, `AsyncIO`, `WaitForChildExit`, `GetContext`, … |
-| 53.112 (Update 5) | 310 | none | `GetFinalData`, `SetChildPID`, `GetCliEpilog` |
-
-A method pointer that is not `NULL` therefore proves nothing. Test the version that the autodoc names.
-
-## DMA Copy in Update 5
-
-On the Sam440EP and Sam460ex, `CopyMem()` and `CopyMemQuick()` got a helper in Update 5: `Internal_MemCpy4xx`, which gives large copies to the DMA controller of the chip. It does so only if the size is even and larger than 65,535 bytes, source and destination are aligned to 4 bytes, and the destination does not begin inside the source block. In every other case the CPU copies.[^dma]
-
-Larger blocks are cut into pieces of 2 MB. The function runs in the context of the caller, so a big copy still blocks the calling task. How much time it saves was not measured.
-
-## Shared Objects: Three Fixes in Three Updates
-
-Updates 3, 4 and 5 each promise to have fixed shared objects. The code bears out the second promise. In 53.17 the walk through the dynamic section, which releases dependent objects, happens only when the use count has reached zero. For the third, nothing could be identified, because 53.18 was built differently and nearly every function differs. Whether all crashes at exit are gone is not known.
-
-Update 4 also helped debuggers: since 53.17 the debug hook of a task gets `DBHMT_SHAREDOBJECTOPEN` and `DBHMT_SHAREDOBJECTCLOSE`.[^elf]
-
-## Changes That No Read-Me Mentions
-
-When a program behaves differently after one of these updates, look here before you suspect the program.[^unstated]
-
-| Update | Change |
-|---|---|
-| 3 | ramlib reworked; usbsys got `USBScan`; massstorage got two firmware variables |
-| 4 | DOS uses vector ports; `IF` understands `LT` and `LE`; new locale and popupmenu libraries |
-| 5 | new meaning of the result of `Obtain()`; cleared system objects; DOS packet emulation; Radeon HD IDs; new pthreads |
-| 6 | the X1000 driver for its SATA ports |
+The packages came with a few lines of text, Update 6 with no list of fixes at all. Some of the changes that matter most to a programmer therefore appear nowhere: a different result from `Obtain()`, cleared system objects, a DOS that calls file systems directly.
 
 ## Package by Package
 
@@ -121,11 +60,11 @@ The strings of ramlib suggest one more novelty that is none. 53.10 contains `PRO
 
 ### Update 3 (August 2011)
 
-The kernel fix above is one of six changed functions; dos got the larger share of the work and now complains, with the name of the calling process, when it is given bad arguments. "Before" is the 4.1 Update 2 disc for Classic.
+The repair of `UnlockMem()` is one of six changed functions in the Classic kernel; dos got the larger share of the work and now complains, with the name of the calling process, when it is given bad arguments. "Before" is the 4.1 Update 2 disc for Classic.
 
 | Module | Before | After | Stated | In the code |
 |---|---|---|---|---|
-| kernel | 53.16 | 53.22 | various fixes for stability | six functions of the Classic kernel changed, among them `_impl_AddTask`, `_impl_PageMap`, `_impl_AllocNamedMemory` and the function that unlocks memory, see [above](#three-kernels-and-one-memory-lock) |
+| kernel | 53.16 | 53.22 | various fixes for stability | six functions of the Classic kernel changed, among them `_impl_AddTask`, `_impl_PageMap`, `_impl_AllocNamedMemory` and the function that unlocks memory, see [below](#unlockmem-wrong-page-counts-up-to-update-3) |
 | dos | 53.58 | 53.76 | better stability and speed | about 415 new strings against 53.48. Public functions now check their arguments and print a message with the name of the calling process. Slots 293 → 300; `ObtainConsoleData`, `NameFromPort`, `SameFH`, `Serialize` and others get code. Special cases for two old programs, Miami and FinalCalc |
 | elf | 53.12 | 53.14 | shared object issues fixed | 96 of 125 functions identical |
 | ramlib | 53.10 | 53.19 | – | loading split into `Load_Seg` and `Find_Seg_RomTag`; almost every function edited. **Not in the read-me** |
@@ -153,8 +92,8 @@ Two limits are stated and stayed true through Update 6. Classic Amigas get no US
 
 | Module | Before | After | Stated | In the code |
 |---|---|---|---|---|
-| kernel | 53.22 | 53.25 | problem in low-memory situations fixed | on Classic, four existing functions changed. Two are real edits: the unlock function, see [above](#three-kernels-and-one-memory-lock), and one that updates resources. `ReadTaskContext` and `WriteTaskContext` are new for the debug interface; the autodoc `exec.doc` marks the first as V53.25 |
-| dos | 53.76 | 53.90 | **nothing** | the largest unstated change of the update, see [above](#update-4-made-dos-ready-for-vector-ports) |
+| kernel | 53.22 | 53.25 | problem in low-memory situations fixed | on Classic, four existing functions changed. Two are real edits: the unlock function, see [below](#unlockmem-wrong-page-counts-up-to-update-3), and one that updates resources. `ReadTaskContext` and `WriteTaskContext` are new for the debug interface; the autodoc `exec.doc` marks the first as V53.25 |
+| dos | 53.76 | 53.90 | **nothing** | the largest unstated change of the update, see [below](#dos-5390-file-systems-called-through-vector-ports) |
 | elf | 53.14 | 53.17 | programs with shared objects misbehaved at unloading | `Elf32_CloseSOLib` tests the use count before it walks the dynamic section, not inside the loop. Opening and closing a shared object now call the debug hook of the task |
 | layers | 53.6 | 53.7 | – | 5 of 187 functions changed |
 | intuition | 53.32 | 53.35 | gadget proportions on wide screens | 72 of 1334 functions changed |
@@ -176,7 +115,7 @@ The archive also has the drawer `Emulation` with ROM and Workbench files of Amig
 
 | Module | Before | After | Stated | In the code |
 |---|---|---|---|---|
-| kernel | 53.25 | 53.34 | DMA copy on Sam440EP and Sam460ex | confirmed: `dma4xx_memcpy`, see [above](#dma-copy-in-update-5). Unstated: `DropInterface` and `AllocSysObject` changed on **all** machines, see [above](#two-silent-changes-in-exec); on the two Sam boards also the set-up of CPU, MMU and L2 cache |
+| kernel | 53.25 | 53.34 | DMA copy on Sam440EP and Sam460ex | confirmed: `dma4xx_memcpy`, see [below](#dma-copy-in-copymem-on-the-sam-boards-update-5). Unstated: `DropInterface` and `AllocSysObject` changed on **all** machines, see [below](#exec-5334-result-of-obtain-and-cleared-system-objects); on the two Sam boards also the set-up of CPU, MMU and L2 cache |
 | dos | 53.90 | 53.112 | **nothing** | record locks rewritten; a packet emulation for `ExNext()`; warnings for wrong use of `ExamineDir()`; three new empty slots |
 | elf | 53.17 | 53.18 | programs with shared objects crashed at exit | rebuilt, 114 of 130 named functions differ, so the fix could not be identified. The check for a relocation outside of its section is not new; 52.4 has the same message |
 | rtg | 41.4355 | 53.28 | DMA copy | copy routines per CPU: AltiVec, PA6T, PPC440EP, PPC460EX, 74xx. The code that programs the DMA controller was in 41.4355 already |
@@ -214,6 +153,82 @@ The last package before the Final Edition brought the means to do without packag
 
 From here on, components were delivered one by one. That is why the Final Edition of 2014 contains many versions that no package had before.[^amiupdate]
 
+## `UnlockMem()`: Wrong Page Counts up to Update 3
+
+In the Classic kernels of 4.0 and 4.1 Update 2, `UnlockMem()` unlocks nothing: because of a wrong mask, the number of pages that it computes is always zero. Update 3 repaired it and unlocked one page too many; Update 4 made it agree with `LockMem()`, and its read-me says only that a problem in low-memory situations was fixed.
+
+Locked memory must not be paged out. Each page has a lock count, and unlocking must visit exactly the pages that locking visited. `LockMem()` and `UnlockMem()` find the memory area of an address and call the lock or unlock method of that area. The lock method stayed the same; the loop bounds of the unlock method were wrong twice:[^unlock]
+
+| Kernel | Release | First page | Number of pages | Effect |
+|---|---|---|---|---|
+| all | lock method, for comparison | `address & ~0xFFF` | `(size + 0xFFF) >> 12` | |
+| 52.15, 53.16 | 4.0 Classic, Update 2 | `address & 0xFFF`, the offset instead of the page | always 0 | the loop never runs: **no page is unlocked** |
+| 53.22 | Update 3 | `address & ~0xFFF` | `(size + 0x1000) >> 12` | one page too many when the size is a multiple of 4096 |
+| 53.25, 53.34 | Updates 4, 5 | `address & ~0xFFF` | `(size + 0xFFF) >> 12` | the same pages as the lock method |
+
+For a block of two whole pages, 8192 bytes, that makes 0, 3 and 2 pages:
+
+<img src="assets/unlock_page_counts.svg" width="1000" alt="Pages visited when 8192 aligned bytes are unlocked: none in 52.15 and 53.16, three in 53.22, the right two in 53.25 and 53.34. Below, 4096 bytes that start in the middle of a page touch two pages and only the first is visited">
+
+*Only the last kernels visit the pages that were locked. The lower part shows the flaw that stayed.*
+
+On a kernel up to 53.16, every page that was ever locked stays locked, so a system with swap slowly loses memory that it could page out. 53.22 errs in the other direction: it lowers the lock count of the page behind the block, and if somebody else had locked that page, it can be paged out too early. The correction in 53.25 is the only edit of memory code in that Classic kernel, which makes it the probable subject of the read-me's low-memory fix.
+
+One flaw is left in 53.34, for locking and unlocking alike. The count ignores the offset of the start address, and `UnlockMem()` passes the address on without aligning it. If 4096 bytes begin in the middle of a page, they cover two pages, and only the first is visited. A driver for these kernels is safe if its locked buffers are page-aligned. Whether the Final Edition still has this flaw is not known. See [Virtual Memory and the Pager](../03_exec/virtual_memory_pager.md).
+
+## exec 53.34: Result of `Obtain()` and Cleared System Objects
+
+Kernel 53.34 in Update 5 changed two habits of exec on all six machines, and the read-me mentions neither.[^silent]
+
+The default `Obtain()` and `Release()` of an interface used to return the reference count from *before* the call. Since 53.34 they return the *new* count. `DropInterface()` depends on that kind of information. After the release it looks at the count, and if it is zero, the interface is a clone and `IFLF_CLONE_EXPUNGE` is set, it calls `Expunge()`. Before, `DropInterface()` called `Release()` and nothing else.
+
+The other change can hide a bug for years. `AllocSysObject()` allocated hooks, nodes, memory pools and interrupts without `MEMF_CLEAR`; since 53.34 it adds the flag. Extra space that a program asks for, for example with `ASOHOOK_Size`, is zero from Update 5 on and random before. Code that forgets to initialize that space can work on every newer system and fail on an older one.
+
+So do not use the result of `Obtain()`, and clear your part of a system object yourself if the program shall run on anything older than Update 5. Both behaviors still hold in FE Update 3.
+
+## dos 53.90: File Systems Called Through Vector Ports
+
+A vector port lets dos call functions of a file system directly instead of sending packets; [DOS Internals](../05_dos/dos_internals.md) explains the mechanism. The Final Edition uses it for its ram-handler, but the calling side had been in the field for three years by then. It arrived with Update 4, whose read-me does not mention dos.
+
+The new function in that dos is called `Get_FSVP`. It tests whether a message port has the node type 28, which the SDK calls `NT_FILESYSTEM`, and whether the table of vectors has the wanted version. More than 40 public functions ask it before they do their work, from `Open`, `Read` and `Write` over `ExamineDir`, `Rename` and `SetComment` to `GetDiskInfo` and `StartNotify`. When it finds nothing, the function apparently sends a packet as before. The same version implements `IsFileSystemPort`, `InhibitPort`, `FormatPort`, `SerializePort` and `FlushVolumePort`, and gives the record locks 64-bit offsets.[^fsvp]
+
+### Interface Slots Added Before Their Code
+
+From release to release, dos follows the same habit: a new slot of the interface first points to a common empty function, and a later release fills it.[^slots]
+
+| dos | Slots | Slots that got code | New empty slots |
+|---|---|---|---|
+| 53.48 (disc) | 289 | `AddBuffers` | `FlushVolume`, `ObtainConsoleData` to `DevNameFromPort` |
+| 53.58 (Update 2) | 293 | `LockTagList`, `GetPID`, `FlushVolume` | `SameFH`, `LockRecord` and `UnLockRecord` with 64 bits, `IsFileSystemPort` |
+| 53.76 (Update 3) | 300 | `ObtainConsoleData`, `NameFromPort`, `DevNameFromPort`, `SameFH`, `Serialize` | `InhibitPort` to `FlushVolumePort`, `FileHandleScan`, `GetFileSystemVectorPort`, `ResolvePath` |
+| 53.90 (Update 4) | 307 | the five `…Port` functions, 64-bit record locks | `WriteProtectVolumePort`, `AsyncIO`, `WaitForChildExit`, `GetContext`, … |
+| 53.112 (Update 5) | 310 | none | `GetFinalData`, `SetChildPID`, `GetCliEpilog` |
+
+A method pointer that is not `NULL` therefore proves nothing. Test the version that the autodoc names.
+
+## DMA Copy in `CopyMem()` on the Sam Boards (Update 5)
+
+On the Sam440EP and Sam460ex, `CopyMem()` and `CopyMemQuick()` got a helper in Update 5: `Internal_MemCpy4xx`, which gives large copies to the DMA controller of the chip. It does so only if the size is even and larger than 65,535 bytes, source and destination are aligned to 4 bytes, and the destination does not begin inside the source block. In every other case the CPU copies.[^dma]
+
+Larger blocks are cut into pieces of 2 MB. The function runs in the context of the caller, so a big copy still blocks the calling task. How much time it saves was not measured.
+
+## Shared Objects: Fixes in Updates 3, 4 and 5
+
+Updates 3, 4 and 5 each promise to have fixed shared objects. The code bears out the second promise. In 53.17 the walk through the dynamic section, which releases dependent objects, happens only when the use count has reached zero. For the third, nothing could be identified, because 53.18 was built differently and nearly every function differs. Whether all crashes at exit are gone is not known.
+
+Update 4 also helped debuggers: since 53.17 the debug hook of a task gets `DBHMT_SHAREDOBJECTOPEN` and `DBHMT_SHAREDOBJECTCLOSE`.[^elf]
+
+## Changes That No Read-Me Mentions
+
+When a program behaves differently after one of these updates, look here before you suspect the program.[^unstated]
+
+| Update | Change |
+|---|---|
+| 3 | ramlib reworked; usbsys got `USBScan`; massstorage got two firmware variables |
+| 4 | DOS uses vector ports; `IF` understands `LT` and `LE`; new locale and popupmenu libraries |
+| 5 | new meaning of the result of `Obtain()`; cleared system objects; DOS packet emulation; Radeon HD IDs; new pthreads |
+| 6 | the X1000 driver for its SATA ports |
+
 ## Not Known
 
 - What 4.1 (2008), the Quick Fix and Update 1 changed individually.
@@ -239,6 +254,7 @@ From here on, components were delivered one by one. That is why the Final Editio
 - [Interface Catalog](../15_references/interface_catalog.md): slots of the reference system, with empty ones marked
 - [Block Storage](../09_devices/block_storage.md)
 
+[^glance]: Public dates and versions from the [Release Matrix](release_matrix.md#releases), which names the sources. The public date of the 4.1 disc is disputed there.
 [^unlock]: Disassembly of `vmarea_unlockmemory`, the name in the symbol table, in the kernels of the table; the page counts are calculated from the loop bounds, not observed. That the read-me of Update 4 means this edit is our conclusion. The kernels of the Final Edition have no symbols, and the function was not followed there.
 [^silent]: Disassembly of kernels 53.25 and 53.34. Checked on running systems with exec 53.89, 54.30 and 54.57: `Obtain()` returned 32 when the count went from 31 to 32, and in 200 hooks of 256 bytes no byte behind `struct Hook` was set, while `AllocVecTags()` without a clear tag returned old contents 200 times out of 200.
 [^fsvp]: Disassembly of dos.library 53.90; node type from SDK `exec/nodes.h`. The fallback to a packet is concluded from the code around the call in `Open`.

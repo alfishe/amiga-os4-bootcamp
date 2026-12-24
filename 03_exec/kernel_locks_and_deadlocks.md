@@ -1,29 +1,42 @@
 [← Home](../README.md) · [Exec](README.md)
 
-# Kernel Locks and Deadlocks — When `AvailMem()` Never Returns
+# Kernel Locks and Deadlocks — Lock Order, Two Known Hangs, Candidates
 
 <!-- type: concept -->
 
 > **Applies to**: AmigaOS 4.1 FE; described from exec 54.30 (Update 2 with hotfix), differences to 53.89 are marked; the two hangs exist in 54.57 (Update 3) too
 
-`AvailMem()` looks like a harmless question. On AmigaOS 4 it can wait forever, and so can `TypeOfMem()`, `FreeVec()` and `StartDMA()`. All of them need the same semaphore as `AllocVecTags()`. If the owner of that semaphore never releases it, the first task that touches memory stops, then the next one, and after a few seconds the machine shows a perfect but frozen picture with an idle processor.
+## Overview
 
-Two defects of the kernel lead there. In the first, two tasks take two kernel locks in opposite order; starting and ending two Shell commands is enough to trigger it. In the second, a single task is suspended by an alert while it holds a lock.
+The kernel of AmigaOS 4 protects its own lists with locks. A lock can be held by one task at a time, and every other task that asks for it sleeps until it is released. If that never happens, the sleepers wait forever. The usual cause is a **deadlock**: two tasks each hold one lock and wait for the one that the other holds. This article describes the locks of the memory system, two defects of the kernel in which tasks wait forever, how such a hang looks from outside, and what a program can do to meet it less often.
+
+The two defects matter because nearly every program needs memory all the time. `AllocVecTags()`, `FreeVec()` and `StartDMA()` take the same semaphore, and so do calls that look like harmless questions, `AvailMem()` and `TypeOfMem()`. If its owner never releases it, the first task that touches memory stops, then the next one, and after a few seconds the machine shows a perfect but frozen picture with an idle processor.
+
+In the first defect, two tasks take two kernel locks in opposite order; starting and ending two Shell commands is enough to trigger it. In the second, a single task is suspended by an alert while it holds a lock.
 
 Both defects are in the machine code, so they exist on every machine that runs these kernels. The hangs themselves were observed on an emulated X5000, whose timing differs from the hardware. How often a real board meets them is unknown.
 
-If you have a frozen system in front of you and want to identify a lock, go to the [lookup part](#lookup-identifying-a-lock) at the end. How to use locks in a program of your own is the subject of [Synchronization](synchronization.md).
+You should know tasks ([Tasks and Scheduling](tasks_and_scheduling.md)) and locks; how to use locks in a program of your own is the subject of [Synchronization](synchronization.md). If you have a frozen system in front of you and want to identify a lock, go to the [lookup part](#lookup-identifying-a-lock) at the end.
+
+---
+
+## The Locks of the Memory System
+
+AmigaOS 3.x protected its memory list with `Forbid()`, one lock for everything, which cannot deadlock against itself. ExecSG uses about a dozen kinds of semaphores and mutexes in its memory system. Task switching is off for less time, but now *all* code must take the locks in one order, and it does not.
+
+Three of these locks appear in the following sections. The first covers whole allocations. The other two belong to the *page layer*, the part of the kernel that manages memory in pages of 4 KiB:
+
+- the **VM area lock** is needed by every allocation and every release (VM: virtual memory);
+- the **page lock** protects the lists of page descriptors, the kernel's records about single pages;
+- the **backend lock** protects the pool of physical pages.
+
+[Memory System Internals](memory_system_internals.md) explains the allocators behind them, and the [table of all locks](#lookup-identifying-a-lock) is at the end.
 
 ---
 
 ## Hang 1: Page Lock Against Backend Lock
 
-The Shell runs each command with `NewStackRun()`, which maps memory for a stack when the command starts and unmaps it when the command ends. Both operations go through the *page layer*, the part of the kernel that manages memory in pages of 4 KiB. It needs two locks for this work:
-
-- the **page lock** protects the lists of page descriptors, the kernel's records about single pages;
-- the **backend lock** protects the pool of physical pages.
-
-Mapping takes the page lock first, unmapping takes the backend lock first. Suppose one Shell starts a command at the moment when another command ends:
+The Shell runs each command with `NewStackRun()`, which maps memory for a stack when the command starts and unmaps it when the command ends. Both operations need the page lock and the backend lock. Mapping takes the page lock first, unmapping takes the backend lock first. Suppose one Shell starts a command at the moment when another command ends:
 
 ```mermaid
 sequenceDiagram
@@ -52,7 +65,7 @@ Neither task can go on, and a semaphore has no time limit. In a hung system the 
 5d168ab0 Shell Process                -> sem 021730b6 nest=1 queue=1 owner 60a16e20 Background CLI
 ```
 
-Two waiting tasks alone would not freeze the machine. But the Shell Process also held a third lock, the **VM area lock**, which every allocation needs. Workbench and other programs queued up for it. The process of a console window waited for a graphics lock, input.device waited for a lock of that process, and the keyboard and mouse tasks waited for input.device.[^victims]
+Two waiting tasks alone would not freeze the machine. But the Shell Process also held the VM area lock, which every allocation needs. Workbench and other programs queued up for it. The process of a console window waited for a graphics lock, input.device waited for a lock of that process, and the keyboard and mouse tasks waited for input.device.[^victims]
 
 The order can be read directly in the code of `PageUnmap`. It takes the backend lock before the loop and the page lock once per page inside it:
 
@@ -123,7 +136,7 @@ The lock owners tell this hang from the first one. Five tasks waited for the sam
 
 ## Why the Locks Collide
 
-AmigaOS 3.x could not hang this way. It protected its memory list with `Forbid()`, one lock for everything, which cannot deadlock against itself. ExecSG uses about a dozen kinds of semaphores and mutexes in its memory system. Task switching is off for less time, but now *all* code must take the locks in one order, and it does not.
+The circles above exist because some code of the page layer requests a second lock against the normal order.
 
 The normal order is easiest to see in an `AllocVecTags()` call. It takes the VM area lock and then the lock of a *slab cache*, which hands out blocks of one size ([Memory System Internals](memory_system_internals.md) explains the allocators). If the cache is empty, it needs a new slab, and the call goes down into the page layer: the pool of physical pages, a range of addresses, and the records for both. The solid arrows show this way down. An arrow means that the first lock is held while the second is requested.[^graph]
 
@@ -191,6 +204,7 @@ You cannot remove the defects, but you can reduce the number of moments in which
 | Many short jobs | a worker task that waits for messages | a new process per job |
 | Many small objects | item pool or memory pool | `AllocVecTags()` per object |
 | An optional cache | `AVT_NoExpunge, TRUE` and `AVT_Wait, FALSE` | waiting for memory in a time-critical task |
+| Pointers to freed memory | set them to NULL after `FreeVec()` | `FreeVec()` with a wrong address, which can cause hang 2; see [Memory](memory.md#6-freevec-twice) |
 | Own locks | a fixed order, written down | calling system functions that allocate while you hold a lock that a low-memory handler needs |
 
 ---
@@ -274,11 +288,11 @@ The patch was tested in the emulator only, on 53.89 and 54.30. It has not been t
 
 ## Pitfalls
 
-### 1. "It Hangs in My Program, So It Is My Lock"
+### 1. Blaming the Program That Hangs
 
 The program that shows the hang is usually a victim. In the hangs we inspected, the tasks in the circle were mostly the Shell and command processes, once also `ramlib`, the process that loads libraries for everybody.
 
-### 2. "A Memory Query Is Safe Everywhere"
+### 2. The Memory Query Under Forbid()
 
 ```c fragment
 /* Wrong: AvailMem() takes the VM area lock and may wait.
@@ -289,23 +303,36 @@ p = IExec->AllocVecTags(largest, AVT_Type, MEMF_PRIVATE, TAG_DONE);
 IExec->Permit();
 ```
 
-The pair is not atomic, the wait is possible twice, and the block that takes all memory starts the low-memory handlers with the lock held (candidate C3 [below](#in-the-kernel)). Allocate what you need and handle NULL.
+The pair is not atomic, the wait is possible twice, and the block that takes all memory starts the low-memory handlers with the lock held (candidate C3 [below](#in-the-kernel)). Allocate what you need and handle NULL:
 
-### 3. "The Debug Kernel Will Show the Deadlock"
+```c fragment
+/* Right: no Forbid(), a size of your own, and a way out */
+p = IExec->AllocVecTags(needed, AVT_Type, MEMF_PRIVATE, TAG_DONE);
+if (p == NULL)
+    return FALSE;
+```
 
-It changes the timing, because it prints. The hang on the struct allocator was only seen with the debug kernel, the one on the backend mostly with the stock kernel. No kernel prints a message about either.
+### 3. Waiting for the Debug Kernel to Report It
 
-### 4. "One Clean Test Proves the Fix"
+The debug kernel changes the timing, because it prints. The hang on the struct allocator was only seen with the debug kernel, the one on the backend mostly with the stock kernel. No kernel prints a message about either.
+
+### 4. One Clean Test as Proof of a Fix
 
 The stock 54.30 kernel boots cleanly most of the time. A test of a rare race needs counts for both sides, before and after.
 
 ---
 
-## What Programmers From Other Systems Get Wrong
+## Compared With Other Systems
 
-- **Linux**: the kernel tool lockdep has no counterpart in AmigaOS. Lock classes, annotations and warnings do not exist, and there is no "hung task" message.
-- **Linux**: killing a process releases its kernel locks, because it leaves the kernel first. Here a suspended or removed task keeps every semaphore it owns.
-- **AmigaOS 3.x**: `Forbid()` around an allocation was legal and atomic. Now it is neither a protection nor harmless.
+| Question | AmigaOS 4 | AmigaOS 3.x | Linux |
+|---|---|---|---|
+| Locks around the memory lists | about a dozen kinds | `Forbid()` | many, with a documented order |
+| Tool that checks the order | none in the system | not needed | lockdep, in debug builds of the kernel |
+| Message about a hung task | none | none | "hung task" report, if the kernel is built with it |
+| Task ends or is suspended while it holds a kernel lock | keeps the lock | `Forbid()` is suspended while the task waits | a signal takes effect only on the way out of the kernel; lockdep reports a lock that is still held there |
+| `Forbid()` around an allocation | neither a protection nor harmless | legal and atomic | does not exist for programs |
+
+The column for Linux describes code inside the kernel.[^others]
 
 ---
 
@@ -384,6 +411,8 @@ Within one task the order does not matter. Between two tasks it does, unless a t
 
 A freeze of this kind would look different from the two hangs: programs without windows would keep running, and memory could still be allocated.
 
+---
+
 ## References
 
 - SDK 54.25: `exec/semaphores.h`, `exec/exectags.h`, `exec/alerts.h`; autodocs `exec.doc` (`AllocVecTagList`, `ObtainSemaphore`, `AddMemHandler`)
@@ -409,3 +438,4 @@ A freeze of this kind would look different from the two hangs: programs without 
 [^checker]: Reports of `tools/os4-lockdep` in x5000-emu, debug kernel 54.30, patched. We assigned the addresses to modules by comparing the code in memory with the module files. Of the other five pairs, three are locks of graphics.library and intuition.library during startup and two are in newlib.library. The lock of a file handle is at offset 64; the code checks for the word "FILE" in the object before it takes it. That a reused address explains the 20 pairs is our conclusion (last freed, first reused).
 [^layers]: Recommended in `layers.doc/LockLayer`.
 [^probe]: Emulated X5000, the same line with 53.89 and 54.30. What `AVT_Wait` does not cover was read in the code.
+[^others]: AmigaOS 3.x: [NDK 3.2](https://aminet.net/package/dev/misc/NDK3.2), `exec.doc/Forbid` and `AllocPooled`, which say that `AllocMem()` and `FreeMem()` imply `Forbid()`; `exec.doc` has no function that checks locks or reports hung tasks. Linux: [lock order of the memory code](https://docs.kernel.org/mm/process_addrs.html), [lockdep](https://docs.kernel.org/locking/lockdep-design.html) and its [source](https://github.com/torvalds/linux/blob/master/kernel/locking/lockdep.c), the options `PROVE_LOCKING` and `DETECT_HUNG_TASK` in [`Kconfig.debug`](https://github.com/torvalds/linux/blob/master/lib/Kconfig.debug), [`preempt_disable()`](https://docs.kernel.org/locking/preempt-locking.html), [signal(7)](https://man7.org/linux/man-pages/man7/signal.7.html).

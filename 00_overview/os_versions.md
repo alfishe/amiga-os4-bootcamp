@@ -1,16 +1,18 @@
 [← Home](../README.md) · [Overview](README.md)
 
-# Versions of AmigaOS 4 — Why "4.1" Tells You Almost Nothing
+# Versions of AmigaOS 4 — Releases, Module Versions, SDKs, and How to Ask
 
 <!-- type: reference -->
 
 > **Applies to**: AmigaOS 4.0 to 4.1 Final Edition Update 3; SDK 54.25
 
-A user reports a crash "on 4.1". That can be a system of 2008 or one of 2025, with seventeen years of updates between them. Since 2012 single components have been updated between releases as well, so even two systems with the same release name can hold different modules. **Test the version of the library whose function you call, never the name of the release.**
+## Overview
 
-The tables below connect the release names, the version numbers of kernel and libraries, the SDKs and the `V5x` marks of the autodocs, and a program at the end asks for all of them. For the story behind the dates read [History](history.md); the versions of all modules on one system are in [Module Versions](../15_references/module_versions.md).
+An AmigaOS 4 system has several version numbers: the name of the release, such as "4.1 Final Edition Update 2", and a separate number for the kernel and for each library, such as exec 54.30. This article connects them in tables, from release names to module versions, SDKs and the `V5x` marks in the documentation, and ends with a program that asks for them. A program tests the version of the library whose function it calls, not the name of the release. The story behind the dates is in [History](history.md), the versions of all modules of one system in [Module Versions](../15_references/module_versions.md).
 
 ## Four Numbers in One System
+
+"4.1" alone says little. It can be a system of 2008 or one of 2025, with seventeen years of updates between them. Since 2012 single components have been updated between releases as well, so even two systems with the same release name can hold different modules. **Test the version of the library whose function you call, never the name of the release.**
 
 This is what one X5000 with FE Update 1 says about itself:
 
@@ -158,6 +160,8 @@ The parts of an SDK have versions of their own, as the last rows show.[^sdk]
 The list comes from press texts. It names what was announced, and an announced component may differ between machines.[^features]
 
 ## Asking at Run Time
+
+This program prints the version of exec, tests for two newer functions, and asks version.library for the name of the release:
 
 ```c
 #include <exec/libraries.h>

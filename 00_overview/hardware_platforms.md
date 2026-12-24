@@ -1,24 +1,29 @@
 [← Home](../README.md) · [Overview](README.md)
 
-# The Machines of AmigaOS 4 — Every Board, Its Processor and Its First Release
+# Hardware Platforms of AmigaOS 4 — Machines, CPUs, Chipsets, Limits
 
 <!-- type: history -->
 
 > **Applies to**: all machines for which AmigaOS 4.0 to 4.1 Final Edition was released
 
+## Overview
+
+AmigaOS 4 is an operating system for PowerPC computers. It runs on small boards that were sold from 2002 on, from the first AmigaOne to the X5000 and the A1222, and on older Amigas with a PowerPC accelerator card. This article describes these machines: processor, chipset, firmware (the program that starts the computer), dates, the first release of the system for each, and what the differences mean for a program.
+
 AmigaOS 4 was written for a machine that did not exist. The AmigaOne announced in October 2000 was to be an expansion of the Amiga 1200 and 4000. In the middle of 2001 its maker Eyetech cut back the work on this design, and later sold a finished PowerPC board of another company under the name.[^origin] When the system was finally complete, in December 2006, that board could no longer be bought either.
 
-Since then AmigaOS 4 has moved from one small board maker to the next, and each time the CPU family, the chipset and the firmware changed. This explains much that looks odd on a single machine. The kernel is a different file for each platform, and drivers are chosen from lists by name. Programs ask `GetCPUInfo()` instead of assuming a CPU. There is Open Firmware on one board, U-Boot in several versions on others, CFE (Common Firmware Environment) on the next. And one machine, the A1222, has no classic floating-point unit.
+Since then AmigaOS 4 has moved from one small board maker to the next, and each time the CPU family, the chipset and the firmware changed. This explains much that looks odd on a single machine:
 
-## Years Without a Machine
+- The kernel is a different file for each platform, and drivers are chosen from lists by name.
+- Programs ask `GetCPUInfo()` instead of assuming a CPU.
+- There is Open Firmware on one board, U-Boot in several versions on others, CFE (Common Firmware Environment) on the next.
+- One machine, the A1222, has no classic floating-point unit.
 
-<img src="assets/platform_timeline.svg" width="1000" alt="Time axis from 1997 to 2025 with one lane per machine: PowerPC cards waited about ten years for AmigaOS 4, the AmigaOne one to two; the Pegasos II got it after its production had ended; X1000, X5000 and A1222 appeared together with their release">
-
-*Compare in each lane when the machine appeared and when the system did. The red zone is the time in which no machine for AmigaOS 4 was on sale; it ends with the first sale of the Sam440ep to end users.*
-
-The supply of AmigaOne boards ended when the supplier Mai Logic went bankrupt. Eyetech left the market, in 2005 or 2006 depending on the source. AmigaOS 4.0 was finished in December 2006 for owners of old boards only; Hyperion wrote that suitable hardware "will be announced by third parties early 2007". The Sam440ep ended the gap, from October 2007 with a beta of 4.0 and a year later with a beta of 4.1.[^gap]
+You need no previous knowledge for this page; the [Glossary](glossary.md) explains the terms. How the system came about is told in [History](history.md).
 
 ## The Machines
+
+G3 and G4 are the usual names of the processor families 7xx and 74xx. The sections below the table describe the machines one by one, in the order of their appearance.
 
 | Machine | CPU | Clock | Family in the SDK | Machine type | Firmware |
 |---|---|---|---|---|---|
@@ -63,7 +68,7 @@ The Final Edition disc for this machine, 53.54 of 28 October 2014, has the same 
 
 ### Sam440ep and Sam460ex
 
-ACube Systems took another road and built small boards around embedded processors, where most of the chipset is in the CPU chip.
+ACube Systems took another road and built small boards around embedded processors, where most of the chipset is in the CPU chip, a system-on-chip (SoC).
 
 | | Sam440ep (2007) | Sam460ex (2010) |
 |---|---|---|
@@ -96,6 +101,14 @@ The operating system came as a "pre-release" of Final Edition Update 1, and the 
 The A1222, code name Tabor, was announced in 2015 as the affordable model, and the affordable model took nine years. The start of production was announced on 29 June 2023. On 7 March 2024 production was reported as finished and the board as open to order, after most early adopters had been contacted in the months before. One source calls the board Mini-ITX, another microATX. It is delivered with Final Edition Update 2, additional drivers and an updated kernel, whose version was not found.[^a1222]
 
 Its P1022 has two e500v2 cores, one PCI Express slot with 4 lanes and memory of up to 8 GB. The cores have no classic floating-point registers. AmigaOS translates or emulates such code, so the speed of a program depends on how much floating-point code it has. [PowerPC for AmigaOS 4](../01_hardware/powerpc_for_os4.md#floating-point) explains what a developer must do.
+
+## Timeline: Machines and Their First Release
+
+<img src="assets/platform_timeline.svg" width="1000" alt="Time axis from 1997 to 2025 with one lane per machine: PowerPC cards waited about ten years for AmigaOS 4, the AmigaOne one to two; the Pegasos II got it after its production had ended; X1000, X5000 and A1222 appeared together with their release">
+
+*Compare in each lane when the machine appeared and when the system did. The red zone is the time in which no machine for AmigaOS 4 was on sale; it ends with the first sale of the Sam440ep to end users.*
+
+The supply of AmigaOne boards ended when the supplier Mai Logic went bankrupt. Eyetech left the market, in 2005 or 2006 depending on the source. AmigaOS 4.0 was finished in December 2006 for owners of old boards only; Hyperion wrote that suitable hardware "will be announced by third parties early 2007". The Sam440ep ended the gap, from October 2007 with a beta of 4.0 and a year later with a beta of 4.1.[^gap]
 
 ## Which Release Supports What
 
@@ -165,9 +178,29 @@ int main(void)
 
 On an X5000 it prints `type 9, AmigaOne X5000/20`. Use the result for a bug report or a system information window. For decisions in the code ask for the property itself, as in the table above.
 
+## Choosing a Machine for Development and Tests
+
+| You want to | Use |
+|---|---|
+| reach the most users with one program | any machine, and only documented interfaces; then test on one with little memory and one with a 64-byte cache line |
+| write AltiVec code | a G4 (AmigaOne XE, Pegasos II) or the X1000, plus a scalar path for all others |
+| test a program with much floating-point code | an A1222 as well, because it emulates that code |
+| work with the custom chips | a Classic Amiga; no other platform has them |
+| try logic without hardware | an [emulated machine](#emulated-machines), but not for speed or timing |
+
 ## Emulated Machines
 
-QEMU has models of the AmigaOne XE, both Pegasos versions and the Sam460ex; its documentation describes only Linux on them. AmigaOS 4.1 runs on the last two if the start is changed.[^qemu] Most measurements in this knowledge base come from a private model of the X5000, and those about Classic Amigas from an emulated Amiga 4000 with CyberStormPPC; [the test systems](../15_references/README.md#the-test-systems) are listed with the parts that were not genuine. An emulated machine is useful for logic and dangerous for conclusions about speed, timing and unusual hardware states.
+QEMU has models of the AmigaOne XE, both Pegasos versions and the Sam460ex; its documentation names AmigaOS 4 among their main uses but gives instructions for Linux only. For this knowledge base AmigaOS 4.1 ran on the models of the Pegasos II and the Sam460ex, with a changed start.[^qemu] Most measurements in this knowledge base come from a private model of the X5000, and those about Classic Amigas from an emulated Amiga 4000 with CyberStormPPC; [the test systems](../15_references/README.md#the-test-systems) are listed with the parts that were not genuine. An emulated machine is useful for logic and dangerous for conclusions about speed, timing and unusual hardware states.
+
+## FAQ
+
+**Does AmigaOS 4 run on a PowerPC Macintosh or a PC?** There is no release for either. The [table of releases](#which-release-supports-what) lists all supported machines.
+
+**Is an Amiga 1200 or 4000 enough?** Only with a PowerPC card, a BlizzardPPC or a CyberStormPPC. The 68k processor of the Amiga starts the machine but does not run AmigaOS 4, see [Classic and Native](classic_and_native.md#boot).
+
+**Does the system use all cores of an X5000?** Not as far as we know. `GCIT_NumberOfCPUs` returned 1 on the emulated X5000/20; the kernel for the X5000/40 was not tried.
+
+**Do I need a program file for each machine?** No, one binary runs on all of them as long as it asks for optional features such as AltiVec before it uses them.
 
 ## What Is Not Known
 

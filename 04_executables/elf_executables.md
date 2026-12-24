@@ -1,16 +1,61 @@
 [← Home](../README.md) · [Executables, Linking and 68k Code](README.md)
 
-# ELF Executables — Why Programs Keep Their Relocations
+# ELF Executables — File Format, Loading, Relocation, Seglist
 
 <!-- type: concept -->
 
 > **Applies to**: AmigaOS 4.1 FE (dos 53.158, elf.library 53.27); differences in 54.x are marked
 
-Take a finished AmigaOS 4 program, remove its relocation sections with `strip -R`, and start it. On most ELF systems nothing changes, because an executable is linked for one fixed address. On AmigaOS the file still loads without any error, but every absolute address in it is wrong.[^stripped]
+## Overview
 
-The reason is the memory model. All programs share one address space, so two programs cannot both live at the link address 0x01000000. A 68k AmigaOS had the same problem and solved it with the HUNK format: a list of blocks, plus a list of longwords to patch. PowerPC code needs more than longword patches, since an address is split over two instructions. AmigaOS 4 therefore uses **ELF** (Executable and Linkable Format), the format of Unix systems, but keeps the Amiga habit of relocating every program at load time.
+A program on disk has to be brought into memory before it can run. This article describes the file that the compiler produces for AmigaOS 4, what the system does with it between the Shell command and the first line of `main()`, and what the loaded program looks like in memory. You need it when a program does not start, when you load code yourself, for plug-ins for example, or when you match a crash address with a place in the source.
 
-The result looks like ELF to every standard tool and behaves like HUNK at run time. The file says "executable, linked at 0x01000000", and the loader ignores that address. The file must carry the relocations that other systems discard at link time. And after loading, dos.library still hands out a *seglist*, the linked list of memory blocks that 3.x programs know, though its blocks have a new inner layout.
+The format is **ELF** (Executable and Linkable Format), the same that Linux and most Unix systems use. A file consists of *sections*: `.text` holds the code, `.rodata` constants, `.data` variables with a start value, `.bss` variables that begin as zero. Standard ELF tools can read it.
+
+AmigaOS treats the file in its own way, because of its memory model. All programs share one address space, so two programs cannot both live at the address that the linker chose, 0x01000000. The loader therefore places each program where there is room and corrects all absolute addresses in it. That is called *relocation*, and the list of places to correct is part of the file.
+
+A 68k AmigaOS had the same problem and solved it with the HUNK format: a list of blocks, plus a list of longwords to patch. PowerPC code needs more than longword patches, since an address is split over two instructions. So AmigaOS 4 took ELF, but kept the Amiga habit of relocating every program at load time.
+
+The result looks like ELF to every standard tool and behaves like HUNK at run time. The file says "executable, linked at 0x01000000", and the loader ignores that address. The file must carry the relocations that other systems discard at link time. Remove them with `strip -R`, and the program still loads without any error, but every absolute address in it is wrong.[^stripped]
+
+After loading, dos.library still hands out a *seglist*, the linked list of memory blocks that 3.x programs know, though its blocks have a new inner layout.
+
+You should know what a compiler and a linker do. How to build a program is in [Cross Compiling](../12_toolchain/cross_compiling.md), the rules for registers and calls are in [PowerPC ABI](ppc_abi.md).
+
+## Basic Use
+
+In normal work you never touch any of this: the Shell loads and starts a program for you. A program that wants to load code itself needs three calls.
+
+```c fragment
+/* Excerpt: load a program file, run it with arguments, unload it. */
+BPTR seglist = IDOS->LoadSeg("Work:Tools/convert");
+
+if (seglist != ZERO) {
+    int32 rc = IDOS->RunCommand(seglist, 65536, "in.dat out.dat\n", 15);
+    printf("return code %ld\n", (long)rc);
+    IDOS->UnLoadSeg(seglist);
+} else {
+    IDOS->PrintFault(IDOS->IoErr(), "convert");
+}
+```
+
+To look into a file on the computer where you compile, use the tools of the compiler:
+
+```sh
+ppc-amigaos-readelf -h myprogram      # type, processor, entry point
+ppc-amigaos-readelf -S myprogram      # sections; .rela.text must be there
+ppc-amigaos-objdump -d myprogram      # disassembly
+```
+
+### Which Call for Which Purpose
+
+| You want to | Use | Not |
+|---|---|---|
+| Load code or a plug-in and call it | `LoadSeg()` with `GetSegListInfo()` | elf.library directly |
+| Find the function in a crash address | `IDebug->ObtainDebugSymbol()` | your own symbol reader |
+| Read sections of a file without running it | `OpenElfTags()` with `OET_Filename` | `LoadSeg()` |
+| Know if a file is native | `GSLI_Native` or `IsNative()` on the code | the file name |
+| Share code between programs | a library, see [Writing a Library](writing_a_library.md) | a seglist passed around |
 
 ## Who Loads What
 
@@ -31,7 +76,9 @@ flowchart TB
     SEG2 --> EMU["68k emulator"]
 ```
 
-`LoadSeg()` is easy to please. We gave it eight small files, to be loaded and not started:
+### What LoadSeg() Accepts
+
+`LoadSeg()` checks very little. These are the results for eight small files, loaded and not started:
 
 | File | `LoadSeg()` | `IoErr()` | Segments | Remark |
 |---|---|---|---|---|
@@ -41,14 +88,14 @@ flowchart TB
 | Program without `.rela.*` | seglist | 0 | 8 | not relocated |
 | Program with a changed `e_machine` | seglist | 0 | 8 | the CPU type is not checked |
 | 68k HUNK program | seglist | 0 | 1 | `GSLI_68KHUNK` set, `IsNative()` is false |
-| Text file | 0 | 212 | | `ERROR_OBJECT_WRONG_TYPE` |
+| Text file, also a script | 0 | 212 | | `ERROR_OBJECT_WRONG_TYPE` |
 | Missing file | 0 | 205 | | `ERROR_OBJECT_NOT_FOUND` |
 
 A seglist therefore proves only that the *container* was readable. The code explains the generosity: `OpenElf()` compares the four magic bytes, the class (32-bit) and the byte order (big-endian), and wants a nonzero format version. It looks at neither `e_type` nor `e_machine` before it accepts the file.[^eight]
 
 There is one place where `LoadSeg()` cannot help. elf.library is itself a Kickstart module and cannot load itself, so the files in `Kickstart/` are linked by the separate boot loader, which refuses 68k HUNK modules. See [From Power-On to Workbench](../02_boot/boot_overview.md).
 
-## The File
+## What Is in the File
 
 This is a small newlib program, as `ppc-amigaos-readelf` shows it:[^file]
 
@@ -123,7 +170,7 @@ sequenceDiagram
 
 If something goes wrong, you learn little. The internal error codes of elf.library (`ELF32_UNKNOWN_RELOC`, `ELF32_REQUIRED_OBJECT_MISSING` and others in `libraries/elf.h`) are visible only to a program that calls the library itself. `LoadSeg()` reduces them to a zero and `IoErr()`.
 
-### Constants Are Really Constant
+### Access Rights: Constants Are Read-Only
 
 After the load, each section has the access rights it asked for:[^protection]
 
@@ -189,7 +236,7 @@ A program that returns -1 is reported as `RETURN_FAIL`, with `ERROR_NOT_EXECUTAB
 
 Scripts never get that far. `LoadSeg()` does not load them; it returns error 212. The decision is made earlier, by the shell, from the protection bit `EXDF_SCRIPT` of the file. A one-line text file that failed in `LoadSeg()` ran through `SystemTags()` as soon as `SetProtection()` had set the bit.[^scripts]
 
-## Example: Inspect the Running Program
+## Complete Example: Inspect the Running Program
 
 The program finds its own seglist, reopens the ELF handle that dos.library keeps, and lists the sections with their addresses. It needs `-lauto` to open elf.library, and it runs on the emulated X5000.
 
@@ -247,49 +294,89 @@ int main(void)
 }
 ```
 
-## When to Look at Which Level
+## Best Practices
 
-| You want to | Use | Not |
-|---|---|---|
-| Load code or a plug-in and call it | `LoadSeg()` with `GetSegListInfo()` | elf.library directly |
-| Find the function in a crash address | `IDebug->ObtainDebugSymbol()` | your own symbol reader |
-| Read sections of a file without running it | `OpenElfTags()` with `OET_Filename` | `LoadSeg()` |
-| Know if a file is native | `GSLI_Native` or `IsNative()` on the code | the file name |
-| Share code between programs | a library, see [Writing a Library](writing_a_library.md) | a seglist passed around |
+1. Strip with plain `ppc-amigaos-strip`, never with `-R` for a `.rela` section.
+2. Keep an unstripped copy of every version that you give away; crash addresses need its symbols.
+3. Start a loaded program with `RunCommand()` or `NP_Seglist`, not through a pointer that you computed.
+4. Read segments with the `GSLI_` tags; the layout has changed twice.
+5. Put a cookie `$STACK:` into the program, and check the real stack at the start if the need is large.
+6. Declare text that you change as an array, not as a pointer to a literal.
+7. Test what you loaded for something of your own before you call it.
 
 ## Pitfalls
 
-### 1. "Strip Everything the Program Does Not Need"
+### 1. "Strip Everything the Program Does Not Need": Lost Relocations
 
 ```sh
+# Wrong.
 ppc-amigaos-strip -R .rela.text -R .rela.sdata myprogram
 ```
 
 The file gets smaller and `LoadSeg()` accepts it. The code keeps the addresses of the link, around 0x01000000, which belong to somebody else. The same happens with post-processing tools from other ELF systems that treat relocations of an `ET_EXEC` file as garbage.
 
-Plain `ppc-amigaos-strip` is safe. It removes debug data and keeps the relocations and the symbols they need.
+Plain `ppc-amigaos-strip` is safe. It removes debug data and keeps the relocations and the symbols they need:
 
-### 2. "Code at Segment Plus Four"
+```sh
+# Right.
+ppc-amigaos-strip myprogram
+```
+
+### 2. "Code at Segment Plus Four": The Old Segment Layout
 
 ```c fragment
+/* Wrong. */
 int32 (*entry)(void) = (int32 (*)(void))((uint32 *)BADDR(seglist) + 1);
 entry();
 ```
 
-This was correct on 3.x. Now the address holds `ps_Jump`, which is 68k code, and the PowerPC executes its bits as something else. Use `RunCommand()` or `CreateNewProcTags()` with `NP_Seglist`. For data in the segment, use the `GSLI_` tags.
-
-### 3. "Constants You Can Edit"
+This was correct on 3.x. Now the address holds `ps_Jump`, which is 68k code, and the PowerPC executes its bits as something else. Use `RunCommand()` or `CreateNewProcTags()` with `NP_Seglist`:
 
 ```c fragment
+/* Right: dos.library finds the entry point. */
+struct Process *proc = IDOS->CreateNewProcTags(
+    NP_Seglist,     seglist,
+    NP_FreeSeglist, TRUE,          /* unload it at the end */
+    NP_Name,        "plugin",
+    TAG_DONE);
+if (proc == NULL)
+    IDOS->UnLoadSeg(seglist);      /* it is still ours */
+```
+
+For data in the segment, use the `GSLI_` tags.
+
+### 3. "Constants You Can Edit": Writing to a Literal
+
+```c fragment
+/* Wrong. */
 char *path = "RAM:file.000";
 path[9] = '1';
 ```
 
-The string is in `.rodata`. After the load the MMU protects it, and the write raises a DSI (data storage interrupt) exception. 3.x placed it in ordinary RAM, so ported code may have done this for decades. Declare an array, `char path[] = "RAM:file.000";`, or copy the string.
+The string is in `.rodata`. After the load the MMU protects it, and the write raises a DSI (data storage interrupt) exception. 3.x placed it in ordinary RAM, so ported code may have done this for decades. Declare an array, or copy the string:
+
+```c fragment
+/* Right: the array is a variable, filled from the constant. */
+char path[] = "RAM:file.000";
+path[9] = '1';
+```
 
 ### 4. "It Loaded, so It Is a Program"
 
-A plug-in loader that calls any file for which `LoadSeg()` returned a seglist will sooner or later call an object file, or a program for another CPU. Look for something you define, for example a Resident structure (`GSLI_ResidentStruct`) or a version string. Better, make the plug-in a library.
+A plug-in loader that calls any file for which `LoadSeg()` returned a seglist will sooner or later call an object file, or a program for another CPU. Look for something you define, for example a Resident structure or a version string:
+
+```c fragment
+/* Excerpt: accept only native files with a Resident structure (dos V53.70+). */
+struct Resident *res = NULL;
+struct PseudoSegList *native = NULL;
+
+IDOS->GetSegListInfoTags(seglist, GSLI_Native, &native,
+                         GSLI_ResidentStruct, &res, TAG_DONE);
+if (native == NULL || res == NULL)
+    IDOS->UnLoadSeg(seglist);       /* not one of ours */
+```
+
+Better, make the plug-in a library.
 
 ### 5. "The Cookie of the Previous Program"
 
@@ -299,13 +386,32 @@ Change the `$STACK:` cookie, rebuild, start the program again, and it may still 
 
 So do not rely on the cookie alone. A program with a large stack requirement compares `tc_SPUpper` and `tc_SPLower` of its own task at the start, and runs its main work in a new process with `NP_StackSize` if the stack is too small.
 
-## What Programmers From Other Systems Get Wrong
+## Compared with Other Systems
+
+| | AmigaOS 4 | AmigaOS 3.x | Linux | Windows |
+|---|---|---|---|---|
+| Format | ELF, 32-bit, big-endian | HUNK | ELF | PE |
+| Address of a program | wherever there is room | wherever there is room | its own address space | its own address space |
+| Relocation | always, every address | always, whole longwords | only for position-independent files, mostly in one table of addresses | if the file is not at its preferred address |
+| Loaded | completely before the start | completely, or in overlays | page by page when touched | page by page when touched |
+| Code of two instances | two copies, unless resident | two copies, unless resident | shared pages | shared pages |
+| Writing to a constant | exception | works | signal `SIGSEGV` | access violation |
+
+A good model for the loader is the one of the Linux kernel for its modules: relocatable code is copied into an address space that is shared with everybody and patched there. The comparison ends at the linker: kernel modules are object files that find symbols by name, while an AmigaOS program is linked completely.[^others]
 
 From **3.x**: a segment is not a hunk. There are no `MEMF_CHIP` hunks in ELF files, so graphics data must be copied or allocated at run time.
 
 From **Linux**: `ET_EXEC` does not mean a fixed address, and `-fPIC` is not needed to make a program or library relocatable. Two instances of a program normally mean two complete copies, code included, unless the program was made resident.
 
 There is also no `fork()` and no page-wise loading from the file. The complete program is read before its first instruction runs.
+
+## FAQ
+
+**Why is my program larger than on Linux?** It carries its relocations, and ported libraries such as zlib are normally linked into it instead of loaded as shared objects. Strip the debug data with `ppc-amigaos-strip`.
+
+**Where is my program in memory?** Somewhere in the executable heap for the code, elsewhere for the data. The [example](#complete-example-inspect-the-running-program) prints the addresses.
+
+**How do I find the source line for a crash address?** See [Reading Crash Logs](../13_diagnostics/crash_logs.md).
 
 ## References
 
@@ -320,6 +426,7 @@ There is also no `fork()` and no page-wise loading from the file. The complete p
 - [PowerPC ABI](ppc_abi.md)
 - [Writing a Library](writing_a_library.md)
 - [68k Code and Petunia](petunia_68k.md)
+- [Processes](../05_dos/processes.md)
 - [From Power-On to Workbench](../02_boot/boot_overview.md)
 - [Module Versions](../15_references/module_versions.md)
 
@@ -336,3 +443,4 @@ There is also no `fork()` and no page-wise loading from the file. The complete p
 [^run]: `dos.doc/RunCommand`, also for the choice of the stack size. The test program with the cookie shown made `FindSegmentStackSize()` return 65536.
 [^scripts]: Both observed with dos 53.158 on the emulated X5000.
 [^cookie]: `dos.doc/FindSegmentStackSize` and `dos.doc/RunCommand`; the cache was read in the disassembly of dos 53.158. The test gave the same results with 53.158 and, on the emulated X5000 and Pegasos II, with 54.112.
+[^others]: AmigaOS 3.x: [NDK 3.2](https://aminet.net/package/dev/misc/NDK3.2), `dos.doc/LoadSeg` and `dos/doshunks.h`; the ROM Kernel Reference Manual on [missing memory protection](http://amigadev.elowar.com/read/ADCD_2.1/Libraries_Manual_guide/node000C.html); the command [`Resident`](https://wiki.amigaos.net/wiki/AmigaOS_Manual:_AmigaDOS_Command_Reference). Linux: [elf(5)](https://man7.org/linux/man-pages/man5/elf.5.html), [execve(2)](https://man7.org/linux/man-pages/man2/execve.2.html), [`-fpic`](https://gcc.gnu.org/onlinedocs/gcc/Code-Gen-Options.html), [demand paging](https://docs.kernel.org/admin-guide/mm/concepts.html), the [program loader](https://github.com/torvalds/linux/blob/master/fs/binfmt_elf.c) and the [module loader](https://github.com/torvalds/linux/blob/master/kernel/module/main.c). Windows: [PE format](https://learn.microsoft.com/en-us/windows/win32/debug/pe-format), [one copy in physical memory](https://learn.microsoft.com/en-us/windows/win32/dlls/advantages-of-dynamic-linking), [memory protection](https://learn.microsoft.com/en-us/windows/win32/memory/memory-protection), [working set](https://learn.microsoft.com/en-us/windows/win32/memory/working-set). That Windows reads a program page by page is our conclusion from the last source, which describes mapped files.

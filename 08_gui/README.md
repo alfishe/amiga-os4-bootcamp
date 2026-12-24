@@ -2,16 +2,14 @@
 
 # User Interface
 
-One task stands between every key press and every program, and some of your gadget code runs inside it. Many a frozen AmigaOS 4 desktop comes back to this. These articles follow the input from the keyboard to your window and then show how to build windows, forms, menus and whole applications on top of it.
+Intuition V5x, ReAction, the application library and AmiDock.
 
-To write a program with buttons, start with ReAction Basics. To find out why the pointer stopped, start with the input path.
-
-| Article | What you find there |
+| File | Topic |
 |---|---|
-| [Intuition in AmigaOS 4 — A Window You Can Change While It Is Open](intuition_os4.md) | Change an open window, read the mouse wheel, share one port between windows, and avoid a call that kills input for everybody. |
-| [ReAction Basics — Windows and Forms Without Coordinates](reaction_basics.md) | Build a form that follows the font and the window size, up to a complete program with a list and an iconify button. |
-| [ReAction Class Catalog — Which Class Draws What](reaction_class_catalog.md) | Find the ready-made class for a job, its main attributes, and the names in the SDK that your system does not have yet. |
-| [BOOPSI on PowerPC — Your Gadget Runs in Another Task](boopsi_on_ppc.md) | Write a gadget class of your own, and know which of its methods run in the task of input.device, where waiting is forbidden. |
-| [application.library — Programs That Can Be Asked to Quit](application_library.md) | Let a program run once only, quit when asked, keep its preferences as XML, show notifications and hold back the screen blanker. |
-| [Menus, Requesters and Icons — Old Calls and New Objects](menus_requesters_icons.md) | Menus whose items keep their identity when you move them, context menus, requesters that stay visible, and why PNG icons do not load. |
-| [The Input Path — Why Ctrl-Amiga-Amiga Can Be Dead](input_path.md) | Follow a key from the USB report to your window, see where it can get stuck, and tell a dead kernel from a waiting task. |
+| [intuition_os4.md](intuition_os4.md) | Open a window and change it later, what Intuition gained since 3.x: attributes that change at run time, wheel and toolbox messages, shared ports, screen notification, shared pictures; measured defaults and a system-wide crash to avoid |
+| [reaction_basics.md](reaction_basics.md) | Build a resizable form with window.class and layout.gadget: opening classes, weights, event loop, list handling, changing an open window; complete program that was run, comparison with GadTools, Qt, GTK and CSS |
+| [reaction_class_catalog.md](reaction_class_catalog.md) | Which class for which purpose; all gadget, image and helper classes with purpose, main attributes and installed version; built-in classes, additions since V50, SDK names newer than the system |
+| [boopsi_on_ppc.md](boopsi_on_ppc.md) | Classes, objects and dispatchers, when to write a class, 68k and native hook entries, a measured table of which gadget methods run in input.device, `GM_EXTENT`, complete custom gadget class, comparison with GObject, Qt and Cocoa |
+| [application_library.md](application_library.md) | Register a program and when to do so: single instance, standard messages, XML preferences objects, notifications, blanker and game mode, dock icons; measured results and interface version trap |
+| [menus_requesters_icons.md](menus_requesters_icons.md) | Menu objects with stable IDs, context menus, which requester for which question, requester.class and asl, icon image formats, scaling, and why PNG icons do not load |
+| [input_path.md](input_path.md) | Which way to read keys; a key press from the USB report to the IntuiMessage: keyboard driver, input.device, handler chain with priorities, Intuition's states, queues and limits; what a stall looks like, why Ctrl-Amiga-Amiga can be dead; handler probe that was run |

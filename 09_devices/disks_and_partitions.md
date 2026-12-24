@@ -1,18 +1,44 @@
 [← Home](../README.md) · [Devices](README.md)
 
-# Disks and Partitions — How Disks Become Volumes, and the 2 TiB Limit
+# Disks and Partitions — RDB, MBR, GPT and the Mounter
 
 <!-- type: concept -->
 
 > **Applies to**: AmigaOS 4.1 FE with mounter.library 53.19 and the X5000 drivers p5020sata.device 54.69 and usbdisk.device 53.83. The SmartFilesystem, 1.293, is the one from [Enhancer Software](../16_updates/enhancer_software.md), not a part of AmigaOS
 
-Put a 5 TiB disk into the machine and create a partition at 3 TiB in its Rigid Disk Block (RDB). The partition appears, `Format` accepts it, files can be written and read back. Everything looks right. But the file system is writing at 1 TiB, and whatever lies there is being destroyed.[^large]
+## Overview
 
-The start block has lost its 33rd bit on the way. Every layer of AmigaOS 4.1 has its own idea of how wide a block number is, and the layers do not check each other: the driver is 64-bit clean, the partition scanner nearly so, and the SmartFilesystem is not. The limit that is safe with everything is 2 TiB.
+A disk is one long row of numbered blocks. A **partition** is a range of these blocks with a file system of its own, and a **partition table** at the start of the disk lists the ranges. When a disk appears, at power-on or because you plug in a USB stick, something has to read that table, recognize the file system in each partition, and give it a name such as `DH0:` so that programs can use it. On AmigaOS 4 this is the work of one library, **mounter.library**. This page describes what it does with a disk, how the names come about, and where the limits are.
 
-The scanner is new in OS 4. On AmigaOS 3.x only one partition format existed, and each disk driver read it by itself, from its own ROM. Now one library, **mounter.library**, does this for all of them. It understands the RDB, the Master Boot Record (MBR) and the GUID Partition Table (GPT) of the PC, and a medium without any table. It gives names, chooses file systems by content, survives unplugging, and creates the boot nodes. The drivers only tell it that a unit exists.
+The mounter understands three kinds of tables, and also a medium without any:
 
-How the boot nodes lead to a running system is told in [The DOS Boot](../02_boot/dos_boot.md); how blocks travel, in [Block Storage](block_storage.md).
+- the **Rigid Disk Block** (RDB), the Amiga's own format, which stores a name, a file system type and a boot priority for each partition;
+- the **Master Boot Record** (MBR), the old format of the PC, which you find on most USB sticks;
+- the **GUID Partition Table** (GPT), its successor for large disks.
+
+On AmigaOS 3.x only the RDB existed, and each disk driver read it by itself, from its own ROM. That meant the same code in every driver, and no help with media that come and go. In OS 4 the drivers only tell the mounter that a unit exists. It gives names, chooses file systems by content, survives unplugging, and creates the *boot nodes*, the entries from which the system may start.
+
+**One limit can cost you data: 2 TiB.** Every layer of AmigaOS 4.1 has its own idea of how wide a block number is, and the layers do not check each other. We created a partition at 3 TiB on a disk of 5 TiB. It appeared, `Format` accepted it, and files could be written and read back. But the file system was writing at 1 TiB, and whatever had been there would have been destroyed.[^large] Keep everything below 2 TiB; [Large Disks](#large-disks) has the details.
+
+How the boot nodes lead to a running system is told in [The DOS Boot](../02_boot/dos_boot.md); how blocks travel between disk and program, in [Block Storage](block_storage.md).
+
+---
+
+## Choosing a Partition Table
+
+| Situation | Recommendation |
+|---|---|
+| Disk up to 2 TiB | RDB, any file system. No restriction found |
+| Disk above 2 TiB, SATA, RDB | Keep every partition below 2 TiB from the start of the disk; leave the rest unused |
+| Disk above 2 TiB, GPT | Do not use on SATA with this mounter version |
+| Disk above 2 TiB over USB | Only the first 2 TiB |
+| Data exchange with a PC | FAT32 stick, MBR or GPT |
+
+For the disk of an AmigaOS machine the RDB is the natural choice: it is the only one of the three that stores a DOS name, a file system type and a boot priority. An MBR or GPT partition gets a [generated name](#names-and-boot-priority), and the mounter has to guess its file system. Which file system to put into a partition is discussed in the [File System Catalog](../05_dos/filesystem_catalog.md).
+
+Media Toolbox writes an RDB. Its result can be checked with the [example program](#complete-example-list-the-partitions-of-a-disk) below.
+
+---
 
 ## From a Unit to Mounted Volumes
 
@@ -46,7 +72,9 @@ One damaged block spoils an RDB. If the ID or the checksum of any `PART` block i
 
 The scan runs when a unit is announced, and we found no function in the library to repeat it. Two tools work by hand, though we have not tried either.[^tools] Ctrl-Alt-M opens a small window of the mounter with buttons to mount and dismount; the environment variable `Mounter/CX_POPKEY` changes the key. `SYS:System/Mounter` is a separate, older program that reads an RDB and mounts its partitions, for example `Mounter DEVICE=p5020sata.device UNIT=0`. By default it unmounts a partition of the same name first.
 
-## Who Decides Which File System It Is?
+---
+
+## How the File System Is Chosen
 
 An RDB names the file system with a DOS type. The other formats do not, so the mounter has to find out:
 
@@ -74,9 +102,11 @@ Probing means one test function per known file system, in a fixed order, each lo
 
 (The readme file of the mounter prints 0x4E474653 for NGFS. That is only the short name `NGFS` in ASCII; the type is 0x4E474600.)
 
-A partition whose handler is missing does not appear, and neither does an unknown one. Nobody tells you. A stick with FAT, an empty partition of type 0x83 and a second FAT simply showed two volumes, and only a gap in the names gave the third partition away.
+A partition whose handler is missing does not appear, and neither does an unknown one. There is no message. A stick with FAT, an empty partition of type 0x83 and a second FAT simply showed two volumes, and only a gap in the names gave the third partition away.
 
 The choice can be overridden with the environment variables `USB/FD/MassStorage/<type>FILESYSTEM`, `...DOSTYPE` and `...CONTROL`. The prefix is historic and applies to all disks. The same readme promises a type `DEFAULT` that sets parameters for unsupported file systems, with the values of FAT. Do not count on it: mounter.library 53.19 does not contain that string, and gives up an unidentified partition.
+
+---
 
 ## Names and Boot Priority
 
@@ -98,6 +128,8 @@ Two flags of the partition block matter: bootable, as in the table, and `PBFF_NO
 Only file systems that are already resident can become boot nodes. The FAT partitions of a SATA disk that was present at power-on got none; they were mounted when dos.library was up. We conclude that a FAT volume cannot be `SYS:`.
 
 `DEVS:DOSDrivers` is not involved in any of this. It serves devices that do not announce themselves, for example the image units `IDF0:` and `ICD0:`.
+
+---
 
 ## Unplugging and Plugging Again
 
@@ -134,9 +166,11 @@ The comparison uses positions and types, not a serial number. Two sticks partiti
 
 **Do not pull a stick while it is being used.** CrossDOS answered with a requester that insists on the old volume ("You MUST replace volume SUPER in device USB5"), and every program that touched this device waited.
 
-## The Rigid Disk Block
+---
 
-The format is that of 3.x. Four kinds of blocks form linked lists; every pointer is a block number, and 0xFFFFFFFF ends a list. Any of blocks 0 to 15 may hold the start (`RDB_LOCATION_LIMIT` is 16).
+## The Rigid Disk Block on Disk
+
+The format is that of 3.x, and its numbers are big-endian, like the CPU. Four kinds of blocks form linked lists; every pointer is a block number, and 0xFFFFFFFF ends a list. Any of blocks 0 to 15 may hold the start (`RDB_LOCATION_LIMIT` is 16).
 
 ```text
 RDSK ── rdb_PartitionList ──────► PART ─► PART ─► PART ─► 0xFFFFFFFF
@@ -166,39 +200,9 @@ de_LowCyl × de_Surfaces × de_SectorPerTrack × de_SectorSize × 4
 
 `de_SectorSize` counts longwords, not bytes. The SDK renamed several fields against 3.x: `de_SizeBlock` is now `de_SectorSize` and `de_BlocksPerTrack` is `de_SectorPerTrack`. How the track is split into heads and sectors does not matter, as long as the product is right. The RDB of one 8 GB disk speaks of 4 heads and 16 sectors, while the partitions in the same table say 2 × 32.
 
-## Large Disks
+---
 
-A block number of 32 bits and blocks of 512 bytes give 2 TiB. This is what each layer did with a 5 TiB disk, emulated and mostly empty:[^large]
-
-| Layer | Beyond 2 TiB |
-|---|---|
-| `p5020sata.device` | Works. Reads block 6,442,450,944 with READ DMA EXT |
-| `usbdisk.device` | Knows the full size, but a read beyond block 2^32 returns −5 |
-| `TD_GETGEOMETRY` | Number of sectors stays at 4,294,967,295. The 64-bit command gives the right value |
-| mounter.library, GPT entries | Found and identified with 64-bit numbers |
-| mounter.library, RDB entries | Range calculated with 32 bits. The environment is passed on unchanged |
-| SmartFilesystem 1.293 | **Wraps.** A partition at block 6,442,450,944 was formatted and written at block 2,147,483,648 |
-| MBR | Cannot describe it: 32-bit start and size fields |
-
-<img src="assets/large_disk_2tib_limit.svg" width="960" alt="A 5 TiB disk to scale: the partition at 3 TiB is written at 1 TiB. Bars below show that only the SATA driver and the GPT scanner reach the whole disk; five other layers end or go wrong at 2 TiB">
-
-*The partition `RHIGH`, 20 GiB, belongs at 3 TiB and is written at 1 TiB. The two block numbers differ by exactly 2^32, that is 2 TiB.*
-
-Another trap hits *all* GPT partitions of such a disk on SATA, even the first one. The driver describes a disk above 2^32 sectors with 8 sectors per track, a smaller one with 1. The mounter calculates the cylinders of a GPT partition for its own track size, but the DOS device got the value 8. So the first partition was looked for at 8 MiB instead of 1 MiB and appeared as "Uninitialized", with a warning of the FAT file system that the partition is larger than the disk. A click on "Format" at this point would write into the wrong place. The same image on a USB port, where the driver always reports one sector per track, was mounted correctly.
-
-### What to Do
-
-| Situation | Recommendation |
-|---|---|
-| Disk up to 2 TiB | RDB, any file system. No restriction found |
-| Disk above 2 TiB, SATA, RDB | Keep every partition below 2 TiB from the start of the disk; leave the rest unused |
-| Disk above 2 TiB, GPT | Do not use on SATA with this mounter version |
-| Disk above 2 TiB over USB | Only the first 2 TiB |
-| Data exchange with a PC | FAT32 stick, MBR or GPT |
-
-Several things are still open. We do not know which of its parts makes SmartFilesystem lose the upper bits, and whether 1.290, the version of AmigaOS, does so as well. NGFileSystem documents a limit of 2^64−1 bytes and its own block handling, but neither it nor FFS was tested above 2 TiB. The GPT error may be gone with FE Update 2: its mounter.library 53.20 is practically the same as 53.19 ([Drivers and Network History](../16_updates/drivers_network_history.md)), but the SATA driver is a newer one. Optical discs work with sectors of 2048 bytes; disks that present 4096-byte sectors to the host were not tested.
-
-## A Complete Example: List the Partitions of a Disk
+## Complete Example: List the Partitions of a Disk
 
 `rdbinfo` lists the partitions of a disk and marks those that a 32-bit file system would misplace.
 
@@ -341,40 +345,120 @@ RHIGH: blocks 6442450944-6484393983, 20480 MiB, type 0x53465302, pri 0, ABOVE BL
 
 `ADH1` has the priority 0 in the table and no bootable flag; the mounter turned that into −128.
 
+---
+
+## Large Disks
+
+A block number of 32 bits and blocks of 512 bytes give 2 TiB. This is what each layer did with a 5 TiB disk, emulated and mostly empty:[^large]
+
+| Layer | Beyond 2 TiB |
+|---|---|
+| `p5020sata.device` | Works. Reads block 6,442,450,944 with READ DMA EXT |
+| `usbdisk.device` | Knows the full size, but a read beyond block 2^32 returns −5 |
+| `TD_GETGEOMETRY` | Number of sectors stays at 4,294,967,295. The 64-bit command gives the right value |
+| mounter.library, GPT entries | Found and identified with 64-bit numbers |
+| mounter.library, RDB entries | Range calculated with 32 bits. The environment is passed on unchanged |
+| SmartFilesystem 1.293 | **Wraps.** A partition at block 6,442,450,944 was formatted and written at block 2,147,483,648 |
+| MBR | Cannot describe it: 32-bit start and size fields |
+
+<img src="assets/large_disk_2tib_limit.svg" width="960" alt="A 5 TiB disk to scale: the partition at 3 TiB is written at 1 TiB. Bars below show that only the SATA driver and the GPT scanner reach the whole disk; five other layers end or go wrong at 2 TiB">
+
+*The partition `RHIGH`, 20 GiB, belongs at 3 TiB and is written at 1 TiB. The two block numbers differ by exactly 2^32, that is 2 TiB.*
+
+Another trap hits *all* GPT partitions of such a disk on SATA, even the first one. The driver describes a disk above 2^32 sectors with 8 sectors per track, a smaller one with 1. The mounter calculates the cylinders of a GPT partition for its own track size, but the DOS device got the value 8. So the first partition was looked for at 8 MiB instead of 1 MiB and appeared as "Uninitialized", with a warning of the FAT file system that the partition is larger than the disk. A click on "Format" at this point would write into the wrong place. The same image on a USB port, where the driver always reports one sector per track, was mounted correctly.
+
+### Open Questions
+
+Several things are still open. We do not know which of its parts makes SmartFilesystem lose the upper bits, and whether 1.290, the version of AmigaOS, does so as well. NGFileSystem documents a limit of 2^64−1 bytes and its own block handling, but neither it nor FFS was tested above 2 TiB. The GPT error may be gone with FE Update 2: its mounter.library 53.20 is practically the same as 53.19 ([Drivers and Network History](../16_updates/drivers_network_history.md)), but the SATA driver is a newer one. Optical discs work with sectors of 2048 bytes; disks that present 4096-byte sectors to the host were not tested.
+
+---
+
+## Best Practices
+
+1. Use an RDB for disks that stay in the machine, and MBR with FAT32 for sticks that travel to a PC.
+2. End the last partition below 2 TiB from the start of the disk.
+3. Identify a volume by its volume name, never by `USB3C:` or a unit number.
+4. Calculate offsets in `uint64`, and take the sector size from the environment or from the geometry.
+5. Compare `de_TableSize` with the index of a field before you read it.
+6. Do not unplug a stick while a program uses it.
+7. After writing a new table restart, or unplug and replug the medium, before you format.
+
+---
+
 ## Pitfalls
 
-### 1. Multiplying in 32 Bits
+### 1. The 32-Bit Product
 
 ```c fragment
-/* WRONG: excerpt */
+/* Wrong */
 uint32 start = env[DE_LOWCYL] * env[DE_SURFACES] * env[DE_SECSPERTRACK] * 512;
 ```
 
-The byte offset overflows at 4 GiB. Even the block number overflows at 2 TiB, as in SmartFilesystem 1.293. Cast the first operand to `uint64`, and take the sector size from the environment.
+The byte offset overflows at 4 GiB. Even the block number overflows at 2 TiB, as in SmartFilesystem 1.293.
 
-### 2. Reading Fields Behind `de_TableSize`
+```c fragment
+/* Right: 64 bits, and the sector size of the environment (in longwords) */
+uint64 start = (uint64)env[DE_LOWCYL] * env[DE_SURFACES] * env[DE_SECSPERTRACK]
+             * env[DE_SECSIZE] * sizeof(uint32);
+```
+
+### 2. The Short Environment
+
+```c fragment
+/* Wrong: this field may not exist */
+pri = env[DE_BOOTPRI];
+/* Right */
+pri = env[DE_TABLESIZE] >= DE_BOOTPRI ? (int32)env[DE_BOOTPRI] : 0;
+```
 
 The environment vector has a variable length. `de_TableSize` was 16 for RDB partitions and 19 for USB partitions on the same machine, and fields beyond it are somebody else's memory. A program that reads `de_BootSectors` from every environment reads garbage from some. Compare `de_TableSize` with `DE_DOSTYPE`, `DE_CONTROL` and so on before each access.
 
-### 3. Taking the DOS Name as Identity
+### 3. The Remembered `USB3C:`
 
 Do not store `USB3C:` in a configuration file. The number depends on the order of plugging. Use the volume name.
 
-### 4. Using a Unit After Announcing It
+### 4. The Meddling Driver
 
 After `AnnounceDevice()` the mounter owns the unit until it is denounced. A driver that keeps using it for its own tests disturbs the scan. Finish all tests first, then announce.
 
-### 5. Writing a New Table Under Mounted Partitions
+### 5. The Table Swapped Underneath
 
-The DOS devices keep the old environment, and the file system continues to write to the old place. Use Media Toolbox, restart, then format. For a medium in a port that allows it, unplugging and plugging in again also starts a new scan.
+If you write a new table while partitions of the old one are mounted, the DOS devices keep the old environment, and the file system continues to write to the old place. Use Media Toolbox, restart, then format. For a medium in a port that allows it, unplugging and plugging in again also starts a new scan.
 
-## What 3.x and Linux Programmers Get Wrong
+---
+
+## Compared With Other Systems
+
+| | AmigaOS 4 | AmigaOS 3.x | Linux |
+|---|---|---|---|
+| Who reads the table | mounter.library, for all drivers | each disk driver by itself | the kernel's block layer |
+| Formats | RDB, MBR, GPT, none | RDB | all of these and more |
+| Where the file system code comes from | Kickstart modules and `L:` | also from `FSHD` and `LSEG` blocks of the disk | kernel modules, FUSE |
+| Name of a partition | from the RDB, or made from prefix, unit and letter | from the RDB | `/dev/sda1`, plus UUID and label |
+| Mounting | automatic | automatic for RDB disks, `Mount` for others | `/etc/fstab`, udisks |
+| Taking away | `C:Dismount` removes the DOS device | `Assign DH0: DISMOUNT` only takes the name from the list | `umount` |
+
+What this means for habits from the other systems:[^assign]
 
 - **There is no native `HDToolBox`** in the examined installation. Media Toolbox writes the RDB. For tools of your own there is a partition editor gadget class, `partition.gadget`.
-- **The driver does not read the RDB.** On 3.x this was the duty of each controller's ROM. A native OS 4 driver calls `AnnounceDevice()` and is done.
-- **`Mount` is not needed for a recognized disk.** Nor is there an `fstab`. Plugging in is enough. To take a DOS device away there is `C:Dismount`.
+- **A driver does not read the RDB.** On 3.x this was the duty of each driver. A native OS 4 driver calls `AnnounceDevice()` and is done.
+- **`Mount` is not needed for a recognized disk**, nor is there an `fstab`. Plugging in is enough.
 - **There is no `/dev/sda1`.** A partition is not an Exec unit. The unit is the whole disk, and the offset is applied by the file system. Every program that opens the device sees all partitions.
 - **The GPT type does not matter.** Linux tools may set it wrong without an effect here.
+
+---
+
+## FAQ
+
+**My disk shows no partitions. Why?** One bad `PART` block makes the mounter drop [all partitions of an RDB](#from-a-unit-to-mounted-volumes). For a PC disk, the file system may be unknown, or its handler may be missing in `L:`.
+
+**Can I boot from a USB stick or a FAT partition?** A FAT partition got no boot node on the examined system, so we conclude that it cannot be `SYS:`. Boot nodes of other media are treated in [The DOS Boot](../02_boot/dos_boot.md).
+
+**Why does my stick have another name today?** The number is the unit, and that depends on the order of plugging.
+
+**Can I put a file system into the RDB, as on 3.x?** It is not loaded for SATA and USB disks. The handler must be in the Kickstart or in `L:`.
+
+---
 
 ## References
 
@@ -386,6 +470,7 @@ The DOS devices keep the old environment, and the file system continues to write
 - [Block Storage](block_storage.md)
 - [The Device Model](device_model.md)
 - [CD and Optical Drives](cd_and_optical.md)
+- [File System Catalog](../05_dos/filesystem_catalog.md)
 - [The DOS Boot](../02_boot/dos_boot.md)
 - [Resident Modules](../02_boot/resident_modules.md)
 
@@ -396,3 +481,4 @@ The DOS devices keep the old environment, and the file system continues to write
 [^names]: Disassembly of mounter.library 53.19. Names, the RDB and optical rows, `PBFF_NOMOUNT` and the late FAT partitions were also observed on the emulated X5000. The use of the letter is described in the CrossDOS documentation.
 [^unplug]: Emulated X5000 with usbdisk.device 53.83; the comparison of partition lists from the disassembly of mounter.library 53.19. The duty to give a new number is in `mounter.doc/DenounceDevice`. The confusion of two like sticks is our conclusion.
 [^rdb]: `devices/hardblocks.h` and `dos/filehandler.h`; the missing loader for `FSHD` and `LSEG` from the disassembly of mounter.library 53.19 and `diskboot` 53.11. The rule of pitfall 4 is in `mounter.doc`, the gadget class in `partition_gc.doc`.
+[^assign]: AmigaOS 3.x: *Amiga ROM Kernel Reference Manual: Devices*, [how a driver uses the RDB](http://amigadev.elowar.com/read/ADCD_2.1/Devices_Manual_guide/node007A.html) and [file systems from the RDB](http://amigadev.elowar.com/read/ADCD_2.1/Devices_Manual_guide/node007B.html); mount files in the [AmigaDOS manual](https://wiki.amigaos.net/wiki/AmigaOS_Manual:_AmigaDOS_Additional_Amiga_Directories); a copy of the 3.1 command reference for [`Assign`](https://www.jaruzel.com/amiga/amiga-os-command-reference-help/assign.html): the option `DISMOUNT` frees no resources and is meant for software development. Linux: [partition formats of the block layer](https://github.com/torvalds/linux/blob/master/block/partitions/Kconfig), [FUSE](https://docs.kernel.org/filesystems/fuse/fuse.html), [sd(4)](https://man7.org/linux/man-pages/man4/sd.4.html), [mount(8)](https://man7.org/linux/man-pages/man8/mount.8.html) for UUID and label, [fstab(5)](https://man7.org/linux/man-pages/man5/fstab.5.html), [umount(8)](https://man7.org/linux/man-pages/man8/umount.8.html), [udisks](https://storaged.org/doc/udisks2-api/latest/udisks.8.html).

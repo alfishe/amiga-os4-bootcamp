@@ -1,16 +1,22 @@
 [← Home](../README.md) · [Diagnostics](README.md)
 
-# Looking Inside a Running System — From the Host of the Emulator
+# Live Inspection — Looking Into a Guest From Outside
 
 <!-- type: guide -->
 
 > **Applies to**: AmigaOS 4.1 FE (exec 53.89) in QEMU, machine AmigaOne X5000 (e5500); the monitor and gdb parts apply to every QEMU machine
 
-The mouse pointer does not move, the Shell does not answer, and the serial log ends with a normal line. Every tool that runs *in* the system is useless now: it needs the scheduler, the DOS and the console that may be the ones that hang.
+## Overview
 
-An emulator offers another way. The processor can be stopped between two instructions, the memory of the guest can be read from the host, and no program in the guest has to cooperate. From the address of ExecBase you can reach every task, its state, the signals it waits for, and its stack. Two sleeping tasks that wait for each other become visible in a minute. And the gdb of the host can stop in *your* program at a source line, which the native debugger does badly; see [Debugging Programs](../12_toolchain/debugging_programs.md).
+When AmigaOS 4 runs in an emulator such as QEMU, the computer around it, the *host*, can look into the emulated machine, the *guest*, while it runs or hangs. The processor can be stopped between two instructions, the memory can be read, and no program in the guest has to cooperate. This guide shows how to do that with the monitor of QEMU, a Python script and the debugger gdb.
+
+It helps most when the system hangs: the mouse pointer does not move, the Shell does not answer, and the serial log ends with a normal line. Every tool that runs *in* the system is useless then, because it needs the scheduler, the DOS and the console that may be the ones that hang.
+
+From outside, one address is enough. ExecBase, the main structure of the kernel, leads to every task, its state, the signals it waits for, and its stack. Two sleeping tasks that wait for each other become visible in a minute. And the gdb of the host can stop in *your* program at a source line, which the native debugger does badly; see [Debugging Programs](../12_toolchain/debugging_programs.md).
 
 The one difficulty is the address translation. Pointers in the lists are virtual, and QEMU's own commands know only the pages that the processor used recently, those in its TLB (translation lookaside buffer).
+
+You should know what a task and a signal are ([Tasks and Scheduling](../03_exec/tasks_and_scheduling.md)). None of this works on a real board.
 
 ```mermaid
 flowchart LR
@@ -25,6 +31,22 @@ flowchart LR
         H --> A["Python agent:<br/>needs a working DOS"]
     end
 ```
+
+---
+
+## Outside or Inside
+
+Each side sees what the other cannot:
+
+| Question | From outside | From inside |
+|---|---|---|
+| System hangs | **yes** | no |
+| Lists of exec | consistent, because everything stands still | need `Forbid()` or `Disable()` |
+| Data of DOS, Intuition, graphics | only with knowledge of private structures | documented functions |
+| Calling a function and watching the result | no | **yes** |
+| Real hardware | no | yes |
+
+For a hang on a real machine use the method in [Diagnosing Hangs](diagnosing_hangs.md), for a crash the [crash log](crash_logs.md).
 
 ---
 
@@ -73,7 +95,7 @@ NIP 0000000001808810   LR 0000000001808808 CTR 0000000001818c74 XER 000000000000
 
 One dump says little. Take five, one second apart. If NIP is always in the same small range, you found either the idle loop, which is normal, or a busy loop. In the debug kernel 53.89 the idle task is at 0x0180880C to 0x01808810. For other addresses these rough ranges of the X5000 help: 0x018… to 0x01F… is Kickstart code, 0x02… Kickstart data, 0x5… to 0x6… heap and stacks, 0x7… programs and libraries from disk; the map is in [Address Map](../01_hardware/address_map.md).
 
-### An Error That Means Nothing
+### "Cannot access memory": The TLB Limit
 
 `x` uses the translation that the emulated processor has at this moment, and the e5500 keeps only some hundred pages. A valid address can therefore be unreadable:
 
@@ -283,17 +305,7 @@ Thread 1 hit Breakpoint 1, 0x00000000019ca508 in ?? ()
 
 ## Step 5: Running Something Inside
 
-If DOS still works, use the system itself. [os4run.py](../tools/os4run.py) compiles and starts a program in the guest and brings the output back; set-up in [Cross Compiling](../12_toolchain/cross_compiling.md#step-3-run-it-in-a-guest). Each side sees what the other cannot:
-
-| Question | From outside | From inside |
-|---|---|---|
-| System hangs | **yes** | no |
-| Lists of exec | consistent, because everything stands still | need `Forbid()` or `Disable()` |
-| Data of DOS, Intuition, graphics | only with knowledge of private structures | documented functions |
-| Calling a function and watching the result | no | **yes** |
-| Real hardware | no | yes |
-
-A typical use of both: run a test program inside, then look from outside why it does not end.
+If DOS still works, use the system itself. [os4run.py](../tools/os4run.py) compiles and starts a program in the guest and brings the output back; set-up in [Cross Compiling](../12_toolchain/cross_compiling.md#step-3-run-it-in-a-guest). [Outside or Inside](#outside-or-inside) says when this is the better way. A typical use of both: run a test program inside, then look from outside why it does not end.
 
 ---
 
@@ -306,6 +318,17 @@ A typical use of both: run a test program inside, then look from outside why it 
 5. `taskstack.py` for `input.device`, `Workbench` and your program. Who waits for 0x10?
 6. Follow the owners of the semaphores.
 7. Only now restart. Everything above is gone afterwards.
+
+## Best Practices
+
+1. Stop the guest before you read a list, and let it continue afterwards.
+2. Write down the kernel version with every address.
+3. Translate an address through the page table when a command cannot read it.
+4. Take several samples of the registers, never one.
+5. Read the load address of a program anew in each run.
+6. Delete all breakpoints before `detach`.
+7. Bind the monitor and the gdb stub to the local machine only.
+8. Do not write into the guest unless you intend to restart it.
 
 ## Troubleshooting
 
@@ -320,11 +343,14 @@ A typical use of both: run a test program inside, then look from outside why it 
 | Registers show the idle loop although a program hangs | the program sleeps | look at its stack, not at the processor |
 | Names of tasks are "Background CLI" | program was started with `Run` or by a script | look at the return addresses instead |
 
-## What a Linux Programmer Will Get Wrong
+## Compared with Linux
 
-- There is no page table per process. One table and one address space exist, and a pointer means the same in every task.
-- `ps` states do not match: a task that waits in `DoIO()` and one that waits for a message look the same. Only the signal mask and the stack tell the difference.
-- gdb's `info threads` lists the two processors and not tasks.
+| Subject[^complive] | Linux | AmigaOS 4 |
+|---|---|---|
+| Page table | one for each process | one table and one address space; a pointer means the same in every task |
+| States in `ps` | several kinds of waiting | a task that waits in `DoIO()` and one that waits for a message look the same; only the signal mask and the stack tell the difference |
+| `info threads` in gdb | the threads of the program | the two processors, not the tasks |
+| Breakpoint in a library | belongs to one process | stops for every caller |
 
 ## References
 
@@ -346,3 +372,4 @@ A typical use of both: run a test program inside, then look from outside why it 
 [^walk]: Numbers from the emulated X5000 with exec 53.89; the meaning of the bits comes from the TLB miss handler of the kernel, see [The Page Table](../03_exec/virtual_memory_pager.md#the-page-table).
 [^gdb]: GDB 18.1 as built by Homebrew, on the emulated X5000. A conditional breakpoint in a script failed on a guest with two processor cores in an earlier test (x5000-emu, `docs/debugging-boot.md` §8.1); here it worked with two cores.
 [^probe]: Emulated X5000 with exec 53.89; `os4probe.py` was also tried with 54.30 and 54.57.
+[^complive]: Linux: [fork(2)](https://man7.org/linux/man-pages/man2/fork.2.html) for the page tables, [ps(1)](https://man7.org/linux/man-pages/man1/ps.1.html), [GDB, threads](https://sourceware.org/gdb/current/onlinedocs/gdb.html/Threads.html), [mmap(2)](https://man7.org/linux/man-pages/man2/mmap.2.html) (`MAP_PRIVATE`) and a [note on breakpoints for all processes](https://lwn.net/Articles/469769/), which GDB does not have by itself.

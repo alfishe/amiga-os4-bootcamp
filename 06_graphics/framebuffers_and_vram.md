@@ -1,20 +1,307 @@
 [← Home](../README.md) · [Graphics](README.md)
 
-# Framebuffers and VRAM — Where a Bitmap Is Stored and When It Moves
+# Framebuffers and VRAM — Apertures, Byte Order, Bitmap Placement
 
 <!-- type: concept -->
 
 > **Applies to**: AmigaOS 4.1 FE (graphics.library 54.x, rtg.library 54.x)
 
-`AllocBitMapTags(200, 100, 32, ...)` can return an 8-bit bitmap in system memory. It is not an error: without a friend bitmap, a pixel format or a display ID, the depth of 32 is silently ignored. The same call with a friend gives a 32-bit bitmap in video memory (VRAM). On a full card it gives a 32-bit bitmap in system memory, again without an error.[^measured]
+## Overview
 
-A bitmap in AmigaOS 4 is a handle with a **current** place. The graphics system picks the place at allocation, may change it when the bitmap is used, and pins it only while you hold a lock. The cost of a drawing call depends on this place more than on the call itself, because the graphics chip can draw only into VRAM, and the CPU reads VRAM slowly.
+A graphics card has memory of its own, the **video memory** (VRAM). The picture on the monitor lies there, in an area called the **framebuffer**, and so do most bitmaps that programs draw with. The rest of the bitmaps are in the ordinary memory of the computer, here called system RAM. This article explains which bitmap goes where, when it moves, how a program reaches its pixels directly, and what lies between the processor and the memory of the card.
+
+The place matters because of speed. The graphics processing unit (GPU) can draw only into VRAM, and the CPU reads VRAM slowly, across a bus. The same drawing call can therefore be done by the GPU for one bitmap and by the CPU for another. If you only draw into windows, the system takes care of this. You need this article when you allocate bitmaps, compute pixels yourself, or wonder why a program is slow. [Bitmaps and RastPorts](bitmaps_and_rastports.md) explains the bitmap itself. The sections on apertures and byte order at the end are for programmers of drivers and for the curious.
+
+In AmigaOS 4 a bitmap is a handle with a **current** place. The graphics system picks the place at allocation, may change it when the bitmap is used, and pins it only while you hold a lock. AmigaOS 3.x worked differently before graphics cards came: a bitmap was memory at a fixed address, which the custom chips and the CPU shared.
+
+The system never reports a poor place as an error. `AllocBitMapTags(200, 100, 32, ...)` can return an 8-bit bitmap in system memory: without a friend bitmap, a pixel format or a display ID, the depth of 32 is silently ignored. The same call with a friend gives a 32-bit bitmap in VRAM, and on a full card a 32-bit bitmap in system memory.[^measured]
 
 The rules below were found by experiment with one card, a Radeon 9000 with 128 MiB, in an emulated X5000. The placement rules belong to the operating system, so we expect them on other cards too. Limits and formats are properties of the driver.
 
 ---
 
-## The Framebuffer Is an Ordinary Bitmap
+## Basic Use: Allocate, Lock, Write, Unlock
+
+```c fragment
+/* scr is a locked screen; the friend brings format and VRAM. */
+struct BitMap *bm = IGraphics->AllocBitMapTags(200, 100, 32,
+    BMATags_Friend,      scr->RastPort.BitMap,
+    BMATags_Displayable, TRUE, TAG_DONE);
+if (bm == NULL) return FALSE;
+
+APTR base; uint32 bpr, fmt;
+APTR lock = IGraphics->LockBitMapTags(bm,
+    LBM_BaseAddress, &base,             /* address of the first pixel */
+    LBM_BytesPerRow, &bpr,              /* distance from row to row */
+    LBM_PixelFormat, &fmt, TAG_DONE);
+if (lock != NULL) {
+    if (fmt == PIXF_A8R8G8B8)
+        *(uint32 *)((uint8 *)base + 5 * bpr + 10 * 4) = 0xFF204060;   /* x 10, y 5 */
+    IGraphics->UnlockBitMap(lock);      /* from here on base is invalid */
+}
+```
+
+For more than a few pixels, compute the picture in ordinary memory and upload it with one `WritePixelArray()`, as the [complete example](#example-a-gradient-written-correctly-into-any-format) does.
+
+---
+
+## Where a New Bitmap Goes
+
+```mermaid
+flowchart TD
+    A["AllocBitMapTags()"] --> UP{"BMATags_UserPrivate?"}
+    UP -- yes --> RAM["System RAM, forever"]
+    UP -- no --> F{"Friend on a board<br/>or DisplayID?"}
+    F -- no --> P{"PixelFormat given?"}
+    P -- yes --> RAMF["System RAM,<br/>requested format"]
+    P -- no --> CL["System RAM, 8-bit CLUT<br/>or planar"]
+    F -- yes --> D{"Dimensions within<br/>the chip limit?"}
+    D -- no --> RAMB["System RAM,<br/>board format"]
+    D -- yes --> S{"Enough free VRAM?"}
+    S -- no --> RAMB
+    S -- yes --> V["VRAM"]
+```
+
+The diagram in words: without a friend, a format or a display ID you get the least useful kind of bitmap; with a friend on the card you get VRAM as long as there is room.
+
+**The friend wins over the format.** With the screen as a friend, requests for RGBA, 16-bit, 8-bit, 24-bit and YUV formats all returned ARGB, the screen's format. The exception was `PIXF_ALPHA8`, which gave an 8-bit alpha bitmap in VRAM.[^placement]
+
+Two tags promise more than they do. `BMATags_Displayable` alone does not mean VRAM; without a friend it changed only the row alignment. `BMATags_DisplayID` does give VRAM, but with the row length of the mode: 5,120 bytes per row for a bitmap 200 pixels wide on a 1280 pixel mode.
+
+A bitmap can also be too large for the chip. With 32 bits per pixel, a width of 4032 was placed in VRAM and 4064 was not; a height of 4096 was, and 4097 was not. Beyond the limit you get system RAM, without an error.
+
+Finally, never calculate `width * 4`. The row length is rounded up, and the step belongs to the driver. `GetBoardBytesPerRow()` returned multiples of 128 bytes for 8-, 16- and 32-bit formats, so 100 pixels of 32 bits take 512 bytes. A bitmap 200 pixels wide with 16 bits took 512 bytes per row here, 416 on an emulated Pegasos II and 448 on an emulated Sam460ex.
+
+---
+
+## Which Bitmap for Which Job
+
+These recommendations follow from the placement rules above:[^jobs]
+
+| Job | Allocate with | Reason |
+|---|---|---|
+| Image shown often, rarely changed | Friend + `BMATags_Displayable` | Lives in VRAM, GPU copies |
+| Software rendering, every frame | `BMATags_UserPrivate`, or plain memory + `WritePixelArray()` | Cached reads and writes, one upload |
+| Source for scaling or blending | Friend, or a supported format with `BMATags_Displayable` | Composition needs VRAM |
+| Alpha mask | Friend + `PIXF_ALPHA8` | One byte per pixel, usable as a mask |
+| Video frames (YUV) | `PIXF_YUV420P` where the driver composites it | Needs RadeonHD 2.1 or newer; refused by the Radeon 9000 |
+| Icon or one-bit mask | Standard planar bitmap | `BltTemplate()` and friends |
+
+---
+
+## Migration and Eviction
+
+A bitmap in system memory can move to VRAM later (*migration*), and one in VRAM can be moved out again when space is needed (*eviction*). A 32-bit displayable bitmap without a friend started in RAM. Used once as the source of a `BltBitMap()` to a VRAM bitmap of the same format, it was in VRAM and stayed there. With a different format the CPU converted, and the source stayed in RAM. As a source of `CompositeTags()`, every format that the chip supports was uploaded. `RectFill()` alone did not move a bitmap.
+
+What happens on a full card depends on how badly the operation needs VRAM:[^eviction]
+
+| Request | Result when VRAM is full |
+|---|---|
+| Allocate with a friend | The new bitmap is in system RAM; nothing is evicted |
+| Blit from a RAM bitmap | Works, source stays in RAM; nothing is evicted |
+| Show a screen (`ScreenToFront()`) | Other bitmaps are moved out of VRAM |
+| `LockBitMapToBoardTags()` | Other bitmaps are moved out of VRAM |
+
+Only the operations that **must** have VRAM cause eviction. The victims were older unlocked bitmaps, not the ones used a moment before. That fits a least-recently-used order, but the policy is not documented.
+
+The victims need not be yours. In one run a single `LockBitMapToBoardTags()` on a full card pushed out 5.7 MiB that other programs had in VRAM before, and in another run two of nine window layers were found with their surface in system RAM.
+
+```mermaid
+stateDiagram-v2
+    direction LR
+    InRAM: in system RAM
+    InVRAM: in VRAM
+    LockedRAM: locked in RAM
+    LockedVRAM: locked in VRAM
+    Board: board lock, in VRAM
+    Private: user private, never moves
+    [*] --> InRAM: no friend, or card full
+    [*] --> InVRAM: with friend
+    [*] --> Private: BMATags_UserPrivate
+    InRAM --> InVRAM: blit source, or shown
+    InVRAM --> InRAM: evicted
+    InRAM --> LockedRAM: LockBitMapTags()
+    LockedRAM --> InRAM: UnlockBitMap()
+    InVRAM --> LockedVRAM: LockBitMapTags()
+    LockedVRAM --> InVRAM: UnlockBitMap()
+    InRAM --> Board: LockBitMapToBoardTags()
+    Board --> InVRAM: UnlockBitMapFromBoard()
+```
+
+The lock of a program leaves the bitmap where it is. Only the board lock for 3D drivers brings it into VRAM first, if it is not there already; `UnlockBitMapFromBoard()` ends that lock.
+
+First come, first served has an unpleasant effect: the bitmaps that a program allocates last, often the ones it needs most, are the ones in system memory. An application with a large image cache should allocate its rendering target first.
+
+All this describes the RTG core (retargetable graphics) with the ATIRadeon driver. RadeonHD.chip has "VRAM buffer management, including paging" of its own since version 0.53 and a least-recently-used policy since 2.9.[^radeonhd] How its paging and the core's migration work together was not tested.
+
+---
+
+## Locking
+
+```c sdk=graphics/gfx.h
+#define LBM_BaseAddress   (LBM_TagBase + 1)
+#define LBM_BytesPerRow   (LBM_TagBase + 2)
+#define LBM_PixelFormat   (LBM_TagBase + 3)
+#define LBM_PlanarYUVInfo (LBM_TagBase + 4)
+#define LBM_IsOnBoard     (LBM_TagBase + 5)
+```
+
+`LockBitMapTags()` gives a program the address of the pixels, and `UnlockBitMap()` ends the access. In between, a lock does five things: it waits for the blitter, prevents relocation, sets the [byte order](#byte-order) of the window through which the CPU sees the card, blocks screen switching, and raises the priority of the task. The last two affect everybody else on the machine, so a lock must be short. The autodoc gives about one second as the maximum.[^lock]
+
+`LockBitMapToBoardTagList()` is a different function for 3D drivers. It pins the bitmap in VRAM, but does **not** wait for the blitter and does not prepare CPU access.
+
+For a software renderer there is a type that needs no lock dance. A `BMATags_UserPrivate` bitmap never moves, so its address may be kept. From V54.233 on, `GetBitMapAttr()` returns it with `BMA_BASEADDRESS`, and the row length with `BMA_BYTESPERROW`. For older versions the autodocs disagree: the entry of `LockBitMapTagList()` offers the lock as the way to get address and row length, the one of `AllocBitMapTagList()` says that the lock should not be used on such a bitmap. The price for the fixed address: `CompositeTags()` cannot use the bitmap in hardware, neither as source nor as destination.
+
+### Example: a Gradient, Written Correctly into Any Format
+
+The program renders into system memory in one known format and lets the system convert and upload. It then checks the placement of the target. It links with `-lauto`.[^example]
+
+```c
+#include <proto/exec.h>
+#include <proto/graphics.h>
+#include <proto/intuition.h>
+#include <graphics/gfx.h>
+#include <graphics/rastport.h>
+#include <stdio.h>
+
+#define W 256
+#define H 64
+
+int main(void)
+{
+    int rc = 20;
+    struct Screen *scr = IIntuition->LockPubScreen(NULL);
+    if (scr == NULL) return rc;
+
+    uint32 *pix = IExec->AllocVecTags(W * H * sizeof(uint32),
+        AVT_Type, MEMF_PRIVATE, TAG_DONE);
+    struct BitMap *bm = IGraphics->AllocBitMapTags(W, H, 32,
+        BMATags_Friend, scr->RastPort.BitMap,
+        BMATags_Displayable, TRUE, TAG_DONE);
+
+    if (pix != NULL && bm != NULL) {
+        struct RastPort rp;
+        APTR base = NULL;
+        uint32 bpr = 0, fmt = 0;
+        BOOL board = FALSE;
+
+        for (int y = 0; y < H; y++)
+            for (int x = 0; x < W; x++)
+                pix[y * W + x] = 0xFF000000u | (uint32)x << 16 | (uint32)(y * 4);
+
+        IGraphics->InitRastPort(&rp);
+        rp.BitMap = bm;
+        /* Converts from ARGB to whatever format bm has. */
+        IGraphics->WritePixelArray((uint8 *)pix, 0, 0, W * 4, PIXF_A8R8G8B8,
+                                   &rp, 0, 0, W, H);
+
+        APTR lock = IGraphics->LockBitMapTags(bm,
+            LBM_BaseAddress, &base, LBM_BytesPerRow, &bpr,
+            LBM_PixelFormat, &fmt, LBM_IsOnBoard, &board, TAG_DONE);
+        if (lock != NULL) {
+            /* Read one pixel only: every read crosses the bus. */
+            uint32 raw = (fmt == PIXF_A8R8G8B8)
+                ? *(volatile uint32 *)((uint8 *)base + 32 * bpr + 128 * 4) : 0;
+            IGraphics->UnlockBitMap(lock);      /* before any output */
+            printf("%s, format %lu, %lu bytes per row, pixel(128,32) = 0x%08lx\n",
+                   board ? "VRAM" : "system RAM", fmt, bpr, raw);
+            rc = 0;
+        }
+    }
+    if (bm != NULL) {
+        IGraphics->WaitBlit();
+        IGraphics->FreeBitMap(bm);
+    }
+    IExec->FreeVec(pix);
+    IIntuition->UnlockPubScreen(NULL, scr);
+    return rc;
+}
+```
+
+---
+
+## Best Practices
+
+1. Give every bitmap a friend, unless the CPU alone works on it.
+2. Allocate the bitmaps you draw into first, caches last.
+3. Compute pixels in system memory and upload once per frame.
+4. Take address, row length and format from the lock, and forget them at the unlock.
+5. Hold a lock for as short as possible: no output, no waiting, no graphics calls inside.
+6. Do not read from VRAM in a loop.
+7. Check `LBM_IsOnBoard` once for the bitmaps on which your speed depends.
+
+---
+
+## Pitfalls and Antipatterns
+
+### Keeping the Address after Unlock
+
+```c fragment
+/* Wrong: base may point to another bitmap a moment later. */
+APTR lock = IGraphics->LockBitMapTags(bm, LBM_BaseAddress, &base, TAG_DONE);
+IGraphics->UnlockBitMap(lock);
+memset(base, 0, size);
+```
+
+```c fragment
+/* Right: write between lock and unlock. */
+APTR lock = IGraphics->LockBitMapTags(bm, LBM_BaseAddress, &base,
+                                      LBM_BytesPerRow, &bpr, TAG_DONE);
+if (lock != NULL) {
+    memset(base, 0, bpr * height);
+    IGraphics->UnlockBitMap(lock);
+}
+```
+
+The bitmap can move to system memory, and VRAM is writable for all programs. So the result is a damaged picture of another program and no exception.
+
+### Printing or Drawing under a Lock
+
+```c fragment
+/* Wrong: the console window wants to draw while graphics are locked. */
+lock = IGraphics->LockBitMapTags(bm, LBM_BytesPerRow, &bpr, TAG_DONE);
+printf("%lu bytes per row\n", bpr);
+IGraphics->UnlockBitMap(lock);
+```
+
+```c fragment
+/* Right. */
+lock = IGraphics->LockBitMapTags(bm, LBM_BytesPerRow, &bpr, TAG_DONE);
+if (lock != NULL) IGraphics->UnlockBitMap(lock);
+printf("%lu bytes per row\n", bpr);
+```
+
+`printf()` to a console window draws, drawing locks the target, and screen switching is disabled. Collect the data, unlock, then print. The autodoc says that graphics calls under a lock are possible but should be avoided.
+
+### Trusting the Depth Argument
+
+`AllocBitMapTags(w, h, 32, TAG_DONE)` gives 8 bits per pixel. State a friend, a format or a display ID, then verify with `GetBitMapAttr()`. For a `PIXF_ALPHA8` bitmap, `BMA_PIXELFORMAT` returned 1 (CLUT) while `LBM_PixelFormat` returned 21, so prefer the lock when the difference counts.
+
+### Testing Success Instead of Placement
+
+An allocation that fell back to system memory succeeds. The program is correct and very slow. In a renderer, check `LBM_IsOnBoard` once after allocation and tell the user, or reduce the size.
+
+### Blending under a Lock
+
+```c fragment
+/* Wrong: every pixel is read back across the bus. */
+for (x = 0; x < width; x++)
+    row[x] = blend(row[x], color_of(x));       /* row lies in VRAM */
+```
+
+```c fragment
+/* Right: the same loop on a buffer in system memory, then one upload. */
+for (x = 0; x < width; x++)
+    buf[x] = blend(buf[x], color_of(x));
+IGraphics->WritePixelArray((uint8 *)buf, 0, 0, width * 4, PIXF_A8R8G8B8,
+                           &rp, 0, y, width, 1);
+```
+
+Reads from VRAM are [not cached](#the-mapping-is-not-cached). In a real program the buffer holds the whole picture, and the upload happens once per frame.
+
+---
+
+## The Framebuffer: Bitmap of the Front Screen
 
 A framebuffer is the part of VRAM that the display controller scans out. For AmigaOS 4 it is the bitmap of the front screen, nothing more. The display controller gets three facts: start offset, row length, pixel format. For a Workbench screen they can be read directly from the registers of the card:[^registers]
 
@@ -117,209 +404,35 @@ Under a lock, the program itself sees none of this. For the color 0x80112233 it 
 
 ---
 
-## Where a New Bitmap Goes
-
-```mermaid
-flowchart TD
-    A["AllocBitMapTags()"] --> UP{"BMATags_UserPrivate?"}
-    UP -- yes --> RAM["System RAM, forever"]
-    UP -- no --> F{"Friend on a board<br/>or DisplayID?"}
-    F -- no --> P{"PixelFormat given?"}
-    P -- yes --> RAMF["System RAM,<br/>requested format"]
-    P -- no --> CL["System RAM, 8-bit CLUT<br/>or planar"]
-    F -- yes --> D{"Dimensions within<br/>the chip limit?"}
-    D -- no --> RAMB["System RAM,<br/>board format"]
-    D -- yes --> S{"Enough free VRAM?"}
-    S -- no --> RAMB
-    S -- yes --> V["VRAM"]
-```
-
-**The friend wins over the format.** With the screen as a friend, requests for RGBA, 16-bit, 8-bit, 24-bit and YUV formats all returned ARGB, the screen's format. The exception was `PIXF_ALPHA8`, which gave an 8-bit alpha bitmap in VRAM.[^placement]
-
-Two tags promise more than they do. `BMATags_Displayable` alone does not mean VRAM; without a friend it changed only the row alignment. `BMATags_DisplayID` does give VRAM, but with the row length of the mode: 5,120 bytes per row for a bitmap 200 pixels wide on a 1280 pixel mode.
-
-A bitmap can also be too large for the chip. With 32 bits per pixel, a width of 4032 was placed in VRAM and 4064 was not; a height of 4096 was, and 4097 was not. Beyond the limit you get system RAM, without an error.
-
-Finally, never calculate `width * 4`. The row length is rounded up, and the step belongs to the driver. `GetBoardBytesPerRow()` returned multiples of 128 bytes for 8-, 16- and 32-bit formats, so 100 pixels of 32 bits take 512 bytes. A bitmap 200 pixels wide with 16 bits took 512 bytes per row here, 416 on an emulated Pegasos II and 448 on an emulated Sam460ex.
-
----
-
-## Migration and Eviction
-
-A bitmap in system memory can move to VRAM later. A 32-bit displayable bitmap without a friend started in RAM. Used once as the source of a `BltBitMap()` to a VRAM bitmap of the same format, it was in VRAM and stayed there. With a different format the CPU converted, and the source stayed in RAM. As a source of `CompositeTags()`, every format that the chip supports was uploaded. `RectFill()` alone did not move a bitmap.
-
-What happens on a full card depends on how badly the operation needs VRAM:[^eviction]
-
-| Request | Result when VRAM is full |
-|---|---|
-| Allocate with a friend | The new bitmap is in system RAM; nothing is evicted |
-| Blit from a RAM bitmap | Works, source stays in RAM; nothing is evicted |
-| Show a screen (`ScreenToFront()`) | Other bitmaps are moved out of VRAM |
-| `LockBitMapToBoardTags()` | Other bitmaps are moved out of VRAM |
-
-Only the operations that **must** have VRAM cause eviction. The victims were older unlocked bitmaps, not the ones used a moment before. That fits a least-recently-used order, but the policy is not documented.
-
-The victims need not be yours. In one run a single `LockBitMapToBoardTags()` on a full card pushed out 5.7 MiB that other programs had in VRAM before, and in another run two of nine window layers were found with their surface in system RAM.
-
-```mermaid
-stateDiagram-v2
-    direction LR
-    InRAM: in system RAM
-    InVRAM: in VRAM
-    LockedRAM: locked in RAM
-    LockedVRAM: locked in VRAM
-    Board: board lock, in VRAM
-    Private: user private, never moves
-    [*] --> InRAM: no friend, or card full
-    [*] --> InVRAM: with friend
-    [*] --> Private: BMATags_UserPrivate
-    InRAM --> InVRAM: blit source, or shown
-    InVRAM --> InRAM: evicted
-    InRAM --> LockedRAM: LockBitMapTags()
-    LockedRAM --> InRAM: UnlockBitMap()
-    InVRAM --> LockedVRAM: LockBitMapTags()
-    LockedVRAM --> InVRAM: UnlockBitMap()
-    InRAM --> Board: LockBitMapToBoardTags()
-    Board --> InVRAM: UnlockBitMapFromBoard()
-```
-
-The lock of a program leaves the bitmap where it is. Only the board lock for 3D drivers brings it into VRAM first, if it is not there already; `UnlockBitMapFromBoard()` ends that lock.
-
-First come, first served has an unpleasant effect: the bitmaps that a program allocates last, often the ones it needs most, are the ones in system memory. An application with a large image cache should allocate its rendering target first.
-
-All this describes the RTG core (retargetable graphics) with the ATIRadeon driver. RadeonHD.chip has "VRAM buffer management, including paging" of its own since version 0.53 and a least-recently-used policy since 2.9.[^radeonhd] How its paging and the core's migration work together was not tested.
-
----
-
-## Locking
-
-```c sdk=graphics/gfx.h
-#define LBM_BaseAddress   (LBM_TagBase + 1)
-#define LBM_BytesPerRow   (LBM_TagBase + 2)
-#define LBM_PixelFormat   (LBM_TagBase + 3)
-#define LBM_PlanarYUVInfo (LBM_TagBase + 4)
-#define LBM_IsOnBoard     (LBM_TagBase + 5)
-```
-
-A lock does five things: it waits for the blitter, prevents relocation, sets the aperture's byte order, blocks screen switching, and raises the priority of the task. The last two affect everybody else on the machine, so a lock must be short. The autodoc gives about one second as the maximum.[^lock]
-
-`LockBitMapToBoardTagList()` is a different function for 3D drivers. It pins the bitmap in VRAM, but does **not** wait for the blitter and does not prepare CPU access.
-
-For a software renderer there is a type that needs no lock dance. A `BMATags_UserPrivate` bitmap never moves, so its address may be kept. From V54.233 on, `GetBitMapAttr()` returns it with `BMA_BASEADDRESS`, and the row length with `BMA_BYTESPERROW`. For older versions the autodocs disagree: the entry of `LockBitMapTagList()` offers the lock as the way to get address and row length, the one of `AllocBitMapTagList()` says that the lock should not be used on such a bitmap. The price for the fixed address: `CompositeTags()` cannot use the bitmap in hardware, neither as source nor as destination.
-
-### Example: a Gradient, Written Correctly into Any Format
-
-The program renders into system memory in one known format and lets the system convert and upload. It then checks the placement of the target. It links with `-lauto`.[^example]
-
-```c
-#include <proto/exec.h>
-#include <proto/graphics.h>
-#include <proto/intuition.h>
-#include <graphics/gfx.h>
-#include <graphics/rastport.h>
-#include <stdio.h>
-
-#define W 256
-#define H 64
-
-int main(void)
-{
-    int rc = 20;
-    struct Screen *scr = IIntuition->LockPubScreen(NULL);
-    if (scr == NULL) return rc;
-
-    uint32 *pix = IExec->AllocVecTags(W * H * sizeof(uint32),
-        AVT_Type, MEMF_PRIVATE, TAG_DONE);
-    struct BitMap *bm = IGraphics->AllocBitMapTags(W, H, 32,
-        BMATags_Friend, scr->RastPort.BitMap,
-        BMATags_Displayable, TRUE, TAG_DONE);
-
-    if (pix != NULL && bm != NULL) {
-        struct RastPort rp;
-        APTR base = NULL;
-        uint32 bpr = 0, fmt = 0;
-        BOOL board = FALSE;
-
-        for (int y = 0; y < H; y++)
-            for (int x = 0; x < W; x++)
-                pix[y * W + x] = 0xFF000000u | (uint32)x << 16 | (uint32)(y * 4);
-
-        IGraphics->InitRastPort(&rp);
-        rp.BitMap = bm;
-        /* Converts from ARGB to whatever format bm has. */
-        IGraphics->WritePixelArray((uint8 *)pix, 0, 0, W * 4, PIXF_A8R8G8B8,
-                                   &rp, 0, 0, W, H);
-
-        APTR lock = IGraphics->LockBitMapTags(bm,
-            LBM_BaseAddress, &base, LBM_BytesPerRow, &bpr,
-            LBM_PixelFormat, &fmt, LBM_IsOnBoard, &board, TAG_DONE);
-        if (lock != NULL) {
-            /* Read one pixel only: every read crosses the bus. */
-            uint32 raw = (fmt == PIXF_A8R8G8B8)
-                ? *(volatile uint32 *)((uint8 *)base + 32 * bpr + 128 * 4) : 0;
-            IGraphics->UnlockBitMap(lock);      /* before any output */
-            printf("%s, format %lu, %lu bytes per row, pixel(128,32) = 0x%08lx\n",
-                   board ? "VRAM" : "system RAM", fmt, bpr, raw);
-            rc = 0;
-        }
-    }
-    if (bm != NULL) {
-        IGraphics->WaitBlit();
-        IGraphics->FreeBitMap(bm);
-    }
-    IExec->FreeVec(pix);
-    IIntuition->UnlockPubScreen(NULL, scr);
-    return rc;
-}
-```
-
----
-
-## Which Bitmap for Which Job
-
-| Job | Allocate with | Reason |
-|---|---|---|
-| Image shown often, rarely changed | Friend + `BMATags_Displayable` | Lives in VRAM, GPU copies |
-| Software rendering, every frame | `BMATags_UserPrivate`, or plain memory + `WritePixelArray()` | Cached reads and writes, one upload |
-| Source for scaling or blending | Friend, or a supported format with `BMATags_Displayable` | Composition needs VRAM |
-| Alpha mask | Friend + `PIXF_ALPHA8` | One byte per pixel, usable as a mask |
-| Video frames (YUV) | `PIXF_YUV420P` where the driver composites it | Needs RadeonHD 2.1 or newer; refused by the Radeon 9000 |
-| Icon or one-bit mask | Standard planar bitmap | `BltTemplate()` and friends |
-
----
-
-## Pitfalls
-
-### Keeping the Address after Unlock
-
-```c fragment
-/* Fragment: wrong. base may point to another bitmap a moment later. */
-APTR lock = IGraphics->LockBitMapTags(bm, LBM_BaseAddress, &base, TAG_DONE);
-IGraphics->UnlockBitMap(lock);
-memset(base, 0, size);
-```
-
-The bitmap can move to system memory, and VRAM is writable for all programs. So the result is a damaged picture of another program and no exception. Write between lock and unlock.
-
-### Printing or Drawing under a Lock
-
-`printf()` to a console window draws, drawing locks the target, and screen switching is disabled. Collect the data, unlock, then print. The autodoc says that graphics calls under a lock are possible but should be avoided.
-
-### Trusting the Depth Argument
-
-`AllocBitMapTags(w, h, 32, TAG_DONE)` gives 8 bits per pixel. State a friend, a format or a display ID, then verify with `GetBitMapAttr()`. For a `PIXF_ALPHA8` bitmap, `BMA_PIXELFORMAT` returned 1 (CLUT) while `LBM_PixelFormat` returned 21, so prefer the lock when the difference counts.
-
-### Testing Success Instead of Placement
-
-An allocation that fell back to system memory succeeds. The program is correct and very slow. In a renderer, check `LBM_IsOnBoard` once after allocation and tell the user, or reduce the size.
-
-### What a 3.x Programmer Will Get Wrong
+## Compared with AmigaOS 3.x
 
 `MEMF_CHIP` has no relation to video memory. `BMF_DISPLAYABLE` is not a promise of a place. And 16-bit formats lose precision: 0xFF112233 written to a `PIXF_R5G6B5` bitmap reads back as 0xFF102031.
 
-### What a Linux Programmer Will Get Wrong
+---
 
-There is no `mmap()` of a private buffer object, no explicit fence and no choice of memory domain. The nearest equivalent to "map, write, unmap" is lock, write, unlock, but the lock is global to the graphics system, not to the buffer.
+## Compared with Other Systems
+
+| AmigaOS 4 | Linux | Windows | Vulkan |
+|---|---|---|---|
+| Bitmap with a changing place | GEM or TTM buffer object | WDDM allocation | image bound to device memory |
+| Friend, `BMATags_UserPrivate` | placement flags of the driver | default and system pools of Direct3D 9 | choice of the memory type |
+| Eviction from a full card | TTM eviction | video memory manager | often the operating system, unseen by the program |
+| `LockBitMapTags()` | `mmap()` of the buffer object | `LockRect()` of a surface | `vkMapMemory()` |
+| `BMATags_UserPrivate` + `WritePixelArray()` | shadow buffer and upload | system memory surface and `UpdateSurface()` | staging buffer |
+
+The comparison ends at the control you have.[^others] There is no `mmap()` of a private buffer object, no explicit fence, and no choice of a memory domain beyond the tags of the allocation. The nearest equivalent to "map, write, unmap" is lock, write, unlock, but the lock is global to the graphics system, not to the buffer.
+
+---
+
+## FAQ
+
+**How do I force a bitmap into VRAM?** Allocate it with a friend on the card while there is space. The board lock can force it, but it is meant for 3D drivers and throws out the bitmaps of others.
+
+**How much VRAM is free?** `GetBoardDataTags()` with `GBD_FreeMemory`. The value changes with every window that opens.
+
+**Why is a row longer than width × 4?** Rows are padded to what the chip needs, and each driver pads differently. Use `LBM_BytesPerRow`.
+
+**Does the lock convert the pixels for me?** No. You get the format of the bitmap; only the byte order across the bus is set for you.
 
 ---
 
@@ -351,4 +464,6 @@ There is no `mmap()` of a private buffer object, no explicit fence and no choice
 [^eviction]: Observed by filling the card and then checking the place of every bitmap. The order of the victims is concluded from which bitmaps moved. Board lock: `graphics.doc/LockBitMapToBoardTagList`.
 [^radeonhd]: RadeonHD 2.22, Readme.
 [^lock]: `graphics.doc/LockBitMapTagList`, and register reads for the byte order. The wait for the blitter is not in that entry; it follows from the entry of `LockBitMapToBoardTagList()`, which names its absence as the difference. `UserPrivate`: `graphics.doc` (`GetBitMapAttr`, `LockBitMapTagList`, `AllocBitMapTagList`); the refusal by `CompositeTags()` was measured.
-[^example]: Run on the emulated X5000. The recommendations in the table that follows are concluded from the placement rules above; the limits for YUV and the Radeon 9000 are measured, the RadeonHD version is from its Readme.
+[^example]: Run on the emulated X5000.
+[^jobs]: Our conclusion; the limits for YUV and the Radeon 9000 are measured, the RadeonHD version is from its Readme.
+[^others]: Linux: [DRM memory management](https://docs.kernel.org/gpu/drm-mm.html), memory domains in [`amdgpu_drm.h`](https://github.com/torvalds/linux/blob/master/include/uapi/drm/amdgpu_drm.h), shadow planes in the [KMS helpers](https://docs.kernel.org/gpu/drm-kms-helpers.html). Windows: Microsoft, [video memory manager](https://learn.microsoft.com/en-us/windows-hardware/drivers/display/video-memory-management-and-gpu-scheduling), [`D3DPOOL`](https://learn.microsoft.com/en-us/windows/win32/direct3d9/d3dpool), [`LockRect()`](https://learn.microsoft.com/en-us/windows/win32/api/d3d9/nf-d3d9-idirect3dsurface9-lockrect), [`UpdateSurface()`](https://learn.microsoft.com/en-us/windows/win32/api/d3d9/nf-d3d9-idirect3ddevice9-updatesurface). Vulkan: Khronos, specification, [memory allocation](https://github.com/KhronosGroup/Vulkan-Docs/blob/main/chapters/memory.adoc), [paging of device memory](https://github.com/KhronosGroup/Vulkan-Docs/blob/main/appendices/VK_EXT_pageable_device_local_memory.adoc), and the [guide](https://github.com/KhronosGroup/Vulkan-Guide/blob/main/chapters/memory_allocation.adoc) for staging buffers.

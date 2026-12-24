@@ -1,22 +1,58 @@
 [← Home](../README.md) · [Toolchain](README.md)
 
-# C Runtimes — newlib, clib2 or clib4?
+# C Runtimes — newlib, clib2, clib4
 
 <!-- type: concept -->
 
 > **Applies to**: SDK 54.25 with GCC 11.5.0; run on AmigaOS 4.1 FE with newlib.library 53.36 (emulated X5000)
 
-Compile the same `hello.c` with three values of one compiler option, and you get three programs that differ in more than size. One refuses to start on an older system. One prints nothing for `%f`. One accepts `/tmp/file` only if a library was added at link time. All three are called "the C library".
+## Overview
 
-AmigaOS itself has no C library in the Unix sense. The system interface is `exec.library` and `dos.library`; `printf()` and `malloc()` are a layer on top, and three projects have written that layer. **newlib** is the standard, with its code in `newlib.library`, a part of the operating system. **clib2** is linked into the program. **clib4** is a descendant of clib2 with its code in `clib4.library`, which the user has to install.
+A *C runtime*, or C library, is the code behind the standard functions of C: `printf()`, `malloc()`, `fopen()`, and the part that runs before `main()`. AmigaOS itself has none. The system interface is `exec.library` and `dos.library`; the standard functions are a layer on top, and three projects have written that layer.
 
-The choice decides which systems the program starts on, how it treats file names, whether threads may use the library, and which ported libraries you can link. It cannot be changed file by file: all parts of a program must use the same one. If you have no special reason, take newlib; the [table further down](#when-to-use-which) lists the reasons.
+- **newlib** is the standard. Its code is in `newlib.library`, a part of the operating system.
+- **clib2** is linked into the program, so it needs nothing on the system.
+- **clib4** is a descendant of clib2 with its code in `clib4.library`, which the user has to install. It offers most for software from Unix systems.
+
+You choose with one option of the compiler, `-mcrt`. The choice decides which systems the program starts on, how it treats file names, whether threads may use the library, and which ported libraries you can link. It cannot be changed file by file: all parts of a program must use the same one.
+
+The differences are larger than you might expect from three versions of the same standard. Compile the same program with each of them: one result refuses to start on an older system, one prints nothing for `%f`, and one accepts `/tmp/file` only if a library was added at link time.
+
+If you have no special reason, take newlib; the [table below](#when-to-use-which) lists the reasons. You should be able to compile a program, see [Cross Compiling](cross_compiling.md).
+
+---
+
+## Basic Use
+
+```sh
+ppc-amigaos-gcc -mcrt=newlib -O2 -o hello hello.c     # the default
+ppc-amigaos-gcc -mcrt=clib2  -O2 -o hello hello.c -lm # -lm for %f
+ppc-amigaos-gcc -mcrt=clib4  -O2 -o hello hello.c     # needs clib4.library
+```
+
+Give the option when compiling and when linking. In a makefile it belongs into `CFLAGS` and `LDFLAGS`.
+
+---
+
+## When to Use Which
+
+| Situation | Choice | Reason |
+|---|---|---|
+| New program for OS 4 | newlib | nothing to install, small, default of the SDK, most ported libraries |
+| New program that must start on an unpatched 4.1 FE | newlib, and check `.__newlib_version` | |
+| C++ with streams on older systems | clib2 | no version requirement |
+| One source for 3.x and OS 4 | clib2 | exists for both |
+| Port of Unix software with POSIX threads, 64-bit `off_t`, shared memory | clib4 | the functions exist; the user must install the library |
+| Library, device, driver | none, or newlib opened by hand | [Writing a Library](../04_executables/writing_a_library.md) |
+| A ported library you need exists for only one runtime | that runtime | parts cannot be mixed |
+
+**Do not** switch the runtime to cure a crash. The most frequent causes, stack overflow and wrong `printf()` formats, exist in all of them.
 
 ---
 
 ## Why There Are Three
 
-A compiler for 68k AmigaOS linked its own C library into every program. OS 4 made one library a system component, so a fix in `newlib.library` reaches every program without a new link. The price is a tie between program and system version, which can keep a program from starting.
+A compiler for 68k AmigaOS normally linked its own C library into every program. OS 4 made one library a system component, so a fix in `newlib.library` reaches every program without a new link. The price is a tie between program and system version, which can keep a program from starting.
 
 clib2 came from the 3.x world and works on both. clib4 took its code and added what modern ported software expects: 64-bit file offsets, POSIX threads, semaphores, shared memory.[^clib4origin]
 
@@ -297,19 +333,14 @@ RAM:does-not-exist   size 0, DOS error 205
 
 ---
 
-## When to Use Which
+## Best Practices
 
-| Situation | Choice | Reason |
-|---|---|---|
-| New program for OS 4 | newlib | nothing to install, small, default of the SDK, most ported libraries |
-| New program that must start on an unpatched 4.1 FE | newlib, and check `.__newlib_version` | |
-| C++ with streams on older systems | clib2 | no version requirement |
-| One source for 3.x and OS 4 | clib2 | exists for both |
-| Port of Unix software with POSIX threads, 64-bit `off_t`, shared memory | clib4 | the functions exist; the user must install the library |
-| Library, device, driver | none, or newlib opened by hand | [Writing a Library](../04_executables/writing_a_library.md) |
-| A ported library you need exists for only one runtime | that runtime | parts cannot be mixed |
-
-**Do not** switch the runtime to cure a crash. The most frequent causes, stack overflow and wrong `printf()` formats, exist in all of them.
+1. Put `-mcrt` into one variable that compiler and linker both use.
+2. Check `.__newlib_version` of the finished program, and state the requirement.
+3. Link ported libraries only from the matching `local/` directory.
+4. Use `fopen64()` and `off64_t`, or DOS functions, for files that can exceed 2 GB.
+5. Free what you allocated from exec; the C library does not know about it.
+6. In worker processes use DOS and exec functions and `IoErr()`.
 
 ---
 
@@ -318,30 +349,52 @@ RAM:does-not-exist   size 0, DOS error 205
 ### 1. Two Runtimes in One Program
 
 ```sh
+# Wrong.
 ppc-amigaos-gcc -mcrt=clib2 -c part.c
 ppc-amigaos-gcc -mcrt=clib4 main.c part.o -o prog      # no error message
 ```
 
-`part.o` was compiled with the structures of clib2 and is linked with functions of clib4. `struct stat` has another size, so `stat()` writes behind the variable. The linker accepts it. Use one `-mcrt` in `CFLAGS` *and* `LDFLAGS`, and only libraries from the matching `local/` directory.
+`part.o` was compiled with the structures of clib2 and is linked with functions of clib4. `struct stat` has another size, so `stat()` writes behind the variable. The linker accepts it. Use one `-mcrt` in `CFLAGS` *and* `LDFLAGS`, and only libraries from the matching `local/` directory:
+
+```sh
+# Right.
+ppc-amigaos-gcc -mcrt=clib2 -c part.c
+ppc-amigaos-gcc -mcrt=clib2 main.c part.o -o prog
+```
 
 ### 2. errno After Another Thread Ran
 
 ```c fragment
-/* WRONG in a program with several processes */
+/* Wrong in a program with several processes. */
 if (fopen(name, "r") == NULL)
     report(errno);
 ```
 
-`errno` is one variable for the whole program. Use `IDOS->Open()` and `IDOS->IoErr()` as in the example, or a semaphore around call and test.
+`errno` is one variable for the whole program. Use DOS as in the example, or a semaphore around call and test:
+
+```c fragment
+/* Right: IoErr() belongs to the process that calls it. */
+BPTR file = IDOS->Open(name, MODE_OLDFILE);
+if (file == ZERO)
+    report(IDOS->IoErr());
+```
 
 ### 3. Buffered Output and system()
 
 ```c fragment
+/* Wrong. */
 printf("starting\n");
 system("list");          /* the output of list can appear first */
 ```
 
-`printf()` fills a buffer in the program, the command writes directly. With newlib and output into a file, the order was indeed wrong. Call `fflush(stdout)` before `system()` and before `CreateNewProc()`.
+`printf()` fills a buffer in the program, the command writes directly. With newlib and output into a file, the order was indeed wrong. Empty the buffer before `system()` and before `CreateNewProc()`:
+
+```c fragment
+/* Right. */
+printf("starting\n");
+fflush(stdout);
+system("list");
+```
 
 ### 4. "Works Here" With a Young Function
 
@@ -349,11 +402,32 @@ The developer's machine has a newer newlib than the user's. Inspect `.__newlib_v
 
 ### 5. Ctrl-C Ends the Program Inside printf()
 
-newlib tests for Ctrl-C in its output functions and ends the program. Libraries and memory allocated from exec stay behind. Use `signal(SIGINT, SIG_IGN)` and your own test of `SIGBREAKF_CTRL_C`; a complete case is in [Sockets](../10_networking/bsdsocket.md).[^pitfalls]
+newlib tests for Ctrl-C in its output functions and ends the program. Libraries and memory allocated from exec stay behind. Switch that off and test for the signal yourself:
+
+```c fragment
+signal(SIGINT, SIG_IGN);
+/* ... in the main loop: */
+if (IExec->SetSignal(0, SIGBREAKF_CTRL_C) & SIGBREAKF_CTRL_C)
+    running = FALSE;            /* leave through the normal exit path */
+```
+
+A complete case is in [Sockets](../10_networking/bsdsocket.md).[^pitfalls]
 
 ---
 
-## What a 3.x or Linux Programmer Will Get Wrong
+## Compared with Other Systems
+
+| System | C library | Where the code is | Tied to the system version |
+|---|---|---|---|
+| **AmigaOS 4** | newlib, clib2 or clib4, chosen by the program | system library, program, or installed library | newlib yes, clib2 no |
+| AmigaOS 3.x | the one of the compiler | normally in the program | no |
+| Linux | glibc in most distributions, musl in some such as Alpine | normally a shared object | yes; glibc checks by symbol versions |
+| Windows | runtime of Visual C++ (UCRT) | DLL, or in the program | part of Windows since version 10; older versions need an update |
+| macOS | libSystem | shared library, required | yes |
+
+The closest relative of newlib's rule "too new for this system" is the message ``version `GLIBC_2.xx' not found`` on Linux.[^others]
+
+What a programmer from 3.x or Linux may expect, and what happens:
 
 | Expectation | OS 4 |
 |---|---|
@@ -364,10 +438,22 @@ newlib tests for Ctrl-C in its output functions and ends the program. Libraries 
 | `/dev`, `/tmp`, `..` | volumes, `T:`, `/`; Unix names only with `-lunix` |
 | `fork()` | does not exist in newlib; use `CreateNewProcTags()` |
 
-## What Is Not Known
+---
+
+## FAQ
+
+**Can I replace `newlib.library` on the user's system?** It is a Kickstart module and part of AmigaOS, so it comes with the system updates.
+
+**Do I need a C library at all?** No. Programs can use exec and DOS alone, and libraries and drivers usually do.
+
+---
+
+## Open Questions
 
 - How clib4 behaves with a matching library.
 - Whether newlib is thread-safe by design. The tests found no error in `malloc()` and `printf()`; other functions were not examined.
+
+---
 
 ## References
 
@@ -395,3 +481,4 @@ newlib tests for Ctrl-C in its output functions and ends the program. Libraries 
 [^names]: Tried with newlib and clib2 on the emulated X5000, with the RAM disk as current directory. For clib4: `clib4/include/unistd.h`, and a string in `clib4.library`.
 [^threads]: Tried on the emulated X5000. The rule about `exit()`: release notes of newlib.
 [^pitfalls]: The accepted link was tried with the tools of the image, the order of the output and Ctrl-C on the emulated X5000 with newlib.
+[^others]: AmigaOS 3.x: [vbcc manual](http://www.ibaug.de/vbcc/doc/vbcc.pdf) and [C runtimes of the Amiga GCC](https://github.com/AmigaPorts/m68k-amigaos-gcc/blob/master/doc/runtimes.md). Linux: [libc(7)](https://man7.org/linux/man-pages/man7/libc.7.html), [Alpine Linux](https://www.alpinelinux.org/about/), [version check of glibc](https://github.com/bminor/glibc/blob/master/elf/dl-version.c), [errno(3)](https://man7.org/linux/man-pages/man3/errno.3.html), [_exit(2)](https://man7.org/linux/man-pages/man2/_exit.2.html), [hier(7)](https://man7.org/linux/man-pages/man7/hier.7.html), [fork(2)](https://man7.org/linux/man-pages/man2/fork.2.html). Windows: [Universal CRT](https://learn.microsoft.com/en-us/cpp/windows/universal-crt-deployment) and [`/MD`, `/MT`](https://learn.microsoft.com/en-us/cpp/build/reference/md-mt-ld-use-run-time-library). macOS: [QA1118](https://developer.apple.com/library/archive/qa/qa1118/_index.html) on static linking.

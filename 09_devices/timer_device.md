@@ -1,22 +1,58 @@
 [← Home](../README.md) · [Devices](README.md)
 
-# timer.device — Waiting and Measuring Time
+# timer.device — Units, ITimer, E-Clock, Real Resolution
 
 <!-- type: concept -->
 
 > **Applies to**: AmigaOS 4.1 FE; the inner workings are those of timer.device 53.2 (FE Update 1). Units and E-clock are the same in 53.4 (FE Update 2)
 
-Need a delay of 1 ms? The documentation sends you to `UNIT_MICROHZ`, fine but costly, and warns you off `UNIT_VBLANK`, cheap but with a resolution of 1/50 or 1/60 s. Ask `UNIT_VBLANK` for 1 ms anyway, and it comes back after 1 ms, not after 20. Both numbers open the same unit, with the same pointer in `io_Unit`, even on a Classic Amiga that still has its CIA timers and a vertical blank.[^units]
+## Overview
 
-On AmigaOS 3.x the units stood for real hardware, the CIA timers and the vertical blank. A PowerPC has two registers instead: the **time base**, a 64-bit counter that only goes up, and the **decrementer**, a 32-bit counter that raises an exception when it passes zero. timer.device owns the decrementer and builds everything on this pair: all units, the system time and even the interval at which exec switches tasks.[^code]
+`timer.device` is the clock of AmigaOS. A program uses it to wait for a time without keeping the processor busy, to put a time limit on another operation, to do something at regular intervals, to measure how long something took, and to read the date. It is a *device* in the sense of exec: a module that takes requests in the form of messages and answers each one when it is done. For a timer, "done" means that the time has come.
 
-A request is therefore timed to one tick, 40 ns on the X5000. Your task is not that lucky, since it runs only when the scheduler lets it. And the E-clock is no longer the 709,379 Hz of a PAL Amiga: `ReadEClock()` returns 25,000,000 Hz on the X5000 and [something else](#the-e-clock) on the next machine, so always use the frequency that it returns.
+There are two ways in. To **wait**, you send a request to one of six *units*; a unit says how the time is given, for example as a duration or as a point in time. To **read a clock**, you call functions of an interface named `ITimer`, which need no request.
 
-Apart from that the device behaves as on 3.x, and old code works after a change of structure names. The rules for requests in general are in [The Device Model](device_model.md).
+On AmigaOS 3.x the units stood for real hardware, the timers in the CIA chips and the vertical blank of the display. A PowerPC has two registers instead: the **time base**, a 64-bit counter that only goes up, and the **decrementer**, a 32-bit counter that raises an exception when it passes zero. timer.device owns the decrementer and builds everything on this pair: all units, the system time and even the interval at which exec switches tasks.[^code]
+
+Two things follow that surprise people who know the old system. `UNIT_VBLANK` and `UNIT_MICROHZ`, once a cheap coarse timer and an expensive fine one, are now the same unit under two numbers, even on a Classic Amiga that still has its CIA timers.[^units] And the *E-clock*, the tick counter for measurements, no longer runs at the 709,379 Hz of a PAL Amiga: it has 25,000,000 Hz on the X5000 and [something else](#the-e-clock) on the next machine. Always use the frequency that `ReadEClock()` returns.
+
+A request is timed to one tick, 40 ns on the X5000. Your task wakes up later than that, because it runs only when the scheduler lets it. A timer request is therefore a promise "not before", never "exactly at".
+
+You should know how a request is sent and collected; [The Device Model](device_model.md) explains it. Signals and `Wait()` are covered in [Messages and Signals](../03_exec/messages_and_signals.md).
 
 ---
 
-## Which Unit for Which Wait?
+## Basic Use
+
+Two excerpts show the two ways in. The first one waits for a tenth of a second:
+
+```c fragment
+/* tr is a struct TimeRequest, opened with
+   IExec->OpenDevice("timer.device", UNIT_MICROHZ, (struct IORequest *)tr, 0) */
+tr->Request.io_Command = TR_ADDREQUEST;
+tr->Time.Seconds       = 0;
+tr->Time.Microseconds  = 100000;           /* must stay below 1,000,000 */
+IExec->DoIO((struct IORequest *)tr);       /* sleeps until the time is over */
+```
+
+The second one measures a duration. `ITimer` is obtained from the opened device with `GetInterface()`:
+
+```c fragment
+struct EClockVal a, b;
+uint32 freq = ITimer->ReadEClock(&a);      /* returns ticks per second */
+work();
+ITimer->ReadEClock(&b);
+
+uint64 ticks = (((uint64)b.ev_hi << 32) | b.ev_lo)
+             - (((uint64)a.ev_hi << 32) | a.ev_lo);
+uint32 us = (uint32)(ticks * 1000000 / freq);
+```
+
+`DoIO()` waits for the timer alone. To wait for the timer *or* something else, send the request with `SendIO()` and call `Wait()`; [A Time Limit for Another Operation](#a-time-limit-for-another-operation) and the [complete example](#complete-example-a-beat-without-drift) do this.
+
+---
+
+## The Six Units
 
 Three units take a duration, two take a point in time, and one has nothing to do with time:[^autodoc]
 
@@ -33,7 +69,11 @@ Every other unit number makes `OpenDevice()` fail with −1 (`IOERR_OPENFAIL`).
 
 The autodoc still says that `UNIT_VBLANK` "only has a resolution of that of the vertical blank interrupt" and that `UNIT_WAITUNTIL` shares it. For 53.2 and 53.4 that is not true. Use `UNIT_VBLANK` for long waits all the same: it states the intention, and another version may treat it differently.
 
-In practice you choose by the task, and often the answer is not a request at all:
+---
+
+## Choosing: Unit, Function or DOS Call
+
+Start from the task. Often the answer is not a request at all:
 
 | Task | Use |
 |---|---|
@@ -44,6 +84,13 @@ In practice you choose by the task, and often the answer is not a request at all
 | Measure a duration | `ITimer->ReadEClock()` |
 | Time stamps for a log | `ITimer->GetSysTime()`; `GetUpTime()` if they must never jump |
 | Some microseconds between two register accesses in a driver | `ITimer->MicroDelay()`, V51.17+ |
+| A seed for a random number generator | `UNIT_ENTROPY`, a few bytes at a time |
+
+Do not use a timer request:
+
+- **to poll.** If the thing you wait for can send a signal or a message, wait for that, and use the timer only as the limit;
+- **to pace sound or video.** The sound card has its own clock, which will not agree with the time base; [AHI Audio](ahi_audio.md) shows by how much. Count the frames that were played;
+- **where a late answer is an error.** No upper limit is guaranteed, see [Latency](#latency-how-late-a-request-comes-back).
 
 ---
 
@@ -69,7 +116,7 @@ flowchart TD
 3. **Exception.** The handler reads the time base, replies to every request whose time has come, and checks whether the quantum of the running task is over. Then it loads the decrementer with the distance to the next event.
 4. **Reply.** `ReplyMsg()` is called directly in the exception. No timer task stands in between that could be delayed.
 
-Because the decrementer is always loaded with the next event, there is no periodic tick. With nothing to do, the next exception comes at the end of the quantum: 50 ms on the X5000, 29 ms on the emulated Sam460ex, see [Tasks and Scheduling](../03_exec/tasks_and_scheduling.md).[^code]
+Because the decrementer is always loaded with the next event, there is no periodic tick. With no request waiting, the next exception comes at the end of the quantum: 50 ms on the X5000, 29 ms on the emulated Sam460ex, see [Tasks and Scheduling](../03_exec/tasks_and_scheduling.md).[^code]
 
 `UNIT_WAITUNTIL` needs a list of its own because `TR_SETSYSTIME` moves the system time against the time base. The other list is in time base units and does not care.
 
@@ -92,9 +139,9 @@ There is a switch for old programs. If a resident module named `timer_dev_legacy
 
 ---
 
-## Never Early, Often Late
+## Latency: How Late a Request Comes Back
 
-A timer request is a lower bound and nothing else. The table shows 40 requests per row, sent with `DoIO()` by a program at priority 0 on a running desktop. The numbers come from an emulated X5000: they show how the software behaves on top of the emulator's own delays, and **not the latency of an X5000**, which we have not measured.[^delays]
+A timer request never ends early, and there is no limit for how late it ends. The table shows 40 requests per row, sent with `DoIO()` by a program at priority 0 on a running desktop. The numbers come from an emulated X5000: they show how the software behaves on top of the emulator's own delays, and **not the latency of an X5000**, which we have not measured.[^delays]
 
 | Requested | `UNIT_MICROHZ` min / average / max | `UNIT_VBLANK` min / average / max |
 |---|---|---|
@@ -290,9 +337,21 @@ The entropy unit collects low bits of the differences between timer events. The 
 
 ---
 
+## Best Practices
+
+1. Take the E-clock frequency from `ReadEClock()`, never from a constant.
+2. Measure durations with `ReadEClock()` and all 64 bits, not with the system time.
+3. For periodic work compute each due time from the plan and send it to `UNIT_WAITECLOCK`.
+4. Finish every request with `CheckIO()`, `AbortIO()`, `WaitIO()` before you reuse or free it.
+5. Use one request per running timer; copy the opened one with `ASOIOR_Duplicate`.
+6. Expect to wake up late, and decide what a late beat means: catch up or skip.
+7. With hundreds of timers, keep your own sorted list and send one request for the earliest.
+
+---
+
 ## Pitfalls
 
-### 1. A Request That Is Used Twice
+### 1. The Reused Request
 
 ```c fragment
 /* Wrong: tr is still in the list of the device */
@@ -302,13 +361,33 @@ tr->Time.Seconds = 1;
 IExec->SendIO((struct IORequest *)tr);
 ```
 
-The second call links a node that is already linked and destroys the timer list of the whole system. One request carries one time. For several timers copy the opened request with `ASOIOR_Duplicate`, and finish the old use with `AbortIO()` and `WaitIO()` before a new one.
+The second call links a node that is already linked and destroys the timer list of the whole system. One request carries one time.
 
-### 2. Ending the Program With a Request Pending
+```c fragment
+/* Right: finish the old use first */
+if (!IExec->CheckIO((struct IORequest *)tr))
+    IExec->AbortIO((struct IORequest *)tr);
+IExec->WaitIO((struct IORequest *)tr);
+tr->Request.io_Command = TR_ADDREQUEST;
+tr->Time.Seconds       = 1;
+tr->Time.Microseconds  = 0;
+IExec->SendIO((struct IORequest *)tr);
+```
 
-`CloseDevice()` does not remove it. When the time comes, the exception handler writes into memory that has been freed. The fault should then show up in the crash log of an innocent task; we conclude this from the mechanism.
+For several timers at once, copy the opened request with `ASOIOR_Duplicate`.
 
-### 3. Classic Constants
+### 2. The Orphaned Request
+
+```c fragment
+/* Wrong: the program ends while the request is pending */
+IExec->SendIO((struct IORequest *)tr);
+IExec->CloseDevice((struct IORequest *)tr);
+IExec->FreeSysObject(ASOT_IOREQUEST, tr);
+```
+
+`CloseDevice()` does not remove a pending request. When the time comes, the exception handler writes into memory that has been freed. The fault should then show up in the crash log of an innocent task; we conclude this from the mechanism. Call `AbortIO()` and `WaitIO()` first, as in pitfall 1.
+
+### 3. The PAL Constant
 
 ```c fragment
 /* Wrong: the frequency of a PAL Amiga */
@@ -319,30 +398,72 @@ ms = (uint32)(ticks * 1000 / freq);     /* freq from ReadEClock() */
 
 The lower word `ev_lo` alone overflows after 172 s at 25 MHz and after less than 4 s on a Sam460ex; on a 3.x machine it took more than 1.5 hours. Calculate with all 64 bits.
 
-### 4. Measuring With the System Time
+### 4. The Adjustable Stopwatch
 
-The user, or a time synchronization program, can set the clock between start and end. The difference may be negative, and as an unsigned value enormous. Use `ReadEClock()` or `GetUpTime()`.
+```c fragment
+/* Wrong: somebody may set the clock in between */
+ITimer->GetSysTime(&start);
+work();
+ITimer->GetSysTime(&end);
+```
 
-### 5. Microseconds Not Normalized
+The user, or a time synchronization program, can set the clock between start and end. The difference may be negative, and as an unsigned value enormous. Use `ReadEClock()` or `GetUpTime()` for durations.
 
-`Microseconds` must be below 1,000,000. For 1.5 s write 1 and 500,000. `AddTime()` normalizes its result.
+### 5. The Overfull Microseconds
 
-### 6. `MicroDelay()` in a Task
+```c fragment
+/* Wrong */
+tr->Time.Seconds = 0;  tr->Time.Microseconds = 1500000;
+/* Right: 1.5 s */
+tr->Time.Seconds = 1;  tr->Time.Microseconds = 500000;
+```
 
-It keeps the processor busy, and an interrupt or a task switch makes it longer. Above some 100 µs use a request. In an interrupt handler it delays all other interrupts for its duration.
+`Microseconds` must be below 1,000,000. `AddTime()` normalizes its result.
 
-### 7. `struct timeval`
+### 6. The Busy Wait
+
+```c fragment
+/* Wrong in a task: 20 ms of full processor load */
+ITimer->MicroDelay(20000);
+```
+
+`MicroDelay()` keeps the processor busy, and an interrupt or a task switch makes it longer. Above some 100 µs use a request. In an interrupt handler it delays all other interrupts for its duration.
+
+### 7. The POSIX `timeval`
 
 The names of 3.x, `struct timeval` with `tv_secs`, collided with POSIX. The new names are `struct TimeVal` with `Seconds` and `struct TimeRequest` with `Request` and `Time`. The layout is the same, and `__USE_OLD_TIMEVAL__` brings the old names back for old sources.
 
 ---
 
-## What Programmers From Other Systems Get Wrong
+## Compared With Other Systems
 
-- **POSIX:** the epoch is 1 January 1978 and not 1970. `nanosleep()` corresponds to unit 0 and `CLOCK_MONOTONIC` to `ReadEClock()` or `GetUpTime()`.
-- **POSIX:** there is no periodic timer that rearms itself. Each beat is a new request.
-- **Linux drivers:** there is no callback timer. The closest thing is a request whose reply port is of type `PA_SOFTINT` ([Messages and Signals](../03_exec/messages_and_signals.md#message-ports)).
-- **3.x:** an interrupt server on the vertical blank is no clock any more, see [Interrupts and Exceptions](../03_exec/interrupts_and_exceptions.md#the-vertical-blank).
+| Purpose | AmigaOS 4 | AmigaOS 3.x | Linux and POSIX | Windows |
+|---|---|---|---|---|
+| Wait for a duration | `UNIT_MICROHZ`, `UNIT_VBLANK`, the same unit | the same names, two different timers | `nanosleep()` | `Sleep()` |
+| Wait for a point in time | `UNIT_WAITECLOCK`, `UNIT_WAITUNTIL` | the same names | `clock_nanosleep()` with `TIMER_ABSTIME` | waitable timer with an absolute time |
+| Wait for a timer or something else | `Wait()` on several signals | the same | `poll()` with a `timerfd` | `WaitForMultipleObjects()` |
+| Measure a duration | `ReadEClock()`, frequency depends on the board | `ReadEClock()`, 709,379 Hz (PAL) or 715,909 Hz (NTSC) | `clock_gettime(CLOCK_MONOTONIC)` | `QueryPerformanceCounter()` |
+| Date and time | `GetSysTime()`, seconds since 1 January 1978 | the same | `CLOCK_REALTIME`, since 1 January 1970 | `GetSystemTimeAsFileTime()`, since 1 January 1601 |
+
+The comparison ends in these places:[^compare]
+
+- **There is no periodic timer that rearms itself**, as POSIX timers do. Each beat is a new request.
+- **There is no callback timer** as in a Linux driver. The closest thing is a request whose reply port is of type `PA_SOFTINT` ([Messages and Signals](../03_exec/messages_and_signals.md#message-ports)).
+- **The vertical blank is no clock any more.** An interrupt server on it, a common habit on 3.x, does not count time here; see [Interrupts and Exceptions](../03_exec/interrupts_and_exceptions.md#the-vertical-blank).
+
+---
+
+## FAQ
+
+**Which unit should I take if I do not care?** `UNIT_MICROHZ` for short waits, `UNIT_VBLANK` for long ones. They behave the same in 53.2 and 53.4.
+
+**Can I get a delay of exactly 1 ms?** No. You get at least 1 ms. In a driver, `MicroDelay()` is closer, at the price of a busy processor.
+
+**What must change in timer code from 3.x?** The structure names ([pitfall 7](#7-the-posix-timeval)), any E-clock constant, and the calls that went through `TimerBase`: `ReadEClock()`, `GetSysTime()` and the others are now methods of `ITimer`.
+
+**Must I keep the device open to use `ITimer`?** Yes, as long as you use the interface.
+
+---
 
 ## References
 
@@ -354,6 +475,7 @@ The names of 3.x, `struct timeval` with `tv_secs`, collided with POSIX. The new 
 - [The Device Model](device_model.md)
 - [Messages and Signals](../03_exec/messages_and_signals.md)
 - [Tasks and Scheduling](../03_exec/tasks_and_scheduling.md)
+- [AHI Audio](ahi_audio.md)
 - [Interrupts and Exceptions](../03_exec/interrupts_and_exceptions.md)
 
 [^units]: `io_Unit` compared and delays timed with 53.2 on the emulated X5000 and an emulated Classic Amiga, and with 53.4 on the emulated X5000, Pegasos II and Sam460ex. Whether the units differ again after 53.4 was not checked.
@@ -364,3 +486,4 @@ The names of 3.x, `struct timeval` with `tv_secs`, collided with POSIX. The new 
 [^itimer]: `interfaces/timer.h`, and `timer.doc` under `ReadEClock`, `GetSysTime`, `GetUpTime` and `MicroDelay`. The quoted promise is in `timer.doc/TR_GETSYSTIME`; the 20,000 pairs of calls were made on the emulated X5000.
 [^beats]: The other three emulated systems gave 1000 to 1080 ms for the 20 beats. The 1200 ms and the picture are calculated for a constant delay of 10 ms, about the average of the two runs.
 [^commands]: Values from `devices/timer.h`; the treatment of `IOF_QUICK` was observed on the emulated X5000. The entropy command was read in the code and not run. Its autodoc entry is called `timer.doc/TD_READENTROPY`, the constant in the header `TR_READENTROPY`.
+[^compare]: AmigaOS 3.x: [units](http://amigadev.elowar.com/read/ADCD_2.1/Devices_Manual_guide/node00C0.html) and [system time](http://amigadev.elowar.com/read/ADCD_2.1/Devices_Manual_guide/node00C3.html) in *Amiga ROM Kernel Reference Manual: Devices*, autodoc [timer.device](http://amigadev.elowar.com/read/ADCD_2.1/Includes_and_Autodocs_3._guide/node0573.html); the two clock rates from the *Hardware Reference Manual*, [8520 registers](http://amigadev.elowar.com/read/ADCD_2.1/Hardware_Manual_guide/node012E.html). Linux: [nanosleep(2)](https://man7.org/linux/man-pages/man2/nanosleep.2.html), [clock_nanosleep(2)](https://man7.org/linux/man-pages/man2/clock_nanosleep.2.html), [timerfd_create(2)](https://man7.org/linux/man-pages/man2/timerfd_create.2.html), [clock_gettime(2)](https://man7.org/linux/man-pages/man2/clock_gettime.2.html), [timer_settime(2)](https://man7.org/linux/man-pages/man2/timer_settime.2.html) for periodic timers, [kernel timers](https://docs.kernel.org/driver-api/basics.html). Windows: [`Sleep()`](https://learn.microsoft.com/en-us/windows/win32/api/synchapi/nf-synchapi-sleep), [`SetWaitableTimer()`](https://learn.microsoft.com/en-us/windows/win32/api/synchapi/nf-synchapi-setwaitabletimer), [`WaitForMultipleObjects()`](https://learn.microsoft.com/en-us/windows/win32/api/synchapi/nf-synchapi-waitformultipleobjects), [`QueryPerformanceCounter()`](https://learn.microsoft.com/en-us/windows/win32/api/profileapi/nf-profileapi-queryperformancecounter), [`FILETIME`](https://learn.microsoft.com/en-us/windows/win32/api/minwinbase/ns-minwinbase-filetime).

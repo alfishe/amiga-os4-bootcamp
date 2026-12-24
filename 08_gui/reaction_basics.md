@@ -1,22 +1,38 @@
 [← Home](../README.md) · [User Interface](README.md)
 
-# ReAction Basics — Windows and Forms Without Coordinates
+# ReAction Basics — A Resizable Form, Step by Step
 
 <!-- type: guide -->
 
 > **Applies to**: AmigaOS 4.1 FE; classes V53 and newer
 
-A form made with plain Intuition or GadTools gadgets has fixed coordinates. It breaks as soon as the user selects a larger font or drags the size gadget, unless the program computes every coordinate again. ReAction removes the coordinates. The program builds a tree of objects; the tree computes its minimum size, places its members and redraws them.
+## Overview
 
-ReAction is not a layer above Intuition. It is a set of [BOOPSI classes](boopsi_on_ppc.md) on disk (BOOPSI: Basic Object Oriented Programming System for Intuition), and a button from it works in a normal window too. Two classes do the special work. **window.class** owns the Intuition window: it opens and closes it, reads its messages and gives you one number per event. **layout.gadget** owns other gadgets: it asks each for its limits and distributes the space.
+ReAction is the toolkit of AmigaOS 4 for graphical user interfaces: buttons, text fields, lists, menus and the windows that contain them. You describe what belongs next to or below what, and ReAction computes positions and sizes. This guide builds one window with a form and a list, step by step, up to a complete program.
+
+The computed positions are the reason to use it. A form made with plain Intuition or GadTools gadgets (a gadget is a control such as a button) has fixed coordinates. It breaks as soon as the user selects a larger font or drags the size gadget, unless the program computes every coordinate again. ReAction removes the coordinates. The program builds a tree of objects; the tree computes its minimum size, places its members and redraws them.
+
+ReAction is not a layer above Intuition, the window system. It is a set of [BOOPSI classes](boopsi_on_ppc.md) on disk (BOOPSI: Basic Object Oriented Programming System for Intuition), and a button from it works in a normal window too. Two classes do the special work. **window.class** owns the Intuition window: it opens and closes it, reads its messages and gives you one number per event. **layout.gadget** owns other gadgets: it asks each for its limits and distributes the space.
 
 The classes came with AmigaOS 3.5 and 3.9, and nearly all their functions still exist ([API coverage](../15_references/os3_api_coverage.md)). Source code moves over with interface calls and a new way to open classes. New in AmigaOS 4 are the methods to change a layout in an open window, `GA_HintInfo`, `WM_SNAPSHOT` and several classes; the [class catalog](reaction_class_catalog.md) lists them.
+
+### When to Use ReAction, and When Not
+
+It is the normal choice for a window with controls in it. Something else fits better in these cases:
+
+| Situation | Choice |
+|---|---|
+| One question, a file, a font | [Requesters](menus_requesters_icons.md) |
+| Source shared with AmigaOS 3.1 | GadTools still works; no layout, no new widgets |
+| Canvas with a few controls | ReAction window with a space.gadget as the drawing area |
+| Source uses MUI | MUI is a separate toolkit. The SDK has headers, autodocs (`AutoDocs/MUI`) and examples (`Examples/MUI`) for it; not covered here |
+| A widget that no class offers | Your own [BOOPSI class](boopsi_on_ppc.md) inside a layout |
 
 ## Prerequisites
 
 - A program that compiles and opens libraries; see [Libraries and Interfaces](../03_exec/libraries_and_interfaces.md)
 - The SDK. The classes themselves belong to the system (`SYS:Classes/`)
-- Tag lists, and signals with `Wait()`; see [Messages and Signals](../03_exec/messages_and_signals.md)
+- Tag lists (arrays of name and value, ended by `TAG_DONE`), and signals with `Wait()`; see [Messages and Signals](../03_exec/messages_and_signals.md)
 
 ---
 
@@ -60,7 +76,21 @@ flowchart TD
     B --> D["button Remove"]
 ```
 
-A layout has one direction. The default is horizontal; set `LAYOUT_Orientation` for a column. Nest layouts for everything else.
+A layout has one direction. The default is horizontal; set `LAYOUT_Orientation` for a column. Nest layouts for everything else. Two buttons in a column look like this:
+
+```c fragment
+/* Fragment: layout_class and button_class come from OpenClass(). */
+Object *root = IIntuition->NewObject(layout_class, NULL,
+    LAYOUT_Orientation, LAYOUT_ORIENT_VERT,
+    LAYOUT_AddChild, IIntuition->NewObject(button_class, NULL,
+        GA_ID, 1, GA_Text, "_Open", GA_RelVerify, TRUE, TAG_DONE),
+    LAYOUT_AddChild, IIntuition->NewObject(button_class, NULL,
+        GA_ID, 2, GA_Text, "_Close", GA_RelVerify, TRUE, TAG_DONE),
+    CHILD_WeightedHeight, 0,            /* belongs to the child before it */
+    TAG_DONE);
+```
+
+`GA_RelVerify` makes the button report a click, `GA_ID` is the number that you get back, and the underscore marks the key that presses the button.
 
 `LAYOUT_AddChild` is followed by `CHILD_` tags for that child:
 
@@ -86,7 +116,7 @@ Two buttons in a column show the effect. The second has weight 0. The window ope
 
 So one member of every resizable form needs a weight that can absorb space: a list, a text editor, or an empty space.gadget. If all have weight 0, the space collects at the edge.
 
-### One NULL Kills the Whole Tree
+### A NULL Child Makes the Whole Layout Fail
 
 `NewObject()` calls are usually nested. A NULL for `LAYOUT_AddChild` makes the whole layout fail: its result is NULL, and the other children in the tag list, before and after the NULL, are disposed. Do not use or free their pointers after that. All you see is that the form did not open. While developing, create doubtful objects in separate statements and check them.[^null]
 
@@ -445,15 +475,18 @@ Try it like this:[^program]
 
 ---
 
-## When to Use Something Else
+## Best Practices
 
-| Situation | Choice |
-|---|---|
-| One question, a file, a font | [Requesters](menus_requesters_icons.md) |
-| Source shared with AmigaOS 3.1 | GadTools still works; no layout, no new widgets |
-| Canvas with a few controls | ReAction window with a space.gadget as the drawing area |
-| Source uses MUI | MUI is a separate toolkit. The SDK has headers, autodocs (`AutoDocs/MUI`) and examples (`Examples/MUI`) for it; not covered here |
-| A widget that no class offers | Your own [BOOPSI class](boopsi_on_ppc.md) inside a layout |
+1. Open every class with `OpenClass()` and report the name of the one that fails.
+2. Give at least one member of a resizable form a weight above 0.
+3. Leave pixel limits away; let the classes compute the size from the font.
+4. Give every gadget that reports events a `GA_ID`, counted from 1.
+5. Read `WINDOW_SigMask` before each `Wait()`, and call `WM_HANDLEINPUT` until `WMHI_LASTMSG`.
+6. Keep the window pointer current: NULL after iconify and close, new after `WM_OPEN`.
+7. Pass the window pointer when you change a visible gadget.
+8. Detach a list before you change it.
+9. Read the fields when you need the values, not at each event.
+10. Dispose only the window object, then free lists and column information.
 
 ---
 
@@ -461,7 +494,13 @@ Try it like this:[^program]
 
 ### The Form Opens on Your System Only
 
-A class failed to open, and all you get is a NULL window object. Report the class name, as `open_classes()` does. Do not ask for a higher version than you need.
+```c fragment
+/* Fragment: wrong. Nobody learns which class is missing, and 54 is not needed. */
+lib = IIntuition->OpenClass("gadgets/button.gadget", 54, &button_class);
+if (lib == NULL) return RETURN_FAIL;
+```
+
+A class failed to open, and all you get is a NULL window object. Report the class name, as `open_classes()` in the complete program does, and do not ask for a higher version than you need.
 
 ### SetGadgetAttrs() With a Stale Window Pointer
 
@@ -472,13 +511,26 @@ IIntuition->RefreshSetGadgetAttrs((struct Gadget *)list, win, NULL,
     LISTBROWSER_Labels, &rows, TAG_DONE);
 ```
 
-Set `win` to NULL when the window closes. The same call with NULL is correct for a closed window.
+Set `win` to NULL when the window closes. The same call with NULL is correct for a closed window:
+
+```c fragment
+/* Fragment: right. */
+if (IIntuition->IDoMethod(win_obj, WM_ICONIFY)) win = NULL;
+IIntuition->RefreshSetGadgetAttrs((struct Gadget *)list, win, NULL,
+    LISTBROWSER_Labels, &rows, TAG_DONE);
+```
 
 ### Disposing Twice
 
+```c fragment
+/* Fragment: wrong. The window object has already freed the layout. */
+IIntuition->DisposeObject(win_obj);
+IIntuition->DisposeObject(root);
+```
+
 The window object owns the layout, the layout owns its children. `DisposeObject(win_obj)` frees them all. Only when `NewObject()` for the window itself fails do you still own the root layout: window.class gives up before it reads `WINDOW_Layout`.[^dispose] Lists, column information and icons stay with the program unless the autodoc says otherwise. The listbrowser example frees its rows **after** the object, because the gadget refers to them.
 
-### GADGETUP That Never Comes
+### No GADGETUP After the Tab Key
 
 If the user leaves a string gadget with Tab, no `IDCMP_GADGETUP` arrives for it. A program that copies each field when its event arrives misses such changes. Read all fields when you need them, as `add_row()` does. If you need the event itself, take the notification of layout.gadget (`IDCMP_IDCMPUPDATE` or a model object): it carries `GA_ID`, `LAYOUT_RelVerify`, `LAYOUT_RelCode` and, for Tab, `LAYOUT_TabVerify` TRUE.[^tab]
 
@@ -492,9 +544,19 @@ While your code works for a second, the window can be resized, but its contents 
 - `WINDOW_HintInfo` arrays: replaced by `GA_HintInfo` in the gadget.
 - `LAYOUT_LabelImage`: exists, has no effect.
 
-### What a Qt or GTK Programmer Will Get Wrong
+---
 
-There are no signals and slots between widgets, no main loop object and no automatic thread hand-over. The loop is yours, and events are numbers. Call methods only from the task that opened the window: window.class runs its code in the caller's task and documents no locking.
+## Compared With Other Toolkits
+
+| ReAction | GadTools (3.x) | Qt | GTK | HTML and CSS |
+|---|---|---|---|---|
+| layout.gadget | none, fixed coordinates | `QHBoxLayout`, `QVBoxLayout` | `GtkBox` | flex container |
+| `CHILD_WeightedWidth`, `CHILD_WeightedHeight` | none | stretch factor | `hexpand`, `vexpand`: yes or no, no weight | `flex-grow` |
+| window.class | `OpenWindowTags()` | `QWidget` as a window | `GtkWindow` | the page |
+| `WM_HANDLEINPUT` in your own loop | `GT_GetIMsg()` in your own loop | `exec()` runs the loop | `g_application_run()` runs the loop | the browser runs the loop |
+| `GA_ID` in the event | gadget ID | signal and slot | signal and callback | event listener |
+
+The layout is what the systems have in common; the events are not.[^others] In ReAction there are no signals and slots between widgets, no main loop object and no automatic thread hand-over. The loop is yours, and events are numbers. Call methods only from the task that opened the window: window.class runs its code in the caller's task and documents no locking.
 
 ---
 
@@ -521,3 +583,4 @@ There are no signals and slots between widgets, no main loop object and no autom
 [^program]: These steps were run on the emulated X5000 with injected mouse and key events. The window opened with 284 × 267 pixels. Enlarged by 120 × 80, its list grew from 270 × 112 to 390 × 192, and the name field stayed at a height of 22.
 [^dispose]: Disassembly of window.class 54.7, `OM_NEW` at 0x01001A20.
 [^tab]: Documented in `layout_gc.doc`.
+[^others]: GadTools: [NDK 3.2](https://aminet.net/package/dev/misc/NDK3.2), `gadtools.doc`, `libraries/gadtools.h`. Qt: [layouts and stretch factors](https://doc.qt.io/qt-6/layout.html), [`QWidget`](https://doc.qt.io/qt-6/qwidget.html), [`exec()`](https://doc.qt.io/qt-6/qapplication.html), [signals and slots](https://doc.qt.io/qt-6/signalsandslots.html). GTK: [`GtkBox`](https://docs.gtk.org/gtk4/class.Box.html), [`hexpand`](https://docs.gtk.org/gtk4/property.Widget.hexpand.html), [`GtkWindow`](https://docs.gtk.org/gtk4/class.Window.html), [`g_application_run()`](https://docs.gtk.org/gio/method.Application.run.html), [signals](https://docs.gtk.org/gobject/signals.html). Web: [flexible box layout](https://drafts.csswg.org/css-flexbox-1/), [event loops](https://html.spec.whatwg.org/multipage/webappapis.html), [event listeners](https://dom.spec.whatwg.org/).

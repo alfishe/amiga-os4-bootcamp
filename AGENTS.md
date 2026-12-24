@@ -78,60 +78,335 @@ State the minimum version where an API is newer than V50, e.g. "V53.12+", exactl
 
 ---
 
-## Writing for a Reader
+## Two Readers, One Article
 
-The reader is a curious programmer with a real question and little patience. Correct and unreadable is a defect.
+Every article serves a **newcomer** who can read C and knows nothing about AmigaOS 4, and an **experienced user or developer** who wants the exact fact. Neither may have to work around the other. Order the material so that both are served:
 
-1. **Open with something worth knowing**: a surprise, a failure, a question the reader has had. Then answer it. No announcement of what the article will do.
-2. **Explain before you enumerate.** A table holds data to look up; it never introduces a subject and never replaces an explanation. Two tables in a row need prose between them that says what to notice.
-3. **One thought per paragraph**, two to five sentences, in an order where each follows from the one before. Vary the length of sentences. Connect them: "because", "so", "but".
-4. **Say why it matters** to somebody who writes, ports or debugs a program. A number without a consequence belongs in a table or a footnote, or goes.
-5. **Headings make a statement or ask a question** that the section answers: "Why private memory is not private", not "Memory Types: Details". Title Case is kept.
-6. **Our own work is not the subject.** How we tested, which tool counted, which image was patched: footnote.
-7. **Cut** repetition of a table in prose, defensive disclaimers, "Two things need explaining", "The consequences are:", triads for rhythm, bold on every second phrase, lists whose items are half sentences.
-8. **Tell the story where there is one**: why the design came about, what went wrong, who has to live with it. Only facts from sources; never invent color.
-9. Section indexes and the front page say in one sentence of at most 25 words what the reader will be able to do or understand, not a list of keywords. The link text is the title, not the file name.
+1. **Plain first.** The first paragraph of the Overview says what the thing is and what it is for, in words a newcomer understands. If a page about X does not say what X is, it is broken.
+2. **From the known to the unknown.** Explain a term before you use it, or link it at first use. What an article presupposes stands in the Overview, with a link.
+3. **From the general to the particular.** What it is → why it exists → how it works → how to use it → what goes wrong → internals and exceptions. Addresses, offsets, version differences and undocumented behavior come late, in sections of their own that an expert finds by their heading.
+4. **The normal case before the exception.** Show the correct call first, then how it fails. Never introduce a subject by its bug.
+5. **Simple example before the complete one.** A few lines that show the idea, then the full program.
+6. **Findable for the expert.** Descriptive headings, tables for flags, limits and versions, a direct answer at the top of each section.
+7. **Common sense decides.** These rules serve understanding. Where one of them makes a page harder to understand, understanding wins. A hook that needs knowledge the reader does not have yet is not a hook but a riddle: leave it out.
 
-Read the opening aloud. If it could stand in front of any other article, write it again.
+Not wanted: riddles and teasers, headings that hide their subject, aphorisms, forced wit, talk about how this base was tested, defensive disclaimers.
+
+Check: could the newcomer say after the Overview what this is and when they need it? Could the expert find one specific fact in 30 seconds?
 
 ---
 
-## Article Skeleton
+## Pre-Flight: Knowledge Base Scan (MANDATORY)
 
-Line 1 is the breadcrumb, then the title, the type (a comment for the gate, invisible to readers) and what the text applies to:
+Before writing or expanding any article, you **must**:
+
+1. **Read the root [README.md](README.md)** — it contains the full Documentation Map with every article in the repository. Understand what already exists to avoid duplicating content and to identify cross-linking opportunities.
+2. **Scan the section's `README.md`** — know what sibling articles exist in the same folder. Your article should complement, not repeat, adjacent content.
+3. **Search for related content** — use grep or file listing to find existing mentions of your topic across the repository. If another article already covers a subtopic in depth, link to it rather than rewriting it.
+4. **Check for established patterns** — look at the exemplary articles of [amiga-bootcamp](https://github.com/alfishe/amiga-bootcamp), above all `09_intuition/idcmp.md`, `08_graphics/animation.md` and `03_loader_and_exec_format/exe_crunchers.md`, to match style, depth, and structure.
+
+> [!IMPORTANT]
+> Every article must exist within the knowledge graph. Orphaned articles are unacceptable. Update the root README's Documentation Map when adding new articles.
+
+---
+
+## Article Structure
+
+Every article must follow this skeleton. Omit sections that genuinely don't apply, but the **Overview** and **Navigation** are mandatory.
+
+### 1. Navigation Breadcrumb (line 1)
 
 ```markdown
-[← Home](../README.md) · [Exec](README.md)
-
-# Memory — Why `MEMF_ANY` Always Fails
-
-<!-- type: concept -->
-
-> **Applies to**: AmigaOS 4.1 FE; what changed in exec 54 is marked
-
-The opening follows directly, without a heading.
+[← Home](../README.md) · [Section Name](README.md)
 ```
 
-| Type | For | Must contain |
+### 2. Title
+
+Use a single `#` heading. Include the subject and a subtitle with key subtopics:
+
+```markdown
+# Memory — AllocVecTagList, Memory Types, Pools
+# Messages and Signals — Ports, Ownership, Server Tasks
+# Warp3D Nova — Shaders, Buffers, Explicit Submission
+```
+
+After the title come the type (a comment for the gate, invisible to readers) and the versions:
+
+```markdown
+<!-- type: concept -->
+
+> **Applies to**: AmigaOS 4.1 FE (exec 53.x); differences in 54.x are marked
+```
+
+Types: `concept`, `guide` and `history` are Type A below, `reference` is Type B.
+
+### 3. Overview
+
+The section `## Overview` comes first after the title. Two distinct styles depending on article type — choose before you write.
+
+---
+
+#### Type A: Concept Articles (history, hardware, OS subsystem, architectural deep-dives, guides)
+
+These articles answer *why* something exists and *what changed because of it*. The overview should be **scannable and alive** — a reader understands scope in under 10 seconds *and wants to keep reading*.
+
+**Planning checklist** (answer these, then write prose that embeds the answers naturally):
+
+| Question | What it means |
+|---|---|
+| **What is it?** | Define the thing, its scope, and where it lives. |
+| **What was the problem?** | Why does this exist? Concrete pain, not abstract need. |
+| **How does it work / how did it evolve?** | Core mechanism or historical arc. |
+| **Why does it matter?** | What changed? Numbers, not adjectives. |
+
+**Voice:**
+
+- **Open with a hook, once the reader knows what this is about** (see "Two Readers, One Article"). A contradiction, a surprise, a concrete image. "The Amiga had the best graphics chipset in the world — and a CPU that couldn't do math." Not "Floating-point arithmetic is the computational foundation of..."
+- **Write like you're explaining to a smart colleague at a bar.** Short sentences. Concrete nouns (chips, scanlines, frames, hours). No filler.
+- **Bold vivid details, not section labels.** Bold `**two and a half video scanlines**`, not `**The problem.**`.
+- **Paragraphs tell a story.** Hook → problem → solution arc → punchline. 2–5 sentences each.
+- **Every paragraph gets a blank line after it.** Never a monolithic block. If you have 6 sentences about four CPU generations, split them into 2–3 paragraphs — one per phase or per idea. The blank lines are not optional; they are how the reader breathes.
+
+Bad (form-filling):
+> **What it is.** Floating-point arithmetic is the computational foundation of 3D rendering...
+> **The problem.** The 68000 CPU was integer-only...
+> **The solution.** First, Motorola shipped the MC68881...
+
+Good (alive prose — FPU article):
+> In 1985, the Amiga had the best graphics chipset in the world — and a CPU that couldn't do math. The 68000 was an integer-only processor: brilliant at moving pixels, helpless at trigonometry. Ask it to compute `sin(0.7)` and it would freeze for **two and a half video scanlines**...
+>
+> That was the problem the FPU solved. Motorola shipped four generations between 1984 and 1994, each designed under the same brutal constraint: floating-point circuits are **30× more complex** than integer circuits...
+
+---
+
+#### Type B: Reference Articles (register catalogs, file format specs, interface tables, API listings, version tables, error code tables)
+
+These articles exist to be **looked up**, not read cover-to-cover. The overview must be minimal: state what the thing is, where it lives, and get out of the way.
+
+**Template (one paragraph, 2–4 sentences):**
+
+> [Thing] is [definition — one sentence]. It lives in [library / chip / SDK header path / file]. See [cross-link] for the broader context.
+
+**Rules:**
+- No hook. No drama. No story arc. The reader came here to look up a register or a flag — don't waste their time.
+- State the library name, SDK header, or file extension so the reader knows they're in the right place.
+- One paragraph only. No blank-line separation.
+- Never stretch to fill space — if 2 sentences cover it, stop.
+
+Good:
+> The interface catalog lists every library of a running AmigaOS 4.1 system with its interfaces and the number of methods in each. The data come from the library list of exec; the prototypes are in the SDK under `include_h/interfaces/`. See [Libraries and Interfaces](03_exec/libraries_and_interfaces.md) for how a program obtains an interface.
+
+### 4. Architecture / How It Works
+
+- Use **Mermaid diagrams** for system relationships, data flows, and state machines
+- Show where the component sits in the overall system (hardware, driver, library, OS layer)
+- Explain the **hardware backing** — which device, which driver, which bus, what the processor does
+
+### 5. Data Structures & Register Tables
+
+- Show the **actual C struct** from the SDK headers
+- Follow with a **field description table** for non-obvious fields
+- Quote it in a ` ```c sdk=path ` block, which the gate compares with the header
+- **Hardware Registers**: Documentation must use the following table format, including the R/W (Read/Write/Strobe) capability:
+  ```markdown
+  | Address   | Name    | R/W | Description |
+  |-----------|---------|-----|-------------|
+  | `0xFE11C500` | ULCR | R/W | UART line control: word length, parity, stop bits |
+  ```
+
+### 6. API Reference
+
+- Show the interface method with its minimum version: `IExec->AllocVecTagList()`, V50
+- Include practical usage snippets immediately after each prototype
+- Group related functions together
+
+### 7. Decision Guides & Comparison Tables
+
+When multiple approaches exist, provide a **decision matrix**:
+
+```markdown
+| Criterion | Option A | Option B |
 |---|---|---|
-| `concept` | Subsystems, architecture | Opening, mechanism with at least one Mermaid diagram, API or structures, example, pitfalls, references |
-| `reference` | Catalogs, tables, formats | Opening of 2–4 sentences, tables, references |
-| `guide` | Step-by-step tasks | Opening, prerequisites, steps, a complete example, troubleshooting, references |
-| `history` | History, versions, platforms | Opening, dated facts with sources, references |
+| When to use | ... | ... |
+| Limitation | ... | ... |
+```
 
-Section names that the gate looks for: `## Pitfalls` (or `## Troubleshooting`), `## References`, `## See Also`. Other headings are free.
+### 8. Historical Context & Modern Analogies (MANDATORY for architectural topics)
 
-### Content expectations for `concept`
+This is **not optional** for any article covering a fundamental or architectural concept.
 
-1. **Why** it exists: what AmigaOS 3.x did and why that stopped working.
-2. **How** it works, in numbered phases when it is a process.
-3. **Structures**, quoted from the header.
-4. **A complete example** that compiles.
-5. **When to use / when not to use**, as a decision table when there are alternatives.
-6. **Pitfalls**: wrong code, why it fails, right code.
-7. **What a 3.x or a Linux/POSIX programmer will get wrong**, when it applies.
+**Historical perspective:**
+- Include a **competitive landscape** table comparing to other systems of its time: AmigaOS 3.x, MorphOS and AROS in one line each, Linux, Windows, Mac OS
+- Explain what AmigaOS 3.x did, why that no longer worked, and what AmigaOS 4 chose instead
+- Provide **pros/cons analysis** for the machines AmigaOS 4 runs on
 
-Target length: 200–450 lines. Split beyond 600. Length is never a goal: a short article with verified facts beats a long one with padding.
+**Modern analogies:**
+- Add a **comparison table** mapping AmigaOS 4 concepts to modern equivalents (Linux kernel and POSIX, COM, Wayland, Vulkan, ALSA, etc.)
+- Explain **why** the analogy holds and where it breaks down
+- Help modern developers build intuition by connecting unfamiliar concepts to things they already know
+
+### 9. Practical Examples
+
+- Every article must include at least one **complete, working code example**
+- Examples must compile (gate 4) — no pseudocode unless explicitly marked. "It compiles" is not "it was run"
+- Show the full lifecycle: init → use → cleanup
+- Annotate non-obvious lines with inline comments
+
+### 10. When to Use / When NOT to Use
+
+Every API or subsystem article must include explicit guidance on:
+- **When to use** — the ideal scenarios, applicability ranges, sweet spots
+- **When NOT to use** — situations where a different approach is better, with explanation of why
+- **Applicability ranges** — quantify limits with a source, or say that no figure is known
+
+### 11. Best Practices & Antipatterns
+
+- **Best practices**: Numbered list of actionable recommendations. Each item should be one line.
+- **Antipatterns**: Common bad habits that compile but produce subtle bugs, poor performance, or system instability. Show the antipattern and the correct alternative side by side.
+
+### 12. Pitfalls & Common Mistakes
+
+- Use a dedicated **Pitfalls** section near the end
+- Each pitfall gets a numbered subsection with:
+  - A **bad code example** showing the bug
+  - An explanation of **why** it fails
+  - The **correct** version
+
+### 13. Use Cases
+
+Provide real-world use cases that demonstrate practical application:
+- What kind of software uses this feature?
+- Which AmigaOS 4 programs, drivers or system parts rely on it?
+- What are the common integration patterns?
+
+### 14. FAQ (when topic resonates)
+
+For topics that commonly generate questions (memory management, interfaces, 3D cards, boot problems), include a short FAQ section addressing the most frequent developer questions.
+
+### 15. References
+
+- SDK header paths and autodocs
+- Cross-links to related articles in this repository
+- External links where authoritative (wiki.amigaos.net, processor manuals)
+
+---
+
+## Depth Expectations
+
+### Shallow (unacceptable)
+
+A struct dump with no context, no explanation of relationships, no examples, no pitfalls. This is a header file, not documentation.
+
+### Adequate
+
+Overview + struct descriptions + one example + references. Functional but not a learning resource.
+
+### Deep (target quality)
+
+Everything above, plus:
+- Architectural diagrams showing hardware relationships
+- Historical context and competitive landscape
+- Modern analogies for accessibility
+- Decision guides for choosing between approaches
+- Multiple examples covering common and edge cases
+- Comprehensive pitfalls with bad/good code pairs
+- Performance analysis with quantified costs
+- Cross-references to related articles
+
+**Every article in this repository should target "Deep" quality.**
+
+---
+
+## What Makes an Exemplary Article — Key Differentiators
+
+Analysis of the best articles of amiga-bootcamp (`exe_crunchers.md`, `idcmp.md`, `animation.md`) reveals consistent patterns that separate deep technical writing from shallow reference stubs:
+
+### 1. The "Why It Exists" Opening
+
+Every great article opens by answering *why* someone should care — not just what the thing is. Compare:
+
+- ✗ *"IDCMP is a messaging system in Intuition."*
+- ✓ *"Rather than polling for input, an Amiga application **sleeps** — consuming zero CPU — until Intuition sends a message. This is fundamental to why AmigaOS could multitask smoothly on a 7 MHz 68000 with 512 KB of RAM."*
+
+### 2. Multi-Phase Architecture Diagrams
+
+Great articles don't just describe a process — they break it into **numbered phases** with Mermaid diagrams at each stage. Example: `exe_crunchers.md` walks through 7 discrete steps of the decrunch stub, each with its own code block and explanation. This transforms opaque behavior into a debuggable mental model.
+
+### 3. Named Antipatterns with Bad/Good Pairs
+
+The best articles give antipatterns memorable names:
+- "The Kitchen Sink" (requesting all IDCMP flags)
+- "The Phantom Gadget" (dereferencing IAddress after ReplyMsg)
+- "The Signal Swallower" (checking only one signal source)
+
+Each antipattern shows the **broken code**, explains **why it breaks**, and provides the **corrected version**. This pattern is far more effective than generic warnings.
+
+### 4. Decision Flowcharts
+
+When multiple approaches exist, the best articles include a Mermaid decision flowchart that guides the reader to the correct choice. See IDCMP's "Use IDCMP or Exec MsgPort?" flowchart — it encodes the decision logic visually.
+
+### 5. Use-Case Cookbooks
+
+Beyond toy examples, exemplary articles include a **cookbook** of real-world patterns:
+- Double-click detection
+- Rubber-band selection
+- Multi-signal event loops (IDCMP + Timer + ARexx)
+- Menu multi-select chains
+
+These are copy-paste-ready patterns that solve actual developer problems.
+
+### 6. Quantified Performance Tables
+
+Great articles don't just say "this is slow" — they provide concrete numbers:
+- "Mouse movement at fast drag: ~500+ messages/sec — can starve other tasks"
+- "3 blitter ops per BOB per frame — expensive at scale"
+- "Decompression: ~2–5 seconds on a 7 MHz 68000"
+
+### 7. Cross-Platform Comparison Tables
+
+The best articles include a comparison table that maps Amiga concepts to their equivalents on other platforms (both contemporary and modern). This serves two purposes:
+- **Historical context** — shows what was unique about the Amiga
+- **Modern accessibility** — helps developers coming from Windows/macOS/Linux build intuition
+
+See IDCMP's comparison with Win32/X11/Cocoa/Qt and animation's comparison with Atari ST/C64/NES.
+
+### 8. Memory Safety Checklists
+
+For any API that involves allocation, messaging, or shared resources, exemplary articles include a **risk/cause/prevention** table that acts as a pre-flight checklist.
+
+### What Mediocre Articles Are Missing
+
+Compare the above with shallow articles that typically lack:
+- No "why" — just "what"
+- No architecture diagrams
+- No decision guides — reader doesn't know when to use the feature
+- No pitfalls — reader will hit every bug the hard way
+- No antipatterns — reader will write bad code that compiles
+- No performance data — reader has no budget intuition
+- No cross-platform context — reader can't connect to existing knowledge
+- No use-case cookbook — reader can describe the API but can't solve problems with it
+
+---
+
+## Content Principles
+
+1. **Hardware grounding** — Say which processor, driver and bus stand behind a feature, and on which machines it behaves differently.
+
+2. **No placeholders** — Every code example must be complete enough to compile. Every struct must show real fields from SDK headers. Every register must show the real address.
+
+3. **API Versioning** — Always specify the minimum OS version required for an API (e.g., V53.12+), exactly as the header or autodoc gives it. SDK 54.25 is the baseline.
+
+4. **Big-Endian Warning** — Any article dealing with file formats (ELF, IFF, disk structures) or memory structures must state that AmigaOS 4 is **Big-Endian** and PCI devices are little-endian.
+
+5. **Honest trade-offs** — When the OS provides an API that most professional software bypassed, say so. When a feature has scaling problems, quantify them. Don't oversell.
+
+6. **Cross-linking** — Every article should link to at least 2–3 related articles. The documentation is a graph, not a list.
+
+7. **Source attribution** — See "Evidence". This is a technical reference, not folklore.
+
+8. **De-abbreviation** — When introducing abbreviations (MMU, HAL, DMA, RTG), always provide the full name on first use and include a full-name column in summary tables.
+
+9. **Real-world grounding** — Every feature must be contextualized with real use cases, applicability ranges, and honest guidance on when to use alternatives. Avoid documenting APIs in a vacuum.
 
 ---
 
@@ -229,7 +504,7 @@ The reviewer opens the cited sources. A review that did not open them is not a r
 | **Usefulness** | Restates the header | Explains | A developer can act on it |
 | **Depth** | Stub | Adequate | Mechanism, trade-offs, failure modes |
 | **Readability** | A log or a pile of tables | Understandable with effort | Reads in one go; prose leads, tables serve |
-| **Interest** | Could open any article | Dutiful | The opening makes you want the answer, and the text gives it |
+| **Structure** | Mandatory sections missing | Gaps | Follows "Article Structure"; what is left out does not apply |
 
 Pass: **Accuracy 2, Readability 2**, no zeros, total at least 12 of 14. Findings are classed:
 
@@ -252,6 +527,18 @@ Blockers and majors are fixed and the changed passages checked again before the 
 7. Independent review, fixes, status update in PLAN.md.
 
 Planning state lives in PLAN.md only. Do not add per-article notes, decision logs or analysis files.
+
+---
+
+## README Index Maintenance
+
+When creating or significantly expanding an article:
+- Update the section's `README.md` index table
+- Update the root `README.md` Documentation Map if the article is new
+- Index entries should be descriptive, not just the topic name:
+  - ✗ `Memory`
+  - ✓ `AllocVecTags() and the three memory types that exist, what TypeOfMem() and AvailMem() really report, item and memory pools with relative cost, replacing 3.x flags, DMA buffers`
+- The front page and section indexes use the form of amiga-bootcamp: what the base is, why it exists, what is inside, quick start by role, then the map. No hooks there. The map is generated: `tools/kb_index.py`
 
 ---
 

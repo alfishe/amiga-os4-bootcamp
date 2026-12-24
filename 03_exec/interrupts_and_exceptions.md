@@ -1,16 +1,16 @@
 [← Home](../README.md) · [Exec](README.md)
 
-# Interrupts and Exceptions — How Handlers Run and What They May Do
+# Interrupts and Exceptions — Servers, Soft Interrupts, Traps, Task Exceptions
 
 <!-- type: concept -->
 
 > **Applies to**: AmigaOS 4.1 FE (exec 53.89 on the X5000); differences in 54.30 and 54.57 and on other machines are marked
 
-A driver shares an interrupt line with another card. Its server finds that its own card was the reason and returns 1, and the autodoc promises that the chain stops there. It does not stop. Put two servers on one chain, let the first always return 1, and the second is called just as often.[^chain] Each server must therefore look at its own hardware and must cope with being called for nothing.
+## Overview
 
-The functions are those of AmigaOS 3.x, `AddIntServer()` and `Cause()`, but below them nothing is left of the old machine: no Paula chip with 15 interrupt sources, no seven processor levels. The PowerPC has **one** external interrupt input. An interrupt controller in front of it, on the X5000 an MPIC (Multiprocessor Interrupt Controller), collects many sources. exec asks the controller for the source and calls the servers with **all** interrupts off.
+An interrupt is a call for attention from the hardware: a disk has finished a transfer, a network card has received a packet. The processor stops the running program, executes a short function of the driver, the *interrupt server*, and goes on where it was. That way nobody has to ask the hardware again and again. This article is for people who write such a function, and for those who want to catch a failing instruction in their own program.
 
-"Interrupt", "soft interrupt", "trap" and "exception" name four different mechanisms, and only the last one runs your code as an ordinary part of the task:
+The kernel, exec, has four mechanisms with similar names. In each of them, code of yours is called from outside instead of by your own program:
 
 | Mechanism | Triggered by | Runs in | Install with |
 |---|---|---|---|
@@ -18,6 +18,48 @@ The functions are those of AmigaOS 3.x, `AddIntServer()` and `Cause()`, but belo
 | Soft interrupt | `Cause()` | supervisor mode, interrupts off | `Cause()` itself |
 | Trap handler | an instruction of this task that fails | supervisor mode, interrupts off | `SetTaskTrap()` |
 | Task exception | a signal to this task | **user mode, normal task context** | the field `tc_ExceptCode` and `SetExcept()` |
+
+"Supervisor mode" is the privileged state of the processor in which the kernel works. Only the last mechanism runs your code as an ordinary part of the task. The other three run with **all** interrupts off, so they must be short and must never wait.
+
+The functions are those of AmigaOS 3.x, `AddIntServer()` and `Cause()`, but below them nothing is left of the old machine: no Paula chip with 15 interrupt sources, no seven processor levels. The PowerPC has **one** external interrupt input. An interrupt controller in front of it, on the X5000 an MPIC (Multiprocessor Interrupt Controller), collects many sources. exec asks the controller for the source and calls the servers that are installed for it.
+
+One difference from the documentation concerns every driver. Several cards can share a line, and the autodoc promises that the chain of servers stops at the first one that returns 1. It does not stop. Each server must therefore look at its own hardware and must cope with being called for nothing.[^chain]
+
+You should know [tasks](tasks_and_scheduling.md) and [signals](messages_and_signals.md). An ordinary program needs none of this: window events, timers and finished I/O requests all arrive as messages.
+
+---
+
+## Basic Use
+
+A driver allocates a node, installs it for the number of its interrupt, and removes it at the end:
+
+```c fragment
+/* Excerpt: "irq" comes from MapInterrupt() of the PCI device */
+struct Interrupt *node = IExec->AllocSysObjectTags(ASOT_INTERRUPT,
+    ASOINTR_Code, server,           /* your function */
+    ASOINTR_Data, card,             /* its third argument */
+    ASOINTR_Name, "example card",
+    TAG_DONE);
+
+if (node != NULL && IExec->AddIntServer(irq, node)) {
+    /* ... the card may interrupt now ... */
+    IExec->RemIntServer(irq, node);
+}
+IExec->FreeSysObject(ASOT_INTERRUPT, node);
+```
+
+The server itself is an ordinary C function; [Writing an Interrupt Server](#writing-an-interrupt-server) describes it. A [complete program](#complete-example-three-stages) that needs no special hardware follows below.
+
+### What to Use for Which Purpose
+
+| Need | Use |
+|---|---|
+| React to a PCI card of your driver | interrupt server, then a signal to a task |
+| Measure time, wait for a moment | [timer.device](../09_devices/timer_device.md), not the vertical blank |
+| Find out whether an address may be read | `IMMU->GetMemoryAttrs()`, not a trap handler |
+| Find out what the processor can do | `GetCPUInfoTags()`, not a trap handler |
+| Continue after an access error at a known place | trap handler for your own task |
+| React to Ctrl-C or another signal | a normal signal and `Wait()`, not a task exception |
 
 ---
 
@@ -99,7 +141,7 @@ uint32 server(struct ExceptionContext *Context, struct ExecBase *SysBase, APTR u
 1. Read the status register of your hardware. If your device is not the reason, return 0.
 2. Remove the reason, and read back so that the write has reached the card. The line is level-triggered: if it is still active when exec unmasks the source, the handler starts again at once.
 3. Do the minimum, then `Signal()` a task or `Cause()` a soft interrupt.
-4. Return 1. No version we examined looks at the value, but the documented meaning is "chain ends here", and another version may act on it. For the same reason return 0 whenever you are not sure.
+4. Return 1. No version we examined looks at the value: put two servers on one chain, let the first always return 1, and the second is called just as often. But the documented meaning is "chain ends here", and another version may act on it. For the same reason return 0 whenever you are not sure.
 
 Allocate the node with `ASOT_INTERRUPT`. exec distinguishes native from 68k handlers by the origin of the code: `AddIntServer()` changes the node type from `NT_INTERRUPT` (2) to `NT_EXTINTERRUPT` (20) for PowerPC code, and calls type 2 nodes through the emulator. Do not test for the type 2.[^nodetype]
 
@@ -377,9 +419,24 @@ The handler can interrupt the task in the middle of `malloc()` or of a semaphore
 
 ---
 
+## Best Practices
+
+1. Read your status register first, and return 0 if your card was not the reason.
+2. Clear the reason in the hardware and read back before you return.
+3. Move the work to a task; the server only acknowledges and signals.
+4. Count work in your own data, not in calls of `Cause()`.
+5. Never wait, allocate, print through DOS or use floating point in a handler.
+6. Keep data for handlers in `MEMF_SHARED` memory with `AVT_Lock, TRUE`.
+7. Test `Context` for `NULL` before you read it, and `ECF_FULL_GPRS` before you read `gpr[14]` to `gpr[31]`.
+8. Get interrupt numbers from `MapInterrupt()`, never from a calculation or a table.
+9. Stop the hardware, remove the server, free the node, in this order.
+10. Let a trap handler accept only the one fault it expects.
+
+---
+
 ## Pitfalls
 
-### 1. Relying on the Return Value for a Shared Line
+### 1. The Server That Never Looks
 
 ```c fragment
 /* Wrong: assumes that nobody calls us when another card interrupted */
@@ -391,9 +448,24 @@ static uint32 server(struct ExceptionContext *c, struct ExecBase *s, APTR data)
 }
 ```
 
-Read your status register first and return 0 if nothing is pending. You are called in every case.
+```c fragment
+/* Right: read_status() and clear_status() stand for your register access */
+static uint32 server(struct ExceptionContext *c, struct ExecBase *s, APTR data)
+{
+    struct Card *card = data;
+    uint32 status = read_status(card);
 
-### 2. Using a Lock in a Handler
+    if (status == 0)
+        return 0;                               /* another card */
+    clear_status(card, status);
+    IExec->Signal(card->task, card->mask);
+    return 1;
+}
+```
+
+You are called in every case, whichever card on the line was the reason.
+
+### 2. The Lock in a Handler
 
 ```c fragment
 /* Wrong: MutexObtain() may wait, an interrupt cannot */
@@ -402,27 +474,60 @@ card->pending |= status;
 IExec->MutexRelease(card->lock);
 ```
 
-If the mutex is free this works, which makes the error hard to find. Protect data shared with a handler by `Disable()` and `Enable()` in the *task*; the handler needs nothing, because it cannot be interrupted.
+If the mutex is free this works, which makes the error hard to find. Protect data shared with a handler by `Disable()` and `Enable()` in the *task*; the handler needs nothing, because it cannot be interrupted:
 
-### 3. 68k Conventions
+```c fragment
+/* Right: in the handler */
+card->pending |= status;
+
+/* Right: in the task */
+IExec->Disable();
+todo = card->pending;
+card->pending = 0;
+IExec->Enable();
+```
+
+### 3. The 68k Conventions
 
 `A1` for the data, `A5` for the code, the Z flag as result, "preserve `A6`": all this is for 68k handlers only. A native handler is an ordinary C function with three arguments, and for soft interrupts the first one is unused.
 
-### 4. "A Soft Interrupt Is Cheap, So It May Take Long"
+### 4. The Long Soft Interrupt
 
-It stops the timer, the network and the audio in the same way as a hardware server. The autodoc for `Disable()` gives 250 µs as the limit for time without interrupts.
+A soft interrupt that takes long stops the timer, the network and the audio in the same way as a hardware server. The autodoc for `Disable()` gives 250 µs as the limit for time without interrupts. Signal a task and work there.
 
-### 5. Freeing While a Handler Is Installed
+### 5. The Freed Node in the Chain
 
-`FreeSysObject()` does not know that a node is in a chain. Stop the hardware, `RemIntServer()`, then free.
+```c fragment
+/* Wrong: the chain still points to the node and to the code */
+IExec->FreeSysObject(ASOT_INTERRUPT, node);
+```
 
-### 6. `ObtainQuickVector()`
+`FreeSysObject()` does not know that a node is in a chain. Stop the hardware, take the node out, then free it:
 
-It "will always return 0 from V50 upward", and it does. The fallback path with `AddIntServer()` is the only path. `AllocTrap()` still returns numbers, but the 68k `TRAP` instructions they stand for do not exist in native code.[^quick]
+```c fragment
+/* Right: disable_card() stands for your register access */
+disable_card(card);
+IExec->RemIntServer(irq, node);
+IExec->FreeSysObject(ASOT_INTERRUPT, node);
+```
+
+### 6. The Quick Interrupt
+
+`ObtainQuickVector()` "will always return 0 from V50 upward", and it does. The fallback path with `AddIntServer()` is the only path. `AllocTrap()` still returns numbers, but the 68k `TRAP` instructions they stand for do not exist in native code.[^quick]
 
 ---
 
-## What Programmers From Other Systems Get Wrong
+## Compared With Other Systems
+
+| AmigaOS 4 | AmigaOS 3.x | Linux | Windows | Where the comparison ends |
+|---|---|---|---|---|
+| `AddIntServer()` | the same, by Paula source | `request_irq()` with `IRQF_SHARED` | `IoConnectInterruptEx()` | here every server of a chain is called, and the result is ignored |
+| `Cause()` | the same, at a lower processor level | tasklet | deferred procedure call (DPC) | here interrupts are off meanwhile |
+| Signal to a task | the same | threaded interrupt handler | work item | you create the task yourself |
+| `SetTaskTrap()` | `tc_TrapCode` | handler for `SIGSEGV`, `SIGILL` | structured or vectored exception handling | the handler runs in supervisor mode |
+| `SetExcept()` | the same | handler for `SIGUSR1` | asynchronous procedure call (APC) | delivery can be late, see [Task Exceptions](#task-exceptions) |
+
+What a driver writer from one of these systems should know in addition:[^others]
 
 - **Linux: no threaded interrupts, no per-line affinity, no `IRQ_HANDLED` accounting.** exec does not detect a stuck line and does not disable it. The machine just hangs in the handler loop.
 - **Linux: a soft interrupt is not a softirq.** It runs with interrupts off.
@@ -437,6 +542,8 @@ It "will always return 0 from V50 upward", and it does. The fallback path with `
 - What drives the soft interrupt of graphics.library that calls the `VERTB` chain, and its rate on real hardware.
 - The size of the interrupt stack.
 - Why `SetTaskTrap()` refuses the performance monitor trap on some machines and accepts it on others.
+
+---
 
 ## References
 
@@ -472,3 +579,4 @@ It "will always return 0 from V50 upward", and it does. The fallback path with `
 [^except]: `exec.doc/SetExcept`. The behavior of the handler was tested on the emulated X5000 with 53.89; there `Permit()` and `Enable()` also deliver a pending exception, as read in the code.
 [^late]: Emulated X5000. 53.89: after about 20 to 270 µs. 54.30 and 54.57: after 24 to 35 ms in our runs if the task computes.
 [^quick]: Quotation from `exec.doc/ObtainQuickVector`; the result 0 was checked on the running system.
+[^others]: AmigaOS 3.x: [NDK 3.2](https://aminet.net/package/dev/misc/NDK3.2), `exec.doc/AddIntServer`, `Cause`, `SetExcept` and `SetIntVector`, and `exec/tasks.h`. Linux: [generic IRQ handling](https://docs.kernel.org/core-api/genericirq.html), [softirqs and tasklets](https://docs.kernel.org/kernel-hacking/hacking.html), [IRQ affinity](https://docs.kernel.org/core-api/irq/irq-affinity.html), the sources [`spurious.c`](https://github.com/torvalds/linux/blob/master/kernel/irq/spurious.c) for a stuck line and [`softirq.c`](https://github.com/torvalds/linux/blob/master/kernel/softirq.c), and [signal(7)](https://man7.org/linux/man-pages/man7/signal.7.html). Windows: [IoConnectInterruptEx](https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/wdm/nf-wdm-ioconnectinterruptex), [DPC objects](https://learn.microsoft.com/en-us/windows-hardware/drivers/kernel/introduction-to-dpc-objects), [work items](https://learn.microsoft.com/en-us/windows-hardware/drivers/kernel/system-worker-threads), [structured](https://learn.microsoft.com/en-us/windows/win32/debug/structured-exception-handling) and [vectored exception handling](https://learn.microsoft.com/en-us/windows/win32/debug/vectored-exception-handling), [APC](https://learn.microsoft.com/en-us/windows/win32/sync/asynchronous-procedure-calls).

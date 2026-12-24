@@ -6,9 +6,15 @@
 
 > **Applies to**: AmigaOS 4.1 FE for the X5000, recovery media with later additions
 
-"AmigaOS 4.1 FE" is not one version. On the volume listed here the kernel is of November 2016, while Warp3D Nova and ogles2 are of late 2019. So when an article says that something was observed on FE Update 1, the version of the module counts, not the name of the release. Look up the module here and compare it with yours before you rely on an offset or suspect a known defect.
+## Overview
 
-The volume is the system disk of an emulated X5000 with FE Update 1, on which most articles were measured first. **It also carries third-party files**; they are listed in the next section. The modules of a running kernel, in start order, are in [Resident Modules](../02_boot/resident_modules.md).
+These tables list version, date and size of the system files on one AmigaOS 4.1 volume: the Kickstart modules, `LIBS:`, `DEVS:` and `L:`. The volume is the system disk of an emulated X5000 with FE Update 1, on which most articles of this knowledge base were measured first, so you can compare your own files with the ones an article speaks of. **It also carries third-party files**, listed in [Files That Are Not Part of AmigaOS](#files-that-are-not-part-of-amigaos). See [Resident Modules](../02_boot/resident_modules.md) for the modules of a running kernel in start order, and [AmigaOS 4 Versions](../00_overview/os_versions.md) for the releases.
+
+---
+
+## Why the Module Version Counts
+
+"AmigaOS 4.1 FE" is not one version. On this volume the kernel is of November 2016, while Warp3D Nova and ogles2 are of late 2019. When an article says that something was observed on FE Update 1, the version of the module counts, not the name of the release. Compare it with yours before you rely on an offset or suspect a known defect; in the Shell, `Version FULL dos.library` prints it.
 
 Newer modules exist: the SDK 54.25 autodocs describe functions from V54.48 of exec and V54.134 of dos. Offsets and defects do not carry over to them without a check.[^newer]
 
@@ -29,7 +35,7 @@ AmigaOS has its own, other versions of five of them: RadeonHD 0.61 and 0.65, Sma
 
 A file in the Kickstart directory is not necessarily active. The boot loader takes `.kmod` files, and the file systems, cards and USB drivers next to them, only when the kicklayout names them.
 
-The kicklayout of this volume, version 53.10, has 47 active lines. Commented out are `kernel.debug`, `ATIRadeon.chip`, `3DLabsPermedia2.chip`, `3dfxVoodoo.chip`, the six drivers for PCI disk controllers (`sii*`, `lsi53c8xx`, `it8212ide`) and `xena.resource.kmod`. It is not the stock file: the one on the X5000 disc has the same version string, 55 active lines and only `kernel.debug` commented out.[^kicklayout]
+The kicklayout of this volume, version 53.10, has 47 active module lines. Commented out are `kernel.debug`, `ATIRadeon.chip`, `3DLabsPermedia2.chip`, `3dfxVoodoo.chip`, the six drivers for PCI disk controllers (`sii*`, `lsi53c8xx`, `it8212ide`) and `xena.resource.kmod`. It is not the stock file: the one on the X5000 disc has the same version string, 55 active module lines and only `kernel.debug` commented out.[^kicklayout]
 
 In all tables of this page, a dagger (†) marks files without a `$VER:` string, in which a tool that searches for one finds nothing. Their version comes from a plain identification string of the form `name version (date)`. Dates are written as in the file.[^method]
 
@@ -100,7 +106,7 @@ In all tables of this page, a dagger (†) marks files without a `$VER:` string,
 
 ## Libs:
 
-Of the subdirectories of `LIBS:`, only the Warp3D and Warp3D Nova drivers are listed; the AmiSSL and XPK libraries are not. For the versions that loaded libraries report see the [Interface Catalog](interface_catalog.md).
+Of the subdirectories of `LIBS:`, only the Warp3D and Warp3D Nova drivers are listed. The files for AmiSSL, AmigaInput, the XPK packers and XAD are not. For the versions that loaded libraries report see the [Interface Catalog](interface_catalog.md).
 
 | File | Version | Date | Size (bytes) |
 |---|---|---|---|
@@ -230,4 +236,4 @@ The RAM, CON, ENV and APPDIR handlers are in the Kickstart, not here.
 [^newer]: `exec.doc/SetTaskAffinity` and `dos.doc/HexToLongLong`.
 [^enhancer]: Found by comparing versions with the FE discs and updates and with the packages of Enhancer Software.
 [^kicklayout]: Both kicklayout files read and compared. The emulated system itself was started with a changed copy that enables `kernel.debug` and `ATIRadeon.chip`, because the emulated board has an older Radeon card.
-[^method]: Version and date from the first `$VER:` string in each file. Where a module marked with a dagger was loaded in the running system, the version there is the same, for example 53.12 for `application.library`.
+[^method]: Version and date from the first `$VER:` string in each file. Version, date and size of all 151 files were compared with the files of the volume once more in December 2026; all agree. Where a module marked with a dagger was loaded in the running system, the version there is the same, for example 53.12 for `application.library`.

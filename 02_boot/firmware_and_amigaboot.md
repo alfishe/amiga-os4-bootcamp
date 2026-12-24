@@ -1,51 +1,28 @@
 [← Home](../README.md) · [Boot Sequence](README.md)
 
-# Firmware and amigaboot — How an X5000 Finds Its Kickstart
+# Firmware and amigaboot — Boot Card, U-Boot Variables, Choice of the Kickstart
 
 <!-- type: concept -->
 
 > **Applies to**: AmigaOne X5000 (U-Boot 2014.04 of 17 October 2016, amigaboot 53.21); other AmigaOne boards use different firmware
 
-What makes an X5000 an Amiga is eight kilobytes of text on a microSD card. U-Boot, its firmware, carries the generic defaults of the chip vendor and would try to boot a Linux kernel over the network. Overwrite the block of variables, and the machine stops offering AmigaOS at all, although the disk, U-Boot and amigaboot are intact.[^card]
+## Overview
 
-**The AmigaOS boot is not coded into U-Boot, it is configured there.** One variable loads the menu pictures, shows them and starts the menu, and the menu runs a command called `boota`. That command loads amigaboot, a separate program that knows partitions, Amiga file systems and the Kickstart list.
+Firmware is the software that belongs to a board and runs before any operating system. On the AmigaOne X5000 it is **U-Boot**, an open-source boot loader that is common on embedded boards. U-Boot makes the memory and the disks work and then starts **amigaboot**, a small program whose only task is to find AmigaOS on a disk and load its core files, the Kickstart. This article explains what both programs do, how to change their settings, and what to do if AmigaOS is no longer offered at start.
 
-A 3.x machine needed nothing like this, because its Kickstart was in ROM together with the code to reach a disk. The X5000 has no ROM with AmigaOS in it, its DDR memory must be trained before anybody can use it, and its disks sit behind controllers that need drivers. U-Boot does all of that and was available as source for this processor family. The price is a second operating environment underneath AmigaOS, with its own variables, its own console and its own ways to fail.
+An Amiga of the 3.x time needed nothing like this, because its Kickstart was in ROM together with the code to reach a disk. The X5000 has no ROM with AmigaOS in it, its DDR memory must be trained before anybody can use it, and its disks sit behind controllers that need drivers. U-Boot does all of that and was available as source for this processor family. The price is a second operating environment underneath AmigaOS, with its own variables, its own console and its own ways to fail.
 
-## A Card Without a File System
+Both programs are on a microSD card inside the case, together with the settings. U-Boot itself knows nothing about AmigaOS: it carries the generic defaults of the chip vendor and would try to boot a Linux kernel over the network. **The AmigaOS boot is not coded into U-Boot, it is configured there**, in eight kilobytes of text on that card. One variable loads the menu pictures, shows them and starts the menu, and the menu runs a command called `boota`, which loads amigaboot. Overwrite the block of variables, and the machine stops offering AmigaOS at all, although the disk, U-Boot and amigaboot are intact.[^card]
 
-The P5020 has no classic boot ROM with a monitor. Its pre-boot loader (PBL) reads a fixed place on a memory card, and the place is wired into the chip: byte 0x1000.
+The [Boot Overview](boot_overview.md) shows where these two programs stand in the whole start. What happens to the files that amigaboot has loaded is described in [Kicklayout and Loader](kicklayout_and_loader.md).
 
-```text
- byte offset on the microSD card (no partition table, no file system)
- 0x00000000  +--------------------------------------------+
-             | empty                                      |
- 0x00001000  +--------------------------------------------+
-             | reset configuration word, register writes, |  read by the P5020
-             | U-Boot image (512 KiB)                     |
- 0x00089200  +--------------------------------------------+
-             | U-Boot environment, 8 KiB with CRC32       |  read and written by U-Boot
-             |                                            |  and by nonvolatile.library
- 0x0008D400  +--------------------------------------------+
-             | microcode of the network controller        |
- 0x000A0000  +--------------------------------------------+
-             | pictures of the boot menu                  |
- 0x00800000  +--------------------------------------------+
-             | amigaboot 53.21 (ELF, 66,120 bytes)        |  loaded by "boota"
- 0x00900000  +--------------------------------------------+
-             | loader for MorphOS                         |
- 0x02000000  +--------------------------------------------+
-             | boot animation, 36 pictures of 1024 x 768  |
-             +--------------------------------------------+
-```
-
-Every program finds its parts by absolute block number. U-Boot does not know a file called amigaboot; it reads 300 blocks from block 0x4000 and checks that they start with an ELF header. A firmware update is therefore a copy of the whole card area. The update instructions on the web write 0x2A400 blocks (88,604,672 bytes) from block 0, and that range includes your variables.[^update]
+---
 
 ## From Reset to amigaboot
 
 ```mermaid
 flowchart TD
-    A["Power-on"] --> B["PBL reads byte 0x1000:<br/>configuration word, register writes"]
+    A["Power-on"] --> B["Pre-boot loader reads the card:<br/>configuration word, register writes"]
     B --> C["1 MiB of platform cache<br/>becomes SRAM, U-Boot copied in"]
     C --> D["U-Boot: DDR, address windows,<br/>PCI Express, UART, SATA, USB"]
     D --> E{"Environment<br/>CRC valid?"}
@@ -59,7 +36,7 @@ flowchart TD
     H -->|"1: MorphOS, 2: Linux"| L["other systems"]
 ```
 
-1. **PBL.** It applies the reset configuration word (clock ratios, serial lanes) and a list of register writes. No DDR memory works yet, so the writes turn 1 MiB of the platform cache into static RAM, and U-Boot is copied there.
+1. **Pre-boot loader (PBL).** This part of the processor reads a fixed place on the card. It applies the reset configuration word (clock ratios, serial lanes) and a list of register writes. No DDR memory works yet, so the writes turn 1 MiB of the platform cache into static RAM, and U-Boot is copied there.
 2. **U-Boot, part 1.** It reads the memory modules' descriptions over I²C, trains the DDR controller and moves itself to the top of RAM. Then it sets the local access windows and the fixed entries of the MMU, enumerates PCI Express and assigns the addresses of all cards.
 3. **U-Boot, part 2.** The main loop runs the variable `preboot`. On the dumped card its value is `run loadbmps;bmp d 0x20000000;ami`. U-Boot accepts unique command prefixes, so `ami` means `amigabootmenu`.
 4. **Menu.** Without a key press, the menu runs its default entry after the animation. If you select another system, the menu writes the number back to the card, so **choosing Linux once makes Linux the default**.
@@ -67,7 +44,9 @@ flowchart TD
 
 AmigaOS lives with the result of step 2. The kernel and the drivers never program the address windows, the bus numbers or the base address registers themselves. A card that U-Boot does not enumerate does not exist for AmigaOS.
 
-## The Variables That Decide
+---
+
+## Firmware Variables
 
 The environment is a list of `name=value` strings, read by U-Boot, amigaboot and AmigaOS alike.[^variables]
 
@@ -84,11 +63,15 @@ The environment is a list of `name=value` strings, read by U-Boot, amigaboot and
 | `bootmenu_waitticks` | AmigaOS `bootmenu` | 25, 50 or 100 ticks: extra wait for USB input devices |
 | `preboot`, `loadbmps` | U-Boot | start the menu; deleting them removes the menu |
 
+### The Two Meanings of amigaboot_quiet
+
 `amigaboot_quiet` has a trap, because the U-Boot menu tests it differently from amigaboot. Unless the value is `N` or `n`, the menu sends all further text to the serial port only, even if the variable does not exist.
+
+### Kernel Options in os4_commandline
 
 Three kernel options make sense in `os4_commandline`. `serial` enables the debug output on the serial port; without it the port stays silent whatever the level. `debuglevel=N` sets the amount for the debug kernel, and `munge` fills freed memory with patterns to expose use after free.[^options]
 
-### Changing Them From U-Boot
+### Changing a Variable From U-Boot
 
 Press a key during the animation to open the menu, then `m` for the command line:
 
@@ -102,13 +85,22 @@ boota
 
 `setenv` changes only RAM, and without `saveenv` the change ends with the next reset. Use that: test with `setenv` and `boota` first, then save.
 
-### Changing Them From AmigaOS
+### Changing a Variable From AmigaOS
 
-`C:NVGetVar` and `C:NVSetVar` do the same from a shell. They use nonvolatile.library, which reads and writes the environment sector through `bootsd.resource`. The change goes to the card at once, so here there is no trial run.
+`C:NVGetVar` and `C:NVSetVar` do the same from a shell:
 
-## amigaboot Has No Drivers
+```sh
+NVGetVar os4_commandline
+NVSetVar os4_bootdevice auto
+```
 
-amigaboot is a 66 KiB program that reads disks, prints menus and counts seconds without containing a single driver. It searches memory for the signature `UBootAPI`, which a U-Boot built with the API option keeps there, and does all input and output through that table:[^amigaboot]
+They use nonvolatile.library, which reads and writes the environment sector through `bootsd.resource`. The change goes to the card at once, so here there is no trial run.
+
+---
+
+## amigaboot: Finding and Loading the Kickstart
+
+amigaboot is a 66 KiB program that reads disks, prints menus and counts seconds without containing a single driver. All of that is done by U-Boot. amigaboot searches memory for the signature `UBootAPI`, which a U-Boot built with the API option keeps there, and does all input and output through that table:[^amigaboot]
 
 | Call used | Purpose |
 |---|---|
@@ -122,7 +114,7 @@ This decides what is bootable. amigaboot sees a disk only if U-Boot has a driver
 
 What amigaboot does bring along is knowledge of formats. It has read-only code for the Rigid Disk Block (RDB) partition table, for the file systems FFS (Fast File System), SFS (Smart File System) and NGFS, and for ISO 9660 on optical discs. A Kickstart on a partition with any other file system cannot be found.
 
-### Steps
+### What amigaboot Does, Step by Step
 
 1. Find the U-Boot API and read the variables.
 2. For every disk: read the RDB, walk the partitions, look for `Kickstart/Kicklayout` on each.
@@ -130,6 +122,8 @@ What amigaboot does bring along is knowledge of formats. It has read-only code f
 4. Read the `EXEC` file and all `MODULE` files completely into RAM. Nothing is parsed.
 5. Add extra list nodes: `BootDevice` if `os4_bootdevice` asks for it, and `dtb`, a small device tree with only a `/memory` node.
 6. Call the first byte of the `EXEC` file.
+
+### Kickstart and Boot Volume Are Two Decisions
 
 Step 3 decides about the Kickstart only. Which volume dos.library boots is a second decision, made later by the Kickstart itself:
 
@@ -159,37 +153,11 @@ flowchart TB
 
 *Two independent decisions, as they fall when the user does not choose in one of the two menus. What wins if both a `BootDevice` module and `os4_bootdevice` exist is not documented; not tested here.*[^decisions]
 
+### Memory Use
+
 The heap of amigaboot lies between T − 96 MiB and T − 64 MiB, and everything that is handed over lies in the last 64 MiB below T. A [picture of the memory](kicklayout_and_loader.md#memory-layout) shows it together with the later stages. So there is a limit to the size of a Kickstart, but 48 files with less than 10 MiB in total are far from it.[^size]
 
-## The Contract with the Loader
-
-amigaboot comes with the board and `Kickstart/loader` with the operating system. They are updated separately, so the interface between them matters. Four registers carry it:[^contract]
-
-| Register | Content |
-|---|---|
-| r3 | pointer to the string `AmigaOS4`; the loader ignores it |
-| r4 | Exec-style list of files: name, type (1 = EXEC, 2 = MODULE), address, size |
-| r5 | boot information block, 0x48 bytes |
-| r6 | command line, or NULL |
-
-Behind r5 is the boot information block, as amigaboot 53.21 fills it and loader 53.8 reads it:
-
-| Offset | Content | Used by the loader |
-|---|---|---|
-| +0x00 | memory base | forwarded; the kernel's use is unknown |
-| +0x04 | memory size in bytes, 0 if 4 GiB or more | yes |
-| +0x2C | CPU clock in Hz | yes |
-| +0x30 | bus clock in Hz | yes |
-| +0x34 | 115200, the serial speed | no |
-| +0x3C | magic 0x12345678 | yes: +0x44 is valid |
-| +0x42 | 16-bit size of the block, 0x48 | no |
-| +0x44 | pointer to the device tree | checked, not kept |
-
-The loader also relies on things it never checks: RAM is mapped one to one from address 0 to at least 0x02400000, r1 is a usable stack, and the raw files do not lie where the loader is going to build the Kickstart image. That last condition is the reason why amigaboot puts them at the top of RAM.
-
-**The bus clock must not be zero.** The kernel derives the timer periods from it with a loop that shifts until the top bit is set, and with 0 that loop never ends. What you see is silence after the first messages.
-
-The device tree is easy to get wrong when you compare machines. With the real amigaboot a `dtb` node is in the list, and the kernel gets a pointer to it in r7. It needs the tree for memory above 2 GiB: with the option `moremem` it takes the size from there. In a direct boot of the emulator there is no such node, because the kicklayout contains none, and the kernel receives no tree.
+---
 
 ## Example: Read the Boot Variables from a Program
 
@@ -234,6 +202,8 @@ int main(void)
 
 We could run only the failure path, on an emulated X5000 without a boot card. There the program prints `no nonvolatile.library: is the boot card readable?`, because `bootsd.resource` finds no card, returns 0 from its init code, and nonvolatile.library then refuses to open. The success path was compiled but not run.
 
+---
+
 ## Which Mechanism to Use
 
 | You want to | Use | Avoid when |
@@ -244,35 +214,144 @@ We could run only the failure path, on an emulated X5000 without a boot card. Th
 | test kernel options once | `setenv` and `boota`, no `saveenv` | no serial or video console |
 | change a setting from a script | `NVSetVar` | the value is untested: a wrong `preboot` removes the menu |
 
+---
+
+## Best Practices
+
+1. Write down the output of `printenv` before you change anything.
+2. Test with `setenv` and `boota`, and save only what works.
+3. Keep a second boot card that you have tested.
+4. Set `os4_bootdevice` to `auto` as soon as you have more than one Kickstart.
+5. Set `amigaboot_quiet` to `N` while you debug, so that messages appear on the monitor.
+6. Do not touch `preboot` and `loadbmps` unless you have a serial console.
+
+---
+
 ## Pitfalls
 
-### The Update That Erases Your Variables
+### 1. The Update That Erases the Variables
 
 You write the update image to the card and reboot, and your settings are gone. The image covers the environment sector, so all variables are replaced, among them `ethaddr` and `eth1addr`, which must match the addresses printed on the mainboard.[^update] Write down the output of `printenv` first, prepare the image on a **second** card, and keep the old one unchanged.
 
-### `BootPri` Loses Against `boot_config`
+### 2. The Ignored Boot Priority
 
-You raise the boot priority of the new partition, and the old Kickstart still runs. The priority is only the default for the case that `boot_config` is missing; if it is set, it wins. Check both variables, `boot_config` for the Kickstart and `os4_bootdevice` for the DOS volume. They are independent, so the kernel from one partition can boot the Workbench of another.
+You raise the boot priority of the new partition, and the old Kickstart still runs. The priority is only the default for the case that `boot_config` is missing; if it is set, it wins. Check both variables:
 
-### The Last Picture Stays, but Nothing Hangs
+```sh
+NVGetVar boot_config
+NVGetVar os4_bootdevice
+```
+
+`boot_config` decides about the Kickstart, `os4_bootdevice` about the DOS volume. They are independent, so the kernel from one partition can boot the Workbench of another.
+
+### 3. The Picture That Looks Like a Hang
 
 The last picture of the animation stays on the screen, and somebody presses reset. Unless `amigaboot_quiet` is `N`, the menu has redirected the text to the serial port, and amigaboot reads all Kickstart files without any sign of life on the monitor. Set the variable to `N` while you debug, or attach a serial cable.
 
-### A Talkative Device on the Serial Port
+### 4. The Talkative Serial Device
 
 On the dumped card, `stdin` contains `serial`. Every character that arrives there counts as a key press: it stops the countdown or selects a menu entry. A program that sends characters during the boot can therefore stop an unattended boot. If you use the port for output only, set `stdin` to `usbkbd`.[^update]
 
-## What 3.x and Linux Programmers Get Wrong
+---
+
+## Compared with Other Firmware
+
+| | X5000 | Pegasos II | AmigaOS 3.x | PC with Linux[^others] |
+|---|---|---|---|---|
+| Firmware | U-Boot | Open Firmware | none: the Kickstart ROM starts at once | UEFI |
+| Finds the system | amigaboot | `amigaboot.of` | the ROM itself | GRUB or another boot loader |
+| Settings | variables on the boot card | see [Hardware Platforms](../00_overview/hardware_platforms.md) | battery-backed memory for a few values; boot priorities on the disk | non-volatile variables of the firmware |
+| Disk drivers of the early stage | in U-Boot | in the firmware | in the ROMs of system and controllers | in UEFI |
+| List of what to load | `Kickstart/Kicklayout` | the same | fixed in the ROM | `grub.cfg` |
+
+If you know U-Boot from Linux boards or the Early Startup menu from 3.x, note three differences:
 
 - **There is no `CONFIG_HDBOOT` style script to edit.** Changing `bootcmd` has no effect on AmigaOS, because `preboot` starts the menu before `bootcmd` is considered.
 - **`fdt` commands do not influence AmigaOS.** amigaboot builds its own small tree and drops the one of U-Boot.
 - **Early Startup Control exists twice.** The graphical U-Boot menu has the title "AmigaONE Early Startup Control", but the menu for disabling partitions is `bootmenu` in the Kickstart, which runs much later. See [The DOS Boot](dos_boot.md).
+
+---
+
+## FAQ
+
+**AmigaOS is no longer offered after a firmware update. What now?** The update has replaced the variables, see [the first pitfall](#1-the-update-that-erases-the-variables). Restore them from your notes or put the old card back.
+
+**Can I read the card on another computer?** Only as raw blocks. It has no file system, so no files are visible.
+
+**I selected Linux once, and now it starts every time.** The menu saves the choice. Select AmigaOS again, or set `amigabootmenu_default` to 0.
+
+---
+
+## Internals: Layout of the Boot Card
+
+The card has no partition table and no file system. The P5020 has no classic boot ROM with a monitor. Its pre-boot loader (PBL) reads a fixed place on a memory card, and the place is wired into the chip: byte 0x1000.
+
+```text
+ byte offset on the microSD card (no partition table, no file system)
+ 0x00000000  +--------------------------------------------+
+             | empty                                      |
+ 0x00001000  +--------------------------------------------+
+             | reset configuration word, register writes, |  read by the P5020
+             | U-Boot image (512 KiB)                     |
+ 0x00089200  +--------------------------------------------+
+             | U-Boot environment, 8 KiB with CRC32       |  read and written by U-Boot
+             |                                            |  and by nonvolatile.library
+ 0x0008D400  +--------------------------------------------+
+             | microcode of the network controller        |
+ 0x000A0000  +--------------------------------------------+
+             | pictures of the boot menu                  |
+ 0x00800000  +--------------------------------------------+
+             | amigaboot 53.21 (ELF, 66,120 bytes)        |  loaded by "boota"
+ 0x00900000  +--------------------------------------------+
+             | loader for MorphOS                         |
+ 0x02000000  +--------------------------------------------+
+             | boot animation, 36 pictures of 1024 x 768  |
+             +--------------------------------------------+
+```
+
+Every program finds its parts by absolute block number. U-Boot does not know a file called amigaboot; it reads 300 blocks from block 0x4000 and checks that they start with an ELF header. A firmware update is therefore a copy of the whole card area. The update instructions on the web write 0x2A400 blocks (88,604,672 bytes) from block 0, and that range includes your variables.[^update]
+
+---
+
+## Internals: The Contract with the Loader
+
+amigaboot comes with the board and `Kickstart/loader` with the operating system. They are updated separately, so the interface between them matters. Four registers carry it:[^contract]
+
+| Register | Content |
+|---|---|
+| r3 | pointer to the string `AmigaOS4`; the loader ignores it |
+| r4 | Exec-style list of files: name, type (1 = EXEC, 2 = MODULE), address, size |
+| r5 | boot information block, 0x48 bytes |
+| r6 | command line, or NULL |
+
+Behind r5 is the boot information block, as amigaboot 53.21 fills it and loader 53.8 reads it:
+
+| Offset | Content | Used by the loader |
+|---|---|---|
+| +0x00 | memory base | forwarded; the kernel's use is unknown |
+| +0x04 | memory size in bytes, 0 if 4 GiB or more | yes |
+| +0x2C | CPU clock in Hz | yes |
+| +0x30 | bus clock in Hz | yes |
+| +0x34 | 115200, the serial speed | no |
+| +0x3C | magic 0x12345678 | yes: +0x44 is valid |
+| +0x42 | 16-bit size of the block, 0x48 | no |
+| +0x44 | pointer to the device tree | checked, not kept |
+
+The loader also relies on things it never checks: RAM is mapped one to one from address 0 to at least 0x02400000, r1 is a usable stack, and the raw files do not lie where the loader is going to build the Kickstart image. That last condition is the reason why amigaboot puts them at the top of RAM.
+
+**The bus clock must not be zero.** The kernel derives the timer periods from it with a loop that shifts until the top bit is set, and with 0 that loop never ends. What you see is silence after the first messages.
+
+The device tree is easy to get wrong when you compare machines. With the real amigaboot a `dtb` node is in the list, and the kernel gets a pointer to it in r7. It needs the tree for memory above 2 GiB: with the option `moremem` it takes the size from there. In a direct boot of the emulator there is no such node, because the kicklayout contains none, and the kernel receives no tree.
+
+---
 
 ## What Is Not Known
 
 - The card layout of the later firmware (`2018-10-05`). Notes about it mention different offsets, and no dump confirms them.
 - The meaning of the word at offset 0 of the boot information block inside the kernel.
 - The source of the A-EON changes to U-Boot is not public, so what was read in the binary cannot be compared with source code.
+
+---
 
 ## References
 
@@ -285,7 +364,7 @@ On the dumped card, `stdin` contains `serial`. Every character that arrives ther
 
 ## See Also
 
-- [From Power-On to Workbench](boot_overview.md)
+- [Boot Overview](boot_overview.md)
 - [Kicklayout and Loader](kicklayout_and_loader.md)
 - [The DOS Boot](dos_boot.md)
 
@@ -297,3 +376,4 @@ On the dumped card, `stdin` contains `serial`. Every character that arrives ther
 [^decisions]: The Kickstart decision from the disassembly of amigaboot 53.21, the DOS decision from `bootmenu.doc` 53.10.
 [^size]: Counted on the emulated X5000 with 48 modules.
 [^contract]: Disassembly of amigaboot 53.21 and loader 53.8 (x5000-emu, `docs/os4-boot-chain.md`). The effects of a bus clock of zero and of `moremem` were read in the kernel; the silence is an observed symptom.
+[^others]: For 3.x: [reset](http://amigadev.elowar.com/read/ADCD_2.1/Hardware_Manual_guide/node0171.html), [boot process of 3.x](http://amigadev.elowar.com/read/ADCD_2.1/Devices_Manual_guide/node007C.html), [battery-backed memory](http://amigadev.elowar.com/read/ADCD_2.1/Devices_Manual_guide/node010C.html) and [partition blocks](http://amigadev.elowar.com/read/ADCD_2.1/Libraries_Manual_guide/node0422.html). For the PC: [starting the kernel from EFI](https://docs.kernel.org/admin-guide/efi-stub.html), [efibootmgr(8)](https://manpages.debian.org/testing/efibootmgr/efibootmgr.8.en.html) and the [GRUB manual](https://web.archive.org/web/2023/https://www.gnu.org/software/grub/manual/grub/grub.html).

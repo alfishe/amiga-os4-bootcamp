@@ -1,16 +1,45 @@
 [← Home](../README.md) · [Devices](README.md)
 
-# CD and Optical Drives — Why `CD1:` Becomes `CD2:`
+# CD and Optical Drives — ATAPI, CDFileSystem, Audio Tracks, Booting
 
 <!-- type: concept -->
 
 > **Applies to**: AmigaOS 4.1 FE with CDFileSystem 53.4 and mounter.library 53.19; examined with emulated drives and image files, not with a real drive
 
-Insert a data CD, and it appears as `CD1:`. Replace it with another one, and `CD1:` may answer "No disk present", while the new disc sits on the desktop. It is now in `CD2:`, although the machine has a single drive. Put the first disc back, and it is in `CD1:` again.
+## Overview
 
-On OS 4 the DOS name belongs to the disc and not to the drive. The mounter treats a disc as it treats a USB stick, as a medium that comes and goes, and it recognizes media by their layout. For a disc the layout is its size.
+Insert a data CD into an AmigaOS 4 machine, and it appears on the Workbench as a volume, usually with the DOS name `CD1:`. Its files can be read like those of any other disk. An audio CD appears as a volume too, and its tracks are sound files. This page explains how the system does this, what you can expect from the different kinds of discs, and how a program talks to the drive itself.
 
-Behind the name works a short chain. A block driver passes SCSI commands to the drive, on SATA with the packet commands of ATAPI (ATA Packet Interface). The mounter detects the disc, and **CDFileSystem** turns it into files, even the tracks of an audio CD, which appear as AIFF files. There is no `cd.device`. The SDK still contains its autodoc, but that describes the CD32.
+Three parts work together. A **block driver**, the same that serves the hard disks, passes commands to the drive; on SATA these are the packet commands of ATAPI (ATA Packet Interface), which are SCSI commands in an ATA envelope. The **mounter** ([Disks and Partitions](disks_and_partitions.md)) notices the disc and gives it a DOS name. **CDFileSystem** turns the contents of the disc into files.
+
+There is no special device for CDs any more. `cd.device`, whose autodoc you still find in the SDK, belongs to the CD32; see [What Became of cd.device](#what-became-of-cddevice).
+
+One behavior surprises everybody at first: **the DOS name belongs to the disc and not to the drive.** Replace the disc in `CD1:` with another one, and `CD1:` may answer "No disk present", while the new disc sits on the desktop. It is now in `CD2:`, although the machine has a single drive. Put the first disc back, and it is in `CD1:` again. The mounter treats a disc as it treats a USB stick, as a medium that comes and goes, and it recognizes media by their layout. For a disc the layout is its size. So use the volume name of a disc, not `CD1:`.
+
+To follow the programming part you should know how requests are sent to a device: [The Device Model](device_model.md).
+
+---
+
+## Basic Use
+
+No configuration is needed for a drive on SATA or USB. In a Shell, with a disc in the drive:
+
+```sh
+List CD1:                       ; the files of a data disc
+Copy CD1:Track01 RAM:           ; "rip" the first track of an audio disc
+MountDiskImage DRIVE ICD0: INSERT RAM:album.cue    ; use an image file as a disc
+```
+
+| You want to | Use | Section |
+|---|---|---|
+| Read files | the volume, through dos.library | – |
+| Copy or play audio tracks | the files `TrackNN` of the disc | [Audio Tracks](#audio-tracks-are-files) |
+| Use an ISO, CUE or NRG file | `MountDiskImage` | [Images](#images-instead-of-discs) |
+| Read the table of contents, sub-channels, drive functions | `HD_SCSICMD` | [SCSI Commands](#the-scsi-commands), [example](#complete-example-read-the-table-of-contents) |
+| Read raw 2048-byte sectors of a data disc | `NSCMD_TD_READ64` | [Block Storage](block_storage.md) |
+| Start AmigaOS from a disc | a disc with the system identifier `AMIGA BOOT` | [Booting](#booting-from-a-cd) |
+
+---
 
 ## Three Ways to a CD Volume
 
@@ -39,6 +68,8 @@ flowchart LR
     FS -->|"HD_SCSICMD"| UD
     FS -->|"HD_SCSICMD"| DI
 ```
+
+---
 
 ## What Happens When a Disc Goes In
 
@@ -73,20 +104,9 @@ The Exec unit moves with it. While disc C was in the drive, `OpenDevice("p5020sa
 
 Two discs with an equal number of sectors look the same to the mounter. What that means for rewritable media of the same size, we have not tried.
 
-## The SCSI Commands
+---
 
-`p5020sata.device` and `usbdisk.device` give raw SCSI access through `HD_SCSICMD`. For an ATAPI drive the SATA driver passes command blocks of 6 to 16 bytes through unchanged. CDFileSystem uses these:[^scsi]
-
-| Command | Code | Use |
-|---|---|---|
-| READ TOC | 0x43 | tracks, sessions, type of each track |
-| READ CD MSF | 0xB9 | audio sectors, 2352 bytes; Video CD sectors, 2324 or 2328 bytes |
-| READ CD-DA | 0xD8 | fallback, vendor command of old drives |
-| MODE SELECT(6), READ(10) | 0x15, 0x28 | second fallback: switch the sector size to 2352, read, switch back |
-
-Ordinary data goes through the block commands of the driver, which translates them to READ(10). The documentation asks for a drive that follows ATAPI or SCSI-3 MMC, and warns that audio, Video CD and multisession may be slow or fail with older ones.
-
-## Which Format Is Shown
+## Disc Formats and Which One Is Shown
 
 A disc often carries several directory trees. CDFileSystem supports ISO 9660, Rock Ridge with the Amiga extensions, Joliet, HFS, HFS+, UDF, audio, Video CD and multisession, but not sets of several volumes. When there is more than one, it chooses:[^format]
 
@@ -97,15 +117,17 @@ A disc often carries several directory trees. CDFileSystem supports ISO 9660, Ro
 | ISO 9660 and HFS | ISO 9660 |
 | ISO 9660 and HFS, Ctrl held | HFS |
 
-The first row can bite. One image had Rock Ridge attributes but no Rock Ridge *names*, and it appeared with the bare names in capitals, although Joliet had the right ones. If a disc shows `README.TXT` where another system shows `readme.txt`, this is a likely reason.
+The first row has a side effect. One image had Rock Ridge attributes but no Rock Ridge *names*, and it appeared with the bare names in capitals, although Joliet had the right ones. If a disc shows `README.TXT` where another system shows `readme.txt`, this is a likely reason.
 
 You can overrule the choice with a key held while the disc is recognized. Ctrl on a hybrid disc selects HFS instead of ISO 9660. `cdfs.readme` says so; `CDFileSystem.doc` beside it, in `Documentation/Kickstart`, states the reverse and is wrong for version 53.4. On a mixed disc, according to the documentation, Ctrl hides the data track and Shift hides the audio tracks; we have not tested these two.
 
 CDFileSystem reports every disc as read-only. Names may have up to 107 characters.
 
+---
+
 ## Audio Tracks Are Files
 
-An audio disc has no file system. CDFileSystem invents one:[^audio]
+An audio disc has no file system, only tracks of samples. CDFileSystem presents each track as a file:[^audio]
 
 ```text
 Unit    Size Used Free Full Errors Status    Name
@@ -153,6 +175,23 @@ sequenceDiagram
 
 What this scheme does not give you is play, pause and position in the drive itself, sub-channel data, CD-Text, and error correction for scratched discs. A player exists, `Utilities/PlayCD`; how it drives the disc was not examined.
 
+---
+
+## The SCSI Commands
+
+`p5020sata.device` and `usbdisk.device` give raw SCSI access through `HD_SCSICMD`. For an ATAPI drive the SATA driver passes command blocks of 6 to 16 bytes through unchanged. CDFileSystem uses these:[^scsi]
+
+| Command | Code | Use |
+|---|---|---|
+| READ TOC | 0x43 | tracks, sessions, type of each track |
+| READ CD MSF | 0xB9 | audio sectors, 2352 bytes; Video CD sectors, 2324 or 2328 bytes |
+| READ CD-DA | 0xD8 | fallback, vendor command of old drives |
+| MODE SELECT(6), READ(10) | 0x15, 0x28 | second fallback: switch the sector size to 2352, read, switch back |
+
+Ordinary data goes through the block commands of the driver, which translates them to READ(10). The documentation asks for a drive that follows ATAPI or SCSI-3 MMC, and warns that audio, Video CD and multisession may be slow or fail with older ones.
+
+---
+
 ## What Became of cd.device
 
 `cd.doc` in the SDK describes a device with `CD_PLAYLSN`, `CD_READXL`, `CD_ADDFRAMEINT` and more. Judging by its commands and text it is the ROM device of the CD32. On the X5000 `OpenDevice("cd.device", 0, ...)` returns −1. No document describes a migration path, so the right column is our proposal, based on what the devices can do:[^cddev]
@@ -166,6 +205,8 @@ What this scheme does not give you is play, pause and position in the drive itse
 | `CD_READXL` | no equivalent; use asynchronous reads |
 | `CD_ADDCHANGEINT` | `TD_ADDCHANGEINT`, or notification about volumes from input.device |
 | `CD_EJECT` | START STOP UNIT (0x1B) with `HD_SCSICMD`; not tested. Of the three disk drivers only `diskimage.device` lists `TD_EJECT`, see [Block Storage](block_storage.md) |
+
+---
 
 ## Booting From a CD
 
@@ -181,6 +222,8 @@ The identifier is a field of 32 characters at byte 8 of sector 16. With `mkisofs
 
 The CD32 and CDTV identifiers also occur in CDFileSystem as strings. We do not know what they cause; a 68k game disc does not boot on this hardware in any case.
 
+---
+
 ## Images Instead of Discs
 
 `diskimage.device` offers the same SCSI interface over a file, so CDFileSystem does not notice a difference. The formats are plug-ins in `DEVS:DiskImage`: CUE, CCD, NRG, MDS, CISO, DMG, UIF and others.[^image]
@@ -192,7 +235,9 @@ MountDiskImage DRIVE ICD0: EJECT
 
 `ICD0:` has a fixed name, because it comes from a mountlist and not from the mounter.
 
-## A Complete Example: Read the Table of Contents
+---
+
+## Complete Example: Read the Table of Contents
 
 `cdtoc` prints the table of contents of a disc through `HD_SCSICMD`.
 
@@ -318,45 +363,95 @@ READ TOC: error -3
 
 A SATA hard disk has no SCSI command set; the driver imitates only a few commands and refuses the others with `IOERR_NOCMD` (−3).
 
+---
+
+## Best Practices
+
+1. Open files by volume name; look for a drive by DOS type, not by the name `CD1:`.
+2. Check `dg_DeviceType` for `DG_CDROM` before you send SCSI commands.
+3. Take the length of an answer from the answer itself, not from `scsi_Actual`.
+4. Keep command block, sense buffer and data in `MEMF_SHARED` memory; the driver uses them.
+5. Take the sector size from the geometry; it is 2048 on a data disc.
+6. Treat "no medium" and "cannot open" alike, and let the user try again.
+7. Read audio through the `TrackNN` files unless you need sub-channel data.
+
+---
+
 ## Pitfalls
 
-### 1. Trusting `scsi_Actual`
+### 1. The Untold Length
 
 ```c fragment
-/* WRONG: excerpt */
+/* Wrong */
 if (cmd.scsi_Actual < 4)
     return NOTHING_READ;
 ```
 
 `usbdisk.device` 53.83 transfers the data but leaves `scsi_Actual` at 0. It fills `io_Actual` with the requested length instead, even if the drive sent less. `p5020sata.device` with an optical drive and `diskimage.device` do set `scsi_Actual`; for the few commands that the SATA driver imitates on a hard disk it stays 0 too, see [Block Storage](block_storage.md). Clear the buffer before the command, and use the length field that nearly every SCSI answer contains.[^actual]
 
-### 2. Remembering `CD1:` or the Unit Number
+```c fragment
+/* Right, for READ TOC: the first two bytes hold the length that follows */
+uint32 length = ((toc[0] << 8) | toc[1]) + 2;
+if (length > TOC_SIZE)
+    length = TOC_SIZE;
+```
 
-Both belong to the disc, not to the drive. Open files by volume name. To find the drives, walk through the DOS list and select file systems with the DOS type 0x43443031.
+### 2. The Remembered Drive
 
-### 3. Assuming 512 Bytes per Sector
+`CD1:` and the unit number both belong to the disc, not to the drive. Open files by volume name. To find the drives, walk through the DOS list and select file systems with the DOS type 0x43443031.
+
+### 3. The 512-Byte Sector
+
+```c fragment
+/* Wrong: 512 is not a multiple of the sector size */
+io->io_Command = NSCMD_TD_READ64;
+io->io_Length  = 512;
+/* Right */
+io->io_Length  = geo.dg_SectorSize;
+```
 
 `NSCMD_TD_READ64` with an offset or length that is not a multiple of 2048 is invalid on a disc. Ask for the geometry and use `dg_SectorSize`.
 
-### 4. Sending SCSI Commands to Every Block Device
+### 4. SCSI for Everybody
 
 `HD_SCSICMD` exists on SATA disks as well, but most commands fail there. Check `dg_DeviceType` for `DG_CDROM` (5).
 
-### 5. Taking "No Medium" for "No Drive"
+### 5. "No Medium" Taken for "No Drive"
 
 An empty drive gives an error for `OpenDevice()` or for the first command, depending on driver and history. Report both cases to the user in the same way: insert a disc and try again.
 
-## What 3.x and Linux Programmers Get Wrong
+---
 
-- **No `L:CDFileSystem`, no `DEVS:DOSDrivers/CD0`.** On 3.x every user configured device, unit and memory type. On OS 4 the drive is found, and the file system is a Kickstart module.
-- **There is no `/dev/cdrom`.** Nothing represents the drive permanently.
-- **Rock Ridge wins over Joliet**, but the volume must have Rock Ridge names to profit from it.
-- **No separate tool is needed for ripping.** Linux and Windows need one; here `Copy` is enough.
-- **Mounting is automatic, and no `umount` is needed.** When a disc is ejected, its volume disappears without a command. The command `C:Dismount` exists, but it removes the DOS device, not the disc. What happens to a program with an open file on it was not tested for discs; for a stick see [Disks and Partitions](disks_and_partitions.md#unplugging-and-plugging-again).
+## Compared With Other Systems
 
-## What We Have Not Tried
+| | AmigaOS 4 | AmigaOS 3.x | Linux |
+|---|---|---|---|
+| Set-up | none, the drive is found | a mountlist such as `DEVS:DOSDrivers/CD0` with handler, device and unit | none for the drive; the disc is mounted with `mount` or through udisks |
+| File system | Kickstart module CDFileSystem | a handler file in `L:` | kernel modules `isofs`, `udf`, `hfs` |
+| Name | belongs to the disc | belongs to the drive | `/dev/sr0`, belongs to the drive |
+| Audio disc | AIFF files, copy with `Copy` | – | no file system in the kernel; a ripper such as `cdparanoia` |
+| Rock Ridge and Joliet on one disc | Rock Ridge | – | Rock Ridge, unless mounted with `norock` |
+| Raw commands | `HD_SCSICMD` | `HD_SCSICMD` | `SG_IO` |
+
+Two habits need care. **Nothing represents the drive permanently**, as `/dev/sr0` does. And **no `umount` is needed**: when a disc is ejected, its volume disappears without a command. The command `C:Dismount` exists, but it removes the DOS device, not the disc. What happens to a program with an open file on it was not tested for discs; for a stick see [Disks and Partitions](disks_and_partitions.md#unplugging-and-plugging-again).[^isofs]
+
+---
+
+## FAQ
+
+**Why are the file names in capitals?** The disc has Rock Ridge attributes without Rock Ridge names, and they win over Joliet; see [Disc Formats](#disc-formats-and-which-one-is-shown).
+
+**How do I play an audio CD?** Any program that plays AIFF files can play the tracks. `Utilities/PlayCD` is a player.
+
+**Can I burn or format discs?** CDFileSystem reports every disc as read-only. For rewritable discs there is the tool `System/FormatCDRW`, which was not examined here.
+
+---
+
+## Limits of This Description
 
 The logic above is in software, but a real ATAPI or USB drive may still surprise you, especially with audio. We have not written to DVD-RAM or CD-RW with FFS or SFS; the tool `System/FormatCDRW` is present. Copy-protected DVD video and Blu-ray were not examined either.
+
+---
 
 ## References
 
@@ -383,3 +478,4 @@ The logic above is in software, but a real ATAPI or USB drive may still surprise
 [^bootcd]: The rule of `amigaboot` from x5000-emu, `docs/x5000-boot-sd.md` §7.3; priorities from the disassembly of mounter.library 53.19. Tried on the emulated X5000 with an ISO image whose identifier was changed, while the Kickstart came from the card. Loading the Kickstart itself from a disc was not tested.
 [^image]: Plug-ins as found in the FE Update 1 installation. The first command was used for the audio disc above, `EJECT` is taken from the argument template of the command.
 [^actual]: Compared on the emulated X5000 with usbdisk.device 53.83, p5020sata.device 54.69 and diskimage.device 53.4.
+[^isofs]: AmigaOS 3.x: mount files in the [AmigaDOS manual](https://wiki.amigaos.net/wiki/AmigaOS_Manual:_AmigaDOS_Additional_Amiga_Directories), an entry `CD0` as in the [readme of ODFileSystem](https://aminet.net/disk/cdrom/ODFileSystem.readme), a third-party file system, and [`HD_SCSICMD`](http://amigadev.elowar.com/read/ADCD_2.1/Devices_Manual_guide/node0078.html). Linux: [`fs/isofs/inode.c`](https://github.com/torvalds/linux/blob/master/fs/isofs/inode.c), comment in `isofs_fill_super()`, for Rock Ridge and Joliet; [mount(8)](https://man7.org/linux/man-pages/man8/mount.8.html); [udisks](https://storaged.org/doc/udisks2-api/latest/udisks.8.html); [UDF](https://docs.kernel.org/filesystems/udf.html) and [HFS](https://docs.kernel.org/filesystems/hfs.html); [device numbers](https://docs.kernel.org/admin-guide/devices.html) for `/dev/sr0`; [cdparanoia](https://xiph.org/paranoia/); [`scsi_ioctl.c`](https://github.com/torvalds/linux/blob/master/drivers/scsi/scsi_ioctl.c) for `SG_IO`. A dash means that we found no source.

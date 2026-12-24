@@ -1,20 +1,26 @@
 [← Home](../README.md) · [Boot Sequence](README.md)
 
-# Kernel Cold Start — Building a System Out of Nothing
+# Kernel Cold Start — MMU Set-Up, Memory Systems, StartExec, First Tasks
 
 <!-- type: concept -->
 
 > **Applies to**: AmigaOS 4.1 FE on the AmigaOne X5000 (exec 53.89); other machines are compared below
 
-The log of the debug kernel contains the line `AbsExecBase points to 0x4E800020`. Every Amiga programmer knows that address 4 holds ExecBase, and this value is not an address. It is the opcode of the PowerPC instruction `blr`, left in RAM by whatever ran before. The kernel looks at it, decides `No ExecBase found`, and starts from nothing.
+## Overview
 
-"From nothing" is literal. When the loader calls the kernel there is no memory allocator, no task, no interrupt handler, and the MMU still uses the entries that U-Boot wrote. The kernel must build a memory system before it can allocate anything, but the memory system needs memory for its own tables. It must start exec.library, but exec.library is itself a resident module that needs a running exec. Most of the cold start is the breaking of such circles.
+The cold start is the phase in which the AmigaOS kernel comes to life. The kernel, called *exec*, is the lowest layer of the system: it manages memory, tasks, interrupts and libraries. When the [loader](kicklayout_and_loader.md) calls it, none of that exists. There is no memory allocator, no task, no interrupt handler, and the MMU, the unit that translates the addresses of programs into those of the RAM, still uses the entries that the firmware wrote. At the end of the cold start multitasking runs, and the system modules can start.
 
-On 3.x this phase was short. Exec sized the RAM, put ExecBase and a memory list there, and was ready, since the 68000 had no MMU, no caches and one flat address space. On AmigaOS 4 the kernel has a virtual address space, a page table and several layers of allocators. Most of the code between the first instruction and multitasking builds them.
+You do not need this article to write a program. Read it if you debug crashes or drivers, or if you want to know why the system looks as it does. The address ranges chosen here are the ones in every pointer that you see in a crash log, and the access rights set here decide which stray writes are caught.[^cold]
 
-You meet the results every time you debug. The address ranges chosen here are the ones in every pointer that you see, and the access rights set here decide which stray writes are caught.[^cold]
+The difficulty of this phase is a chain of circles. The kernel must build a memory system before it can allocate anything, but the memory system needs memory for its own tables. It must start exec.library, but exec.library is itself a resident module that needs a running exec. Most of the cold start is the breaking of such circles.
 
-## Seven Phases
+On AmigaOS 3.x this phase was short. Exec sized the RAM, put its base structure and a memory list there, and was ready, since it had no virtual memory. On AmigaOS 4 the kernel has a virtual address space, a page table and several layers of allocators, and most of the code between the first instruction and multitasking builds them.
+
+That the kernel starts from nothing can be seen in the log. Every Amiga programmer knows that address 4 holds the pointer to **ExecBase**, the base structure of exec. The debug kernel looks there and reports `AbsExecBase points to 0x4E800020`. That is not an address. It is the opcode of the PowerPC instruction `blr`, left in RAM by whatever ran before. The kernel decides `No ExecBase found` and builds a new one.
+
+---
+
+## The Seven Phases
 
 ```mermaid
 flowchart TD
@@ -29,7 +35,7 @@ flowchart TD
     I --> J["COLDSTART residents<br/>run on exec.task"]
 ```
 
-### 1. HAL_start: Leaving an Interrupt That Never Happened
+### 1. HAL_start: First Instructions and Stack
 
 The loader calls `HAL_start` with interrupts disabled. This is a shortened listing of the first instructions, from the stock kernel after relocation; the debug kernel has its data 0x20000 higher.
 
@@ -52,7 +58,7 @@ The kernel leaves this code with `rfi`, a return from an interrupt that never ha
 
 The stack is not allocated, because no allocator exists. It is simply the first 64 KiB of the kernel's own data section. It stays in use: the log later names it `Exec stack: 0x02140000 - 0x02150010`, and the task `exec.task` inherits it.
 
-### 2. A Map of Addresses, Not of RAM
+### 2. The Map of the Address Space
 
 The board support code is compiled into the kernel. The device tree is not used to find devices, so the X5000 kernel starts on no other board. Its first result is a map of the **effective** (virtual) address space:
 
@@ -142,7 +148,7 @@ The kernel scans 0x02000000 to 0x0239FFFF, the areas for constants and data, for
 
 Then it initializes the residents with the flag `RTF_SINGLETASK`. There are five. The fourth in order is exec.library itself, and its init function is `StartExec`.
 
-### 7. StartExec: The Running Code Becomes a Task
+### 7. StartExec: Interrupts, Scheduler, First Task
 
 `StartExec` does what needs a complete memory system:
 
@@ -167,6 +173,8 @@ Step 7 turns the running code into a task after the fact. Before it, the CPU exe
 
 One consequence is visible in the list of residents. `StartExec` does not return to the loop that initializes the SINGLETASK residents. The fifth of them, `uhci_early_stop` with priority 102, comes after exec.library (105) in the list, and the log shows it starting in the COLDSTART pass, because it carries both flags. We conclude that a resident with `RTF_SINGLETASK` alone and a priority below 105 would never start.
 
+---
+
 ## The First Tasks
 
 `exec.task` initializes one resident after the other, up to `strap` and dos.library, and the drivers among them add tasks of their own:
@@ -182,7 +190,9 @@ One consequence is visible in the list of residents. `StartExec` does not return
 
 You will not find `exec.task` in a running system. Its last action is to remove itself: `initial doslib create task now ending`. See [Resident Modules](resident_modules.md) and [The DOS Boot](dos_boot.md).
 
-## Time
+---
+
+## Time Base and Quantum
 
 The time base of the CPU runs at the platform clock divided by 32: 800 MHz / 32 = 25 MHz. The kernel does not measure this. It believes the bus frequency that came from U-Boot through the loader.
 
@@ -190,43 +200,11 @@ The default quantum, the time slice of a task, is 0x1312D0 ticks. That is 1,250,
 
 Neither value is common to all machines. The kernel for the Sam460ex uses a constant of 33,333,333 ticks, which is 29 ms at the 1150 MHz of the emulated board; see [Tasks and Scheduling](../03_exec/tasks_and_scheduling.md#the-quantum-is-50-ms).
 
-## On Other Machines
-
-The phases are the same, the numbers are not. If you compare a crash log with one from another machine, start here:[^others]
-
-| | X5000, 53.89 | Pegasos II, 54.30 | Sam460ex, 54.30 | Classic A4000, 53.70 |
-|---|---|---|---|---|
-| Kickstart code from | 0x01800000 | 0x01800000 | 0x01800000 | 0x08800000 |
-| Constants and data from | 0x02000000 | 0x02000000 | 0x01F00000 | 0x09000000 |
-| ExecBase | 0x022E7CB2 | 0x021D6702 | 0x0219DCE2 | 0x091D1F02 |
-| Page memory | 0x10000000–0x6FFFFFFF | the same | the same | 0x20000000–0x3FFFFFFF |
-| Executable memory | 0x70000000–0x7FFFFFFF | the same | the same | 0x10000000–0x1FFFFFFF |
-| Kernel heap from | 0xE0000000 | 0xE0000000 | 0xF0000000 | 0xC0000000 |
-| Exec stack | 64 KiB | 64 KiB | 64 KiB | 16 KiB |
-| Word at address 4 | 0x4E800020 | 0 | 0 | 0x080008A0 |
-| Time base | 25 MHz | 33.3 MHz | 1150 MHz | measured at boot |
-
-All four kernels print `No ExecBase found` and build ExecBase with 151 jump table entries. The flat page table of phase 3 belongs to the X5000; the others are in [MMU](../17_powerpc/mmu.md).
-
-## Kernel Options
-
-The options come from the firmware variable `os4_commandline`, see [Firmware and amigaboot](firmware_and_amigaboot.md).[^options]
-
-| Option | Effect | When to use | When not |
-|---|---|---|---|
-| `serial` | debug output on the first serial port | always during development | the port is needed by a program |
-| `debuglevel=N` | amount of output of the debug kernel, 0 to 20; 7 already names every task and resident | boot problems | normal work: it slows the system down |
-| `munge` | memory munging: marks freed memory (0xDEADBEEF, 0xFEFEBEEF) and uninitialized memory (0xABADCAFE); the values show up as fault addresses in crash logs | search for use after free | performance tests |
-| `nofpuemu` | `AttnFlags` in ExecBase describe a 68020 without FPU | testing how 68k programs behave without an FPU | normal use |
-| `moremem` | memory size from the device tree | more than 2 GiB of RAM | direct boot in the emulator: no tree |
-
-The AmigaOS wiki is not right about all of them. It says that `serial` sends the output to the port "instead of" the memory buffer, but kernel 53.89 fills both, see [Kernel Debug Output](../13_diagnostics/kernel_debug_output.md). It lists `baudrate` for the speed of the serial port, but no kernel 53.89, release or debug, contains a string with `baud`, so the option probably has no effect there; we did not try it.
-
-About `munge` on the release kernel the wiki contradicts itself: the option works with both kernels, and it does nothing on a release kernel. The code of 53.89 supports the first statement. The release kernel reads the option and then fills memory with 0xABADCAFE and 0xDEADBEEF, only without a message. We tried it with the debug kernel only.
+---
 
 ## Example: Check the Results of the Cold Start
 
-The program reads back clocks, page size, and the place of ExecBase and `IExec`. `GetCPUInfoTags()` stores the speeds as 64-bit values. If you pass the address of a 32-bit variable, the function also overwrites the four bytes after the variable.
+The program reads back clocks, page size, and the place of ExecBase and `IExec`. `GetCPUInfoTags()` stores the speeds as 64-bit values; a 32-bit variable is [a pitfall](#4-a-32-bit-variable-for-a-64-bit-clock).
 
 ```c
 #include <exec/exectags.h>
@@ -290,32 +268,119 @@ stack      0x56ca9ce4  page memory
 
 The boundaries in `range_name()` are those of this kernel on this board. They are good for reading a crash log, not for decisions in a program.
 
+---
+
+## Kernel Options
+
+The options come from the firmware variable `os4_commandline`, see [Firmware and amigaboot](firmware_and_amigaboot.md).[^options]
+
+| Option | Effect | When to use | When not |
+|---|---|---|---|
+| `serial` | debug output on the first serial port | always during development | the port is needed by a program |
+| `debuglevel=N` | amount of output of the debug kernel, 0 to 20; 7 already names every task and resident | boot problems | normal work: it slows the system down |
+| `munge` | memory munging: marks freed memory (0xDEADBEEF, 0xFEFEBEEF) and uninitialized memory (0xABADCAFE); the values show up as fault addresses in crash logs | search for use after free | performance tests |
+| `nofpuemu` | `AttnFlags` in ExecBase describe a 68020 without FPU | testing how 68k programs behave without an FPU | normal use |
+| `moremem` | memory size from the device tree | more than 2 GiB of RAM | direct boot in the emulator: no tree |
+
+The AmigaOS wiki is not right about all of them. It says that `serial` sends the output to the port "instead of" the memory buffer, but kernel 53.89 fills both, see [Kernel Debug Output](../13_diagnostics/kernel_debug_output.md). It lists `baudrate` for the speed of the serial port, but no kernel 53.89, release or debug, contains a string with `baud`, so the option probably has no effect there; we did not try it.
+
+About `munge` on the release kernel the wiki contradicts itself: the option works with both kernels, and it does nothing on a release kernel. The code of 53.89 supports the first statement. The release kernel reads the option and then fills memory with 0xABADCAFE and 0xDEADBEEF, only without a message. We tried it with the debug kernel only.
+
+---
+
+## Best Practices
+
+1. Develop with the debug kernel in a second `LABEL` and with `serial` in `os4_commandline`.
+2. Read the first digits of a pointer before you do anything else with a crash log; the [Address Map](../01_hardware/address_map.md#reading-a-pointer) has the ranges.
+3. Never build the addresses of this article into a program: they change with kernel and machine.
+4. Ask the system for clocks and page sizes with `GetCPUInfoTags()`.
+5. Put early hardware work into a `RTF_COLDSTART` resident; use `RTF_SINGLETASK` only for what must happen before interrupts are on.
+
+---
+
 ## Pitfalls
 
-### Using Address 4 to Detect a Running System
+### 1. Address 4 as a Test for a Running System
+
+```c fragment
+/* Wrong in code that starts before exec: old RAM contents pass the test */
+if (*(volatile uint32 *)4 != 0)
+    use_exec();
+```
 
 "Address 4 is not zero, so exec runs" fails in code that starts before exec. RAM keeps old contents, and here the old content was the opcode of an instruction. Do not check at all, or verify the structure behind the pointer after a range check: `ChkBase` holds the complement of the address. Do not require 4-byte alignment, because the ExecBase of the observed system is at 0x022E7CB2. Which tests the kernel itself makes was not examined.
 
-### Waiting in a SINGLETASK Resident
+### 2. Waiting in a SINGLETASK Resident
 
 A resident with `RTF_SINGLETASK` cannot wait for a signal or open a device. There is no task yet, `Wait()` has nothing to switch to, and only a few residents have run. Use `RTF_COLDSTART` unless the code must run before interrupts are enabled, such as stopping a DMA engine that the firmware left active.
 
-### Assuming That Kickstart Memory Is Protected
+### 3. Trusting the Protection of Kickstart Memory
 
 Only the code is read-only in practice. The data area and, through the TLB1 entries, the constants can be written from user mode, so a stray pointer can damage the system. Treat every write through a bad pointer as able to destroy ExecBase, and look for the pointer's origin with `munge`, which exposes freed and uninitialized values.
 
-## What 3.x and Linux Programmers Get Wrong
+### 4. A 32-Bit Variable for a 64-Bit Clock
+
+```c fragment
+uint32 cpu;                         /* wrong: the call writes 8 bytes */
+IExec->GetCPUInfoTags(GCIT_ProcessorSpeed, &cpu, TAG_DONE);
+```
+
+```c fragment
+uint64 cpu = 0;                     /* right */
+IExec->GetCPUInfoTags(GCIT_ProcessorSpeed, &cpu, TAG_DONE);
+```
+
+The three clock tags store 64 bits, so the function also overwrites the four bytes after a 32-bit variable. The compiler cannot warn, because a tag list has no types; see [PowerPC for AmigaOS 4](../01_hardware/powerpc_for_os4.md#asking-the-system).
+
+---
+
+## Compared with AmigaOS 3.x and Linux
+
+| Step | AmigaOS 4 on the X5000 | AmigaOS 3.x | Linux on PowerPC[^systems] |
+|---|---|---|---|
+| First code | `HAL_start`, called by the loader | reset vector in ROM | entry point of the kernel image, called by the boot loader |
+| Who relocates the kernel | the loader, before the start | nobody: fixed ROM addresses | the kernel itself, if it is relocatable |
+| Knowledge of the board | compiled into the kernel | autoconfig for expansion boards, the rest fixed | device tree |
+| Address space | one for all programs, with a page table | one for all programs, without virtual memory | one per process |
+| First task | `exec.task`, which removes itself after the boot | – | the idle task, then `init`, which stays |
+| Drivers | residents by priority | residents by priority | initcalls by level |
+
+Four consequences for programmers of these systems:
 
 - **`MEMF_CHIP` and the memory list**: on 3.x the boot code adds chip and fast RAM to a list, and allocations walk it. Here the list is a facade. Allocations come from the heaps above.
 - **There is no `init` process.** The task that initializes the system is `exec.task`, and it ends. No task is the parent of all others.
 - **The kernel does not relocate itself, and it does not learn its devices from a device tree.** The loader did the first, and the board code is fixed at compile time. Only PCI Express is scanned.
 - **User mode exists, but address spaces do not.** All tasks share the map of phase 2.
 
+---
+
+## On Other Machines
+
+The phases are the same, the numbers are not. If you compare a crash log with one from another machine, start here:[^others]
+
+| | X5000, 53.89 | Pegasos II, 54.30 | Sam460ex, 54.30 | Classic A4000, 53.70 |
+|---|---|---|---|---|
+| Kickstart code from | 0x01800000 | 0x01800000 | 0x01800000 | 0x08800000 |
+| Constants and data from | 0x02000000 | 0x02000000 | 0x01F00000 | 0x09000000 |
+| ExecBase | 0x022E7CB2 | 0x021D6702 | 0x0219DCE2 | 0x091D1F02 |
+| Page memory | 0x10000000–0x6FFFFFFF | the same | the same | 0x20000000–0x3FFFFFFF |
+| Executable memory | 0x70000000–0x7FFFFFFF | the same | the same | 0x10000000–0x1FFFFFFF |
+| Kernel heap from | 0xE0000000 | 0xE0000000 | 0xF0000000 | 0xC0000000 |
+| Exec stack | 64 KiB | 64 KiB | 64 KiB | 16 KiB |
+| Word at address 4 | 0x4E800020 | 0 | 0 | 0x080008A0 |
+| Time base | 25 MHz | 33.3 MHz | 1150 MHz | measured at boot |
+
+All four kernels print `No ExecBase found` and build ExecBase with 151 jump table entries. The flat page table of phase 3 belongs to the X5000; the others are in [MMU](../17_powerpc/mmu.md).
+
+---
+
 ## What Is Not Known
 
 - The first memory node is printed as `0x023A0000 - 0x0205FFFF`, with the end below the start. It appears in every boot, and the Pegasos II and Sam460ex kernels print a range of the same kind. Whether that is an error in the output or a coded meaning is not known.
 - The first argument block (r3) and the constant 0x1111 (r4) are not read by `HAL_start`. The kernel uses the copy in `HAL_BootArea`.
 - The blocks at 0x00BF0000, 0x00DA0000 and 0x00F80000 are marked as used after `StartExec`. They are the interceptors for CIA, custom chips and Kickstart ROM from [phase 5](#5-memory-systems); what their fault handler does with an access was not examined.
+
+---
 
 ## References
 
@@ -327,7 +392,7 @@ Only the code is read-only in practice. The data area and, through the TLB1 entr
 
 ## See Also
 
-- [From Power-On to Workbench](boot_overview.md)
+- [Boot Overview](boot_overview.md)
 - [Kicklayout and Loader](kicklayout_and_loader.md)
 - [Resident Modules](resident_modules.md)
 - [The DOS Boot](dos_boot.md)
@@ -339,3 +404,4 @@ Only the code is read-only in practice. The data area and, through the TLB1 entr
 [^rights]: Tried from a program on 53.89: stores to 0x02000000, 0x02100000 and 0x0213FFFC succeeded, stores to 0x01800000 and 0x01C00000 were refused. In the page table of the running system, the page of ExecBase has the access bits 0x0F (read and write for supervisor and user), Kickstart code and constants have 0x03 (read only). The pages of the vectors keep 0x0F, but the second word of each entry has the invalid bit set (0x0000000F 0x00000001 for page 0).
 [^others]: Logs of the debug kernels and the running systems, all emulated. In the emulated Pegasos II the loader stages were replaced by a substitute, so its Kickstart addresses may differ on a board.
 [^options]: The names are strings in the kernel. The effects of all but `moremem` are described on the [Debug Kernel](https://wiki.amigaos.net/wiki/Debug_Kernel) page; `moremem`, the missing `baud` string and the code behind `munge` were read in kernel 53.89.
+[^systems]: For 3.x: [reset](http://amigadev.elowar.com/read/ADCD_2.1/Hardware_Manual_guide/node0171.html), [memory map of the A3000](http://amigadev.elowar.com/read/ADCD_2.1/Hardware_Manual_guide/node00D4.html), [Autoconfig](http://amigadev.elowar.com/read/ADCD_2.1/Libraries_Manual_guide/node0416.html), [memory allocation](http://amigadev.elowar.com/read/ADCD_2.1/Libraries_Manual_guide/node0288.html), which names virtual memory as a possible future feature, and [*Rom Kernel Reference Manual: DOS*, Thomas Richter](https://ftp.fau.de/aminet/docs/misc/rkrm-dos.pdf), section 17.4. For Linux: [booting PowerPC with a device tree](https://docs.kernel.org/arch/powerpc/booting.html), [`CONFIG_RELOCATABLE`](https://github.com/torvalds/linux/blob/master/arch/powerpc/Kconfig), [`init/main.c`](https://github.com/torvalds/linux/blob/master/init/main.c) and [fork(2)](https://man7.org/linux/man-pages/man2/fork.2.html).

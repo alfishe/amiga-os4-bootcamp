@@ -27,7 +27,7 @@ def main():
         rows = re.findall(r'^\| \[([^\]]+)\]\(([^)]+\.md)\) \| (.+?) \|$', text, re.M)
         rows = [r for r in rows if os.path.exists(os.path.join(ROOT, d, r[1]))]
         if rows:
-            out += ['### %s — [%s](%s/README.md)' % (d[:2], title, d), '', '| Article | What you find there |', '|---|---|']
+            out += ['### %s — [%s](%s/README.md)' % (d[:2], title, d), '', '| File | Topic |', '|---|---|']
             out += ['| [%s](%s/%s) | %s |' % (n, d, f, t) for n, f, t in rows] + ['']
     path = os.path.join(ROOT, 'README.md')
     text = read(path)

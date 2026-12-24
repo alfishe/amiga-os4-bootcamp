@@ -1,27 +1,56 @@
 [← Home](../README.md) · [User Interface](README.md)
 
-# Menus, Requesters and Icons — Old Calls and New Objects
+# Menus, Requesters and Icons — menuclass, requester.class, asl, icon.library
 
 <!-- type: concept -->
 
 > **Applies to**: AmigaOS 4.1 FE; menu objects from V54. Behavior checked on intuition.library 54.26, requester.class 53.18, icon.library 53.16
 
-In a 3.x program, moving the menu item "Save" one line down silently breaks the event handler. Intuition reports a menu *number* that is computed from the position: menu 0, item 3, sub-item 31, where 31 means "none". Every inserted line changes the numbers of the lines below it.
+## Overview
 
-menuclass (V54) replaces positions by **IDs that the program chooses**. It also removes the other limits of `struct Menu`: 31 menus, 63 items, one level of sub-items, no way to hide an entry. The old structures still work, and most existing programs use them.[^limits]
+This article covers three things that nearly every program with a window needs. A **menu** is the list of commands that opens with the right mouse button. A **requester** is a small window that asks the user something and waits for the answer: a yes or no, a file name, a font. An **icon** is the picture that stands for a file on the Workbench, stored in a file with the extension `.info`. All three exist since the first AmigaOS, and AmigaOS 4 adds a more capable way for each.
+
+For menus the successor is **menuclass** (V54), and it cures an old weakness. In a 3.x program, moving the menu item "Save" one line down silently breaks the event handler. Intuition reports a menu *number* that is computed from the position: menu 0, item 3, sub-item 31, where 31 means "none". Every inserted line changes the numbers of the lines below it. menuclass replaces positions by **IDs that the program chooses**. It also removes the other limits of `struct Menu`: 31 menus, 63 items, one level of sub-items, no way to hide an entry. The old structures still work, and most existing programs use them.[^limits]
 
 Requesters and icons went the same way. The old calls stay, and next to them stands an object or a new format that can do more:
 
-| Subject | Full equivalent of 3.x | New in AmigaOS 4 |
+| Subject | As in 3.x | New in AmigaOS 4 |
 |---|---|---|
 | Menus | `struct Menu`, GadTools `CreateMenus()`, `SetMenuStrip()` | `menuclass`, context menus for windows and gadgets (V54) |
-| Requesters | `EasyRequest()`, `AutoRequest()` | More `REQ_` attributes in requester.class: images, timeout, inactive opening |
+| Requesters | `EasyRequest()`, `AutoRequest()` | More `REQ_` attributes in requester.class: timeout, inactive opening, and images, which 3.2 has too |
 | File, font, mode selection | asl.library with tags | `StayOnTop` tags (V53.34), charset and outline options for fonts (V50) |
 | Icons | `struct DiskObject`, tool types, `GetIconTagList()` | True-color images with alpha (V51), scaling (V51), icon modules |
+
+You should know how a window is built and how its events are read, see [ReAction Basics](reaction_basics.md). The three parts below can be read on their own.
 
 ---
 
 ## Menus
+
+### Basic Use
+
+```c fragment
+/* Fragment: M_OPEN and M_QUIT are your own numbers, not 0. */
+struct TagItem tags[] = {
+    { NM_Menu, (uint32)"Project" },
+    { NM_Item, (uint32)"O|Open..." }, { MA_ID, M_OPEN },
+    { NM_Item, (uint32)"Q|Quit" },    { MA_ID, M_QUIT },
+    { TAG_DONE, 0 }
+};
+Object *strip = IIntuition->NewObject(NULL, "menuclass", MA_Type, T_ROOT, TAG_DONE);
+
+if (strip != NULL && IIntuition->IDoMethod(strip, MM_NEWMENU, 0, tags)) {
+    /* pass "strip" to the window with WINDOW_MenuStrip or WA_MenuStrip */
+}
+```
+
+Then handle `WMHI_MENUPICK` in the event loop, as `menu_event()` in the [complete example](#example) does. Which kind of menu to use:
+
+| Program | Menu |
+|---|---|
+| Runs on V54 and later | menuclass |
+| Must run on older versions, or shares its source with 3.x | `struct Menu`, GadTools |
+| Commands for the thing under the pointer | context menu, in addition to the menu strip |
 
 ### From the Right Button to Your Action
 
@@ -77,7 +106,9 @@ A user who presses the right button over the window no longer sees the normal me
 
 ## Requesters
 
-### Which One
+The call that opens a requester returns only when the user has answered, so your program does nothing else meanwhile. Use it for decisions; for mere information there is a quieter way.
+
+### Which Requester to Use
 
 | Need | Use |
 |---|---|
@@ -308,7 +339,7 @@ The same handler processes both menus, because the IDs differ and `WINDOW_MenuAd
 
 ## Icons
 
-### The Old Structure, New Images
+### Structure and Image Formats
 
 The interface of 3.5 is complete: `GetIconTagList()`, `DrawIconState()`, `LayoutIcon()`, `IconControl()`, `PutIconTagList()`. `struct DiskObject` holds type, position, default tool and tool types as before. Tool types are read with `FindToolType()` and `MatchToolValue()`. The image is no longer in the structure in a form that you may interpret: ask `IconControl()`.
 
@@ -320,7 +351,7 @@ The interface of 3.5 is complete: `GetIconTagList()`, `DrawIconState()`, `Layout
 
 True-color icons are still native `.info` files. A normal `DiskObject` comes first, then an IFF `FORM ICON`; the 32-bit images are in `ARGB` chunks, which hold a 10-byte prefix and then what looks like a zlib stream. Most icons of a current system are of this kind: of 1,729 files on one system disk, 1,510 have `ARGB` chunks, 64 only palette images, 12 are NewIcons and 143 are planar.[^formats]
 
-### PNG Icons Do Not Load
+### PNG Icons and Icon Modules
 
 Some other Amiga systems and icon collections use PNG files with the extension `.info`. icon.library does not load them: `GetIconTagList()` returns NULL with error 212, `ERROR_OBJECT_WRONG_TYPE`, for one PNG image as well as for two in a row, the form called "dual PNG".[^png]
 
@@ -336,7 +367,21 @@ Scaling at load time **replaces** the original image. If you change a tool type 
 
 ### Default Icons
 
-With `ICONGETA_FailIfUnavailable` FALSE you get a default icon for a file without its own. `ICONGETA_IsDefaultIcon` tells the difference. Do not save such an icon back by accident. If the file itself does not exist, the result is still NULL, with error 205.
+If you set `ICONGETA_FailIfUnavailable` to FALSE, you get a default icon for a file without its own. `ICONGETA_IsDefaultIcon` tells the difference. Do not save such an icon back by accident. If the file itself does not exist, the result is still NULL, with error 205.
+
+---
+
+## Best Practices
+
+1. Give every menu item an ID other than 0, and never compute with positions.
+2. Walk the whole chain of selections for each `WMHI_MENUPICK`.
+3. Let the context menu hook choose a prepared menu, and return NULL where you have none.
+4. Dispose the window object before its menus.
+5. Open a requester that the user does not expect with `REQ_Inactive`.
+6. Use a notification instead of a requester if there is nothing to decide.
+7. Combine `ASLFR_SleepWindow` with `ASLFR_StayOnTop`.
+8. Ship native `.info` icons, not PNG files.
+9. Scale icons when you draw them; save only an icon that was loaded unscaled.
 
 ---
 
@@ -351,13 +396,27 @@ case WMHI_MENUPICK:
     break;
 ```
 
-The loop in `menu_event()` is right. It must also survive that an action disposes or replaces the menu: leave the loop then.
+```c fragment
+/* Fragment: right. */
+uint32 id = NO_MENU_ID;
+
+while ((id = IIntuition->IDoMethod(strip, MM_NEXTSELECT, 0, id)) != NO_MENU_ID)
+    handle(id);
+```
+
+The complete example has this loop in `menu_event()`. It must also survive that an action disposes or replaces the menu: leave the loop then.
 
 ### Mixing the Two Kinds of Menu
 
 `ItemAddress()`, `ITEMNUM()` and `result & WMHI_MENUMASK` belong to `struct Menu`. With a menuclass tree they mean nothing. A program that must also run before V54 needs the old menus: test the version of intuition.library, and create menuclass objects only from V54. The SDK example asks for 54.6.
 
 ### Disposing the Menu First
+
+```c fragment
+/* Fragment: wrong. The open window still uses the menu. */
+IIntuition->DisposeObject(menu);
+IIntuition->DisposeObject(win_obj);
+```
 
 window.class does not own the menu objects. While the window is open, Intuition uses them. Dispose the window object first, as in the example. The same holds for the hook and the context menu.
 
@@ -367,16 +426,46 @@ Intuition calls the hook while it is opening the menus, and input processing ver
 
 ### Planar Icons and IconControl()
 
-For a planar icon, `ICONCTRLA_GetWidth` fails, and `IconControl()` stops at this first tag: it reports 0 processed tags, and all following variables keep their old values.[^planar] Initialize them, compare the returned count with the number of tags, and use `do_Gadget.Width` as the fallback.
+For a planar icon, `ICONCTRLA_GetWidth` fails, and `IconControl()` stops at this first tag: it reports 0 processed tags, and all following variables keep their old values.[^planar] Initialize them, compare the returned count with the number of tags, and use `do_Gadget.Width` as the fallback:
+
+```c fragment
+/* Fragment: right. One tag is requested, so one must have been processed. */
+uint32 width = 0;
+
+if (IIcon->IconControl(icon, ICONCTRLA_GetWidth, &width, TAG_DONE) != 1)
+    width = icon->do_Gadget.Width;
+```
 
 ### A Requester Nobody Sees
 
-A DOS call on a missing volume opens a requester on the default public screen. In a program with its own screen this looks like a freeze. Set the window with `IDOS->SetProcWindow()`, or -1 to suppress it.
+A DOS call on a missing volume opens a requester on the default public screen. In a program with its own screen this looks like a freeze. Set the window with `IDOS->SetProcWindow()`, or -1 to suppress it:
+
+```c fragment
+/* Fragment: requesters of DOS open on the screen of "win" now. */
+APTR old = IDOS->SetProcWindow(win);
+/* ... DOS calls ... */
+IDOS->SetProcWindow(old);           /* before the window closes */
+```
 
 ### What a 3.x Programmer Will Get Wrong
 
 - Calling `LayoutMenus()` or `ResetMenuStrip()` for menuclass trees: not needed.
 - Expecting 4-color icons to be the normal case, or reading `GadgetRender` as `struct Image`. With `ICONGETA_UseFriendBitMap` it is a BOOPSI object.
+
+---
+
+## Compared With Other Systems
+
+| Subject | AmigaOS 4 | AmigaOS 3.x | Windows | GTK and Qt |
+|---|---|---|---|---|
+| Item is identified by | ID that the program chooses | position | command ID | action object |
+| Several items in one go | yes, a chain of selections | yes | no, one `WM_COMMAND` for each choice | no, one action for each choice |
+| Position of the menus | top of the screen, right mouse button | the same | in the window | in the window; Qt on macOS uses the system-wide menu bar |
+| Context menu | menuclass tree from a hook or `GA_ContextMenu` | none in the system | `TrackPopupMenu()` | `GtkPopoverMenu`, `QMenu` |
+| Message requester | `requester.class` | the same class, `EasyRequest()` | `MessageBox()`, `TaskDialog()` | `GtkAlertDialog`, `QMessageBox` |
+| Icon of a file | `.info` file next to it | the same | inside the program, or by file type | icon theme, by file type |
+
+The closest relative of a menuclass item is a Windows menu command with its ID. There each choice arrives as a message of its own, so the chain of selections is what programmers from other systems forget.[^others]
 
 ---
 
@@ -394,7 +483,7 @@ A DOS call on a missing volume opens a requester on the default public screen. I
 - [application.library](application_library.md)
 - [Processes](../05_dos/processes.md)
 
-[^limits]: The limits follow from `MENUNUM()`, `ITEMNUM()` and `SUBNUM()` in `intuition/intuition.h`. The table is from `menu_cl.doc`, `requester_cl.doc`, `asl.doc` and `icon.doc`.
+[^limits]: The limits follow from `MENUNUM()`, `ITEMNUM()` and `SUBNUM()` in `intuition/intuition.h`. The table is from `menu_cl.doc`, `requester_cl.doc`, `asl.doc` and `icon.doc`, compared with the files of the same names in the [NDK 3.2](https://aminet.net/package/dev/misc/NDK3.2).
 [^menu]: `intuition/menuclass.h` and `menu_cl.doc`, also for the attributes below. The error with `SI_END` was tested.
 [^context]: `intuition/intuition.h` and `classes/window.h`.
 [^requester]: Results, attributes and escape sequences: `requester_cl.doc`.
@@ -405,3 +494,4 @@ A DOS call on a missing volume opens a requester on the default public screen. I
 [^scale]: Documented in `icon.doc/GetIconTagList`, as is `ICONGETA_UseFriendBitMap`; the scaled size and the error 205 were tested.
 [^hook]: That input processing waits is our conclusion from the place of the call.
 [^planar]: Tested with icon.library 53.16.
+[^others]: AmigaOS 3.x: [NDK 3.2](https://aminet.net/package/dev/misc/NDK3.2), `intuition.doc`, `requester_cl.doc`, `icon.doc`; it marks the pop-up menu tags of window.class as "OS4ONLY". Windows: Microsoft, [menus](https://learn.microsoft.com/en-us/windows/win32/menurc/about-menus), [`WM_COMMAND`](https://learn.microsoft.com/en-us/windows/win32/menurc/wm-command), [`TrackPopupMenu()`](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-trackpopupmenu), [`MessageBox()`](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-messagebox), [`TaskDialog()`](https://learn.microsoft.com/en-us/windows/win32/api/commctrl/nf-commctrl-taskdialog), [icon of a file type](https://learn.microsoft.com/en-us/windows/win32/shell/how-to-assign-a-custom-icon-to-a-file-type). GTK: [actions](https://docs.gtk.org/gtk4/actions.html), [`GtkPopoverMenu`](https://docs.gtk.org/gtk4/class.PopoverMenu.html), [`GtkPopoverMenuBar`](https://docs.gtk.org/gtk4/class.PopoverMenuBar.html), [`GtkAlertDialog`](https://docs.gtk.org/gtk4/class.AlertDialog.html), [icon of a content type](https://docs.gtk.org/gio/func.content_type_get_icon.html). Qt: [`QAction`](https://doc.qt.io/qt-6/qaction.html), [`QMenu`](https://doc.qt.io/qt-6/qmenu.html), [`QMenuBar`](https://doc.qt.io/qt-6/qmenubar.html), [`QMessageBox`](https://doc.qt.io/qt-6/qmessagebox.html), [`QFileIconProvider`](https://doc.qt.io/qt-6/qfileiconprovider.html).

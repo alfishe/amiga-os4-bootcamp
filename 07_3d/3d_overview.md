@@ -1,17 +1,31 @@
 [← Home](../README.md) · [3D Graphics](README.md)
 
-# 3D Graphics Overview
+# 3D Graphics Overview — Four APIs, Two Hardware Generations
 
 <!-- type: concept -->
 
 > **Applies to**: AmigaOS 4.1 FE, SDK 54.25; Warp3D 53, Warp3D Nova 1.68 and later, ogles2.library 2.11 and later, MiniGL 2.21 and later
 
-**The graphics card decides which 3D API your program can use, not the version of AmigaOS.** All the 3D libraries can be installed on one volume and open without an error, and some of them will still be unable to draw a triangle, because none of their drivers knows the card in the machine.
+## Overview
+
+A 3D graphics API lets a program describe a scene as triangles and leaves the drawing to the graphics card. AmigaOS 4 has four of them: **Warp3D**, **MiniGL**, **Warp3D Nova** and **OpenGL ES 2** (`ogles2.library`). This article explains what each one does, which graphics cards it needs, and how a program finds out what the machine can do.
+
+You need a 3D API for games, model viewers and everything else that draws many textured triangles in motion. For windows, icons and scaled pictures you do not: graphics.library does that, see [Compositing](../06_graphics/compositing.md).
+
+**The graphics card decides which of the four your program can use, not the version of AmigaOS.** All the 3D libraries can be installed on one volume and open without an error, and some of them will still be unable to draw a triangle, because none of their drivers knows the card in the machine.
 
 The supported cards belong to two generations. Each has its own low-level API, and an OpenGL-like library on top of it:
 
 - On **older cards** (Permedia 2, Voodoo 3 to 5, and Radeon models such as the 7000, 9000 and 9250) you use Warp3D, or MiniGL if you want a subset of OpenGL 1.x.
 - On **Southern Islands and Polaris cards** (most of the Radeon HD 7700 to 7900, and Radeon RX models such as the 460 and 580) you use Warp3D Nova, or `ogles2.library` if you want OpenGL ES 2.
+
+A program that runs on other people's machines cannot know the card in advance. It must ask for a driver or a context [at run time](#finding-out-at-run-time), and must have an answer for "no".
+
+Some terms used in all articles of this section: a *vertex* is a corner of a triangle, a *texture* is an image that is put on it, a *shader* is a small program that runs on the card, and a *context* is the object that connects a program, a driver and a bitmap to draw into.
+
+---
+
+## From the Program to the Card
 
 ```mermaid
 graph TD
@@ -30,8 +44,6 @@ graph TD
 ```
 
 *From the program at the top to the card at the bottom. GL4ES is a translation layer for programs written for desktop OpenGL.*
-
-A program that runs on other people's machines cannot know the card in advance. It must ask for a driver or a context [at run time](#finding-out-at-run-time), and must have an answer for "no".
 
 ---
 
@@ -87,6 +99,16 @@ The OpenGL ES 2 wrapper costs something, though. Its own change log names the nu
 
 ---
 
+## Why There Are Two Generations
+
+Warp3D was released by Haage & Partner on December 18, 1998, for Classic Amigas with a 3D graphics board. The header still carries the date of its first version, "1.0 (20.05.98)". The cards of that time drew triangles whose corners were already in screen coordinates, and the API mirrors this: a vertex is an `x`, `y` in pixels, a depth, a color and texture coordinates. There are no matrices and no lights in it.
+
+Vertex arrays came with V4 of April 2001, before AmigaOS 4, for 68k programs and for PowerPC programs under WarpUp. AmigaOS 4 kept the API, compiled it as native PowerPC code, and brought V5 with multitexturing; the paper on V5 is from 2005.[^warp3d]
+
+Later cards removed the fixed-function path from the chip. A Southern Islands or Polaris GPU (Graphics Processing Unit) executes vertex and fragment programs and reads vertices from buffers in its own memory. Presenting such a chip through the Warp3D model costs performance and hides what the chip can do, so A-EON Technology commissioned a second API, first released in 2016. Warp3D Nova shares the name with Warp3D, but neither the interface nor the concepts: it has no fixed pipeline, takes SPIR-V shaders as input, keeps state in objects and leaves submission to the program.[^nova]
+
+---
+
 ## What Each API Leaves to Your Program
 
 Warp3D and MiniGL are fixed-function APIs: the card has a set of built-in operations, and you choose among them. Warp3D Nova and OpenGL ES 2 run shaders, small programs that you write for the card. With Nova you also decide when a batch of work is submitted to it.
@@ -110,39 +132,15 @@ This also explains the pairs. MiniGL needs a fixed-function rasterizer below it,
 
 ---
 
-## Bridges and Newer Paths
+## Rules for All Four APIs
 
-**Old programs on new cards.** Two commercial Warp3D drivers fill the gap for newer Radeon cards. `W3D_SI`, on sale since April 2015 as "Warp3D-SI", implements Warp3D for Southern Islands. **NovaBridge** is a Warp3D hardware driver that issues Nova calls, so Warp3D and MiniGL programs run on every card Nova supports. It first appears in the Nova change log as 54.1 in March 2021, was presented as work in progress in October 2021, and has been on sale since October 2022.
+**You draw into a hidden bitmap.** Rendering goes to video memory that is not visible, and finished frames are copied to the window or swapped; Warp3D says explicitly that directly visible bitmaps must not be given. Allocate this back buffer as a friend of the target bitmap, with `BMATags_Friend` and `BMATags_Displayable`, so that it lands on the same card in the same format.
 
-Both are placed in `LIBS:Warp3D/HWdrivers/`; an application sees an ordinary Warp3D driver and needs no change. The readme of Nova 54.16 names three limits of NovaBridge: no chroma test, no line stippling and no logic operations.[^bridges]
+**The CPU is big-endian, a Radeon is little-endian.** The APIs convert, provided you describe the data format correctly. Casting `uint32` pixels to byte arrays is where ports go wrong.
 
-**OpenGL 2.x programs.** GL4ES translates desktop OpenGL up to about 2.1 to OpenGL ES 2. It is not part of SDK 54.25; the usual cross-compiler image ([Image and Installer](../12_toolchain/sdk_layout.md#image-and-installer)) adds its headers, a shared object `libGL.so.1` for the clib4 C library, and ported examples in `Examples/GL4ES`.[^gl4es]
+**The GPU works later than the call returns.** Reading a result or reusing a buffer needs a wait: `W3D_WaitIdle()` in Warp3D, `WaitDone()` on a submit ID in Nova, `glFinish()` in the GL layers.
 
-**Mesa.** On August 21, 2026 a port of Mesa 26.1.5 was released. Its author states OpenGL up to 4.6 and OpenGL ES up to 3.2, on Southern Islands and Polaris cards, and says that it bypasses both ogles2.library and Warp3DNova.library and talks to the Radeon drivers directly.
-
-The package needs FE Update 3 and the RadeonHD 3.x or 5.x, or the RadeonRX 2.x driver; its author advises against RadeonHD 3.x for its poor performance. The headers of its `mesa.library` are not in SDK 54.25 but in the cross-compiler image, including `MesaIFace` with its `MesaCreateContext`.[^mesa]
-
-GL4ES and NovaBridge meet in Nova; `W3D_SI` and Mesa pass it by:
-
-```mermaid
-graph LR
-    subgraph prog["Programs"]
-        W1["Warp3D, MiniGL"]
-        GL["OpenGL 2.x"]
-        G4["OpenGL up to 4.6"]
-    end
-    W1 --> WL["Warp3D.library"]
-    GL --> GE["GL4ES"] --> OE["ogles2.library"] --> NV["Warp3DNova.library"]
-    G4 --> MS["mesa.library"]
-    WL --> OD["drivers for old cards"] --> C1["R200 and older"]
-    WL --> SI["W3D_SI"] --> C2["Southern Islands"]
-    WL --> NB["NovaBridge"] --> NV
-    NV --> C2
-    NV --> C3["Polaris"]
-    MS --> RD["RadeonHD or RadeonRX driver"]
-    RD --> C2
-    RD --> C3
-```
+**Use a context from one task only**, unless the documentation says otherwise. Nova does: it allows several rendering threads if each has its own render state object. MiniGL's source assumes one drawing thread for each context. For Warp3D nothing is documented, so there the rule is only a precaution.[^rules]
 
 ---
 
@@ -268,66 +266,39 @@ Test for the **screen**, not for the machine. An X5000 can hold two cards of dif
 
 ---
 
-## What Holds for All Four
+## Bridges and Newer Paths
 
-**You draw into a hidden bitmap.** Rendering goes to video memory that is not visible, and finished frames are copied to the window or swapped; Warp3D says explicitly that directly visible bitmaps must not be given. Allocate this back buffer as a friend of the target bitmap, with `BMATags_Friend` and `BMATags_Displayable`, so that it lands on the same card in the same format.
+**Old programs on new cards.** Two commercial Warp3D drivers fill the gap for newer Radeon cards. `W3D_SI`, on sale since April 2015 as "Warp3D-SI", implements Warp3D for Southern Islands. **NovaBridge** is a Warp3D hardware driver that issues Nova calls, so Warp3D and MiniGL programs run on every card Nova supports. It first appears in the Nova change log as 54.1 in March 2021, was presented as work in progress in October 2021, and has been on sale since October 2022.
 
-**The CPU is big-endian, a Radeon is little-endian.** The APIs convert, provided you describe the data format correctly. Casting `uint32` pixels to byte arrays is where ports go wrong.
+Both are placed in `LIBS:Warp3D/HWdrivers/`; an application sees an ordinary Warp3D driver and needs no change. The readme of Nova 54.16 names three limits of NovaBridge: no chroma test, no line stippling and no logic operations.[^bridges]
 
-**The GPU works later than the call returns.** Reading a result or reusing a buffer needs a wait: `W3D_WaitIdle()` in Warp3D, `WaitDone()` on a submit ID in Nova, `glFinish()` in the GL layers.
+**OpenGL 2.x programs.** GL4ES translates desktop OpenGL up to about 2.1 to OpenGL ES 2. It is not part of SDK 54.25; the usual cross-compiler image ([Image and Installer](../12_toolchain/sdk_layout.md#image-and-installer)) adds its headers, a shared object `libGL.so.1` for the clib4 C library, and ported examples in `Examples/GL4ES`.[^gl4es]
 
-**Use a context from one task only**, unless the documentation says otherwise. Nova does: it allows several rendering threads if each has its own render state object. MiniGL's source assumes one drawing thread for each context. For Warp3D nothing is documented, so there the rule is only a precaution.[^rules]
+**Mesa.** On August 21, 2026 a port of Mesa 26.1.5 was released. Its author states OpenGL up to 4.6 and OpenGL ES up to 3.2, on Southern Islands and Polaris cards, and says that it bypasses both ogles2.library and Warp3DNova.library and talks to the Radeon drivers directly.
 
----
+The package needs FE Update 3 and the RadeonHD 3.x or 5.x, or the RadeonRX 2.x driver; its author advises against RadeonHD 3.x for its poor performance. The headers of its `mesa.library` are not in SDK 54.25 but in the cross-compiler image, including `MesaIFace` with its `MesaCreateContext`.[^mesa]
 
-## Pitfalls
+GL4ES and NovaBridge meet in Nova; `W3D_SI` and Mesa pass it by:
 
-### 1. "The Library Opens, so 3D Works"
-
-```c fragment
-/* a decision based on the file, not on the hardware */
-have_3d = (IExec->OpenLibrary("Warp3DNova.library", 1) != NULL);
+```mermaid
+graph LR
+    subgraph prog["Programs"]
+        W1["Warp3D, MiniGL"]
+        GL["OpenGL 2.x"]
+        G4["OpenGL up to 4.6"]
+    end
+    W1 --> WL["Warp3D.library"]
+    GL --> GE["GL4ES"] --> OE["ogles2.library"] --> NV["Warp3DNova.library"]
+    G4 --> MS["mesa.library"]
+    WL --> OD["drivers for old cards"] --> C1["R200 and older"]
+    WL --> SI["W3D_SI"] --> C2["Southern Islands"]
+    WL --> NB["NovaBridge"] --> NV
+    NV --> C2
+    NV --> C3["Polaris"]
+    MS --> RD["RadeonHD or RadeonRX driver"]
+    RD --> C2
+    RD --> C3
 ```
-
-**Why it fails**: all the libraries can be present on a machine with an R200 card, which can use only the Warp3D side. Counting the entries of `W3D_GetDrivers()` is the same mistake.
-
-**Right**: ask `W3D_TestMode()` or `W3DN_GetGPUsList()` for your screen, or create a context, and treat failure as a normal outcome.
-
-### 2. Installing Nova for an Old Card, or MiniGL for a New One
-
-Neither combination can work. MiniGL on a Radeon HD fails because there is no Warp3D driver below it. The cure is a Warp3D driver for that card (W3D_SI or NovaBridge), not a newer MiniGL.
-
-### 3. Mixing Up the Headers Called `GL/gl.h`
-
-The cross-compiler image has MiniGL headers from SDK 54.25 and added GL4ES and Mesa headers with the same relative names, `GL/gl.h`, in different directories. The include path decides which one a source file gets, and the MiniGL one defines the functions as inline calls into a MiniGL context. A program compiled with one set and linked with another library fails at link time at best. Give one `-I` path, and look at the preprocessor output if in doubt.
-
-### 4. Expecting the Chip Constant to Describe Features
-
-`W3D_ChipTypeEnum` comes with a warning in the header that no assumptions about capabilities may be based on it, because features may be emulated. Use `W3D_Query()`; for Nova use `W3DN_Query()`.
-
-### 5. Assuming One Card
-
-`LockPubScreen(NULL)` gives the default public screen. If your window opens on another screen, a context for the default one may belong to a different card. Pass the screen, window or mode ID of the real target.
-
----
-
-## For Programmers From Other Systems
-
-From AmigaOS 3.x you know Warp3D already. It is the same API, reached through `IWarp3D->`; the 68k library stub and the PowerPC interface have the same function names.
-
-From Linux you will look for GLX or EGL. There is neither, nor any window-system-independent context call. Each library has its own way to connect a context to an Intuition window: GLUT in MiniGL, `aglCreateContext2()` in ogles2, frame buffer attachment in Nova.
-
-From Vulkan or Direct3D 12 you will recognize a small part in Nova, namely SPIR-V input and explicit submission. It has no command buffers to record, no memory heaps and no barriers. The API executes in order for each context.
-
----
-
-## Why There Are Two Generations
-
-Warp3D was released by Haage & Partner on December 18, 1998, for Classic Amigas with a 3D graphics board. The header still carries the date of its first version, "1.0 (20.05.98)". The cards of that time drew triangles whose corners were already in screen coordinates, and the API mirrors this: a vertex is an `x`, `y` in pixels, a depth, a color and texture coordinates. There are no matrices and no lights in it.
-
-Vertex arrays came with V4 of April 2001, before AmigaOS 4, for 68k programs and for PowerPC programs under WarpUp. AmigaOS 4 kept the API, compiled it as native PowerPC code, and brought V5 with multitexturing; the paper on V5 is from 2005.[^warp3d]
-
-Later cards removed the fixed-function path from the chip. A Southern Islands or Polaris GPU (Graphics Processing Unit) executes vertex and fragment programs and reads vertices from buffers in its own memory. Presenting such a chip through the Warp3D model costs performance and hides what the chip can do, so A-EON Technology commissioned a second API, first released in 2016. Warp3D Nova shares the name with Warp3D, but neither the interface nor the concepts: it has no fixed pipeline, takes SPIR-V shaders as input, keeps state in objects and leaves submission to the program.[^nova]
 
 ---
 
@@ -354,6 +325,104 @@ Versions differ with the edition. The discs of 2014 for the Sam460 and the Class
 | `LIBS:Warp3DNova/W3DN_SI.library` | 1.68 (14.12.2019) | Southern Islands |
 | `LIBS:Warp3DNova/W3DN_GCN.library` | 1.68 (14.12.2019) | Polaris |
 | `LIBS:ogles2.library` | 2.11 (11.11.2019) | OpenGL ES 2 |
+
+---
+
+## Best Practices
+
+1. Decide by the card of the screen your window is on, never by the presence of a library.
+2. Take the highest-level API that fits: MiniGL or ogles2 before Warp3D or Nova.
+3. Keep a way without 3D: compositing, a CPU renderer, or a message that names the supported cards.
+4. Draw into a back buffer that is a friend of the target bitmap.
+5. Use a context from one task.
+6. Ask for capabilities with the query functions, not by the name or constant of the chip.
+7. Check a minimum version of Nova by version first and revision second.
+8. Compile with one set of GL headers.
+
+---
+
+## Pitfalls
+
+### 1. The Open Library: "It Opens, so 3D Works"
+
+```c fragment
+/* WRONG: a decision based on the file, not on the hardware */
+have_3d = (IExec->OpenLibrary("Warp3DNova.library", 1) != NULL);
+```
+
+```c fragment
+/* RIGHT: excerpt. Ask for the GPU of the screen */
+W3DN_Gpu *gpu = IW3DNova->W3DN_GetGPUsListTags(&err, W3DNTag_Screen, scr, TAG_DONE);
+have_3d = (gpu != NULL);
+if (gpu != NULL)
+    IW3DNova->W3DN_FreeGPUsList(gpu);
+```
+
+**Why it fails**: all the libraries can be present on a machine with an R200 card, which can use only the Warp3D side. Counting the entries of `W3D_GetDrivers()` is the same mistake. For Warp3D ask `W3D_TestMode()`; with any API you can also create a context. Treat failure as a normal outcome.
+
+### 2. The Wrong Generation: Nova for an Old Card, MiniGL for a New One
+
+Neither combination can work. MiniGL on a Radeon HD fails because there is no Warp3D driver below it. The cure is a Warp3D driver for that card (W3D_SI or NovaBridge), not a newer MiniGL.
+
+### 3. The Double Header: Mixing Up the Files Called `GL/gl.h`
+
+```sh
+# WRONG: two directories contain GL/gl.h, and the order decides
+ppc-amigaos-gcc -Iinclude/MiniGL -Iinclude/GL4ES -c scene.c
+
+# RIGHT: one set of headers, the one of the library you link
+ppc-amigaos-gcc -Iinclude/MiniGL -c scene.c
+```
+
+**Why it fails**: the cross-compiler image has MiniGL headers from SDK 54.25 and added GL4ES and Mesa headers with the same relative names, `GL/gl.h`, in different directories. The include path decides which one a source file gets, and the MiniGL one defines the functions as inline calls into a MiniGL context. A program compiled with one set and linked with another library fails at link time at best. Look at the preprocessor output if in doubt.
+
+### 4. The Telling Name: Expecting the Chip Constant to Describe Features
+
+```c fragment
+/* WRONG: excerpt */
+if (driver->ChipID == W3D_CHIP_RADEON_R200)
+    use_multitexture = TRUE;
+
+/* RIGHT */
+use_multitexture = IWarp3D->W3D_Query(ctx, W3D_Q_NUM_TMU, W3D_FMT_A8R8G8B8) > 1;
+```
+
+**Why it fails**: `W3D_ChipTypeEnum` comes with a warning in the header that no assumptions about capabilities may be based on it, because features may be emulated. Use `W3D_Query()`; for Nova use `W3DN_Query()`.
+
+### 5. The Other Card: Assuming One Card
+
+```c fragment
+/* WRONG: excerpt. The window may be on another screen */
+struct Screen *scr = IIntuition->LockPubScreen(NULL);
+
+/* RIGHT */
+struct Screen *scr = window->WScreen;
+```
+
+**Why it fails**: `LockPubScreen(NULL)` gives the default public screen. If your window opens on another screen, a context for the default one may belong to a different card. Pass the screen, window or mode ID of the real target.
+
+---
+
+## Compared With Other Systems
+
+| AmigaOS 4 | Nearest relative | What is the same | Where the comparison ends[^others] |
+|---|---|---|---|
+| Warp3D | Glide on Voodoo cards; the lower half of OpenGL 1.x | vertices in screen coordinates, texture units, fixed functions | no matrices, no lights, no clipping against a view volume |
+| MiniGL | OpenGL 1.x with GLUT | names and behavior of the functions | a subset, without shaders |
+| Warp3D Nova | Vulkan, in part Direct3D 12 | explicit submission; SPIR-V input as in Vulkan | no command buffers to record, no memory heaps and no barriers; the API executes in order for each context |
+| `ogles2.library` | OpenGL ES 2 with EGL | the standard functions and GLSL | the context comes from `aglCreateContext2()`, not from EGL |
+
+**From AmigaOS 3.x** you know Warp3D already. It is the same API, reached through `IWarp3D->`; the 68k library stub and the PowerPC interface have the same function names.
+
+**From Linux** you will look for GLX or EGL. There is neither, nor any window-system-independent context call. Each library has its own way to connect a context to an Intuition window: GLUT in MiniGL, `aglCreateContext2()` in ogles2, frame buffer attachment in Nova.
+
+---
+
+## FAQ
+
+**My desktop works. Why do 3D programs say that there is no driver?** The 2D driver of the screen and the 3D drivers are separate, see [Which Card Runs What](#which-card-runs-what).
+
+**Is there OpenGL above 2.x?** Not in AmigaOS or Enhancer Software. A port of Mesa exists for Southern Islands and Polaris cards, see [Bridges and Newer Paths](#bridges-and-newer-paths).
 
 ---
 
@@ -395,3 +464,4 @@ Versions differ with the edition. The discs of 2014 for the Sam460 and the Class
 [^wrapper]: Both points are in the change log in `OpenGLES2.doc`. How much they matter on a real card was not measured here.
 [^probe]: Run on the emulated X5000. The list of drivers is a NULL-terminated array of pointers to `W3D_Driver`, strictly read-only: `warp3d.doc/W3D_GetDrivers`.
 [^rules]: `warp3d.doc/W3D_CreateContext` for the bitmap; the examples of the Nova SDK, for example HelloTriangle, allocate the back buffer this way. Threads: `Warp3DNova.doc` and `mgl/context.h` in the MiniGL source.
+[^others]: [Glide 3.0 Programming Guide](http://bitsavers.trailing-edge.com/components/3dfx/Glide_Programming_Guide_3.0_199806.pdf), [OpenGL 1.3](https://registry.khronos.org/OpenGL/specs/gl/glspec13.pdf), [GLUT 3](https://www.opengl.org/resources/libraries/glut/glut-3.spec.pdf), [Vulkan 1.0](https://registry.khronos.org/vulkan/specs/1.0/html/vkspec.html), [Direct3D 12 compared with 11](https://learn.microsoft.com/en-us/windows/win32/direct3d12/important-changes-from-directx-11-to-directx-12), [OpenGL ES 2.0](https://registry.khronos.org/OpenGL/specs/es/2.0/es_full_spec_2.0.pdf), [EGL 1.5](https://registry.khronos.org/EGL/specs/eglspec.1.5.pdf) and [GLX 1.4](https://registry.khronos.org/OpenGL/specs/gl/glx1.4.pdf).

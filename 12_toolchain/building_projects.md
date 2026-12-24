@@ -1,14 +1,30 @@
 [← Home](../README.md) · [Toolchain](README.md)
 
-# Building Projects — From a Program That Compiles to One You Can Ship
+# Building Projects — Makefile, Version String, Stack, Icon, Archive
 
 <!-- type: guide -->
 
 > **Applies to**: SDK 54.25, GCC 11.5.0 in the Docker image, GNU make or CMake; checked on AmigaOS 4.1 FE (dos 53.158, icon.library 53.16), emulated X5000
 
-A program that compiles is not yet something a user can install. The `Version` command finds nothing in it. Started from Workbench it has no icon, and `main()` receives `argc` 0. It needs a newer `newlib.library` than the user has, and says so only after the download. None of this produces a compiler message.
+## Overview
 
-AmigaOS has no manifest file and no package manager in which a developer declares such things. The declarations are small conventions: two strings inside the program, a second file with the ending `.info`, and an LhA archive with a certain directory layout. The project below has all of them, from one makefile, with a check that stops a release that would not start on 4.1 FE.
+This guide turns a program that compiles into one that other people can install. The result is a small project with a makefile that builds the program, checks it, and packs it into an archive, together with everything that users of AmigaOS expect: a version string, a stack request, an icon.
+
+AmigaOS has no manifest file and no package manager in which a developer declares such things. The declarations are small conventions: two strings inside the program, a second file with the ending `.info` for the icon, and an LhA archive with a certain directory layout.
+
+Leave them out, and no compiler message tells you. The `Version` command finds nothing in the program. Started from Workbench it has no icon, and `main()` receives `argc` 0. It needs a newer `newlib.library` than the user has, and says so only after the download. The project below has a check that stops a release that would not start on 4.1 FE.
+
+You should be able to compile a single file, see [Cross Compiling](cross_compiling.md), and know the basics of makefiles.
+
+### Which Build System?
+
+| Situation | Use |
+|---|---|
+| A new program of a few files | the makefile of this guide |
+| A project that must also build on the Amiga | the same makefile with `gmake`, see [Native Make](#native-make) |
+| A program for several systems that uses CMake already | the [toolchain file](#cmake) |
+| Ported Unix software | its own `configure`, see [Porting Software With configure](#porting-software-with-configure) |
+| Version numbers shared with old Amiga sources | [BumpRev](#bumprev), or its macro names |
 
 ---
 
@@ -338,6 +354,54 @@ Other things to look at: old `config.sub` files may not know the system name. Fi
 
 ---
 
+## Best Practices
+
+1. Set version, revision and date in one place, the makefile.
+2. Mark `$VER:` and `$STACK:` strings with `__attribute__((used))`.
+3. Archive the `.debug` file with each release.
+4. Let the release target fail if the program needs a newer newlib than you promise.
+5. Save icons without a position.
+6. Put one directory at the top of the archive, and name the requirements in the `README`.
+7. Unpack and start the finished archive on a clean system before you publish it.
+
+---
+
+## Pitfalls
+
+### 1. "The String Is in the Source, so It Is in the Program"
+
+```c fragment
+/* Wrong: nobody refers to it, so the optimizer removes it. */
+static const char verstag[] = "$VER: hello 1.2 (22.12.2026)";
+/* Right. */
+static const char verstag[] __attribute__((used)) = "$VER: hello 1.2 (22.12.2026)";
+```
+
+### 2. "argv[0] Is Always There": Start from Workbench
+
+```c fragment
+/* Wrong: from Workbench argc is 0, and argv points to a WBStartup. */
+printf("%s started\n", argv[0]);
+/* Right. */
+if (argc != 0)
+    printf("%s started\n", argv[0]);
+```
+
+### 3. "My Stack Is Large Enough": Tested with Your Own Preferences
+
+The stack that your system gives can hide a request that is too small, because the largest of several requests wins. Print `tc_SPUpper - tc_SPLower` as in Step 2, and test on a system with default preferences, from the Shell and from Workbench.
+
+### 4. "1.10 Is Older Than 1.9": Version as a Decimal Number
+
+```c fragment
+/* Wrong. */
+if (atof("1.10") > atof("1.9"))
+/* Right: compare version first, then revision, as whole numbers. */
+if (version > 1 || (version == 1 && revision > 9))
+```
+
+---
+
 ## Troubleshooting
 
 | Symptom | Cause | Cure |
@@ -350,6 +414,20 @@ Other things to look at: old `config.sub` files may not know the system name. Fi
 | "requires newlib.library 53.xx" at the user | young C function | Step 4 |
 | Crash report cannot be decoded | `.debug` file of that release is missing | archive it with each release |
 | A library is found by `configure` but does not link | path of the container's Linux was used | `PKG_CONFIG_LIBDIR`, see [Cross Compiling](cross_compiling.md#libraries) |
+
+## Compared with Other Systems
+
+| Task | AmigaOS 4 | Linux | Windows | macOS |
+|---|---|---|---|---|
+| Version of a program | `$VER:` string in the file | package database | version resource | `Info.plist` |
+| Icon and start options | `NAME.info` | `.desktop` file | resource, shortcut | bundle |
+| Stack size | `$STACK:` cookie, icon | `ulimit`, grows by itself | header of the file | header of the file |
+| Requirements | checked by the startup code or by you; written in the `README` | package dependencies | installer | `Info.plist` |
+| Distribution | `.lha` with one drawer | package, repository | installer, store | disk image, store |
+
+Version strings, icons and LhA archives come from AmigaOS 3.x and look the same there.[^others] The newlib check is new, because the C library was normally linked into the program before.
+
+---
 
 ## References
 
@@ -371,3 +449,4 @@ Other things to look at: old `config.sub` files may not know the system name. Fi
 [^icon]: Created and read on the emulated X5000 with icon.library 53.16.
 [^lha]: Tried on the emulated X5000.
 [^bumprev]: `Documentation/Tools/BumpRev/BumpRev.doc` in the SDK.
+[^others]: Linux: Debian Policy on [versions](https://www.debian.org/doc/debian-policy/ch-controlfields.html) and [dependencies](https://www.debian.org/doc/debian-policy/ch-relationships.html), [desktop entries](https://specifications.freedesktop.org/desktop-entry-spec/latest-single/), [getrlimit(2)](https://man7.org/linux/man-pages/man2/getrlimit.2.html). Windows: [version](https://learn.microsoft.com/en-us/windows/win32/menurc/versioninfo-resource) and [icon resource](https://learn.microsoft.com/en-us/windows/win32/menurc/icon-resource), [shortcuts](https://learn.microsoft.com/en-us/windows/win32/shell/links), [stack size](https://learn.microsoft.com/en-us/windows/win32/procthread/thread-stack-size), [launch conditions](https://learn.microsoft.com/en-us/windows/win32/msi/launchcondition-table), [Microsoft Store](https://learn.microsoft.com/en-us/windows/apps/publish/). macOS: `Info.plist` keys for [version and icon](https://developer.apple.com/library/archive/documentation/General/Reference/InfoPlistKeyReference/Articles/CoreFoundationKeys.html) and [minimum system](https://developer.apple.com/library/archive/documentation/General/Reference/InfoPlistKeyReference/Articles/LaunchServicesKeys.html), [bundles](https://developer.apple.com/library/archive/documentation/CoreFoundation/Conceptual/CFBundles/BundleTypes/BundleTypes.html), [`ld`](https://keith.github.io/xcode-man-pages/ld.1.html) for the stack, [distribution](https://developer.apple.com/documentation/xcode/packaging-mac-software-for-distribution). AmigaOS 3.x: a package such as the [NDK 3.2](https://aminet.net/package/dev/misc/NDK3.2) is an LhA archive.

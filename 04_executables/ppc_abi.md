@@ -1,12 +1,24 @@
 [← Home](../README.md) · [Executables, Linking and 68k Code](README.md)
 
-# PowerPC ABI — Registers, Stack Frames, Arguments
+# PowerPC ABI — Registers, Stack Frames, Arguments, Data Addressing
 
 <!-- type: reference -->
 
 > **Applies to**: AmigaOS 4.1 FE, 32-bit code from GCC 11.5.0 (`ppc-amigaos`); measured with exec 53.89
 
-A method with `...` reads garbage because its author forgot `VARARGS68K`. A hook crashes because it used `r13`, which belongs to its caller. Neither rule is part of the C language. Both are part of the ABI (application binary interface), the contract between separately compiled pieces of code. AmigaOS 4 uses the 32-bit System V ABI for PowerPC with three additions: an implicit interface argument, variable arguments that always go to the stack, and base-relative data.[^sysv]
+## Overview
+
+An ABI (application binary interface) is the contract between separately compiled pieces of code: which register holds which argument, who saves what, how the stack and structures are laid out. AmigaOS 4 uses the 32-bit System V ABI for PowerPC with three additions: an implicit interface argument, variable arguments that always go to the stack, and base-relative data.[^sysv] The compiler follows these rules by itself; you need them for assembler code, for reading disassemblies and crash logs, and for functions that the system calls, such as library methods and hooks. The instructions are explained in [Instruction Set](../17_powerpc/instruction_set.md), the calls through interfaces in [Libraries and Interfaces](../03_exec/libraries_and_interfaces.md).
+
+| You look for | Section |
+|---|---|
+| what a register holds, and who saves it | [Registers](#registers) |
+| the callers of a function in a memory dump | [Stack Frame](#stack-frame) |
+| where argument 5 or a `double` is | [Arguments and Results](#arguments-and-results) |
+| `VARARGS68K`, tag lists | [Variable Arguments](#variable-arguments) |
+| `Self`, `APICALL`, entry points | [Interface Calls](#interface-calls) |
+| `r13`, `r2`, `-msdata`, `-mbaserel` | [Data Addressing](#data-addressing) |
+| sizes, alignment, 68k layout of structures | [Types](#types) |
 
 ## Registers
 
@@ -29,6 +41,13 @@ A method with `...` reads garbage because its author forgot `VARARGS68K`. A hook
 | `LR`, `CTR`, `XER` | return address, call target, carry | no |
 
 Only the use of `r2` departs from System V. The interface pointer has no fixed register: it is an ordinary first argument in `r3`. On 68k AmigaOS, `a6` always holds the library base during a call.
+
+| Registers in a crash log | What to expect |
+|---|---|
+| `r1` | must lie inside the stack of the task |
+| `r3` to `r10` | arguments only at the first instruction, scratch values later |
+| `r14` to `r31` | variables of the function, or of one of its callers |
+| `LR` | the last return address; in a function without a frame, its caller |
 
 Normal programs find the value 2 in `r2`. No document describes its meaning.[^r2]
 
@@ -248,7 +267,30 @@ _Static_assert((char)-1 > 0, "char is unsigned");
 | Inline assembler that changes `r2` or `r13` | delayed crash somewhere else | leave both alone |
 | `CR2` to `CR4` changed in assembler without a save | wrong branches in the caller | save `CR` or use other fields |
 
+The first one in code, because the compiler cannot warn about it:
+
+```c fragment
+/* Wrong: reads r5 to r10, but the caller has put the values on the stack. */
+static int32 my_Sum(struct MyIFace *Self, uint32 count, ...);
+/* Right. */
+static int32 VARARGS68K my_Sum(struct MyIFace *Self, uint32 count, ...);
+```
+
 The base-relative mistake deserves a warning of its own. In a newlib program built with `-mbaserel`, `r2` was 0 after the first `printf()`, and the next global access crashed. We do not know why. Perhaps newlib.library has a value of its own in `r2` while it runs; the test did not separate this from other explanations.[^mistakes]
+
+## Compared with Other ABIs
+
+| | AmigaOS 4 | System V, 32-bit PowerPC Linux | AmigaOS 3.x, 68k | Linux, x86-64 |
+|---|---|---|---|---|
+| Integer arguments | `r3` to `r10` | the same | chosen per system function; C code: normally the stack | 6 registers |
+| Floating-point arguments | `f1` to `f8` | the same | C code: stack | 8 registers |
+| Return address | `LR`, saved in the frame of the caller | the same | on the stack | on the stack |
+| Library base or object | first argument in `r3` | no such thing | `a6` | no such thing |
+| Variable arguments of system calls | always on the stack | as for `printf()` | on the stack | as for `printf()` |
+| `r2` | data base with `-mbaserel` | thread pointer | | |
+| `char` | unsigned | unsigned | signed with GCC and vbcc | signed |
+
+Code that was compiled for PowerPC Linux therefore expects its arguments in the same registers, but it does not run here: system calls, startup and thread data are different.[^others]
 
 ## References
 
@@ -262,6 +304,8 @@ The base-relative mistake deserves a warning of its own. In a newlib program bui
 - [Shared Objects](shared_objects.md)
 - [Writing a Library](writing_a_library.md)
 - [68k Code and Petunia](petunia_68k.md)
+- [Instruction Set](../17_powerpc/instruction_set.md)
+- [Reading Crash Logs](../13_diagnostics/crash_logs.md)
 
 [^sysv]: The rules without another note come from the System V supplement of September 1995, see References. Everything about the compiler was read from the output of GCC 11.5.0; measurements are from the emulated X5000.
 [^r2]: Seen with exec 53.89 on the emulated X5000.
@@ -274,3 +318,4 @@ The base-relative mistake deserves a warning of its own. In a newlib program bui
 [^small]: Startup code of newlib in the SDK; both register values seen on the emulated X5000.
 [^copy]: `elf.doc/CopyDataSegment`, and the versions of elf.library on the discs and in the updates.
 [^mistakes]: Both crashes, with `-msdata` and with `-mbaserel`, happened in test programs on the emulated X5000.
+[^others]: PowerPC: the System V supplement in the References; `r2`: [`tls.h` of glibc](https://github.com/bminor/glibc/blob/master/sysdeps/powerpc/nptl/tls.h). AmigaOS 3.x: ROM Kernel Reference Manual on [library calls](http://amigadev.elowar.com/read/ADCD_2.1/Libraries_Manual_guide/node0290.html), for `char` the [m68k part of GCC](https://github.com/gcc-mirror/gcc/blob/master/gcc/config/m68k/m68k.h) and the [vbcc manual](http://www.ibaug.de/vbcc/doc/vbcc.pdf). x86-64: [System V ABI](https://gitlab.com/x86-psABIs/x86-64-ABI).

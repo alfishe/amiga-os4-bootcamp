@@ -2,15 +2,15 @@
 
 # Devices
 
-A device takes a request, goes away, and answers later. AmigaOS 4 kept this idea from 1985 and changed nearly everything behind it: the timer has a new clock, sound no longer needs Paula, and disks are found instead of configured. Start with the device model if you want to talk to any of them; the other articles follow one kind of hardware each.
+Exec devices and the hardware behind them.
 
-| Article | What you find there |
+| File | Topic |
 |---|---|
-| [The Device Model — Who Owns a Request After `AbortIO()`](device_model.md) | Send commands to any device, wait for them with a time limit, and know when the buffer is yours again. |
-| [timer.device — Waiting and Measuring Time](timer_device.md) | Choose the right way to wait or measure time, and build a periodic beat that does not drift. |
-| [Block Storage — From `Read()` to the Disk](block_storage.md) | Follow a read from your program to the disk, and learn which sizes, alignments and commands to use. |
-| [Disks and Partitions — How Disks Become Volumes, and the 2 TiB Limit](disks_and_partitions.md) | Understand how a plugged-in disk gets its volumes and names, and why space above 2 TiB is dangerous. |
-| [CD and Optical Drives — Why `CD1:` Becomes `CD2:`](cd_and_optical.md) | See why a disc changes its DOS name, how audio tracks become files, and what makes a disc bootable. |
-| [The USB Stack — How Drivers Are Found, Started and Replaced](usb_stack.md) | Learn how the stack finds and starts drivers, and list everything on the bus from your own program. |
-| [Sound — How AHI Plays, Mixes and Shares the Card](ahi_audio.md) | Play a gapless stream or notes with exact timing, and find out why the sound card may be busy. |
-| [AmigaInput — Finding a Joystick That Is Really There](amigainput.md) | Read joysticks and gamepads without falling for absent devices, wrong offsets or mixed modes. |
+| [ahi_audio.md](ahi_audio.md) | Sound: playing a buffer and a gapless stream, choice between device and low-level interface, the path from a program through AHI, mixer and driver to the card; who can play at the same time; modes, units and preferences; audio.device as an AHI client; antipatterns, comparison with Paula and ALSA, FAQ |
+| [device_model.md](device_model.md) | Devices from the caller's side: basic use in seven steps, life of an IORequest, who runs a command, quick I/O, `__device` and `main` interfaces, New Style Device query, buffer rules, error codes, abort and time limits; when to use a device directly, antipatterns, comparison with `io_uring` and overlapped I/O, FAQ |
+| [block_storage.md](block_storage.md) | Choosing between files, partition and raw disk; one read from `Read()` to the SATA controller and back; diskcache.library and its 64 KiB limit, flushing, disk commands and which driver knows them, USB disks, first block of a partition as an example; inside the SATA driver: port task, DMA descriptors |
+| [usb_stack.md](usb_stack.md) | The USB stack: terms, modules and tasks, boot drivers and full boot, driver choice, claiming, transfers, host controllers; program that lists the bus; versions and what each one added; which way in for which task, antipatterns, comparison with Linux, FAQ |
+| [disks_and_partitions.md](disks_and_partitions.md) | What mounter.library does with a disk: choosing a partition table, RDB, MBR, GPT and unpartitioned media, choice of file system, names and boot priority, unplugging, reading an RDB, the 2 TiB limit layer by layer, antipatterns, FAQ |
+| [cd_and_optical.md](cd_and_optical.md) | Optical drives without cd.device: basic use, discovery, why a disc changes its DOS name, choice between ISO, Rock Ridge, Joliet and HFS, audio tracks as AIFF files, SCSI commands on the wire, booting from a CD, images; reading a table of contents, antipatterns, FAQ |
+| [timer_device.md](timer_device.md) | Waiting and measuring: basic use, the six units and why `UNIT_VBLANK` equals `UNIT_MICROHZ`, choosing between unit, function and `Delay()`, one decrementer for everything, the E-clock of four machines, measured latency, `ITimer`, periodic work without drift, time limits, antipatterns, comparison with POSIX and Windows, FAQ |
+| [amigainput.md](amigainput.md) | Joysticks and gamepads: basic use, when to use AmigaInput, the way from a USB gamepad through HID driver and usbhidgate.library, which drivers are loaded, absent devices in the list, polling and events measured with the mouse, testing without a joystick, lowlevel.library, what is missing for a driver author, antipatterns, FAQ |

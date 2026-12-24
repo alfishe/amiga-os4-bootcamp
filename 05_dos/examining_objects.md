@@ -1,16 +1,75 @@
 [← Home](../README.md) · [DOS](README.md)
 
-# Examining Objects
+# Examining Objects — ExamineData, Directory Scans, Links, Paths
 
 <!-- type: concept -->
 
 > **Applies to**: AmigaOS 4.1 FE; `ExamineObject()` and `ExamineDir()` need dos.library 51.104. Differences between 53.158 and 54.112 are marked
 
-Scan `RAM:d2` after somebody has put a link into it that points to `RAM:d2` itself. The path `RAM:d2/loop/loop/loop/…` is valid at any depth; sixty steps were tried. A recursive scan that enters it never ends, and on this file system dos.library does not stop it.[^loop]
+## Overview
 
-Reading a directory is easier on OS 4 than on 3.x: one call opens a context, one call returns the next entry, one call frees everything. The hard part is to interpret what comes back. An entry may be a file or only a link to one. The string may be a name or a whole path. And between the moment the entry was read and the moment you use it, somebody may have deleted it.
+To *examine* an object means to ask the file system what it knows about a file or directory without opening it: name, size, date, protection bits, comment, and whether it is a file, a directory or a link. A program needs this whenever it lists a drawer, shows the size of a file, searches for plug-ins or copies a directory tree. The functions belong to dos.library and are called through `IDOS`.
 
-## Two Functions Instead of Five
+Reading a directory is easier on OS 4 than on 3.x: one call opens a *directory context*, one call returns the next entry, one call frees everything. The old functions still exist, but their structures cannot hold long names or big files.
+
+The hard part is to interpret what comes back. An entry may be a file or only a link to one. The string may be a name or a whole path. And between the moment the entry was read and the moment you use it, somebody may have deleted it.
+
+Links are the most common way to get it wrong. Scan `RAM:d2` after somebody has put a link into it that points to `RAM:d2` itself. The path `RAM:d2/loop/loop/loop/…` is valid at any depth; sixty steps were tried. A recursive scan that enters it never ends, and on this file system dos.library does not stop it.[^loop]
+
+You should know what a lock and `IoErr()` are; the [dos.library Overview](dos_overview.md) explains both. How to be told when a file changes is the subject of [File Notification](file_notification.md).
+
+---
+
+## Basic Use
+
+Ask for one object by its name:
+
+```c fragment
+struct ExamineData *ed = IDOS->ExamineObjectTags(
+    EX_StringNameInput, "S:Startup-Sequence", TAG_DONE);
+
+if (ed != NULL) {
+    if (EXD_IS_FILE(ed))
+        printf("%s: %lld bytes\n", ed->Name, ed->FileSize);
+    IDOS->FreeDosObject(DOS_EXAMINEDATA, ed);
+}
+```
+
+List a directory:
+
+```c fragment
+struct ExamineData *ed;
+APTR ctx = IDOS->ObtainDirContextTags(
+    EX_StringNameInput, "SYS:",
+    EX_DataFields,      EXF_NAME | EXF_TYPE,     /* what we want to know */
+    TAG_DONE);
+
+if (ctx != NULL) {
+    while ((ed = IDOS->ExamineDir(ctx)) != NULL)
+        printf("%s\n", ed->Name);                /* belongs to the context */
+    if (IDOS->IoErr() != ERROR_NO_MORE_ENTRIES)
+        IDOS->PrintFault(IDOS->IoErr(), "SYS:"); /* the list is incomplete */
+    IDOS->ReleaseDirContext(ctx);
+}
+```
+
+`NULL` ends the loop in both cases, at the end of the directory and after an error, and only `IoErr()` tells them apart. A [complete program](#complete-example-size-of-a-directory-tree) that walks through a whole tree follows below.
+
+### Which Function for Which Purpose?
+
+| Task | Use |
+|---|---|
+| size, date or type of one known object | `ExamineObjectTags()` |
+| size of an open file | `GetFileSize()` |
+| does it exist? | `Lock()`, with requesters off |
+| list a directory | `ObtainDirContextTags()` and `ExamineDir()` |
+| pattern given by the user, over several levels | `MatchFirst()`, `MatchNext()` |
+| all directories behind an assign such as `LIBS:` | `GetDeviceProcFlags()`, see [Multi-Assigns Hide Entries](#multi-assigns-hide-entries) |
+| react to a change | `StartNotify()`, then examine again, see [File Notification](file_notification.md) |
+
+---
+
+## The Functions and Their Result
 
 | 3.x | OS 4 | For |
 |---|---|---|
@@ -30,9 +89,24 @@ struct ExamineData
     uint32           Type;        /* Entry type; use EXD_IS_ macros below.   */
 ```
 
-The other public fields are `FileSize`, `Date`, `RefCount`, `ObjectID`, `Name`, `Comment`, `Link`, `Protection`, `OwnerUID` and `OwnerGID`.
+The public fields:
 
-### The First Call Reads Everything
+| Field | Type | Content |
+|---|---|---|
+| `Type` | `uint32` | test it with the macros `EXD_IS_LINK()`, `EXD_IS_SOFTLINK()`, `EXD_IS_DIRECTORY()` and `EXD_IS_FILE()`; [links first](#links) |
+| `FileSize` | `int64` | size of a file, otherwise −1 |
+| `Date` | `struct DateStamp` | days, minutes and ticks |
+| `RefCount` | `uint32` | references by hard links: 1 if there is no other, 2 for one additional link; 0 if the file system does not count |
+| `ObjectID` | `uint64` | identifies the object |
+| `Name`, `Comment` | `STRPTR` | read-only strings |
+| `Link` | `STRPTR` | target of a link, see [Links](#links) |
+| `Protection` | `uint32` | bit mask; the bits of the owner are [inverted](#3-the-inverted-bits-protection-the-wrong-way-round) |
+| `OwnerUID`, `OwnerGID` | `uint32` | user and group |
+| `EXDinfo`, `EXDinfo2` | `uint32` | free for your own use |
+
+### How a Scan Works
+
+The first `ExamineDir()` lets the file system deliver the directory, and the later calls only walk through a list in memory:
 
 ```mermaid
 sequenceDiagram
@@ -84,77 +158,7 @@ Not always. These are emulator times, from the second pass in one run:[^exnext]
 
 On SmartFilesystem 1.293 the old call won every time, by a factor of 4 to 19 for `C:`, for an unknown reason. Use the new functions because their data is correct, not because they are fast.
 
-## Links
-
-Two kinds exist, and they behave differently at every point:[^links]
-
-| | Hard link | Soft link |
-|---|---|---|
-| Points to | the object | a path, stored as text |
-| Resolved by | the file system | DOS, after `ERROR_IS_SOFT_LINK` from the file system |
-| Other volume | no | yes |
-| Can be broken | no | yes |
-| Can form a loop | should be refused by the file system | yes |
-| `EXD_IS_LINK()` in a scan | true | true |
-| Second macro that is true | `EXD_IS_FILE()` or `EXD_IS_DIRECTORY()` | `EXD_IS_SOFTLINK()` |
-| `ed->Link` | the name of the target, no path | the stored path |
-| `FileSize` | size of the file; on `RAM:` −1 since ram-handler 54.24 | −1 |
-
-The [File System Catalog](filesystem_catalog.md) says which file systems support them. In a scan of a test directory on `RAM:` (ram-handler 53.172) they look like this:
-
-```text
-'hard'   Type 00000101  LINK file  size 5   link 'file'
-'loop'   Type 00000100  LINK soft  size -1  link 'RAM:d2'
-'broken' Type 00000100  LINK soft  size -1  link 'RAM:d2/none'
-'file'   Type 00000001  file       size 5   link ''
-```
-
-With ram-handler 54.24 (Update 2) the line for `hard` says size −1, because its code fills in a size only for the plain file type.[^hardsize] A program that adds up sizes must therefore expect −1 for a hard link too. To get the real size, call `ExamineObjectTags()` with the name of the link, which describes the target, or open the link and ask `GetFileSize()`.
-
-**Test for a link first.** The type of a soft link does not say what it points to. To find out, examine the target:
-
-```c fragment
-/* Excerpt: ed is a soft link; the scan was started with EX_SetCurrentDir.
-   Requesters are off: the target volume may not be mounted. */
-struct ExamineData *target = IDOS->ExamineObjectTags(
-    EX_StringNameInput, ed->Name, TAG_DONE);
-if (target == NULL)
-    PrintBroken(ed->Name);                 /* 205, or the volume is absent */
-else
-    IDOS->FreeDosObject(DOS_EXAMINEDATA, target);
-```
-
-`ExamineObjectTags()` with a name resolves the link so thoroughly that it returned the *target's* name, `file`, for the link `soft`. It cannot tell you that a name is a link. Three other ways can:
-
-1. A scan of the parent directory, as above.
-2. `LockTags(LK_Name, name, LK_ResolveSL, FALSE, TAG_DONE)` (tag from 53.117), which fails with `ERROR_IS_SOFT_LINK` (233) if the last part is a soft link.
-3. `EX_RawStringNameInput`, from 54.54 on. In 54.112 and 54.136 it returns the link itself; in 53.158 it fails with 116.
-
-`Delete()` and `Rename()` work on the soft link itself, everything else on the target. After `Delete("RAM:d2/soft")` the file `RAM:d2/file` was still there.
-
-### Hard Links on RAM:
-
-On Update 2, one line can take the file system down:
-
-```c fragment
-/* WRONG on FE Update 2: excerpt */
-IDOS->MakeLink("RAM:link", (APTR)lock, LINK_HARD);
-```
-
-**Why it fails**: ram-handler 54.24 crashes here. For a name directly in the root, DOS passes no directory lock (0), and `FSCreateHardLink()` reads the volume from it without a test, which ends in a DSI (data storage interrupt) at address 0x0000000C. The handler is a [vector port](handlers_and_filesystems.md#way-2-vector-ports), so the crash hits the *calling program*. It dies with the lock of the file system in its hands, and in the test the system did no further work until it was restarted. Versions 53.171 and 53.172 do not have this access.[^hardcrash]
-
-**Right**: create hard links in a subdirectory. `RAM:d/link` works with 54.24.
-
-### The Limit of 15 Soft Links
-
-The autodoc says that all DOS functions stop after 15 soft links in a path with `ERROR_TOO_MANY_LEVELS`. FFS keeps this promise. The RAM disk does not even count correctly:[^limit15]
-
-| File system | Path with many soft links | Counter `LK_SoftLinks` |
-|---|---|---|
-| FastFileSystem 53.2 | 15 work, the 16th fails with 217 | correct, 3 of 3 |
-| ram-handler 53.172, 54.24 | 60 work | wrong, 2 for a path with 3 links (54.24: 2 for 60 links); 0 for a chain of links that point to each other |
-
-A recursive program must protect itself: do not enter links. If the user asks for it, enter a link once and compare the `ObjectID` or use `SameLock()` against the directories above.
+---
 
 ## Complete Example: Size of a Directory Tree
 
@@ -243,7 +247,9 @@ RAM:   234357 bytes in 16 files, 3 directories, 1 links
 
 `ExamineDir(NULL)` is safe and leaves `IoErr()` alone, so a failed `ObtainDirContextTags()` can run into the loop and be handled at its end. The function demands a directory, but do not rely on it to refuse a file. For a file on `RAM:` it succeeded, and only the first `ExamineDir()` failed, with `ERROR_OBJECT_WRONG_TYPE` (212). The example handles both.
 
-### Filtering, Keeping, Sorting
+---
+
+## Filtering, Keeping, Sorting
 
 `EX_MatchString` takes a pattern prepared by `ParsePatternNoCase()`. DOS then returns only matching entries, though it still reads all.
 
@@ -252,6 +258,82 @@ RAM:   234357 bytes in 16 files, 3 directories, 1 links
 An entry may be reused by the next call. To keep it, take it out of the internal list with `IExec->Remove()` and put it into your own; then you can sort the entries or change the directory at leisure. The memory still belongs to the context.[^keep]
 
 Deleting each of 800 files as soon as it was returned worked on `RAM:`, but only thanks to the snapshot, and the autodoc calls it unwise. Collect first, then change.
+
+---
+
+## Links
+
+Two kinds exist, and they behave differently at every point:[^links]
+
+| | Hard link | Soft link |
+|---|---|---|
+| Points to | the object | a path, stored as text |
+| Resolved by | the file system | DOS, after `ERROR_IS_SOFT_LINK` from the file system |
+| Other volume | no | yes |
+| Can be broken | no | yes |
+| Can form a loop | should be refused by the file system | yes |
+| `EXD_IS_LINK()` in a scan | true | true |
+| Second macro that is true | `EXD_IS_FILE()` or `EXD_IS_DIRECTORY()` | `EXD_IS_SOFTLINK()` |
+| `ed->Link` | the name of the target, no path | the stored path |
+| `FileSize` | size of the file; on `RAM:` −1 since ram-handler 54.24 | −1 |
+
+The [File System Catalog](filesystem_catalog.md) says which file systems support them. In a scan of a test directory on `RAM:` (ram-handler 53.172) they look like this:
+
+```text
+'hard'   Type 00000101  LINK file  size 5   link 'file'
+'loop'   Type 00000100  LINK soft  size -1  link 'RAM:d2'
+'broken' Type 00000100  LINK soft  size -1  link 'RAM:d2/none'
+'file'   Type 00000001  file       size 5   link ''
+```
+
+With ram-handler 54.24 (Update 2) the line for `hard` says size −1, because its code fills in a size only for the plain file type.[^hardsize] A program that adds up sizes must therefore expect −1 for a hard link too. To get the real size, call `ExamineObjectTags()` with the name of the link, which describes the target, or open the link and ask `GetFileSize()`.
+
+**Test for a link first.** The type of a soft link does not say what it points to. To find out, examine the target:
+
+```c fragment
+/* Excerpt: ed is a soft link; the scan was started with EX_SetCurrentDir.
+   Requesters are off: the target volume may not be mounted. */
+struct ExamineData *target = IDOS->ExamineObjectTags(
+    EX_StringNameInput, ed->Name, TAG_DONE);
+if (target == NULL)
+    PrintBroken(ed->Name);                 /* 205, or the volume is absent */
+else
+    IDOS->FreeDosObject(DOS_EXAMINEDATA, target);
+```
+
+`ExamineObjectTags()` with a name resolves the link so thoroughly that it returned the *target's* name, `file`, for the link `soft`. It cannot tell you that a name is a link. Three other ways can:
+
+1. A scan of the parent directory, as above.
+2. `LockTags(LK_Name, name, LK_ResolveSL, FALSE, TAG_DONE)` (tag from 53.117), which fails with `ERROR_IS_SOFT_LINK` (233) if the last part is a soft link.
+3. `EX_RawStringNameInput`, from 54.54 on. In 54.112 and 54.136 it returns the link itself; in 53.158 it fails with 116.
+
+`Delete()` and `Rename()` work on the soft link itself, everything else on the target. After `Delete("RAM:d2/soft")` the file `RAM:d2/file` was still there.
+
+### Hard Links on RAM:
+
+On Update 2, one line can take the file system down:
+
+```c fragment
+/* WRONG on FE Update 2: excerpt */
+IDOS->MakeLink("RAM:link", (APTR)lock, LINK_HARD);
+```
+
+**Why it fails**: ram-handler 54.24 crashes here. For a name directly in the root, DOS passes no directory lock (0), and `FSCreateHardLink()` reads the volume from it without a test, which ends in a DSI (data storage interrupt) at address 0x0000000C. The handler is a [vector port](handlers_and_filesystems.md#way-2-vector-ports), so the crash hits the *calling program*. It dies with the lock of the file system in its hands, and in the test the system did no further work until it was restarted. Versions 53.171 and 53.172 do not have this access.[^hardcrash]
+
+**Right**: create hard links in a subdirectory. `RAM:d/link` works with 54.24.
+
+### The Limit of 15 Soft Links
+
+The autodoc says that all DOS functions stop after 15 soft links in a path with `ERROR_TOO_MANY_LEVELS`. FFS keeps this promise. The RAM disk does not even count correctly:[^limit15]
+
+| File system | Path with many soft links | Counter `LK_SoftLinks` |
+|---|---|---|
+| FastFileSystem 53.2 | 15 work, the 16th fails with 217 | correct, 3 of 3 |
+| ram-handler 53.172, 54.24 | 60 work | wrong, 2 for a path with 3 links (54.24: 2 for 60 links); 0 for a chain of links that point to each other |
+
+A recursive program must protect itself: do not enter links. If the user asks for it, enter a link once and compare the `ObjectID` or use `SameLock()` against the directories above.
+
+---
 
 ## Paths
 
@@ -303,166 +385,46 @@ int main(int argc, char **argv)
 }
 ```
 
-## Notification
+---
 
-`StartNotify()` tells a program that a file or directory has changed, without polling. The request names a path, and the path does not have to exist yet. A request for `RAM:nodir/sub/f` was accepted before any of the three existed, and it fired when the file was created.
+## Patterns Over Several Levels: MatchFirst()
 
-On 3.x this was the job of each file system. From 52.33 on, dos.library has a notification service of its own, the process `dos_filedir_notify`, which takes over when a file system refuses a request. This has become the normal case: `RAM:`, `ENV:` and SFS leave the work to DOS, with 54.112 NGFS too, and only FFS served requests itself. The flag `NRF_DOS_NOTIFY_ONLY` in the request tells you who does it.[^notify]
-
-The service sees changes that go through dos.library on this machine. A change by another computer on a network volume, or by a program that writes to the block device, must stay invisible to it; that is our conclusion from the way it works:
-
-```mermaid
-sequenceDiagram
-    participant C as changing program
-    participant D as dos.library
-    participant N as dos_filedir_notify
-    participant W as watching program
-    W->>D: StartNotify()
-    C->>D: Open(), Write()
-    Note over D: no notification
-    C->>D: Close() after a change
-    D--)N: message about the change
-    D-->>C: returns, the program goes on
-    N->>N: compare with the names of all requests
-    alt NRF_SEND_SIGNAL
-        N--)W: signal
-    else NRF_SEND_MESSAGE
-        N--)W: message
-        W-->>N: ReplyMsg()
-    else NRF_CALL_HOOK
-        N->>N: call the hook
-        Note over N: the hook runs here.<br/>Until it returns,<br/>nobody else is notified
-    end
-```
-
-### What Triggers a Notification
-
-The same events trigger a request on the file and one on its directory:[^trigger]
-
-| Event | Signal |
-|---|---|
-| `Open()` as new file, `Write()` | no |
-| `Close()` after a change | **yes** |
-| open and close without a change | no |
-| comment, protection bits | yes |
-| rename away, rename back, delete | yes |
-| change in a subdirectory | no |
-
-So a long download is reported once, at its end. The report itself is quick: the signal mostly came 0.25 to 0.3 ms after `Close()`, the call of a hook after 0.15 to 0.25 ms, in the emulator.
-
-### Which Method
-
-| Method | Good for | Mind |
-|---|---|---|
-| `NRF_SEND_SIGNAL` | a program with one event loop | several changes can become one signal; no information on what changed |
-| `NRF_SEND_MESSAGE` | several requests at one port | reply to each message that you took from the port, before `EndNotify()`; that call replies to those still queued |
-| `NRF_CALL_HOOK` | to learn name and kind of the change | runs in the process `dos_filedir_notify`, not in yours |
-
-Only the hook tells you what happened, and it has its own idea of it. With a hook on a directory the calls were, in order:
-
-```text
-new file:       action 0 (add)     'new'
-written again:  action 0 (add)     'new'
-renamed:        action 2 (delete)  'new',   action 0 (add) 'new2'
-comment:        action 1 (change)  'new2'
-deleted:        action 2 (delete)  'new2'
-```
-
-Opening an existing file with `MODE_NEWFILE` reports "add", not "change". A program that counts files must check its own list.
-
-The hook holds up the notification service for everybody. Copy the name into a message for your own process and return.
-
-### Example: Watch One File
-
-```c
-#include <dos/dos.h>
-#include <dos/dostags.h>
-#include <dos/notify.h>
-#include <proto/dos.h>
-#include <proto/exec.h>
-#include <stdio.h>
-
-static void report(CONST_STRPTR name)
-{
-    struct ExamineData *ed = IDOS->ExamineObjectTags(
-        EX_StringNameInput, name, TAG_DONE);
-
-    if (ed != NULL) {
-        printf("%s: %lld bytes\n", name, ed->FileSize);
-        IDOS->FreeDosObject(DOS_EXAMINEDATA, ed);
-    } else {
-        printf("%s: gone, error %ld\n", name, IDOS->IoErr());
-    }
-    fflush(stdout);
-}
-
-int main(int argc, char **argv)
-{
-    CONST_STRPTR name = argc > 1 ? argv[1] : "RAM:T/watched";
-    int    rc = RETURN_FAIL;
-    int8   bit = IExec->AllocSignal(-1);
-
-    if (bit == -1)
-        return rc;
-
-    struct NotifyRequest *nr = IDOS->AllocDosObjectTags(DOS_NOTIFYREQUEST,
-        ADO_NotifyName,         name,
-        ADO_NotifyMethod,       NRF_SEND_SIGNAL,
-        ADO_NotifyTask,         IExec->FindTask(NULL),
-        ADO_NotifySignalNumber, bit,
-        TAG_DONE);
-
-    if (nr != NULL) {
-        if (IDOS->StartNotify(nr)) {
-            uint32 got;
-            printf("watching %s (%s)\n", nr->nr_FullName,
-                   (nr->nr_Flags & NRF_DOS_NOTIFY_ONLY) ? "dos.library"
-                                                        : "file system");
-            fflush(stdout);
-            do {
-                got = IExec->Wait((1UL << bit) | SIGBREAKF_CTRL_C);
-                if (got & (1UL << bit))
-                    report(name);        /* one signal can stand for many changes */
-            } while (!(got & SIGBREAKF_CTRL_C));
-            IDOS->EndNotify(nr);
-            rc = RETURN_OK;
-        } else {
-            IDOS->PrintFault(IDOS->IoErr(), name);
-        }
-        IDOS->FreeDosObject(DOS_NOTIFYREQUEST, nr);
-    }
-    IExec->FreeSignal(bit);
-    return rc;
-}
-```
-
-It links with `-lauto`. With a script that creates, extends and deletes the file, it prints:
-
-```text
-watching RAM:T/watched (dos.library)
-RAM:T/watched: 6 bytes
-RAM:T/watched: 12 bytes
-RAM:T/watched: gone, error 205
-```
-
-For variables in `ENV:` use `NotifyVar()`. Its hook runs in the process that changes the variable. It reacts to `SetVar()`, `DeleteVar()` and the command `SetEnv`, but **not** to `Echo >ENV:name`, which is a file operation and bypasses the variable functions.[^notifyvar]
-
-## When to Use What
-
-| Task | Use |
-|---|---|
-| size, date or type of one known object | `ExamineObjectTags()` |
-| size of an open file | `GetFileSize()` |
-| does it exist? | `Lock()`, with requesters off |
-| list a directory | `ObtainDirContextTags()` and `ExamineDir()` |
-| pattern given by the user, over several levels | `MatchFirst()`, `MatchNext()` |
-| react to a change | `StartNotify()`, then examine again |
+`MatchFirst()` finds the first object that matches a pattern such as `Work:#?/#?.c`, and `MatchNext()` the following ones. The pattern may stand in several parts of the path. Both return 0 for success and otherwise an error code, `ERROR_NO_MORE_ENTRIES` at the end; `MatchEnd()` frees everything, also after an error.
 
 `MatchFirst()` still fills the old `FileInfoBlock` before 54.70: `ap_ExData` is `NULL` in 53.158, and set in 54.112 and 54.136. Use the macros `AP_GET_NAME()` and `AP_GET_SIZE()`; with old versions their limits remain those of 3.x.
 
+---
+
+## When to Examine, and When Not
+
+**Examine** when you need facts about an object, or when you show a list to the user.
+
+**Do not examine** in these cases:
+
+- *To test whether an operation will work.* Try the operation and read `IoErr()`. Between the test and the use the object can change.
+- *To find a library, a class or a file by its known name.* `Open()` and `Lock()` search all directories of an assign; a scan does not.
+- *To watch for changes.* Repeated scans read the whole directory each time. Use [File Notification](file_notification.md).
+- *Under the lock of the DosList.* Every examination can lead to a file system, see [Inside dos.library](dos_internals.md#2-the-locked-question-dos-calls-under-the-doslist-lock).
+
+---
+
+## Best Practices
+
+1. Always give `EX_DataFields`, with exactly the fields that you use.
+2. Test for a link before you test for a file or directory.
+3. Treat `ExamineDir()` returning `NULL` as the end only if `IoErr()` is `ERROR_NO_MORE_ENTRIES`.
+4. Add up `FileSize` only for files, and expect −1 for links and directories.
+5. Collect the names first, then delete or rename.
+6. Do not enter links in a recursion.
+7. Release contexts in the process that obtained them, nested ones with `EX_SetCurrentDir` in reverse order.
+8. Switch requesters off while no user is watching.
+9. Use `DevNameFromLock()` for a path that is stored, `NameFromLock()` for one that is shown.
+
+---
+
 ## Pitfalls
 
-### 1. Treating NULL as the End
+### 1. The Half List: Treating NULL as the End
 
 ```c fragment
 /* WRONG: excerpt */
@@ -473,56 +435,108 @@ SaveCompleteList();
 
 **Why it fails**: `NULL` also means a read error or a removed medium. The program stores half a list as the whole one; a backup or synchronization tool then deletes the rest.
 
-**Right**: only `IoErr() == ERROR_NO_MORE_ENTRIES` is the end. Read it before `ReleaseDirContext()` if any other DOS call lies between.
+```c fragment
+/* RIGHT: excerpt */
+while ((ed = IDOS->ExamineDir(ctx)) != NULL)
+    Add(ed);
+if (IDOS->IoErr() == ERROR_NO_MORE_ENTRIES)
+    SaveCompleteList();
+```
 
-### 2. Freeing an Entry
+Read `IoErr()` before `ReleaseDirContext()` if any other DOS call lies between.
 
-**Wrong**: `FreeDosObject(DOS_EXAMINEDATA, ed)` for an entry from `ExamineDir()`.
+### 2. The Double Free: Freeing an Entry of a Context
 
-**Why it fails**: the entry is still in the list of the context and is freed again by `ReleaseDirContext()`.
+```c fragment
+/* WRONG: excerpt */
+ed = IDOS->ExamineDir(ctx);
+IDOS->FreeDosObject(DOS_EXAMINEDATA, ed);
 
-**Right**: free only what came from `ExamineObjectTags()`.
+/* RIGHT: the context owns its entries */
+IDOS->ReleaseDirContext(ctx);
+```
 
-### 3. Protection Bits the Wrong Way Round
+**Why it fails**: the entry is still in the list of the context and is freed again by `ReleaseDirContext()`. Free only what came from `ExamineObjectTags()`.
 
-**Wrong**: `if (ed->Protection & EXDF_OTR_READ)` and `if (ed->Protection & EXDF_NO_READ)` read the same way.
+### 3. The Inverted Bits: Protection the Wrong Way Round
 
-**Why it fails**: the four bits for the owner are inverted, 1 means "forbidden", while the bits for group and others are 1 for "allowed". The V54 header renames the first group to `EXDF_NO_READ`, `EXDF_NO_WRITE`, `EXDF_NO_EXECUTE`, `EXDF_NO_DELETE` for this reason.
+```c fragment
+/* WRONG: excerpt. Both read as "may be read" */
+if (ed->Protection & EXDF_OTR_READ)    /* others may read */
+if (ed->Protection & EXDF_NO_READ)     /* the owner may NOT read */
 
-**Right**: 0 is the default and means "everything allowed" to the owner.
+/* RIGHT */
+if (!(ed->Protection & EXDF_NO_READ))  /* the owner may read */
+```
 
-### 4. Notification Without a First Look
+**Why it fails**: the four bits for the owner are inverted, 1 means "forbidden", while the bits for group and others are 1 for "allowed". The V54 header renames the first group to `EXDF_NO_READ`, `EXDF_NO_WRITE`, `EXDF_NO_EXECUTE`, `EXDF_NO_DELETE` for this reason. The value 0 is the default and means "everything allowed" to the owner.
 
-**Wrong**: start the notification after reading the file.
+### 4. The Endless Loop: Entering Links in a Recursion
 
-**Why it fails**: a change between both steps is lost.
+```c fragment
+/* WRONG: excerpt. True for a hard link to a directory too */
+if (EXD_IS_DIRECTORY(ed))
+    scan(ed->Name, sum);
 
-**Right**: `StartNotify()` first, then read, then wait. Or set `NRF_NOTIFY_INITIAL`.
+/* RIGHT */
+if (EXD_IS_LINK(ed))
+    sum->links++;
+else if (EXD_IS_DIRECTORY(ed))
+    scan(ed->Name, sum);
+```
 
-### 5. Modifying the Request
+**Why it fails**: a link can lead back to a directory above, and [DOS does not always stop it](#the-limit-of-15-soft-links).
 
-**Wrong**: reuse the `NotifyRequest` for the next name while it is active, or free it without `EndNotify()`.
+### 5. The Missing Mask: Reading a Field You Did Not Request
 
-**Why it fails**: DOS keeps the pointer, not a copy. The structure and your signal number must live until `EndNotify()`.
+`Name` is then `"?"`, a pattern character, and `FileSize` is −1. See [Ask Only for the Fields You Need](#ask-only-for-the-fields-you-need).
 
-## What 3.x and Linux Programmers Get Wrong
+---
+
+## Compared With Other Systems
+
+| AmigaOS 4 | AmigaOS 3.x | Linux and POSIX | Where the comparison ends[^others] |
+|---|---|---|---|
+| `ExamineObjectTags()` | `Examine()` | `stat()` | there is no exact `lstat()` before 54.54 |
+| `ObtainDirContextTags()`, `ExamineDir()`, `ReleaseDirContext()` | `ExNext()`, `ExAll()` | `opendir()`, `readdir()`, `closedir()` | one call delivers name, size, date and type; the entries `.` and `..` do not exist |
+| `MatchFirst()`, `MatchNext()` | the same | `glob()` | the pattern is `#?`; `*` works only if the user has switched it on |
+| `ObjectID` | none; `fib_DiskKey` is private to the file system and not always filled | inode number | |
+| `DevNameFromLock()` | `NameFromLock()` | `realpath()` | |
+| names ignore case | the same | names respect case; ext4 can switch that off for a directory | `Rename("bar", "BaR")` is legal and useful |
+
+Names are case-insensitive on all file systems we tested.
 
 Old 3.x habits mostly add code that is no longer needed: aligning a `FileInfoBlock`, calling `Lock()` before a scan, copying the structure for a recursion. One thing does need care. The size of a directory or soft link is −1, not 0, so adding up `FileSize` without a test gives a wrong sum.
 
-A Linux programmer will miss the entries `.` and `..`, which do not exist here. `stat()` corresponds to `ExamineObjectTags()`; there is no exact `lstat()` before 54.54. Names are case-insensitive on all file systems we tested, and `Rename("bar", "BaR")` is legal and useful. Notification is per path, as with `inotify`, but with the signal method it has no queue, and it does not descend into subdirectories.
+---
+
+## FAQ
+
+**How do I test whether a file exists?** Call `Lock()` with requesters switched off, and `UnLock()` the result. To open the file afterward, call `Open()` at once and handle the error instead.
+
+**Why does a scan of `LIBS:` miss a library that programs find?** The assign has several directories and the scan sees the first, see [Multi-Assigns Hide Entries](#multi-assigns-hide-entries).
+
+**How do I get the size of a directory?** Add up its files, as the [example](#complete-example-size-of-a-directory-tree) does. `FileSize` of a directory is −1.
+
+**Is the new way faster?** Not on every file system, see [Is It Faster Than `ExNext()`?](#is-it-faster-than-exnext)
+
+---
 
 ## What Is Not Known
 
-Why `ExNext()` is faster on SmartFilesystem, and whether this holds on real hardware. How a particular network file system for OS 4 answers a notification request: the autodoc says that most of them do not support notification, and none was available for a test. How a directory behaves that has more entries than fit into memory.
+Why `ExNext()` is faster on SmartFilesystem, and whether this holds on real hardware. How a directory behaves that has more entries than fit into memory.
+
+---
 
 ## References
 
-- SDK 54.25: `dos/dos.h`, `dos/notify.h`, `dos/dostags.h`, `dos/dosextens.h`, `dos/anchorpath.h`, `dos/obsolete.h`
-- AutoDocs: `dos.doc` (`ObtainDirContext`, `ExamineDir`, `ExamineObject`, `MakeLink`, `LockTagList`, `ResolvePath`, `GetDeviceProcFlags`, `StartNotify`, `NotifyVar`, `MatchFirst`)
+- SDK 54.25: `dos/dos.h`, `dos/dostags.h`, `dos/dosextens.h`, `dos/anchorpath.h`, `dos/obsolete.h`
+- AutoDocs: `dos.doc` (`ObtainDirContext`, `ExamineDir`, `ExamineObject`, `MakeLink`, `LockTagList`, `ResolvePath`, `GetDeviceProcFlags`, `MatchFirst`)
 
 ## See Also
 
 - [dos.library Overview](dos_overview.md)
+- [File Notification](file_notification.md)
 - [Handlers and File Systems](handlers_and_filesystems.md)
 - [File System Catalog](filesystem_catalog.md)
 - [AmigaOS 4 for 3.x Programmers](../00_overview/os4_for_3x_programmers.md)
@@ -540,6 +554,4 @@ Why `ExNext()` is faster on SmartFilesystem, and whether this holds on real hard
 [^keep]: This section: `dos.doc/ObtainDirContext` and `ExamineDir`; deleting during the scan was tried.
 [^paths]: Functions from `dos.doc`; the two names were returned by the running system.
 [^multi]: Observed on the running system, whose `LIBS:` has these two parts. `Rename()` and `MakeLink()`: `dos.doc/MakeLink`.
-[^notify]: `dos.doc/StartNotify`, which calls the service "local file and directory notification". Who serves which file system was read from the flag on running systems. The diagram follows the disassembly of dos.library; a file system that serves requests itself, like FFS, does not take part in it.
-[^trigger]: Measured on `RAM:` with the signal and the hook method.
-[^notifyvar]: The process that runs the hook: `dos.doc/NotifyVar`. The four ways to change a variable were tried.
+[^others]: For 3.x: [dos.library autodocs of 3.x](http://amigadev.elowar.com/read/ADCD_2.1/Includes_and_Autodocs_3._guide/node0138.html) (`Examine`, `ExNext`, `ExAll`, `MatchFirst`, `ParsePattern`, `NameFromLock`) and [*Rom Kernel Reference Manual: DOS*, Thomas Richter](https://ftp.fau.de/aminet/docs/misc/rkrm-dos.pdf), which covers `fib_DiskKey` and the missing entries `.` and `..`. For Linux and POSIX: [stat(2)](https://man7.org/linux/man-pages/man2/stat.2.html), [opendir(3)](https://man7.org/linux/man-pages/man3/opendir.3.html), [readdir(3)](https://man7.org/linux/man-pages/man3/readdir.3.html), [closedir(3)](https://man7.org/linux/man-pages/man3/closedir.3.html), [glob(3)](https://man7.org/linux/man-pages/man3/glob.3.html), [realpath(3)](https://man7.org/linux/man-pages/man3/realpath.3.html), [inode(7)](https://man7.org/linux/man-pages/man7/inode.7.html) and [ext4](https://docs.kernel.org/admin-guide/ext4.html) for names without regard to case.

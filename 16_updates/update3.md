@@ -1,14 +1,26 @@
 [← Home](../README.md) · [Updates and Releases](README.md)
 
-# Final Edition Update 3 — What You Get and What the Log Says
+# Final Edition Update 3 — Installation, Compatibility, Module Versions
 
 <!-- type: reference -->
 
 > **Applies to**: AmigaOS 4.1 Final Edition Update 3 (October 2025), compared with FE Update 2 with its hotfix (January 2021)
 
-The change log of FE Update 3 promises an IPrefs that lists the windows which prevent a screen reset. Install the update, and no such list appears, because the archive has the help text of this version but not the program. The opposite happens too. `getaddrinfo()`, for years an empty stub, works after this update, and the change log does not say so.
+## Overview
 
-So this article goes by the files. It lists every module that the update replaces or adds, with the version before and after, what the log states and what turned out to be in it. If you are about to install the update, read the next section first. If you already did and something behaves differently, go to [Not in the Change Log](#not-in-the-change-log). The X5000 comes first, the other machines follow as differences. "4.1 Update 3" of 2011 is another release, see the [Release Matrix](release_matrix.md).
+FE Update 3 of October 2025 is the newest update of AmigaOS 4.1 Final Edition examined here, an archive that is installed over FE Update 2 with its hotfix. This article lists every module that it replaces or adds, with the version before and after, what the change log states and what was found in the file, first for the X5000 and then for the other machines. It also says what to check before the installation and which changes can break a program. "4.1 Update 3" of 2011 is another release, see the [Release Matrix](release_matrix.md).
+
+## The Update at a Glance
+
+| Area | Most important change | Details |
+|---|---|---|
+| Kernel | exec 54.57; DMA in `CopyMem()`, off by default | [Kernel, Loader, DOS](#kernel-loader-dos) |
+| DOS and C library | ten more working functions in dos.library, 161 more slots in newlib | [Kernel, Loader, DOS](#kernel-loader-dos) |
+| Graphics | copies by DMA on the X5000 and A1222, 4K modes, iconify gadget by a window tag | [Graphics and Windows](#graphics-and-windows) |
+| USB | isochronous transfers, better handling of odd devices | [USB](#usb) |
+| Network | Roadshow 1.15 with a working `getaddrinfo()`, AmiSSL 5, fixes in four Ethernet drivers | [Network](#network) |
+
+The change log is not a reliable list of the contents. It promises an IPrefs that lists the windows which prevent a screen reset, but the archive has only the help text of this version and not the program. And it does not mention that `getaddrinfo()`, for years an empty stub, works after this update. If something behaves differently and the log does not explain it, look at [Changes Missing from the Change Log](#changes-missing-from-the-change-log).
 
 ## Before You Install
 
@@ -22,7 +34,7 @@ List DEVS:USB/fdclasses PAT #?.info
 
 Third-party files in this list are candidates. Mechanism: [U1](../13_diagnostics/known_defects.md#u1-long-lines-in-usb-driver-descriptions).
 
-### Do Not Mix Levels
+### Dependencies Between the Modules
 
 Take the update as a whole. Kernel 54.57 without elf.library 54.x, graphics.library 54.256 with kernel 54.30, and programs for newlib 53.87 on an older newlib all lose something, from a missing DMA path to a module that cannot be loaded:
 
@@ -40,7 +52,7 @@ flowchart LR
 
 If you go back, go back with all Kickstart modules. The [kicklayout](../02_boot/kicklayout_and_loader.md) can hold both sets as two configurations.
 
-### What the Installer Does, and What It Skips
+### Steps and Conditions of the Installer
 
 It stops unless FE Update 2 is installed **with** the hotfix. Two other tests work quietly and may leave you with less than you expect.[^installer]
 
@@ -54,13 +66,13 @@ An SDK that is older than 54.16 is not updated, and the box for it does not even
 | SDK | the `SDK:` assign exists, its version file says 54.16 or newer, and the user ticks the box | SDK files; the version file then says 54.17 (01.10.2025) |
 | Shared objects | always, at the end | the names `libz.so`, `libz.so.1` and `libz.so.1.2` are deleted and made again as soft links to `libz.so.1.2.13`. The old files `libz.so.1.2.3` and `libz.so.1.2.11` are deleted without a replacement |
 
-### Do Not Expect a Cure for the Hangs
+### Known Hangs That Remain
 
 The change log mentions possible races, but the known causes of a complete freeze are still in 54.57. The page layer takes two locks in opposite orders ([K1](../13_diagnostics/known_defects.md#k1-deadlock-in-the-pager)), a wrong `FreeVec()` raises an alert while the memory lock is held ([K2](../13_diagnostics/known_defects.md#k2-alert-with-the-memory-lock-held)), and a full `RAM:` disk still destroys the system ([K7](../13_diagnostics/known_defects.md#k7-extended-memory-when-no-page-is-left)).[^hangs] See [Diagnosing Hangs](../13_diagnostics/diagnosing_hangs.md#what-the-updates-changed).
 
-## What Can Break Your Program
+## Compatibility: Changes That Can Break a Program
 
-### HexToLong() Is Stricter
+### `HexToLong()` Refuses Values Above 32 Bits
 
 `HexToLong("123456789", &v)` used to give 9 and the value 0x23456789: the first digit was lost without a message. dos.library 54.136 returns −1 and the value 0, as the autodoc describes. Leading zeros do not count: "0012345678" works in all versions. A program that ignores the result now works with 0:[^hextolong]
 
@@ -79,7 +91,7 @@ BOOL ParseAddress(CONST_STRPTR text, uint32 *address)
 }
 ```
 
-### getaddrinfo() Works, If You Call It Right
+### `getaddrinfo()` Needs a Socket Type and a Numeric Port
 
 bsdsocket.library 4.370 is the first version with code behind the name functions. Ported code that passes no hints still fails, and a service name silently becomes port 0:[^sockets]
 
@@ -95,7 +107,7 @@ bsdsocket.library 4.370 is the first version with code behind the name functions
 
 So always set `ai_socktype` in the hints, and pass the port as a number or fill it in yourself; see [N3](../13_diagnostics/known_defects.md#n3-service-names-in-getaddrinfo).
 
-### RS_ERRSTR Delivers No Text
+### timesync.library: `RS_ERRSTR` Returns NULL
 
 The header of the new SDK renames this tag of timesync.library to `RS_ERRSTR_OBSOLETE` and says that it only returns NULL since 53.10. Old source does not compile, and an old program that prints the text without a check would print through a NULL pointer. Use `RS_ERRBUFFER` with `RS_ERRBUFFERSIZE`; the autodoc recommends at least 100 bytes.[^timesync]
 
@@ -120,7 +132,7 @@ In the tables, "Before" is the file in the full FE Update 2 archive of January 2
 
 ### Kernel, Loader, DOS
 
-DMA in `CopyMem()` is new and off, and must be switched on with a command after each start: [DMA in CopyMem](kernel_dos_history.md#dma-in-copymem-is-off-by-default). The new functions of dos.library are tried out in [Kernel and DOS History](kernel_dos_history.md#the-same-calls-under-three-versions).
+DMA in `CopyMem()` is new and off, and must be switched on with a command after each start: [DMA in CopyMem](kernel_dos_history.md#dma-in-copymem-is-off-by-default). The new functions of dos.library are tried out in [Kernel and DOS History](kernel_dos_history.md#the-same-dos-calls-under-three-versions).
 
 | Module | Before | After | Stated | In the files |
 |---|---|---|---|---|
@@ -199,12 +211,12 @@ If your program works around the early `LBRE_EDIT` by a delay, the workaround sh
 | `z.library` | 53.9 | 53.11 | libz 1.2.13 | two more slots |
 | `version.library` | 53.18 | 53.21 | marks the release | – |
 | `xadmaster.library` | new file | 13.2 (17.12.2016) | spaces in drawer names | the same file as in FE Update 1, whose change log already states this repair |
-| `bsdsocket.library` | new file | 4.370 (25.9.2025) | Roadshow 1.15 | six name functions work, see [above](#getaddrinfo-works-if-you-call-it-right) |
+| `bsdsocket.library` | new file | 4.370 (25.9.2025) | Roadshow 1.15 | six name functions work, see [above](#getaddrinfo-needs-a-socket-type-and-a-numeric-port) |
 | `usergroup.library` | new file | 4.30 (11.3.2009) | – | old file |
 | `update.library` | new file | 53.21 (11.10.2024) | – | not in the log |
 | `amisslmaster.library` | new file | 5.25 (12.10.2025) | AmiSSL 5.24 | with `amissl_v360.library` |
 | `Generic_usb.driver` (AmigaInput) | new file | 53.9 (13.3.2024) | crashes when a gamepad is plugged in again; unequal axes | – |
-| MUI | 21.210 | 21.227 | "MUI v5 20210831" | not installed over 21.210, see [above](#what-the-installer-does-and-what-it-skips) |
+| MUI | 21.210 | 21.227 | "MUI v5 20210831" | not installed over 21.210, see [above](#steps-and-conditions-of-the-installer) |
 
 ### Preferences and Tools
 
@@ -272,7 +284,7 @@ All seven kernels carry the same version and date, 29.7.2023. The A1222 gets non
 | Classic | 54.57 | none | `p96Config`; catalogs; description for an Ariadne network card | `BindDrivers` works again (stated) |
 | A1222 | **none** | none | own newlib.library | the log marks exec as not applicable. The installer copies the common modules and this newlib |
 
-## Not in the Change Log
+## Changes Missing from the Change Log
 
 The six name functions of bsdsocket.library are the most useful addition that the log does not mention. Most of the rest serves developers:[^unlisted]
 
@@ -283,7 +295,7 @@ The six name functions of bsdsocket.library are the most useful addition that th
 | exec | the command `copymemdma` and the counters behind it |
 | exec | one more line in the crash report, see [above](#crash-reports) |
 | exec | versions of built-in resources: `fsldma.resource` 53.4 → 54.10, `expansion.library`, `i2c.resource` and `acpi.resource` 54.1 |
-| dos | `HexToLongLong()` and `StrToLongLong()`; `HexToLong()` refuses values above 32 bits, see [above](#hextolong-is-stricter) |
+| dos | `HexToLongLong()` and `StrToLongLong()`; `HexToLong()` refuses values above 32 bits, see [above](#hextolong-refuses-values-above-32-bits) |
 | bsdsocket | six name functions |
 | usbsys | variable `VALIDATEIO`, checks the buffer of each request |
 | workbench | system information window, disk check |
@@ -296,7 +308,7 @@ The six name functions of bsdsocket.library are the most useful addition that th
 
 One change in the start-up code of the X5000 kernel looks odd. The function that switches the second-level cache on now waits in a loop as long as the control register reads back **the same** value that was written; the usual test is the opposite. On a board the loop evidently ends, because the update runs there, so probably some bits read back differently. No consequence is known.[^l2]
 
-## Change Log and Files Do Not Agree
+## Version Mismatches Between Change Log and Files
 
 `Date` and `AddDataTypes` are the rows to watch: the log promises a newer file than you get, and whether the listed correction is in the older one is not known. All version numbers that are not in this table agree.[^versions]
 
@@ -309,7 +321,7 @@ One change in the start-up code of the X5000 kernel looks odd. The function that
 | AmiSSL | 5.24 | 5.25 (12.10.2025) |
 | `IPrefs` | 53.33 | **not in the archive**; only its help text |
 
-## Not in the Update
+## Modules That Were Not Updated
 
 These files stay at an older level, and with them their defects:
 

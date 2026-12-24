@@ -1,25 +1,29 @@
 [← Home](../README.md) · [Updates and Releases](README.md)
 
-# Drivers and Network History — What Works Since When
+# Drivers and Network History — USB, Storage, File Systems, Network, Audio, Input
 
 <!-- type: reference -->
 
 > **Applies to**: AmigaOS 4.0 for Classic (2007) to AmigaOS 4.1 Final Edition Update 3 (2025)
 
-From AmigaOS 4.0 of 2007 to the updates of 2021, `getaddrinfo()` returned 0, which means success, and no address. It did so for every host name, because there was no code behind it: six functions of bsdsocket.library shared one stub. A program that trusted the return value went on to read through a NULL pointer. FE Update 3 filled all six in 2025, and its change log does not mention it.[^resolver]
+## Overview
 
-A change log alone will therefore not tell you what your program can use. Another example is USB sound, where one update brought the functions and the next one the transport, but no package has a driver for a sound card. The sections below follow USB, disks, file systems, network, audio and input from release to release and say where the files differ from the announcement.
+This article lists what changed in the drivers and the network software of AmigaOS from 4.0 (2007) to Final Edition Update 3 (2025): USB, disks, file systems, network, sound and input. For each module it gives the version in every release, what the change log says about it, and what was found in the file itself. The modules lie in `SYS:Kickstart`, `DEVS:`, `L:` and `LIBS:` of an installed system. How the parts work is explained elsewhere, in [The USB Stack](../09_devices/usb_stack.md), [Block Storage](../09_devices/block_storage.md), [bsdsocket.library](../10_networking/bsdsocket.md) and [Sound](../09_devices/ahi_audio.md).
 
-In the tables, "stated" is what a change log or read-me says; without a remark it is a claim that nobody here checked. FE is the Final Edition, "4.1 U3" the update of 2011 and "FE U3" that of 2025. Dates are in the [Release Matrix](release_matrix.md).
+## How to Read the Tables
 
-## What Improved
+- FE is the Final Edition. "4.1 U3" is the update of 2011, "FE U3" that of 2025. Dates are in the [Release Matrix](release_matrix.md).
+- "Stated" is what a change log or read-me says. Without a remark it is a claim that nobody here checked.
+- A change log alone does not tell you what your program can use. `getaddrinfo()` got its code in FE U3, and the log does not mention it; for USB sound one update brought the functions and the next one the transport, but no package has a driver for a sound card. Where file and announcement differ, the text says so.
+
+## Improvements
 
 If you are deciding on an update: USB, encryption and sockets gained most in FE Update 3, disks in FE Update 2.[^improved]
 
 | Topic | Since |
 |---|---|
 | USB 2.0 through an EHCI (Enhanced Host Controller Interface) driver; not on Classic Amigas | 4.1 U3 |
-| Isochronous USB transfers, needed for sound and video devices, see [below](#usb-sound-the-path-is-there-the-driver-is-not) | functions of the stack: FE U2; EHCI driver: FE U3 |
+| Isochronous USB transfers, needed for sound and video devices, see [below](#isochronous-transfers-and-usb-sound) | functions of the stack: FE U2; EHCI driver: FE U3 |
 | USB devices that do not follow the standard: repeated resets, ports switched off and on | FE U3 |
 | Media Toolbox handles disks above 2 TB. This is the partitioning tool, not the file systems, see [below](#storage) | FE U1 |
 | SATA of the P5040 and A1222, change of media | FE U2 |
@@ -29,7 +33,7 @@ If you are deciding on an update: USB, encryption and sockets gained most in FE 
 | Encryption: AmiSSL 5 instead of 3.7 of 2006 | FE U3 |
 | Up to 24 more serial ports on PCI cards | FE U2 |
 
-## What Was Fixed
+## Fixed Defects
 
 By the change logs:
 
@@ -43,13 +47,13 @@ By the change logs:
 | Network drivers kept waiting requests at `S2_OFFLINE` and reported wrong event codes | four Ethernet drivers, FE U3 |
 | Crashes when a gamepad is removed and plugged in again | Generic_USB.driver 53.9, FE U3 |
 
-## What Stayed or Became Broken
+## Open Defects and Regressions
 
-F3 can cost you data. The first row can cost you the USB stack right after an update.[^broken]
+Two rows need attention before you install or partition anything: F3 can destroy data, and the first row can stop the USB stack right after an update.[^broken]
 
 | Topic | State |
 |---|---|
-| **New in FE U3:** `usbsys.device` 53.31 can crash on a file with a long line in `DEVS:USB/fdclasses`, for example an icon | regression, see [below](#one-icon-stops-the-usb-stack) |
+| **New in FE U3:** `usbsys.device` 53.31 can crash on a file with a long line in `DEVS:USB/fdclasses`, for example an icon | regression, see [below](#usb-stack-crash-on-long-lines-in-fdclasses) |
 | [F3](../13_diagnostics/known_defects.md#f3-smartfilesystem-above-2-tib): SmartFilesystem 1.293 (Enhancer Software) writes to wrong blocks above 2 TiB: **data loss** | open; 1.290 of AmigaOS was not tested, and no package after 4.1 U5 contains a changed SmartFilesystem for hard disks |
 | [F4](../13_diagnostics/known_defects.md#f4-other-limits-above-2-tib): wrong geometry from `mounter.library`; read errors of `usbdisk.device` | mounter.library is not in FE U3: open. massstorage.usbfd is newer (53.86); not retested |
 | [N1](../13_diagnostics/known_defects.md#n1-name-functions-without-code): name functions without code | **fixed** in bsdsocket.library 4.370 |
@@ -62,7 +66,35 @@ F3 can cost you data. The first row can cost you the USB stack right after an up
 
 ## USB
 
-### One Icon Stops the USB Stack
+### USB Module Versions
+
+| Module | 4.0 | 4.1 U2 | 4.1 U3 | 4.1 U4 | FE | FE U1 | FE U2 | FE U3 |
+|---|---|---|---|---|---|---|---|---|
+| `usbsys.device` | 52.8 | 53.6 | 53.11 | 53.12 | · | X5000: 53.14 | 53.22 | 53.31 |
+| `ehci.usbhcd` | – | – | 53.15 | 53.17 | 53.18 | 53.24 | 53.26 | 53.42 |
+| `ohci.usbhcd` | ? | ? | 53.18 | 53.19 | · | 53.21 | 53.22 | 53.24 |
+| `uhci.usbhcd` | ? | ? | 53.7 | 53.12 | 53.13 | · | 53.15 | 53.16 |
+| `hub.usbfd` | 52.4 | 53.6 | 53.8 | · | 53.10 | · | 53.11 | 53.20 |
+| `hid.usbfd` | 52.6 | 53.2 | 53.7 | 53.8 | 53.12 | · | 53.14 | 53.23 |
+| `massstorage.usbfd` | 52.9 | 53.6 | 53.13 | · | 53.39 | 53.83 | 53.84 | 53.86 |
+| `bootkeyboard.usbfd` | 52.3 | · | · | · | · | · | · | 52.9 |
+| `bootmouse.usbfd` | 52.2 | 53.1 | · | · | 53.2 | 53.3 | · | 53.9 |
+| `camdmidi.usbfd` | – | – | – | – | 53.5 | · | 53.6 | 53.7 |
+| `ptp.usbfd` (cameras) | – | 53.8 | · | · | 53.9 | · | · | · |
+
+A dot means that the package has no newer file. "X5000" marks a version on the X5000 disc that is not in the FE U1 archive. "?" stands for files that are not on the discs examined, which are for Classic Amigas; 4.0 had `highway.usbhcd` for a Zorro card.[^versions]
+
+### USB Changes by Release
+
+| Release | Changes, by the change logs |
+|---|---|
+| 4.1 U3 | USB 2.0. On the Sam460ex EHCI and OHCI cannot work at the same time because of an error in the chip; EHCI wins |
+| 4.1 U4 | "Fixed several USB issues" |
+| FE U1 | EHCI: PCI cards were ignored on machines with a built-in controller. Mouse: one kind of Logitech receiver. OHCI: packets of length zero |
+| FE U2 | stack: new interface to the host controller drivers (version 2), functions for isochronous transfers, single drivers can be stopped with `USBCtrl`, restart although programs hold locks, new detach logic, log switches. EHCI: soft retries for slow devices. Hub: power returns after an overcurrent. Mass storage: disks that report a failed inquiry although it succeeded |
+| FE U3 | EHCI: isochronous transfers, error recovery for USB 1 devices. Stack: tracing, several products per driver description. HID (human interface devices): keyboards that report any number of keys, tablets. Mass storage: more sectors per track if the cylinder number is too large; two ports were freed twice |
+
+### USB Stack Crash on Long Lines in `fdclasses`
 
 At start the stack reads the driver descriptions in `DEVS:USB/fdclasses`, and it reads **every** file there, also icons. An icon is binary data, so its first "line" can be long. In the case that brought the defect to light it was a third-party icon with 9418 bytes up to the first line end.[^icon]
 
@@ -83,7 +115,7 @@ If you write a USB driver, do not install an icon there.
 
 The same start revealed a second weak point, `hid.usbfd` 53.23 crashing when `nonvolatile.library` cannot be opened. That happens in an emulator without NVRAM and is not expected on a real board; see [Regressions](regressions.md#hidusbfd-5323-without-nonvolatilelibrary).
 
-### USB Sound: the Path Is There, the Driver Is Not
+### Isochronous Transfers and USB Sound
 
 An isochronous transfer has a reserved time slot in each frame and no repetition after an error. Sound and video devices need it, and it came in two halves:[^iso]
 
@@ -96,7 +128,7 @@ An isochronous transfer has a reserved time slot in each frame and no repetition
 
 A program for FE U2 finds the functions, but on an EHCI controller, the only kind inside an X5000, nothing seems to carry the transfers. With FE U3 the path is complete, and a user who plugs in a USB sound card still hears nothing without a driver from elsewhere. Whether the transfers work was not tested.
 
-### Checking Buffers While You Write a Driver
+### Debug Switches of the USB Stack
 
 FE U3 brought a switch that its change log does not mention. `VALIDATEIO` makes the stack look at the buffer of each request: it reads the page attributes of the first and the last byte when the request is sent, and refuses it if one of the two pages is not mapped or not open to user programs. That finds NULL and wild pointers. It cannot find a buffer that is too short, that was freed while its page is still mapped, or that is freed after the request was sent.[^switches]
 
@@ -107,37 +139,9 @@ FE U3 brought a switch that its change log does not mention. `VALIDATEIO` makes 
 
 The switches are environment variables below `usb/system/`, for example `ENV:usb/system/VALIDATEIO`; the value 1 turns them on.
 
-### Versions
-
-| Module | 4.0 | 4.1 U2 | 4.1 U3 | 4.1 U4 | FE | FE U1 | FE U2 | FE U3 |
-|---|---|---|---|---|---|---|---|---|
-| `usbsys.device` | 52.8 | 53.6 | 53.11 | 53.12 | · | X5000: 53.14 | 53.22 | 53.31 |
-| `ehci.usbhcd` | – | – | 53.15 | 53.17 | 53.18 | 53.24 | 53.26 | 53.42 |
-| `ohci.usbhcd` | ? | ? | 53.18 | 53.19 | · | 53.21 | 53.22 | 53.24 |
-| `uhci.usbhcd` | ? | ? | 53.7 | 53.12 | 53.13 | · | 53.15 | 53.16 |
-| `hub.usbfd` | 52.4 | 53.6 | 53.8 | · | 53.10 | · | 53.11 | 53.20 |
-| `hid.usbfd` | 52.6 | 53.2 | 53.7 | 53.8 | 53.12 | · | 53.14 | 53.23 |
-| `massstorage.usbfd` | 52.9 | 53.6 | 53.13 | · | 53.39 | 53.83 | 53.84 | 53.86 |
-| `bootkeyboard.usbfd` | 52.3 | · | · | · | · | · | · | 52.9 |
-| `bootmouse.usbfd` | 52.2 | 53.1 | · | · | 53.2 | 53.3 | · | 53.9 |
-| `camdmidi.usbfd` | – | – | – | – | 53.5 | · | 53.6 | 53.7 |
-| `ptp.usbfd` (cameras) | – | 53.8 | · | · | 53.9 | · | · | · |
-
-A dot means that the package has no newer file. "X5000" marks a version on the X5000 disc that is not in the FE U1 archive. "?" stands for files that are not on the discs examined, which are for Classic Amigas; 4.0 had `highway.usbhcd` for a Zorro card.[^versions]
-
-### What the Change Logs Say
-
-| Release | Changes |
-|---|---|
-| 4.1 U3 | USB 2.0. On the Sam460ex EHCI and OHCI cannot work at the same time because of an error in the chip; EHCI wins |
-| 4.1 U4 | "Fixed several USB issues" |
-| FE U1 | EHCI: PCI cards were ignored on machines with a built-in controller. Mouse: one kind of Logitech receiver. OHCI: packets of length zero |
-| FE U2 | stack: new interface to the host controller drivers (version 2), functions for isochronous transfers, single drivers can be stopped with `USBCtrl`, restart although programs hold locks, new detach logic, log switches. EHCI: soft retries for slow devices. Hub: power returns after an overcurrent. Mass storage: disks that report a failed inquiry although it succeeded |
-| FE U3 | EHCI: isochronous transfers, error recovery for USB 1 devices. Stack: tracing, several products per driver description. HID (human interface devices): keyboards that report any number of keys, tablets. Mass storage: more sectors per track if the cylinder number is too large; two ports were freed twice |
-
 ## Storage
 
-**"More than 2 TB" in FE U1 is a trap.** The tool can create such partitions, but SFS and the mounter did not handle them correctly in the tests behind F3 and F4. Limits by file system are in [Disks and Partitions](../09_devices/disks_and_partitions.md#large-disks).
+**Do not rely on the "more than 2 TB" of FE U1.** It applies to the partitioning tool. The tool can create such partitions, but SFS and the mounter did not handle them correctly in the tests behind F3 and F4. Limits by file system are in [Disks and Partitions](../09_devices/disks_and_partitions.md#large-disks).
 
 FE U3 contains no disk driver, no mounter.library and no diskio.library. Everything about disks is at the level of FE U2, apart from USB disks. If you own an X5000, check which SATA driver it runs. The driver got a new name in FE U2, and the kicklayout must name the new one; an X5000 disk with the kernel of FE U3 was still running `p5020sata.device` 54.69.[^storage]
 
@@ -174,7 +178,9 @@ None of these files is in FE U3. The catalog with measured limits is in [File Sy
 
 ## Network
 
-### The Resolver: Two Traps, One on Each Side of 4.370
+### Name Functions: `getaddrinfo()` in 4.307 and 4.370
+
+The six newer functions that translate names into addresses, `getaddrinfo()` among them, work from bsdsocket.library 4.370 of FE U3 on. In every older version they share one stub that returns 0, which means success, but no address; a program that trusts the result goes on to read through a NULL pointer.
 
 bsdsocket.library stood still from February 2012 to September 2025. Its interface has the same size in 4.307 and 4.370, 672 bytes, but not the same content:[^resolver]
 
@@ -187,7 +193,7 @@ bsdsocket.library stood still from February 2012 to September 2025. Its interfac
 | `getnameinfo()` with this entry | not called | "127.0.0.1", "80" |
 | `gai_strerror(EAI_NONAME)` | NULL | a text |
 
-The first trap is the return value of the old version, which claims success. The version check must be yours:
+So check the version before the call:
 
 ```c fragment
 /* excerpt: base and interface are open; error, host and port are set.
@@ -201,9 +207,9 @@ if (list == NULL)
     /* old library or no result: use gethostbyname() and copy the data */;
 ```
 
-The second trap is in the new version: set `ai_socktype`, and pass the port as a number. `SBTC_HAVE_GETHOSTADDR_R_API` is another test: 4.307 does not know the tag, 4.370 answers TRUE.
+In 4.370 itself, set `ai_socktype`, and pass the port as a number. `SBTC_HAVE_GETHOSTADDR_R_API` is another test: 4.307 does not know the tag, 4.370 answers TRUE.
 
-Whether a version between the two, published elsewhere, has the functions is not known. Eighteen slots of 4.370 still share one function, but none of the six above. More on versions: [bsdsocket.library](../10_networking/bsdsocket.md#functions-that-exist-and-do-nothing).
+Whether a version between the two, published elsewhere, has the functions is not known. Eighteen slots of 4.370 still share one function, but none of the six above. More on versions: [bsdsocket.library](../10_networking/bsdsocket.md#functions-without-code).
 
 ### Roadshow
 
@@ -218,7 +224,7 @@ Whether a version between the two, published elsewhere, has the functions is not
 
 ### Ethernet Drivers
 
-A protocol stack notices that a card went offline when the driver returns its waiting requests. Until FE U3, the four drivers in the first rows kept them. Now `S2_OFFLINE` returns them, `S2_ONLINE` and `S2_OFFLINE` set `ios2_WireError`, and `S2_EVENT` requests can be aborted, as the standard asks; see [SANA-II Network Drivers](../10_networking/sana2_drivers.md#pitfalls).
+A protocol stack notices that a card went offline when the driver returns its waiting requests. Until FE U3, the four drivers in the first rows kept them. Now `S2_OFFLINE` returns them, `S2_ONLINE` and `S2_OFFLINE` set `ios2_WireError`, and `S2_ONEVENT` requests can be aborted, as the standard asks; see [SANA-II Network Drivers](../10_networking/sana2_drivers.md#keeping-requests-on-s2_offline).
 
 FE U2 had worked on the speed of the two Realtek drivers. Outgoing packets are kept in a list of their own, and interrupts are masked while one is handled, which the log calls "a nice speed increase". It also cured an error: packets after the first one of a burst were not offered to the reader of unknown packet types.
 
@@ -274,7 +280,7 @@ A touch screen, or the tablet of a virtual machine, may behave differently after
 | `serial.device` | 52.1; FE: 53.9; X5000 disc, FE U1: 54.1; FE U2: 54.6 | FE U1: Pegasos II. FE U2: PCI cards with 16C550 chips; A1222; handshake errors; crash at expunge |
 | `timer.device` | 52.4; 53.1; FE: 53.2; FE U2: 53.4 | A1222 |
 
-## Announced and Shipped
+## Version Mismatches Between Change Log and Archive
 
 Quote the version of the file, not of the log, in a bug report. For the modules of this article the two disagree four times; IPrefs, ContextMenus and `datatypes.library` have such differences too, see [Graphics and GUI History](graphics_gui_history.md#workbench-and-its-libraries).[^versions]
 

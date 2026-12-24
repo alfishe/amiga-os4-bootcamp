@@ -1,18 +1,26 @@
 [← Home](../README.md) · [Updates and Releases](README.md)
 
-# Final Edition and FE Update 1 — What Each Disc and Archive Contains
+# Final Edition and FE Update 1 — Changes Library by Library
 
 <!-- type: reference -->
 
 > **Applies to**: AmigaOS 4.1 Final Edition (2014), Final Edition for the X5000 (November 2016), Final Edition Update 1 (December 2016)
 
-An error report says "4.1 Final Edition Update 1". On an X5000 that means a C library of 2016 and a USB stack of 2015. On every other machine the C library is from 2014, and the USB stack was five years old when the update appeared. Both systems call themselves by the same release name, and even the version number of version.library is the same. Every program linked with newlib uses the C library of the system, so an error that appears only on the X5000 may come from this difference and not from the hardware.
+## Overview
 
-The Final Edition of 2014 was no uniform product either. Its three discs that we could compare carry different builds of files with the same name, and one of them brings a library that the others have dropped. This article shows what the Final Edition changed against 4.1 Update 6, how its discs differ, what FE Update 1 brought on top, and what its installer can leave undone. Package dates and prerequisites are in the [Release Matrix](release_matrix.md), the steps before in [4.0 to Update 6](os40_to_update6.md), and the step after in [What Update 2 Changed](../00_overview/update2_changes.md).
+AmigaOS 4.1 Final Edition is the complete system that was published on disc in December 2014, two years after Update 6; FE Update 1 followed as an archive in December 2016, and the X5000 got a disc of its own with that level a month before. This article lists module by module what the Final Edition changed against 4.1 Update 6, how its discs differ, what FE Update 1 brought on top, and what its installer can leave undone. Package dates and prerequisites are in the [Release Matrix](release_matrix.md), the steps before in [4.0 to Update 6](os40_to_update6.md), and the step after in [What Update 2 Changed](../00_overview/update2_changes.md).
+
+## Same Release Name, Different Modules
+
+"4.1 Final Edition Update 1" does not name one set of files. On an X5000 it means a C library of 2016 and a USB stack of 2015. On every other machine the C library is from 2014, and the USB stack was five years old when the update appeared. Both systems call themselves by the same release name, and even the version number of version.library is the same; see [Newer on the X5000 Disc](#newer-on-the-x5000-disc-not-in-the-archive).
+
+Every program linked with newlib uses the C library of the system, so an error that appears only on the X5000 may come from this difference and not from the hardware. In a bug report, give the version of the module and not only the release.
+
+The Final Edition of 2014 was no uniform product either. The three discs compared here carry different builds of files with the same name, and one of them brings a library that the others have dropped.
 
 ## Final Edition Against 4.1 Update 6
 
-graphics.library swallowed its neighbors. It grew from 177 KB to 846 KB and took over rtg.library, Picasso96API and layers.library, which no longer exist as files. A tool that looks for these files, or replaces them, fails. A program that opens them by name does not notice, because `graphics.library.kmod` contains six libraries, these three among them ([The Graphics Stack](../06_graphics/graphics_stack.md)). The functions of Picasso96 continue in graphics.library under new names, see [Graphics Evolution](../06_graphics/graphics_evolution.md).
+The largest change is in graphics.library. It grew from 177 KB to 846 KB and took over rtg.library, Picasso96API and layers.library, which no longer exist as files. A tool that looks for these files, or replaces them, fails. A program that opens them by name does not notice, because `graphics.library.kmod` contains six libraries, these three among them ([The Graphics Stack](../06_graphics/graphics_stack.md)). The functions of Picasso96 continue in graphics.library under new names, see [Graphics Evolution](../06_graphics/graphics_evolution.md).
 
 The console device nearly tripled in size, and the RAM disk was rewritten. In dos, slots that were empty in 53.112 work in 53.157, so test for V53.157 or the version in the autodoc.
 
@@ -130,7 +138,7 @@ The archive has new USB drivers, but leaves usbsys.device and usbresource.librar
 
 | Module | FE | FE U1 | Stated | In the files |
 |---|---|---|---|---|
-| locale | 53.7 | 54.2 | catalogs are also searched in `CURRDIR:` | it works, with a side effect, see [below](#your-programs-texts-now-depend-on-the-current-directory) |
+| locale | 53.7 | 54.2 | catalogs are also searched in `CURRDIR:` | it works, with a side effect, see [below](#localelibrary-542-catalogs-from-currdir) |
 | diskfont | 53.5 | 53.9 | a bug **of 53.8** created duplicate `.otag` files; run `SYS:System/FixFonts` once | 61 KB → 53 KB |
 | amigaguide | 53.3 | 53.8 | leaks; access to freed structures; longer paths | – |
 | codesets | 6.18 | 6.20 | link to a log | a table for Windows-1258 |
@@ -151,9 +159,9 @@ The archive has new USB drivers, but leaves usbsys.device and usbresource.librar
 
 The log also covers amigaguide.datatype, picture.datatype, text.datatype, AsyncWB, ClickToFront, ContextMenus, NotePad, WBStartup, Workbench preferences and seven localizations.
 
-### Your Program's Texts Now Depend on the Current Directory
+### locale.library 54.2: Catalogs from `CURRDIR:`
 
-Since locale.library 54.2, catalogs are also searched in `CURRDIR:`. That works, and it has a side effect that will puzzle translators. Here is a catalog in the drawer `T:kbl/Catalogs/<language>/`, opened by name with a foreign built-in language. The first two rows are for a name that was never opened before:[^catalog]
+Since locale.library 54.2, catalogs are also searched in `CURRDIR:`. That works, but the texts of a program now depend on the current directory. Here is a catalog in the drawer `T:kbl/Catalogs/<language>/`, opened by name with a foreign built-in language. The first two rows are for a name that was never opened before:[^catalog]
 
 | Current directory of the process | `OpenCatalog()` |
 |---|---|
@@ -165,7 +173,7 @@ The result depends on the directory from which a program is started, and a drawe
 
 The installer of the update itself assigns `CURRDIR:` to `LOCALE:`, with the comment that this is for locale.library below 53.8. That shows the problem which the change solves.
 
-## The X5000 Disc and the Archive
+## The X5000 Disc Compared with the Archive
 
 The disc of 28 November 2016 is a complete Final Edition with the level of FE Update 1. Outside of MUI, 56 program files are byte for byte the same in both packages, among them dos, graphics, intuition, console, con-handler, elf, massstorage, ram-handler, datatypes, locale and Warp3D; so are 133 files of MUI. The rest differs in three ways.[^x5000]
 
@@ -226,17 +234,7 @@ These cases were worked out from the installation script, the change log and the
 | Update installed on a system before the Final Edition | the script does not test the version | compare with the [Release Matrix](release_matrix.md#recognize-a-release) |
 | X5000 with this archive | no X5000 kernel in it; the common modules would replace equal or newer files | do not install it; the disc has this level |
 
-## Which Files Belonged to Which Package
-
-| Package | Media version | Kernel | version.library |
-|---|---|---|---|
-| Final Edition, Pegasos II disc | 53.54 (28.10.2014) | 53.70 (16.10.2014) | 53.14 (8.10.2014) |
-| Final Edition, Sam460ex disc | 53.58 | 53.70 (16.10.2014) | 53.14 (8.10.2014) |
-| Final Edition, Classic disc | 53.71 | 53.70 (16.10.2014) | 53.14 (8.10.2014) |
-| Final Edition, X5000 disc | 53.25 (28.11.2016) | 53.89 (28.11.2016) | 53.15 (7.5.2016) |
-| FE Update 1 archive | ChangeLog 1.10 (21.12.2016) | 53.89 (28.11.2016) | 53.15 (28.12.2016) |
-
-The Classic image was written in May 2015 and has one file that is newer than 2014; see the [Release Matrix](release_matrix.md#releases).[^media]
+## Known Defects of This Level
 
 Defects that were found on this level are collected in [Known Defects](../13_diagnostics/known_defects.md), and the classes of hangs in [Diagnosing Hangs](../13_diagnostics/diagnosing_hangs.md). A defect found there on the X5000 disc is likely on other machines with the archive when the module is one of the identical files, and open when it is in the table of [newer modules](#newer-on-the-x5000-disc-not-in-the-archive).
 
@@ -266,10 +264,9 @@ Defects that were found on this level are collected in [Known Defects](../13_dia
 - [Graphics Evolution](../06_graphics/graphics_evolution.md)
 
 [^fe]: Version strings, interface tables and code of the files on the discs, compared with the packages before. Many modules were rebuilt with another compiler between 2012 and 2016, so counts of changed functions are given only where they mean something.
-[^discs]: The discs for Pegasos II (53.54), Sam460ex (53.58) and Classic (53.71), compared file by file. Which versions the statements of FE Update 1 mean is our conclusion.
+[^discs]: The discs for Pegasos II (53.54), Sam460ex (53.58) and Classic (53.71), compared file by file. The last two numbers come from the names of the images. Which versions the statements of FE Update 1 mean is our conclusion.
 [^pegasos]: Files and `install.py` of the disc. Its list of network hardware names the on-board 100 Mbit port with `via-rhine.device` and has no entry for the gigabit port. That the old Picasso96API file is never loaded is our conclusion.
 [^u1]: FE Update 1 archive, ChangeLog 1.10, against the modules of the same archive and of the Final Edition discs. That the log is written for users of AmiUpdate is our conclusion.
 [^catalog]: A test program on the emulated X5000 with FE Update 1, locale.library 54.2. The comment about `CURRDIR:` is in `install.py`. The advice to flush memory is our conclusion.
 [^x5000]: Comparison of the files in both packages. The release string of the first build of version.library was also read in the running system.
 [^install]: The causes in the first, third and fourth row are partly our conclusion from the files.
-[^media]: Version strings of the files. The media versions of the Sam460ex and Classic discs come from the names of the images.

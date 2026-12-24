@@ -1,20 +1,81 @@
 [← Home](../README.md) · [Networking](README.md)
 
-# bsdsocket.library — Your Sockets Belong to a Library Base
+# bsdsocket.library — Sockets, WaitSelect(), Several Processes
 
 <!-- type: concept -->
 
 > **Applies to**: AmigaOS 4.1 FE with bsdsocket.library 4.307 (Roadshow); other versions are marked
 
-A server written for Linux is ported in an afternoon. The accept loop works. Then each connection is moved into a worker process, as one would use a thread, and `recv()` in the worker fails with error 13, "Permission denied". The socket is fine. The worker used the library base of its parent, and on AmigaOS a socket descriptor belongs neither to the system nor to the program. It belongs to a *library base*, and the base belongs to one process.
+## Overview
 
-No kernel here knows about sockets. bsdsocket.library is an ordinary shared library that contains a complete TCP/IP stack, and the base that `OpenLibrary()` returns is a private object with a descriptor table, an error number and signal masks. That explains most of what surprises a newcomer. A descriptor means nothing to dos.library, and another process needs a hand-over call to get it. Closing the library closes the sockets; *not* closing it leaves them open after the program has ended. And because a process can only sleep in one place, waiting for the network and waiting for Exec signals is a single call, `WaitSelect()`.
+bsdsocket.library is the network programming interface of AmigaOS 4. A program that wants to look up a host name, connect to a server, or offer a service on the network opens this library and calls its functions. They are the *Berkeley sockets* known from Linux, macOS and Windows: `socket()`, `connect()`, `send()`, `recv()`, `accept()`. If you have written a network program elsewhere, most of the calls look familiar.
 
-The stack on AmigaOS 4 is **Roadshow** by Olaf Barthel, derived from the 4.4BSD-Lite2 network code, with the programming interface of AmiTCP 4 plus extensions. It speaks IPv4 only. Besides `AF_INET` there is one other family, `AF_ROUTE` (17), which takes only raw sockets and carries routing messages, not network traffic.[^stack]
+What differs is where the sockets live. On Linux they belong to the kernel. No kernel here knows about sockets: bsdsocket.library is an ordinary shared library that contains a complete TCP/IP stack. `OpenLibrary()` returns a *library base*, a private object with a table of socket descriptors, an error number and signal masks, and this base belongs to one process.
+
+That explains most of what surprises a newcomer. Port a Linux server that hands each connection to a worker thread, and `recv()` in the worker fails with error 13, "Permission denied": the worker used the base of its parent. Closing the library closes the sockets; *not* closing it leaves them open after the program has ended. And because a process can only sleep in one place, waiting for the network and waiting for signals of the system is a single call, `WaitSelect()`.
+
+The stack on AmigaOS 4 is **Roadshow** by Olaf Barthel, derived from the 4.4BSD-Lite2 network code, with the programming interface of AmiTCP 4 plus extensions. It speaks IPv4 only.[^stack]
+
+You should know what a process and a signal are ([Tasks and Scheduling](../03_exec/tasks_and_scheduling.md)) and how a library is opened ([Libraries and Interfaces](../03_exec/libraries_and_interfaces.md)). The drivers below the stack are the subject of [SANA-II Drivers](sana2_drivers.md).
 
 ---
 
-## Four Processes and a Private Base
+## Basic Use
+
+This function connects to a host, sends a request and counts the bytes of the answer. Linked with `-lauto`, the program gets `ISocket` opened before `main()` and closed at its end.
+
+```c
+#include <string.h>
+#include <proto/bsdsocket.h>
+
+/* Returns the number of bytes received, or -1 if there was no connection. */
+LONG fetch(STRPTR name, UWORD port, STRPTR request)
+{
+    struct hostent *host = ISocket->gethostbyname(name);   /* name to address */
+    struct sockaddr_in to;
+    char part[1024];
+    LONG fd, n, total = -1;
+
+    if (host == NULL)
+        return -1;
+    memset(&to, 0, sizeof to);
+    to.sin_len = sizeof to;
+    to.sin_family = AF_INET;                               /* IPv4 */
+    to.sin_port = htons(port);
+    memcpy(&to.sin_addr, host->h_addr, sizeof to.sin_addr);
+
+    fd = ISocket->socket(AF_INET, SOCK_STREAM, 0);         /* a TCP socket */
+    if (fd < 0)
+        return -1;
+    if (ISocket->connect(fd, (struct sockaddr *)&to, sizeof to) == 0 &&
+        ISocket->send(fd, request, strlen(request), 0) == (LONG)strlen(request)) {
+        total = 0;
+        while ((n = ISocket->recv(fd, part, sizeof part, 0)) > 0)
+            total += n;                                    /* 0: the peer has closed */
+    }
+    ISocket->CloseSocket(fd);                              /* not close() */
+    return total;
+}
+```
+
+All calls here *block*: the process sleeps until there is a result. `recv()` returns what has arrived, which can be less than you asked for, so it belongs into a loop. A server with several clients is in the [complete example](#complete-example-an-echo-server).
+
+### Which Interface for Which Program?
+
+| You want | Use |
+|---|---|
+| a client with one connection and no window | blocking calls of `ISocket`, or newlib sockets |
+| source that also compiles on Linux | [newlib sockets](#newlib-sockets) |
+| a server, or a window together with connections | `ISocket` with [`WaitSelect()`](#waiting-waitselect-and-events) |
+| a connection from a program that only knows files | the `TCP:` device, see [below](#structure-of-the-stack) |
+| a server that is needed now and then | the [superserver](#servers-on-demand) |
+| encrypted connections, HTTPS | AmiSSL on top of a socket; versions in [Drivers and Network History](../16_updates/drivers_network_history.md#amissl) |
+
+Do **not** use sockets between two programs on the same machine if both are yours: an Exec message carries a pointer without a copy ([Messages and Signals](../03_exec/messages_and_signals.md)). And a protocol that is not IP needs the [network driver](sana2_drivers.md) itself.
+
+---
+
+## Structure of the Stack
 
 ```mermaid
 flowchart TB
@@ -33,7 +94,7 @@ flowchart TB
     ST -->|"queued I/O requests"| DR["SANA-II driver<br/>p50x0_eth.device"]
 ```
 
-A program can use both interfaces, but they do not share descriptors; what is known about the way through newlib.library is in [newlib Sockets](#newlib-hides-the-rule).
+The picture shows two processes, each with a base of its own, and below them the one stack that serves all. A program can also use the sockets of the C library newlib, but the two interfaces do not share descriptors; see [newlib Sockets](#newlib-sockets).
 
 The library is loaded from `LIBS:` when something opens it first. On an X5000 that happened before the Workbench appeared, and the network driver followed a little later, loaded by `AddNetInterface` in `S:Network-Startup`. The library starts four processes, all at priority 0. Their names tell most of what they do:[^processes]
 
@@ -46,11 +107,11 @@ The library is loaded from `LIBS:` when something opens it first. On an X5000 th
 
 `TCP:` is a DOS device added when the library starts. `TCP:host/port` opens a connection, `TCP:port` accepts one, and any program that can read a file can use it.
 
-Interfaces, drivers and the files in `DEVS:NetInterfaces` are the subject of [SANA-II Drivers](sana2_drivers.md).
+Besides `AF_INET`, the family of IPv4, the stack has one other family, `AF_ROUTE` (17), which takes only raw sockets and carries routing messages, not network traffic.[^stack]
 
 ---
 
-## The Library Base Is the State
+## The Library Base and Its State
 
 ### One Base per Process, Not per Opener
 
@@ -149,9 +210,9 @@ After −1 the descriptor sets are not modified, so every bit you set is still s
 
 Treat the timeout as approximate and do not build a clock from it: 200 ms came back after 181 and 183 ms in two runs under emulation. `WaitSelect()` needs about 4000 bytes of stack.
 
-### Socket Events Report Changes, Not States
+### Socket Events
 
-The alternative needs no descriptor sets. Allocate a signal, set it with `SBTC_SIGEVENTMASK`, and select events per socket with `setsockopt(fd, SOL_SOCKET, SO_EVENTMASK, ...)`. When the signal arrives, call `GetSocketEvents()` until it returns −1; each call names a socket and its event bits. The signal can be part of a normal `Wait()`.
+The alternative needs no descriptor sets, but it reports changes and not states. Allocate a signal, set it with `SBTC_SIGEVENTMASK`, and select events per socket with `setsockopt(fd, SOL_SOCKET, SO_EVENTMASK, ...)`. When the signal arrives, call `GetSocketEvents()` until it returns −1; each call names a socket and its event bits. The signal can be part of a normal `Wait()`.
 
 The price is a stricter protocol. Look at the third row, observed over the loopback interface:[^events]
 
@@ -164,7 +225,7 @@ The price is a stricter protocol. Look at the third row, observed over the loopb
 
 Nobody reminds you of the 3 bytes. So read until `EWOULDBLOCK`. Since `FD_READ` can also arrive without data, the socket must be non-blocking. And an accepted socket does not inherit the event mask of the listener; set it again.
 
-### Which One
+### Choosing a Way to Wait
 
 | Program | Use |
 |---|---|
@@ -216,9 +277,9 @@ A server need not run all the time. The superserver runs the program named in `D
 
 ---
 
-## newlib Hides the Rule
+## newlib Sockets
 
-newlib offers `socket()`, `select()`, `gethostbyname()` and the rest without opening anything, and there the design that failed at the beginning of this article is allowed: a child process can use the parent's descriptor and create its own without preparation. These functions are entry points into newlib.library, which in turn seems to use bsdsocket.library.[^newlib]
+newlib, the C library, offers `socket()`, `select()`, `gethostbyname()` and the rest without opening anything. The rule "one base per process" does not show there: a child process can use the parent's descriptor and create its own without preparation. These functions are entry points into newlib.library, which in turn seems to use bsdsocket.library.[^newlib]
 
 The catch is that newlib has **its own numbers**. After standard input, output and error, the first socket is 3, while `ISocket` in the same process counts differently, and neither side knows the numbers of the other. Never pass a descriptor from one API to the other. `read()`, `write()` and `close()` work on newlib sockets; with `ISocket` use `recv()`, `send()` and `CloseSocket()`.
 
@@ -231,7 +292,9 @@ The catch is that newlib has **its own numbers**. After standard input, output a
 
 ---
 
-## Functions That Exist and Do Nothing
+## Functions Without Code
+
+Before bsdsocket.library 4.370 of FE Update 3, `getaddrinfo()` and five related functions exist, but have no code. Use `gethostbyname()` if your program shall run on older systems.
 
 A header newer than the library is a real risk here. The SDK interface header dates from 2016 or later; the library up to FE Update 2, version 4.307, is from 2012. The gap has a nasty form, because the missing functions do not crash. They return 0, and for `getaddrinfo()` that means success:[^gaps]
 
@@ -265,7 +328,7 @@ One default differs from its documentation. The autodoc says that names are tran
 
 ---
 
-## Complete Example
+## Complete Example: An Echo Server
 
 An echo server for up to 16 clients in one loop. A child process with its own base tests it over the loopback interface; its end, reported by dos.library as a signal, stops the server. Build with `ppc-amigaos-gcc -mcrt=newlib echo.c -lauto`. If all goes well, it prints `echo correct`.[^example]
 
@@ -485,9 +548,21 @@ One simplification: the server closes a connection as soon as `recv()` returns 0
 
 ---
 
-## Pitfalls
+## Best Practices
 
-### 1. Ending Without CloseLibrary()
+1. Open the library once in every process that uses sockets, and close it on every exit path.
+2. Read `Errno()` directly after the call that failed, or link your variable with `SBTC_ERRNOPTR`.
+3. Fill in the descriptor sets and the signal mask again before each `WaitSelect()`, and look at them only if the result is not negative.
+4. Make sockets non-blocking in an event loop, and read until `EWOULDBLOCK` when you use socket events.
+5. Hand a socket over with `ReleaseSocket()` and `ObtainSocket()`, never as a number of your own base.
+6. Test the version of the library before you call `getaddrinfo()`.
+7. Use `htons()` and `htonl()`, although they change nothing on this processor.
+
+---
+
+## Pitfalls and Antipatterns
+
+### 1. The Orphaned Base: Ending Without CloseLibrary()
 
 ```c fragment
 struct SocketIFace *ISock = openSockets(&base);
@@ -496,19 +571,38 @@ if (error)
     exit(20);            /* wrong: base and sockets stay */
 ```
 
+```c fragment
+if (error)
+    rc = 20;             /* right: every path reaches the end */
+...
+closeSockets(base, ISock);
+return rc;
+```
+
 AmigaOS does not track resources, so the base and its sockets survive the program. Listening ports stay in use. Worse, the library finds a base by the address of the process, and addresses are reused. A later, unrelated program can run in a process at the same address, get the old base back, and fail at its first `socket()` because the descriptor table is still full. A shell command runs in the process of the shell, so there the next command must inherit the state every time.[^leak]
 
-Use one exit path that every error reaches, and close the library there. `-lauto` adds a destructor that closes it; it does not run when the program crashes.
+`-lauto` adds a destructor that closes the library; it does not run when the program crashes.
 
-### 2. Passing a Descriptor to a Worker
+### 2. The Borrowed Descriptor: Passing a Descriptor to a Worker
 
 ```c fragment
 IDOS->CreateNewProcTags(NP_Entry, worker, NP_UserData, fd, TAG_END);  /* wrong */
 ```
 
-In the worker's base this number is unused, or it is a different socket. Pass the number returned by `ReleaseSocket()`.
+```c fragment
+/* Right: the owner passes a number that every base understands ... */
+LONG id = ISocket->ReleaseSocket(fd, UNIQUE_ID);
+if (id != -1 &&
+    !IDOS->CreateNewProcTags(NP_Entry, worker, NP_UserData, id, TAG_END))
+    fd = ISocket->ObtainSocket(id, AF_INET, SOCK_STREAM, 0);  /* no worker: take it back */
 
-### 3. Reusing the Sets After an Error
+/* ... and the worker gets a descriptor of its own base. */
+fd = ISock->ObtainSocket(id, AF_INET, SOCK_STREAM, 0);
+```
+
+In the worker's base the number `fd` is unused, or it is a different socket.
+
+### 3. The Stale Set: Reading the Sets After an Error
 
 ```c fragment
 WaitSelect(n, &rd, ...);      /* wrong: result ignored */
@@ -516,15 +610,46 @@ if (FD_ISSET(fd, &rd))        /* still true after EINTR */
     recv(fd, ...);            /* blocks */
 ```
 
-### 4. Shared Bits in Break Mask and User Mask
+```c fragment
+if (WaitSelect(n, &rd, ...) > 0 && FD_ISSET(fd, &rd))   /* right */
+    recv(fd, ...);
+```
 
-If Ctrl-C is in both, it is reported as a user signal and `WaitSelect()` does not fail. That is legal and sometimes convenient, but code that waits for `EINTR` then never ends.
+After −1 the sets are what you put in, so every socket looks ready.
 
-### 5. "It Is Big-Endian, htons() Does Nothing"
+### 4. The Swallowed Ctrl-C: Shared Bits in Break Mask and User Mask
 
-Right, and that is why a forgotten `htons()` is invisible here and breaks the program on every little-endian system. Use the macros anyway.
+If Ctrl-C is in both, it is reported as a user signal and `WaitSelect()` does not fail. That is legal and sometimes convenient, but code that waits for `EINTR` then never ends. Leave the signal out of the user mask, or test for it there.
 
-### 6. What a Linux Programmer Expects
+### 5. The Invisible Error: Leaving Out htons()
+
+```c fragment
+to.sin_port = 80;            /* works here, wrong on every little-endian system */
+to.sin_port = htons(80);     /* right everywhere */
+```
+
+Network byte order is big-endian, and so is AmigaOS 4. That is why the forgotten macro is invisible here.
+
+---
+
+## Compared with Other Systems
+
+The interface comes from the 68k Amiga. AmigaOS up to 3.1 had no sockets of its own; the user installed a stack such as AmiTCP, and it brought bsdsocket.library. AmigaOS 4 delivers the stack with the system and keeps the interface.
+
+| | AmigaOS 4, `ISocket` | Linux | Windows, Winsock |
+|---|---|---|---|
+| The stack is in | a shared library | the kernel | the kernel |
+| Before the first call | `OpenLibrary()`, `GetInterface()` in each process | nothing | `WSAStartup()` |
+| A descriptor belongs to | the library base, so to one process | the process with all its threads | the process with all its threads |
+| Error number | `Errno()` | `errno` | `WSAGetLastError()` |
+| Close | `CloseSocket()` | `close()` | `closesocket()` |
+| Wait for network and system events | `WaitSelect()` with a signal mask | `epoll` with `eventfd` or `signalfd` | `WSAEventSelect()` with `WSAWaitForMultipleEvents()` |
+| Give a socket to another process | `ReleaseSocket()`, `ObtainSocket()` | `SCM_RIGHTS` message | `WSADuplicateSocket()` |
+| When the program crashes | sockets stay open | sockets are closed | sockets are closed |
+
+Socket events behave like edge-triggered `epoll`: both report a change once, and both need non-blocking sockets that are read until empty. The comparison ends at the wake-up, which here is an ordinary Exec signal.[^compare]
+
+A programmer from Linux should drop these habits:
 
 | Habit | On AmigaOS 4 |
 |---|---|
@@ -563,3 +688,4 @@ Right, and that is why a forgotten `htons()` is invisible here and breaks the pr
 [^gaps]: Slots and calls tried on the emulated X5000 with 4.307 and 4.370; `bsdsocket.doc/getaddrinfo`. In August 2022 a contributor to curl also found that `getaddrinfo()` "appears to be broken" on AmigaOS 4.x: [pull request 9265](https://github.com/curl/curl/pull/9265).
 [^example]: It was run on the emulated X5000, Pegasos II and Sam460ex.
 [^leak]: Seen in a test on the emulated X5000 with two unrelated programs; the case of the shell is our conclusion. The destructor is in `libauto.a` of the SDK.
+[^compare]: Linux: [socket(7)](https://man7.org/linux/man-pages/man7/socket.7.html), [socket(2)](https://man7.org/linux/man-pages/man2/socket.2.html), [pthreads(7)](https://man7.org/linux/man-pages/man7/pthreads.7.html), [errno(3)](https://man7.org/linux/man-pages/man3/errno.3.html), [epoll(7)](https://man7.org/linux/man-pages/man7/epoll.7.html), [eventfd(2)](https://man7.org/linux/man-pages/man2/eventfd.2.html), [signalfd(2)](https://man7.org/linux/man-pages/man2/signalfd.2.html), [unix(7)](https://man7.org/linux/man-pages/man7/unix.7.html) for `SCM_RIGHTS`, [_exit(2)](https://man7.org/linux/man-pages/man2/_exit.2.html) for the closing of descriptors, [ipv6(7)](https://man7.org/linux/man-pages/man7/ipv6.7.html). Windows: [`WSAStartup()`](https://learn.microsoft.com/en-us/windows/win32/api/winsock2/nf-winsock2-wsastartup), [`WSAGetLastError()`](https://learn.microsoft.com/en-us/windows/win32/api/winsock2/nf-winsock2-wsagetlasterror), [`closesocket()`](https://learn.microsoft.com/en-us/windows/win32/api/winsock2/nf-winsock2-closesocket), [`WSAEventSelect()`](https://learn.microsoft.com/en-us/windows/win32/api/winsock2/nf-winsock2-wsaeventselect), [`WSADuplicateSocket()`](https://learn.microsoft.com/en-us/windows/win32/api/winsock2/nf-winsock2-wsaduplicatesocketw), [terminating a process](https://learn.microsoft.com/en-us/windows/win32/procthread/terminating-a-process), [threads](https://learn.microsoft.com/en-us/windows/win32/procthread/about-processes-and-threads), [filtering platform](https://learn.microsoft.com/en-us/windows/win32/fwp/windows-filtering-platform-architecture-overview) for the TCP/IP stack in the kernel. The history: [readme of AmiTCP 3.0](https://aminet.net/package/comm/net/AmiTCP-bin-30b2).

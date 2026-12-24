@@ -6,11 +6,19 @@
 
 > **Applies to**: AmigaOS 4.1 FE on the X5000, kernels 53.89 and 54.30; for the defects K1, K2 and K7 also 54.57
 
-The pointer stops, the clock stops, and the screen shows the picture of the last second. The log may say nothing either: if two tasks wait for each other's semaphore, no code notices, because a semaphore has no time limit.
+## Overview
 
-Yet a hung system is rarely dead as a whole. The scheduler may run while every allocation waits for one lock; input.device may wait while programs without a window go on. The defects known in the kernel and in Intuition differ in exactly this: which part is still alive, and what the log says last.
+A system *hangs* when it no longer reacts as a whole: the pointer stops, the clock stops, and the screen shows the picture of the last second. This guide shows how to find out which part of AmigaOS 4 has stopped, and where to look for the cause.
 
-That can be turned into a method. A small task that starts early reports over the debug output which parts still work. Its last lines, together with the last lines of the kernel, lead to one of six classes, and each class has its place to look next. The classes come from the machine code and from hangs of an emulated X5000. The symptoms follow from the code and should be the same on a board; how often and when they strike can differ.[^basis]
+A hung system is rarely dead as a whole. The scheduler, the part of the kernel that shares the processor among the tasks, may still run while every allocation of memory waits for one lock. input.device, which delivers mouse and keyboard, may wait while programs without a window go on.
+
+A typical cause is a *deadlock*: two tasks each hold a lock (a semaphore) that the other one needs. The log may say nothing then, because a semaphore has no time limit and no code notices. The defects known in the kernel and in Intuition differ in exactly this: which part is still alive, and what the log says last.
+
+That gives a method in four steps. A small program that starts early, the *heartbeat*, reports over the debug output which parts still work. Its last lines, together with the last lines of the kernel, lead to one of six classes, and each class has its place to look next.
+
+If a window reports a crashed program and the rest goes on, this is not a hang: read [Reading Crash Logs](crash_logs.md). Tasks, semaphores and signals are explained in [Tasks and Scheduling](../03_exec/tasks_and_scheduling.md) and [Synchronization](../03_exec/synchronization.md).
+
+The classes come from the machine code and from hangs of an emulated X5000. The symptoms follow from the code and should be the same on a board; how often and when they strike can differ.[^basis]
 
 ---
 
@@ -177,6 +185,15 @@ Run >NIL: C:heartbeat
 
 ## Step 3: Classify the Hang
 
+| Class | Heartbeat | Other sign | Meaning |
+|---|---|---|---|
+| [A](#class-a-nothing-and-memory-busy) | arrives, `memory BUSY` for a minute | no error in the log | deadlock in the memory system |
+| [B](#class-b-a-report-that-breaks-off) | arrives, `memory BUSY` for a minute | a crash report that breaks off | alert while a lock was held |
+| [C](#class-c-a-complete-report) | arrives, `memory free` | a complete crash report | a task of the system crashed |
+| [D](#class-d-the-heartbeat-stops-too) | stops | nothing special | scheduler or processor stopped |
+| [E](#class-e-the-firmware-banner-appears-again) | stops | the firmware starts again | the machine was reset |
+| [F](#class-f-input-stopped-memory-free) | arrives, `input STOPPED`, `memory free` | no report | a lock of the graphical system |
+
 A busy counter needs about a minute to be a finding, so read the log only after some beats.
 
 ```mermaid
@@ -244,9 +261,9 @@ Something holds a lock of the graphical system, or input.device waits for a prog
 
 **A dead Ctrl-Amiga-Amiga does not prove a dead kernel.** The USB keyboard driver evaluates the reset only after input.device has taken the keys. With input.device stalled for 11 s in the emulator, the reset came when the stall ended. [Input Path](../08_gui/input_path.md#telling-the-cases-apart) has a table that tells the cases of dead input apart.
 
-### No Class: Input Alive, Memory Free
+### No Class: One Program Waits or Loops
 
-The heartbeat arrives, both indicators are good, and the log has no report. Then the system runs, and one program waits or loops. Find out what it waits for: [Looking Inside a Running System](live_inspection.md#step-3-what-does-a-task-wait-for) from outside, [Debugging Programs](../12_toolchain/debugging_programs.md) from inside.
+The heartbeat arrives, input is alive and memory free, and the log has no report. Then the system runs, and one program waits or loops. Find out what it waits for: [Live Inspection](live_inspection.md#step-3-what-does-a-task-wait-for) from outside, [Debugging Programs](../12_toolchain/debugging_programs.md) from inside.
 
 ---
 
@@ -254,7 +271,7 @@ The heartbeat arrives, both indicators are good, and the log has no report. Then
 
 | Class | Next step | Where |
 |---|---|---|
-| A | list of tasks and semaphores: two owners that wait for each other | under an emulator: [Looking Inside a Running System](live_inspection.md#step-3-what-does-a-task-wait-for) |
+| A | list of tasks and semaphores: two owners that wait for each other | under an emulator: [Live Inspection](live_inspection.md#step-3-what-does-a-task-wait-for) |
 | A | own programs: allocate once, keep worker tasks | [What a Program Can Do](../03_exec/kernel_locks_and_deadlocks.md#what-a-program-can-do) |
 | B | the program that makes the bad free; `munge` with the debug kernel | [Debugging Programs](../12_toolchain/debugging_programs.md) |
 | C | module, section and offset of the first report | [Reading Crash Logs](crash_logs.md) |
@@ -296,6 +313,18 @@ A patch that removes K1 and K2 from 53.89 and 54.30 exists, tested in the emulat
 
 ---
 
+## Best Practices
+
+1. Set up the serial log and the heartbeat before you need them; after a hang it is too late.
+2. Use the stock kernel first, because it keeps the normal timing.
+3. Write down the versions of kernel, dos.library, graphics.library and intuition.library with every hang.
+4. Wait a minute before you reset, so that the counters mean something.
+5. Read the first report in the log, not the last.
+6. Count starts and hangs, and change one thing at a time.
+7. Look up the class in [Known Defects](known_defects.md) before you search your own code.
+
+---
+
 ## Troubleshooting
 
 ### The Log Is Empty
@@ -330,9 +359,32 @@ The code is the same, the timing is not. The rates in this knowledge base (for e
 
 Printing changes the timing. Compare counts with the same setting before you believe it. `KDebug console memory` turns the serial output off at run time.
 
-### What Linux Programmers Get Wrong
+### "A Semaphore Will Time Out"
 
-There is no Magic SysRq key, no hung-task warning, and no `journalctl -b -1`. What was not recorded outside the machine is lost.
+It will not, and code of your own can build the same deadlock as the kernel. Two tasks that take two locks in opposite orders are enough:
+
+```c fragment
+/* Wrong: task 1 and task 2 can wait for each other forever. */
+/* task 1 */  IExec->ObtainSemaphore(a);  IExec->ObtainSemaphore(b);
+/* task 2 */  IExec->ObtainSemaphore(b);  IExec->ObtainSemaphore(a);
+
+/* Right: every task takes the locks in the same order. */
+/* task 1 */  IExec->ObtainSemaphore(a);  IExec->ObtainSemaphore(b);
+/* task 2 */  IExec->ObtainSemaphore(a);  IExec->ObtainSemaphore(b);
+```
+
+[Synchronization](../03_exec/synchronization.md#lock-order) has more about the order of locks.
+
+---
+
+## Compared with Other Systems
+
+| Question[^comphang] | AmigaOS 4 | Linux |
+|---|---|---|
+| Who notices a hang? | nobody; a program such as the heartbeat has to be started | the kernel can warn about hung tasks and locked-up processors |
+| Is there a key that still works? | no; Ctrl-Amiga-Amiga needs input.device | Magic SysRq, if it is switched on |
+| Where is the log of the last run? | only where it was recorded, outside the machine | `journalctl -b -1`, as far as it was written to disk |
+| What stops when one program holds a system lock? | often the whole desktop, because all tasks share the locks of the system | usually only the processes that need this lock |
 
 ---
 
@@ -354,7 +406,7 @@ There is no Magic SysRq key, no hung-task warning, and no `journalctl -b -1`. Wh
 - [Regressions](../16_updates/regressions.md)
 - [Kernel Debug Output](kernel_debug_output.md)
 - [Reading Crash Logs](crash_logs.md)
-- [Looking Inside a Running System](live_inspection.md)
+- [Live Inspection](live_inspection.md)
 - [Kernel Locks and Deadlocks](../03_exec/kernel_locks_and_deadlocks.md)
 
 [^basis]: Disassembly of the X5000 kernels 53.89, 54.30 and 54.57, and inspected deadlocks in the emulated X5000.
@@ -363,3 +415,4 @@ There is no Magic SysRq key, no hung-task warning, and no `journalctl -b -1`. Wh
 [^classd]: K7: seen in the emulator. The effect of `MutexAttempt()` was read in the code of 54.28, not observed. The other causes are conclusions from what the heartbeat needs in order to run.
 [^watchdog]: The reset by GPIO and the use of the watchdog were read in the kernel. The control register reads 0xCC140000 in the running system, with 53.89 and 54.30; the two bits that select a reset are zero in this value, by the register layout of the e5500.
 [^updates]: Disassembly of all three kernels; the hang of 54.57 happened in the emulator. The patch: x5000-emu, `docs/os4-pager-deadlock.md`.
+[^comphang]: Linux: [`lockup-watchdogs.rst`](https://github.com/torvalds/linux/blob/master/Documentation/admin-guide/lockup-watchdogs.rst), [`sysctl/kernel.rst`](https://github.com/torvalds/linux/blob/master/Documentation/admin-guide/sysctl/kernel.rst), [`sysrq.rst`](https://github.com/torvalds/linux/blob/master/Documentation/admin-guide/sysrq.rst), [journalctl(1)](https://man7.org/linux/man-pages/man1/journalctl.1.html), [journald.conf(5)](https://man7.org/linux/man-pages/man5/journald.conf.5.html), [`mutex-design.rst`](https://github.com/torvalds/linux/blob/master/Documentation/locking/mutex-design.rst).

@@ -1,20 +1,42 @@
 [← Home](../README.md) · [Exec](README.md)
 
-# Synchronization — Which Lock to Take and What It Costs
+# Synchronization — Mutex, SignalSemaphore, Forbid(), Disable()
 
 <!-- type: concept -->
 
 > **Applies to**: AmigaOS 4.1 FE; mutexes behave differently in exec 53.89 (Update 1) and in 54.30 and later (Update 2 and 3), which is marked
 
-Give a mutex to a task of higher priority that waits for it, and you expect that task to run. With a `SignalSemaphore` it does: the waiter is running before `ReleaseSemaphore()` returns. With the newer mutex of exec 53.89 it does not. `MutexRelease()` returns first, and the waiter starts later: on the emulated X5000 typically after some milliseconds, once after 50. All that time it owns the lock and does nothing with it.[^late]
+## Overview
 
-The reason is one missing test. Both locks protect their bookkeeping with the `Forbid()` counter. `ReleaseSemaphore()` ends with `Permit()`, which looks for a pending task switch, while this `MutexRelease()` only decrements the counter. The wake-up is not lost, but it takes effect at the next interrupt or system call that checks for it.
+AmigaOS runs many tasks at once in one common memory, and it can stop a task between any two instructions to run another. If two tasks change the same list or the same pair of variables, one of them can see the data half changed. Synchronization means that a task keeps the others out while it works on shared data. This article describes the four tools that AmigaOS 4 has for it, what each one costs, and how to use them without a program that waits forever.
 
-exec 54.30 and 54.57 call the real `Permit()`, and there the waiter runs first. A program that must work on FE Update 1 still has to expect the delay.
+The usual tool is a **lock**: a small object that only one task can hold at a time. A task obtains it, works on the data and releases it, and whoever asks in between sleeps until it is free. AmigaOS 4 has two kinds, the **mutex** (mutual exclusion), new in this system, and the older **`SignalSemaphore`**, which can also let several readers in at once. Use a mutex if nothing speaks for one of the others.
+
+The other two tools need no object. `Forbid()` stops all other tasks, and `Disable()` stops the interrupts as well. On AmigaOS 3.x `Forbid()` around each list was a common habit, because it is simple and cheap. It is still cheap, but it holds up the whole system for the sake of two tasks, and it ends as soon as you wait for something. `Disable()` now needs a trip into supervisor mode and has become the most expensive choice.
+
+You should know what a task, a priority and a signal are: see [Tasks and Scheduling](tasks_and_scheduling.md) and [Messages and Signals](messages_and_signals.md). If your program must run on FE Update 1, read [The Late Wake-Up](#the-late-wake-up-in-exec-5389) too: there, a task that is given a mutex may start milliseconds later than you expect.
 
 ---
 
-## Whom Do You Want to Stop?
+## Basic Use
+
+```c fragment
+/* Excerpt: "shared" is a structure that several of your tasks know */
+APTR lock = IExec->AllocSysObjectTags(ASOT_MUTEX, TAG_DONE);    /* once; may be NULL */
+
+IExec->MutexObtain(lock);       /* sleeps while another task holds it */
+shared->count++;                /* nobody else is in here */
+shared->total += value;
+IExec->MutexRelease(lock);
+
+IExec->FreeSysObject(ASOT_MUTEX, lock);     /* after all tasks that use it have ended */
+```
+
+The lock protects nothing by itself. It works because **every** task takes the same lock before it touches the data, also for reading. A [complete program](#complete-example-shared-data-and-a-clean-stop) with several tasks follows below.
+
+---
+
+## Which Tool to Use
 
 The four tools of AmigaOS 4 differ in the tasks they hold up, from the few that ask for the same lock to the whole machine with its interrupts:[^tools]
 
@@ -25,9 +47,9 @@ The four tools of AmigaOS 4 differ in the tasks they hold up, from the few that 
 | `Forbid()` | all other tasks | no, waiting ends the protection | always |
 | `Disable()` | all other tasks and all interrupts | no | always |
 
-Semaphores, `Forbid()` and `Disable()` mean what they meant in 3.x. The mutex and the `...WithSignal()` calls are new. What changed completely is the price: `Forbid()` is still almost free, but `Disable()` now needs a trip into supervisor mode, and it has become the most expensive choice.
+Semaphores, `Forbid()` and `Disable()` mean what they meant in 3.x. The mutex and the `...WithSignal()` calls are new. The price of `Disable()` has changed completely, see [Cost](#cost).
 
-For data that only your own tasks share, the first line of the next table is all you need:
+For data that only your own tasks share, the first line of the next table is all you need. The other lines are the cases in which a mutex does not fit:
 
 | Situation | Use | Why not the others |
 |---|---|---|
@@ -42,34 +64,11 @@ For data that only your own tasks share, the first line of the next table is all
 
 ---
 
-## Cost
-
-One pair of calls on a free lock, in nanoseconds. The numbers come from an emulated X5000 with debug kernels, so compare them with each other and not with a stopwatch on real hardware:[^cost]
-
-| Pair | exec 53.89 | 54.30 | 54.57 |
-|---|---|---|---|
-| `Forbid()`, `Permit()` | 34 | 32 | 32 |
-| `MutexObtain()`, `MutexRelease()`, mutex already held by the caller | 67 | 230 | 240 |
-| `MutexObtain()`, `MutexRelease()`, mutex free | 92 | 310 | 342 |
-| `ObtainSemaphoreShared()`, `ReleaseSemaphore()` | 108 | 102 | 104 |
-| `ObtainSemaphore()`, `ReleaseSemaphore()` | 111 | 107 | 111 |
-| `Disable()`, `Enable()` | 633 | 527 | 616 |
-
-The mutex changed places. In 53.89 it is cheaper than a semaphore, because its whole code is in line. In 54.x it costs about three times as much, though still about half of `Disable()`. A pair in 54.30 calls `FindTask()`, two `Forbid()` and `Permit()` pairs, and four small atomic functions, each with a `sync` and an `isync` behind it. The `Forbid()` calls are the smaller part of the difference: two pairs take 64 ns and `FindTask()` 15 ns, while one atomic addition with both barriers took 36 ns.[^mutexcost]
-
-The debug kernel is probably not to blame, although it adds tests to each call. The stock kernel 54.30 goes through the same calls, atomic functions and barriers, and its semaphore functions have none of these atomic functions. So "semaphore cheaper than mutex" should hold there too, with other factors.
-
-A real processor will also shift the factors, since an emulator makes exceptions and atomic instructions cheap or expensive in its own way. The last row has a structural reason, though: only `Disable()` and `Enable()` enter supervisor mode. And the nested mutex is cheaper than the free one in 53.89 because it only counts and does not touch the lock word.
-
-When a lock is *contended*, none of this matters. The cost is then two task switches, whatever the type.
-
----
-
 ## Forbid() and Disable()
 
 ### Forbid() Is a Counter
 
-`Forbid()` increments a byte in ExecBase: one load, one addition, one store. The scheduler tests the byte and does not switch while it is 0 or more. In a running task it reads −1, within `Forbid()` it reads 0. `Permit()` decrements it, and if the result is negative and `Disable()` is not active either, it checks `SysFlags` for a pending switch and performs it at once.[^forbid]
+`Forbid()` stops task switching until the matching `Permit()`. It increments a byte in ExecBase: one load, one addition, one store. The scheduler tests the byte and does not switch while it is 0 or more. In a running task it reads −1, within `Forbid()` it reads 0. `Permit()` decrements it, and if the result is negative and `Disable()` is not active either, it checks `SysFlags` for a pending switch and performs it at once.[^forbid]
 
 Interrupts continue, including soft interrupts: `Cause()` within `Forbid()` runs the handler before it returns.
 
@@ -79,7 +78,7 @@ The counter is saved per task. When the holder waits, others run normally, and w
 
 ### Disable() Has to Ask the Supervisor
 
-On the 68k `Disable()` was a write to a hardware register. On PowerPC the interrupt switch is bit EE (External Interrupt Enable) of the machine state register, and user mode cannot change it. So `Disable()` enters supervisor mode, clears EE, returns and increments `IDNestCnt`. It does so on every call, also when nested. The change log of exec 54.28 announces a "delayed disable" for the multicore scheduler that avoids this ([Kernel and DOS History](../16_updates/kernel_dos_history.md#other-kernel-changes)), but the X5000 kernels 54.30 and 54.57 do not use it in `Disable()`.[^disable]
+`Disable()` stops interrupts and task switching until the matching `Enable()`. On the 68k it was a write to a hardware register. On PowerPC the interrupt switch is bit EE (External Interrupt Enable) of the machine state register, and user mode cannot change it. So `Disable()` enters supervisor mode, clears EE, returns and increments `IDNestCnt`. It does so on every call, also when nested. The change log of exec 54.28 announces a "delayed disable" for the multicore scheduler that avoids this ([Kernel and DOS History](../16_updates/kernel_dos_history.md#other-kernel-changes)), but the X5000 kernels 54.30 and 54.57 do not use it in `Disable()`.[^disable]
 
 `Enable()` decrements, and at the outermost level sets EE again, runs soft interrupts that have queued up, and then a pending task switch.
 
@@ -90,6 +89,8 @@ The autodoc allows about 250 µs. The number is as old as the floppy drive, but 
 ---
 
 ## SignalSemaphore
+
+A `SignalSemaphore` is a lock with two modes. `ObtainSemaphore()` asks for exclusive access, `ObtainSemaphoreShared()` for access together with other readers, and `ReleaseSemaphore()` ends both. Unlike the semaphores of a textbook it does not count free units; it is a recursive lock with an owner.
 
 ```c sdk=exec/semaphores.h
 struct SignalSemaphore
@@ -142,13 +143,13 @@ Keep the locked section short, or raise the priority of the holder yourself. gra
 
 ### Asking by Message
 
-`Procure()` puts a message into the same queue. When the lock is granted, the message comes to its reply port with `ssm_Semaphore` set. Before the call, `ln_Name` of the message must be 0 for exclusive or 1 for shared access; other values are not valid. `Vacate()` withdraws a request that has not been granted, and the message then comes back with `ssm_Semaphore` = `NULL`.[^procure]
+`Procure()` puts a message into the same queue. When the lock is granted, the message comes to its reply port with `ssm_Semaphore` set. Before the call, `ln_Name` of the message must be 0 for exclusive or 1 for shared access; other values are not valid. `Vacate()` withdraws a request that has not been granted, and the message then comes back with `ssm_Semaphore` = `NULL`. If the lock was already granted, `Vacate()` releases it.[^procure]
 
 ---
 
 ## Mutex
 
-A mutex is an opaque object from `AllocSysObject(ASOT_MUTEX)`. It is recursive by default; `ASOMUTEX_Recursive` set to `FALSE` changes that. A non-recursive mutex helps to find errors, because `MutexAttempt()` by the owner then returns 0. `MutexObtain()` by the owner would block the task forever.
+A mutex is a lock with one mode, exclusive. It is an opaque object from `AllocSysObject(ASOT_MUTEX)`, introduced with V52. By default it is recursive, so the owner may obtain it again and must release it as often; `ASOMUTEX_Recursive` set to `FALSE` changes that. A non-recursive mutex helps to find errors, because `MutexAttempt()` by the owner then returns 0. `MutexObtain()` by the owner would block the task forever.
 
 exec keeps a lock word, a nesting count, a waiter list and the owner in it. `MutexObtain()` in 53.89:[^mutex]
 
@@ -163,7 +164,9 @@ The autodoc says the uncontended case works "without the use of Forbid/Permit lo
 
 ### The Late Wake-Up in exec 53.89
 
-The autodoc says that a release "might result in a reschedule". In 54.30 and 54.57 it does. In 53.89 the release leaves the request pending. The waiter *owns* the lock from the release on; the question is when it *runs*:
+The autodoc says that a release "might result in a reschedule". In 54.30 and 54.57 it does. In 53.89 it does not: `MutexRelease()` returns first, and a waiter of higher priority starts later: on the emulated X5000 typically after some milliseconds, once after 50. The waiter *owns* the lock from the release on and does nothing with it; the question is when it *runs*.[^late]
+
+The reason is one missing test. Both kinds of lock protect their bookkeeping with the `Forbid()` counter. `ReleaseSemaphore()` ends with `Permit()`, which looks for a pending task switch, so a waiter of higher priority runs before the call returns. This `MutexRelease()` only decrements the counter. The wake-up is not lost, but it takes effect at the next interrupt or system call that checks for it. exec 54.30 and 54.57 call the real `Permit()`, and there the waiter runs first. A program that must work on FE Update 1 still has to expect the delay.
 
 <img src="assets/mutex_release_late_wakeup.svg" width="960" alt="Three releases of a mutex with bars for the lock owner and for the running task. In exec 53.89 the waiter owns the lock but does not run for 1710 to 50,104 microseconds. With Forbid() and Permit() around the release, and in 54.30 and 54.57, it runs before the call returns">
 
@@ -176,6 +179,29 @@ The autodoc says that a release "might result in a reschedule". In 54.30 and 54.
 | `MutexRelease()`, `Reschedule()` | 5 of 5 | 14 to 65 µs |
 
 The delay depends on what happens next in the system.[^delay] If the releasing task soon waits or makes a system call that ends in `Permit()` or `Enable()`, nobody notices. If it computes, an audio or input task can miss its deadline by up to a quantum. Use the second variant when a more urgent task may be waiting, or use a semaphore. The wrapper costs one `Forbid()` pair and is also correct with the later kernels.
+
+---
+
+## Cost
+
+One pair of calls on a free lock, in nanoseconds. The numbers come from an emulated X5000 with debug kernels, so compare them with each other and not with a stopwatch on real hardware:[^cost]
+
+| Pair | exec 53.89 | 54.30 | 54.57 |
+|---|---|---|---|
+| `Forbid()`, `Permit()` | 34 | 32 | 32 |
+| `MutexObtain()`, `MutexRelease()`, mutex already held by the caller | 67 | 230 | 240 |
+| `MutexObtain()`, `MutexRelease()`, mutex free | 92 | 310 | 342 |
+| `ObtainSemaphoreShared()`, `ReleaseSemaphore()` | 108 | 102 | 104 |
+| `ObtainSemaphore()`, `ReleaseSemaphore()` | 111 | 107 | 111 |
+| `Disable()`, `Enable()` | 633 | 527 | 616 |
+
+The mutex changed places. In 53.89 it is cheaper than a semaphore, because its whole code is in line. In 54.x it costs about three times as much, though still about half of `Disable()`. A pair in 54.30 calls `FindTask()`, two `Forbid()` and `Permit()` pairs, and four small atomic functions, each with a `sync` and an `isync` behind it. The `Forbid()` calls are the smaller part of the difference: two pairs take 64 ns and `FindTask()` 15 ns, while one atomic addition with both barriers took 36 ns.[^mutexcost]
+
+The debug kernel is probably not to blame, although it adds tests to each call. The stock kernel 54.30 goes through the same calls, atomic functions and barriers, and its semaphore functions have none of these atomic functions. So "semaphore cheaper than mutex" should hold there too, with other factors.
+
+A real processor will also shift the factors, since an emulator makes exceptions and atomic instructions cheap or expensive in its own way. The last row has a structural reason, though: only `Disable()` and `Enable()` enter supervisor mode. And the nested mutex is cheaper than the free one in 53.89 because it only counts and does not touch the lock word.
+
+When a lock is *contended*, none of this matters. The cost is then two task switches, whatever the type.
 
 ---
 
@@ -324,20 +350,46 @@ A task that crashes or is removed keeps its locks. Nothing releases them, and th
 
 ---
 
+## Best Practices
+
+1. Write down next to each lock which data it protects.
+2. Use a mutex for your own data; take `Forbid()` only where the documentation of the system asks for it.
+3. Keep the locked section short, and compute, allocate and print outside it.
+4. Follow the rules under [Lock Order](#lock-order): one fixed order, and no foreign code with a lock held.
+5. Release on every path, best through one common exit.
+6. End all users of a lock before you free it.
+7. Test once with a debug kernel 54.30 or later: it stops a task that releases a lock it does not own.
+8. If a more urgent task may wait for a mutex on exec 53.x, put `Forbid()` and `Permit()` around the release.
+
+---
+
 ## Pitfalls
 
-### 1. SIGF_SINGLE Belongs to the Locks
+### 1. The Borrowed SIGF_SINGLE
 
 ```c fragment
 /* Wrong: uses the system's bit as a private "done" signal */
 IExec->Signal(worker, SIGF_SINGLE);
 ```
 
-If the worker is waiting for a lock at that moment, this signal ends the wait. Both `ObtainSemaphore()` and `MutexObtain()` then return although the task is **not** the owner.[^single] Two tasks change the data, and the queue still contains a request on a stack that is in use for other things. Always use a bit from `AllocSignal()`.
+If the worker is waiting for a lock at that moment, this signal ends the wait. Both `ObtainSemaphore()` and `MutexObtain()` then return although the task is **not** the owner.[^single] Two tasks change the data, and the queue still contains a request on a stack that is in use for other things. Always use a bit from `AllocSignal()`:
 
-### 2. "MutexAttemptWithSignal() Reports Every Signal"
+```c fragment
+/* Right: the worker allocated "done_sig" itself and waits for it */
+IExec->Signal(worker, 1UL << done_sig);
+```
 
-It returns 0 when the lock was obtained, otherwise the signals that interrupted it. If both happen together, the result is 0 **and the signal is gone**. When Ctrl-E arrived together with the hand-over, the function returned 0, and `SetSignal(0, 0)` no longer showed the bit; `AttemptSemaphoreWithSignal()` does the same.[^withsignal] So a signal alone must not carry the information "stop":
+### 2. The Swallowed Stop Signal
+
+```c fragment
+/* Wrong: a stop signal that arrives together with the lock is lost */
+if (IExec->MutexAttemptWithSignal(lock, stop_mask) != 0)
+    return;
+work(shared);
+IExec->MutexRelease(lock);
+```
+
+`MutexAttemptWithSignal()` returns 0 when the lock was obtained, otherwise the signals that interrupted it. If both happen together, the result is 0 **and the signal is gone**. When Ctrl-E arrived together with the hand-over, the function returned 0, and `SetSignal(0, 0)` no longer showed the bit; `AttemptSemaphoreWithSignal()` does the same.[^withsignal] So a signal alone must not carry the information "stop":
 
 ```c fragment
 /* Right: the flag is the information, the signal only wakes up */
@@ -349,7 +401,7 @@ if (shared->stop) {                 /* set under the lock by the other side */
 }
 ```
 
-### 3. "Forbid() Protects My File Operation"
+### 3. The Forbid() Around a File Operation
 
 ```c fragment
 /* Wrong: Write() waits, and the wait ends the Forbid() */
@@ -358,13 +410,27 @@ IDOS->Write(file, table, size);
 IExec->Permit();
 ```
 
-Other tasks change `table` while the file system reads it. Use a mutex, which stays locked while its owner waits.
+Other tasks change `table` while the file system reads it. A mutex stays locked while its owner waits:
+
+```c fragment
+/* Right */
+IExec->MutexObtain(table_lock);
+IDOS->Write(file, table, size);
+IExec->MutexRelease(table_lock);
+```
 
 ### 4. Readers Can Lock Out a Writer Forever
 
 Shared access is granted when the semaphore has no exclusive owner, even if a writer is already waiting. Two readers with overlapping access kept a writer of *higher* priority out for a whole test, 1.4 s and 182,085 read accesses, until they stopped.[^starve] If the data has readers all the time, use exclusive access, or let readers check a "writer waiting" flag.
 
 ### 5. One Release Too Many
+
+```c fragment
+/* Wrong: releases even if the lock was not obtained */
+if (IExec->MutexAttempt(lock))
+    work(shared);
+IExec->MutexRelease(lock);
+```
 
 A semaphore complains about it. `ReleaseSemaphore()` on a free semaphore re-initializes it and raises an alert (`0x01000008`) in 54.30 and 54.57. 53.89 raises it only if the nest count is already negative, so the first surplus call passes in silence; see [Kernel and DOS History](../16_updates/kernel_dos_history.md#what-the-hotfix-repaired).
 
@@ -373,24 +439,59 @@ A mutex gives no alert. The debug kernels 54.30 and 54.57 stop the task with the
 - **Recursive (the default):** the call returns silently, and the nesting count is −1 instead of 0. From then on the mutex never becomes free again. The next correct pair of `MutexObtain()` and `MutexRelease()` leaves it locked, and `MutexAttempt()` of another task returns 0 although nobody holds it. The error shows in a place that is correct.
 - **Not recursive:** the release code expects a waiter and finds none. The debug kernel 53.89 stops the task with `ASSERTION FAILED (pWaiter != 0)`. The stock kernel has no assertion and reads through the `NULL` pointer.
 
-Pair the calls in one function, with one exit.
+Pair the calls in one function, with one exit:
+
+```c fragment
+/* Right */
+if (IExec->MutexAttempt(lock)) {
+    work(shared);
+    IExec->MutexRelease(lock);
+}
+```
 
 ### 6. Freeing a Lock in Use
 
 Waiters are linked into the object. End all tasks that know the lock first, then free it. Taking the lock before `FreeSysObject()` does not help: tasks may be waiting behind you.
 
-### 7. "volatile Is Enough on One Core"
+### 7. The volatile Counter
 
-It is for a single flag that one side writes. A sequence such as `counter++` consists of three instructions, and a task switch can happen between them. In a loop that does only this, expect the error perhaps once in millions of passes.[^volatile]
+```c fragment
+/* Wrong if two tasks do it, "volatile" or not */
+shared->counter++;
+```
+
+`volatile` is enough for a single flag that one side writes. A sequence such as `counter++` consists of three instructions, and a task switch can happen between them. In a loop that does only this, expect the error perhaps once in millions of passes.[^volatile] Take the lock, as in [Basic Use](#basic-use), or give each task a counter of its own.
 
 ---
 
-## What Programmers From Other Systems Get Wrong
+## Compared With Other Systems
 
-- **No kernel object, no cleanup.** Unlike a Linux robust mutex or a file lock, an exec lock does not notice that its owner has gone.
+| AmigaOS 4 | AmigaOS 3.x | Linux and POSIX | Windows | Where the comparison ends |
+|---|---|---|---|---|
+| Mutex | none | `pthread_mutex_t`, recursive type | `CRITICAL_SECTION` | works between programs without a name or a handle, and stays locked when the program that owns it ends |
+| `SignalSemaphore` | the same | `pthread_rwlock_t` | slim reader/writer lock | also recursive; not a counting semaphore such as `sem_t` |
+| `MutexAttemptWithSignal()` | none | none: a signal does not end `pthread_mutex_lock()` | `WaitForMultipleObjects()` on a mutex and an event | a signal that arrives together with the lock is lost |
+| `Forbid()` | the same | `preempt_disable()` inside the kernel | none for programs; a driver can raise the IRQL (interrupt request level) | any program may call it, and waiting ends it |
+| `Disable()` | the same, but cheap | `local_irq_disable()` inside the kernel | none for programs; `_disable()` in kernel mode | any program may call it |
+
+The differences that matter most in practice:[^others]
+
+- **No kernel object, no cleanup.** Like an ordinary POSIX mutex, and unlike a *robust* one or a file lock, an exec lock does not notice that its owner has gone.
 - **There is no condition variable.** Use a signal: release the lock, then `Wait()`. A signal that arrives between the two steps stays pending, so nothing is lost.
 - **`Forbid()` is not a spinlock.** It has no address and stops everybody. It also does not stop interrupts, unlike `spin_lock_irqsave()`; that is `Disable()`.
 - **Coming from 3.x:** the habit of `Forbid()` around each list was good for a 7 MHz machine. A mutex costs three to eleven times as much, still far below a microsecond in our measurements, and does not stop the audio task. `Disable()` as "a slightly stronger `Forbid()`" is now the most expensive choice.
+
+---
+
+## FAQ
+
+**Mutex or semaphore?** A mutex for exclusive access, a semaphore if several readers shall work at the same time or if other programs must find the lock by name. The speed is no argument: both are far below a microsecond on a free lock.
+
+**Can I obtain a lock with a time limit?** Not directly. Send yourself a request to [timer.device](../09_devices/timer_device.md) and wait with `MutexAttemptWithSignal()` for the lock or the signal of the timer port. If you get the lock first, cancel the request with `AbortIO()` and `WaitIO()`.
+
+**May I hold a lock while I wait for something else?** Yes, unlike `Forbid()` it stays locked. Everybody who needs the lock then waits with you.
+
+---
 
 ## References
 
@@ -428,3 +529,4 @@ It is for a single flag that one side writes. A sequence such as `counter++` con
 [^starve]: Emulated X5000, exec 53.89; the condition for shared access was read in the code.
 [^surplus]: Semaphore: disassembly of 53.89, 54.30 and 54.57. Mutex: both cases were run with the debug kernel 53.89. The stock 54.30 has the same code for the recursive case; that and the `NULL` pointer were read and not run.
 [^volatile]: An estimate from the length of the window, not a measurement.
+[^others]: AmigaOS 3.x: [NDK 3.2](https://aminet.net/package/dev/misc/NDK3.2), `exec.doc/Forbid`, `Disable`, `ObtainSemaphore` and `ObtainSemaphoreShared`, and `exec/ables.i`, where `Disable()` is two instructions. POSIX: [pthread_mutex_lock(3p)](https://man7.org/linux/man-pages/man3/pthread_mutex_lock.3p.html), [pthread_rwlock_rdlock(3p)](https://man7.org/linux/man-pages/man3/pthread_rwlock_rdlock.3p.html), [pthread_mutexattr_setrobust(3)](https://man7.org/linux/man-pages/man3/pthread_mutexattr_setrobust.3.html), [flock(2)](https://man7.org/linux/man-pages/man2/flock.2.html), [sem_overview(7)](https://man7.org/linux/man-pages/man7/sem_overview.7.html). Linux kernel: [preemption](https://docs.kernel.org/locking/preempt-locking.html), [locking](https://docs.kernel.org/kernel-hacking/locking.html). Windows: [critical sections](https://learn.microsoft.com/en-us/windows/win32/sync/critical-section-objects), [SRW locks](https://learn.microsoft.com/en-us/windows/win32/sync/slim-reader-writer--srw--locks), [WaitForMultipleObjects](https://learn.microsoft.com/en-us/windows/win32/api/synchapi/nf-synchapi-waitformultipleobjects), [hardware priorities](https://learn.microsoft.com/en-us/windows-hardware/drivers/kernel/managing-hardware-priorities), [`_disable()`](https://learn.microsoft.com/en-us/cpp/intrinsics/disable).

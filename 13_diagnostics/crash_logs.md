@@ -1,20 +1,47 @@
 [← Home](../README.md) · [Diagnostics](README.md)
 
-# Reading Crash Logs — From an Address to a Source Line
+# Reading Crash Logs — Exception, Registers, Source Line, Stack Trace
 
 <!-- type: guide -->
 
 > **Applies to**: AmigaOS 4.1 Final Edition; the examples come from an X5000 with exec 53.89 and the debug kernel, differences in 54.30 and 54.57 are marked
 
-A program crashes, and the Grim Reaper window says "DSI (Data Storage Interrupt) on address 0x7fc1bb78". That is a precise statement and nearly useless on its own: which program line is 0x7fc1bb78? AmigaOS 4 loads every program to a different place, so the number is worth something only together with the module list and the stack trace in the full crash log.
+## Overview
 
-The full log answers three questions: **what** happened, **where**, and **how the program got there**. It also contains errors of its own. On the X5000 it describes a store as a load, and its section offsets are too small, by 4 or by 36 bytes. This guide goes through a real log line by line, turns an offset into a source line, and says at each step what you can believe.
+When a program does something the processor cannot carry out, such as reading from an address that is not mapped, AmigaOS 4 stops it and writes a **crash log**. This is a text with the kind of error, the contents of the processor registers, the place in the code and the chain of function calls that led there. A window with the name Grim Reaper reports the crash and can save the log to a file.
+
+The log answers three questions: **what** happened, **where**, and **how the program got there**. This guide goes through a real one line by line and turns an address into a line of source code.
+
+The window alone is not enough for that. It says, for example, "DSI (Data Storage Interrupt) on address 0x7fc1bb78". That is a precise statement and nearly useless on its own, because AmigaOS 4 loads every program to a different place. The number is worth something only together with the module list and the stack trace in the full log.
+
+The log also contains errors of its own. On the X5000 it describes a store as a load, and its section offsets are too small, by 4 or by 36 bytes. Each step says what you can believe.
+
+You should be able to read C and know what a pointer is. A few lines of PowerPC assembly appear below and are explained; [PowerPC ABI](../04_executables/ppc_abi.md) has the background.
 
 ## Prerequisites
 
 - The program that crashed, exactly the same file, or better a copy of the same build that was not stripped
 - `ppc-amigaos-addr2line`, `-readelf` and `-objdump` from the SDK
 - What happens in the kernel: [When a task crashes](../03_exec/execsg_overview.md#when-a-task-crashes)
+
+## The Short Way
+
+For a crash in your own program, with a copy of the file that still has its debug information, this is often all you need:
+
+1. Save the log with "More..." and "Write Crash Log" in the Grim Reaper window.
+2. Find the line that begins with `ip :`. It names the module, the section and the offset of the instruction that failed.
+3. Add the start address of the `.text` section, the offset and 4, and give the sum to `addr2line`:
+
+```sh
+ppc-amigaos-readelf -S program | grep ' .text'      # start of the code, for example 010000b4
+ppc-amigaos-addr2line -f -e program.debug 0x10007a8 # 0x010000b4 + offset 0x6F0 + 4
+```
+
+4. If the `ip :` line names a library, take the first line of the stack trace that names your program, and leave out the 4.
+
+With a kernel 54.x and "section 0" in the line, the numbers are 0x24 instead of 4, and 0x20 instead of nothing; [Step 4](#step-4-where-module-section-offset) says why.
+
+The steps below explain each part, and what to do when this does not work.
 
 ## Steps
 
@@ -80,9 +107,9 @@ The value of DAR, or of IP for an ISI, usually gives the cause away:
 
 The small offset is worth the time: find the structure whose field lies at that offset.[^addresses]
 
-### Step 3: Do Not Trust the Explanation, Read the Instruction
+### Step 3: Which Instruction Failed
 
-The verbose lines of the report were written for processors with a classic DSISR register. The e5500 of the X5000 reports the reason in another format, and the text can be wrong. From another crash:
+Decide with the instruction, not with the explanation in the report. The verbose lines of the report were written for processors with a classic DSISR register. The e5500 of the X5000 reports the reason in another format, and the text can be wrong. From another crash:
 
 ```text
 DSI verbose error description: Page not found in hash table (page fault)
@@ -321,11 +348,30 @@ If a shared part of the system is damaged, other tasks follow within seconds. In
 
 The kernel lines use the name of the task. The line `Crashed process: C:ping` of the report has the name of the command.
 
+## Best Practices
+
+1. Compile with `-g`, keep the unstripped file of every release, and ship a stripped copy.
+2. Put a version string into the program, so that a log can be matched with its file.
+3. Set the log directory to a place that survives a reset.
+4. Write the log before you press "Kill".
+5. Take the first report of a series; later ones are often consequences.
+6. Compare the instruction words of the report with the file before you trust a computed address.
+7. Look for the cause in the caller when the crash is inside a library.
+8. Restart the machine before a second test.
+
 ## Pitfalls
 
 ### Computing with the Load Address of Another Run
 
 The same program is loaded to another address each time, and Kickstart modules move when the list of modules changes. Only module and offset can be compared between two logs.
+
+```sh
+# Wrong: an address of the running system means nothing in the file.
+ppc-amigaos-addr2line -f -e program.debug 0x7fbd87c8
+
+# Right: start of .text + offset from the log (+ 4 for ip).
+ppc-amigaos-addr2line -f -e program.debug 0x10007a4
+```
 
 ### Using a Different Build
 
@@ -335,9 +381,20 @@ An offset in a file that was compiled again after a one-line change points to a 
 
 Killing removes the task, not the damage. Memory, locks and messages of the program stay. Save the log, then restart before trusting a second test.
 
-### What Linux Programmers Get Wrong
+## Compared with Other Systems
 
-There is no core file. The state exists only while the crashed task is in memory; write the log or attach GDB before killing it. "Segmentation fault" corresponds to DSI and ISI, but there is no process address space whose removal would clean up.
+| AmigaOS 4[^compcrash] | AmigaOS 3.x | Linux | Where the comparison ends |
+|---|---|---|---|
+| DSI and ISI exceptions | a "software error" requester or an alert (Guru Meditation), if the access was noticed at all | "Segmentation fault" | there is no process address space whose removal would clean up |
+| the crashed task stays suspended in memory | the task is stopped; after a deadend alert the machine restarts | the process ends | locks and memory stay taken until a restart |
+| crash log of Grim Reaper and kernel | an error number and an address | core file | the log is a text; the state itself exists only while the task is in memory, so write the log or attach GDB before killing it |
+| `StackTrace()`, `ObtainDebugSymbol()` | – | `backtrace()`, `addr2line` | they work for other tasks, too |
+
+## FAQ
+
+**The log names a library. Is the library at fault?** More often it is the caller. See [Step 5](#step-5-how-it-got-there-the-stack-trace).
+
+**Do I need the debug kernel?** No, the normal kernel writes the complete crash report. The debug kernel adds more messages before the crash, see [Kernel Debug Output](kernel_debug_output.md#when-to-use-what).
 
 ## References
 
@@ -359,3 +416,4 @@ There is no core file. The state exists only while the crashed task is in memory
 [^machines]: Seen on the emulated machines. The store on the Pegasos II had DSISR 42000000 and the text "Access was a store operation".
 [^shift]: 53.89: addresses compared with the files of `C:ping`, `LIBS:bsdsocket.library` and two test programs, 14 cases. 54.30 and 54.57: `C:ForEach` 53.4, `DEVS:USB/fd/hid.usbfd` 53.23 and `LIBS:locale.library` 54.2. The report of `C:ForEach` gave an ip; the lr arrow in the picture applies the same shift. The words "DOS segment number" are in `exec/debug.h`. That the link word is the reason is our conclusion.
 [^example]: Run on the emulated X5000. The functions are described in `exec.doc/StackTrace` and `exec.doc/ObtainDebugSymbol`. The warning about the console handler is a conclusion, not a test.
+[^compcrash]: 3.x: [Task Traps](http://amigadev.elowar.com/read/ADCD_2.1/Libraries_Manual_guide/node02C6.html), [Intuition Alerts](https://wiki.amigaos.net/wiki/Intuition_Alerts), and `exec.doc/Alert` of the [NDK 3.2](https://aminet.net/dev/misc/NDK3.2.lha). Linux: [signal(7)](https://man7.org/linux/man-pages/man7/signal.7.html), [core(5)](https://man7.org/linux/man-pages/man5/core.5.html), [backtrace(3)](https://man7.org/linux/man-pages/man3/backtrace.3.html), [addr2line(1)](https://man7.org/linux/man-pages/man1/addr2line.1.html).

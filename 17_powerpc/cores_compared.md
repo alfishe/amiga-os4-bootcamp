@@ -1,20 +1,38 @@
 [← Home](../README.md) · [PowerPC](README.md)
 
-# Cores Compared — Pipelines, Latencies, Caches and Kernels
+# Cores Compared — Pipelines, Latencies, Caches, Kernel Files
 
 <!-- type: reference -->
 
 > **Applies to**: AmigaOS 4.1 FE on all supported machines; kernel files of FE Update 3 (exec 54.57)
 
-On paper, an AmigaOne with a G3 at 800 MHz can beat one with a G4 at 933 MHz. If every `double` multiply-add has to wait for the one before, a step takes 5.0 nanoseconds on the G3 and 5.4 on the G4, which has the longer pipeline. With vectors of `float` the same documents put the G4 far ahead, even of a 2 GHz X5000, which has no vector unit.
+## Overview
 
-AmigaOS 4 runs on nine PowerPC cores and core families, from the 603e of 1995 with two 16 KB caches to the e5500 of 2010 with three levels of cache.[^dates] The tables below hold their numbers, taken from the manuals and data sheets of the manufacturers. None of them was measured, and a "?" means that no source was found. What a program should do with the differences is in [PowerPC for AmigaOS 4](../01_hardware/powerpc_for_os4.md), together with the [compiler options](../01_hardware/powerpc_for_os4.md#which-options-to-use); the machines are described in [Hardware Platforms](../00_overview/hardware_platforms.md).
+This page compares the nine PowerPC cores and core families that run AmigaOS 4, from the 603e of 1995 with two 16 KB caches to the e5500 of 2010 with three levels of cache.[^dates] A *core* is the part of a processor chip that executes instructions; the tables list its pipeline, latencies, caches, address translation and optional instructions, and the kernel file that serves it. The numbers are taken from the manuals and data sheets of the manufacturers; none of them was measured, and a "?" means that no source was found. What a program should do with the differences is in [PowerPC for AmigaOS 4](../01_hardware/powerpc_for_os4.md), the machines are described in [Hardware Platforms](../00_overview/hardware_platforms.md), and [Performance](performance.md) applies the numbers to loops.
+
+### Which Table Answers Which Question
+
+| Question | Section |
+|---|---|
+| Which core is in my machine, and which kernel file belongs to it? | [Which Kernel for Which Core](#which-kernel-for-which-core) |
+| Which properties must my program ask for at run time? | [Properties That Matter to a Program](#properties-that-matter-to-a-program) |
+| How many instructions per cycle, how expensive is a wrong branch? | [Pipeline and Execution Units](#pipeline-and-execution-units) |
+| How long does an add, a divide, a load take? | [Latencies](#latencies) |
+| How large are the caches and the lines? | [Caches](#caches) |
+| How much memory do the TLBs cover? | [Address Translation](#address-translation) |
+| Does the core have this instruction? | [Instruction Set Differences](#instruction-set-differences) |
+
+---
+
+## Properties That Matter to a Program
 
 What matters most when you write code fits into one picture:
 
 <img src="assets/machines_code_properties.svg" width="1000" alt="Eight machines and their cores against cache line, FPU, vector unit, page table search, L2 cache and string instructions. X1000 and X5000 have 64-byte lines, only G4 machines and the X1000 have AltiVec, the A1222 has no FPU">
 
 *No two columns split the machines in the same way, so ask for each property separately. "Emulated" means that the X5000 kernel completes string instructions after an exception.*[^picture]
+
+The matching settings of the compiler are in [Which Options to Use](../01_hardware/powerpc_for_os4.md#which-options-to-use).
 
 ---
 
@@ -43,7 +61,7 @@ A program learns the core with `GetCPUInfoTags()`: `GCIT_Family`, `GCIT_Model`, 
 
 ## Pipeline and Execution Units
 
-The first column of numbers is a limit, not a promise. An instruction that needs the result of its neighbor waits on any of these cores, and so do two instructions that need the same single unit. Most of the cores let an instruction overtake an older one only within a short queue. The e5500, for example, dispatches in program order and issues integer instructions and loads out of order from the two lowest entries of a queue of four.[^pipeline]
+A pipeline works on several instructions at once, each in a different stage. The first column of numbers says how many can start or finish per cycle. It is a limit, not a promise. An instruction that needs the result of its neighbor waits on any of these cores, and so do two instructions that need the same single unit. Most of the cores let an instruction overtake an older one only within a short queue. The e5500, for example, dispatches in program order and issues integer instructions and loads out of order from the two lowest entries of a queue of four.[^pipeline]
 
 | Core | Instructions per cycle | Stages, short integer instruction | Order of execution | Integer units | FPU | Vector unit | Instructions in flight (completion queue) |
 |---|---|---|---|---|---|---|---|
@@ -125,7 +143,9 @@ Cycles of different cores cannot be compared without the clock. This table is ca
 | X1000, PA6T | 1.8 GHz | 2.2 ns | 4.4 ns | 1800 million | 7200 million (AltiVec) |
 | X5000/20, e5500 | 2.0 GHz | 1.5 ns | 3.5 ns | 2000 million | 2000 million |
 
-These are upper limits, with one operation started per cycle and all data in the first cache. Real loops stay far below. They do show how little the clock says alone, and that for `float` vectors a G4 can beat an X5000 on paper.
+These are upper limits, with one operation started per cycle and all data in the first cache. Real loops stay far below.
+
+They do show how little the clock says alone. On paper, an AmigaOne with a G3 at 800 MHz can beat one with a G4 at 933 MHz: if every `double` multiply-add has to wait for the one before, a step takes 5.0 nanoseconds on the G3 and 5.4 on the G4, which has the longer pipeline. With vectors of `float` the same documents put the G4 far ahead, even of a 2 GHz X5000, which has no vector unit.
 
 ---
 
@@ -156,7 +176,7 @@ For the PA6T the cost of missing both caches is known too: 100 cycles for a load
 
 ## Address Translation
 
-On some of these cores the hardware looks up a missing translation, on the others each miss is an exception handled in software. The X5000 belongs to the second kind. The 512 entries of its TLB0, for pages of 4 KB, cover 2 MB of memory, and a program that jumps through more than that takes a miss again and again. This is one of the few costs that is *larger* on the X5000 than on an old G3, whose hardware does the search.[^mmu]
+The TLB (translation lookaside buffer) is a small table of recent translations from virtual to physical addresses. On some of these cores the hardware looks up a missing translation, on the others each miss is an exception handled in software. The X5000 belongs to the second kind. The 512 entries of its TLB0, for pages of 4 KB, cover 2 MB of memory, and a program that jumps through more than that takes a miss again and again. This is one of the few costs that is *larger* on the X5000 than on an old G3, whose hardware does the search.[^mmu]
 
 | Core | Type | Entries that software sees | First level | Page table search |
 |---|---|---|---|---|
@@ -219,7 +239,7 @@ The tables describe chips, not single machines. Whether an AmigaOne CPU module h
 - [Performance](performance.md) — how to use the numbers
 - [FE Update 3](../16_updates/update3.md) — the files of each kernel folder
 
-[^dates]: Years: Wikipedia, [PowerPC 600](https://en.wikipedia.org/wiki/PowerPC_600) and [e5500](https://en.wikipedia.org/wiki/PowerPC_e5500). The two times per step are calculated, see the table of nanoseconds below.
+[^dates]: Years: Wikipedia, [PowerPC 600](https://en.wikipedia.org/wiki/PowerPC_600) and [e5500](https://en.wikipedia.org/wiki/PowerPC_e5500).
 [^picture]: Collected from the tables below, where the sources are. Page table search: the 74xx can also search by software. The L2 of the 460EX lies between the core and the processor bus.
 [^kernels]: Folders, versions, names and code: strings and disassembly of the kernel files. "Yes" under AltiVec means that `lvx` and `stvx` occur in the task switch code. Machines and cores: [Hardware Platforms](../00_overview/hardware_platforms.md).
 [^pipeline]: MPC603e manual Rev. 1, sections 1.1.1 and 1.1.4.5; PowerPC 604e manual (3/98), section 1.1 and figure 6-4; AN2203 Rev. 2, table 2 (750, 7450); IBM 750GX manual 1.2, section 1.2; *The PowerPC 440 Core* (1999) and the data sheets of 440EP and 460EX; P.A. Semi, Hot Chips 18; e500 manual Rev. 1, chapters 1 and 4; e5500 manual Rev. 4, chapters 1 and 10, the issue queue in section 10.2. The e500 manual counts seven stages; the e5500 manual names the same ones without a number.

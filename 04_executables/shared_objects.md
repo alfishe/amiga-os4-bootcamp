@@ -1,20 +1,46 @@
 [← Home](../README.md) · [Executables, Linking and 68k Code](README.md)
 
-# Shared Objects — Why They Are Not Shared
+# Shared Objects — SObjs:, Binding, dlopen()
 
 <!-- type: concept -->
 
 > **Applies to**: AmigaOS 4.1 FE (elf.library 53.27); differences in 54.x are marked
 
-Start a program twice on AmigaOS 4, let both copies load the same `.so` file, and print the address of one function in it. The two addresses differ. On Linux they may differ too, but both map to the same physical pages. Here they are two copies in memory: a "shared object" on AmigaOS is not shared.[^copies]
+## Overview
 
-So why does it exist? Not to save memory. Large programs from Unix systems expect to be cut into parts that the linker joins at run time: a program calls into an object, the object calls back into the program, and both use the same global variable. An Amiga library cannot do that. Its functions are reached through an interface, its data is private, and it knows nothing about the symbols of its caller. So AmigaOS 4 offers ELF shared objects in addition to libraries, and has done so since elf.library 52.2.
+A *shared object* is a file of compiled code, with the ending `.so`, that a program is joined with when it starts or while it runs. The idea comes from Unix systems. AmigaOS 4 supports it beside its own Amiga libraries, and has done so since elf.library 52.2.
 
-Hans-Jörg Frieden, one of the authors of AmigaOS 4, names their drawbacks himself in the AmigaOS wiki. He recommends shared objects for ported software and for plug-ins of one application, and libraries for nearly everything else.[^frieden]
+Why a second mechanism? Large programs from Unix systems expect to be cut into parts that the linker joins at run time: a program calls into an object, the object calls back into the program, and both use the same global variable. An Amiga library cannot do that. Its functions are reached through an interface, its data is private, and it knows nothing about the symbols of its caller.
+
+The name promises more than AmigaOS delivers. Start a program twice, let both copies load the same `.so` file, and print the address of one function in it: the two addresses differ. On Linux they may differ too, but both map to the same physical pages. Here they are two copies in memory. A shared object on AmigaOS is shared as a file, not in memory.[^copies]
+
+You meet shared objects in two situations: you port a program that brings them, or you want plug-ins that use functions and variables of your program. For everything else a library is the better choice. Hans-Jörg Frieden, one of the authors of AmigaOS 4, names the drawbacks himself in the AmigaOS wiki. He recommends shared objects for ported software and for plug-ins of one application, and libraries for nearly everything else.[^frieden]
+
+You should know what a program file contains, see [ELF Executables](elf_executables.md), and how an Amiga library is called, see [Libraries and Interfaces](../03_exec/libraries_and_interfaces.md).
+
+## Basic Use
+
+For a program that uses POSIX functions, loading works as on Linux:
+
+```c fragment
+/* Excerpt: dlfcn.h, linked with libdl.so (see "Loading by Hand"). */
+void *plug = dlopen("plug.so", RTLD_LOCAL);
+
+if (plug != NULL) {
+    int (*mul)(int) = (int (*)(int))dlsym(plug, "plug_mul");
+    if (mul != NULL)
+        printf("%d\n", mul(6));
+    dlclose(plug);
+} else {
+    printf("%s\n", dlerror());
+}
+```
+
+Put the file into the drawer of the program or into `SObjs/` below it. A [complete example](#complete-example-a-plug-in-without-the-posix-layer) without the POSIX functions follows below.
 
 ## Library or Shared Object
 
-The table is long because the two have little in common except their purpose:
+The two have little in common except their purpose:
 
 | | Library | Shared object |
 |---|---|---|
@@ -44,13 +70,24 @@ flowchart LR
     P2 -->|"OpenLibrary()"| L
 ```
 
-## What Uses Them
+### When to Use Which
+
+| Situation | Choice | Reason |
+|---|---|---|
+| New reusable component | [library](writing_a_library.md) | one copy, version checks, usable from every compiler |
+| Port of a program with 20 `.so` dependencies | shared objects, or static linking | the interfaces are not yours to change |
+| Plug-in for one application | shared object | direct access to host symbols and variables |
+| Plug-in API for other developers | library | the interface is versioned |
+| Driver, handler, Kickstart module | library or device | shared objects need a process and a file system |
+| Single tool that needs `libz` | link statically | no installation, no version conflict |
+
+## Which Programs Use Shared Objects
 
 Mostly ported software. The system disk of Update 1 has 37 entries in `SObjs/`, 45 MB in total: the C and C++ run-time objects (`libc.so`, `libgcc.so`, `libstdc++.so`, `libpthread.so`) and many ported ones such as `libz`, `libpng16`, `libfreetype`, and `libcairo`. Only a few system programs need them, for example `C/Python` and the `ntfs` tools.
 
 No library, device, or Kickstart module on that disk depends on a shared object. Kickstart modules and device drivers could not, because shared objects need a running system with files.[^users]
 
-## The File
+## What Is in the File
 
 GCC builds a shared object with `-fPIC -shared`:
 
@@ -160,7 +197,7 @@ The POSIX functions `dlopen()`, `dlsym()`, `dlclose()`, and `dlerror()` are a th
 | Function address in the parent and in a child process | 0x7F70F538 and 0x7F6D7538 |
 | Counter in the object after the child used its copy | unchanged in the parent |
 
-## Example: A Plug-In Without the POSIX Layer
+## Complete Example: A Plug-In Without the POSIX Layer
 
 The plug-in has no dependencies at all, so it is linked with `-nostdlib`:
 
@@ -234,24 +271,32 @@ int main(void)
 
 A static host exports no symbols. If the plug-in needs functions of the host, pass their addresses in a structure. The alternative is a dynamic host linked with `-use-dynld -Wl,--export-dynamic`; without the second option our test host had no `host_value` in its dynamic symbol table.
 
-## When to Use, When Not
+## Best Practices
 
-| Situation | Choice | Reason |
-|---|---|---|
-| New reusable component | [library](writing_a_library.md) | one copy, version checks, usable from every compiler |
-| Port of a program with 20 `.so` dependencies | shared objects, or static linking | the interfaces are not yours to change |
-| Plug-in for one application | shared object | direct access to host symbols and variables |
-| Plug-in API for other developers | library | the interface is versioned |
-| Driver, handler, Kickstart module | library or device | shared objects need a process and a file system |
-| Single tool that needs `libz` | link statically | no installation, no version conflict |
+1. Prefer a library, or static linking, whenever you are free to choose.
+2. Ship private objects in `PROGDIR:SObjs/`, never in `SOBJS:`.
+3. Link objects with `-Wl,--no-undefined` and read the list.
+4. Look at `DT_NEEDED` of the finished program with `readelf -d`, and ship what it names.
+5. Ask for each function of a plug-in with `DLSym()` or `dlsym()` before you use it.
+6. Drop all pointers into an object before you close it.
+7. Leave `ELF.LazyBinding` off while you test, so that errors appear at the start.
 
 ## Pitfalls
 
-### 1. "The Silent Missing Symbol"
+### 1. "The Silent Missing Symbol": Found at the First Call
 
 A program starts, its window opens, and you conclude that all symbols were found. They need not have been. The eager binding of elf.library 53.27 does not report a function it cannot resolve; the PLT entry simply stays on the resolver. The first call of the function opens a requester, "Unable to resolve symbol", and the process is suspended forever. It cannot release its locks or windows any more.
 
-Check at build time with `-Wl,--no-undefined`. The linker then lists every open symbol. `INewlib` and the functions of the host are expected in that list, because the main program supplies them. In addition, test a plug-in with `DLSym()` for each function that you need.
+Check at build time with `-Wl,--no-undefined`:
+
+```sh
+# Wrong: links without a word, even with a misspelled function name.
+ppc-amigaos-gcc -mcrt=newlib -fPIC -shared plug.c -o plug.so
+# Right: a check, which fails and lists what is open.
+ppc-amigaos-gcc -mcrt=newlib -fPIC -shared -Wl,--no-undefined plug.c -o plug.so
+```
+
+The linker then lists every open symbol. `INewlib` and the functions of the host are expected in that list, because the main program supplies them. In addition, test a plug-in with `DLSym()` for each function that you need.
 
 ### 2. "The Requester Nobody Sees"
 
@@ -259,7 +304,11 @@ An installer or a background script starts a dynamic program whose object is mis
 
 It can get worse after the click. When `C:Python` lacked `libz.so.1`, the error path freed a wrong address, the program ended in Guru 0100000F, and a stock kernel froze with it. FE Update 3 with elf.library 54.5 repairs this ([L1](../13_diagnostics/known_defects.md#l1-missing-shared-object)). `DLOpen()` with a missing file name only returned NULL when we tried it, but an existing plug-in with a missing dependency takes the `DT_NEEDED` path.
 
-Ship the objects in `PROGDIR:SObjs/`, and use `readelf -d` on the finished program to see what it needs.
+Ship the objects in `PROGDIR:SObjs/`, and look at the finished program to see what it needs:
+
+```sh
+ppc-amigaos-readelf -d myprogram | grep NEEDED
+```
 
 ### 3. "Last Installer Wins"
 
@@ -268,22 +317,46 @@ Copy your own build of `libpng16.so` to `SOBJS:`, and the next program gets it, 
 ### 4. "Linked, but Still Static"
 
 ```sh
+# Wrong.
 ppc-amigaos-gcc -mcrt=newlib main.c -L. -lplug -o main
 ```
 
-The driver links with `-Bstatic` and does not consider `libplug.so`. Add `-use-dynld`. With GCC 11.5.0 the link then failed with undefined `__gthread_` symbols from `libgcc.so`, until a thread model was selected with `-athread=native` or `-athread=single`.
+The driver links with `-Bstatic` and does not consider `libplug.so`. Add `-use-dynld`. With GCC 11.5.0 the link then failed with undefined `__gthread_` symbols from `libgcc.so`, until a thread model was selected with `-athread=native` or `-athread=single`:
 
-### 5. "Shared Between Processes"
+```sh
+# Right.
+ppc-amigaos-gcc -mcrt=newlib -use-dynld -athread=native main.c -L. -lplug -o main
+```
+
+### 5. "Shared Between Processes": Global Variables as a Channel
+
+```c fragment
+/* Wrong: program B has a variable of the same name in its own copy. */
+extern int plug_scale;
+plug_scale = 9;             /* program A */
+```
 
 A global variable in an object cannot exchange data between two programs, because each program has its own copy. Use a library base, a named message port, or named memory in exec.[^pitfalls]
 
-## What Programmers From Other Systems Get Wrong
+## Compared with Other Systems
+
+| | AmigaOS 4 `.so` | Linux `.so` | Windows DLL |
+|---|---|---|---|
+| Loader | elf.library | `ld.so`, in the process | part of the system |
+| Code of two programs | two copies | one copy | one copy, if loaded at the same address |
+| Data | one copy per program | one copy per program | one copy per program |
+| Search path | current directory, `PROGDIR:`, `SOBJS:` | `LD_LIBRARY_PATH`, run path, cache of `ldconfig`, standard directories | directory of the program, system directories, current directory, `PATH` |
+| Versions | none | symbol versions and names such as `libz.so.1` | by file name or manifest |
+| Object uses symbols of the program | yes, with `--export-dynamic` | yes, with `--export-dynamic` | only by linking against the exports of one named program |
+| Missing function | process stops at the first call | error at the start or at the first call | error at the start |
+
+AmigaOS 3.x has no shared objects. The model of Linux explains binding, the tables and the POSIX calls well. It ends at memory: shared objects save none here.[^others]
 
 From **Linux**: there is no `ld.so`, no `LD_LIBRARY_PATH`, and no `ldconfig`. The interpreter name that the linker writes into the file, `/usr/lib/ld.so.1`, has no meaning here. A file name such as `libz.so.1` must exist as a file or link. `DT_RPATH` in a shared object is ignored, and only one path is honored in the program.
 
 From **3.x**: `OpenLibrary()` does not open shared objects, and closing the last program does not leave the object in memory for the next one.
 
-## What Is Not Known
+## Open Questions
 
 We did not check whether elf.library 54.x shares code pages between programs. The wiki text describes 4.1 Update 3, and our test 4.1 FE. We have also not tried `GetSOHandles()`, which is documented to list the shared objects of a program: it is newer (V53.42) than the elf.library 53.27 of our tests.
 
@@ -311,3 +384,4 @@ We did not check whether elf.library 54.x shares code pages between programs. Th
 [^dl]: Emulated X5000, elf.library 53.27.
 [^example]: Run on the emulated X5000 with elf.library 53.27, and with 53.30 on the emulated Pegasos II and Sam460ex. The meaning of the flag: `elf.doc/DLOpen`; that the binding ignores it was read in the disassembly of 53.27.
 [^pitfalls]: The requesters were read in the disassembly of elf.library 53.27. The one for a missing object, and the crash after it, were also seen on an emulated X5000: x5000-emu, `docs/os4-defects.md` §3. The missing version check is described in the wiki article, the thread models are options of GCC 11.5.0.
+[^others]: Linux: [ld.so(8)](https://man7.org/linux/man-pages/man8/ld.so.8.html), [ldconfig(8)](https://man7.org/linux/man-pages/man8/ldconfig.8.html), [dlopen(3)](https://man7.org/linux/man-pages/man3/dlopen.3.html) and the [program loader](https://github.com/torvalds/linux/blob/master/fs/binfmt_elf.c). Windows: [advantages of dynamic linking](https://learn.microsoft.com/en-us/windows/win32/dlls/advantages-of-dynamic-linking), [data of a DLL](https://learn.microsoft.com/en-us/windows/win32/dlls/dynamic-link-library-data), [search order](https://learn.microsoft.com/en-us/windows/win32/dlls/dynamic-link-library-search-order), [side-by-side assemblies](https://learn.microsoft.com/en-us/windows/win32/sbscs/about-side-by-side-assemblies-), [mutual imports](https://learn.microsoft.com/en-us/cpp/build/mutual-imports), [PE format](https://learn.microsoft.com/en-us/windows/win32/debug/pe-format) and the error ["Entry Point Not Found"](https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-erref/596a1078-e883-4972-9bbc-49e60bebca55).

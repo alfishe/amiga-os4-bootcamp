@@ -1,24 +1,61 @@
 [← Home](../README.md) · [Exec](README.md)
 
-# Messages and Signals — Ports, Ownership and Lost Wake-Ups
+# Messages and Signals — Ports, Ownership, What PutMsg() Really Does
 
 <!-- type: concept -->
 
 > **Applies to**: AmigaOS 4.1 FE (exec 53.x and 54.x)
 
-A server task calls `Wait()` for its port, takes one message with `GetMsg()`, answers it and waits again. With one client it works. With two clients it sometimes stops: a message sits in the port and the server sleeps. Two `PutMsg()` calls had set the same signal bit, and a bit can be set only once. `Wait()` cleared it, one message was fetched, and nothing announces the second. If a third message arrives, the server fetches the second and is again one behind.
+## Overview
 
-AmigaOS has two mechanisms where other systems have one. A **signal** is one bit in a task: "something happened", with no count and no data. A **message port** is a list plus an instruction what to do on arrival, normally "set this signal". The list carries the data and never loses anything; the signal only ends the sleep. Most rules below follow from that separation.
+Tasks on AmigaOS work together by sending each other messages. A program learns that way that the user clicked into its window, that a disk read has finished, or that a helper task has a result. While nothing arrives, the program sleeps in `Wait()` and uses no processor time. exec, the kernel, provides the two mechanisms behind this, and this article explains how to use them and what they do inside.
 
-The rest follow from the fact that a message is never copied. `PutMsg()` links the sender's own memory into the receiver's list, which makes it fast and independent of size. It also makes **ownership** the real protocol: from `PutMsg()` to the reply the memory belongs to the receiver, although nothing prevents the sender from writing to it.[^nocopy]
+A **signal** is one bit in a task. It says "something happened", with no count and no data. A **message port** is a queue of messages in memory, together with an instruction what to do when one arrives, normally "set this signal". The queue carries the data and never loses anything; the signal only ends the sleep.
 
-If you know ports and signals from AmigaOS 3.x, you know them here: structures, function names and the meaning of the calls are the same, with [a few exceptions](#what-changed-since-3x). Device I/O ([Device Model](../09_devices/device_model.md)), window events and DOS traffic all run on this mechanism.
+Most rules below follow from that separation, and so does the most common bug. A server task waits for its port, takes one message with `GetMsg()`, answers it and waits again. With one client it works. With two clients it sometimes stops: both `PutMsg()` calls set the same bit, and a bit can be set only once. `Wait()` clears it, one message is fetched, and nothing announces the second. The cure is to empty the queue after each wake-up.
+
+The second idea to remember is that a message is never copied. `PutMsg()` links the sender's own memory into the receiver's list, which makes it fast and independent of size. It also makes **ownership** the real protocol: from `PutMsg()` to the reply the memory belongs to the receiver, although nothing prevents the sender from writing to it.[^nocopy]
+
+You should know what a task is ([Tasks and Scheduling](tasks_and_scheduling.md)). If you know ports and signals from AmigaOS 3.x, you know them here: structures, function names and the meaning of the calls are the same, with [a few exceptions](#what-changed-since-3x). Device I/O ([Device Model](../09_devices/device_model.md)), window events and DOS traffic all run on this mechanism.
 
 ---
 
-## Signals Are Bits, Not Events
+## Basic Use
 
-Each task has 32 signal bits. Four masks in `struct Task` describe them:
+A task that receives messages creates a port, waits for it, and empties it after every wake-up:
+
+```c fragment
+/* Excerpt: handle() is yours; the NULL check and the way out are left out */
+struct MsgPort *port = IExec->AllocSysObjectTags(ASOT_PORT, TAG_DONE);
+struct Message *m;
+
+for (;;) {
+    IExec->WaitPort(port);                          /* sleep until one is there */
+    while ((m = IExec->GetMsg(port)) != NULL) {     /* take all of them */
+        handle(m);
+        IExec->ReplyMsg(m);                         /* give the memory back */
+    }
+}
+```
+
+The sender allocates a message that names its own reply port, fills it in, and calls `IExec->PutMsg(port, m)`. A [complete program](#complete-example-a-server-task-with-an-orderly-end) with both sides follows below.
+
+### When to Use a Port, and When Not
+
+| Need | Use | Reason |
+|---|---|---|
+| "Look again", no data | `Signal()` with an allocated bit | cheapest; several events may merge into one |
+| Every event counts, or has data | message port | the list does not merge |
+| Request and answer | message with reply port | ownership returns with the reply |
+| Reaction within an interrupt, no task switch | `PA_SOFTINT` port | the handler runs in supervisor mode with [strict limits](interrupts_and_exceptions.md) |
+| Shared data, no transfer | mutex or semaphore | see [Synchronization](synchronization.md) |
+| Bytes between two processes | a DOS pipe | messages need a common structure and common memory |
+
+---
+
+## Signals
+
+A signal is a bit, not an event: setting it twice before the task looks is the same as setting it once. Each task has 32 of them. Four masks in `struct Task` describe them:
 
 | Field | Meaning | Written by |
 |---|---|---|
@@ -54,7 +91,7 @@ Bit numbers are those of `1 << n`; bit 0 is the least significant.
 
 So `Signal()` to a waiting task of higher priority does not return until that task has run and waits again. Within `Forbid()`, `Disable()` or an interrupt handler the switch is postponed until the last of these ends. [Tasks and Scheduling](tasks_and_scheduling.md#how-the-next-task-is-chosen) shows measurements.
 
-### Wait() Suspends Your Forbid()
+### Wait() Ends a Forbid() While the Task Sleeps
 
 1. Interrupts off, `tc_SigWait = mask`.
 2. If `tc_SigRecvd & mask` is not zero, go to step 5 at once. There is no task switch.
@@ -104,7 +141,7 @@ The value 3 is not defined in the header, and the kernel then calls `mp_SigTask`
 
 ### Creating and Freeing a Port
 
-Create ports and messages with `AllocSysObjectTags()`. `ASOT_PORT` allocates a signal bit and enters the calling task as the target, so **the task that waits must be the task that creates the port.** `ASOT_MESSAGE` with `ASOMSG_Size` allocates room for your data behind the header and sets `mn_Length`. The memory is `MEMF_SHARED`; if an interrupt touches the message, the autodoc suggests `MEMF_PUBLIC` instead (tag `ASO_MemoryOvr`).[^create]
+Create ports and messages with `AllocSysObjectTags()`. `ASOT_PORT` allocates a signal bit and enters the calling task as the target, so **the task that waits must be the task that creates the port.** `ASOT_MESSAGE` with `ASOMSG_Size` allocates room for your data behind the header and sets `mn_Length`. A message is `MEMF_SHARED` memory by default, a port `MEMF_PUBLIC`; if an interrupt touches the message, the autodoc suggests `MEMF_PUBLIC` instead (tag `ASO_MemoryOvr`).[^create]
 
 A port with `ASOPORT_Name` is public unless `ASOPORT_Public` says otherwise. The name need not be unique. A second port with the same name is created without complaint, and `FindPort()` returns the first.
 
@@ -336,22 +373,11 @@ while (run) {
 
 Reading a port without testing its bit is harmless and saves mistakes. A break signal has no list behind it, so its bit must be tested. For a time limit add a timer request, see [timer.device](../09_devices/timer_device.md).
 
-A port is not always the right tool:
-
-| Need | Use | Reason |
-|---|---|---|
-| "Look again", no data | `Signal()` with an allocated bit | cheapest; several events may merge into one |
-| Every event counts, or has data | message port | the list does not merge |
-| Request and answer | message with reply port | ownership returns with the reply |
-| Reaction within an interrupt, no task switch | `PA_SOFTINT` port | the handler runs in supervisor mode with [strict limits](interrupts_and_exceptions.md) |
-| Shared data, no transfer | mutex or semaphore | see [Synchronization](synchronization.md) |
-| Bytes between two processes | a DOS pipe | messages need a common structure and common memory |
-
 ---
 
-## Public Ports Can Vanish
+## Public Ports
 
-`FindPort()` returns a pointer without any protection. The port can disappear in the next microsecond, so the search and the use must be one step:[^findport]
+A public port has a name, and any program can look it up with `FindPort()`. The call returns a pointer without any protection. The port can disappear in the next microsecond, so the search and the use must be one step:[^findport]
 
 ```c fragment
 /* Excerpt: "msg" is a complete message with a reply port */
@@ -377,13 +403,27 @@ To allow only one instance of a program, put the search and the creation of the 
 | Message memory | `MEMF_PUBLIC` by convention | object default `MEMF_SHARED`; private memory of a task must not be sent, see [Memory](memory.md) |
 | Ports of 68k programs | – | the same lists; a message from a 68k program looks like any other. Structures have the 68k layout, see [ExecBase and Structures](execbase_and_structures.md) |
 
-The rest carried over: 32 signals with 16 for the user, the arrival actions, `NT_FREEMSG` for a missing reply port, FIFO order without priorities.[^since]
+The rest carried over: 32 signals with 16 for the user, the arrival actions, `NT_FREEMSG` for a missing reply port, first in, first out without priorities. For urgent messages use a second port and empty it first.[^since]
+
+---
+
+## Best Practices
+
+1. Empty the port after every wake-up: `while (GetMsg())`, never `if (GetMsg())`.
+2. Create a port in the task that waits for it, and free it there.
+3. Fill in every field before `PutMsg()`; touch nothing between `PutMsg()` and the reply.
+4. Reply every message exactly once, also in the error paths.
+5. Copy what you need out of a message before you reply it.
+6. Count the messages that are on their way, and free nothing before the count is zero.
+7. Use `AllocSignal()` for bits of your own; never borrow a bit of the system.
+8. End a server with a quit message through its own port.
+9. Keep `FindPort()` and `PutMsg()` together in one `Forbid()` section.
 
 ---
 
 ## Pitfalls
 
-### 1. "One Signal, One Message"
+### 1. The Single GetMsg()
 
 ```c fragment
 /* Wrong: loses the wake-up for the second message */
@@ -413,9 +453,20 @@ sequenceDiagram
     Note over P,S: Right: GetMsg() until NULL, then Wait()
 ```
 
-Two arrivals before the `Wait()` leave one message behind. The opposite also happens: the signal bit stays set after `GetMsg()`, so the next `Wait()` returns although the list is empty, and `ReplyMsg()` is called with `NULL`. Right: `while ((m = IExec->GetMsg(port)) != NULL)`.
+Two arrivals before the `Wait()` leave one message behind. If a third one arrives, the server fetches the second and is again one behind. The opposite also happens: the signal bit stays set after `GetMsg()`, so the next `Wait()` returns although the list is empty, and `ReplyMsg()` is called with `NULL`. The inner loop cures both:
 
-### 2. "The Reply Port Can Be Shared by Two Tasks"
+```c fragment
+/* Right: take everything that is there, then sleep */
+for (;;) {
+    struct Message *m;
+
+    IExec->Wait(1UL << port->mp_SigBit);
+    while ((m = IExec->GetMsg(port)) != NULL)
+        IExec->ReplyMsg(m);
+}
+```
+
+### 2. The Borrowed Reply Port
 
 ```c fragment
 /* Wrong: created by the parent, waited on by the child */
@@ -423,9 +474,15 @@ reply = IExec->AllocSysObjectTags(ASOT_PORT, TAG_DONE);     /* parent */
 IExec->WaitPort(reply);                                     /* child  */
 ```
 
-The port signals the parent. The child waits for a bit that was allocated in another task and sleeps forever. The waiting task must create the port.
+The port signals the parent. The child waits for a bit that was allocated in another task and sleeps forever. The waiting task must create the port:
 
-### 3. "Reading the Result After ReplyMsg() Is Safe for a Moment"
+```c fragment
+/* Right: the child does both */
+reply = IExec->AllocSysObjectTags(ASOT_PORT, TAG_DONE);     /* child */
+IExec->WaitPort(reply);                                     /* child */
+```
+
+### 3. The Look Back After ReplyMsg()
 
 ```c fragment
 /* Wrong: a client of higher priority has already freed the job */
@@ -433,17 +490,60 @@ IExec->ReplyMsg(&job->msg);
 printf("result was %lu\n", job->result);
 ```
 
-Copy what you need before the reply. On a system without memory protection between tasks the error is silent until the memory is used again.
+```c fragment
+/* Right: copy first, then give the message away */
+uint32 result = job->result;
+IExec->ReplyMsg(&job->msg);
+printf("result was %lu\n", (unsigned long)result);
+```
 
-### 4. "Clear the Signal First, Then Look"
+On a system without memory protection between tasks the error is silent until the memory is used again.
 
-`SetSignal(0, mask)` followed by `GetMsg()` is correct. `GetMsg()` followed by `SetSignal(0, mask)` loses the wake-up of a message that arrives between the two calls. Usually neither is needed: a superfluous wake-up costs one empty pass of the loop.
+### 4. The Late SetSignal()
 
-### 5. "Exit When the User Presses Ctrl-C"
+```c fragment
+/* Wrong: a message that arrives between the two calls loses its wake-up */
+while ((m = IExec->GetMsg(port)) != NULL)
+    IExec->ReplyMsg(m);
+IExec->SetSignal(0, mask);
+```
 
-Messages that were sent and not yet answered, or received and not yet replied, still have an owner on the other side. Stop sending, collect all outstanding replies, reply everything in the own port, then free. For I/O requests that means `AbortIO()` **and** `WaitIO()`.
+```c fragment
+/* Right: clear the signal first, then look */
+IExec->SetSignal(0, mask);
+while ((m = IExec->GetMsg(port)) != NULL)
+    IExec->ReplyMsg(m);
+```
 
-### 6. Freeing a Public Port With Messages Queued
+Usually you need no `SetSignal()` at all: a superfluous wake-up costs one empty pass of the loop.
+
+### 5. The Hasty Exit
+
+```c fragment
+/* Wrong: the server still works on our messages and will reply to freed memory */
+if (got & SIGBREAKF_CTRL_C) {
+    IExec->FreeSysObject(ASOT_MESSAGE, m);
+    IExec->FreeSysObject(ASOT_PORT, reply);
+    return;
+}
+```
+
+Messages that were sent and not yet answered, or received and not yet replied, still have an owner on the other side. Stop sending, collect all outstanding replies, reply everything in the own port, then free:
+
+```c fragment
+/* Right: wait until every message has come home */
+while (pending > 0) {
+    IExec->WaitPort(reply);
+    while (IExec->GetMsg(reply) != NULL)
+        pending--;
+}
+IExec->FreeSysObject(ASOT_MESSAGE, m);
+IExec->FreeSysObject(ASOT_PORT, reply);
+```
+
+For I/O requests that means `AbortIO()` **and** `WaitIO()`.
+
+### 6. The Undrained Public Port
 
 Between the last `GetMsg()` and `FreeSysObject()` another task can send. Remove the port within `Forbid()`, drain it, and free it afterwards:
 
@@ -461,12 +561,23 @@ IExec->FreeSysObject(ASOT_PORT, port);
 
 ---
 
-## What Programmers From Other Systems Get Wrong
+## Compared With Other Systems
 
-- **Signals are not POSIX signals.** They do not interrupt anything. A task sees them when it asks, with `Wait()` or `SetSignal()`. The nearest relative of a POSIX handler is `SetExcept()`, see [Interrupts and Exceptions](interrupts_and_exceptions.md#task-exceptions).
-- **A port is not a pipe or a socket.** No copy, no back pressure, no end-of-file. When the peer dies, nothing is reported.
-- **`Wait()` has no time limit argument.** A time limit is one more message.
+| AmigaOS 4 | Linux and POSIX | Windows | Where the comparison ends |
+|---|---|---|---|
+| Signal bit | `eventfd` | auto-reset event object | an `eventfd` counts, a signal does not; signals belong to a task and need no handle |
+| `Wait(mask)` | `poll()` on several descriptors | `WaitForMultipleObjects()` | no time limit argument: a time limit is one more message, from [timer.device](../09_devices/timer_device.md) |
+| Message port | POSIX message queue, Unix socket | message queue of a thread | no copy, no limit on the number of messages, no end-of-file |
+| Public port | path of a socket | named pipe | a name is not unique, and the port can vanish after the lookup |
+| `SetExcept()` | signal handler | asynchronous procedure call (APC) | a task exception can start between any two instructions, an ordinary APC only while the thread waits in an *alertable* call; see [Task Exceptions](interrupts_and_exceptions.md#task-exceptions) |
+
+Three habits from other systems lead to errors here:[^others]
+
+- **Signals are not POSIX signals.** They do not interrupt the task, unless it asked for that with `SetExcept()`. It sees them when it looks, with `Wait()` or `SetSignal()`.
+- **A port has no back pressure.** The sender is never slowed down, so limit the number of messages that you send without an answer. When the peer dies, nothing is reported.
 - **Pointers are valid on the other side.** All tasks share one address space, so a message may point to more data. The ownership rule then covers that data too.
+
+---
 
 ## References
 
@@ -494,3 +605,4 @@ IExec->FreeSysObject(ASOT_PORT, port);
 [^example]: The program was run on the emulated X5000; the output is from that run.
 [^findport]: The rule is in `exec.doc/FindPort`.
 [^since]: `DEPRECATED` as in `interfaces/exec.h`; 3.x according to the NDK 3.2 autodocs.
+[^others]: Linux and POSIX: [eventfd(2)](https://man7.org/linux/man-pages/man2/eventfd.2.html), [poll(2)](https://man7.org/linux/man-pages/man2/poll.2.html), [mq_overview(7)](https://man7.org/linux/man-pages/man7/mq_overview.7.html), [unix(7)](https://man7.org/linux/man-pages/man7/unix.7.html), [signal(7)](https://man7.org/linux/man-pages/man7/signal.7.html). Windows: [event objects](https://learn.microsoft.com/en-us/windows/win32/sync/event-objects), [WaitForMultipleObjects](https://learn.microsoft.com/en-us/windows/win32/api/synchapi/nf-synchapi-waitformultipleobjects), [message queues](https://learn.microsoft.com/en-us/windows/win32/winmsg/about-messages-and-message-queues), [named pipes](https://learn.microsoft.com/en-us/windows/win32/ipc/named-pipes), [APC](https://learn.microsoft.com/en-us/windows/win32/sync/asynchronous-procedure-calls).

@@ -1,20 +1,45 @@
 [← Home](../README.md) · [3D Graphics](README.md)
 
-# OpenGL ES 2
+# OpenGL ES 2 — ogles2.library, Contexts, Extensions, Porting
 
 <!-- type: concept -->
 
 > **Applies to**: AmigaOS 4.1 FE, SDK 54.25; ogles2.library 2.11 and 3.3; Radeon cards supported by Warp3D Nova
 
-Rendering code written for a phone or for WebGL runs on AmigaOS 4 with small changes. `ogles2.library` implements the full function set of OpenGL ES 2.0, the `gl*` functions follow the Khronos specification, and shader source in GLSL (OpenGL ES Shading Language) is compiled at run time.
+## Overview
+
+OpenGL ES 2 is a standard 3D API, known from phones and, as WebGL, from web browsers. On AmigaOS 4 the library `ogles2.library` implements it. A program describes its scene with triangles, textures and *shaders*, small programs in the language GLSL (OpenGL ES Shading Language) that run on the graphics card, and calls the standard functions with the prefix `gl`.
+
+For most new 3D programs on modern cards this is the best choice. The API is documented by the Khronos specification, there are many books and examples for it, and the code stays portable. Rendering code written for a phone or for WebGL runs on AmigaOS 4 with small changes: `ogles2.library` implements the full function set of OpenGL ES 2.0, and shader source is compiled at run time.
 
 Only the connection to the operating system is special. Other systems use EGL to create a context and to swap buffers. Here a handful of functions with the prefix **`agl`** does that job, controlled by tags.
 
-The library sits on top of [Warp3D Nova](warp3d_nova.md), so it needs a graphics card that Nova supports. It does **not** work with the R200 and older cards that [MiniGL](minigl.md) uses. It was written by Daniel Müßener for A-EON Technology and is part of the Enhancer Software, not of AmigaOS.
+The library sits on top of [Warp3D Nova](warp3d_nova.md), so it needs a graphics card that Nova supports, a Radeon of the Southern Islands or Polaris generation. It does **not** work with the R200 and older cards that [MiniGL](minigl.md) uses. It was written by Daniel Müßener for A-EON Technology and is part of the [Enhancer Software](../16_updates/enhancer_software.md), not of AmigaOS.
+
+This article explains what is special on AmigaOS. For the `gl` functions themselves use the specification under [References](#references). If you are not sure which API fits, start with the [3D Graphics Overview](3d_overview.md).
 
 ---
 
-## Two Compilers in a Row
+## Basic Use
+
+```c fragment
+/* Excerpt: win is an Intuition window, error checks are left out */
+void *ctx = IOGLES2->aglCreateContextTags2(&err, OGLES2_CCT_WINDOW, win, TAG_DONE);
+IOGLES2->aglMakeCurrent(ctx);
+
+IOGLES2->glClearColor(0.0f, 0.2f, 0.6f, 1.0f);
+IOGLES2->glClear(GL_COLOR_BUFFER_BIT);
+/* ... shaders, buffers, glDrawArrays() ... */
+IOGLES2->aglSwapBuffers();              /* show the finished frame */
+
+IOGLES2->aglDestroyContext(ctx);        /* frees all GL objects, too */
+```
+
+Four `agl` functions form the frame; everything between them is standard OpenGL ES 2. The [complete program](#complete-example-a-turning-triangle) adds the library, the window, the shaders and the checks.
+
+---
+
+## How It Works: From GLSL to the Card
 
 ```mermaid
 graph TD
@@ -110,7 +135,7 @@ sequenceDiagram
 
 ---
 
-## A Complete Program
+## Complete Example: a Turning Triangle
 
 The program opens a window, turns a triangle for 200 frames and ends.
 
@@ -299,7 +324,9 @@ Query `GL_EXTENSIONS` at run time. This is what to expect from the two versions:
 
 Two functions go beyond ES 2: `glPolygonMode()` and `glProvokingVertex()` are in the interface. Only the second one is announced, by the string `GL_ARB_provoking_vertex`.
 
-**Binary shaders.** `glShaderBinary()` accepts SPIR-V with the format `GL_SHADER_BINARY_FORMAT_SPIR_V`. This skips the GLSL stage. The files are the ones described in [Nova Shaders and Resources](nova_shaders_and_resources.md).
+### Binary Shaders
+
+`glShaderBinary()` accepts SPIR-V with the format `GL_SHADER_BINARY_FORMAT_SPIR_V`. This skips the GLSL stage. The files are the ones described in [Nova Shaders and Resources](nova_shaders_and_resources.md).
 
 ---
 
@@ -315,7 +342,7 @@ Two functions go beyond ES 2: `glPolygonMode()` and `glProvokingVertex()` are in
 
 ---
 
-## When to Use It
+## When to Use OpenGL ES 2, and When Not
 
 | Situation | Choice |
 |---|---|
@@ -327,54 +354,107 @@ Two functions go beyond ES 2: `glPolygonMode()` and `glProvokingVertex()` are in
 
 ---
 
+## Best Practices
+
+1. Create the context early, and decide by the returned pointer.
+2. Use the functions that end in 2, and call `aglMakeCurrent()` once after the creation.
+3. Keep all GL calls in one task.
+4. Compile and link shaders while loading, and print the log if it fails.
+5. Put static geometry into buffer objects.
+6. Store textures as RGBA or BGRA, with power-of-two sizes.
+7. Set `OGLES2_CCT_RESIZE_VIEWPORT` or handle the new size yourself.
+8. Look for an extension in `GL_EXTENSIONS` before you use it.
+9. When the window moves to a screen of another card, create a new context and load everything again.
+
+---
+
 ## Pitfalls
 
-### 1. Including the Wrong `gl.h`
-
-**Wrong**: include `<GL/gl.h>` and link against ogles2.
-
-**Why it fails**: that header belongs to MiniGL, GL4ES or Mesa, depending on the path, and declares functions that ES 2 does not have, such as `glBegin()`.
-
-**Right**: `<proto/ogles2.h>` or `<GLES2/gl2.h>` from the `ogles2` directory.
-
-### 2. Missing Precision in Fragment Shaders
-
-Desktop shaders have no `precision` statement. In ES 2, a fragment shader without a default for `float` is an error. Add `precision mediump float;`, or `highp` where it is needed.
-
-### 3. A Resized Window Shows a Cropped or Small Picture
-
-The library adjusted the viewport by itself until 1.19. That was against the specification and was removed; the tag `OGLES2_CCT_RESIZE_VIEWPORT` brings it back. Set the tag, or call `glViewport()` from your `IDCMP_NEWSIZE` handler.
-
-### 4. Reading Success From the Error Code
+### 1. The Foreign Header: Including the Wrong `gl.h`
 
 ```c fragment
-/* err may stay 0 although no context was created */
+/* WRONG with ogles2 */
+#include <GL/gl.h>
+
+/* RIGHT */
+#include <proto/ogles2.h>          /* or <GLES2/gl2.h> from the ogles2 directory */
+```
+
+**Why it fails**: the first header belongs to MiniGL, GL4ES or Mesa, depending on the path, and declares functions that ES 2 does not have, such as `glBegin()`.
+
+### 2. The Missing Precision: Desktop Shaders
+
+```glsl
+// WRONG in a fragment shader of ES 2: no precision for float
+void main() { gl_FragColor = vec4(1.0, 0.6, 0.1, 1.0); }
+
+// RIGHT
+precision mediump float;
+void main() { gl_FragColor = vec4(1.0, 0.6, 0.1, 1.0); }
+```
+
+**Why it fails**: desktop shaders have no `precision` statement. In ES 2, a fragment shader without a default for `float` is an error. Use `highp` where it is needed.
+
+### 3. The Small Picture: a Resized Window
+
+```c fragment
+/* WRONG: the viewport keeps its first size */
+ctx = IOGLES2->aglCreateContextTags2(&err, OGLES2_CCT_WINDOW, win, TAG_DONE);
+
+/* RIGHT */
+ctx = IOGLES2->aglCreateContextTags2(&err, OGLES2_CCT_WINDOW, win,
+                                     OGLES2_CCT_RESIZE_VIEWPORT, TRUE, TAG_DONE);
+```
+
+**Why it fails**: the picture is cropped or too small after a resize. The library adjusted the viewport by itself until 1.19. That was against the specification and was removed; the tag brings it back. Set the tag, or call `glViewport()` from your `IDCMP_NEWSIZE` handler.
+
+### 4. The Friendly Zero: Reading Success From the Error Code
+
+```c fragment
+/* WRONG: err may stay 0 although no context was created */
 ctx = IOGLES2->aglCreateContextTags2(&err, OGLES2_CCT_WINDOW, win, TAG_DONE);
 if (err == 0)
     start_rendering(ctx);
+
+/* RIGHT */
+if (ctx != NULL)
+    start_rendering(ctx);
 ```
 
-**Why it fails**: the code stays 0 when the creation fails.
+**Why it fails**: the code stays 0 when the creation fails, see [The Error Code Stays 0](#the-error-code-stays-0).
 
-**Right**: test `ctx != NULL`.
+### 5. The Odd Size: Textures That Are No Power of Two
 
-### 5. Textures With Odd Sizes Turn Blurry or Sharp Unexpectedly
+They can turn blurry or sharp unexpectedly. Early versions switched the filter to a non-mipmapped one if a texture whose sides are no power of two was used with a mipmap filter, because Nova drew garbage at that time. Nova fixed this in 1.51. The change log of ogles2 never says that the workaround was dropped; 3.0 only adds `GL_OES_texture_npot` to the extension string and states that such textures had always worked. In strict ES 2, such textures allow neither mipmaps nor repeat. Use power-of-two sizes unless `GL_OES_texture_npot` is present.[^npot]
 
-Early versions switched the filter to a non-mipmapped one if a texture whose sides are no power of two was used with a mipmap filter, because Nova drew garbage at that time. Nova fixed this in 1.51. The change log of ogles2 never says that the workaround was dropped; 3.0 only adds `GL_OES_texture_npot` to the extension string and states that such textures had always worked. In strict ES 2, such textures allow neither mipmaps nor repeat. Use power-of-two sizes unless `GL_OES_texture_npot` is present.[^npot]
-
-### 6. Opening the Library on an Unsupported Card
+### 6. The Late Surprise: Opening the Library on an Unsupported Card
 
 `OpenLibrary()` succeeds on every machine. The first call that knows the hardware is the creation of the context. Do it early, before you load a hundred megabytes of data.
 
 ---
 
-## For Programmers From Other Systems
+## Compared With Other Systems
 
-From Linux or Android: `aglCreateContextTags2()` replaces display, config, surface and context of EGL. There is one surface for each context, and there is no `eglMakeCurrent()` with a second task.
+| AmigaOS 4 | Linux and Android | WebGL 1 | Where the comparison ends[^others] |
+|---|---|---|---|
+| `aglCreateContextTags2()` | display, config, surface and context of EGL | `getContext("webgl")` | one surface for each context |
+| `aglMakeCurrent()` | `eglMakeCurrent()` | none | belongs to the interface, not to the task; NULL does not release the context in 3.3 |
+| `aglSwapBuffers()` | `eglSwapBuffers()` | automatic, before the browser composes the page | |
+| `aglGetProcAddress()` | `eglGetProcAddress()` | none; `getExtension()` returns an object with the functions | |
+| `OGLES2_CCT_SHARE_WITH` (3.3) | share context of `eglCreateContext()` | none | |
+| `gl` functions | the same | methods of the context object | |
 
-From WebGL 1: the shaders can be used as they are. Typed arrays become plain C arrays; the byte order is that of the CPU, the library converts.
+From WebGL 1, the shaders can be used as they are. Typed arrays become plain C arrays; the byte order is that of the CPU, the library converts.
 
-From MiniGL or OpenGL 1.x: nothing of the fixed pipeline is left. Matrix stack, lighting, fog and immediate mode are yours to write, or use GL4ES.
+From MiniGL or OpenGL 1.x, nothing of the fixed pipeline is left. Matrix stack, lighting, fog and immediate mode are yours to write, or use GL4ES.
+
+---
+
+## FAQ
+
+**Can I use OpenGL ES 3 functions, since the headers are there?** No. The headers exist so that source compiles; the functions are not in the library. See [Porting Code That Uses `<GLES2/gl2.h>`](#porting-code-that-uses-gles2gl2h).
+
+**Where do I find out what a version changed?** In the change log in `OpenGLES2.doc`; the main corrections are listed in [Enhancer Software](../16_updates/enhancer_software.md#ogles2library).
 
 ---
 
@@ -403,3 +483,4 @@ From MiniGL or OpenGL 1.x: nothing of the fixed pipeline is left. Matrix stack, 
 [^extensions]: Extension strings found in the two library files; the functions are in `interfaces/ogles2.h`.
 [^performance]: Change log in `OpenGLES2.doc`. That `glFinish()` and `glReadPixels()` force a submission is our conclusion. No measurements were made here.
 [^npot]: Readme of Warp3D Nova for the correction, change log in `OpenGLES2.doc` for the rest.
+[^others]: [EGL 1.5](https://registry.khronos.org/EGL/specs/eglspec.1.5.pdf), [EGL on Android](https://source.android.com/docs/core/graphics/arch-egl-opengl) and [WebGL 1.0](https://registry.khronos.org/webgl/specs/latest/1.0/).

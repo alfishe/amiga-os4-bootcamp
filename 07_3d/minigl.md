@@ -1,16 +1,40 @@
 [← Home](../README.md) · [3D Graphics](README.md)
 
-# MiniGL
+# MiniGL — OpenGL 1.x Over Warp3D, GLUT, Porting
 
 <!-- type: concept -->
 
 > **Applies to**: AmigaOS 4.1 FE; minigl.library and mglut.library 2.21 to 2.24; cards with a Warp3D driver
 
-The name understates it. MiniGL has the matrix stacks, lighting, fog, display lists, evaluators, NURBS surfaces, selection mode and four texture units. Most OpenGL games and demos that run on AmigaOS 4 with Voodoo or older Radeon cards were ported with it.
+## Overview
 
-What it lacks is everything that needs a programmable chip, and a way to draw without a card: **MiniGL has no software renderer**. It translates OpenGL calls into [Warp3D](warp3d.md) calls, and where there is no Warp3D driver, there is no MiniGL.[^intro]
+MiniGL is the OpenGL of AmigaOS for the older graphics cards. It offers the functions of OpenGL 1.x, the API of the late 1990s in which a program calls `glBegin()`, sends corners and colors, and lets the library do the mathematics of camera and light. Most OpenGL games and demos that run on AmigaOS 4 with Voodoo or older Radeon cards were ported with it.
 
-It consists of two shared libraries. **minigl.library** has OpenGL and the utility functions of GLU, **mglut.library** has GLUT, which opens the window and runs the event loop.
+The name understates it. MiniGL has the matrix stacks, lighting, fog, display lists, evaluators, NURBS surfaces, selection mode and four texture units. What it lacks is everything that needs a programmable chip, above all shaders.
+
+It also has no way to draw without a card: **MiniGL has no software renderer**. It translates OpenGL calls into [Warp3D](warp3d.md) calls, and where there is no Warp3D driver, there is no MiniGL.[^intro] [Which Card Runs What](3d_overview.md#which-card-runs-what) lists the cards.
+
+It consists of two shared libraries. **minigl.library** has OpenGL and the utility functions of GLU, **mglut.library** has GLUT (OpenGL Utility Toolkit), which opens the window and runs the event loop.
+
+You should know the basics of OpenGL 1.x; this article explains what is different here.
+
+---
+
+## Basic Use
+
+With GLUT, a program contains nothing that is special to AmigaOS:
+
+```c fragment
+/* Excerpt: display() clears, draws and calls glutSwapBuffers() */
+glutInit(&argc, argv);
+glutInitDisplayMode(GLUT_DOUBLE | GLUT_RGB | GLUT_DEPTH);
+glutCreateWindow("MiniGL");             /* from here on GL calls are allowed */
+glEnable(GL_DEPTH_TEST);
+glutDisplayFunc(display);
+glutMainLoop();
+```
+
+The [complete program](#complete-example-a-program-with-glut) shows the drawing and the build command. A program that opens its own window uses [a context without GLUT](#a-context-without-glut).
 
 ---
 
@@ -29,7 +53,9 @@ graph TD
 
 Three design decisions explain most of the behavior you will see.
 
-**The current context is an interface pointer.** A context is a `struct GLContextIFace`, and its address is held in one global variable of your program, `mini_CurrentContext`. Each `gl*` function is a small inline function that calls a method through this pointer:
+### The Current Context
+
+A context is a `struct GLContextIFace`, and its address is held in one global variable of your program, `mini_CurrentContext`. Each `gl*` function is a small inline function that calls a method through this pointer:
 
 ```c sdk=mgl/minigl.h
 #define CC mini_CurrentContext
@@ -39,72 +65,21 @@ MGLAPI void glBegin(GLenum mode)
 
 There is no check for NULL. Calling a GL function before a context exists reads through a null pointer and crashes.
 
-**All vertex work happens on the CPU.** Warp3D draws triangles in screen coordinates. MiniGL multiplies matrices, computes lighting, clips against the view volume and up to six user planes, divides by w, and passes the result on. The cost of a scene is therefore CPU time. With AltiVec, vertex transformation and matrix multiplication use the vector unit; the environment variable `MiniGl/UseVectorUnit` set to `0` or `off` disables that. The X5000 gains nothing from it, because its CPU cores (e5500) have no AltiVec unit.
+### Vertices Are Processed on the CPU
 
-**Specific variants are mapped to one general one.** `glVertex3f()`, `glVertex2i()` and the others all call `GLVertex4f` with floats; every color function ends in `GLColor4f`. The interface stays small, but `double` precision is lost at the first step.
+Warp3D draws triangles in screen coordinates. MiniGL multiplies matrices, computes lighting, clips against the view volume and up to six user planes, divides by w, and passes the result on. The cost of a scene is therefore CPU time. With AltiVec, vertex transformation and matrix multiplication use the vector unit; the environment variable `MiniGl/UseVectorUnit` set to `0` or `off` disables that. The X5000 gains nothing from it, because its CPU cores (e5500) have no AltiVec unit.
+
+### Variants of a Function
+
+Specific variants are mapped to one general one. `glVertex3f()`, `glVertex2i()` and the others all call `GLVertex4f` with floats; every color function ends in `GLColor4f`. The interface stays small, but `double` precision is lost at the first step.
+
+### Where the Time Goes
 
 How the work is divided shows in a profile of GLQuake on an emulated R200: 42 percent of the instructions were spent in the game and MiniGL together, 37.5 percent in the W3D_R200 driver, 6 percent in Warp3D.library. A `glBegin(GL_POLYGON)` with four vertices becomes one Warp3D draw call each time.[^profile]
 
 ---
 
-## Versions
-
-| Version | Notable changes |
-|---|---|
-| 2.0 | shared libraries; evaluators, selection, `glDrawPixels()`, GLU project functions, much of GLUT |
-| 2.2 | 1D textures, spotlights, rendering into your own bitmaps, AltiVec |
-| 2.8 | anisotropic filtering |
-| 2.11 | texture environment combine and dot3 extensions; flat shading per specification |
-| 2.21 | buffer object functions (data stays in system memory), S3TC through a substitute compressor, depth read-back |
-| 2.23 | `glMapBufferRange()`, base-vertex drawing, variants for the A1222 |
-| 2.24 | `GL_VENDOR` contains the library version |
-
-Both libraries are part of AmigaOS: 2.5 on the FE discs for the Sam460 and the Classic, 2.21 (30.11.2015) on the X5000 disc, 2.24 in FE Update 2. From 2.24 on, a program can read the version with `glGetString(GL_VENDOR)`; for older ones read `lib_Version` and `lib_Revision`.[^versions]
-
----
-
-## Which Functions Are Missing
-
-The header `GL/gl.h` of MiniGL is the complete one for OpenGL 1.1. The library is not. Of 336 declared functions, 55 have no implementation:[^coverage]
-
-| Group | Missing |
-|---|---|
-| Accumulation buffer | `glAccum`, `glClearAccum` |
-| Color index mode | all `glIndex*`, `glIndexMask`, `glIndexPointer`, `glClearIndex` |
-| Feedback mode | `glFeedbackBuffer`, `glPassThrough` |
-| Edge flags | `glEdgeFlagPointer`, `glEdgeFlagv` |
-| Pixel maps | `glPixelMap*`, `glGetPixelMap*` |
-| Texture coordinates | `glTexCoord3*` for double, int and short; most vector and short variants of 1, 2 and 4 |
-| Texture generation | `glTexGend`, `glTexGenf` and their vector variants for double and int (`glTexGeni` and `glTexGenfv` exist) |
-| Queries | `glGetTexGen*`, `glGetTexEnvfv`, `glGetPolygonStipple` |
-| Fog | `glFogiv` |
-
-They fail at link time, or with the inline headers as an implicit or unresolved function. The usual repair is one line: replace `glTexCoord2dv(v)` with `glTexCoord2f(v[0], v[1])`.
-
-Beyond 1.1, these are available: `glActiveTexture()` and `glMultiTexCoord2f()`/`4f()`, `glDrawRangeElements()`, compiled vertex arrays, buffer objects. **There are no shaders, no frame buffer objects in the OpenGL sense, no 3D textures and no `glBlendFuncSeparate()`.**
-
-### Limits Compiled Into the Library
-
-```c sdk=mgl/config.h
-#define MGL_MODELVIEW_STACK_SIZE   40
-#define MGL_PROJECTION_STACK_SIZE  10
-#define MGL_TEXTURE_STACK_SIZE     10
-#define MGL_ATTRIB_STACK_SIZE 30
-#define NAME_STACK_SIZE 40
-#define MGL_MAXVERTS 2048
-#define MAX_TEXTURE_UNITS	4
-#define MGL_MAX_LIGHTS			8
-#define MGL_MAX_CLIPPLANES		6
-#define MGL_MAX_EVAL_ORDER		20
-```
-
-The number of texture units is the smaller of four and what the driver has. Ask with `GL_MAX_TEXTURE_UNITS_ARB`.
-
-The library builds its extension string at run time from the capabilities of the driver. On an emulated R200, version 2.21 reports `GL_VERSION` "1.3", three texture units with 2048 texels, and among others the extensions `GL_ARB_multitexture`, `GL_EXT_compiled_vertex_arrays`, `GL_ARB_texture_env_combine`, `GL_ARB_texture_env_crossbar`, `GL_ARB_texture_env_dot3`, `GL_ARB_vertex_buffer_object`, `GL_EXT_texture_compression_s3tc` and `GL_EXT_texture_filter_anisotropic`. There is no extension for textures whose sides are no power of two.
-
----
-
-## A Program With GLUT
+## Complete Example: a Program With GLUT
 
 ```c inc=MiniGL
 /* mgl_cube.c: GLUT program for MiniGL; link with -lglut -lGLU -lGL -lauto */
@@ -256,6 +231,47 @@ Useful methods of the context, with their inline names:
 
 ---
 
+## Coverage: Which Functions Are Missing
+
+The header `GL/gl.h` of MiniGL is the complete one for OpenGL 1.1. The library is not. Of 336 declared functions, 55 have no implementation:[^coverage]
+
+| Group | Missing |
+|---|---|
+| Accumulation buffer | `glAccum`, `glClearAccum` |
+| Color index mode | all `glIndex*`, `glIndexMask`, `glIndexPointer`, `glClearIndex` |
+| Feedback mode | `glFeedbackBuffer`, `glPassThrough` |
+| Edge flags | `glEdgeFlagPointer`, `glEdgeFlagv` |
+| Pixel maps | `glPixelMap*`, `glGetPixelMap*` |
+| Texture coordinates | `glTexCoord3*` for double, int and short; most vector and short variants of 1, 2 and 4 |
+| Texture generation | `glTexGend`, `glTexGenf` and their vector variants for double and int (`glTexGeni` and `glTexGenfv` exist) |
+| Queries | `glGetTexGen*`, `glGetTexEnvfv`, `glGetPolygonStipple` |
+| Fog | `glFogiv` |
+
+They fail at link time, or with the inline headers as an implicit or unresolved function. The usual repair is one line: replace `glTexCoord2dv(v)` with `glTexCoord2f(v[0], v[1])`.
+
+Beyond 1.1, these are available: `glActiveTexture()` and `glMultiTexCoord2f()`/`4f()`, `glDrawRangeElements()`, compiled vertex arrays, buffer objects. **There are no shaders, no frame buffer objects in the OpenGL sense, no 3D textures and no `glBlendFuncSeparate()`.**
+
+### Limits Compiled Into the Library
+
+```c sdk=mgl/config.h
+#define MGL_MODELVIEW_STACK_SIZE   40
+#define MGL_PROJECTION_STACK_SIZE  10
+#define MGL_TEXTURE_STACK_SIZE     10
+#define MGL_ATTRIB_STACK_SIZE 30
+#define NAME_STACK_SIZE 40
+#define MGL_MAXVERTS 2048
+#define MAX_TEXTURE_UNITS	4
+#define MGL_MAX_LIGHTS			8
+#define MGL_MAX_CLIPPLANES		6
+#define MGL_MAX_EVAL_ORDER		20
+```
+
+The number of texture units is the smaller of four and what the driver has. Ask with `GL_MAX_TEXTURE_UNITS_ARB`.
+
+The library builds its extension string at run time from the capabilities of the driver. On an emulated R200, version 2.21 reports `GL_VERSION` "1.3", three texture units with 2048 texels, and among others the extensions `GL_ARB_multitexture`, `GL_EXT_compiled_vertex_arrays`, `GL_ARB_texture_env_combine`, `GL_ARB_texture_env_crossbar`, `GL_ARB_texture_env_dot3`, `GL_ARB_vertex_buffer_object`, `GL_EXT_texture_compression_s3tc` and `GL_EXT_texture_filter_anisotropic`. There is no extension for textures whose sides are no power of two.
+
+---
+
 ## Locking
 
 Warp3D needs the hardware lock while it draws, and the lock can stop the whole system ([Warp3D](warp3d.md)). MiniGL hides it. The header names three modes, `MGL_LOCK_AUTOMATIC`, `MGL_LOCK_MANUAL` and `MGL_LOCK_SMART`, and the library is built with "smart" preferred.
@@ -301,7 +317,23 @@ Two things deviate from OpenGL. A **signed** byte is divided by 255, not mapped 
 
 ---
 
-## When to Use MiniGL
+## Versions of MiniGL
+
+| Version | Notable changes |
+|---|---|
+| 2.0 | shared libraries; evaluators, selection, `glDrawPixels()`, GLU project functions, much of GLUT |
+| 2.2 | 1D textures, spotlights, rendering into your own bitmaps, AltiVec |
+| 2.8 | anisotropic filtering |
+| 2.11 | texture environment combine and dot3 extensions; flat shading per specification |
+| 2.21 | buffer object functions (data stays in system memory), S3TC through a substitute compressor, depth read-back |
+| 2.23 | `glMapBufferRange()`, base-vertex drawing, variants for the A1222 |
+| 2.24 | `GL_VENDOR` contains the library version |
+
+Both libraries are part of AmigaOS: 2.5 on the FE discs for the Sam460 and the Classic, 2.21 (30.11.2015) on the X5000 disc, 2.24 in FE Update 2. From 2.24 on, a program can read the version with `glGetString(GL_VENDOR)`; for older ones read `lib_Version` and `lib_Revision`.[^versions]
+
+---
+
+## When to Use MiniGL, and When Not
 
 | Situation | Choice |
 |---|---|
@@ -312,48 +344,101 @@ Two things deviate from OpenGL. A **signed** byte is divided by 255, not mapped 
 
 ---
 
+## Best Practices
+
+1. Make no GL call before the context exists.
+2. Set the blend function, the texture filters and every other state you use.
+3. Use the float functions and `glColor3ub()`, not the other integer variants.
+4. Draw with vertex arrays instead of immediate mode, and collect triangles with the same state.
+5. Keep the sides of textures at powers of two.
+6. End the frame or call `glFlush()` before a long computation.
+7. Keep GL calls in one task and one module.
+8. Test every pointer from `mglGetProcAddress()`.
+
+---
+
 ## Pitfalls
 
-### 1. GL Calls Before the Context
+### 1. The Early Call: GL Before the Context
 
 ```c fragment
-/* crashes: mini_CurrentContext is still NULL */
+/* WRONG: crashes, mini_CurrentContext is still NULL */
 glutInit(&argc, argv);
 glEnable(GL_DEPTH_TEST);
 glutCreateWindow("demo");
+
+/* RIGHT */
+glutInit(&argc, argv);
+glutCreateWindow("demo");
+glEnable(GL_DEPTH_TEST);
 ```
 
 **Why it fails**: the inline function dereferences the pointer at once. On systems where the GL library checks for a current context, the same mistake goes unnoticed.
 
-**Right**: move all GL calls behind `glutCreateWindow()`.
+### 2. The Second Pointer: `mini_CurrentContext` in Another Module
 
-### 2. A Copy of `mini_CurrentContext` in a Second Module
+```c fragment
+/* WRONG: excerpt from a plug-in with its own copy of libGL.a */
+void plugin_draw(void) { glBegin(GL_TRIANGLES); /* ... */ }
 
-The pointer is a global variable in the static `libGL.a`. It follows that a plug-in or a shared object that is linked with its own copy of `libGL.a` has its own pointer, which is NULL. Pass the context to the module and call `mglMakeCurrent()` there.
+/* RIGHT: the program passes its context */
+void plugin_draw(void *ctx) { mglMakeCurrent(ctx); glBegin(GL_TRIANGLES); /* ... */ }
+```
 
-### 3. Two Tasks, One Pointer
+**Why it fails**: the pointer is a global variable in the static `libGL.a`. It follows that a plug-in or a shared object that is linked with its own copy of `libGL.a` has its own pointer, which is NULL.
 
-For the same reason there is one current context for the program, not one for each task. A comment in the context structure states that a context is assumed to be used by one drawing thread only.
+### 3. The Shared Context: Two Tasks, One Pointer
 
-### 4. Trusting the Compiled Vertex Arrays
+For the same reason there is one current context for the program, not one for each task. A comment in the context structure states that a context is assumed to be used by one drawing thread only. Let one task draw, and send it messages from the others.
+
+### 4. The Buggy Extension: Trusting the Compiled Vertex Arrays
 
 `glLockArraysEXT()` is offered, but the configuration header calls the implementation "buggy and incomplete". Version 2.23 fixed some of it. If a port shows broken geometry, switch the extension off first.[^config]
 
-### 5. Assuming Hardware Vertex Buffers
+### 5. The False Promise: Assuming Hardware Vertex Buffers
 
 `GL_ARB_vertex_buffer_object` in the extension string makes engines choose their buffer path. In MiniGL the buffers are in system memory and exist for source compatibility only. An engine that tunes itself for real buffers may do more work than with plain arrays.
 
-The string also does not prove that an **old binary** can get the functions. `mglGetProcAddress()` comes from the static `libGL.a`, so its table is as old as the program. The game Enelin7, built for MiniGL 2.0, sees the extension of the installed 2.24, gets 0 for `glGenBuffers` and jumps to it. A program linked with the current library gets valid pointers for `glGenBuffers` and `glGenBuffersARB`. Test each pointer that you look up.[^enelin]
+The string also does not prove that an **old binary** can get the functions. `mglGetProcAddress()` comes from the static `libGL.a`, so its table is as old as the program. The game Enelin7, built for MiniGL 2.0, sees the extension of the installed 2.24, gets 0 for `glGenBuffers` and jumps to it. A program linked with the current library gets valid pointers for `glGenBuffers` and `glGenBuffersARB`. Test each pointer that you look up:[^enelin]
+
+```c fragment
+/* WRONG: excerpt */
+genBuffers = mglGetProcAddress("glGenBuffers");
+genBuffers(1, &vbo);
+
+/* RIGHT */
+genBuffers = mglGetProcAddress("glGenBuffers");
+if (genBuffers == NULL)
+    use_vertex_arrays();
+```
 
 ---
 
-## For Programmers From Other Systems
+## Compared With Other Systems
 
-GLUT programs from Linux compile nearly unchanged. There is no GLX; `glXGetProcAddress()` becomes `mglGetProcAddress()`.
+| MiniGL | OpenGL on Linux | Where the comparison ends[^others] |
+|---|---|---|
+| `minigl.library`, a shared library | `libGL` | works only with a Warp3D driver; there is no software renderer |
+| GLUT, or `CreateContextTags()` | GLUT, or GLX | there is no GLX |
+| `mglGetProcAddress()` | `glXGetProcAddress()` | its table is as old as the program |
+| `mglSwitchDisplay()` | `glXSwapBuffers()` | |
+| buffer objects in system memory | buffer objects, usually in video memory | source compatibility only |
 
-On AmigaOS 3.x you used a static MiniGL with `mglChooseWindowMode()` and `MGLInit()`. Shared libraries have replaced it. Remove the old headers from the SDK first; the README asks for that expressly.
+On AmigaOS 3.x, MiniGL was a static library, and a program opened its context with `mglChooseWindowMode()` and `MGLInit()`.[^old] Remove its old headers from the SDK before you use the new ones; the README asks for that expressly.
+
+GLUT programs from Linux compile nearly unchanged.
 
 If you learned modern OpenGL, think of 1998. Matrices are a stack in the API, and lighting is a state. Code for core profile 3.x cannot be brought to MiniGL in a sensible way.
+
+---
+
+## FAQ
+
+**Does MiniGL support shaders?** No. Use [ogles2](opengl_es2.md), GL4ES or Mesa, on a card that supports them.
+
+**The program ends with "no MiniGL context". Why?** Most often the card has no Warp3D driver, see [Which Card Runs What](3d_overview.md#which-card-runs-what).
+
+**Why is the picture white or too dark?** White: set `glBlendFunc()`, see [Porting Notes](#porting-notes). Dark or garish: see [Colors Given as Integers](#colors-given-as-integers).
 
 ---
 
@@ -380,3 +465,5 @@ If you learned modern OpenGL, think of 1998. Matrices are a stack in the API, an
 [^lock]: Modes and the preferred one from `mgl/config.h` and the headers; remarks from the README.
 [^config]: `mgl/config.h`; the remark on threads in the section before is in `mgl/context.h`. The separate pointer of a second module is our conclusion from its definition in `libGL.a`.
 [^enelin]: README under 2.21 for the buffers. The game: x5000-emu, `testdata/evidence/w3d-games/README.md`. The valid pointers were obtained on the emulated X5000.
+[^others]: [GLX 1.4](https://registry.khronos.org/OpenGL/specs/gl/glx1.4.pdf), [GLUT 3](https://www.opengl.org/resources/libraries/glut/glut-3.spec.pdf) and the section on buffer objects in [OpenGL 1.5](https://registry.khronos.org/OpenGL/specs/gl/glspec15.pdf).
+[^old]: [Makefile](https://hyperion-entertainment.com/svn/MiniGL/tags/H2RELEASE/makefile.68k) and [list of functions](https://www.hyperion-entertainment.com/svn/MiniGL/tags/start/doc/Functions) in the source of the old MiniGL.

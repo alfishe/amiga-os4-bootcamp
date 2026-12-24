@@ -1,14 +1,30 @@
 [← Home](../README.md) · [Toolchain](README.md)
 
-# What Is in the SDK — Headers, Autodocs, Libraries, Tools
+# SDK Layout — Headers, Autodocs, Libraries, Tools
 
 <!-- type: reference -->
 
 > **Applies to**: AmigaOS 4.1 SDK 54.25 (12.6.2026), as installed in a cross-compiler image, compared with the original installer archive; history from SDK 53.24 (2013) on in a section of its own
 
-Include `openssl/ssl.h`, link with `-lssl -lcrypto`, and the cross compiler gives you the headers of OpenSSL 4.1.0 with the code of 3.5.7. The SDK (Software Development Kit) is the only official description of the AmigaOS 4 API, and it is also a collection grown over many years, in which the same name can stand for two files and a function can exist without a word of documentation. Use this page to find out what is where, [which file wins](#which-file-wins), and where the holes are.
+## Overview
 
-If you build with the container image `walkero/amigagccondocker:os4-gcc11`, you do not have the SDK that Hyperion ships. The image lacks the programs that run on the Amiga, and it adds clib4, SDL, curl, GL4ES and others; see [Image and Installer](#image-and-installer). The counts below are those of the image.[^counts] How to use the SDK from another computer is the subject of [Cross Compiling](cross_compiling.md); the choice between the C libraries is explained in [C Runtimes](c_runtimes.md).
+The SDK (Software Development Kit) is the official description of the AmigaOS 4 API: C headers, link libraries, the C runtimes, the function reference (*autodocs*), examples, and compilers and tools that run on the Amiga. This page describes release 54.25, directory by directory, as it is installed in the container image `walkero/amigagccondocker:os4-gcc11`; the image lacks the programs that run on the Amiga and adds clib4, SDL, curl, GL4ES and others, see [Image and Installer](#image-and-installer).[^counts] How to use the SDK from another computer is the subject of [Cross Compiling](cross_compiling.md); the choice between the C libraries is explained in [C Runtimes](c_runtimes.md).
+
+### Where Do I Find It?
+
+| You look for | Place |
+|---|---|
+| the prototype of a function | `include/include_h/interfaces/NAME.h`, see [Headers](#headers) |
+| what a function does | `Documentation/AutoDocs/NAME.doc`, see [Documentation](#documentation) |
+| the header to include for a library | `proto/NAME.h` |
+| a structure, flag or tag | the directory of the subsystem, for example `exec/exectags.h` |
+| the version in which a function appeared | a mark such as `(V53.72)` in the autodoc, see [How to Read the Version Marks](#how-to-read-the-version-marks) |
+| the 68k offset of a function | [Interface Descriptions](#interface-descriptions) |
+| the option for a link library | [Link Libraries of the System](#link-libraries-of-the-system) |
+| a ported library such as zlib | `local/newlib`, see [Local](#local-ported-libraries) |
+| which of two headers with the same name is used | [Which File Wins](#which-file-wins) |
+| a function without documentation | [Holes in the Autodocs](#holes-in-the-autodocs) |
+| what changed since an older SDK | [How the SDK Changed](#how-the-sdk-changed) |
 
 ---
 
@@ -27,7 +43,7 @@ These numbers describe the *interface description*, not the system you run on. A
 
 ---
 
-## Top Level
+## Directories at the Top Level
 
 On an Amiga the root is the assign `SDK:`. The lower part of the table is only in the installer archive.
 
@@ -133,7 +149,7 @@ The last place of `local/common/include` has a practical effect: a file there is
 | `include/include_h/openssl` | `OpenSSL 4.1.0 23 Oct 2026` | `amissl.library` |
 | `local/common/include/openssl` | `OpenSSL 3.5.7 9 Jun 2026` | the static `libcrypto.a` and `libssl.a` in `local/*/lib` |
 
-This is how the program from the beginning gets 4.1.0 headers and 3.5.7 code, with all three runtimes. In the diagram, the solid arrows show the default, in which the 3.5.7 headers are never reached:
+The consequence: include `openssl/ssl.h`, link with `-lssl -lcrypto`, and the cross compiler gives you the headers of OpenSSL 4.1.0 with the code of 3.5.7, with all three runtimes. In the diagram, the solid arrows show the default, in which the 3.5.7 headers are never reached:
 
 ```mermaid
 flowchart LR
@@ -221,7 +237,7 @@ Several functions share one entry, so search the **text** of an autodoc and not 
 
 ---
 
-## Local
+## Local: Ported Libraries
 
 `local/` is the place for everything that is not part of the system. An update of the SDK replaces the other directories, so nothing should be added there.[^local]
 

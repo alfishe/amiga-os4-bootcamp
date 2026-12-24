@@ -1,16 +1,53 @@
 [← Home](../README.md) · [Exec](README.md)
 
-# Memory — Why `MEMF_ANY` Always Fails
+# Memory — AllocVecTagList, Memory Types, Pools
 
 <!-- type: concept -->
 
 > **Applies to**: AmigaOS 4.1 FE (exec 53.x); differences in 54.x are marked
 
-`AVT_Type, MEMF_ANY` is the obvious way to ask for "any memory". On AmigaOS 4 the allocation fails, with gigabytes free. `AllocVecTags()` accepts exactly three types, `MEMF_SHARED`, `MEMF_PRIVATE` and `MEMF_EXECUTABLE`, and answers everything else with NULL, even a harmless-looking `MEMF_SHARED | MEMF_CLEAR`.[^types]
+## Overview
 
-The flags kept their names and changed their meaning. On a 68k Amiga, a `MEMF_` flag described hardware: chip memory that the custom chips could reach, fast memory that they could not. The machines that OS 4 was made for have one kind of RAM behind a page table, so there is nothing left to choose. A flag now says **what you intend to do** with the block: share it, keep it to yourself, or execute it. Clearing and alignment have become tags of their own.
+A program that needs memory while it runs asks exec, the kernel of AmigaOS, for a block and gives it back when it is done. In AmigaOS 4 the function for this is `IExec->AllocVecTags()`, and `IExec->FreeVec()` returns the block. This article explains how to choose the right kind of memory, what the kernel does with the request, and how to translate the older calls of AmigaOS 3.x.
 
-This is why the mechanical port is the dangerous one. `AllocMem(size, MEMF_ANY | MEMF_CLEAR)`, turned into `AllocVecTags()` with the same flags, compiles without a warning and fails every time.
+You always say what the memory is **for**. There are three types: `MEMF_PRIVATE` for data that only your program uses, `MEMF_SHARED` for data that other tasks or devices also see, and `MEMF_EXECUTABLE` for machine code. Everything else, such as clearing the block or aligning it, is a separate option.
+
+AmigaOS 3.x asked a different question: **where** should the memory be? Its flags described hardware, *chip memory* that the custom chips could reach and *fast memory* that only the processor used. The machines designed for AmigaOS 4 have one kind of RAM. A Memory Management Unit (MMU) maps it to the addresses that programs see, so the place no longer matters to a program.
+
+The old flag names still exist, and that is the main trap when you port a program. `MEMF_ANY`, the usual flag of 3.x for "any memory", is not one of the three types: `AllocVecTags()` returns NULL for it, however much memory is free. The same happens with combinations such as `MEMF_SHARED | MEMF_CLEAR`.[^types]
+
+You should know what a pointer and a task are; [Tasks and Scheduling](tasks_and_scheduling.md) explains the latter. What lies below the allocator is in [Memory System Internals](memory_system_internals.md).
+
+---
+
+## Basic Use
+
+```c fragment
+uint8 *buffer = IExec->AllocVecTags(4096,
+    AVT_Type,           MEMF_PRIVATE,   /* only this program uses it */
+    AVT_ClearWithValue, 0,              /* fill it with zero bytes */
+    TAG_DONE);
+
+if (buffer != NULL) {
+    /* ... use buffer[0] to buffer[4095] ... */
+    IExec->FreeVec(buffer);
+}
+```
+
+The first argument is the size in bytes. After it comes a list of tags, pairs of a name and a value, ended by `TAG_DONE`. The call can fail, so compare the result with NULL before you use it. A [complete program](#complete-example-a-buffer-and-an-item-pool) follows below.
+
+### Which Memory for Which Purpose?
+
+| You need | Use |
+|---|---|
+| A buffer or structure for your own program | `AllocVecTags()` with `MEMF_PRIVATE` |
+| A message, an I/O buffer, data another task reads | `AllocVecTags()` with `MEMF_SHARED` |
+| Memory for code you generate | `AllocVecTags()` with `MEMF_EXECUTABLE` |
+| Thousands of small objects of one size | an [item pool](#pools) |
+| Many blocks of different sizes, freed together | a [memory pool](#pools) |
+| A message port, an I/O request, a mutex | `AllocSysObjectTags()`, never a raw block |
+| A bitmap | `AllocBitMapTags()`, see [Bitmaps and RastPorts](../06_graphics/bitmaps_and_rastports.md) |
+| Plain portable C | `malloc()` of the C library, see [C Runtimes](../12_toolchain/c_runtimes.md) |
 
 ---
 
@@ -251,6 +288,19 @@ PCI devices are little-endian, structures in memory are big-endian.
 
 ---
 
+## Best Practices
+
+1. Always give `AVT_Type`; do not rely on the default.
+2. Use `MEMF_PRIVATE` unless somebody else must see the block.
+3. Clear with `AVT_ClearWithValue, 0`, or not at all if you fill the block anyway.
+4. Compare every result with NULL, and test the size for zero before the call.
+5. Allocate before you take a lock, never inside `Forbid()` or an interrupt.
+6. Create system objects with `AllocSysObjectTags()`, not with a block of the right size.
+7. Free in the reverse order, on one common exit path, and set the pointer to NULL.
+8. Use a pool as soon as you allocate many small blocks.
+
+---
+
 ## Pitfalls
 
 ### 1. "Any Memory Will Do"
@@ -302,11 +352,31 @@ We have not tested a double free, but by the code it takes this path if the firs
 
 ---
 
-## What Linux Programmers Get Wrong
+## Compared with Other Systems
 
-There is no lazy allocation. Reserving a huge block "just in case" takes the memory from everybody. Whether an unlocked block is ever paged out is another matter: see [Virtual Memory and Pager](virtual_memory_pager.md).
+| AmigaOS 4 | AmigaOS 3.x | Linux and POSIX | Where the comparison ends |
+|---|---|---|---|
+| `AllocVecTags()`, `FreeVec()` | `AllocVec()`, `FreeVec()` | `malloc()`, `free()` | the block comes from a heap that all programs share |
+| `MEMF_SHARED` | `MEMF_PUBLIC` | `mmap(MAP_SHARED)` | needs no name and no attach step: send the pointer in a message |
+| `MEMF_EXECUTABLE` | any memory | `mmap(PROT_EXEC)` | |
+| item pool | none | slab cache of the kernel (`kmem_cache`) | open to ordinary programs |
+| `StartDMA()`, `GetDMAList()` | `CachePreDMA()` | `dma_map_sg()` | |
 
-`MEMF_SHARED` is not `mmap(MAP_SHARED)`. It needs no name and no attach step: send the pointer in a message. For the same reason a use-after-free does not stay local. The block may already belong to another program.
+There is no lazy allocation as on Linux. Reserving a huge block "just in case" takes the memory from everybody.[^others] Whether an unlocked block is ever paged out is another matter: see [Virtual Memory and Pager](virtual_memory_pager.md).
+
+A use-after-free does not stay local, because the heap is shared: the block may already belong to another program.
+
+---
+
+## FAQ
+
+**Is private memory protected from other programs?** No. Today it behaves like shared memory, see [Why Private Memory Is Not Private](#why-private-memory-is-not-private).
+
+**Do I still need chip memory?** Only on a Classic Amiga and only for its custom chips, see [Chip Memory on a Machine Without Chips](#chip-memory-on-a-machine-without-chips).
+
+**Does the system free my memory when the program ends?** It does not promise to. Free every block yourself.
+
+**Can I keep `AllocMem()` in old code?** Yes, it still works. Change the call and the flags together when you port.
 
 ---
 
@@ -342,3 +412,4 @@ There is no lazy allocation. Reserving a huge block "just in case" takes the mem
 [^avail]: exec 53.89, emulated X5000; the relations are the same in 54.30 and 54.57. The limit of `MEMF_LARGEST`: `exec.doc/AvailMem`.
 [^dma]: `exec.doc/StartDMA`, `GetDMAList` and `EndDMA`.
 [^pitfalls]: The log text and the alert under the lock were read in the disassembly of exec 53.89; the second is defect D2 in x5000-emu, `docs/os4-defects.md`. The exception in pitfall 3 and the wait in an interrupt are conclusions from the page attributes and from the semaphore above; `exec.doc/AllocMem` has the rule for interrupts, `exec.doc/AllocSysObject` the tracking.
+[^others]: AmigaOS 3.x: [NDK 3.2](https://aminet.net/package/dev/misc/NDK3.2), `exec.doc/AllocMem`, `AllocVec`, `CreatePool` and `CachePreDMA`, and `exec/memory.h`, which has no flag for executable memory. Linux: [mmap(2)](https://man7.org/linux/man-pages/man2/mmap.2.html), [overcommit accounting](https://docs.kernel.org/mm/overcommit-accounting.html), [slab cache](https://docs.kernel.org/core-api/mm-api.html), [DMA API](https://docs.kernel.org/core-api/dma-api.html).

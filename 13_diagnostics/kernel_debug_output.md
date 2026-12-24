@@ -1,14 +1,20 @@
 [← Home](../README.md) · [Diagnostics](README.md)
 
-# Kernel Debug Output — The Log That Is Always Running
+# Kernel Debug Output — Debug Buffer, Serial Port, Debug Kernel, DebugPrintF
 
 <!-- type: guide -->
 
 > **Applies to**: AmigaOS 4.1 Final Edition; numbers and command results from kernel 53.89, stock and debug version, on an emulated X5000
 
-Every AmigaOS 4 system keeps a log, whether you know of it or not. Type `DumpDebugBuffer` in a Shell, and you get what the drivers complained about at boot, the crash reports since then, and every message that some program sent with `IExec->DebugPrintF()`. No serial cable is needed; the messages go to a buffer in memory.
+## Overview
 
-How much you find there depends on the kernel. For one complete boot to the desktop, the normal kernel wrote 7.7 KB. The debug kernel, a second file on the same disk, wrote more than 700 KB for the same boot, with the name of each resident, task and interrupt server. This guide shows how to read the log, how to get more into it, and how to find the interesting lines among thousands of others. [Reading crash logs](crash_logs.md) continues with the crash reports.
+The kernel of AmigaOS 4, its drivers and any program can write messages to a common log, the **debug output**. It contains what the drivers complained about at boot, the crash reports since then, and every message that a program sent with `IExec->DebugPrintF()`. It is the first place to look when something fails without an error on the screen, and the only one for code that runs before a window or a Shell exists.
+
+You do not have to switch it on. The messages go to a buffer in memory, and the command `DumpDebugBuffer` prints it in a Shell. No serial cable is needed; it is an additional way out for a machine that no longer reacts.
+
+How much you find there depends on the kernel. For one complete boot to the desktop, the normal kernel, here called the *stock* kernel, wrote 7.7 KB. The *debug kernel*, a second file on the same disk, wrote more than 700 KB for the same boot, with the name of each resident, task and interrupt server.
+
+This guide shows how to read the log, how to get more into it, and how to find the interesting lines among thousands of others. [Reading Crash Logs](crash_logs.md) continues with the crash reports.
 
 ## Prerequisites
 
@@ -250,6 +256,16 @@ With the stock kernel only the mark appeared, because `status` prints nothing th
 
 The stock kernel is enough more often than one would think, because it too writes the complete crash report.[^stock]
 
+## Best Practices
+
+1. Begin with the stock kernel and the buffer; take the debug kernel only for a question that they do not answer.
+2. Empty the buffer with `CLEAR` right before a test, or set a mark as the example does.
+3. Start every message of your own with a prefix that can be searched, such as `[mydriver]`.
+4. Print a message with one call.
+5. Convert addresses to module and offset before you compare two logs.
+6. Keep the log of a good boot for comparison.
+7. Remove your messages, or make them depend on a setting, before you release the software.
+
 ## Troubleshooting
 
 ### Nothing Arrives on the Serial Port
@@ -278,9 +294,37 @@ It works, but it is slower, and an assertion can stop a program that the stock k
 
 A message on the serial port takes milliseconds and moves everything in time. If a fault disappears as soon as you print, use `KDebug console memory`, or write the values into an array and print them afterwards.
 
-### What Linux Programmers Get Wrong
+### Printing a Message in Pieces
 
-`DumpDebugBuffer` corresponds to `dmesg`, but there are no levels or time stamps in the text, and any program may write to it. The level is a filter at the source: what was not printed cannot be made visible later.
+```c fragment
+/* Wrong: another task can print between the two calls. */
+IExec->DebugPrintF("[mydriver] unit %lu: ", unit);
+IExec->DebugPrintF("status 0x%08lX\n", status);
+
+/* Right: one message, one call. */
+IExec->DebugPrintF("[mydriver] unit %lu: status 0x%08lX\n", unit, status);
+```
+
+### Using All Formats of printf()
+
+```c fragment
+/* Wrong: "+" is not supported, so name is printed from the wrong argument. */
+IExec->DebugPrintF("[mydriver] offset %+ld in %s\n", offset, name);
+
+/* Right. */
+IExec->DebugPrintF("[mydriver] offset %ld in %s\n", offset, name);
+```
+
+[Step 6](#step-6-print-from-your-own-code) lists the differences.
+
+## Compared with Other Systems
+
+| AmigaOS 4[^complog] | AmigaOS 3.x | Linux | Where the comparison ends |
+|---|---|---|---|
+| `IExec->DebugPrintF()` | `KPrintF()` of `debug.lib`, to the serial port | `printk()` | ordinary programs may call it, too |
+| debug buffer, `DumpDebugBuffer` | none before 3.2; there the ROM module SysLog collects the text in `RAM:syslog` | kernel log, `dmesg` | the text has no levels and no time stamps |
+| `KDebug debuglevel` | – | `loglevel`, dynamic debug | the level is a filter at the source: what was not printed cannot be made visible later |
+| `serial` on the kernel command line | – | `console=ttyS0` | the buffer is filled as well |
 
 ## References
 
@@ -303,3 +347,4 @@ A message on the serial port takes milliseconds and moves everything in time. If
 [^log]: Boot logs of the debug kernel 53.89 with `debuglevel=7`; line formats also in x5000-emu, `docs/debugging-boot.md` §5.
 [^print]: `exec.doc/DebugPrintF` and `exec.doc/debug/StartDebugOutputNotify`; format errors and the notification were tested with exec 53.89. The 7 ms are calculated with 10 bits per character.
 [^stock]: Seen in a run of x5000-emu, `docs/os4-defects.md` §2.5.
+[^complog]: 3.x: `debug_lib.doc` and `syslog.doc` of the [NDK 3.2](https://aminet.net/dev/misc/NDK3.2.lha); SysLog runs only after the choice of "Debug" in the boot menu. Linux: [`printk-basics.rst`](https://github.com/torvalds/linux/blob/master/Documentation/core-api/printk-basics.rst), [dmesg(1)](https://man7.org/linux/man-pages/man1/dmesg.1.html), [`kernel-parameters.txt`](https://github.com/torvalds/linux/blob/master/Documentation/admin-guide/kernel-parameters.txt), [`dynamic-debug-howto.rst`](https://github.com/torvalds/linux/blob/master/Documentation/admin-guide/dynamic-debug-howto.rst), [`serial-console.rst`](https://github.com/torvalds/linux/blob/master/Documentation/admin-guide/serial-console.rst).

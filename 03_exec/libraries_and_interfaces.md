@@ -1,27 +1,60 @@
 [← Home](../README.md) · [Exec](README.md)
 
-# Libraries and Interfaces — Why `OpenLibrary()` Is Not Enough
+# Libraries and Interfaces — GetInterface, Versions, SetMethod
 
 <!-- type: concept -->
 
 > **Applies to**: AmigaOS 4.1 FE (exec 53.x); differences in 54.x are marked
 
-On AmigaOS 4, `OpenLibrary()` alone is useless. It returns a library base, and there is nothing a native program can call through it. The functions are in a second object, an *interface*, which has to be requested by name and version:
+## Overview
+
+A *library* is a file of functions that programs share. It is loaded once, and every program that opens it uses the same copy. Nearly all of AmigaOS is made of libraries: dos.library for files, graphics.library for drawing, and the kernel itself, exec.library.
+
+An *interface* is the table through which a program calls these functions. It is a C structure of function pointers with a header in front, so a call such as `IUtility->Stricmp()` is an ordinary indirect C call. A library can have several interfaces, each with a name and a version; the one with the normal functions is called `main`.
+
+That makes two steps where AmigaOS 3.x had one. `OpenLibrary()` returns the library base, and there is nothing a native program can call through it. `GetInterface()` then returns the table. The linker option `-lauto` can do both steps for you, so many programs never show them.
+
+Interfaces solve three problems of the 3.x jump table: it needed a base pointer in the 68k register `A6`, it could describe only one set of functions per library, and its entries were 68k `JMP` instructions.
+
+The design has a trap. **The compiler fixes the offset of every method, and nobody checks it at run time.** A program built with a new SDK, running on an older system, reads a function pointer from beyond the end of the table and jumps there. The library version is the only protection, and testing it is the program's job.
+
+You should know C and function pointers. Which libraries and interfaces exist is listed in the [Interface Catalog](../15_references/interface_catalog.md); how to build a library of your own is in [Writing a Library](../04_executables/writing_a_library.md).
+
+---
+
+## Basic Use
 
 ```c fragment
 /* Excerpt: the pattern without error checks. */
 struct Library *UtilityBase = IExec->OpenLibrary("utility.library", 53);
 struct UtilityIFace *IUtility =
     (struct UtilityIFace *)IExec->GetInterface(UtilityBase, "main", 1, NULL);
+
+if (IUtility->Stricmp("Amiga", "AMIGA") == 0)
+    printf("equal\n");
+
+IExec->DropInterface((struct Interface *)IUtility);
+IExec->CloseLibrary(UtilityBase);
 ```
 
-An interface is a C structure of function pointers with a header in front. A call is an ordinary indirect C call, and the interface pointer travels as the first argument. That solves three problems of the 3.x jump table: it needed a base pointer in the 68k register `A6`, it could describe only one set of functions per library, and its entries were 68k `JMP` instructions.
+The two numbers mean different things. `OpenLibrary()` takes the lowest **library version** that will do. `GetInterface()` takes the exact **interface version**, which is almost always 1. Release both in the reverse order. A [complete program](#complete-example-open-by-hand) with all checks follows below.
 
-The design has a trap. **The compiler fixes the offset of every method, and nobody checks it at run time.** A program built with a new SDK, running on an older system, reads a function pointer from beyond the end of the table and jumps there. The library version is the only protection, and testing it is the program's job.
+### Which Way for Which Need?
+
+| Need | Use |
+|---|---|
+| An ordinary program, all libraries mandatory | `-lauto` |
+| An optional library, or a clear error message | `OpenLibrary()` and `GetInterface()` by hand |
+| A method newer than the oldest supported system | library version from the autodoc. `PositiveSize` only if none is documented: it proves that the slot exists, not that the method works |
+| Per-caller state inside a library | an interface with `IFLF_PRIVATE` and a `Clone` method |
+| Change the layout of an existing interface | a second interface version beside the first |
+| Observe calls while debugging | `SetMethod()` |
 
 ---
 
 ## The Three Objects
+
+A library that is open consists of a base, an extension of the base, and one or more interfaces:
 
 ```mermaid
 flowchart LR
@@ -117,81 +150,6 @@ In 3.x the base was everything. `A6` pointed to it, and the jump table lay direc
 
 ---
 
-## How GetInterface() Decides
-
-Two pieces of code decide, and only the first belongs to exec:[^decide]
-
-1. If the library is not a native library (`lib_ABIVersion` is not 1), exec looks for a *foreign interface*: one that was added for this library by another module. Steps 2 to 5 do not apply.
-2. If the manager interface supplies its own `GetInterface` method, that method decides alone. The library manager interface has a slot for this.
-3. Otherwise exec searches the interface list by name.
-4. The version must be **equal** to the requested version. If `GIT_FLAGS` is not zero, at least **one** of the requested flags must be set in the interface.
-5. On success, exec calls `Obtain()`, which increments `RefCount`. If the interface has `IFLF_PRIVATE`, it calls `Clone()` instead, so that every caller gets a private instance.
-
-The second piece is `ramlib`, the Kickstart module that loads libraries from disk. It has replaced the `GetInterface` vector of exec. Its version calls the original, and if the result is NULL, it tries to load a file from `LIBS:` whose initialization can add the interface, then calls the original once more. This applies to native and to 68k libraries.
-
-```mermaid
-flowchart TB
-    subgraph RAMLIB["ramlib.kmod"]
-        R1["IExec->GetInterface() arrives here;<br/>call the original"]
-        R2{"result NULL,<br/>first pass?"}
-        R3["load LIBS:name.l.interface;<br/>its init code can add the interface"]
-    end
-    subgraph EXEC["exec: the original"]
-        E1{"native library?"}
-        EF["search for a foreign interface"]
-        E2{"manager has its own<br/>GetInterface method?"}
-        EM["that method decides alone"]
-        E3{"name, version and<br/>flags match?"}
-        E4{"IFLF_PRIVATE?"}
-        CL["Clone()"]
-        OB["Obtain()"]
-    end
-    R1 --> E1
-    E1 -->|"no"| EF
-    E1 -->|"yes"| E2
-    E2 -->|"yes"| EM
-    E2 -->|"no"| E3
-    E3 -->|"yes"| E4
-    E4 -->|"yes"| CL
-    E4 -->|"no"| OB
-    E3 -->|"no: NULL"| R2
-    EF -->|"not found: NULL"| R2
-    R2 -->|"yes"| R3
-    R3 -->|"second pass"| R1
-    R2 -->|"no"| NULL["the program gets NULL"]
-```
-
-*The boxes without a way out return an interface to the program, with one exception: a NULL from a manager's own method also goes to ramlib.*
-
-Here is how that works out for utility.library:[^calls]
-
-| Call | Result |
-|---|---|
-| `"main"`, version 1 | interface; `RefCount` 134 → 135 |
-| `"MAIN"`, version 1 | the same interface; `RefCount` 136 |
-| `"main"`, version 0 | NULL |
-| `"main"`, version 2 | NULL |
-| `"nosuch"`, version 1 | NULL |
-| `"main"`, version 1, `GIT_FLAGS` = `IFLF_PROTECTED` | NULL |
-
-**Interface versions are not library versions.** `OpenLibrary()` accepts "this version or newer"; `GetInterface()` accepts an exact match. An interface with version 2 is a different, possibly incompatible, table. application.library 53.12 exports `application` and `prefsobjects` in both version 1 and version 2, so old and new programs each get the layout they were compiled for.
-
-New methods, on the other hand, are appended without a new interface version. The `main` interface of exec has been version 1 all along, with 250 methods in 53.89, 262 in 54.30 and 268 in 54.57 and in the header of SDK 54.25, each number including the four standard methods.[^count] The interface version therefore says nothing about the presence of a method.
-
-In two places the code is more generous than the autodoc, and you should not rely on it. The name lookup ignores case, although the documentation calls names case sensitive: write the documented case, because a later kernel may follow the documentation. And a request for the flags 0x0009 returned an interface that has only 0x0008, where the autodoc can be read as "all of them": request one flag at a time and check `Data.Flags` yourself.[^lenient]
-
-### Foreign Interfaces: Native Calls into 68k Libraries
-
-rexxsyslib.library 53.4 is still a 68k library: `lib_ABIVersion` is 0. `GetInterface(base, "main", 1, NULL)` nevertheless returns an interface, whose node name is `rexxsyslib.library.main`. The code comes from a separate file, `LIBS:rexxsyslib.l.main`. The naming scheme replaces the extension by its first letter: `<name>.l.<interface>`. The system disk has more of them, among others `bsdsocket.l.main`, `cybergraphics.l.main` and `resource.l.main`.[^foreign]
-
-Which checks exec performs on such a file before it uses it, we did not trace.
-
-The fallback is also tried for native libraries. After each failed request in the table above, the debug kernel logged `[_impl_OpenLibrary] Library "utility.l.main" not found` or `"utility.l.nosuch" not found`. A misspelled interface name therefore costs a search on disk, and `GetInterface()` can wait. The caller may be a plain task: ramlib runs the search itself for a process, and passes it as a message to its own process for a task.
-
-The other direction, 68k programs that call native libraries, uses the old jump table below the base. `CLT_Vector68K` supplies it and `CLT_Legacy` names the interface it calls. Not every library bothers. utility.library has a negative size of 428 bytes, room for 71 old-style vectors of 6 bytes, while application.library has 24 bytes, only the four standard ones. A 68k program can open the second one but cannot call any of its functions.[^legacy]
-
----
-
 ## Two Counters to Balance
 
 Give an interface back with the partner of the call that got it: `DropInterface()` after `GetInterface()`, `Release()` after `Obtain()`.[^counts]
@@ -277,9 +235,88 @@ Both cleanup functions, `DropInterface()` and `CloseLibrary()`, ignore NULL, so 
 
 ---
 
-## SetMethod(): How the System Patches Itself
+## How GetInterface() Decides
 
-`SetMethod()` replaces one pointer in an interface. The autodoc is blunt: "THIS FUNCTION IS DANGEROUS. Don't use it." Its purpose is debugging. The operating system uses it in normal operation all the same. Compare the vectors of `IExec` with the address range of the kernel, and you see who has been there:[^patched]
+Two pieces of code decide, and only the first belongs to exec:[^decide]
+
+1. If the library is not a native library (`lib_ABIVersion` is not 1), exec looks for a *foreign interface*: one that was added for this library by another module. Steps 2 to 5 do not apply.
+2. If the manager interface supplies its own `GetInterface` method, that method decides alone. The library manager interface has a slot for this.
+3. Otherwise exec searches the interface list by name.
+4. The version must be **equal** to the requested version. If `GIT_FLAGS` is not zero, at least **one** of the requested flags must be set in the interface.
+5. On success, exec calls `Obtain()`, which increments `RefCount`. If the interface has `IFLF_PRIVATE`, it calls `Clone()` instead, so that every caller gets a private instance.
+
+The second piece is `ramlib`, the Kickstart module that loads libraries from disk. It has replaced the `GetInterface` vector of exec. Its version calls the original, and if the result is NULL, it tries to load a file from `LIBS:` whose initialization can add the interface, then calls the original once more. This applies to native and to 68k libraries.
+
+```mermaid
+flowchart TB
+    subgraph RAMLIB["ramlib.kmod"]
+        R1["IExec->GetInterface() arrives here;<br/>call the original"]
+        R2{"result NULL,<br/>first pass?"}
+        R3["load LIBS:name.l.interface;<br/>its init code can add the interface"]
+    end
+    subgraph EXEC["exec: the original"]
+        E1{"native library?"}
+        EF["search for a foreign interface"]
+        E2{"manager has its own<br/>GetInterface method?"}
+        EM["that method decides alone"]
+        E3{"name, version and<br/>flags match?"}
+        E4{"IFLF_PRIVATE?"}
+        CL["Clone()"]
+        OB["Obtain()"]
+    end
+    R1 --> E1
+    E1 -->|"no"| EF
+    E1 -->|"yes"| E2
+    E2 -->|"yes"| EM
+    E2 -->|"no"| E3
+    E3 -->|"yes"| E4
+    E4 -->|"yes"| CL
+    E4 -->|"no"| OB
+    E3 -->|"no: NULL"| R2
+    EF -->|"not found: NULL"| R2
+    R2 -->|"yes"| R3
+    R3 -->|"second pass"| R1
+    R2 -->|"no"| NULL["the program gets NULL"]
+```
+
+*The boxes without a way out return an interface to the program, with one exception: a NULL from a manager's own method also goes to ramlib.*
+
+Here is how that works out for utility.library:[^calls]
+
+| Call | Result |
+|---|---|
+| `"main"`, version 1 | interface; `RefCount` 134 → 135 |
+| `"MAIN"`, version 1 | the same interface; `RefCount` 136 |
+| `"main"`, version 0 | NULL |
+| `"main"`, version 2 | NULL |
+| `"nosuch"`, version 1 | NULL |
+| `"main"`, version 1, `GIT_FLAGS` = `IFLF_PROTECTED` | NULL |
+
+**Interface versions are not library versions.** `OpenLibrary()` accepts "this version or newer"; `GetInterface()` accepts an exact match. An interface with version 2 is a different, possibly incompatible, table. application.library 53.12 exports `application` and `prefsobjects` in both version 1 and version 2, so old and new programs each get the layout they were compiled for.
+
+New methods, on the other hand, are appended without a new interface version. The `main` interface of exec has been version 1 all along, with 250 methods in 53.89, 262 in 54.30 and 268 in 54.57 and in the header of SDK 54.25, each number including the four standard methods.[^count] The interface version therefore says nothing about the presence of a method.
+
+In two places the code is more generous than the autodoc, and you should not rely on it. The name lookup ignores case, although the documentation calls names case sensitive: write the documented case, because a later kernel may follow the documentation. And a request for the flags 0x0009 returned an interface that has only 0x0008, where the autodoc can be read as "all of them": request one flag at a time and check `Data.Flags` yourself.[^lenient]
+
+### Foreign Interfaces: Native Calls into 68k Libraries
+
+rexxsyslib.library 53.4 is still a 68k library: `lib_ABIVersion` is 0. `GetInterface(base, "main", 1, NULL)` nevertheless returns an interface, whose node name is `rexxsyslib.library.main`. The code comes from a separate file, `LIBS:rexxsyslib.l.main`. The naming scheme replaces the extension by its first letter: `<name>.l.<interface>`. The system disk has more of them, among others `bsdsocket.l.main`, `cybergraphics.l.main` and `resource.l.main`.[^foreign]
+
+Which checks exec performs on such a file before it uses it, we did not trace.
+
+The fallback is also tried for native libraries. After each failed request in the table above, the debug kernel logged `[_impl_OpenLibrary] Library "utility.l.main" not found` or `"utility.l.nosuch" not found`. A misspelled interface name therefore costs a search on disk, and `GetInterface()` can wait. The caller may be a plain task: ramlib runs the search itself for a process, and passes it as a message to its own process for a task.
+
+The other direction, 68k programs that call native libraries, uses the old jump table below the base. `CLT_Vector68K` supplies it and `CLT_Legacy` names the interface it calls. Not every library bothers. utility.library has a negative size of 428 bytes, room for 71 old-style vectors of 6 bytes, while application.library has 24 bytes, only the four standard ones. A 68k program can open the second one but cannot call any of its functions.[^legacy]
+
+### Private Instances: IFLF_PRIVATE and Clone
+
+With `IFLF_PRIVATE` in its flags, an interface is copied for each caller, so a library can keep data per caller. A `Clone` method must set `IFLF_CLONED`. If it sets `IFLF_CLONE_EXPUNGE` as well, `DropInterface()` calls `Expunge` at count zero (V53.31); otherwise nobody frees the clone.[^clone]
+
+---
+
+## SetMethod(): Replacing a Function
+
+`SetMethod()` replaces one pointer in an interface, so that every later call through this interface reaches your function. The autodoc is blunt: "THIS FUNCTION IS DANGEROUS. Don't use it." Its purpose is debugging. The operating system uses it in normal operation all the same. Compare the vectors of `IExec` with the address range of the kernel, and you see who has been there:[^patched]
 
 | Patched by | Methods of `IExec` |
 |---|---|
@@ -303,33 +340,38 @@ Why does the autodoc warn? A patch is global: all programs share the interface, 
 
 ---
 
-## Choosing
+## Best Practices
 
-| Need | Use |
-|---|---|
-| An ordinary program, all libraries mandatory | `-lauto` |
-| An optional library, or a clear error message | `OpenLibrary()` and `GetInterface()` by hand |
-| A method newer than the oldest supported system | library version from the autodoc. `PositiveSize` only if none is documented: it proves that the slot exists, not that the method works |
-| Per-caller state inside a library | an interface with `IFLF_PRIVATE` and a `Clone` method |
-| Change the layout of an existing interface | a second interface version beside the first |
-| Observe calls while debugging | `SetMethod()` |
-
-A `Clone` method must set `IFLF_CLONED`. If it sets `IFLF_CLONE_EXPUNGE` as well, `DropInterface()` calls `Expunge` at count zero (V53.31); otherwise nobody frees the clone.[^clone]
+1. Ask for the lowest library version whose functions you use, not for the version of your SDK.
+2. Ask for interface version 1 unless the documentation names another one.
+3. Test the library version before each method that is newer than that.
+4. Check both results, and release in reverse order on one exit path.
+5. Pass the interface pointer to other functions, not only the base.
+6. Let every task that uses an interface hold a reference of its own.
+7. Write the documented case of an interface name.
+8. Get interfaces at the start of the program, not in a loop or under `Forbid()`: a failed request searches the disk.
+9. Leave `SetMethod()` to debugging tools.
 
 ---
 
 ## Pitfalls
 
-### 1. "I Need Interface Version 53"
+### 1. "I Need Interface Version 53": Two Kinds of Version
 
 ```c fragment
 /* Wrong: 53 is a library version. There is no interface version 53. */
 iface = IExec->GetInterface(base, "main", 53, NULL);
 ```
 
-`GetInterface()` compares for equality and returns NULL. Use the interface version, almost always 1.
+`GetInterface()` compares for equality and returns NULL. The library version belongs into `OpenLibrary()`:
 
-### 2. "It Compiles, so It Exists"
+```c fragment
+/* Right. */
+base  = IExec->OpenLibrary("utility.library", 53);
+iface = IExec->GetInterface(base, "main", 1, NULL);
+```
+
+### 2. "It Compiles, so It Exists": Methods Behind the End of the Table
 
 ```c fragment
 /* Wrong on exec 53.89: the slot is past the end of the table. */
@@ -354,7 +396,7 @@ A slot inside `PositiveSize` is no proof either. In dos.library 53.158 the slot 
 
 The [Interface Catalog](../15_references/interface_catalog.md) lists all affected methods.
 
-### 3. "Close the Library First"
+### 3. "Close the Library First": Wrong Order of Release
 
 ```c fragment
 /* Wrong order. */
@@ -362,28 +404,66 @@ IExec->CloseLibrary(base);
 IExec->DropInterface((struct Interface *)iface);
 ```
 
-After `CloseLibrary()` the library may be expunged, and the interface object goes with it. `DropInterface()` then works on freed memory. Drop first, close second.
+After `CloseLibrary()` the library may be expunged, and the interface object goes with it. `DropInterface()` then works on freed memory. Drop first, close second:
 
-### 4. "The Base Is All I Need to Pass"
+```c fragment
+/* Right. */
+IExec->DropInterface((struct Interface *)iface);
+IExec->CloseLibrary(base);
+```
+
+### 4. "The Base Is All I Need to Pass": Code from 3.x
+
+```c fragment
+/* Wrong: the callee cannot call anything through a base. */
+static int32 compare(struct Library *UtilityBase, CONST_STRPTR a, CONST_STRPTR b);
+/* Right. */
+static int32 compare(struct UtilityIFace *IUtility, CONST_STRPTR a, CONST_STRPTR b);
+```
 
 Code ported from 3.x often stores only `FooBase` and expects callees to work with it. Pass or store the interface pointer. The base is needed for version checks and for `CloseLibrary()`.
 
-### 5. "Devices Have No Interface"
+### 5. "Devices Have No Interface": Functions of timer.device
 
-A device such as timer.device has an interface too, but its base comes from `io_Device` after `OpenDevice()`. Get the interface from that base, and drop it before `CloseDevice()`.
+A device such as timer.device has an interface too, but its base comes from `io_Device` after `OpenDevice()`. Get the interface from that base, and drop it before `CloseDevice()`:
 
----
-
-## What Programmers From Other Systems Get Wrong
-
-From **AmigaOS 3.x** they bring `-552(a6)`-style offsets, `SetFunction()` patches and `MakeLibrary()`. None of them applies to native interfaces, and `CreateLibrary()` is the only supported way to build a library in V50 and higher.[^create]
-
-From **Linux** they bring the expectation that the loader checks symbols. Here there is no symbol lookup: linking against a newer header does not produce an "undefined symbol" at load time but a wild jump at call time. OS 4 also has `.so` files with symbol lookup, which are a different mechanism: see [Shared Objects](../04_executables/shared_objects.md).
-
-For those who know **Windows COM** the resemblance is real, with a table of pointers, a reference count and `Obtain`/`Release`. But there is no interface inheritance, no 128-bit identifier and no `QueryInterface` from one interface to the next. The library base is the place to ask.
+```c fragment
+/* Excerpt: OpenDevice() with the request `tr` has succeeded. */
+struct Library *TimerBase = (struct Library *)tr->Request.io_Device;
+struct TimerIFace *ITimer =
+    (struct TimerIFace *)IExec->GetInterface(TimerBase, "main", 1, NULL);
+```
 
 ---
 
+## Compared with Other Systems
+
+| System | Shared code | How a function is found | When a function is missing |
+|---|---|---|---|
+| **AmigaOS 4** | library with interfaces | fixed offset in a table, table asked for by name | the program jumps past the table, unless it tests the version |
+| AmigaOS 3.x | library | fixed negative offset from the base in `A6` | the program jumps past the table, unless it tests the version |
+| MorphOS, AROS | library | fixed offset from the base | as in 3.x |
+| Linux | shared object, `.so` | by symbol name, at load time or at the first call | the program does not start, or ends with an error |
+| Windows | DLL | by name or number, at load time | the program does not start |
+| Windows COM | object with interfaces | fixed offset in a table, table asked for by a 128-bit identifier | `QueryInterface()` fails |
+
+The comparison with COM goes furthest: a table of pointers, a reference count, and `Obtain`/`Release` in the place of `AddRef`/`Release`. But there is no interface inheritance, no 128-bit identifier and no `QueryInterface` from one interface to the next. The library base is the place to ask.[^others]
+
+Habits from two other systems lead to errors here.
+
+From **AmigaOS 3.x** programmers bring `-552(a6)`-style offsets, `SetFunction()` patches and `MakeLibrary()`. None of them applies to native interfaces, and `CreateLibrary()` is the only supported way to build a library in V50 and higher.[^create]
+
+From **Linux** comes the expectation that the loader checks symbols. Here there is no symbol lookup: linking against a newer header does not produce an "undefined symbol" at load time but a wild jump at call time. OS 4 also has `.so` files with symbol lookup, which are a different mechanism: see [Shared Objects](../04_executables/shared_objects.md).
+
+---
+
+## FAQ
+
+**`GetInterface()` returns NULL, but the library is open. Why?** Usually the wrong version, 53 instead of 1, or a misspelled name. See [How GetInterface() Decides](#how-getinterface-decides).
+
+**How do I learn which functions my system has?** From the library version, and from the [Interface Catalog](../15_references/interface_catalog.md) for the systems examined there.
+
+---
 
 ## References
 
@@ -395,6 +475,7 @@ For those who know **Windows COM** the resemblance is real, with a table of poin
 
 - [ExecSG Overview](execsg_overview.md)
 - [Interface Catalog](../15_references/interface_catalog.md)
+- [Writing a Library](../04_executables/writing_a_library.md)
 - [Shared Objects](../04_executables/shared_objects.md)
 - [ELF Executables](../04_executables/elf_executables.md)
 
@@ -415,3 +496,4 @@ For those who know **Windows COM** the resemblance is real, with a table of poin
 [^sizes]: The offset and the size 1132 were computed from `interfaces/exec.h`, the others are `PositiveSize` read on the emulated X5000 with the three versions.
 [^stubs]: Vectors of dos.library compared on the running systems; `utility.doc/SortList`.
 [^create]: Stated in `exec.doc/CreateLibrary`.
+[^others]: AmigaOS 3.x: ROM Kernel Reference Manual on [library calls](http://amigadev.elowar.com/read/ADCD_2.1/Libraries_Manual_guide/node0290.html) and [the jump table](http://amigadev.elowar.com/read/ADCD_2.1/Libraries_Manual_guide/node0012.html). MorphOS: [`exec/libraries.h`](https://morphos-team.net/sdk/includes/exec/libraries.html). AROS: [`libcall.h`](https://github.com/aros-development-team/AROS/blob/master/compiler/arossupport/include/libcall.h). That a missing function is a wild jump on these three is our conclusion from the table. Linux: [ld.so(8)](https://man7.org/linux/man-pages/man8/ld.so.8.html) and [dlopen(3)](https://man7.org/linux/man-pages/man3/dlopen.3.html). Windows: [load-time linking](https://learn.microsoft.com/en-us/windows/win32/dlls/load-time-dynamic-linking), [export by ordinal](https://learn.microsoft.com/en-us/cpp/build/determining-which-exporting-method-to-use) and the error ["Entry Point Not Found"](https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-erref/596a1078-e883-4972-9bbc-49e60bebca55). COM: [interfaces](https://learn.microsoft.com/en-us/windows/win32/com/interfaces-and-interface-implementations), [QueryInterface](https://learn.microsoft.com/en-us/windows/win32/api/unknwn/nf-unknwn-iunknown-queryinterface%28refiid_void%29), [GUID](https://learn.microsoft.com/en-us/windows/win32/api/guiddef/ns-guiddef-guid) and [reference counts](https://learn.microsoft.com/en-us/windows/win32/com/rules-for-managing-reference-counts).

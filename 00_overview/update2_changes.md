@@ -1,20 +1,28 @@
 [← Home](../README.md) · [Overview](README.md)
 
-# What Update 2 Changed — New Functions, Silent Stubs, Old Defects
+# What Update 2 Changed — Interfaces, Modules, Processes, Behavior
 
 <!-- type: reference -->
 
 > **Applies to**: AmigaOS 4.1 FE for the AmigaOne X5000: Update 1 (exec 53.89, dos 53.158) compared with Update 2 and its hotfix (exec 54.30, dos 54.112)
 
-Call `GetContext()` on Final Edition Update 1, and the system raises an alert. Call it on Update 2, and it returns 0 without a word. The function was not implemented in either; Update 2 only stopped complaining. A program that uses it looks correct and does nothing.
+## Overview
 
-This is the kind of difference that no announcement mentions. The one for Update 2 speaks of "more than 200 updated components" ([History](history.md)). We compared the insides of two installed X5000 systems, and for a program the result is short: **exec and dos have new functions, but not all that the SDK declares, and some empty slots no longer raise an alert.** Test the version of the library before each call of a V54 function.
+Update 2 is the second update of AmigaOS 4.1 Final Edition, published in December 2020 and corrected by a hotfix in January 2021. This article compares two installed systems of the AmigaOne X5000, one with Update 1 and one with Update 2, from the inside: the functions in the interfaces, the modules, the processes, the kernel and the start scripts. It is for programmers who support both and for users who want to know what an update repaired. The contents of the update package are in the [Release Matrix](../16_updates/release_matrix.md), release dates and version numbers in [Versions](os_versions.md).
 
-Two installed systems are not two release packages. Both disks had been in use, and what belongs to their configuration rather than to the update is marked below.[^method] What the package itself contains is in the [Release Matrix](../16_updates/release_matrix.md), release dates and version numbers in [Versions](os_versions.md).
+## The Result for Programs
+
+exec and dos have new functions, but not all that the SDK declares, and some empty slots no longer raise an alert. **Test the version of the library before each call of a V54 function.**
+
+The last point is easy to overlook. Call `GetContext()` on Update 1, and the system raises an alert. Call it on Update 2, and it returns 0 without a word. The function was not implemented in either; Update 2 only stopped complaining. A program that uses it looks correct and does nothing. The announcement of Update 2 mentions no such details; it speaks of "more than 200 updated components" ([History](history.md)).
+
+What to do for each case is under [Advice for Programs](#advice-for-programs).
+
+Two installed systems are not two release packages. Both disks had been in use, and what belongs to their configuration rather than to the update is marked below.[^method]
 
 ## Interfaces
 
-A new function shows up as a longer interface, a removed one as a shorter one. The interfaces that changed size:
+An interface is a table of function pointers, and each place in it is a *slot* ([Libraries and Interfaces](../03_exec/libraries_and_interfaces.md)). A new function shows up as a longer interface, a removed one as a shorter one. The interfaces that changed size:
 
 | Interface | Update 1 | Update 2 | Difference |
 |---|---|---|---|
@@ -57,7 +65,7 @@ The stub in the last two rows consists of `li r3,0; blr`. A call of an empty slo
 | `GetContext`, `SetContext`, `GetFinalData`, `SetChildPID` | stub | **stub** |
 | `GetCliEpilog`, `SetCliEpilog`, `RelativePath`, `SubLock` | stub | **outside the interface** |
 
-"Work" means that the slot leads to real code; `AsyncIO()` and the child functions were tested in [Inside dos.library](../05_dos/dos_internals.md). The stubs are the ones from the beginning of this article: in 53.158 they call `Alert()` with 0x000C8007 ([Interface Catalog](../15_references/interface_catalog.md#slots-that-exist-but-do-nothing)), in 54.112 they return 0.
+"Work" means that the slot leads to real code; `AsyncIO()` and the child functions were tested in [Inside dos.library](../05_dos/dos_internals.md). The stubs are of the kind of `GetContext()` above: in 53.158 they call `Alert()` with 0x000C8007 ([Interface Catalog](../15_references/interface_catalog.md#slots-that-exist-but-do-nothing)), in 54.112 they return 0.
 
 The last row is worse. The interface became *shorter*, because 53.158 has four more reserved slots at its end than 54.112. No function was lost, but SDK 54.25 gives the place of the last one the name `SubLock()`, where SDK 53.34 and 54.16 still say "Reserved". So your compiler accepts the call, and on Update 2 it takes the address from the memory behind the table. In the system that we examined the four words there were 0, and the program would jump to address 0. Nothing guarantees that value.[^dos]
 
@@ -168,7 +176,7 @@ An Update 2 disk may also carry `RadeonRX.chip`, Warp3D Nova 54.16, ogles2.libra
 
 ## Residents and Processes
 
-The resident list of the Update 1 system has 87 entries, that of Update 2 has 97. Most of the difference is configuration: PCI disk drivers that one disk has switched on and the other has not. The first four rows come from the update.
+Residents are the modules that the kernel starts by priority at boot ([Resident Modules](../02_boot/resident_modules.md)). The resident list of the Update 1 system has 87 entries, that of Update 2 has 97. Most of the difference is configuration: PCI disk drivers that one disk has switched on and the other has not. The first four rows come from the update.
 
 | Module | Change | Reason |
 |---|---|---|

@@ -1,12 +1,18 @@
 [← Home](../README.md) · [Graphics](README.md)
 
-# Graphics Evolution — From Bitplanes to Window Surfaces
+# Graphics Evolution — From Bitplanes in Chip RAM to RGBA Surfaces in VRAM
 
 <!-- type: concept -->
 
 > **Applies to**: AmigaOS 4.0 to 4.1 FE; AmigaOS 1.x–3.x only as the starting point
 
-A Workbench screen of 1280×800 in 32-bit color needs 4,000 KiB. That is almost twice the largest chip RAM of an Amiga 4000, for one screen, before any window has a surface of its own. On an emulated X5000 the same desktop with a few windows occupies about 49 MiB of video memory.[^desktop]
+## Overview
+
+This article tells how graphics on the Amiga got from the custom chips of 1985 to the graphics cards that AmigaOS 4 uses, and what each step changed for programs. You do not need it to draw a rectangle. It helps when an interface looks strange: why a bitmap must be locked before you touch it, why you allocate it with a "friend", or why the fields of `struct BitMap` do not mean what they say. The answers lie in the order of events.
+
+Two words first. In a **planar** picture the bits of one pixel are spread over several separate areas of memory, the *bitplanes*. In a **chunky** picture all bits of a pixel lie together, as on every graphics card. *Chip RAM* is the part of an old Amiga's memory that its display chips can reach; *video memory* (VRAM) is the memory on a graphics card. [Bitmaps and RastPorts](bitmaps_and_rastports.md) explains the bitmap of today.
+
+The distance covered is easy to see in numbers. A Workbench screen of 1280×800 in 32-bit color needs 4,000 KiB. That is almost twice the largest chip RAM of an Amiga 4000, for one screen, before any window has a surface of its own. On an emulated X5000 the same desktop with a few windows occupies about 49 MiB of video memory.[^desktop]
 
 More memory alone does not get you from the first number to the last. The original graphics.library was written for one display chip: pixels are spread over bitplanes in chip RAM, CPU and chipset share that memory, and the display hardware can show any part of it. RTG (retargetable graphics) gave up the single chip and the planes, PCI cards the common byte order, and AmigaOS 4.1 the idea that a window is a part of the screen. On cards with gigabytes of memory, the CPU cannot even reach every pixel.
 
@@ -44,7 +50,7 @@ The sections below take the steps one by one.[^steps]
 
 ---
 
-## The Planar Contract, and Why It Failed
+## 1985: Bitplanes in Chip RAM, and Their Limits
 
 With *n* bitplanes, one pixel is spread over *n* bytes in *n* places. This saves memory when a screen has 4 colors. It is slow when it has 256, and it makes no sense for 16 million: three times eight planes would need 24 separate accesses for one pixel. The Advanced Graphics Architecture (AGA) stopped at eight planes and 2 MB of chip RAM.
 
@@ -68,7 +74,7 @@ For a screen on a graphics card its content is a disguise. On the X5000, `Depth`
 
 ---
 
-## Graphics Cards With Their Own World
+## 1992: EGS and Retina, Cards with Their Own Software
 
 The first cards came with software of their own, and each maker's was different. EGS (Enhanced Graphics System), written by Viona Development and used by the Piccolo and Spectrum boards, was a second display system next to the Amiga one, with its own screens and windows. It was shown in April 1992 with the GVP EGS 110/24 card. Magazines discussed it as a possible standard, but it worked with few existing applications.[^egs]
 
@@ -78,7 +84,7 @@ The Retina is dated 1992, too, and has a driver called RetinaEmu. How many color
 
 ---
 
-## System RTG: CyberGraphX and Picasso96
+## 1995 and 1996: CyberGraphX and Picasso96
 
 The way out was to leave Intuition in charge and replace what lies below it. **CyberGraphX**, by Thomas Sontowski and Frank Mariak, came in 1995 with the CyberVision 64. According to Wikipedia it was the first RTG software with full true-color screens for Workbench and for applications, though the doubt about the Retina touches this claim. **Picasso96**, by Alexander Kneer and Tobias Abt, followed in 1996 for the cards of Village Tronic and is largely compatible with it. Both do the same trick: they replace functions of graphics.library, so that `RectFill()` or `Text()` on a card's bitmap goes to a card driver.[^rtg]
 
@@ -92,7 +98,7 @@ With chunky pixels came the pixel format. The two systems number their formats d
 
 Picasso96 split the driver in two. A *card* driver knows the bus glue, a *chip* driver knows the graphics chip, and both share a `BoardInfo` structure with state and function pointers. All drawing functions are optional: the core supplies a default that uses the CPU.[^p96] This is still the driver model of AmigaOS 4; see [Graphics Drivers](graphics_drivers.md).
 
-### What Little Memory Did to the Rules
+### Rules That Come from Small Card Memories
 
 | Card | Year | Bus | Memory |
 |---|---|---|---|
@@ -105,7 +111,7 @@ With 2 MB, one 1024×768 screen in 16-bit color (1,536 KiB) leaves room for almo
 
 ---
 
-## AmigaOS 4.0: The Same Model, Native
+## 2004: AmigaOS 4.0, Native Picasso96
 
 The AmigaOS 4.0 feature list of January 2003 names "Picasso 96 V3" as its RTG system, which "bypasses" the built-in graphics modes of the chipset. A PowerPC-native Picasso96 arrived in the developer pre-release update of October 2004.[^os40]
 
@@ -113,7 +119,7 @@ What had changed was the machine around it. The AmigaOne has no custom chips, so
 
 ---
 
-## AmigaOS 4.1: Windows Become Surfaces
+## 2008: AmigaOS 4.1, One Surface per Window
 
 AmigaOS 4.1, announced in July 2008 and released in August or September ([the sources differ](../00_overview/history.md)), contained "3D hardware accelerated" Porter/Duff image composition. The hardware path needed a Radeon R100 or R200.[^os41] The alpha channel, until then the unused fourth byte of a 32-bit pixel, got a meaning. `graphics/gfx.h` still says "A unused alpha channel" next to `PIXF_A8R8G8B8`; for composition this is obsolete.
 
@@ -135,7 +141,7 @@ AmigaOS 4.1 Final Edition (2014) then merged the RTG core into the graphics.libr
 
 ---
 
-## More Memory Than the CPU Can See
+## 2012 and Later: Video Memory the CPU Cannot Reach
 
 Picasso96 describes a board by a base address and a size. In this lies one more assumption of 1996: **all memory of the card is mapped**. A PCI card shows its memory through a window that a base address register (BAR) defines, and on many cards this window covers 256 MiB, whatever the size of the VRAM.
 
@@ -158,7 +164,7 @@ The trick of PC makers, a BAR resized to several gigabytes, would not help on an
 
 ---
 
-## What Moved to the GPU, and What Did Not
+## Which Operations Moved to the GPU
 
 Fills, copies, lines and mono templates went to a 2D engine with the first RTG cards and are still there. Composition went to the 3D engine with 4.1. The driver for the newest cards has given up the 2D engine altogether: RadeonRX draws even fills and copies through the 3D pipeline, with small shaders.[^rx]
 
@@ -166,7 +172,21 @@ Text, pixel uploads and format conversion were still CPU work with the one drive
 
 ---
 
-## Example: Three Eras in One Program
+## Which Generation of Calls to Use
+
+Old programs keep running on the old interfaces, but new code has no reason to touch them:[^calls]
+
+| Calls | Use for | Do not use for |
+|---|---|---|
+| graphics.library V54 | All new code | Programs that must run on 4.1 before the Final Edition |
+| `CompositeTags()` (V53) | Scaling, blending, video | Bitmaps in unsupported formats; see [Compositing](compositing.md) |
+| Picasso96API | Ports of existing 3.x sources | New code: deprecated since graphics 54.177 |
+| cybergraphics.library | Existing binaries and sources | New code: the library is a compatibility layer, version 43.0 of 2002 |
+| Planar calls, `BltTemplate()` | One-bit masks, icons, fonts | Pictures |
+
+---
+
+## Example: Bitmaps in the Manner of 1985, 1996 and 2008
 
 The program allocates the same picture size in the manner of 1985, 1996 and 2008 and prints what it got. It links with `-lauto`.[^example]
 
@@ -230,33 +250,42 @@ int main(void)
 
 ---
 
-## Which Generation of Calls to Use
+## Best Practices
 
-Old programs keep running on the old interfaces, but new code has no reason to touch them:[^calls]
-
-| Calls | Use for | Do not use for |
-|---|---|---|
-| graphics.library V54 | All new code | Programs that must run on 4.1 before the Final Edition |
-| `CompositeTags()` (V53) | Scaling, blending, video | Bitmaps in unsupported formats; see [Compositing](compositing.md) |
-| Picasso96API | Ports of existing 3.x sources | New code: deprecated since graphics 54.177 |
-| cybergraphics.library | Existing binaries and sources | New code: the library is a compatibility layer, version 43.0 of 2002 |
-| Planar calls, `BltTemplate()` | One-bit masks, icons, fonts | Pictures |
+1. Treat a bitmap as a handle: ask `GetBitMapAttr()` for its properties, never read the structure.
+2. Allocate with `AllocBitMapTags()` and a friend, and accept the format that comes back.
+3. Lock for direct access, and forget address, row length and format after the unlock.
+4. Leave format conversion to `WritePixelArray()`.
+5. Use `GBD_TotalMemory` and `GBD_FreeMemory` when you plan bitmaps.
+6. Do not open the Picasso96 or CyberGraphX libraries in new code.
 
 ---
 
-## Pitfalls
+## Pitfalls and Antipatterns
 
 ### Computing Addresses from the BitMap Structure
 
 ```c fragment
-/* Fragment: wrong on every graphics card. Planes[0] may be stale,
+/* Wrong on every graphics card. Planes[0] may be stale,
    Planes[1] is not a plane, Depth does not say how large a pixel is. */
 uint8 *p = bm->Planes[0] + y * bm->BytesPerRow + x / 8;
 ```
 
+```c fragment
+/* Right, here for a 32-bit format. */
+APTR base; uint32 bpr, fmt;
+APTR lock = IGraphics->LockBitMapTags(bm, LBM_BaseAddress, &base,
+    LBM_BytesPerRow, &bpr, LBM_PixelFormat, &fmt, TAG_DONE);
+if (lock != NULL) {
+    if (fmt == PIXF_A8R8G8B8)
+        *(uint32 *)((uint8 *)base + y * bpr + x * 4) = 0xFF204060;
+    IGraphics->UnlockBitMap(lock);
+}
+```
+
 Lock the bitmap and use the address, the row length and the format that the lock returns. All three are valid only until `UnlockBitMap()`.
 
-### Assuming That the Format You See Is the Format You Will Always See
+### Hard-Coding the Pixel Format
 
 A 32-bit screen was `PIXF_A8R8G8B8` on the Radeon 9000 measured here. On Southern Islands cards, 16-bit screens are little-endian since RadeonHD 2.4 (August 2014), because these chips no longer support big-endian 16-bit bitmaps and textures.[^southern] A program that hard-codes `PIXF_R5G6B5` swaps colors on such a screen. Ask for the format, or let `WritePixelArray()` convert.
 
@@ -264,13 +293,24 @@ A 32-bit screen was `PIXF_A8R8G8B8` on the Radeon 9000 measured here. On Souther
 
 `GBD_InternalMemorySize` counts memory that no bitmap lock can reach. Use `GBD_TotalMemory` and `GBD_FreeMemory` for bitmap decisions.
 
-### What a 3.x Programmer Will Get Wrong
+### Taking CyberGraphX or Picasso96 for the Graphics System
 
 The names CyberGraphX and Picasso96 still open libraries, so it is easy to believe that they are the graphics system. They are front ends. A query such as "is this a CyberGraphX bitmap?" answers a question of 1996.
 
-### What a Linux Programmer Will Get Wrong
+---
 
-This history has no equivalent of the kernel mode-setting and buffer-sharing work. Memory management is per driver: RadeonHD and RadeonRX have managers of their own, the older ATIRadeon driver relies on the RTG core.
+## Compared with Other Systems
+
+The other desktop systems made the last big step too, from windows that share the screen bitmap to windows with surfaces of their own that a compositor combines:[^others]
+
+| System | Before | Windows with surfaces of their own |
+|---|---|---|
+| Mac OS | QuickDraw, drawing into the screen | Mac OS X: Quartz compositor in 2001, hardware accelerated as Quartz Extreme in 2002 |
+| Linux | X11, drawing into the screen | Composite extension of X in 2004, Wayland from 2008 on |
+| Windows | GDI, drawing into the screen | Desktop Window Manager of Vista, January 2007 |
+| **AmigaOS** | graphics.library and layers | **4.1 in 2008** |
+
+What AmigaOS kept is the more unusual part: the drawing interface of 1985 works on top of the compositor. AmigaOS has no equivalent of the kernel mode-setting and buffer-sharing work on Linux. Memory management is per driver: RadeonHD and RadeonRX have managers of their own, the older ATIRadeon driver relies on the RTG core.
 
 ---
 
@@ -322,4 +362,5 @@ The dates before 2003 come from secondary sources; no contemporary primary sourc
 [^rx]: Disassembly of RadeonRX.chip 2.11; x5000-emu, `research/radeon-polaris`.
 [^example]: Run on the emulated X5000 with graphics.library 54.226.
 [^calls]: `Picasso96API.doc`; version of cybergraphics.library read on the emulated X5000.
+[^others]: Mac OS: Apple, [Imaging With QuickDraw](https://developer.apple.com/library/archive/documentation/mac/QuickDraw/QuickDraw-13.html); press releases on [Quartz](https://www.apple.com/newsroom/2000/01/05Apple-Unveils-Mac-OS-X/), on the [first release](https://www.apple.com/newsroom/2001/03/21Mac-OS-X-Hits-Stores-This-Weekend/) and on [Quartz Extreme](https://www.apple.com/newsroom/2002/05/06Apple-Previews-Jaguar-the-Next-Major-Release-of-Mac-OS-X/). Linux: [Composite protocol](https://www.x.org/releases/current/doc/compositeproto/compositeproto.txt), [release notes of X11R6.8](https://www.x.org/archive/X11R6.8.0/doc/RELNOTES.html), September 2004, and the [announcement of Wayland](https://hoegsberg.blogspot.com/2008/11/premature-publicity-is-better-than-no.html) by its author, November 2008. Windows: Microsoft, [Desktop Window Manager](https://learn.microsoft.com/en-us/windows/win32/dwm/dwm-overview) and [dates of Vista](https://learn.microsoft.com/en-us/lifecycle/products/windows-vista).
 [^southern]: RadeonHD 2.22, Readme, version history.

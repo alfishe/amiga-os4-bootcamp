@@ -1,30 +1,70 @@
 [← Home](../README.md) · [DOS](README.md)
 
-# dos.library Overview
+# dos.library Overview — Objects, 64 Bits, Errors, Buffers
 
 <!-- type: concept -->
 
 > **Applies to**: AmigaOS 4.1 FE; described for dos.library 53.158 (Update 1). Functions of V54 are marked
 
-Create a file with a name of 200 characters on `RAM:` and ask for that name in the 3.x way, with `Lock()` and `Examine()`. The call reports success and returns 107 characters. There is no error and no hint, and no file has the name that you were given.[^cut]
+## Overview
 
-Nearly every function of the 3.x library is still there, and most of them behave as before. But some carry limits in their *data structures*: 107 characters for a name, 79 for a comment, 32 bits for a size. Nobody can widen those fields without breaking the old programs that read them. So dos.library got a second set of functions beside the first, and the old set got the prefix `OBSOLETE`.
+dos.library is the part of AmigaOS that a program uses to work with files, directories, volumes and other programs. It opens and reads files, finds the file system behind a path such as `RAM:T/settings.txt`, starts processes, and runs the shell. Almost every program needs it, if only through the `fopen()` of its C library.
 
-A ported program can therefore compile, run, and return wrong answers the first time it meets a long name or a big file. Each call that takes a size, a position or a name has to come from the new set.
+You call it through the interface `IDOS`. Files and directories are represented by opaque values of type `BPTR`: a *file handle* for an open file, a *lock* for an object that you want to refer to and keep from being deleted. A call that fails usually returns zero or −1, and `IDOS->IoErr()` then tells you why.
 
-## What Stayed, What Changed
+Nearly every function of the 3.x library is still there, and most of them behave as before. But some carry limits in their *data structures*: 107 characters for a name, 79 for a comment, 32 bits for a size. Nobody can widen those fields without breaking the old programs that read them. So dos.library got a second set of functions beside the first, and the affected old ones got the prefix `OBSOLETE`.
+
+The old set does not warn you. Create a file with a name of 200 characters on `RAM:` and ask for that name in the 3.x way, with `Lock()` and `Examine()`. The call reports success and returns 107 characters, a name that no file has.[^cut] A ported program can therefore compile, run, and return wrong answers the first time it meets a long name or a big file. Each call that takes a size, a position or a name has to come from the new set.
+
+This article covers files, errors and buffers. It assumes that you know what an interface is ([Libraries and Interfaces](../03_exec/libraries_and_interfaces.md)). Directories are the subject of [Examining Objects](examining_objects.md), starting programs that of [Processes](processes.md), and short definitions stand in the [Glossary](../00_overview/glossary.md).
+
+---
+
+## Basic Use
+
+```c fragment
+BPTR fh = IDOS->Open("RAM:hello.txt", MODE_NEWFILE);   /* create or replace */
+
+if (fh != ZERO) {
+    if (IDOS->Write(fh, "Hello\n", 6) != 6)             /* count, or -1 */
+        IDOS->PrintFault(IDOS->IoErr(), "hello.txt");
+    IDOS->Close(fh);
+} else {
+    IDOS->PrintFault(IDOS->IoErr(), "hello.txt");      /* error as text */
+}
+```
+
+A path begins with the name of a volume, a device or an assign and a colon; an *assign* is a system-wide name for a directory, such as `LIBS:`. Without a colon the path is relative to the current directory of the process. `MODE_OLDFILE` opens a file that must exist, `MODE_NEWFILE` creates it or replaces its contents. `ZERO` is the null value of a `BPTR`. A [complete program](#complete-example-replace-a-file-safely) follows below.
+
+### Which Function for Which Purpose?
+
+| You want to | Use |
+|---|---|
+| copy or load whole files | `Read()`, `Write()` with 64 KiB or more, see [Buffered and Unbuffered I/O](#buffered-and-unbuffered-io) |
+| read or write text and small records | `FOpen()`, `FReadLine()`, `FWrite()`, `Printf()` |
+| move in a file, find its size, change it | `ChangeFilePosition()`, `GetFileSize()`, `ChangeFileSize()` |
+| know size, date or type without opening | `ExamineObjectTags()`, see [Examining Objects](examining_objects.md) |
+| test whether an object exists | `Lock()` with `SHARED_LOCK`, then `UnLock()` |
+| rename, delete, create a directory | `Rename()`, `Delete()`, `CreateDir()` |
+| read the arguments of a shell command | `ReadArgs()` |
+| start a program or a thread | `SystemTags()`, `CreateNewProcTags()`, see [Processes](processes.md) |
+| write portable C | `fopen()` and its relatives, see [C Runtimes](../12_toolchain/c_runtimes.md) |
+
+---
+
+## What Changed Since AmigaOS 3.x
 
 Locks, file handles, assigns, patterns and `ReadArgs()` work as you know them. What changed is mostly the shape of the data: 64 bits for sizes, room for long names, tag lists in place of structures that could never grow.
 
-| Area | 3.x | OS 4 |
+| Area | 3.x[^then] | OS 4 |
 |---|---|---|
 | Locks, file handles, `BPTR` | yes | the same; a `BPTR` is still an address divided by 4 |
 | Assigns, `PROGDIR:`, patterns, `ReadArgs()` | yes | the same |
 | Structures made by the program | often on the stack | from `AllocDosObjectTags()` |
 | File size, position | `LONG` | `int64` in new functions |
-| Names in buffers | 30 to 107 characters, 255 for a path | 255 for a name, 4000 for a path |
+| Names in buffers | field for 107 characters, 30 to 106 used by FFS; 255 for a path | 255 for a name, 4000 for a path |
 | Many parameters | fixed structures | tag lists |
-| Buffered I/O | one task per file handle | locked by a semaphore |
+| Buffered I/O | no locking documented | locked by a semaphore |
 | Way to the file system | packets | packets or direct calls |
 | BCPL world: `GlobVec`, `Exit()` | present | gone, or a stub |
 
@@ -37,25 +77,11 @@ Of the 154 functions of 3.1, only `AbortPkt()` is missing by name.[^coverage] [A
 
 In return you get things that 3.x never had: 64-bit access, process notification, child processes, and a notification when the DOS list changes.
 
-## Which Version Has Which Function
+---
 
-"OS 4" is not one version of dos.library. The header you compile with today contains functions that an installed 4.1 FE may not have, or may have only as a slot that leads to a stub.
+## How a Call Finds Its File System
 
-| Version | What came |
-|---|---|
-| V50 | tag functions, `AllocSegList()`, `CreateDirTree()`, `DosControl()`, `NP_Child` |
-| V51 | `FReadLine()` (51.47), `SetFileHandleAttr()` (51.49), 64-bit sizes and positions (51.62 to 51.64), death messages (51.55), `ProcessScan()` (51.75), `ExamineObject()` and `ExamineDir()` (51.104) |
-| V52 | notification inside dos.library (52.33) |
-| V53 | `LockTagList()` (53.56), `GetPID()` (53.58), [vector ports](handlers_and_filesystems.md) (53.95), `ResolvePath()` (53.137) |
-| V54 | `EX_RawStringNameInput` (54.54), `EXD_IS_EMULATED()` (54.93), `WaitForChildExit()` (54.107; [reliable from 54.120](dos_internals.md#waitforchildexit-and-checkforchildexit)), `SetChildPID()` (54.126) |
-
-Final Edition Update 1 ships 53.158, so everything in the last row is missing there. Update 2 (54.112) lacks only `SetChildPID()`, and Update 3 (54.136) has all of it.[^versions]
-
-A *tag* that your version does not know is ignored, and what happens then depends on the rest of the tag list. With `EX_RawStringNameInput` on 53.158 the call failed with `ERROR_REQUIRED_ARG_MISSING` (116), because after dropping the tag no name was left. A missing *function* is worse. The [Interface Catalog](../15_references/interface_catalog.md) explains the stub slots and shows a safe test.
-
-## Which Function Really Runs
-
-A new function does not need a new file system. dos.library tries the best way first and goes down step by step until something answers. Old functions are translated upward in the same manner.[^fallback]
+A new function does not need a new file system. A file system answers in one of two ways: through *packets*, messages to its process as on 3.x, or through a *vector port*, a table of functions that DOS calls directly ([Handlers and File Systems](handlers_and_filesystems.md)). dos.library tries the best way first and goes down step by step until something answers. Old functions are translated upward in the same manner.[^fallback]
 
 ```mermaid
 flowchart TD
@@ -71,6 +97,8 @@ flowchart TD
     T -->|"no, V53.59+"| W["ExamineObject(), ExamineDir(),<br/>result cut to fit"]
 ```
 
+### Positions Beyond 4 GiB
+
 How well this works depends on what is at the bottom. Take a file of 10 bytes and jump to position 4 GiB + 5, far behind its end:
 
 | File system | Result of `ChangeFilePosition()` |
@@ -80,6 +108,8 @@ How well this works depends on what is at the bottom. Take a file of 10 bytes an
 | ram-handler 53.172, vector port | **succeeds, position is 5** |
 
 The first two refuse. The RAM handler uses only the low 32 bits of the position, lands on byte 5 and reports success. This is a [defect](../13_diagnostics/known_defects.md#f1-ram-disk-and-4-gib-offsets), still present in version 54.24 of Updates 2 and 3.[^seek4g] So do not test 64-bit code on `RAM:`, and check `GetFilePosition()` after a jump if a wrong position would destroy data.
+
+---
 
 ## Results and Errors
 
@@ -121,6 +151,8 @@ int32 error = lock ? 0 : IDOS->IoErr();       /* 218, ERROR_DEVICE_NOT_MOUNTED *
 IDOS->SetProcWindow(old);
 ```
 
+---
+
 ## Buffered and Unbuffered I/O
 
 Each file handle can be used in two ways. `Read()` and `Write()` go to the file system at once. `FRead()`, `FWrite()`, `FGetC()`, `FPuts()` and `Printf()` go through a buffer that belongs to the file handle; its default size is a system setting, 32768 bytes. Since V51 the way you open the file matters too: `FOpen()` allocates the buffer at once, with the size you give, and `Open()` only when the first buffered call needs it.[^buffer]
@@ -136,7 +168,7 @@ On 3.x the rule was simple: small pieces need a buffer, because every direct cal
 | SFS (SmartFilesystem), piece of 32 bytes, `Read()` | 1.0 to 5.9 µs each |
 | SFS, piece of 32 bytes, `FRead()` | 0.8 to 0.9 µs each |
 
-Buffering does not make a big transfer faster. It adds a copy, and the implementation copies slowly. For small pieces the old rule still holds on SFS. `RAM:` answers through a *vector port*, a direct function call in place of a packet, and there even 32 bytes at a time were cheaper without the buffer.
+Buffering does not make a big transfer faster. It adds a copy, and the implementation copies slowly. For small pieces the old rule still holds on SFS. `RAM:` answers through a vector port, and there even 32 bytes at a time were cheaper without the buffer.
 
 | Use | When |
 |---|---|
@@ -163,7 +195,9 @@ IDOS->Close(fh);            /* writes "AC" */
 
 Reading is no better. After one `FGetC()` from a file of three bytes, `Read()` returned 0, end of file, because the buffer had already taken all three. Call `FFlush()` before you change from one kind to the other, or stay with one kind.
 
-## Structures Come From DOS, Not From Your Stack
+---
+
+## DOS Objects and Buffer Sizes
 
 Structures that DOS may extend later come from `AllocDosObjectTags()` and go back with `FreeDosObject()`. These matter in new code:
 
@@ -186,6 +220,8 @@ Buffers for names have fixed minimum sizes, and the autodoc announces that short
 ```
 
 Both numbers count bytes without the final zero, so a buffer needs `MAX_DOS_PATH + 1`. Two path buffers in one function already take 8 KiB of stack. A file system can have lower limits of its own; the [File System Catalog](filesystem_catalog.md) lists them.
+
+---
 
 ## Complete Example: Replace a File Safely
 
@@ -305,17 +341,56 @@ Between `Delete()` and the second `Rename()` there is a moment in which no file 
 
 Do not ignore the result of `FClose()`. The last bytes are written there, so a program that skips the check reports success on a full disk. Note also that `Rename()` works while the file is open elsewhere, but `Delete()` then fails with `ERROR_OBJECT_IN_USE` (202). And because `Read()` takes an `int32`, a single read cannot exceed 2 GiB − 1, whatever the file size says.
 
+---
+
+## When to Use dos.library, and When Not
+
+**Use it directly** when you need what the C library does not show: 64-bit positions, protection bits and comments, notification, locks, assigns, exact error codes, or a transfer without a buffer.
+
+**Use something else** in these cases:
+
+| Situation | Better | Why |
+|---|---|---|
+| portable program, plain files | `fopen()`, `fread()` | the C library calls DOS for you |
+| variables in `ENV:` | `SetVar()`, `GetVar()`, `NotifyVar()` | files there should no longer be opened directly |
+| I/O from a plain task | a process | DOS needs the fields of `struct Process` |
+| transfer in the background | a child process, or `AsyncIOTags()` from Update 2 on | `Read()` and `Write()` keep the caller waiting; see [Inside dos.library](dos_internals.md#asynchronous-io) |
+| sectors of a disk | the block device | see [Block Storage](../09_devices/block_storage.md) |
+
+---
+
+## Best Practices
+
+1. Build once without `dos/obsolete.h`, and treat each error as a place to check.
+2. Store sizes and positions in `int64`.
+3. Test boolean results against zero, never against `TRUE`.
+4. Copy `IoErr()` into a variable directly after the failed call.
+5. Check the result of `Close()` and `FClose()` after writing.
+6. Get structures from `AllocDosObjectTags()`, and give buffers `MAX_DOS_PATH + 1` or `MAX_DOS_NAME + 1` bytes.
+7. Use either the buffered or the direct functions on one file handle, not both.
+8. Switch requesters off where nobody can answer them, and restore them afterward.
+9. Write important files under a temporary name and rename them at the end.
+10. Compare the length of a generated name with the limit of the [file system](filesystem_catalog.md); most file systems cut a name that is too long without an error.
+
+---
+
 ## Pitfalls
 
-### 1. Including `dos/obsolete.h` and Stopping There
+### 1. The Silent Header: `dos/obsolete.h` as the Whole Port
 
-**Wrong**: the program compiles with the old names, so the port is finished.
+```c fragment
+/* WRONG: compiles again, so the port seems finished */
+#include <dos/obsolete.h>
+```
 
 **Why it fails**: the header maps `Examine()` to `OBSOLETEExamine()`, with all its limits. Names above 107 characters are cut, sizes above 4 GiB are reported as 4 GiB − 1.[^obsolete]
 
-**Right**: build once without the header and treat every error as a place to look at.
+```c fragment
+/* RIGHT: excerpt. Without the header, with the new function */
+struct ExamineData *ed = IDOS->ExamineObjectTags(EX_StringNameInput, name, TAG_DONE);
+```
 
-### 2. `Seek()` for the File Size
+### 2. The 2 GiB Size: `Seek()` for the File Size
 
 ```c fragment
 /* WRONG: excerpt. Negative from 2 GiB on, and -1 is ambiguous */
@@ -326,33 +401,100 @@ int32 size = IDOS->OBSOLETESeek(fh, 0, OFFSET_BEGINNING);
 int64 size = IDOS->GetFileSize(fh);
 ```
 
-### 3. Calling DOS From a Task
+### 3. The Taskless Call: DOS From a Plain Task
 
-**Wrong**: a task made with `CreateTaskTags()` calls `Lock()` or `printf()`.
+```c fragment
+/* WRONG: excerpt. The function calls Lock() or printf() */
+IExec->CreateTaskTags("worker", 0, worker, 65536, TAG_DONE);
 
-**Why it fails**: DOS stores results, the current directory and the port for replies in `struct Process`. Behind a `struct Task` there is other memory. The autodoc marks the functions as not callable from tasks; `Open("NIL:")` is a documented exception.
+/* RIGHT */
+IDOS->CreateNewProcTags(NP_Start, worker, NP_StackSize, 65536, TAG_DONE);
+```
 
-**Right**: `CreateNewProcTags()`, see [Processes](processes.md).
+**Why it fails**: DOS stores results, the current directory and the port for replies in `struct Process`. Behind a `struct Task` there is other memory. The autodoc marks the functions as not callable from tasks; `Open("NIL:")` is a documented exception. [Processes](processes.md) shows how to wait for the child.
 
-### 4. Using a Volume Name as an Address
+### 4. The Ambiguous Volume: a Display Name as an Address
 
-**Wrong**: store the result of `NameFromLock()` and use it later as a path.
+```c fragment
+/* WRONG: excerpt. "System_Rec:C" is stored and used as a path later */
+IDOS->NameFromLock(lock, path, sizeof(path));
 
-**Why it fails**: two volumes can have the same name. `NameFromLock()` returns the volume name (`System_Rec:C`), and the next `Lock()` may find the other disk.
+/* RIGHT: "ADH0:C" */
+IDOS->DevNameFromLock(lock, path, sizeof(path), DN_FULLPATH);
+```
 
-**Right**: `DevNameFromLock()` with `DN_FULLPATH` for a path that is used again (`ADH0:C`), `NameFromLock()` only for display.[^names]
+**Why it fails**: two volumes can have the same name. `NameFromLock()` returns the volume name, and the next `Lock()` may find the other disk. Use it for display only.[^names]
 
-## What 3.x and Linux Programmers Get Wrong
+### 5. Truth Is Not 1: Comparing With `TRUE`
 
-**`CurrentDir()` is a macro now.** The function behind it is `SetCurrentDir()`. The rule stays: give back the lock you found.
+`if (IDOS->Close(fh) == TRUE)` treats a success as a failure, because the result was −1. See [Testing a Boolean Result](#testing-a-boolean-result).
+
+### 6. The Two Paths: Buffered and Direct Calls on One File
+
+`FPutC()` followed by `Write()` puts the bytes into the file in the wrong order. See [Never Mix Both on One File](#never-mix-both-on-one-file).
+
+---
+
+## Which Version Has Which Function
+
+"OS 4" is not one version of dos.library. The header you compile with today contains functions that an installed 4.1 FE may not have, or may have only as a slot that leads to a stub.
+
+| Version | What came |
+|---|---|
+| V50 | tag functions, `AllocSegList()`, `CreateDirTree()`, `DosControl()`, `NP_Child` |
+| V51 | `FReadLine()` (51.47), `SetFileHandleAttr()` (51.49), 64-bit sizes and positions (51.62 to 51.64), death messages (51.55), `ProcessScan()` (51.75), `ExamineObject()` and `ExamineDir()` (51.104) |
+| V52 | notification inside dos.library (52.33) |
+| V53 | `LockTagList()` (53.56), `GetPID()` (53.58), [vector ports](handlers_and_filesystems.md) (53.95), `ResolvePath()` (53.137) |
+| V54 | `EX_RawStringNameInput` (54.54), `EXD_IS_EMULATED()` (54.93), `WaitForChildExit()` (54.107; [reliable from 54.120](dos_internals.md#waitforchildexit-and-checkforchildexit)), `SetChildPID()` (54.126) |
+
+Final Edition Update 1 ships 53.158, so everything in the last row is missing there. Update 2 (54.112) lacks only `SetChildPID()`, and Update 3 (54.136) has all of it.[^versions]
+
+A *tag* that your version does not know is ignored, and what happens then depends on the rest of the tag list. With `EX_RawStringNameInput` on 53.158 the call failed with `ERROR_REQUIRED_ARG_MISSING` (116), because after dropping the tag no name was left. A missing *function* is worse. The [Interface Catalog](../15_references/interface_catalog.md) explains the stub slots and shows a safe test.
+
+---
+
+## Compared With Other Systems
+
+| AmigaOS 4 | AmigaOS 3.x | Linux and POSIX | Where the comparison ends[^others] |
+|---|---|---|---|
+| file handle (`BPTR`) | the same | file descriptor | a pointer into shared memory, not an index into a table of the process |
+| `Read()`, `Write()` | the same | `read()`, `write()` | |
+| `FRead()`, `FWrite()`, `Printf()` | the same | stdio | buffered and direct calls work on the same handle, and must not be mixed |
+| `IoErr()` | the same | `errno` | one per process, and later successful calls may clear it |
+| `ChangeFilePosition()` | `Seek()` | `lseek()` | what works beyond 2 GiB depends on the file system |
+| lock | the same | none; roughly a descriptor from `open()` with `O_PATH` | a lock can be exclusive, and it protects the object from deletion |
+| `Rename()` | the same | `rename()` | never replaces an existing file |
+| assign, `LIBS:` | the same | symbolic link, `$PATH` | one name can stand for several directories |
+
+Four habits need attention, whichever system you come from:
+
+**`CurrentDir()` is now `SetCurrentDir()`.** The old name is only a macro in `dos/obsolete.h`. The rule stays: give back the lock you found.
 
 **`""` is the current directory.** `Lock("")` succeeds. An empty string from a bug is therefore a valid path, and a recursive delete with it does real harm. Linux programmers get a second surprise from `/`: at the start of a path it means "parent", and the root of the current volume is `:`.
 
-**An open file cannot be deleted.** There is no `unlink()` of a file in use, and the replacement by rename is not atomic. DOS has no `errno` per thread either, but one `IoErr()` per process, and a "process" shares all memory with the others.
+**An open file cannot be deleted.** There is no `unlink()` of a file in use, and the replacement by rename is not atomic.
+
+**Every process has its own `IoErr()`.** An AmigaOS process corresponds to a thread elsewhere, so this is like `errno`, which exists once per thread. The difference is that a successful DOS call may change the value too.
+
+---
+
+## FAQ
+
+**Do I have to replace every old call?** No. `Lock()`, `Open()`, `Read()`, `Rename()` and most others are current. Replace those with the prefix `OBSOLETE`, and everything that handles a size or position in 32 bits.
+
+**Why does my program hang at `Open()`?** Probably a requester waits for a volume that is not there, see [Requesters Block the Caller](#requesters-block-the-caller).
+
+**Can I test code for big files on `RAM:`?** No. The RAM disk gets positions beyond 4 GiB wrong, see [Positions Beyond 4 GiB](#positions-beyond-4-gib).
+
+**Is `FRead()` faster than `Read()`?** Only for small pieces, and not on every file system, see [Buffered and Unbuffered I/O](#buffered-and-unbuffered-io).
+
+---
 
 ## What Is Not Known
 
 How the buffered functions behave with files above 4 GiB, and how long buffered and direct I/O take on a real X5000. Neither was tested here.
+
+---
 
 ## References
 
@@ -384,3 +526,5 @@ How the buffered functions behave with files above 4 GiB, and how long buffered 
 [^example]: The example was run on the emulated X5000. The behavior of `Rename()` and `Delete()` on open files was tried on `RAM:`.
 [^obsolete]: Both limits are documented in `dos.obsolete.doc/OBSOLETEExamine`.
 [^names]: `dos.doc/NameFromLock`; both names seen on the running system.
+[^then]: [*Rom Kernel Reference Manual: DOS*, Thomas Richter](https://ftp.fau.de/aminet/docs/misc/rkrm-dos.pdf): limits of names and paths, buffers on the stack, packets, the Global Vector; [dos.library autodocs of 3.x](http://amigadev.elowar.com/read/ADCD_2.1/Includes_and_Autodocs_3._guide/node0138.html): `Seek`, `FRead`, `Exit`, `AllocDosObject`; [`dos/dos.h` of 3.x](http://amigadev.elowar.com/read/ADCD_2.1/Includes_and_Autodocs_3._guide/node05F8.html) for the fields.
+[^others]: For 3.x: [dos.library autodocs of 3.x](http://amigadev.elowar.com/read/ADCD_2.1/Includes_and_Autodocs_3._guide/node0138.html) (`Read`, `FRead`, `IoErr`, `Seek`, `Lock`, `Rename`, `AssignAdd`). For Linux and POSIX: [open(2)](https://man7.org/linux/man-pages/man2/open.2.html) with `O_PATH`, [read(2)](https://man7.org/linux/man-pages/man2/read.2.html), [write(2)](https://man7.org/linux/man-pages/man2/write.2.html), [lseek(2)](https://man7.org/linux/man-pages/man2/lseek.2.html), [stdio(3)](https://man7.org/linux/man-pages/man3/stdio.3.html), [errno(3)](https://man7.org/linux/man-pages/man3/errno.3.html), [rename(2)](https://man7.org/linux/man-pages/man2/rename.2.html), [unlink(2)](https://man7.org/linux/man-pages/man2/unlink.2.html), [symlink(7)](https://man7.org/linux/man-pages/man7/symlink.7.html) and [environ(7)](https://man7.org/linux/man-pages/man7/environ.7.html).

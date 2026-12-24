@@ -1,14 +1,31 @@
 [← Home](../README.md) · [DOS](README.md)
 
-# File System Catalog
+# File System Catalog — FFS, SFS, NGFS, FAT, NTFS, CDFS, RAM and Handlers
 
 <!-- type: reference -->
 
 > **Applies to**: AmigaOS 4.1 FE; versions and limits from Update 1 on the AmigaOne X5000, differences of Update 2 are marked
 
-The X5000 disc of AmigaOS 4.1 Final Edition offers two Amiga file systems for a hard disk partition, and both have a catch. The Fast File System (FFS) ends every file at 2 GiB. NGFileSystem (NGFS) takes much larger files, but its own documentation calls the two variants of the Smart File System (SFS) "far more mature", and SFS is not on that disc. A wrong choice may go unnoticed for a long time, because most limits give no warning: a name that is too long is simply cut, by FFS, SFS and NGFS alike.
+## Overview
 
-## Which One for Which Disk
+This catalog lists the file systems and handlers of AmigaOS 4.1 with their limits, versions and peculiarities. A *file system* organizes files and directories on a disk or in memory; a *handler* serves a device name without files behind it, such as `CON:` for a shell window. The modules lie among the Kickstart files or in `L:`. How DOS talks to them is explained in [Handlers and File Systems](handlers_and_filesystems.md), and how the system picks one for a partition in [Disks and Partitions](../09_devices/disks_and_partitions.md).
+
+---
+
+## Choosing a File System
+
+| Purpose | Take | Mind |
+|---|---|---|
+| system or data partition | SFS\2, if you have it | not beyond 2 TiB; not on the X5000 disc |
+| the same without SFS | NGFS or FFS | FFS ends every file at 2 GiB; the documentation of NGFS calls SFS more mature, see [below](#ngfs) |
+| long names, long comments, hard links and big files together | NGFS | its journal does not protect everything |
+| classic Amiga media, floppy images | FFS | |
+| exchange with a PC | FAT32 | safe only for files below 2 GiB |
+| temporary files | `RAM:` | takes memory; not for tests with positions beyond 4 GiB |
+
+The X5000 disc of AmigaOS 4.1 Final Edition offers two Amiga file systems for a hard disk partition, and both have a catch. The Fast File System (FFS) ends every file at 2 GiB. NGFileSystem (NGFS) takes much larger files, but its own documentation calls the two variants of the Smart File System (SFS) "far more mature", and SFS is not on that disc.
+
+A wrong choice may go unnoticed for a long time, because most limits give no warning: a name that is too long is simply cut, by FFS, SFS and NGFS alike.
 
 For a system or data partition, take **SFS\2** if you have it. It stores files above 4 GiB, its module is a Kickstart file, and the X5000 system examined here boots from it. The exception is a partition that reaches beyond 2 TiB: SFS 1.293 writes it to the wrong place.
 
@@ -20,9 +37,11 @@ Whether you have it depends on the edition. The discs for the Pegasos II, the Sa
 
 JXFileSystem 4.34 is on the same three discs as SmartFilesystem 1.290. It was not examined.
 
-[Disks and Partitions](../09_devices/disks_and_partitions.md) explains how the system picks the file system for a partition, and [Handlers and File Systems](handlers_and_filesystems.md) how DOS talks to it.
+---
 
-## What Each One Can Hold
+## Limits, Versions and DOS Types
+
+A *DOS type* is the 32-bit number that names a file system in the partition table. SFS\0 and SFS\2 are the two variants of the Smart File System.
 
 | | FFS | SFS\0 | SFS\2 | NGFS | FAT32 |
 |---|---|---|---|---|---|
@@ -43,7 +62,9 @@ All of them ignore case in names. Where a kind of link is missing, the call fail
 
 The second row matters most to a program. A name that is too long produces no error, so two long names that differ only at the end become the same name. If you create files with generated names, compare the length with the limit yourself.
 
-## What Is Special About Each
+---
+
+## The Disk File Systems One by One
 
 ### FFS
 
@@ -83,13 +104,19 @@ CDFileSystem 53.4 (20.9.2012, DOS type 0x43443031) is loaded with the Kickstart 
 
 NTFS is served by `L:NTFileSystem3G` 53.32 (4.10.2014, 0x4E544653), in Update 2 by version 54.5. The mounter also knows types for exFAT (0x46415458) and ext2 (0x45585402), but their modules, exFATFileSystem and Ext2FileSystem, are not installed.[^disk]
 
-## `RAM:` and Its Two Traps
+---
 
-`RAM:` allows names of up to 255 characters. A growing file takes memory at once. A test that enlarged a file step by step beyond the memory of the machine stopped the whole system, for an unknown reason. Check `AvailMem()` before you write large files.
+## The RAM Disk
 
-The second trap came with ram-handler 54.24 in FE Update 2. `MakeLink("RAM:name", …, LINK_HARD)`, a hard link in the root of `RAM:`, crashes the calling program, and `RAM:` stays locked. [Examining Objects](examining_objects.md#hard-links-on-ram) has the details.
+`RAM:` keeps files in memory; they are gone after a reboot. It allows names of up to 255 characters. A growing file takes memory at once. A test that enlarged a file step by step beyond the memory of the machine stopped the whole system, for an unknown reason. Check `AvailMem()` before you write large files.
 
-## Which Module Is Behind a Device Name
+File positions beyond 4 GiB are wrong: the handler uses only their low 32 bits and reports success, see the [dos.library Overview](dos_overview.md#positions-beyond-4-gib).
+
+FE Update 2 brought a further trap with ram-handler 54.24. `MakeLink("RAM:name", …, LINK_HARD)`, a hard link in the root of `RAM:`, crashes the calling program, and `RAM:` stays locked. [Examining Objects](examining_objects.md#hard-links-on-ram) has the details.
+
+---
+
+## Device Names and Their Modules
 
 Many names with a colon do not belong to a disk. When one of them turns up in a crash log or misbehaves after an update, this table leads to the module and its version. The first five rows are volumes or look like them, the others are streams.
 
@@ -111,6 +138,8 @@ Many names with a colon do not belong to a disk. When one of them turns up in a 
 
 The modules of the streams are in `L:`, except con-handler. Each stream device has a mount entry in `DEVS:DOSDrivers` that names its module, `PIPE:` and `PAR:` too. You will look in vain for `TCP:` there. It has no file in `L:` and no mount entry, because `bsdsocket.library` adds it when it starts, see [Sockets](../10_networking/bsdsocket.md).[^devices]
 
+---
+
 ## What Is Not Known
 
 - **Crashes and removal**: how SFS and FAT come out of a crash, and what FFS and SFS do when a medium is pulled out, was not tested.
@@ -119,6 +148,8 @@ The modules of the streams are in `L:`, except con-handler. Each stream device h
 - **Large volumes**: none above 20 GiB was filled or checked.
 - **Later versions**: those distributed after Update 2 are not covered.
 - **Speed**: timings under emulation would say nothing about the choice of a file system, so there are none here.
+
+---
 
 ## References
 

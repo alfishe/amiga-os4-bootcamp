@@ -1,16 +1,20 @@
 [← Home](../README.md) · [User Interface](README.md)
 
-# application.library — Programs That Can Be Asked to Quit
+# application.library — Registration, Messages, Preferences, Notifications
 
 <!-- type: concept -->
 
 > **Applies to**: AmigaOS 4.1 FE, application.library 53.12 and 53.30 (FE Update 2), interface version 2
 
-How do you ask an Amiga program to quit? On AmigaOS 3.x you needed its ARexx port, or a guess which task should get a Ctrl-C. A program that wanted to run only once created a public message port with a name and a message format of its own. A game stopped the screen blanker by patching or by moving the mouse. Preferences were a private binary file in `ENVARC:`. Each solution worked for one program only, because the system had no notion of an *application*: it knew tasks.
+## Overview
 
-application.library adds that notion. A program registers, gets a number (the application ID), a message port and, on request, a loaded preferences dictionary. From then on others can list it, find it and send it standard messages: quit, come to front, open this document.
+application.library is the part of AmigaOS 4 with which a program makes itself known to the system as an *application*. A program registers under a name and gets a number (the application ID), a message port and, on request, a loaded dictionary with its preferences. From then on others can list it, find it and send it standard messages: quit, come to front, open this document. The library also shows notifications, holds back the screen blanker, and gives the program an icon in the dock.
 
-The library is new in AmigaOS 4. Its nearest relative in 3.x is Commodities Exchange, which lists and controls background tools but knows neither documents nor preferences.
+The library exists because AmigaOS knew tasks but no applications. How do you ask an Amiga program to quit? On AmigaOS 3.x you needed its ARexx port, or a guess which task should get a Ctrl-C. A program that wanted to run only once created a public message port with a name and a message format of its own. There was no common way for a game to hold back the screen blanker. Preferences were a file in a format of the program's own, text or binary. Each solution worked for one program only.
+
+The library is new in AmigaOS 4. Its nearest relative in 3.x is Commodities Exchange, which lists and controls background tools but knows neither documents nor preferences. Using it is voluntary: a program that does not register runs as before.
+
+You should know how a program waits for messages ([Messages and Signals](../03_exec/messages_and_signals.md)) and opens a library by hand ([Libraries and Interfaces](../03_exec/libraries_and_interfaces.md)).
 
 These are its jobs, next to what a 3.x program had to do for them:
 
@@ -19,9 +23,40 @@ These are its jobs, next to what a 3.x program had to do for them:
 | Single instance | Named port, private messages | `REGAPP_UniqueApplication`, `APPLIBMT_Unique` |
 | Ask a program to quit | ARexx command, Ctrl-C to a guessed task | `APPLIBMT_Quit` |
 | Preferences | Own file format, IFF or text | Dictionary, saved as XML |
-| Short message without a click | `EasyRequest()` that steals the focus | `Notify()` |
-| Hold back the screen blanker | Private tricks per blanker | `APPATTR_AllowsBlanker` |
+| Short message without a click | `EasyRequest()`, which waits for a click | `Notify()` |
+| Hold back the screen blanker | none common to all blankers | `APPATTR_AllowsBlanker` |
 | Dynamic icon in the dock | none | Application docky |
+
+The middle column holds for AmigaOS up to 3.2.[^old]
+
+---
+
+## Basic Use
+
+```c fragment
+/* Fragment: opening the library and the wait loop are in the complete example. */
+struct MsgPort *port = NULL;
+uint32 app = IApplication->RegisterApplication("KbDemo",
+    REGAPP_URLIdentifier, "example.org",    /* makes the name unique */
+    TAG_DONE);
+
+if (app != 0) {
+    IApplication->GetApplicationAttrs(app, APPATTR_Port, &port, TAG_DONE);
+    /* ... wait for messages at "port" along with your other signals ... */
+    IApplication->UnregisterApplication(app, TAG_DONE);
+}
+```
+
+### When to Register, and When Not
+
+| Program | Advice |
+|---|---|
+| Application with windows | Register; handle at least Quit, Unique, ToFront |
+| Game, video player, presentation | Register; blanker and game mode |
+| Background tool with a hot key | Commodity; registration in addition if it notifies |
+| Shell command | No |
+| Only preferences are wanted | `ReadPrefs()` and `WritePrefs()` without registration |
+| Control by scripts with many commands | [ReAction arexx.class](reaction_class_catalog.md#other-classes-on-disk) |
 
 ---
 
@@ -77,7 +112,7 @@ Announce what you support with `REGAPP_HasPrefsWindow`, `REGAPP_HasIconifyFeatur
 
 ---
 
-## Example
+## Complete Example: One Instance, Counted Starts
 
 The program counts its starts, runs once only and ends on request. It opens the library by hand, because the interface version matters.
 
@@ -228,7 +263,7 @@ Objects are counted, and most mistakes happen at the moment when an object chang
 4. `DictGetObjectForKey()` and the other getters return a **borrowed** object. It is valid as long as the container keeps it.
 5. Setting a key again releases the old value and stores the new one.
 
-The exception are arrays returned by `GetAppLibAttrs()`, such as `APPLIBATTR_LastUsedDocsArray`. They are copies that you must release.[^owner]
+The exceptions are the arrays returned by `GetAppLibAttrs()`, such as `APPLIBATTR_LastUsedDocsArray`. They are copies that you must release.[^owner]
 
 ### Without Registration
 
@@ -289,22 +324,23 @@ While the attributes are set, `GetAppLibAttrs()` reports `APPLIBATTR_BlankerIsAl
 
 The autodoc calls these constants `APPLIBIT_...`; the names in the header are the ones above.[^icon]
 
-A **docky** is a plug-in for AmiDock. Stand-alone dockies are libraries that AmiDock opens; an application docky belongs to a running program and shows its state. AmiDock calls `DockyGet()` and `DockySet()` with one question per tag, in a fixed order, and `DockyProcess()` for each frame. The SDK has a skeleton in `Examples/AmiDock/skeletondocky`.
+A **docky** is a plug-in for AmiDock. Stand-alone dockies are libraries that AmiDock opens; an application docky belongs to a running program and shows its state. AmiDock calls `DockyGet()` and `DockySet()` with one message type per call. The autodoc lists the order at start-up, but a docky must not depend on it and answers unknown types with FALSE. `DockyProcess()` follows at the rate that the docky asked for with `DOCKYGET_FrameDelay`. The SDK has a skeleton in `Examples/AmiDock/skeletondocky`.
 
 A dock locks the icon while it shows it. `UnregisterApplication()` therefore **waits** until the lock is gone. With `UNREGAPP_WaitForUnlock` FALSE it returns FALSE while a lock exists, and the program is still registered. Free a custom icon or docky only after a TRUE result.
 
 ---
 
-## When to Use, When Not
+## Best Practices
 
-| Program | Advice |
-|---|---|
-| Application with windows | Register; handle at least Quit, Unique, ToFront |
-| Game, video player, presentation | Register; blanker and game mode |
-| Background tool with a hot key | Commodity; registration in addition if it notifies |
-| Shell command | No |
-| Only preferences are wanted | `ReadPrefs()` and `WritePrefs()` without registration |
-| Control by scripts with many commands | [ReAction arexx.class](reaction_class_catalog.md#other-classes-on-disk) |
+1. Register with a URL identifier, so that two programs of one name do not collide.
+2. Ask for version 2 of the interfaces.
+3. Register in the task that waits for the messages.
+4. Handle at least `APPLIBMT_Quit`, `APPLIBMT_ForceQuit`, `APPLIBMT_Unique` and `APPLIBMT_ToFront`.
+5. Announce only what you support: `REGAPP_HasPrefsWindow` and its relatives let a dock offer the right menu.
+6. Read preferences with a default value in the getter.
+7. Check the result of `Notify()`, and have a second way for important information.
+8. Reset blanker and game mode when the full screen ends.
+9. Unregister on every way out, before you free an icon or docky.
 
 ---
 
@@ -320,6 +356,12 @@ IApplication = (struct ApplicationIFace *)
     IExec->GetInterface(ApplicationBase, "application", 1, NULL);
 ```
 
+```c fragment
+/* Fragment: right. */
+IApplication = (struct ApplicationIFace *)
+    IExec->GetInterface(ApplicationBase, "application", 2, NULL);
+```
+
 The autodoc announces a requester and failing functions for this case. The library hands out either version without complaint, so the mistake shows only later. A program linked with `-lauto` from the SDK 54.25 gets version 2.[^version]
 
 ### BOOL Is 16 Bits
@@ -330,13 +372,29 @@ uint32 active = 9;
 IApplication->GetAppLibAttrs(APPLIBATTR_GameModeIsActive, &active, TAG_DONE);
 ```
 
-The variable then contains `0x00010009`. Declare it as `BOOL`.[^bool]
+The variable then contains `0x00010009`. Declare it as `BOOL`:[^bool]
+
+```c fragment
+/* Fragment: right. */
+BOOL active = FALSE;
+IApplication->GetAppLibAttrs(APPLIBATTR_GameModeIsActive, &active, TAG_DONE);
+```
 
 ### Registering and Not Reading
 
 A registered program that ignores its port cannot be closed by others, and unanswered messages pile up. If you need only `Notify()`, still empty the port from time to time and handle Quit.
 
 ### Forgetting to Unregister
+
+```c fragment
+/* Fragment: wrong. The entry stays in the list, with a port that nobody reads. */
+if (got & SIGBREAKF_CTRL_C) return RETURN_OK;
+```
+
+```c fragment
+/* Fragment: right. Leave the loop, and unregister on the common way out. */
+if (got & SIGBREAKF_CTRL_C) done = TRUE;
+```
 
 The library does not see the end of a process. Half a second after a process had ended without unregistering, its entry was still there, and a message to that ID goes to a port without an owner. Another task can remove the entry with `UnregisterApplication()`.[^unreg] Unregister on every exit path, also after Ctrl-C.
 
@@ -347,6 +405,21 @@ With `REGAPP_LoadPrefs` alone, changes are lost. `REGAPP_SavePrefs` writes at `U
 ### SetAppLibAttrs() Is Global
 
 It changes the lists of recent programs and documents of the whole system and writes them to `ENVARC:` immediately. The autodoc names the file `com.amiga.application_library.xml`; the system we examined has `Sys/application_lib.amiga.com.xml`. The autodoc also shows a first argument `dummy`, and the method in `interfaces/application.h` has none.[^global]
+
+---
+
+## Compared With Other Systems
+
+| application.library | Linux desktop | Windows | macOS | Where the comparison ends |
+|---|---|---|---|---|
+| `RegisterApplication()` | well-known name on D-Bus | application user model ID | bundle identifier | made at run time, no file describes the program |
+| `REGAPP_UniqueApplication` | `GApplication`, unique by its D-Bus name | named mutex | default for a bundle | must be requested |
+| `APPLIBMT_Quit`, `APPLIBMT_OpenDoc` | `Open` of `org.freedesktop.Application`; the interface has no method to quit | `WM_CLOSE`, dynamic data exchange | Apple events | no reply data |
+| `Notify()` | `org.freedesktop.Notifications` | toast notification | User Notifications | refused in game mode, not delivered later |
+| Preferences dictionary | GSettings, dconf | registry | property list, `NSUserDefaults` | one XML file for each program |
+| `APPATTR_AllowsBlanker` | screen saver inhibition on D-Bus | `SetThreadExecutionState()` keeps the display on, but does not stop a screen saver | power assertion | a request that others must respect |
+
+On AmigaOS one library provides all of these services.[^others]
 
 ---
 
@@ -379,3 +452,5 @@ It changes the lists of recent programs and documents of the whole system and wr
 [^unreg]: Tested on the emulated X5000. That a message then goes to a port without an owner is our conclusion.
 [^flush]: Documented in `application.doc/SetApplicationAttrsA`.
 [^global]: Documented in `application.doc/SetAppLibAttrsA`; the file name was read on the emulated X5000.
+[^old]: [NDK 3.2](https://aminet.net/package/dev/misc/NDK3.2): `exec.doc` for named ports, `intuition.doc/EasyRequestArgs`, `iffparse.doc`, `rexxsyslib.doc`. None of its function lists has a call for notifications, for a dock or for holding back a blanker.
+[^others]: Linux: freedesktop.org, [D-Bus](https://dbus.freedesktop.org/doc/dbus-specification.html), [application interface](https://specifications.freedesktop.org/desktop-entry-spec/latest/dbus.html), [notifications](https://specifications.freedesktop.org/notification-spec/latest/protocol.html), [idle inhibition](https://specifications.freedesktop.org/idle-inhibit-spec/latest/); GNOME, [`GApplication`](https://docs.gtk.org/gio/class.Application.html), [`GSettings`](https://docs.gtk.org/gio/class.Settings.html). Windows: Microsoft, [application IDs](https://learn.microsoft.com/en-us/windows/win32/shell/appids), [`CreateMutex()`](https://learn.microsoft.com/en-us/windows/win32/api/synchapi/nf-synchapi-createmutexw), [`WM_CLOSE`](https://learn.microsoft.com/en-us/windows/win32/winmsg/wm-close), [dynamic data exchange](https://learn.microsoft.com/en-us/windows/win32/dataxchg/about-dynamic-data-exchange), [notifications](https://learn.microsoft.com/en-us/windows/apps/develop/notifications/app-notifications/), [registry](https://learn.microsoft.com/en-us/windows/win32/sysinfo/registry), [`SetThreadExecutionState()`](https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-setthreadexecutionstate). macOS: Apple, [bundle identifier](https://developer.apple.com/documentation/bundleresources/information-property-list/cfbundleidentifier), [Launch Services](https://developer.apple.com/library/archive/documentation/Carbon/Conceptual/LaunchServicesConcepts/LSCConcepts/LSCConcepts.html), [Apple events](https://developer.apple.com/library/archive/documentation/AppleScript/Conceptual/AppleEvents/responding_aepg/responding_aepg.html), [User Notifications](https://developer.apple.com/documentation/usernotifications), [preferences](https://developer.apple.com/library/archive/documentation/Cocoa/Conceptual/UserDefaults/AboutPreferenceDomains/AboutPreferenceDomains.html), [power assertions](https://developer.apple.com/documentation/iokit/1557134-iopmassertioncreatewithname).

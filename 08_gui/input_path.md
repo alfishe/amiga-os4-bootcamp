@@ -1,20 +1,54 @@
 [← Home](../README.md) · [User Interface](README.md)
 
-# The Input Path — Why Ctrl-Amiga-Amiga Can Be Dead
+# The Input Path — From the USB Report to the IntuiMessage
 
 <!-- type: concept -->
 
 > **Applies to**: AmigaOS 4.1 FE with a USB keyboard; hid.usbfd 53.12 and 53.14, input.device 53.5 and 53.6, Intuition 54.26 and 54.28
 
-The machine seems frozen: the pointer stands still, no key does anything, not even Ctrl-Amiga-Amiga. Yet a serial Shell may still answer. Nothing has crashed. One task waits, and everything that you type or move has to pass through it.
+## Overview
 
-That task is `input.device`. A key press passes three stations, and the program is the last one:
+Every key press and every movement of the mouse travels through several parts of AmigaOS before a program hears of it. This article follows the way of a key from the USB keyboard to the message in the window of a program. It is for programmers who want to see input before others do, for example for a system-wide hotkey, and for everybody who has to find out why a machine no longer reacts.
 
-1. **`HID Keyboard`**, a process of the USB keyboard driver, turns the report into key events and sends them to input.device *one at a time*, waiting for each.
-2. **`input.device`**, a task, calls a chain of handlers for each event. Intuition is one of them. Commodities are another.
+A key press passes three stations, and the program is the last one:
+
+1. **`HID Keyboard`**, a process of the USB keyboard driver (HID: Human Interface Device), turns the report of the keyboard into key events and sends them to input.device *one at a time*, waiting for each.
+2. **`input.device`**, a task, calls a chain of handlers for each event. A handler is a function that may read, change or remove events. Intuition, which manages the windows, is one of them. commodities.library, which serves background tools with hotkeys, is another.
 3. **The program** gets an `IntuiMessage` at its window port.
 
-The first two are coupled by a synchronous call, without a timeout. A handler that waits stops input.device. Then the next key stops the keyboard driver too, and with it the keyboard reset.
+The first two are coupled by a synchronous call, without a timeout, and this has a surprising consequence. A handler that waits stops input.device. Then the next key stops the keyboard driver too, and with it the keyboard reset. The machine seems frozen: the pointer stands still, no key does anything, not even Ctrl-Amiga-Amiga. Yet nothing has crashed, and a serial Shell may still answer. [What Happens When One Station Stops](#what-happens-when-one-station-stops) helps to tell the cases apart.
+
+You should know [tasks](../03_exec/tasks_and_scheduling.md) and [messages](../03_exec/messages_and_signals.md). To read the keys of your own window you need only the next section.
+
+---
+
+## Basic Use
+
+A program normally reads keys from the port of its window:
+
+```c fragment
+/* Fragment: win was opened with WA_IDCMP, IDCMP_RAWKEY */
+struct IntuiMessage *m;
+
+IExec->WaitPort(win->UserPort);
+while ((m = (struct IntuiMessage *)IExec->GetMsg(win->UserPort)) != NULL) {
+    if (m->Class == IDCMP_RAWKEY && !(m->Code & IECODE_UP_PREFIX))
+        printf("key 0x%02x pressed\n", m->Code);
+    IExec->ReplyMsg((struct Message *)m);
+}
+```
+
+`IDCMP_RAWKEY` reports keys by their position on the keyboard, `IDCMP_VANILLAKEY` reports characters. The table shows what fits other goals.
+
+### When to Use What
+
+| Goal | Use | Not |
+|---|---|---|
+| Keys for your own window | `IDCMP_RAWKEY`, `IDCMP_VANILLAKEY` | a handler |
+| A hotkey for the whole system | commodities.library: it filters in its handler and sends you a message | a handler of your own |
+| See or change all events before Intuition | `IND_ADDHANDLER` with a priority above 50 | patching functions |
+| Send a key as if typed | `IND_ADDEVENT` | `IND_WRITEEVENT`, unless you must set the qualifiers yourself |
+| Gamepads | [AmigaInput](../09_devices/amigainput.md) | input.device: it never sees them |
 
 ---
 
@@ -147,7 +181,7 @@ flowchart TB
     CON --> END["Raw keys stop here"]
 ```
 
-*The simple case. Not drawn: a key release can be used up without any message ([Which Message Is Sent](#which-message-is-sent)), and an active gadget gets the key itself. The way through a Shell window is explained in [Shell Windows Are Not Special](#shell-windows-are-not-special).*
+*The simple case. Not drawn: a key release can be used up without any message ([Which Message Is Sent](#which-message-is-sent)), and an active gadget gets the key itself. The way through a Shell window is explained in [How Keys Reach a Shell Window](#how-keys-reach-a-shell-window).*
 
 **There is no protection.** No timeout, no check of the time used, no other task that takes over. A handler that waits stops keyboard, mouse and Intuition's clock. A handler that crashes does it in the context of input.device, and the crash report names that task, not the owner.
 
@@ -213,7 +247,7 @@ Normally you see no difference. After a stall of 6 s, though, six messages in a 
 
 ---
 
-## Shell Windows Are Not Special
+## How Keys Reach a Shell Window
 
 The handler list suggests that the text for a Shell window comes from the handler of console.device. It does not. The window of a console has `IDCMP_RAWKEY` set, and its port belongs to a process named `WinFrame n Process`. Intuition delivers the key there as an ordinary message, so the Shell needs one more process than other programs:[^shell]
 
@@ -223,7 +257,7 @@ A hanging `WinFrame` process should therefore make one console window deaf, not 
 
 ---
 
-## One Key, Measured
+## Timing of One Key
 
 This is the way of the key `a`, held for 150 ms, through handlers at three priorities and into a window with `IDCMP_RAWKEY`:[^onekey]
 
@@ -288,7 +322,7 @@ To find what input.device waits for, read its stack: [Looking Inside a Running S
 
 ---
 
-## Complete Example
+## Complete Example: Probes in the Handler Chain
 
 The program adds four handlers, sends F10 with the command that a USB driver uses, and prints who saw it and when. It opens a small window, so that the key reaches no other program. Everything is opened by hand except the standard interfaces (`-lauto`).
 
@@ -457,15 +491,16 @@ The two events were sent in one request, but they pass the chain **one after the
 
 ---
 
-## When to Use What
+## Best Practices
 
-| Goal | Use | Not |
-|---|---|---|
-| Keys for your own window | `IDCMP_RAWKEY`, `IDCMP_VANILLAKEY` | a handler |
-| A hotkey for the whole system | commodities.library: it filters in its handler and sends you a message | a handler of your own |
-| See or change all events before Intuition | `IND_ADDHANDLER` with a priority above 50 | patching functions |
-| Send a key as if typed | `IND_ADDEVENT` | `IND_WRITEEVENT`, unless you must set the qualifiers yourself |
-| Gamepads | [AmigaInput](../09_devices/amigainput.md) | input.device: it never sees them |
+1. Read the keys of your window from its port; write a handler only if you must see all input.
+2. Never wait in a handler: record the event, call `Signal()`, return.
+3. Pass on every event that is not yours, unchanged, and follow `ie_NextEvent`.
+4. Use a priority above 50 if you must see keys before Intuition.
+5. Remove the handler on every way out, before its code and data go away.
+6. Hold `LockIBase()` only to copy fields.
+7. Do not measure time with ticks or with `Seconds` and `Micros` of the messages.
+8. Test the debug output for `abandoning device` before you blame input.device.
 
 ---
 
@@ -490,16 +525,17 @@ Record the event and call `Signal()`. Do the work in your own process:
 /* Right: a fixed buffer and a signal, no waiting. */
 static struct InputEvent *handler(struct InputEvent *ev, struct Data *d)
 {
-    if (ev->ie_Class == IECLASS_RAWKEY)
-    {
-        d->ring[d->head++ % RING_SIZE] = ev->ie_Code;
-        IExec->Signal(d->owner, 1UL << d->sigbit);
-    }
+    for (struct InputEvent *e = ev; e; e = e->ie_NextEvent)
+        if (e->ie_Class == IECLASS_RAWKEY)
+        {
+            d->ring[d->head++ % RING_SIZE] = e->ie_Code;
+            IExec->Signal(d->owner, 1UL << d->sigbit);
+        }
     return ev;
 }
 ```
 
-Both are fragments: the declarations are left out. A handler in the middle of the chain may get several events: follow `ie_NextEvent`, as the complete example does.
+Both are fragments: the declarations are left out. The loop is needed because a handler may get several events at once, linked by `ie_NextEvent`.
 
 ### Ending Without IND_REMHANDLER
 
@@ -511,16 +547,37 @@ The list keeps a pointer to your code. When the program has gone, the next event
 
 ### Holding LockIBase() While Calling Something
 
-`LockIBase()` stops all input. Copy the few fields that you need and unlock. No window, layer or DOS call in between.
+`LockIBase()` stops all input. Copy the few fields that you need and unlock. No window, layer or DOS call in between:
+
+```c fragment
+/* Right: one field is copied, and nothing is called under the lock. */
+uint32 lock = IIntuition->LockIBase(0);
+struct Screen *front = ((struct IntuitionBase *)IntuitionBase)->FirstScreen;
+IIntuition->UnlockIBase(lock);
+```
+
+Use such a pointer for a comparison only: the screen can be gone a moment later.
 
 ### Relying on Priorities Below 50
 
 A handler there sees keys only when Intuition does not use them, that is, almost never while a program with a window is active.
 
-### What Programmers From Other Systems Get Wrong
+---
+
+## Compared With Other Systems
+
+| AmigaOS 4 | AmigaOS 3.x | Linux | Windows |
+|---|---|---|---|
+| `HID Keyboard` process | keyboard.device | HID driver in the kernel | HID driver in the kernel |
+| input.device with its handler chain | the same | evdev, one buffer for each reader | system message queue, then a queue for each thread |
+| Handler of your own | the same | reader of `/dev/input` | low-level keyboard hook |
+| Commodity with a hotkey | the same | shortcut of the desktop | `RegisterHotKey()` |
+| `IntuiMessage` | the same | event of X11 or Wayland | `WM_KEYDOWN`, `WM_CHAR` |
+
+The low-level hook of Windows is the closest relative of a handler: it is also called for each event before a program receives it. Windows gives up waiting for it after a time limit; input.device never does.[^others]
 
 - **AmigaOS 3.x:** do not read keys from keyboard.device. By all we know, a USB keyboard does not feed it, because the driver talks only to input.device, and [opening it is risky](../13_diagnostics/known_defects.md#i4-getinterface-on-keyboarddevice). `ie_Prev1DownCode` alone does not cover keys above 0x7F: those have the class `IECLASS_EXTENDEDRAWKEY` and need [`IDCMP_EXTENDEDKEYBOARD`](intuition_os4.md).
-- **Linux:** do not look for a device file with a buffer for each reader. The handlers share one call chain: one slow handler delays all others and the driver itself. The emergency keys take the same way, so there is no key that works when input.device waits.
+- **Linux:** do not look for a device file with a buffer for each reader. The handlers share one call chain: one slow handler delays all others and the driver itself. The emergency keys take the same way, so no emergency key works while input.device waits.
 
 ---
 
@@ -531,6 +588,8 @@ A handler there sees keys only when Intuition does not use them, that is, almost
 - `bootkeyboard.usbfd` 52.3, the simple driver for the early start. It also names input.device; its details were not read.
 - What the `WinFrame` process passes on, and how it becomes the text in the Shell.
 - Whether later versions of hid.usbfd evaluate the reset keys earlier.
+
+---
 
 ## References
 
@@ -563,3 +622,4 @@ A handler there sees keys only when Intuition does not use them, that is, almost
 [^stall]: Tested on the emulated X5000 by holding a handler at priority 60 in a semaphore for a few seconds, and in a second test `LockIBase(0)` for 4 s. The warning is in `intuition.doc/LockIBase`.
 [^reset]: Emulated X5000 with hid.usbfd 53.12, two runs each. The order of the steps was read in the disassembly.
 [^example]: Output of Update 2 on the emulated X5000. The order is the same on Update 1 and on the emulated Pegasos II, Sam460ex and Classic (FE 53.71).
+[^others]: AmigaOS 3.x: [NDK 3.2](https://aminet.net/package/dev/misc/NDK3.2), `keyboard.doc`, `input.doc/IND_ADDHANDLER`, `commodities.doc`, `intuition/intuition.h`. Linux: kernel documentation of [HID](https://docs.kernel.org/hid/hidintro.html) and [input](https://docs.kernel.org/input/input.html), buffer for each reader in [`evdev.c`](https://github.com/torvalds/linux/blob/master/drivers/input/evdev.c), [shortcuts of GNOME](https://help.gnome.org/users/gnome-help/stable/keyboard-shortcuts-set.html.en), [X11 protocol](https://www.x.org/releases/current/doc/xproto/x11protocol.html), [Wayland](https://wayland.app/protocols/wayland). Windows: Microsoft, [keyboard and mouse drivers](https://learn.microsoft.com/en-us/windows-hardware/drivers/hid/keyboard-and-mouse-hid-client-drivers), [message queues](https://learn.microsoft.com/en-us/windows/win32/winmsg/about-messages-and-message-queues), [low-level keyboard hook](https://learn.microsoft.com/en-us/windows/win32/winmsg/lowlevelkeyboardproc) with its time limit, [`RegisterHotKey()`](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-registerhotkey), [keyboard input](https://learn.microsoft.com/en-us/windows/win32/inputdev/about-keyboard-input).

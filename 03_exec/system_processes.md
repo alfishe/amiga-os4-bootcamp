@@ -6,19 +6,15 @@
 
 > **Applies to**: AmigaOS 4.1 FE Update 2 with hotfix (exec 54.30, dos 54.112) on the AmigaOne X5000; differences to Update 1 (exec 53.89, dos 53.158) are marked "U1"
 
-Suspend the process of the boot file system, and files can still be read, created and deleted. Suspend `ramlib`, and every program that needs one more library from disk hangs, while the desktop looks perfectly healthy. An idle Workbench runs more than 90 tasks and processes, most of which you never started, and their names say little about which of them matter.
+## Overview
 
-This page is for the moment when such a name turns up in a task monitor, a crash log or the serial log. It says who created the task, what it waits for, and what stops when it no longer runs. [Tasks and Scheduling](tasks_and_scheduling.md) explains how tasks work, [From Startup to Workbench](../02_boot/startup_to_workbench.md) the order in which they appear.
+The system processes are the tasks and processes that AmigaOS starts for itself: helpers of the kernel, drivers, file systems and the services of the desktop. An idle Workbench runs more than 90 of them, and their names turn up in task monitors, crash logs and the serial log. This page lists for each one who creates it, its priority and stack, what it waits for, and which operations stop without it. [Tasks and Scheduling](tasks_and_scheduling.md) explains what tasks, processes and priorities are, [From Startup to Workbench](../02_boot/startup_to_workbench.md) the order in which they appear.
 
 ---
 
-## Reading the Parent IDs
+## Who Starts Whom
 
-Every process stores the ID of its parent, which looks like a ready-made family tree. It needs some care.
-
-A parent ID of 0 means "started by a task", not "started by nobody": drivers and Kickstart modules start their processes that way. The parent may also be long gone. `Initial CLI`, process 6, starts the file systems, `ramlib`, `reaper.task`, `IPrefs`, `Workbench` and more, then ends with the Startup-Sequence, and its children go on naming 6 as their parent.
-
-And the parent is not always the owner. A library that is loaded from disk is initialized on the process `ramlib`, so a server that it starts there becomes a child of `ramlib`: `string.gadget server`, `Camd Wait Proc` and `select.gadget prefs` all look as if `ramlib` had wanted them.[^parents]
+The kernel starts the drivers and the services of dos.library. The first Shell, `Initial CLI`, runs the Startup-Sequence and starts file systems, services and Workbench. Workbench starts the programs of WBStartup:
 
 ```mermaid
 flowchart TD
@@ -37,11 +33,19 @@ flowchart TD
     K -->|"after USBCtrl START"| M["Mounter GUI, USB stack Process,<br/>hid.usbfd"]
 ```
 
+### Reading the Parent IDs
+
+Every process has a number, its process ID (PID), and stores the ID of its parent. The parent IDs of a running system do not always show the real creator.
+
+A parent ID of 0 means "started by a task", not "started by nobody": drivers and Kickstart modules start their processes that way. The parent may also be long gone. `Initial CLI`, process 6, starts the file systems, `ramlib`, `reaper.task`, `IPrefs`, `Workbench` and more, then ends with the Startup-Sequence, and its children go on naming 6 as their parent.
+
+The parent is not always the owner either. A library that is loaded from disk is initialized on the process `ramlib`, so a server that it starts there becomes a child of `ramlib`: `string.gadget server`, `Camd Wait Proc` and `select.gadget prefs` all look as if `ramlib` had wanted them.[^parents]
+
 ---
 
 ## Which Tasks Block What
 
-To find out what depends on a task, stop it and see who complains. One task at a time was held with `SuspendTask()` for up to 0.8 s, while a second process tried ordinary things: open a library, write a file, open a window, start a command. These are the tasks that somebody missed:[^suspend]
+This table shows what stops working when one task does not run. To find out, one task at a time was held with `SuspendTask()` for up to 0.8 s, while a second process tried ordinary things: open a library, write a file, open a window, start a command. These are the tasks that at least one operation waited for:[^suspend]
 
 | Suspended | Blocked | Still worked |
 |---|---|---|
@@ -55,17 +59,21 @@ To find out what depends on a task, stop it and see who complains. One task at a
 | `ENV` handler, only Update 1 | opening a `CON:` window | reading a variable with `GetVar()` |
 | `compose.task`, only with compositing | opening a window, therefore also a `CON:` window | files, libraries, commands |
 
-The absentees are as informative. **File systems** are missing because DOS calls their functions directly through a [vector port](../05_dos/handlers_and_filesystems.md), and those functions run on the process that asked. This holds for `NGFileSystem`, `SmartFilesystem`, `RAM:`, `ENV:` and `APPDIR:`. The handler process is needed for start, end and old-style packets. NGFileSystem gives it one more duty, writing changes to the disk 1.5 s after the last one, so while it is suspended new files should exist in memory only ([NGFileSystem From the Inside](../05_dos/ngfs.md#one-write-from-the-call-to-the-disk)).[^fs]
+Two groups are missing from the table, because nothing waited for them.
 
-**`Workbench`** is missing too: a dead Workbench is an empty or frozen desktop, not a dead system. `ramlib.support`, `ELF Collector`, `dos_lock_handler` and `dos_nbmd_process` do delayed work, and their loss shows late or never.
+**File systems**: with the process of the boot file system suspended, files could still be read, created and deleted. The reason is that DOS calls their functions directly through a [vector port](../05_dos/handlers_and_filesystems.md), and those functions run on the process that asked. This holds for `NGFileSystem`, `SmartFilesystem`, `RAM:`, `ENV:` and `APPDIR:`. The handler process is needed for start, end and old-style packets. NGFileSystem gives it one more duty, writing changes to the disk 1.5 s after the last one, so while it is suspended new files should exist in memory only ([NGFileSystem From the Inside](../05_dos/ngfs.md#one-write-from-the-call-to-the-disk)).[^fs]
+
+**`Workbench`**: a dead Workbench is an empty or frozen desktop, not a dead system. `ramlib.support`, `ELF Collector`, `dos_lock_handler` and `dos_nbmd_process` do delayed work, and their loss shows late or never.
 
 "Not blocked" means that none of the tried operations needed the task within that time. A crash can do damage that a suspension cannot, such as a semaphore that is never released or memory left half changed.
 
-For diagnosis this suggests an order of suspicion. If the pointer moves and windows can be dragged, but programs that need a library from disk no longer start, the machine may have lost only `ramlib` or the disk driver. [Diagnosing Hangs](../13_diagnostics/diagnosing_hangs.md) goes on from there.
+For diagnosis this suggests an order of suspicion. If the pointer moves and windows can be dragged, so that the desktop looks healthy, but programs that need a library from disk no longer start, the machine may have lost only `ramlib` or the disk driver. [Diagnosing Hangs](../13_diagnostics/diagnosing_hangs.md) goes on from there.
 
 ---
 
 ## Kernel
+
+In this and the following tables "Pri" is the priority, where a higher number runs first, and "Stack" is the stack size in bytes.
 
 | Task | Pri | Stack | Waits for | Role and creator |
 |---|---|---|---|---|
@@ -77,7 +85,7 @@ For diagnosis this suggests an order of suspicion. If the pointer moves and wind
 
 `reaper.task` is the only process that turns a crash into a window.[^kernel] With `reaper.task` suspended, a program that wrote to an unmapped address went into the state `TS_CRASHED` (7) and stayed there without a word on the screen. After `RestartTask()`, a child of `reaper.task` appeared and ran GrimReaper. So the absence of a window does not prove that nothing crashed. The serial log of the debug kernel still has the line about the fatal exception, which the kernel writes itself; the long report with registers comes from `reaper.task`.[^reaper] See [Exceptions](interrupts_and_exceptions.md) and [Kernel Debug Output](../13_diagnostics/kernel_debug_output.md).
 
-`Exec Command and Control` has the highest priority of all tasks, an important name, and nothing to do. In 54.30 it creates the public port `ECC_COM_PORT`, then loops over `WaitPort()`, `GetMsg()` and `ReplyMsg()` without looking at the message. SDK 54.25 does not mention the port, and what it is planned for is unknown. Do not send to it.[^ecc]
+`Exec Command and Control` has the highest priority of all tasks, but no work yet. In 54.30 it creates the public port `ECC_COM_PORT`, then loops over `WaitPort()`, `GetMsg()` and `ReplyMsg()` without looking at the message. SDK 54.25 does not mention the port, and what it is planned for is unknown. Do not send to it.[^ecc]
 
 The DMA tasks wait for work from programs that use fsldma.resource. On the system we examined nobody does: no other module in `Kickstart`, `Devs`, `Libs` and `L` names this resource.
 
@@ -239,7 +247,7 @@ If the list shows `bootkeyboard.usbfd` (priority 5) and `bootmouse.usbfd` (15), 
 
 ---
 
-## Listing the Tasks Yourself
+## How to List the Tasks
 
 The example in [From Startup to Workbench](../02_boot/startup_to_workbench.md) prints all processes in the order of their creation, with the parents. `ProcessScan()` sees processes only. Plain tasks, such as `USB stack` or `compose.task`, are in the lists of ExecBase, and reading those needs `Disable()`; see [Looking Inside a Running System](../13_diagnostics/live_inspection.md).
 
@@ -247,10 +255,14 @@ Three things together tell who created a task: the parent ID, the line `_impl_Ad
 
 If you want to repeat the suspension test, do it on a system without unsaved work. `SuspendTask()` stops the victim wherever it is, also while it holds a semaphore. If your test program then needs that semaphore, nobody is left to restart the victim. So call nothing but `CreateNewProcTags()` and `Delay()` between `SuspendTask()` and `RestartTask()`, and try the operations in the child process.
 
+---
+
 ## Still Unknown
 
 - What happens when `USB stack`, an `EHCI` task or a TCP/IP process crashes.
-- How much differs on other machines. A real X5000 runs the same binaries, so the roles should be the same there, plus the tasks of additional drivers. The emulated Pegasos II and Sam460ex run two tasks that the X5000 kernel does not start: the process `pager` (priority 9) and the task `page_sweep` (12); see [Memory System Internals](memory_system_internals.md#descriptors).
+- How much differs on other machines. A real X5000 runs the same binaries, so the roles should be the same there, plus the tasks of additional drivers. The emulated Pegasos II and Sam460ex run two tasks that the X5000 kernel does not start: the process `pager` (priority 9) and the task `page_sweep` (12); see [Memory System Internals](memory_system_internals.md#why-the-x5000-never-pages).
+
+---
 
 ## References
 

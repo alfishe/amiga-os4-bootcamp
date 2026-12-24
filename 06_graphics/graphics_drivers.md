@@ -1,16 +1,39 @@
 [← Home](../README.md) · [Graphics](README.md)
 
-# Graphics Drivers — How Card and Chip Driver Share the Work
+# Graphics Drivers — Card, Chip and BoardInfo
 
 <!-- type: concept -->
 
 > **Applies to**: AmigaOS 4.1 FE (graphics.library 54.226, PCIGraphics.card 53.15); chip drivers as stated
 
-The SDK has no chapter on graphics drivers, no header for them and no example. The contract between graphics.library and a driver exists only in the binaries and in its ancestor, the Picasso96 driver kit of the 68k systems. That ancestor is still in there. The function table that the PowerPC driver ATIRadeon.chip fills has the same order and the same offsets as the Picasso96 structure of the 1990s, down to the 2-byte alignment of the 68k.[^boardinfo]
+## Overview
 
-From it comes the division of labor, too. A driver consists of two libraries. The **card** driver knows how the board is connected, the **chip** driver knows the graphics processor (GPU). A machine designed for PowerPC needs one card driver only, for PCI, and one chip driver per family. Everything else, from bitmap management to the software fallback, belongs to the RTG core (retargetable graphics) in graphics.library.
+A graphics driver is the software that knows one kind of graphics card. It sets the display mode, moves the mouse pointer, and tells the graphics processing unit (GPU) to fill, copy and blend. Programs never call it. They call graphics.library, which passes the work on to the driver or, when the driver does not offer a function, does it with the CPU.
 
-What follows helps you to understand and debug a driver. It is not enough to write one: for AmigaOS 4 the central structure is undocumented, and the table below is only an extract.
+In AmigaOS 4 a driver consists of two libraries. The **card** driver knows how the board is connected, the **chip** driver knows the GPU. A machine designed for PowerPC needs one card driver only, `PCIGraphics.card`, and one chip driver per family, for example `RadeonHD.chip`. Everything else, from bitmap management to the software fallback, belongs to the RTG core (retargetable graphics) in graphics.library. The [Graphics Stack](graphics_stack.md) shows where the drivers sit among the other layers.
+
+Users read this page to find out which driver a card needs and why a card stays dark. Developers read it to understand what happens below graphics.library and to debug it. The section [When Which Driver Applies](#when-which-driver-applies) answers the first question; the later sections go into the interface.
+
+The division in two comes from Picasso96, the graphics card software of the 68k systems, and that ancestor is still in there. The function table that the PowerPC driver ATIRadeon.chip fills has the same order and the same offsets as the Picasso96 structure of the 1990s, down to the 2-byte alignment of the 68k.[^boardinfo]
+
+There is no official description of all this. The SDK has no chapter on graphics drivers, no header for them and no example; the contract between graphics.library and a driver exists only in the binaries and in the Picasso96 driver kit. What follows helps you to understand and debug a driver. It is not enough to write one: for AmigaOS 4 the central structure is undocumented, and the table below is only an extract.
+
+---
+
+## Basic Use: Which Driver Is Active?
+
+A program asks graphics.library, not the driver:
+
+```c fragment
+CONST_STRPTR name = "?", card = "?", chip = "?";
+
+if (IGraphics->GetBoardDataTags(0,      /* first board */
+        GBD_BoardName, &name, GBD_BoardDriver, &card, GBD_ChipDriver, &chip,
+        TAG_DONE) >= 0)
+    printf("%s: %s + %s\n", name, card, chip);
+```
+
+The name of the chip driver is the first thing to put into a report about a graphics problem.
 
 ---
 
@@ -37,7 +60,7 @@ flowchart LR
 
 `PCIGraphics.card` finds the board by its PCI IDs and opens the chip driver by the name in its table. The public description of the 68k model has the same shape: card drivers export `FindCard()` and `InitCard()`, chip drivers only `InitChip()`. AmigaOS 4 puts the four standard interface functions, such as `Obtain()` and `Release()`, in front, and two functions and one function remain.[^parts]
 
-ATIRadeon.chip still works this way. `RadeonHD.chip` and `RadeonRX.chip` do not wait to be called. Each file has a second resident of priority 65 that replaces `FindCard()` and `InitCard()` of PCIGraphics.card before the graphics start-up at 63. So a card can work although the table does not know its driver: the name `RadeonRX.chip` appears nowhere in PCIGraphics.card. See [How the Driver Gets Hold of the Card](radeon_hd_and_rx_drivers.md#how-the-driver-gets-hold-of-the-card).
+ATIRadeon.chip still works this way. `RadeonHD.chip` and `RadeonRX.chip` do not wait to be called. Each file has a second resident of priority 65 that replaces `FindCard()` and `InitCard()` of PCIGraphics.card before the graphics start-up at 63. So a card can work although the table does not know its driver: the name `RadeonRX.chip` appears nowhere in PCIGraphics.card. See [How the Driver Gets Hold of the Card](radeon_driver_internals.md#how-the-driver-gets-hold-of-the-card).
 
 ### Chip Drivers
 
@@ -52,6 +75,21 @@ ATIRadeon.chip still works this way. `RadeonHD.chip` and `RadeonRX.chip` do not 
 | `RadeonRX.chip` | Polaris 10, 11, 12 | Sold separately |
 
 Which cards RadeonHD covers depends on its version: up to 3.x Radeon X1300 to HD 7000, from version 5 on only Southern Islands chips. The edition licensed to Hyperion for the X1000 and Sam460 CDs, "RadeonHD Lite", is limited to 800 × 600 and has no compositing. The version strings of 0.61 on the Sam460 disc and of 0.65 on the X5000 disc also say `RadeonHD.chip.lite`; whether 0.65 has the same limits was not tested.[^chips]
+
+---
+
+## When Which Driver Applies
+
+A driver is chosen by the chip on the card, not by the computer:
+
+| Situation | Driver to use |
+|---|---|
+| X5000 or X1000 with a Radeon HD 5000–7000 or R7 | `RadeonHD.chip`; 3D on Southern Islands only, through Warp3D Nova or a separately sold Warp3D driver |
+| Polaris card (RX 460 to RX 580 class) | `RadeonRX.chip` |
+| Older AmigaOne, Sam440, Pegasos II with Radeon 7000 to 9250 | `ATIRadeon.chip`; the Warp3D drivers for R100 and R200 are part of the system |
+| Same old card in an X5000 | `ATIRadeon.chip` 53.29 needs a patch with exec 53.89; see [below](#using-the-bus-address-as-a-cpu-pointer) |
+
+Which card has which 3D driver is in [3D Overview](../07_3d/3d_overview.md).[^applies]
 
 ---
 
@@ -80,7 +118,7 @@ sequenceDiagram
 
 **The chip driver must be in the kicklayout.** At priority 63 no file system exists. Modules are found by name in the resident list, first `PCIGraphics.card`, then the chip. Their order in the kicklayout does not matter: the chip driver has resident priority −128 and waits until the card driver asks for it.
 
-The monitor's own description, the EDID (Extended Display Identification Data), limits the modes offered. ATIRadeon.chip reads it by toggling a pin pair in software.
+The monitor's own description, the EDID (Extended Display Identification Data), limits the modes offered. It comes over two lines of the video cable, the Display Data Channel (DDC), and ATIRadeon.chip reads it by toggling the pin pair in software.
 
 A monitor file comes later and is a frequent source of false alarms. When DOS ran the file "Radeon R7 250" from `DEVS:Monitors`, the system tried to open a library `Radeon R7 250.card`. It does not exist, and the message in the serial log is harmless.
 
@@ -119,7 +157,7 @@ One question about the composition slot is open. By the code it accepts only the
 
 ## How the Driver Talks to the Chip
 
-The oldest and the newest of the Radeon drivers have little more in common than the structure they fill:[^transport]
+The oldest and the newest of the Radeon drivers have little more in common than the structure they fill. BAR stands for *base address register*; each one opens an address window to the card.[^transport]
 
 | | ATIRadeon (R200) | RadeonRX (Polaris) |
 |---|---|---|
@@ -131,7 +169,7 @@ The oldest and the newest of the Radeon drivers have little more in common than 
 | Bases of bitmaps | Any 32-byte step; the driver corrects through x offsets | 256-byte alignment, else software |
 | Ancestry | "2001–2007 Forefront Technologies" | Port of the Linux amdgpu driver, version 4.13 |
 
-The FIFO (first in, first out) is simple: when the queue is full, the CPU polls. The ring lets the CPU continue. In exchange it needs fences, numbers that the GPU writes to memory when a job is done, and it is fast only if the CPU sees these writes in its own cache. Both ring drivers [poll the fences](radeon_hd_and_rx_drivers.md#rings-fences-and-coherence); they do not use a completion interrupt.
+The FIFO (first in, first out) is simple: when the queue is full, the CPU polls. The ring lets the CPU continue. In exchange it needs fences, numbers that the GPU writes to memory when a job is done, and it is fast only if the CPU sees these writes in its own cache. Both ring drivers [poll the fences](radeon_driver_internals.md#rings-fences-and-coherence); they do not use a completion interrupt.
 
 Not every AmigaOne can offer such memory. RadeonRX.chip 2.11 decides by the platform. If it is not fully coherent, the driver disables the address table for system memory (GART), and command buffers go to VRAM when no GART space can be had. RadeonHD.chip 3.7 has no such test; its strings say that its memory manager does not support GART yet.[^gart]
 
@@ -143,7 +181,7 @@ With RadeonHD 0.53 came a resource manager in 2012. Through `RadeonHD_RM.resourc
 
 ---
 
-## Example: What the Driver Sees
+## Example: Print the Address Windows of the Card
 
 The program prints the address windows of the active graphics card through the same calls that the chip driver uses. It opens the `pci` interface by hand and links with `-lauto` for the rest. On the X5000 with exec 53.89 it prints:[^example]
 
@@ -209,30 +247,33 @@ int main(void)
 
 ---
 
-## When Which Driver Applies
+## Best Practices
 
-| Situation | Driver to use |
-|---|---|
-| X5000 or X1000 with a Radeon HD 5000–7000 or R7 | `RadeonHD.chip`; 3D on Southern Islands only, through Warp3D Nova or a separately sold Warp3D driver |
-| Polaris card (RX 460 to RX 580 class) | `RadeonRX.chip` |
-| Older AmigaOne, Sam440, Pegasos II with Radeon 7000 to 9250 | `ATIRadeon.chip`; the Warp3D drivers for R100 and R200 are part of the system |
-| Same old card in an X5000 | `ATIRadeon.chip` 53.29 needs a patch with exec 53.89; see below |
-
-Which card has which 3D driver is in [3D Overview](../07_3d/3d_overview.md).[^applies]
+1. Put the card driver, the chip driver and the files they need into the kicklayout; a driver on disk comes too late.
+2. Match the 3D driver to the 2D driver: Warp3D Nova works only on top of the RadeonHD or RadeonRX driver of its card.
+3. Keep a [second `LABEL`](../02_boot/kicklayout_and_loader.md#adding-a-second-configuration) with a known good driver in the kicklayout before you change versions.
+4. Look for driver problems with the debug kernel and the serial port.
+5. In PCI code use `BaseAddress` for access and `ReadConfigLong()` for the bus address.
+6. Do not call functions of `BoardInfo` from a program: the structure is private and undocumented.
 
 ---
 
-## Pitfalls
+## Pitfalls and Antipatterns
 
 ### Using the Bus Address as a CPU Pointer
 
 ```c fragment
-/* Fragment: works only where bus and CPU addresses are equal,
+/* Wrong: works only where bus and CPU addresses are equal,
    or where the kernel stores the CPU address in both fields. */
 volatile uint32 *regs = (volatile uint32 *)(r->Physical & ~0xFUL);
 ```
 
-ATIRadeon.chip 53.29 itself contains this mistake. On older machines both addresses were equal. On the X5000 with exec 53.89 the driver would access address 0xE0000000 instead of 0x80000000, and works only when patched. From exec 54.30 on, `Physical` contains the CPU address, so the mistake should have no effect there; the unpatched driver was not tested with it.[^busaddress] Use `BaseAddress`, which is right with every version.
+```c fragment
+/* Right on every machine and with every kernel. */
+volatile uint32 *regs = (volatile uint32 *)r->BaseAddress;
+```
+
+ATIRadeon.chip 53.29 itself contains this mistake. On older machines both addresses were equal. On the X5000 with exec 53.89 the driver would access address 0xE0000000 instead of 0x80000000, and works only when patched. From exec 54.30 on, `Physical` contains the CPU address, so the mistake should have no effect there; the unpatched driver was not tested with it.[^busaddress]
 
 ### Forgetting the Byte Order of Registers
 
@@ -246,15 +287,39 @@ The composition function of ATIRadeon.chip returns success for some rectangles w
 
 When the graphics driver fails, nothing is visible. The kernel's debug output on the serial port names each module that is found and initialized. If `PCIGraphics.card` appears and no `.chip` follows, the card's ID is unknown or the chip module is missing in the kicklayout.
 
-### What a 3.x Programmer Will Get Wrong
+---
+
+## Compared with AmigaOS 3.x
+
+On 3.x a graphics card was an add-on: the monitor file in `DEVS:Monitors` loaded Picasso96 or CyberGraphX, and these patched graphics.library. On AmigaOS 4 the RTG core is a part of graphics.library, and the drivers are Kickstart modules. So `DEVS:Monitors` does not load the driver any more; the kicklayout does.
 
 A 68k Picasso96 driver is not excluded. The Classic edition loads 12 card and 8 chip drivers in the 68k HUNK format as Kickstart modules, among them `PicassoIV.card` and `CirrusGD5446.chip`, and runs their start-up code in the emulation. graphics.library tests with `IsNative()` whether a function in `BoardInfo` is PowerPC code, and calls it through `EmulateTags()` if not.[^classic] These drivers are for Zorro boards, so they are of no use on a machine without Zorro slots; see [Classic with PowerPC](../01_hardware/classic_powerpc.md).
 
-What did change: `DEVS:Monitors` does not load the driver any more; the kicklayout does.
+---
 
-### What a Linux Programmer Will Get Wrong
+## Compared with Other Systems
 
-There is no kernel module and no privilege border. The chip driver is a library in the shared address space, its functions run in the task of the calling program, and a crash in it is a crash of that program. There is no mode-setting interface for programs and no generic memory manager like TTM; RadeonRX brings a private copy of such a design along.
+| AmigaOS 4 | Linux | Windows |
+|---|---|---|
+| `PCIGraphics.card` | PCI core and probing by ID table | PCI bus driver |
+| `.chip` driver, `BoardInfo` | DRM driver with KMS, `struct drm_driver` | WDDM miniport driver, table of `DxgkDdi` functions |
+| Default functions of the RTG core | helper libraries of DRM, software rendering | software fallback of GDI |
+| `RadeonHD_RM.resource` | GEM and TTM, command submission by ioctl | video memory manager and scheduler |
+| `DEVS:Monitors` | mode settings of the desktop | display settings in the registry |
+
+AmigaOS has no kernel module for graphics and no privilege border.[^others] The chip driver is a library in the shared address space, its functions run in the task of the calling program, and a crash in it is a crash of that program. Programs cannot set a mode past graphics.library and Intuition, and there is no generic memory manager like TTM; RadeonRX brings a private copy of such a design along.
+
+---
+
+## FAQ
+
+**The card is in the machine and the monitor stays dark. Where do I look?** At the serial output, see [Diagnosing Without the Serial Port](#diagnosing-without-the-serial-port).
+
+**Do I need a file in `DEVS:Monitors`?** Not for the driver. It holds settings; with a monitor that describes itself you may need none, see [Displays and Modes](displays_and_modes.md#monitor-files-in-devsmonitors).
+
+**Can two graphics drivers be installed together?** Several chip drivers can be in the kicklayout; the card decides which is used.
+
+**Can I write a driver?** Not from public documents alone. [Driver Models](../14_driver_development/driver_models.md) has the device classes that are documented.
 
 ---
 
@@ -287,3 +352,4 @@ There is no kernel module and no privilege border. The chip driver is a library 
 [^busaddress]: Disassembly, x5000-emu, `docs/graphics-drivers.md` §8.1. The emulated X5000 runs a patched copy.
 [^fifo]: Disassembly, x5000-emu, `docs/graphics-drivers.md` §7.1.
 [^classic]: Files of the FE Classic disc; boot log of an emulated Classic (UAE) with exec 53.70; test for native code in graphics.library 54.248, 0x0109D5F0.
+[^others]: Linux: [PCI drivers](https://docs.kernel.org/PCI/pci.html), [`struct drm_driver`](https://docs.kernel.org/gpu/drm-internals.html), [KMS helpers](https://docs.kernel.org/gpu/drm-kms-helpers.html), [GEM and TTM](https://docs.kernel.org/gpu/drm-mm.html), [software rendering in Mesa](https://docs.mesa3d.org/drivers/llvmpipe.html), [display settings of GNOME](https://help.gnome.org/users/gnome-help/stable/look-resolution.html.en). Windows: Microsoft, [bus drivers and Plug and Play](https://learn.microsoft.com/en-us/windows-hardware/drivers/kernel/adding-a-pnp-device-to-a-running-system), [WDDM architecture](https://learn.microsoft.com/en-us/windows-hardware/drivers/display/windows-vista-and-later-display-driver-model-architecture), [table of driver functions](https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/dispmprt/ns-dispmprt-_driver_initialization_data), [GDI as fallback](https://learn.microsoft.com/en-us/windows-hardware/drivers/display/hooking-versus-punting), [settings in the registry](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-changedisplaysettingsexw).

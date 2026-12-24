@@ -6,9 +6,25 @@
 
 > **Applies to**: GCC 11.5.0 for `ppc-amigaos` in a Docker image, SDK 54.25; results run on AmigaOS 4.1 FE (exec 53.89, newlib.library 53.36), emulated X5000
 
-A native build on an Amiga works, but it takes away what a developer is used to: a fast compiler, an editor with code completion, version control, automatic tests. A cross compiler gives that back. It runs on macOS, Linux or Windows and writes programs for AmigaOS.
+## Overview
+
+A *cross compiler* runs on one computer and writes programs for another. The one described here runs on macOS, Linux or Windows and produces programs for AmigaOS 4 on PowerPC. This guide starts with an empty directory and ends with a program that has run on an AmigaOS system.
+
+You can also compile on the Amiga itself, with the native compilers of the SDK (Software Development Kit). That works, but it takes away what a developer is used to: a fast compiler, an editor with code completion, version control, automatic tests. The cross compiler gives that back, and it comes ready to use in a Docker image, so there is nothing to build or configure.
 
 It also removes a safety net. A native compiler runs on the machine it compiles for, so a program that needs a missing library or an unsupported instruction fails at once, in front of its author. A cross compiler never notices. Two of its traps are especially quiet: the option `-mcpu=e5500`, whose code computes wrong numbers, and C++ programs that link but do not start because the installed C library is too old.
+
+You need basic knowledge of C and of a command line. What the SDK contains is in [SDK Layout](sdk_layout.md); makefiles and packages are in [Building Projects](building_projects.md).
+
+### Cross or Native?
+
+| Situation | Better |
+|---|---|
+| Daily work, large projects, automatic builds and tests | cross compiler |
+| Many configurations or compiler versions side by side | cross compiler, one image for each |
+| No other computer, or a small change on the Amiga itself | native SDK |
+| Interface descriptions (`idltool`), text catalogs (`CatComp`), the native `gdb` | native SDK; the image lacks them |
+| A `configure` script that must run test programs | native, or answer the tests by hand: [Building Projects](building_projects.md) |
 
 ---
 
@@ -28,6 +44,13 @@ It also removes a safety net. A native compiler runs on the machine it compiles 
 | SDK | `/opt/ppc-amigaos/ppc-amigaos/SDK`, also in the variable `SDK_PATH` |
 | Working directory | `/opt/code` |
 | Preset variables | `CC`, `CXX`, `AS`, `LD`, `AR` point to the cross tools |
+
+The shortest way to a program, once Docker is installed:
+
+```sh
+docker run --rm -v "$PWD":/work -w /work walkero/amigagccondocker:os4-gcc11 \
+    ppc-amigaos-gcc -O2 -Wall -o hello hello.c
+```
 
 Because `CC` is preset, a plain `make` or `./configure` inside the container already uses the cross compiler. That is convenient, and it is wrong for programs that must run *during* the build, such as code generators. Give those the host compiler explicitly.
 
@@ -274,6 +297,64 @@ In continuous integration the same line works on any runner with Docker. Add `--
 
 ---
 
+## Best Practices
+
+1. Leave out `-mcpu`; use `-mtune` if you want to favor one processor.
+2. Compile with `-Wall -Wextra` and correct every message about formats.
+3. Give the same `-mcrt` for compiling and for linking.
+4. Keep the file with debug information of every version that leaves your computer.
+5. Look at the required newlib version before you publish: [C Runtimes](c_runtimes.md#a-version-for-every-function).
+6. Use `-athread=native` for every C++ program.
+7. Run the result on the oldest system that you promise to support.
+8. Pin the image by its digest for a release.
+
+---
+
+## Pitfalls
+
+### 1. "The Compiler Knows My Processor": 64-Bit Code
+
+```sh
+# Wrong: works until a task switch cuts the upper halves of the registers.
+os4 ppc-amigaos-gcc -O2 -mcpu=e5500 -o program program.c
+# Right: runs everywhere, tuned for one core.
+os4 ppc-amigaos-gcc -O2 -mtune=e5500 -o program program.c
+```
+
+The reason is in [Which Processor](#which-processor).
+
+### 2. "It Links, so It Starts": Younger newlib
+
+```sh
+# Wrong for users with FE Update 1 or 2, if program.cc uses <iostream>.
+os4 ppc-amigaos-g++ -athread=native -o program program.cc
+# Right for them: the C library is in the program.
+os4 ppc-amigaos-g++ -athread=native -mcrt=clib2 -o program program.cc
+```
+
+See [The Library Version Trap](#the-library-version-trap) for the other ways out.
+
+### 3. "32 Bits Are 32 Bits": Formats for uint32
+
+```c fragment
+uint32 size = 4096;
+printf("%u\n", size);           /* Wrong: a warning, uint32 is unsigned long. */
+printf("%lu\n", size);          /* Right. */
+```
+
+The number is printed correctly in both cases today. The warning hides the real errors in a long list, for example a `%u` for a 64-bit value.
+
+### 4. "make Builds My Generator Too": The Preset CC
+
+```sh
+# Wrong: gen is a PowerPC program and cannot run in the container.
+$CC -o gen gen.c && ./gen > table.h
+# Right.
+gcc -o gen gen.c && ./gen > table.h
+```
+
+---
+
 ## Troubleshooting
 
 | Symptom | Cause | Cure |
@@ -288,13 +369,22 @@ In continuous integration the same line works on any runner with Docker. Add `--
 | link library not found | installed for another runtime | look in `local/<runtime>/lib` |
 | works on newer systems, crashes on 4.1 FE | method missing in the older interface | check `lib_Version`: [Interface Catalog](../15_references/interface_catalog.md) |
 
-## What a Linux Programmer Will Get Wrong
+## Compared with Other Cross Toolchains
 
-Nothing cleans up behind you. Memory, open files outside the C library, libraries and interfaces are not freed when the program ends.
+| | AmigaOS 4 | Linux on ARM or PowerPC | Android NDK | AmigaOS 3.x |
+|---|---|---|---|---|
+| Compiler | GCC with changes of the adtools project | GCC or Clang | Clang | GCC, vbcc |
+| Headers and libraries | SDK, in the image | sysroot of the target | in the NDK | NDK of AmigaOS |
+| Running without the hardware | QEMU with the whole system | QEMU user mode, one program | emulator with the whole system | UAE |
+| Wrong library version | noticed at the start, or not at all | loader reports it | loader reports it | program tests it |
 
-"It starts in my guest" is no proof for other machines. The emulated X5000 has an e5500 without AltiVec, so test AltiVec and cache-line code elsewhere.
+What a Linux programmer should know in addition:[^others]
 
-Paths have volume names. `/tmp/x` does not exist by default: [C Runtimes](c_runtimes.md).
+- Nothing cleans up behind you. Memory, open files outside the C library, libraries and interfaces are not freed when the program ends.
+- "It starts in my guest" is no proof for other machines. The emulated X5000 has an e5500 without AltiVec, so test AltiVec and cache-line code elsewhere.
+- Paths have volume names. `/tmp/x` does not exist by default: [C Runtimes](c_runtimes.md).
+
+---
 
 ## References
 
@@ -305,7 +395,7 @@ Paths have volume names. `/tmp/x` does not exist by default: [C Runtimes](c_runt
 
 ## See Also
 
-- [What Is in the SDK](sdk_layout.md)
+- [SDK Layout](sdk_layout.md)
 - [Building Projects](building_projects.md): makefiles and packages
 - [C Runtimes](c_runtimes.md)
 - [PowerPC for AmigaOS 4](../01_hardware/powerpc_for_os4.md): instruction sets and safe options
@@ -316,3 +406,4 @@ Paths have volume names. `/tmp/x` does not exist by default: [C Runtimes](c_runt
 [^run]: Emulated X5000 with FE Update 1.
 [^options]: `-dumpspecs` and `--help=target` of the driver, and small test programs; the trap of the stack protector was seen on the emulated X5000. The type of `uint32`: `exec/types.h`. The code for the two processors is the output of the same compiler.
 [^cpp]: Linked with the tools of the image and run on the emulated X5000, also for the section on the library version.
+[^others]: Linux: [`--sysroot` of GCC](https://gcc.gnu.org/onlinedocs/gcc/Directory-Options.html), [cross compiling with Clang](https://clang.llvm.org/docs/CrossCompilation.html), [QEMU user mode](https://www.qemu.org/docs/master/user/main.html), [version check of glibc](https://github.com/bminor/glibc/blob/master/elf/dl-version.c). Android: [NDK](https://developer.android.com/ndk/guides/other_build_systems), [API levels](https://developer.android.com/ndk/guides/sdk-versions), [emulator](https://developer.android.com/studio/run/emulator). AmigaOS 3.x: [Amiga GCC](https://github.com/AmigaPorts/m68k-amigaos-gcc), [vbcc](http://www.compilers.de/vbcc.html), [NDK 3.2](https://aminet.net/package/dev/misc/NDK3.2) with `exec.doc/OpenLibrary` for the version test, [FS-UAE](https://fs-uae.net/).

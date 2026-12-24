@@ -6,144 +6,20 @@
 
 > **Applies to**: AmigaOS 4.1 FE Update 1 for the X5000, compared with SDK 54.25; missing methods and stubs also for Updates 2 and 3
 
-An interface is a structure of function pointers, and nothing checks its length when you call through it. A program compiled against a newer header can read past the end of an older interface and jump to whatever lies there. The first half of this page lists the methods for which that happens, and those that exist but do nothing. The second half lists the 99 libraries of one running system with their interfaces and the number of method slots in each.
+## Overview
 
-The [mechanism](../03_exec/libraries_and_interfaces.md) behind interfaces has its own article. The big table is a snapshot of one X5000 with Workbench started, not of what every AmigaOS 4 installation provides. Some modules in it come from [Enhancer Software](../16_updates/enhancer_software.md), among them clipview.library, diskcache.library 3.31, mpega.library, sound.datatype 54.6 and wav.datatype 54.4.[^snapshot]
-
----
-
-## Methods the SDK Declares but the System Lacks
-
-There is no "missing function" error. These are the trailing methods in the SDK 54.25 headers that FE Update 1 does not have:[^missing]
-
-| Interface | Installed module | Slots live / SDK | Missing public methods | Introduced |
-|---|---|---|---|---|
-| `ExecIFace` | exec 53.89 | 250 / 268 | `FindResidentTagList`, `FindResidentTags` | no version given |
-| | | | `GetSystemInfo`, `GetSystemInfoTags` | V54.27 |
-| | | | `SetTaskAffinity`, `SetTaskAffinityTags` | V54.48 |
-| `DOSIFace` | dos 53.158 | 313 / 319 | `HexToLongLong`, `StrToLongLong` | V54.134 |
-| `ElfIFace` | elf 53.27 | 33 / 34 | `GetSOHandles` | V53.42 |
-| `GraphicsIFace` | graphics 54.226 | 218 / 219 | `SetRastColor` | no version given |
-| `UtilityIFace` | utility 54.1 | 76 / 78 | `SortList`, `SortMinList` | V54.2 |
-| `USBResourceIFace` | usbresource 53.14 | 24 / 30 | `USBResAddHook`, `USBResRemoveHook` | V53.25 |
-
-The remaining difference in each row consists of private or reserved slots. **FE Update 3 has every slot of the SDK 54.25 header in all six interfaces.** FE Update 2 is in between:
-
-| Interface | FE Update 1 | FE Update 2 | FE Update 3 | Public methods still missing in FE Update 2 |
-|---|---|---|---|---|
-| `ExecIFace` | 53.89: 250 | 54.30: 262 | 54.57: 268 | `SetTaskAffinity`, `SetTaskAffinityTags` |
-| `DOSIFace` | 53.158: 313 | 54.112: **309** | 54.136: 319 | the last four of the next section, `HexToLongLong`, `StrToLongLong` |
-| `ElfIFace` | 53.27: 33 | 53.30: 33 | 54.5: 34 | `GetSOHandles` |
-| `GraphicsIFace` | 54.226: 218 | 54.248: 219 | 54.256: 219 | |
-| `UtilityIFace` | 54.1: 76 | 54.2: 78 | 54.2: 78 | |
-| `USBResourceIFace` | 53.14: 24 | 53.22: 24 | 53.31: 30 | `USBResAddHook`, `USBResRemoveHook` |
-
-Watch the bold number: the interface of dos.library became *shorter* in FE Update 2. A program that found a slot on the older system may not find it on the newer one.
-
-In FE Update 1, all other interfaces of the catalog with an SDK header have at least as many slots as the header declares. Three have more: `CyberGfxIFace` (47 / 44), `ChooserIFace` (14 / 12) and `ScreenBlankerIFace` (15 / 12).
-
-### Slots That Exist but Do Nothing
-
-A slot inside the table is not proof of a working method. In dos.library 53.158, 14 public methods point to the same function as the slots named `Reserved2_UNIMPLEMENTED` to `Reserved10_UNIMPLEMENTED`:[^stubs]
-
-| Slots (first = 1) | Methods | Introduced | dos 54.112 |
-|---|---|---|---|
-| 159 | `StartPart` | V54.87 | own function |
-| 259 | `DoPkt64` | V54.65 | own function |
-| 302, 303 | `AsyncIO`, `AsyncIOTags` | V54.91 | own functions |
-| 304, 305 | `WaitForChildExit`, `CheckForChildExit` | V54.107 | own functions |
-| 306–309 | `GetContext`, `SetContext`, `GetFinalData`, `SetChildPID` | V54.126 | **stub, returns 0** |
-| 310, 311 | `GetCliEpilog`, `SetCliEpilog` | V54.129 | beyond the end |
-| 312 | `RelativePath` | V54.130 | beyond the end |
-| 313 | `SubLock` | V54.132 | beyond the end |
-
-What the stub does depends on the version. In 53.158 it calls `IExec->Alert()` with 0x000C8007, which is `AG_Obsolete | AO_DOSLib`. In 54.112 it is silent: `GetContext()` returned 0 and left `IoErr()` unchanged. In dos.library 54.136 (FE Update 3) all 14 have a function of their own. That says that the slot is filled, not that each function was tested; [Kernel and DOS History](../16_updates/kernel_dos_history.md#the-same-calls-under-three-versions) has tests of some.
-
-`DupCmdPathList` (slot 240, V54.81) is worse in 53.158. Its slot holds the same address as `OBSOLETESeek`, so a call would run the old seek function with the wrong arguments. 54.112 and 54.136 have a function of its own there.
-
-<img src="assets/dos_interface_slots.svg" width="980" alt="dos.library has 313 slots in FE Update 1, 309 in Update 2 and 319 in Update 3; the last 12 slots are alert stubs in Update 1, partly silent stubs or missing in Update 2, and filled in Update 3">
-
-*Follow `SubLock()`, slot 313, through the three systems: a stub, then missing, then a function. On the first one a check of the size alone says "yes" and is wrong. The upper bars mark only the slots of the table above and slot 240.*[^picture]
-
-For all these dos methods only the library version gives the right answer. In the other central interfaces of FE Update 1 no such case turned up: no public method was NULL or shared its address with another slot in the `main` interfaces of exec, utility, graphics, intuition, layers, elf, usbresource, expansion, icon, workbench, locale, cybergraphics, rexxsyslib, gadtools, datatypes and diskfont. Only `Expunge`, `Clone` and slots named as reserved or obsolete were NULL.
-
-### Checking at Run Time
-
-The robust test is the version of the library, as given in the autodoc. Where no version is documented, `PositiveSize` shows whether the slot exists. That is a necessary condition, not a sufficient one, as the `SubLock` lines of this program show:
-
-```c
-#include <stddef.h>
-#include <stdio.h>
-
-#include <exec/exec.h>
-#include <interfaces/dos.h>
-#include <interfaces/utility.h>
-#include <proto/dos.h>
-#include <proto/exec.h>
-
-/* TRUE if the interface object is large enough to hold the method. */
-#define HAS_METHOD(iface, type, method) \
-    ((iface)->Data.PositiveSize >= \
-     offsetof(struct type, method) + sizeof(((struct type *)0)->method))
-
-int main(void)
-{
-    int result = 20;
-
-    printf("exec  MutexObtain  : %s\n",
-           HAS_METHOD(IExec, ExecIFace, MutexObtain) ? "yes" : "no");
-    printf("exec  GetSystemInfo: %s\n",
-           HAS_METHOD(IExec, ExecIFace, GetSystemInfo) ? "yes" : "no");
-
-    /* The slot exists, but dos 53.158 fills it with the "reserved" stub. */
-    printf("dos   SubLock      : slot %s, stub %s\n",
-           HAS_METHOD(IDOS, DOSIFace, SubLock) ? "yes" : "no",
-           HAS_METHOD(IDOS, DOSIFace, SubLock) &&
-           (APTR)IDOS->SubLock == IDOS->Reserved2_UNIMPLEMENTED ? "yes" : "no");
-
-    struct Library *base = IExec->OpenLibrary("utility.library", 53);
-    if (base != NULL)
-    {
-        struct UtilityIFace *util = (struct UtilityIFace *)
-            IExec->GetInterface(base, "main", 1, NULL);
-        if (util != NULL)
-        {
-            printf("util  SortList     : %s\n",
-                   HAS_METHOD(util, UtilityIFace, SortList) ? "yes" : "no");
-            printf("util  PositiveSize : %lu, SDK struct: %lu\n",
-                   (unsigned long)util->Data.PositiveSize,
-                   (unsigned long)sizeof(struct UtilityIFace));
-            IExec->DropInterface((struct Interface *)util);
-            result = 0;
-        }
-        IExec->CloseLibrary(base);
-    }
-    return result;
-}
-```
-
-Output on FE Update 1:[^program]
-
-```text
-exec  MutexObtain  : yes
-exec  GetSystemInfo: no
-dos   SubLock      : slot yes, stub yes
-util  SortList     : no
-util  PositiveSize : 364, SDK struct: 372
-```
-
-With FE Update 2 it reports `GetSystemInfo` as present and the slot of `SubLock` as missing, with FE Update 3 both as present and no stub. `SortList` is present in both, and `PositiveSize` is 372.
-
-`IExec` and `IDOS` are opened by the newlib startup code. The comparison with a reserved slot is a diagnostic for this one module, not a general method.
+The interface catalog lists the 99 libraries of a running AmigaOS 4.1 system with their interfaces, the tables of functions through which programs call them, and the number of method slots in each. The second half lists the methods that SDK 54.25 declares although an installed system lacks them or fills them with a stub, and shows how a program checks for a method at run time. The prototypes are in the SDK under `include_h/interfaces/`. See [Libraries and Interfaces](../03_exec/libraries_and_interfaces.md) for how a program obtains and calls an interface, and [Which Call to Use](api_selection.md) if you look for a function by its purpose.
 
 ---
 
 ## Libraries and Their Interfaces
 
+The table is a snapshot of one X5000 with Workbench started, not of what every AmigaOS 4 installation provides. Some modules in it come from [Enhancer Software](../16_updates/enhancer_software.md), among them clipview.library, diskcache.library 3.31, mpega.library, sound.datatype 54.6 and wav.datatype 54.4.[^snapshot]
+
 ### How to Read the Table
 
 - **ABI**: `native` is `LIBABI_MIFACE`, a multi-interface library; `68k ABI` is `LIBABI_68K`.
-- **Interfaces**: name, interface version, and in parentheses the number of 4-byte slots after the 60-byte `InterfaceData`: `(PositiveSize - 60) / 4`. The first four slots are `Obtain`, `Release`, `Expunge`, `Clone`; many headers name the last two `Expunge_UNIMPLEMENTED` and `Clone_UNIMPLEMENTED`. Five slots therefore mean "one real method". For the ReAction classes that method returns the class pointer, for example `IButton->BUTTON_GetClass()`.
+- **Interfaces**: name, interface version, and in parentheses the number of 4-byte slots after the 60-byte `InterfaceData`: `(PositiveSize - 60) / 4`, where `PositiveSize` is a field of that structure. The first four slots are `Obtain`, `Release`, `Expunge`, `Clone`; many headers name the last two `Expunge_UNIMPLEMENTED` and `Clone_UNIMPLEMENTED`. Five slots therefore mean "one real method". For the ReAction classes that method returns the class pointer, for example `IButton->BUTTON_GetClass()`.
 - **Header**: the SDK file that declares the interface, when its name matches. A dash means no matching header in `interfaces/`, not that the interface is secret: `bsdsocket.library` and `usergroup.library` have theirs in the separate `netinclude` tree.
 
 Every native library also exports the manager interface `__library` with 8 slots (92 bytes); it is left out here. Devices and resources export interfaces, too, but are not in this list. Disk-based libraries are loaded on demand, so a library that nobody had opened is absent, while Kickstart modules are listed even with an open count of 0.[^reading]
@@ -255,6 +131,132 @@ Every native library also exports the manager interface `__library` with 8 slots
 A few entries need a comment.[^notes] `exec.library` exports three interfaces besides the manager: `main`, `debug` (`DebugIFace`) and `mmu` (`MMUIFace`). `application.library` lists `application` and `prefsobjects` twice, as version 1 and version 2; ask for the version you were written for. `expansion.library` carries the PCI API as `pci`, and the `pci_device` interface matches `struct PCIDevice`, the type of the device objects that `IPCI->FindDevice()` returns. `mathieeedoubbas.library` and `progressbar.gadget` showed no interface except the manager.
 
 `rexxsyslib.library` is the only one with the 68k ABI value, and it has an interface all the same: `GetInterface()` returned `main` version 1 with 85 slots, the number that `RexxSysIFace` declares. Judging by its name, the file `LIBS:rexxsyslib.l.main` next to the 68k library supplies it. So a 68k ABI value does not mean "no interface".
+
+---
+
+## Methods the SDK Declares but the System Lacks
+
+An interface is a structure of function pointers, and nothing checks its length when you call through it. A program compiled against a newer header can read past the end of an older interface and jump to whatever lies there; there is no "missing function" error. These are the trailing methods in the SDK 54.25 headers that FE Update 1 does not have:[^missing]
+
+| Interface | Installed module | Slots live / SDK | Missing public methods | Introduced |
+|---|---|---|---|---|
+| `ExecIFace` | exec 53.89 | 250 / 268 | `FindResidentTagList`, `FindResidentTags` | no version given |
+| | | | `GetSystemInfo`, `GetSystemInfoTags` | V54.27 |
+| | | | `SetTaskAffinity`, `SetTaskAffinityTags` | V54.48 |
+| `DOSIFace` | dos 53.158 | 313 / 319 | `HexToLongLong`, `StrToLongLong` | V54.134 |
+| `ElfIFace` | elf 53.27 | 33 / 34 | `GetSOHandles` | V53.42 |
+| `GraphicsIFace` | graphics 54.226 | 218 / 219 | `SetRastColor` | no version given |
+| `UtilityIFace` | utility 54.1 | 76 / 78 | `SortList`, `SortMinList` | V54.2 |
+| `USBResourceIFace` | usbresource 53.14 | 24 / 30 | `USBResAddHook`, `USBResRemoveHook` | V53.25 |
+
+The remaining difference in each row consists of private or reserved slots. **FE Update 3 has every slot of the SDK 54.25 header in all six interfaces.** FE Update 2 is in between:
+
+| Interface | FE Update 1 | FE Update 2 | FE Update 3 | Public methods still missing in FE Update 2 |
+|---|---|---|---|---|
+| `ExecIFace` | 53.89: 250 | 54.30: 262 | 54.57: 268 | `SetTaskAffinity`, `SetTaskAffinityTags` |
+| `DOSIFace` | 53.158: 313 | 54.112: **309** | 54.136: 319 | the last four of the next section, `HexToLongLong`, `StrToLongLong` |
+| `ElfIFace` | 53.27: 33 | 53.30: 33 | 54.5: 34 | `GetSOHandles` |
+| `GraphicsIFace` | 54.226: 218 | 54.248: 219 | 54.256: 219 | |
+| `UtilityIFace` | 54.1: 76 | 54.2: 78 | 54.2: 78 | |
+| `USBResourceIFace` | 53.14: 24 | 53.22: 24 | 53.31: 30 | `USBResAddHook`, `USBResRemoveHook` |
+
+Watch the bold number: the interface of dos.library became *shorter* in FE Update 2. A program that found a slot on the older system may not find it on the newer one.
+
+In FE Update 1, all other interfaces of the catalog with an SDK header have at least as many slots as the header declares. Three have more: `CyberGfxIFace` (47 / 44), `ChooserIFace` (14 / 12) and `ScreenBlankerIFace` (15 / 12).
+
+### Slots That Exist but Do Nothing
+
+A slot inside the table is not proof of a working method. In dos.library 53.158, 14 public methods point to the same function as the slots named `Reserved2_UNIMPLEMENTED` to `Reserved10_UNIMPLEMENTED`:[^stubs]
+
+| Slots (first = 1) | Methods | Introduced | dos 54.112 |
+|---|---|---|---|
+| 159 | `StartPart` | V54.87 | own function |
+| 259 | `DoPkt64` | V54.65 | own function |
+| 302, 303 | `AsyncIO`, `AsyncIOTags` | V54.91 | own functions |
+| 304, 305 | `WaitForChildExit`, `CheckForChildExit` | V54.107 | own functions |
+| 306–309 | `GetContext`, `SetContext`, `GetFinalData`, `SetChildPID` | V54.126 | **stub, returns 0** |
+| 310, 311 | `GetCliEpilog`, `SetCliEpilog` | V54.129 | beyond the end |
+| 312 | `RelativePath` | V54.130 | beyond the end |
+| 313 | `SubLock` | V54.132 | beyond the end |
+
+What the stub does depends on the version. In 53.158 it calls `IExec->Alert()` with 0x000C8007, which is `AG_Obsolete | AO_DOSLib`. In 54.112 it is silent: `GetContext()` returned 0 and left `IoErr()` unchanged. In dos.library 54.136 (FE Update 3) all 14 have a function of their own. That says that the slot is filled, not that each function was tested; [Kernel and DOS History](../16_updates/kernel_dos_history.md#the-same-dos-calls-under-three-versions) has tests of some.
+
+`DupCmdPathList` (slot 240, V54.81) is worse in 53.158. Its slot holds the same address as `OBSOLETESeek`, so a call would run the old seek function with the wrong arguments. 54.112 and 54.136 have a function of its own there.
+
+<img src="assets/dos_interface_slots.svg" width="980" alt="dos.library has 313 slots in FE Update 1, 309 in Update 2 and 319 in Update 3; the last 12 slots are alert stubs in Update 1, partly silent stubs or missing in Update 2, and filled in Update 3">
+
+*Follow `SubLock()`, slot 313, through the three systems: a stub, then missing, then a function. On the first one a check of the size alone says "yes" and is wrong. The upper bars mark only the slots of the table above and slot 240.*[^picture]
+
+For all these dos methods only the library version gives the right answer. In the other central interfaces of FE Update 1 no such case turned up: no public method was NULL or shared its address with another slot in the `main` interfaces of exec, utility, graphics, intuition, layers, elf, usbresource, expansion, icon, workbench, locale, cybergraphics, rexxsyslib, gadtools, datatypes and diskfont. Only `Expunge`, `Clone` and slots named as reserved or obsolete were NULL.
+
+### Checking at Run Time
+
+The robust test is the version of the library, as given in the autodoc. Where no version is documented, `PositiveSize` shows whether the slot exists. That is a necessary condition, not a sufficient one, as the `SubLock` lines of this program show:
+
+```c
+#include <stddef.h>
+#include <stdio.h>
+
+#include <exec/exec.h>
+#include <interfaces/dos.h>
+#include <interfaces/utility.h>
+#include <proto/dos.h>
+#include <proto/exec.h>
+
+/* TRUE if the interface object is large enough to hold the method. */
+#define HAS_METHOD(iface, type, method) \
+    ((iface)->Data.PositiveSize >= \
+     offsetof(struct type, method) + sizeof(((struct type *)0)->method))
+
+int main(void)
+{
+    int result = 20;
+
+    printf("exec  MutexObtain  : %s\n",
+           HAS_METHOD(IExec, ExecIFace, MutexObtain) ? "yes" : "no");
+    printf("exec  GetSystemInfo: %s\n",
+           HAS_METHOD(IExec, ExecIFace, GetSystemInfo) ? "yes" : "no");
+
+    /* The slot exists, but dos 53.158 fills it with the "reserved" stub. */
+    printf("dos   SubLock      : slot %s, stub %s\n",
+           HAS_METHOD(IDOS, DOSIFace, SubLock) ? "yes" : "no",
+           HAS_METHOD(IDOS, DOSIFace, SubLock) &&
+           (APTR)IDOS->SubLock == IDOS->Reserved2_UNIMPLEMENTED ? "yes" : "no");
+
+    struct Library *base = IExec->OpenLibrary("utility.library", 53);
+    if (base != NULL)
+    {
+        struct UtilityIFace *util = (struct UtilityIFace *)
+            IExec->GetInterface(base, "main", 1, NULL);
+        if (util != NULL)
+        {
+            printf("util  SortList     : %s\n",
+                   HAS_METHOD(util, UtilityIFace, SortList) ? "yes" : "no");
+            printf("util  PositiveSize : %lu, SDK struct: %lu\n",
+                   (unsigned long)util->Data.PositiveSize,
+                   (unsigned long)sizeof(struct UtilityIFace));
+            IExec->DropInterface((struct Interface *)util);
+            result = 0;
+        }
+        IExec->CloseLibrary(base);
+    }
+    return result;
+}
+```
+
+Output on FE Update 1:[^program]
+
+```text
+exec  MutexObtain  : yes
+exec  GetSystemInfo: no
+dos   SubLock      : slot yes, stub yes
+util  SortList     : no
+util  PositiveSize : 364, SDK struct: 372
+```
+
+With FE Update 2 it reports `GetSystemInfo` as present and the slot of `SubLock` as missing, with FE Update 3 both as present and no stub. `SortList` is present in both, and `PositiveSize` is 372.
+
+`IExec` and `IDOS` are opened by the newlib startup code. The comparison with a reserved slot is a diagnostic for this one module, not a general method.
 
 ---
 

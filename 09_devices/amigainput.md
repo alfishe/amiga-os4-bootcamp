@@ -1,16 +1,59 @@
 [← Home](../README.md) · [Devices](README.md)
 
-# AmigaInput — Finding a Joystick That Is Really There
+# AmigaInput — Joysticks, Gamepads and Their Drivers
 
 <!-- type: concept -->
 
 > **Applies to**: AmigaOS 4.1 FE; AmigaInput.library 53.3 on an emulated X5000, the empty list with 53.4 (FE Update 2). The path of a USB gamepad was read from the files, not tried with a device
 
-Ask AmigaInput.library which joysticks it knows, and it may name four on a machine that has none. The list contains every unit of every *configured* driver, among them two drivers for the game port of a Sound Blaster Live that is not installed. A game that takes the first joystick of the list has chosen a device that never moves. On another system the same question gives an empty list, without even the mouse, because no drivers were ever configured there.[^list]
+## Overview
 
-AmigaOS 3.x had it easier: two joystick ports at fixed addresses, `gameport.device` above them and `lowlevel.library` for games. On an X5000 `gameport.device` does not exist. A gamepad now has any number of axes and buttons and may be plugged in at any time. So AmigaInput.library makes drivers into files, in `LIBS:AmigaInput/`, each of which describes its units, and a program has to ask what an axis or a button is and where its value lies. It asks within a context, which belongs to one program and optionally to one window; while that window is inactive, the program gets nothing.
+AmigaInput is the part of AmigaOS 4 through which a program reads joysticks and gamepads. It consists of a library, `AmigaInput.library`, and a set of drivers, one for each kind of controller. A program asks the library which controllers there are, chooses one, and then reads the positions of its axes and the state of its buttons, whatever the hardware behind them is.
 
-The library is small and mostly unchanged since 2011. You can try much of it without a joystick, because the mouse is an AmigaInput device too.
+AmigaOS 3.x had it easier: two joystick ports at fixed addresses, `gameport.device` above them and `lowlevel.library` for games. On an X5000 `gameport.device` does not exist. A gamepad now has any number of axes and buttons and may be plugged in at any time. So AmigaInput.library makes drivers into files, in `LIBS:AmigaInput/`, each of which describes its units, and a program has to ask what an axis or a button is and where its value lies.
+
+It asks within a **context**, a handle that belongs to one program and optionally to one window. While that window is inactive, the program gets nothing, so a game in the background does not react to the stick.
+
+Before you use the list of devices, know what it means: **it contains every unit of every *configured* driver, not every joystick that is plugged in.** The library may name four joysticks on a machine that has none, among them the game port of a Sound Blaster Live that is not installed. A game that takes the first joystick of the list has then chosen a device that never moves. On another system the same question gives an empty list, without even the mouse, because no drivers were ever configured there.[^list]
+
+The library is small and mostly unchanged since 2011. You can try much of it without a joystick, because the mouse is an AmigaInput device too. For the mouse and keyboard of an ordinary program, however, use the messages of your window; [The Input Path](../08_gui/input_path.md) describes them.
+
+---
+
+## Basic Use
+
+This excerpt reads a joystick once, for example in each frame of a game. The device ID comes from the list, which the [complete example](#complete-example-find-a-device-and-watch-it) shows how to search:
+
+```c fragment
+APTR ctx = IAIN->AIN_CreateContext(1, NULL);             /* API version 1 */
+AIN_DeviceHandle *dev = IAIN->AIN_ObtainDevice(ctx, id);
+int32 x_at = 0, fire_at = 0, *data;
+
+/* Where in the data do the values lie? Ask once. */
+IAIN->AIN_Query(ctx, id, AINQ_AXIS_OFFSET,   0, &x_at,    sizeof(x_at));
+IAIN->AIN_Query(ctx, id, AINQ_BUTTON_OFFSET, 0, &fire_at, sizeof(fire_at));
+
+/* In each frame: */
+if (IAIN->AIN_ReadDevice(ctx, dev, (APTR *)&data)) {
+    int32 x    = data[x_at];                             /* -32768 to 32767 */
+    int32 fire = data[fire_at];                          /* 0 or 1 */
+}
+
+IAIN->AIN_ReleaseDevice(ctx, dev);
+IAIN->AIN_DeleteContext(ctx);
+```
+
+The results of `AIN_CreateContext()`, `AIN_ObtainDevice()` and `AIN_Query()` must be tested, which is left out here.
+
+### When to Use AmigaInput, and When Not
+
+| Program | Use |
+|---|---|
+| New game with gamepad | AmigaInput, polling once per frame |
+| Mouse and keyboard in a game | IDCMP messages of your window, not AmigaInput |
+| Ported 3.x game | `lowlevel.library`, with a keyboard alternative |
+| Port with SDL | SDL; its AmigaOS version was not examined here |
+| Mouse or keyboard for the whole system | input handler of `input.device` |
 
 ---
 
@@ -41,9 +84,9 @@ Mouse and keyboard events go to `input.device`, as ever, through two processes w
 
 So a gamepad needs three modules that were made at three different times, and an input handler of `input.device` should not see it at all.
 
-### Why Copying a Driver Is Not Enough
+### Which Drivers Are Loaded
 
-`AIN_CreateContext()` loads the drivers, not the opening of the library, and it loads only those named in `ENV:Sys/AmigaInput/AmigaInput.prefs`. On the first machine these were:[^loaded]
+`AIN_CreateContext()` loads the drivers, not the opening of the library, and it loads only those named in `ENV:Sys/AmigaInput/AmigaInput.prefs`. On the machine whose list named four joysticks these were:[^loaded]
 
 | Module | Version | In the list of devices |
 |---|---|---|
@@ -75,9 +118,9 @@ The interface has the name `main` and the type `struct AIN_IFace`. A program goe
 | 5 | `AIN_ReadDevice()` or `AIN_GetEvent()` | two modes, see below |
 | 6 | `AIN_ReleaseDevice()`, `AIN_DeleteContext()` | |
 
-### Is It Really There?
+### Is the Device Connected?
 
-The question for a real joystick is `AINQ_CONNECTED`. Look at the first row before you use it:
+The query `AINQ_CONNECTED` tells whether a joystick is really there. Not every driver answers it, as the first row shows:
 
 | Device | Type | Axes, buttons, hats | `AINQ_CONNECTED` |
 |---|---|---|---|
@@ -117,13 +160,13 @@ Axes and hats go from −32768 to 32767, digital buttons are 0 or 1, analog butt
 
 Switching to events without a port fails with error 14, `AINERR_NO_PORT`. The port only gives you the signal. Do not use `GetMsg()` on it; `AIN_GetEvent()` returns the event, and `AIN_FreeEvent()` releases it. One movement in both directions gives two events, one per axis, with the same time stamp.[^events]
 
-The reason not to mix the modes is a defect. **In event mode `AIN_ReadDevice()` gives wrong mouse values**, although the call succeeds. After a movement of (9, 4) the array contained x = 13, y = 0, three times out of three, while the events themselves were correct. The driver apparently adds both movements to the X axis, and the error stays in the sums after switching back to polling.
+Do not mix the modes, because of a defect. **In event mode `AIN_ReadDevice()` gives wrong mouse values**, although the call succeeds. After a movement of (9, 4) the array contained x = 13, y = 0, three times out of three, while the events themselves were correct. The driver apparently adds both movements to the X axis, and the error stays in the sums after switching back to polling.
 
 `TimeStamp` grew by 65,537 to 65,557 for one second of waiting. That looks like a fixed-point number, seconds in the upper 16 bits and fractions in the lower ones, and would wrap after 18 hours.
 
 ---
 
-## A Complete Example: Find a Device and Watch It
+## Complete Example: Find a Device and Watch It
 
 The program lists all devices, takes a connected joystick or else the mouse, and shows changes for two seconds. The interface is obtained by hand; exec and dos come from the startup code.
 
@@ -275,7 +318,82 @@ For the last two rows, keep the code that interprets values in a function of you
 
 ---
 
-## Can You Write a Driver?
+## Old Games and `lowlevel.library`
+
+All 15 functions of 3.x exist ([API Coverage](../15_references/os3_api_coverage.md)), and the library uses AmigaInput internally. The user assigns AmigaInput units to ports in the preferences (`LowLevel.prefs`).[^lowlevel]
+
+Without assignment `ReadJoyPort()` returned 0, `JP_TYPE_NOTAVAIL`, for the ports 0 to 3. On 3.x port 0 was the mouse. A ported game that waits there for a mouse button waits forever.
+
+---
+
+## Best Practices
+
+1. Take a joystick only if `AINQ_CONNECTED` answers with yes, or let the user choose.
+2. Query offsets after obtaining the device, and never assume a layout.
+3. Decide for polling or for events, and stay with it.
+4. For a mouse, use the difference between two reads, not the value.
+5. Let the user assign the buttons, and store the device by name, not by ID.
+6. When the list is empty, point the user to the AmigaInput preferences and go on with the keyboard.
+7. Release the device and delete the context at the end.
+
+---
+
+## Pitfalls
+
+### 1. The First Joystick of the List
+
+```c fragment
+/* Wrong: the first joystick may belong to a card that is not there */
+if (dev->Type == AINDT_JOYSTICK)
+    take(dev->DeviceID);
+
+/* Right */
+int32 there = 0;
+if (dev->Type == AINDT_JOYSTICK &&
+    IAIN->AIN_Query(ctx, dev->DeviceID, AINQ_CONNECTED, 0, &there, sizeof(there)) &&
+    there)
+    take(dev->DeviceID);
+```
+
+### 2. The Fixed Offset
+
+```c fragment
+int32 *data;
+IAIN->AIN_ReadDevice(ctx, dev, (APTR *)&data);
+x = data[0];            /* Wrong: for the mouse this is the left button */
+```
+
+Query `AINQ_AXIS_OFFSET` once after you have obtained the device, as under [Basic Use](#basic-use). If the query fails, the axis does not exist.
+
+### 3. The Second Obtain
+
+In one context the second `AIN_ObtainDevice()` for the same device returns NULL with error 11, `AINERR_DOUBLEOBTAIN`. Two contexts could both obtain the mouse, although the document speaks of different devices for different contexts.
+
+### 4. The Old Error
+
+```c fragment
+/* Wrong: the error may be left over from an earlier call */
+IAIN->AIN_ReadDevice(ctx, dev, (APTR *)&data);
+if (IAIN->AIN_GetError(ctx) != 0) ...
+
+/* Right: the return value decides, the error explains */
+if (!IAIN->AIN_ReadDevice(ctx, dev, (APTR *)&data))
+    puts(IAIN->AIN_GetErrorString(IAIN->AIN_GetError(ctx)));
+```
+
+A successful call does not reset the error. After an error 14 a correct `AIN_Set()` still showed 14.
+
+### 5. The Stuck Fire Button
+
+If the device is inactive, `AIN_ReadDevice()` returns FALSE, error 1, and the data pointer is NULL. With `AINCC_Window` this happens each time the user clicks on another window. Treat it as "all buttons released"; otherwise the ship keeps firing.
+
+### 6. No Alternative
+
+Many users have no joystick. A game must be playable with the keyboard, and must not end because the list is empty.
+
+---
+
+## Writing a Driver
 
 A driver is an AmigaOS library with the name `*.driver` whose interface contains the functions of `AI_Driver.doc`:[^driver]
 
@@ -296,66 +414,33 @@ For **USB** you rarely need one: a gamepad that follows the HID standard is a ma
 
 ---
 
-## Old Games and `lowlevel.library`
+## Compared With Other Systems
 
-All 15 functions of 3.x exist ([API Coverage](../15_references/os3_api_coverage.md)), and the library uses AmigaInput internally. The user assigns AmigaInput units to ports in the preferences (`LowLevel.prefs`).[^lowlevel]
+| | AmigaInput | AmigaOS 3.x | SDL, XInput | Linux |
+|---|---|---|---|---|
+| How to name a controller | device ID from the list | port number, 0 to 3 in `lowlevel.library` | index | event file, `/dev/input/event*` |
+| What the buttons mean | not defined, button 0 is the first that the device reports | joystick with one or two buttons, or the pad of the CD32 | a standard layout | codes such as `BTN_SOUTH` |
+| Read the state | `AIN_ReadDevice()` | `ReadJoyPort()` | a state query per frame | read events, keep the state yourself |
+| Wait for changes | `AIN_GetEvent()` and a port | read request to `gameport.device` | event queue of SDL; none in XInput | `select()`, or a blocking read |
+| Which program receives | the one whose window is active, with `AINCC_Window` | whoever calls; `ReadJoyPort()` serves one task at a time | SDL: by default the active window | everybody who has opened the file, unless one program grabs the device |
 
-Without assignment `ReadJoyPort()` returned 0, `JP_TYPE_NOTAVAIL`, for the ports 0 to 3. On 3.x port 0 was the mouse. A ported game that waits there for a mouse button waits forever.
-
----
-
-## When to Use What
-
-| Program | Use |
-|---|---|
-| New game with gamepad | AmigaInput, polling once per frame |
-| Mouse and keyboard in a game | IDCMP messages of your window, not AmigaInput |
-| Ported 3.x game | `lowlevel.library`, with a keyboard alternative |
-| Port with SDL | SDL; its AmigaOS version was not examined here |
-| Mouse or keyboard for the whole system | input handler of `input.device` |
+For ported code from 3.x: there are no ports 0 and 1. A device has an ID, and it can probably change when drivers or devices change. Do not count on the hardware registers and `gameport.device` either. The device is missing on the X5000 and the Sam460ex. It opens (52.1) on a Pegasos II and on a Classic Amiga. On Linux gamepads and mice are found in the same place; here `input.device` is not the place to look for gamepads.[^compare]
 
 ---
 
-## Pitfalls
+## FAQ
 
-### 1. Fixed Offsets
+**The list is empty. Is the library broken?** No, no drivers are configured. The user has to open the AmigaInput preferences program; see [Which Drivers Are Loaded](#which-drivers-are-loaded).
 
-```c fragment
-int32 *data;
-IAIN->AIN_ReadDevice(ctx, dev, (APTR *)&data);
-x = data[0];            /* Wrong: for the mouse this is the left button */
-```
-
-Query `AINQ_AXIS_OFFSET` once after you have obtained the device. If it fails, the axis does not exist.
-
-### 2. Obtaining a Device Twice
-
-In one context the second `AIN_ObtainDevice()` for the same device returns NULL with error 11, `AINERR_DOUBLEOBTAIN`. Two contexts could both obtain the mouse, although the document speaks of different devices for different contexts.
-
-### 3. Reading `AIN_GetError()` After Success
-
-A successful call does not reset the error. After an error 14 a correct `AIN_Set()` still showed 14. Look at the return value first.
-
-### 4. Ignoring the Result of `AIN_ReadDevice()`
-
-If the device is inactive the call returns FALSE, error 1, and the data pointer is NULL. With `AINCC_Window` this happens each time the user clicks on another window. Treat it as "all buttons released"; otherwise the ship keeps firing.
-
-### 5. No Alternative
-
-Many users have no joystick. A game must be playable with the keyboard, and must not end because the list is empty.
+**Must I write a driver for my USB gamepad?** Usually not. If it follows the HID standard, `hid.usbfd` and `Generic_usb.driver` are responsible for it.
 
 ---
 
-## What Programmers From Other Systems Get Wrong
-
-- **3.x:** there are no ports 0 and 1. A device has an ID, and it can probably change when drivers or devices change. Store the name, not the ID.
-- **3.x:** do not count on the hardware registers and `gameport.device`. The device is missing on the X5000 and the Sam460ex. It opens (52.1) on a Pegasos II and on a Classic Amiga.
-- **SDL, XInput:** there is no standard layout. Button 0 is the first one that the device reports, so let the user assign buttons.
-- **Linux:** there is no event file for each device. `input.device` is not the place to look for gamepads.
-
-## What We Do Not Know
+## Open Questions
 
 Everything that needs a gamepad is open: the USB chain in operation, hats, dead zones, plugging and unplugging. For force feedback the header has nothing. `AIN_RequestDevice()` and `AIN_FreeRequest()`, a requester for choosing a device, are in the interface and have tags in the header (`AIREQ_…`), but no autodoc. We also did not try `Generic_Keyboard.driver`, or to obtain a PCI game port that is not there.
+
+---
 
 ## References
 
@@ -366,6 +451,7 @@ Everything that needs a gamepad is open: the USB chain in operation, hats, dead 
 
 - [The USB Stack](usb_stack.md)
 - [Driver Models](../14_driver_development/driver_models.md)
+- [The Input Path](../08_gui/input_path.md)
 - [Device Model](device_model.md)
 - [API Coverage](../15_references/os3_api_coverage.md)
 
@@ -376,3 +462,4 @@ Everything that needs a gamepad is open: the USB chain in operation, hats, dead 
 [^events]: Emulated X5000 with artificial mouse movements. The meaning of `TimeStamp` is inferred from its growth.
 [^driver]: `AI_Driver.doc`, compared with the headers of SDK 54.25 and the interface of `Generic_Mouse.driver` 52.1 in memory.
 [^lowlevel]: The use of AmigaInput was read in lowlevel.library 52.3; `ReadJoyPort()` was called on the emulated X5000.
+[^compare]: AmigaOS 3.x: [`ReadJoyPort()`](http://amigadev.elowar.com/read/ADCD_2.1/Includes_and_Autodocs_3._guide/node0468.html) in the autodoc of lowlevel.library, and the gameport chapter of *Amiga ROM Kernel Reference Manual: Devices*, [reading events](http://amigadev.elowar.com/read/ADCD_2.1/Devices_Manual_guide/node00B5.html). SDL 2: [`SDL_GameControllerOpen()`](https://wiki.libsdl.org/SDL2/SDL_GameControllerOpen), [button events](https://wiki.libsdl.org/SDL2/SDL_ControllerButtonEvent), [the default for programs in the background](https://wiki.libsdl.org/SDL2/SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS). Windows: [Getting Started with XInput](https://learn.microsoft.com/en-us/windows/win32/xinput/getting-started-with-xinput). Linux: [input subsystem](https://docs.kernel.org/input/input.html), [gamepad specification](https://docs.kernel.org/input/gamepad.html), and [`evdev.c`](https://github.com/torvalds/linux/blob/master/drivers/input/evdev.c) for the distribution to all readers.

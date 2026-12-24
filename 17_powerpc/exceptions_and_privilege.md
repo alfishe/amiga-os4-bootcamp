@@ -1,18 +1,67 @@
 [← Home](../README.md) · [PowerPC](README.md)
 
-# Exceptions and Privilege — What Happens Between a Crash and Its Report
+# Exceptions and Privilege — MSR, Vectors, the Path Through the HAL
 
 <!-- type: concept -->
 
 > **Applies to**: AmigaOS 4.1 FE; what is said about single kernels holds for exec 54.57 unless another version is named
 
-A crash report of an X5000 says trap type `0x300`, and so does the report of an AmigaOne with a 7447A. On the 7447A the number is the address where the processor put the program counter. On the e5500 of the X5000 no such address exists in the architecture: the manual leaves every vector to the software. The kernel chose the old numbers itself, and copied its code to the old places.[^oldnumbers]
+## Overview
 
-"PowerPC" covers three different designs for privilege and exceptions, and OS 4 runs on all of them. The hardware layer of the kernel (HAL, hardware abstraction layer) hides the difference. Each board has its own kernel file with its own vector code, and above it exec sees one `struct ExceptionContext` and one table of traps.
+An *exception* is an event that makes the processor leave the running program and jump to a fixed place in the kernel: a load from an address that does not exist, an unknown instruction, a signal from a device, the tick of a timer. *Privilege* is the right to execute instructions that control the machine, for example to switch interrupts off or to change address translation. Programs run in **user mode** without this right, the kernel in **supervisor mode** with it, and an exception is the only way from the first to the second.
 
-You need this page when you write a debugger, a crash tool or a driver, or when you want to know what those numbers in the report mean. The calls that an ordinary program uses are in [Interrupts and Exceptions](../03_exec/interrupts_and_exceptions.md); why exec has two modes at all is in [ExecSG Overview](../03_exec/execsg_overview.md#privilege-where-exec-runs).
+An ordinary program never handles this itself. You need this page when you write a debugger, a crash tool or a driver, or when you want to know what the numbers in a crash report mean. The calls that a program uses are in [Interrupts and Exceptions](../03_exec/interrupts_and_exceptions.md); why exec has two modes at all is in [ExecSG Overview](../03_exec/execsg_overview.md#privilege-where-exec-runs).
+
+A crash report of an X5000 says trap type `0x300`, "data access", and so does the report of an AmigaOne with a 7447A. Behind the same number stand two different processors. On the 7447A it is the address where the processor put the program counter. On the e5500 of the X5000 no such address exists in the architecture: the manual leaves every vector to the software. The kernel chose the old numbers itself, and copied its code to the old places.[^oldnumbers]
+
+This is typical. "PowerPC" covers three different designs for privilege and exceptions, and OS 4 runs on all of them. The hardware layer of the kernel (HAL, hardware abstraction layer) hides the difference. Each board has its own kernel file with its own vector code, and above it exec sees one `struct ExceptionContext` and one table of traps.
 
 A note on words. PowerPC manuals call the *event* an exception and the *jump* an interrupt, so a page fault "takes a data storage interrupt". Here both are exceptions, and "interrupt" is kept for devices and timers. Bit masks are C constants with bit 0 as the least significant bit, as in `1<<n`; the manuals count from the other end.
+
+---
+
+## Basic Use
+
+To read a privileged register, put the instruction into a short function and let exec call it in supervisor mode:
+
+```c fragment
+static uint32 read_msr(struct ExecIFace *exec)
+{
+    uint32 msr;
+
+    __asm__ volatile ("mfmsr %0" : "=r" (msr));     /* privileged */
+    return msr;
+}
+
+/* in the program: */
+msr = IExec->Supervisor(read_msr);
+```
+
+It is an excerpt of the [complete example](#complete-example-look-at-the-mode-and-the-vectors) below.
+
+### Which Way for Which Purpose
+
+| Need | Use | Not |
+|---|---|---|
+| Read one privileged register | `Supervisor()` with a short function | `SuperState()` around half the program |
+| Several supervisor-only calls, for example on `IMMU` | `SuperState()`, calls, `UserState()` | one switch per call |
+| Stop interrupts for some instructions | `Disable()` | `mtmsr` by hand: exec's own counter does not know about it |
+| Learn which CPU it is | `GetCPUInfoTags()`, works in user mode | reading PVR in supervisor mode |
+| Test whether an address is readable | `IMMU->GetMemoryAttrs()` | a trap handler that skips instructions |
+| Test whether an instruction exists | `GetCPUInfoTags()`, then a table of families | executing it: the handler is broken on the X5000 in 54.30 and 54.57 |
+| Time base | `mftb`, allowed in user mode | supervisor mode |
+
+### Trap Types in a Crash Report
+
+These numbers mean the same on all machines. How to go on from there to the faulty line is described in [Crash Logs](../13_diagnostics/crash_logs.md); the complete list for each kernel is [below](#what-the-kernels-install).
+
+| Trap type | Exception | Usual cause in a program |
+|---|---|---|
+| `0x200` | machine check | an error on the bus or in a memory, not an ordinary bad pointer |
+| `0x300` | data access | bad pointer in a load or store |
+| `0x400` | instruction access | jump through a bad pointer, or into memory [without the execute right](mmu.md#1-the-heap-jump-executing-from-memf_shared) |
+| `0x600` | alignment | for example [`dcbz` on video memory](caches_and_dma.md#5-dcbz-on-video-memory) |
+| `0x700` | program | illegal or privileged instruction, `trap`, see [The Program Exception](#the-program-exception) |
 
 ---
 
@@ -46,6 +95,46 @@ The other machines start their tasks with other bits:[^modes]
 | Classic with 604e, 53.70 | `0x0000B070` | `0x0000F070` | `0x0000F070` |
 
 Everywhere but on Classic, the FPU bit appears with the first floating-point instruction, which is explained [below](#fpu-and-altivec-off-until-used). On the Classic system the FPU is on from the start, and bit `0x40` (IP) is set, which selects the high vectors.
+
+---
+
+## The Path of an Exception
+
+The HAL installs a short piece of code, a *stub*, at the address of each exception. The registers SRR0 and SRR1 (*save and restore*) keep what the processor needs to come back. On the X5000 a register named IVOR2 holds the address for data faults; the [next section](#three-exception-designs-in-seven-kernels) compares the machines.
+
+A user program on the X5000 loads from an unmapped address:[^path]
+
+```mermaid
+sequenceDiagram
+    participant P as Program
+    participant C as CPU
+    participant S as Stub (HAL)
+    participant H as Trap table (HAL)
+    participant E as exec handler
+    P->>C: lwz from a bad address
+    Note over C: SRR0 = ip, SRR1 = MSR,<br/>DEAR, ESR
+    C->>S: clear PR, EE, FP, then jump to IVOR2
+    Note over S: take 4 KB of<br/>exception stack,<br/>fill ExceptionContext
+    S->>H: entry 1 of the table: data, code
+    H->>E: r3 = context, r4 = ExecBase, r5 = data
+    Note over E: debugger hook,<br/>task trap handler,<br/>or crash report
+    E-->>S: context, perhaps changed
+    S->>C: restore registers, rfi
+    C->>P: SRR1 to MSR, SRR0 to ip
+```
+
+1. **Hardware.** The CPU writes the address of the instruction to SRR0 and the MSR to SRR1. It loads an MSR in which only ME, CE, DE and RI survive: supervisor mode, no interrupts, **no floating point**. It does not touch the stack and saves no general register.
+2. **Two registers free.** The stub parks r1 and r3 in SPRG8 and SPRG9, special registers without a function. 54.30, and the kernels of the other boards in 54.57, use SPRG1 to SPRG3 and one more jump.
+3. **MSR for the kernel.** It sets FP, ME, IS and DS and clears EE and CE.
+4. **Stack.** SPRG0 points to the exception stack. The stub takes the pointer and stores it back lowered by 4096 bytes. A second exception inside the handler thus gets its own 4 KB. In the other six kernels the step is 8192 bytes.
+5. **Context.** 992 bytes are reserved; `struct ExceptionContext` begins 16 bytes above the stack pointer. After SRR0 and SRR1 are in memory the stub sets RI: from here on the state could be recovered. It then saves the general registers, CR, XER, CTR, LR, and the FPU registers **only if FP was set** in SRR1.
+6. **Reason.** ESR goes to `dsisr`, DEAR to `dar`, the vector offset to `Traptype`. The field names are those of the older design; the *bits* in `dsisr` are those of the ESR on this machine.
+7. **Dispatch.** A table with 12 bytes per entry gives a data pointer and a function. Default is a handler that asks the debugger hook of the task, then the task's own trap handler from `SetTaskTrap()`, and at last reports the crash.
+8. **Return.** Everything is loaded back from the context, SPRG0 gets its old value, `rfi`. A handler that changed `Context->ip` or `Context->gpr[]` has changed the program.
+
+Step 6 is the one that breaks portable handlers. The mask for "it was a store" is `0x00800000` in the ESR of the e5500, while DSISR on the older design has its own layout, so code that decodes `Context->dsisr` works on one family only. `Context->dar` and `Context->ip` are portable.
+
+Interrupts from devices take the same way through steps 1 to 5 with a shorter context, and end in the MPIC code: [Interrupts and Exceptions](../03_exec/interrupts_and_exceptions.md#from-the-line-to-the-handler). On the way out of an external interrupt the kernel also runs soft interrupts and, if neither `Forbid()` nor `Disable()` is active, the scheduler.
 
 ---
 
@@ -84,7 +173,7 @@ At start `HAL_SetupMachineEvents()` copies small pieces of code, the *stubs*, to
 
 The offsets from `0x100` to `0xC00` are the same on all boards, although the Book E cores of the Sam boards and the X5000 would accept any address. Two kernels do something unusual with low memory. The Classic kernel uses the high vectors, `0xFFF00700` instead of `0x00000700`; low memory on such a machine is chip memory, which, we suppose, was to be left to the custom chips and the 68k side. The X1000 kernel fills unused low memory with the `trap` instruction (`0x7FE00008`), so that a jump into it is caught.
 
-### The X5000 in Detail
+### The Vectors of the X5000
 
 The e5500 has one 16-byte aligned offset register per exception type, and the registers contain nothing useful after reset. The kernel sets the base IVPR to 0 and the offsets as follows:[^ivors]
 
@@ -107,72 +196,9 @@ The e5500 has one 16-byte aligned offset register per exception type, and the re
 | IVOR36, IVOR37 | `0x2200`, `0x2300` | doorbell, critical doorbell | SRR0/1, CSRR0/1 | `rfi`, `rfci` |
 | IVOR41 | `0x2400` | "generic", hypervisor privilege | SRR0/1 | `rfi` |
 
-IVOR9 (auxiliary processor unavailable) is never written, and IVOR11 and IVOR12 share one address although the hardware saves them in different registers. The columns "saved in" and "return" are the rule of the hardware. Whether the kernel follows it is a different question, answered [below](#four-levels-and-what-the-kernel-makes-of-them).
+IVOR9 (auxiliary processor unavailable) is never written, and IVOR11 and IVOR12 share one address although the hardware saves them in different registers. The columns "saved in" and "return" are the rule of the hardware. Whether the kernel follows it is a different question, answered [below](#critical-debug-and-machine-check-levels).
 
 `Context->Traptype` contains this offset. A tool that prints crash reports therefore needs one table of names, not one per board. Only the numbers from `0x1000` up mean different things on different machines.
-
----
-
-## The Path of an Exception
-
-A user program on the X5000 loads from an unmapped address:[^path]
-
-```mermaid
-sequenceDiagram
-    participant P as Program
-    participant C as CPU
-    participant S as Stub (HAL)
-    participant H as Trap table (HAL)
-    participant E as exec handler
-    P->>C: lwz from a bad address
-    Note over C: SRR0 = ip, SRR1 = MSR,<br/>DEAR, ESR
-    C->>S: clear PR, EE, FP, then jump to IVOR2
-    Note over S: take 4 KB of<br/>exception stack,<br/>fill ExceptionContext
-    S->>H: entry 1 of the table: data, code
-    H->>E: r3 = context, r4 = ExecBase, r5 = data
-    Note over E: debugger hook,<br/>task trap handler,<br/>or crash report
-    E-->>S: context, perhaps changed
-    S->>C: restore registers, rfi
-    C->>P: SRR1 to MSR, SRR0 to ip
-```
-
-1. **Hardware.** The CPU writes the address of the instruction to SRR0 and the MSR to SRR1. It loads an MSR in which only ME, CE, DE and RI survive: supervisor mode, no interrupts, **no floating point**. It does not touch the stack and saves no general register.
-2. **Two registers free.** The stub parks r1 and r3 in SPRG8 and SPRG9, special registers without a function. 54.30, and the kernels of the other boards in 54.57, use SPRG1 to SPRG3 and one more jump.
-3. **MSR for the kernel.** It sets FP, ME, IS and DS and clears EE and CE.
-4. **Stack.** SPRG0 points to the exception stack. The stub takes the pointer and stores it back lowered by 4096 bytes. A second exception inside the handler thus gets its own 4 KB. In the other six kernels the step is 8192 bytes.
-5. **Context.** 992 bytes are reserved; `struct ExceptionContext` begins 16 bytes above the stack pointer. After SRR0 and SRR1 are in memory the stub sets RI: from here on the state could be recovered. It then saves the general registers, CR, XER, CTR, LR, and the FPU registers **only if FP was set** in SRR1.
-6. **Reason.** ESR goes to `dsisr`, DEAR to `dar`, the vector offset to `Traptype`. The field names are those of the older design; the *bits* in `dsisr` are those of the ESR on this machine.
-7. **Dispatch.** A table with 12 bytes per entry gives a data pointer and a function. Default is a handler that asks the debugger hook of the task, then the task's own trap handler from `SetTaskTrap()`, and at last reports the crash.
-8. **Return.** Everything is loaded back from the context, SPRG0 gets its old value, `rfi`. A handler that changed `Context->ip` or `Context->gpr[]` has changed the program.
-
-Step 6 is the one that breaks portable handlers. The mask for "it was a store" is `0x00800000` in the ESR of the e5500, while DSISR on the older design has its own layout, so code that decodes `Context->dsisr` works on one family only. `Context->dar` and `Context->ip` are portable.
-
-Interrupts from devices take the same way through steps 1 to 5 with a shorter context, and end in the MPIC code: [Interrupts and Exceptions](../03_exec/interrupts_and_exceptions.md#from-the-line-to-the-handler). On the way out of an external interrupt the kernel also runs soft interrupts and, if neither `Forbid()` nor `Disable()` is active, the scheduler.
-
----
-
-## Four Levels, and What the Kernel Makes of Them
-
-One pair of save registers has a weak point. Between the jump and the moment when SRR0 is in memory, a second exception would overwrite it, and the first return address would be lost. The older design has one answer: interrupts off, and a flag (RI) that tells the machine check handler whether it hit that window. Book E adds levels with registers of their own:
-
-<img src="assets/save_register_pairs.svg" width="1000" alt="Upper lane: with one pair a second exception before SRR0 is saved overwrites the return address of the program, and the first handler returns into itself. Lower lane: in Book E standard, critical, debug and machine check level nest, each with its own register pair and return instruction">
-
-*Above, a second exception arrives too early, and the first handler returns into itself. Below, each level of the e5500 brings its own pair of registers. Not to scale.*[^levels]
-
-| Level | Enabled by | Registers | Can interrupt | Sources on the e5500 |
-|---|---|---|---|---|
-| Standard | EE, for the asynchronous ones | SRR0/1 | programs | page faults, traps, devices, decrementer |
-| Critical | CE | CSRR0/1 | standard | critical input, watchdog, critical doorbell |
-| Debug | DE | DSRR0/1 | critical | breakpoints, single step |
-| Machine check | ME; NMI and error reports cannot be masked | MCSRR0/1 | everything | bus errors, parity, NMI |
-
-A level is worth something only if the handler uses the right pair, and the kernels do not do it everywhere. Three cases stand out in the debug kernels. We have only read the code and not seen it fail. Normal programs are not affected, but the author of a debugger or a machine check handler is.[^wrongpair]
-
-**Single step and breakpoints on the X5000, 54.30.** The stub reads SRR0 and SRR1, although the e5500 saves a debug exception in DSRR0 and DSRR1. The kernel contains no `rfdi` at all, so a hardware breakpoint should return to an old address. 54.57 reads the right registers (SPR 574 and 575) and ends with `rfdi`.
-
-**Critical and machine check on the X5000, 54.57.** `ip` and `msr` of the context come from the right pair. But the test "was the FPU in use" looks at SRR1, the register of the *standard* level, which then holds the MSR of whichever standard exception came last. If that one had FP clear, the FPU registers of the interrupted program are not saved, and the handler may destroy them.
-
-**Machine check on the Sam460, 54.57.** The stub at `0x200` reads SRR0 and SRR1, writes them back at the end and then executes `rfci`, which returns through CSRR0 and CSRR1. Entry and exit do not agree, and neither fits the processor, if Linux is right: it handles a machine check of the 460EX with MCSRR0, MCSRR1 and `rfmci`, and only that of the 440EP as a critical exception with CSRR0 and CSRR1. The manual of the core was not available. The two 440 kernels have no separate debug level either; they contain `rfci`, but neither `rfdi` nor `rfmci`.
 
 ---
 
@@ -228,11 +254,11 @@ From then on the task keeps the bit, also over task switches, and each of its ex
 
 ---
 
-## How Privilege Changes Hands
+## How a Program Enters Supervisor Mode
 
-User mode cannot set PR to 0; only an exception can. OS 4 uses two doors.
+User mode cannot set PR to 0; only an exception can. OS 4 uses two of them: the program exception and the system call.
 
-### The Privileged Instruction as a Call
+### `SuperState()` and `Supervisor()`: a Privileged Instruction as a Call
 
 `SuperState()`, `UserState()` and `Supervisor()` all go through one tiny kernel routine. It takes a mask of bits to set in r3 and a mask of bits to clear in r4:
 
@@ -282,17 +308,28 @@ So a switch costs one exception, not a function call: do not switch per element 
 
 ---
 
-## Choosing a Way
+## Critical, Debug and Machine Check Levels
 
-| Need | Use | Not |
-|---|---|---|
-| Read one privileged register | `Supervisor()` with a short function | `SuperState()` around half the program |
-| Several supervisor-only calls, for example on `IMMU` | `SuperState()`, calls, `UserState()` | one switch per call |
-| Stop interrupts for some instructions | `Disable()` | `mtmsr` by hand: exec's own counter does not know about it |
-| Learn which CPU it is | `GetCPUInfoTags()`, works in user mode | reading PVR in supervisor mode |
-| Test whether an address is readable | `IMMU->GetMemoryAttrs()` | a trap handler that skips instructions |
-| Test whether an instruction exists | `GetCPUInfoTags()`, then a table of families | executing it: the handler is broken on the X5000 in 54.30 and 54.57 |
-| Time base | `mftb`, allowed in user mode | supervisor mode |
+One pair of save registers has a weak point. Between the jump and the moment when SRR0 is in memory, a second exception would overwrite it, and the first return address would be lost. The older design has one answer: interrupts off, and a flag (RI) that tells the machine check handler whether it hit that window. Book E adds levels with registers of their own:
+
+<img src="assets/save_register_pairs.svg" width="1000" alt="Upper lane: with one pair a second exception before SRR0 is saved overwrites the return address of the program, and the first handler returns into itself. Lower lane: in Book E standard, critical, debug and machine check level nest, each with its own register pair and return instruction">
+
+*Above, a second exception arrives too early, and the first handler returns into itself. Below, each level of the e5500 brings its own pair of registers. Not to scale.*[^levels]
+
+| Level | Enabled by | Registers | Can interrupt | Sources on the e5500 |
+|---|---|---|---|---|
+| Standard | EE, for the asynchronous ones | SRR0/1 | programs | page faults, traps, devices, decrementer |
+| Critical | CE | CSRR0/1 | standard | critical input, watchdog, critical doorbell |
+| Debug | DE | DSRR0/1 | critical | breakpoints, single step |
+| Machine check | ME; NMI and error reports cannot be masked | MCSRR0/1 | everything | bus errors, parity, NMI |
+
+A level is worth something only if the handler uses the right pair, and the kernels do not do it everywhere. Three cases stand out in the debug kernels. We have only read the code and not seen it fail. Normal programs are not affected, but the author of a debugger or a machine check handler is.[^wrongpair]
+
+**Single step and breakpoints on the X5000, 54.30.** The stub reads SRR0 and SRR1, although the e5500 saves a debug exception in DSRR0 and DSRR1. The kernel contains no `rfdi` at all, so a hardware breakpoint should return to an old address. 54.57 reads the right registers (SPR 574 and 575) and ends with `rfdi`.
+
+**Critical and machine check on the X5000, 54.57.** `ip` and `msr` of the context come from the right pair. But the test "was the FPU in use" looks at SRR1, the register of the *standard* level, which then holds the MSR of whichever standard exception came last. If that one had FP clear, the FPU registers of the interrupted program are not saved, and the handler may destroy them.
+
+**Machine check on the Sam460, 54.57.** The stub at `0x200` reads SRR0 and SRR1, writes them back at the end and then executes `rfci`, which returns through CSRR0 and CSRR1. Entry and exit do not agree, and neither fits the processor, if Linux is right: it handles a machine check of the 460EX with MCSRR0, MCSRR1 and `rfmci`, and only that of the 440EP as a critical exception with CSRR0 and CSRR1. The manual of the core was not available. The two 440 kernels have no separate debug level either; they contain `rfci`, but neither `rfdi` nor `rfmci`.
 
 ---
 
@@ -414,9 +451,21 @@ The numbers of the special registers must be constants, because they are part of
 
 ---
 
-## Pitfalls
+## Best Practices
 
-### Privileged Code in User Mode
+1. Stay in user mode; ask with `GetCPUInfoTags()` or `GetMemoryAttrs()` before you think of an exception.
+2. Use `Supervisor()` for one short function, `SuperState()` for a few calls in a row.
+3. Restore the old mode only if `SuperState()` did not return NULL.
+4. In supervisor mode do not wait, print or allocate.
+5. Switch once around a loop, not once per element: each switch is an exception.
+6. Test the CPU family before you read a special register that only one family has.
+7. In a trap handler use `Context->ip` and `Context->dar`; treat `Context->dsisr` as specific to one family.
+
+---
+
+## Pitfalls and Antipatterns
+
+### 1. The Bare `mfmsr`: Privileged Code in User Mode
 
 ```c fragment
 uint32 msr;
@@ -425,7 +474,7 @@ __asm__ volatile ("mfmsr %0" : "=r" (msr));    /* fragment: crashes */
 
 The code works in a driver test that happens to run in supervisor mode and dies in a normal program with a privilege violation. Put it into a function and call it with `Supervisor()`, as above.
 
-### Forgetting That the Old State May Be "Supervisor"
+### 2. The Blind Return: Ignoring What `SuperState()` Said
 
 ```c fragment
 /* fragment: wrong */
@@ -436,29 +485,55 @@ IExec->UserState(old);
 
 If the caller was in supervisor mode already, `SuperState()` returns NULL. `UserState(NULL)` is ignored only from V53.73 on. Write `if (old != NULL) IExec->UserState(old);`.[^userstate]
 
-### Waiting or Faulting in Supervisor Mode
+### 3. The Long Stay: Waiting or Faulting in Supervisor Mode
 
-Supervisor mode has the same stack and the same task, so `Wait()` or `printf()` seem to work. But a bug there is no longer caught by page protection of the kernel's own data, and which exec calls are allowed is stated per function in the autodocs. Keep the section short and free of calls that can block.
+```c fragment
+/* fragment: wrong */
+APTR old = IExec->SuperState();
+attrs = IMMU->GetMemoryAttrs(address, 0);
+printf("0x%08lx\n", (unsigned long)attrs);      /* DOS output, may wait */
+if (old != NULL)
+    IExec->UserState(old);
+```
 
-### Decoding `dsisr` or the MSR With Constants of Another Family
+Supervisor mode has the same stack and the same task, so `Wait()` or `printf()` seem to work. But a bug there is no longer caught by page protection of the kernel's own data, and which exec calls are allowed is stated per function in the autodocs. Keep the section short and free of calls that can block. In the example, print after `UserState()`.
+
+### 4. The Wrong Dictionary: Decoding `dsisr` or the MSR With Constants of Another Family
 
 A handler that tests the DSISR store bit of the 74xx reads an ESR on the X5000, a different register with a different layout. Use `Context->dar` and `Context->ip`; if you need "load or store", decode the instruction at `ip`, which is the same on all machines.
 
-### A Probe by Exception Where a Query Exists
+### 5. The Expensive Question: a Probe by Exception Where a Query Exists
 
 Each caught fault costs a full context save and restore. For memory rights there is `GetMemoryAttrs()`, for CPU features `GetCPUInfoTags()`.
 
 ---
 
-## What a 3.x or Linux Programmer Will Get Wrong
+## Compared with Other Systems
+
+| Subject[^compexc] | AmigaOS 4 | AmigaOS 3.x (68k) | Linux | Where the comparison ends |
+|---|---|---|---|---|
+| Way into the kernel | an ordinary function call; the mode changes only where it must | the same | system call | on Linux the change of mode is also the border of security, here it is not |
+| Get supervisor rights | `SuperState()`, `Supervisor()` | the same two functions | a kernel module | any task may do it |
+| Catch a fault | `SetTaskTrap()`, debugger hook | `tc_TrapCode` | signal handler for `SIGSEGV`, `SIGILL` | the handler here runs in supervisor mode |
+| Change a vector | not documented | write the vector table | – | |
+| Page fault as a service | paging of memory areas | none | demand paging, copy on write | see [Virtual Memory](../03_exec/virtual_memory_pager.md) |
 
 - **68k: `move.l 4.w,a6`.** In native code the same read is an emulated instruction inside an exception. Use the global `SysBase` or the pointer passed to the entry point.
 - **68k: vector base register and `TRAP #n`.** There is no documented way to replace a vector. Interrupts go through `AddIntServer()`, faults through `SetTaskTrap()`.
 - **68k: supervisor stack.** Since V50 a task has only one stack, in both modes. The exception stack is separate and belongs to the kernel.
 - **68k: seven interrupt levels.** The four levels of Book E are not priorities of devices. All devices share one input and one level.
-- **Linux: `sc` with a call number.** It calls an address from r3. A Linux binary's system call would jump to a small number.
-- **Linux: a system call as a security border.** Any task can become supervisor.
+- **Linux: `sc` with a call number.** Linux takes the number from r0 and the first argument from r3. The handler here calls the address that it finds in r3.
 - **Linux on 64-bit cores.** The kernel here runs the e5500 as a 32-bit machine and the context holds 32-bit registers; see [64-Bit Cores in a 32-Bit System](../01_hardware/powerpc_for_os4.md#64-bit-cores-in-a-32-bit-system).
+
+---
+
+## FAQ
+
+**Are interrupts off in supervisor mode?** No. `SuperState()` and `Supervisor()` change the mode only. Use `Disable()` for the other purpose.
+
+**Can I install my own vector?** There is no documented way. Use `AddIntServer()` for devices and `SetTaskTrap()` for faults, and read first where the latter [does not work](#the-program-exception).
+
+**Why is my string-heavy code slow on an X5000 only?** It may contain string instructions, which the kernel [emulates one exception at a time](#instructions-that-the-kernel-emulates).
 
 ---
 
@@ -504,3 +579,4 @@ Whether the wrong register pairs ever do harm on real hardware has not been test
 [^door]: Disassembly of the X5000 debug kernel 54.57: routine at `0x010071D0`, comparison at `0x01008ABC` to `0x01008B0C`.
 [^userstate]: `exec.doc/SuperState` and `exec.doc/UserState`; the single stack since V50 is also in the first one.
 [^unknown]: Everything observed comes from emulated machines: X5000, Pegasos II, Sam460ex, Classic. The vectors of the AmigaOne, the X1000 and the Sam440 are read from their kernel files.
+[^compexc]: 3.x: `exec.doc` of the [NDK 3.2](https://aminet.net/dev/misc/NDK3.2.lha), [Task Traps](http://amigadev.elowar.com/read/ADCD_2.1/Libraries_Manual_guide/node02C6.html), [mmu.library](https://aminet.net/util/libs/MMULib.readme) for the missing support of the MMU; vectors and `TRAP`: [M68000 Family Programmer's Reference Manual](https://bitsavers.org/components/motorola/68000/68000/M68000PM_AD_Rev_1_Programmers_Reference_Manual_1992.pdf). Linux: [`syscall64-abi.rst`](https://github.com/torvalds/linux/blob/master/Documentation/arch/powerpc/syscall64-abi.rst), [init_module(2)](https://man7.org/linux/man-pages/man2/init_module.2.html), [signal(7)](https://man7.org/linux/man-pages/man7/signal.7.html), [`mm/concepts.rst`](https://github.com/torvalds/linux/blob/master/Documentation/admin-guide/mm/concepts.rst).

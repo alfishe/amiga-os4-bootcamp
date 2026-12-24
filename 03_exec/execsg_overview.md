@@ -1,29 +1,59 @@
 [← Home](../README.md) · [Exec](README.md)
 
-# ExecSG — What the Kernel Protects and What It Leaves Open
+# ExecSG Overview — Kernel Layers, User Mode, What Is Protected
 
 <!-- type: concept -->
 
 > **Applies to**: AmigaOS 4.1 FE (exec 53.x); differences in 54.x are marked
 
-A program on AmigaOS 4 can store through a NULL pointer and be stopped at once. The same program can overwrite the jump table of exec.library, and nothing stops it. Both statements are true on the same machine, and the difference between them is the best short description of the kernel.
+## Overview
 
-ExecSG ("exec second generation") is the exec.library of AmigaOS 4. It runs with the Memory Management Unit (MMU) switched on, a page table, read-only code and non-executable data. It gives no program an address space of its own. Programs, libraries, drivers and the kernel's own data share one, and most of it is writable for everybody.[^shared]
+ExecSG is the kernel of AmigaOS 4: the first part of the system that runs, and the part that every other one builds on. It hands out memory, decides which task runs next, carries messages and signals between tasks, opens libraries and takes the interrupts of the hardware. The name stands for "exec second generation", because the kernel of the older AmigaOS was called exec.
 
-That was a decision for compatibility. AmigaOS 3.x worked by passing pointers between tasks: messages, libraries, screens and I/O requests are shared structures, and a private address space would break every one of these contracts. So OS 4 kept the shared space and used the MMU for other things: virtual allocation, guard pages, write-protected code.
+To a program the kernel looks like a library. It is named exec.library, and its functions are called through the pointer `IExec`, for example `IExec->AllocVecTags()` for a block of memory. The startup code of a C program sets this pointer before `main()` begins.
 
-A developer lives with the result every day. When a task faults, the kernel suspends that task and the rest goes on. When a task writes to a valid but wrong address, the write goes through, whoever owns the memory. In return, calling exec is cheap: most of it runs in the context of the caller, in user mode, as an ordinary function call, with no system call to pay for.
+This article shows what the kernel consists of, with which rights its code runs, and what it protects. The last point surprises most newcomers. ExecSG uses the Memory Management Unit (MMU) of the processor, with a page table, read-only code and non-executable data. Yet it gives no program an address space of its own: programs, libraries, drivers and the kernel's own data share one, and most of it is writable for everybody.[^shared]
+
+So a program that stores through a NULL pointer is stopped at once, while the same program can overwrite the jump table of exec.library and nothing stops it. When a task faults, the kernel suspends that task and the rest goes on. When a task writes to a valid but wrong address, the write goes through, whoever owns the memory.
+
+In return, calling exec is cheap. Most of it runs in the context of the caller, in user mode, as an ordinary function call, with no system call to pay for.
+
+You should be able to read C. Terms that this article only touches have articles of their own: [tasks](tasks_and_scheduling.md), [interfaces](libraries_and_interfaces.md) and [memory types](memory.md). The processor side, with user mode, supervisor mode and exceptions, is in [Exceptions and Privilege](../17_powerpc/exceptions_and_privilege.md).
 
 ---
 
-## What Replaced What
+## Basic Use
 
-Tasks, signals and messages behave as they did in 3.x. The machinery behind them does not carry over, above all the jump tables with negative offsets and the habit of reading `ExecBase` directly.
+```c fragment
+struct Task *me = IExec->FindTask(NULL);        /* who am I? */
+uint32 bytes = IExec->AvailMem(MEMF_ANY);       /* free memory */
+
+printf("task %s, %lu bytes free\n", me->tc_Node.ln_Name, (unsigned long)bytes);
+```
+
+These are two ordinary calls through `IExec`; nothing has to be opened first. The services of the kernel, with the function that you will meet first and the article that explains it:
+
+| Service | First function | Article |
+|---|---|---|
+| Memory | `AllocVecTags()` | [Memory](memory.md) |
+| Tasks and priorities | `CreateTaskTags()` | [Tasks and Scheduling](tasks_and_scheduling.md) |
+| Signals, ports, messages | `Wait()`, `PutMsg()` | [Messages and Signals](messages_and_signals.md) |
+| Locks | `MutexObtain()`, `ObtainSemaphore()` | [Synchronization](synchronization.md) |
+| Libraries and interfaces | `OpenLibrary()`, `GetInterface()` | [Libraries and Interfaces](libraries_and_interfaces.md) |
+| Devices | `OpenDevice()`, `DoIO()` | [Exec Device Skeleton](../14_driver_development/exec_device_skeleton.md) |
+| Interrupts, traps | `AddIntServer()` | [Interrupts and Exceptions](interrupts_and_exceptions.md) |
+| Kernel objects of every kind | `AllocSysObjectTags()` | [Memory](memory.md) |
+
+---
+
+## From exec 3.x to ExecSG
+
+AmigaOS 3.x had an exec.library too, written for the 68k processors. It did not use a Memory Management Unit. Tasks, signals and messages behave as they did there. The machinery behind them does not carry over, above all the jump tables with negative offsets and the habit of reading `ExecBase` directly.
 
 | Area | exec in AmigaOS 3.x | ExecSG in OS 4 |
 |---|---|---|
 | Calls | jump table below the library base, base in `A6` | table of function pointers in an [interface](libraries_and_interfaces.md) |
-| Memory | one list of physical blocks per type | virtual areas, page allocator, slab caches |
+| Memory | a list of memory regions, each with its free blocks | virtual areas, page allocator, slab caches |
 | Memory type | hardware property (`MEMF_CHIP`, `MEMF_FAST`) | intended use (`MEMF_SHARED`, `MEMF_PRIVATE`, `MEMF_EXECUTABLE`) |
 | Task private data | `struct Task` | `struct Task` plus a private extension that "must *NOT* be accessed" |
 | Nesting counters | `IDNestCnt`, `TDNestCnt` in ExecBase | fields are marked `FieldIsObsolete` |
@@ -32,6 +62,8 @@ Tasks, signals and messages behave as they did in 3.x. The machinery behind them
 | Library creation | `MakeLibrary()` | `CreateLibraryTags()` |
 
 The right column is what new code uses.[^replaced]
+
+The shared address space was kept for compatibility. Programs of 3.x work by passing pointers between tasks: messages, libraries, screens and I/O requests are shared structures, and a private address space would break every one of these contracts. So OS 4 kept the shared space and used the MMU for other things: virtual allocation, guard pages, write-protected code.
 
 ---
 
@@ -95,8 +127,8 @@ The rule also works against you. A hook, a handler or a device function that you
 
 - **Interrupt context.** Interrupt servers, soft interrupts and trap handlers run in supervisor mode with interrupts off; servers have a stack of their own ([Interrupts and Exceptions](interrupts_and_exceptions.md)). A `PlayerFunc` of AHI, the audio system, is called from a soft interrupt of the sound driver, except by a few drivers that mix in a task ([AHI](../09_devices/ahi_audio.md#the-path-of-a-sample)).
 - **input.device**, a task with priority 20 and not a process. It runs every input handler ([Input Path](../08_gui/input_path.md#the-handler-chain)) and the methods of a BOOPSI gadget (an object of Intuition's class system) at a click and, depending on the class, at a resize ([BOOPSI](../08_gui/boopsi_on_ppc.md#which-task-runs-your-method)). A method that waits there stops keyboard and mouse.
-- **`dos_filedir_notify`**, a process with priority 5, with FE Update 3 priority 4 ([System Processes](system_processes.md#update-3)). It calls the hooks of `NRF_CALL_HOOK` and serves all programs, so a slow hook holds up everybody's notifications ([Examining Objects](../05_dos/examining_objects.md#which-method), [DOS Internals](../05_dos/dos_internals.md)).
-- **The caller.** `BeginIO()` of a device runs in the task that sends the request, because exec passes the request directly to the device. That caller may be an interrupt, so queue the work and return ([Exec Device Skeleton](../14_driver_development/exec_device_skeleton.md#waiting-in-beginio)). The functions of a vector-port file system run in the calling process, on its stack. Many callers can be inside at once, so these functions do take locks ([Handlers and File Systems](../05_dos/handlers_and_filesystems.md#way-2-vector-ports)).
+- **`dos_filedir_notify`**, a process with priority 5, with FE Update 3 priority 4 ([System Processes](system_processes.md#update-3)). It calls the hooks of `NRF_CALL_HOOK` and serves all programs, so a slow hook holds up everybody's notifications ([File Notification](../05_dos/file_notification.md#signal-message-or-hook), [DOS Internals](../05_dos/dos_internals.md)).
+- **The caller.** `BeginIO()` of a device runs in the task that sends the request, because exec passes the request directly to the device. That caller may be an interrupt, so queue the work and return ([Exec Device Skeleton](../14_driver_development/exec_device_skeleton.md#1-waiting-in-beginio)). The functions of a vector-port file system run in the calling process, on its stack. Many callers can be inside at once, so these functions do take locks ([Handlers and File Systems](../05_dos/handlers_and_filesystems.md#way-2-vector-ports)).
 - **Your own task.** Only a task exception runs there, in user mode and on your stack, but between any two instructions. Whether it may wait or call DOS is not documented; not tested here. Set a flag and return.
 
 ---
@@ -131,7 +163,7 @@ The table of function pointers is a similar case. `SetMethod()` is the only supp
 3. The task is suspended, not removed. The log line is `[HAL_SuspendTaskWithUpdate] Suspending 0x5996C640 with state=2, DAR=0x0000000C, at IP=0x01871F50`.
 4. A process called `reaper.task` (the "Grim Reaper") reports the crash: registers, stack trace with module names, and disassembly.[^crash]
 
-Everything the task held stays held. A semaphore obtained before the crash is never released, and tasks that need it wait forever. If the fault happened inside an exec call, the locks may be the kernel's own. We believe that this is why one crashed program sometimes freezes the desktop some seconds later.[^freeze]
+Everything the task held stays held: memory, locks, windows and open files. A semaphore obtained before the crash is never released, and tasks that need it wait forever. If the fault happened inside an exec call, the locks may be the kernel's own. We believe that this is why one crashed program sometimes freezes the desktop some seconds later.[^freeze]
 
 ---
 
@@ -225,9 +257,9 @@ Be careful with the answer for addresses that have no page table entry. exec 53.
 
 ---
 
-## Using the Right Door
+## Which Way to Use for Which Task
 
-| Task | Use | Avoid |
+| You want to | Use | Avoid |
 |---|---|---|
 | Find a library, port, task | `OpenLibrary()`, `FindPort()`, `FindTask()` | walking `SysBase` lists |
 | Read the CPU type | `GetCPUInfoTags()` | `SysBase->AttnFlags`, reading processor registers |
@@ -238,23 +270,51 @@ Be careful with the answer for addresses that have no page table entry. exec 53.
 
 ---
 
+## Best Practices
+
+1. Use functions, never the fields of ExecBase or the lists behind them.
+2. Compare the version of the kernel with the version in the autodoc before you call anything newer than V50.
+3. Create system objects with `AllocSysObjectTags()`.
+4. Check every pointer and every size that comes from another task.
+5. Ask in which context your callback runs before you wait or call DOS in it.
+6. Stay in user mode. Enter supervisor mode only in drivers and diagnostic tools, and leave it at once.
+7. Restart the machine after a crash inside a system call before you trust the next test.
+
+---
+
 ## Pitfalls
 
-### Treating User Mode as a Security Feature
+### 1. Treating User Mode as a Security Border
 
-Any task can enter supervisor mode with one call, and any task can write to ExecBase. Do not build a design on the idea that a program "cannot reach" another program's memory. Validate data that comes from another task as you would in a single process with many threads.
+```c fragment
+/* Wrong: "only my own tasks can reach this port, so the message is good." */
+memcpy(buffer, msg->data, msg->length);
+```
 
-### Reading Private Kernel State
+Any task can enter supervisor mode with one call, and any task can write to ExecBase. Do not build a design on the idea that a program "cannot reach" another program's memory. Validate data that comes from another task as you would in a single process with many threads:
+
+```c fragment
+/* Right: my own structure, but I still check what it says. */
+if (msg->data != NULL && msg->length <= sizeof(buffer))
+    memcpy(buffer, msg->data, msg->length);
+```
+
+### 2. Reading Private Kernel State
 
 ```c fragment
 /* Wrong: obsolete fields, and the value is not what 3.x programmers expect. */
-if (SysBase->TDNestCnt >= 0)
+if (((struct ExecBase *)SysBase)->TDNestCnt >= 0)
     in_forbid = TRUE;
 ```
 
-The header marks these fields obsolete. Code that must know whether it runs under `Forbid()` has a design problem: pass the information as an argument instead. If you cannot avoid the question, `GetSystemInfoTags()` with `GSITAG_SchedulerState` answers it from V54.27 on.[^state]
+The header marks these fields obsolete. Code that must know whether it runs under `Forbid()` has a design problem: pass the information as an argument instead. The right way is a parameter, `static void refill(struct Pool *pool, BOOL may_wait)`. If you cannot avoid the question, `GetSystemInfoTags()` with `GSITAG_SchedulerState` answers it from V54.27 on.[^state]
 
-### Assuming That a Released Kernel Equals the SDK
+### 3. Assuming That the Kernel Is as New as the SDK
+
+```c fragment
+/* Wrong on exec 53.89: the header knows the method, the kernel does not. */
+IExec->GetSystemInfoTags(TAG_DONE);
+```
 
 The headers belong to SDK 54.25, while an X5000 with FE Update 1 runs exec 53.89. Check `lib_Version` and `lib_Revision` before calling anything whose autodoc states a version above V50:
 
@@ -265,13 +325,49 @@ if (LIB_IS_AT_LEAST((struct Library *)SysBase, 54, 27)) {
 }
 ```
 
-### Expecting a Clean State After a Crash
-
-A suspended task keeps its memory, locks, windows and open files. During development, reboot after a crash inside a system call before trusting the next test result.
-
-### Coming from Linux or Another POSIX System
+### 4. Expecting a Process as on Linux
 
 There is no `fork()` with copied memory and no page table per process; a "process" is a task with DOS data attached. Exit does not free memory allocated with `AllocVecTags()`, and the system does not guarantee to clean up after you. Because there is no system call boundary, a bad pointer passed to exec crashes inside exec, in your task, possibly while your task holds a kernel lock.
+
+---
+
+## Compared with Other Systems
+
+| System | Address space | How a program calls the kernel | A bad pointer in one program |
+|---|---|---|---|
+| **AmigaOS 4** | one for all, with page rights | function call through an interface, in user mode | faults if the page forbids the access; otherwise damages others |
+| AmigaOS 3.x | one for all, physical, no protection | jump table below the base in `A6` | damages others, or the system |
+| MorphOS | one for all Amiga programs | jump table below the library base | can damage others |
+| AROS | – | jump table below the library base | can damage others |
+| Mac OS 9 | one for all, cooperative multitasking | shared libraries for PowerPC code, trap instructions for 68k code | can damage others |
+| Linux, Windows NT, macOS | one per process | system call with a change of privilege | ends that process only |
+
+A dash means that we found no public statement.[^others]
+
+| In ExecSG | You may know it as | Where the comparison ends |
+|---|---|---|
+| all programs in one address space | the threads of one process | the threads here come from different programs, and nobody ends them together |
+| `IExec` | the vDSO of Linux, kernel functions that run in user mode | nearly all of exec works this way, and its data are writable |
+| HAL | the hardware abstraction layer of Windows NT | linked into the kernel file, not a module of its own |
+| `reaper.task` | crash reporter, `systemd-coredump` | the crashed task is still there and can be continued |
+
+What the design gains and what it costs:
+
+| Gain | Cost |
+|---|---|
+| Messages carry pointers, nothing is copied between programs | a wrong pointer reaches every program |
+| No change of privilege for most calls | the structures of the kernel must be writable for everybody |
+| Old programs with shared structures still work | memory protection for each program cannot be added without breaking them |
+
+---
+
+## FAQ
+
+**Does AmigaOS 4 have memory protection?** In part. Code, constants, page 0 and guard pages are protected; the data of programs and of the kernel are not. See [What Is Protected and What Is Not](#what-is-protected-and-what-is-not).
+
+**Does exec use a second processor core?** exec 53.89 does not. For the 54.x kernels we do not know, see [Multiple Cores](tasks_and_scheduling.md#multiple-cores).
+
+**Where does `IExec` come from?** The startup code of the C library takes it from ExecBase, which a program receives at its start. See [Where the First Pointer Comes From](libraries_and_interfaces.md#where-the-first-pointer-comes-from).
 
 ---
 
@@ -292,7 +388,7 @@ There is no `fork()` with copied memory and no page table per process; a "proces
 - [Kernel and DOS History](../16_updates/kernel_dos_history.md), for what changed inside exec 54.x
 
 [^shared]: Page table and page attributes read on the emulated X5000, exec 53.89.
-[^replaced]: Headers `exec/interfaces.h`, `exec/memory.h`, `exec/tasks.h`, `exec/execbase.h`; autodocs `exec.doc/AllocVecTagList`, `GetCPUInfo`, `AllocSysObject`, `CreateLibrary`. The memory layers come from the disassembly of the 53.89 debug kernel and from the area list of a running system.
+[^replaced]: Headers `exec/interfaces.h`, `exec/memory.h`, `exec/tasks.h`, `exec/execbase.h`; autodocs `exec.doc/AllocVecTagList`, `GetCPUInfo`, `AllocSysObject`, `CreateLibrary`. The memory layers come from the disassembly of the 53.89 debug kernel and from the area list of a running system. The column for 3.x: [NDK 3.2](https://aminet.net/package/dev/misc/NDK3.2), the headers of the same names and `exec.doc`, and the ROM Kernel Reference Manual on [memory](http://amigadev.elowar.com/read/ADCD_2.1/Libraries_Manual_guide/node02A6.html).
 [^layers]: Serial log of the 53.89 debug kernel at debug level 7; the `Private...` vectors from the disassembly of `kernel.debug` 53.89 and x5000-emu, `docs/os4-internals.md` §2.
 [^vectors]: Counted in `interfaces/exec.h` and measured from the interface size on the running systems.
 [^msr]: The register read `0x0002F030`, with the problem-state bit set. Emulated X5000 stopped inside exec functions, exec 53.89.
@@ -304,3 +400,4 @@ There is no `fork()` with copied memory and no page table per process; a "proces
 [^freeze]: Our conclusion from the shared structures and from the lock analysis in x5000-emu, `docs/os4-defects.md`.
 [^example]: Run on the emulated X5000 with exec 53.89 and 54.30, and with 54.30 on the emulated Pegasos II (same rights) and Sam460ex.
 [^state]: Header `exec/execbase.h`, autodoc `exec.doc/GetSystemInfo`.
+[^others]: AmigaOS 3.x: ROM Kernel Reference Manual on [missing memory protection](http://amigadev.elowar.com/read/ADCD_2.1/Libraries_Manual_guide/node000C.html) and [library calls](http://amigadev.elowar.com/read/ADCD_2.1/Libraries_Manual_guide/node0290.html). MorphOS: [developer manual](https://archive.org/download/morphos-3.17/morphos-3.17.iso/Docs%2FMorphOS-dev.pdf), where all Amiga programs run inside one task of the microkernel, and [`exec/libraries.h`](https://morphos-team.net/sdk/includes/exec/libraries.html); that a bad pointer damages others there is our conclusion from the first. AROS: [`libcall.h`](https://github.com/aros-development-team/AROS/blob/master/compiler/arossupport/include/libcall.h) and the [developer documentation](https://en.wikibooks.org/wiki/Aros/Developer/Docs), which names memory protection as a wish; we found no statement about its address spaces. Mac OS 9: [address space](https://developer.apple.com/library/archive/documentation/Carbon/Conceptual/Multitasking_MultiproServ/02concepts/concepts.html), [comparison with Mac OS X](https://developer.apple.com/library/archive/documentation/Darwin/Conceptual/KernelProgramming/Architecture/Architecture.html) and [PowerPC system software](https://developer.apple.com/legacy/library/documentation/mac/pdf/PPC_System_Software/Intro_to_PowerPC.pdf). macOS: [user-kernel boundary](https://developer.apple.com/library/archive/documentation/Darwin/Conceptual/KernelProgramming/boundaries/boundaries.html). Linux: [syscall(2)](https://man7.org/linux/man-pages/man2/syscall.2.html), [vdso(7)](https://man7.org/linux/man-pages/man7/vdso.7.html), [signal(7)](https://man7.org/linux/man-pages/man7/signal.7.html), [systemd-coredump(8)](https://man7.org/linux/man-pages/man8/systemd-coredump.8.html). Windows: [user mode and kernel mode](https://learn.microsoft.com/en-us/windows-hardware/drivers/gettingstarted/user-mode-and-kernel-mode) and [HAL](https://learn.microsoft.com/en-us/windows-hardware/drivers/kernel/windows-kernel-mode-hal-library).
