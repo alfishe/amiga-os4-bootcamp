@@ -326,7 +326,7 @@ AmigaOS has no kernel module for graphics and no privilege border.[^others] The 
 ## References
 
 - Individual Computers, "P96 Driver Development" (68k): <https://wiki.icomp.de/wiki/P96_Driver_Development>
-- Amiga wiki, "RadeonHD": <https://wiki.amiga.org/radeonhd>
+- Amiga wiki, "RadeonHD", archived copy: <https://web.archive.org/web/20251208161156/https://wiki.amiga.org/index.php?title=RadeonHD>
 - amiga-news.de, RadeonHD driver 0.53, September 19, 2012: <https://amiga-news.de/en/news/AN-2012-09-00052-EN.html>
 - SDK 54.25: `expansion/pci.h`, `interfaces/expansion.h`, `graphics/board.h`
 - RadeonHD 2.22, Readme (from Enhancer Software 1.3 to 1.5; the X5000 disc has 0.65)

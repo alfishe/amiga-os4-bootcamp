@@ -67,7 +67,7 @@ The oldest repair is in the last row: the log dates the bug report to 1992. All 
 | Stale data drawn on the Sam460ex, because the DMA routines returned too early | graphics.library 54.248, FE U2 |
 | Corruption by a blit inside one bitmap with a negative horizontal and no vertical offset | graphics.library 54.256, FE U3 |
 | Freeze when a subclass of `window.class` opened a window with the default backfill | window.class 54.14, FE U2 |
-| Default tools of Workbench got the directory of the project, not of the tool, in the first argument | workbench.library 53.67, FE U3 |
+| A default tool given without its full path got the directory of the project, not of the tool, in the first argument | workbench.library 53.67, FE U3 |
 
 ## Open Defects and Regressions
 
@@ -86,7 +86,7 @@ G2 should have no effect with the kernels of FE U2 and FE U3; this was not teste
 
 Three more things can surprise you after the update to FE U3:
 
-- **IPrefs 53.33 is announced, but not in the archive.** This program would list the windows that prevent a screen reset, and store the new date order. Only its help text is there. The newest IPrefs in any package is 53.29.
+- **IPrefs 53.33 is announced, but not in the archive.** This program would list the windows that prevent a screen reset, and store the new date order. Only its help text is there. The newest IPrefs in any package is 53.29 of FE U2, whose log calls it 53.28.
 - **DMA needs the new kernel.** On a Freescale system with an older one, graphics.library 54.256 refuses DMA and copies with the CPU, see [below](#start-up-and-the-required-kernel).
 - **Alt-Tab in the console is gone.** Right Amiga with `<` and `>` replaces it; the log states this as a change, not as a fix.
 
@@ -108,15 +108,15 @@ The Final Edition is the turning point. Until 4.1 U5, the driver system lived in
 
 A slot is one entry in the function table of the interface; the numbers include `Obtain()` to `Clone()`. The new slot of FE U2 is `SetRastColor()`.
 
-The module also provides `cybergraphics.library`, in version 43.0 from FE U1 on. The four embedded libraries exist for old programs, and the OS itself has moved away from them: FE U2 removed the calls of `cybergraphics.library` from five ReAction classes and from `printer.device`. New programs should use graphics.library directly, see [Graphics Evolution](../06_graphics/graphics_evolution.md).
+The module also provides `cybergraphics.library`, in version 43.0 from FE U1 on. The four embedded libraries exist for old programs, and the OS itself has moved away from them: FE U2 removed the calls of `cybergraphics.library` from five ReAction classes, `printer.device`, `animation.datatype`, `popupmenu.library` and `screenblanker.library`, and those of `Picasso96API.library` from Workbench and AmiDock.[^cgx] New programs should use graphics.library directly, see [Graphics Evolution](../06_graphics/graphics_evolution.md).
 
 The logs say little about the releases before FE U2. U3 promises "Faster 2D graphics support". U5 names an optimized DMA copy on the Sam440ep and Sam460ex, in the kernel and in `rtg.library`. For the step to the Final Edition no change log was found. FE U1 names work on systems with several cards, the alignment of a structure in the display database, stability and speed.
 
 ### Changes in 54.248 (FE Update 2)
 
-**Alpha bitmaps** are the change that a program notices first. `GetBitMapAttr()` returned `PIXF_CLUT` for a `PIXF_ALPHA8` bitmap, and writing into such a bitmap did not work. Both are right in 54.248; [the test below](#the-same-graphics-calls-under-three-versions) shows it. `WritePixelArray()` also got the copy from `PIXF_CLUT` to `PIXF_CLUT`.
+**Alpha bitmaps** are the change that a program notices first. `GetBitMapAttr()` returned `PIXF_CLUT` for a `PIXF_ALPHA8` bitmap, and writing into such a bitmap did not work. Both are right in 54.248; [the test below](#the-same-graphics-calls-under-three-versions) shows it. The function also tested the wrong flags for `BMDF_ALPHAMAP`, by the log, which is repaired as well. `WritePixelArray()` got the copy from `PIXF_CLUT` to `PIXF_CLUT`.[^log248]
 
-**Video memory** is managed better. When memory on the card runs out, the choice of what to evict looks at recent use, and compositing cleans up. A new attribute reports the free memory of the card in bytes; its tag is in the SDK, in `graphics/board.h`.
+**Video memory** is managed better. When memory on the card runs out, the choice of what to evict looks at recent use, and compositing cleans up. The new attribute `GBD_FreeInternalMemorySize` reports the free memory of the card in bytes.
 
 **Three errors** were repaired, by the log:
 
@@ -124,15 +124,15 @@ The logs say little about the releases before FE U2. U3 promises "Faster 2D grap
 - With little memory, global pointers could be destroyed.
 - Two errors in the comparison of aspect ratios made `OpenDiskFont()` return the wrong font, or reload one for nothing.
 
-**Processor support** changed for three machines. The A1222 got copy routines for its SPE (Signal Processing Engine) and support for its on-board display. The PA6T of the X1000 got a higher DMA limit, and `MicroDelay()` instead of `usleep()`. On the Sam460ex, DMA no longer ends too early.
+**Processor support** changed for three machines. The A1222 got copy routines for its SPE (Signal Processing Engine) and support for its on-board display. On the PA6T of the X1000 a copy from RAM to the card must now be larger before DMA is used, and the DMA code waits with `MicroDelay()` instead of `usleep()`. On the Sam460ex, DMA no longer ends too early.
 
 ### Changes in 54.256 (FE Update 3)
 
 **DMA** now works on the P1000 and P5000 processors, that is, on the A1222 and X5000. The code confirms it, and [the last part of this article](#how-graphicslibrary-54256-copies-with-dma) explains it.
 
-**Monitors** may go down to a vertical frequency of 25 Hz. 4K modes are read from EDID 1.4, the data block in which a monitor describes itself, and bad range limits in it are tolerated. In the code, the texts for the limits now print variable values where 54.248 had fixed ones.
+**Monitors** may go down to a vertical frequency of 25 Hz. 4K modes are read from EDID 1.4, the data block in which a monitor describes itself, and bad range limits in it are tolerated.[^log256] In the code, the texts for the limits now print variable values where 54.248 had fixed ones.
 
-**4K modes** had two errors: the pixel clock overflowed, and modes added by hand were discarded. There is also a new rule. Clocks above 340 MHz are refused if the driver returns index 0, as RadeonHD before 2.23 does. With such an old driver the highest modes therefore disappear instead of fail. A newer driver should bring them back.
+**4K modes** had two errors: the pixel clock overflowed, which could also happen at lower resolutions with a high refresh rate, and modes added by hand were discarded. There is also a new rule. Clocks above 340 MHz are refused if the driver returns index 0, as RadeonHD before 2.23 does. With such an old driver the highest modes therefore disappear instead of fail. A newer driver should bring them back.
 
 **A blit inside one bitmap** with a negative horizontal offset and overlap is stated as repaired. The defect was not reproduced with 54.226 and 54.248.
 
@@ -178,12 +178,12 @@ The logs state changes for four of them, and nothing for `3dfxVoodoo.chip` and `
 
 - `PCIGraphics.card`: FE U1 added identifiers for the Radeon "Oland". FE U2 added the on-board display of the A1222 and no longer prefers it to a real card.
 - `ATIRadeon.chip`: FE U1 repaired monitor data with older graphics.library versions, and transparency in compositing on 16-bit screens.
-- `SiliconMotion502.chip`: FE U3 added PCI bursts, sizes up to 4096 × 2048, reading of monitor data, and modes of odd width.
-- `3DLabsPermedia2.chip`: 4.1 U4 repaired swapped colors.
+- `SiliconMotion502.chip`: FE U3 added PCI bursts and sizes up to 4096 × 2048, if the hardware allows them. It repaired the reading of monitor data and the display of modes with odd width.
+- `3DLabsPermedia2.chip`: 4.1 U4 repaired swapped colors.[^logdrv]
 
 **Drivers for the cards of Classic Amigas**, such as Picasso IV and CyberVision, have not changed since 2007. The disc of 4.0 has 13 card drivers and 8 chip drivers for them; the Final Edition for Classic has the same files, and no update archive contains a new one.
 
-**The 3D libraries** Warp3D and MiniGL are not in FE U3. MiniGL went from 1.4 in 4.0 to 2.24 in FE U2. Warp3D had these versions, and for the last one the log states depth and stencil functions and S3TC (DXT) textures for the R100 and R200 drivers. See [Warp3D](../07_3d/warp3d.md) and [MiniGL](../07_3d/minigl.md).
+**The 3D libraries** Warp3D and MiniGL are not in FE U3. MiniGL went from 1.4 in 4.0 to 2.24 in FE U2. Warp3D had the versions below. For the last one the log states more stencil operations. Its drivers for the R100 and R200 families, `Warp3D_Radeon` 53.23 and `Warp3D_R200` 53.30, got a full set of stencil functions, compressed textures (DXT) and a depth buffer of 16 bits as an option.[^logw3d] See [Warp3D](../07_3d/warp3d.md) and [MiniGL](../07_3d/minigl.md).
 
 | | 4.0 | 4.1 U2 | U3 | U5 | FE | FE U1 |
 |---|---|---|---|---|---|---|
@@ -218,11 +218,11 @@ A click on the gadget arrives as `IDCMP_CLOSEWINDOW` with the value 1 in `Code`.
 | FE U2 | 54.28 (3.12.2019) | image `TABCLOSEIMAGE`; one workaround |
 | FE U3 | 54.33 (16.5.2025) | the three additions; fallback mode; pointer images; one crash |
 
-**54.26** repaired the lock-up listed under [Fixed Defects](#fixed-defects), and a false `MENUPICK` that came when a parent item was selected after a sub-item. The log also names native modes that are redirected at boot on Classic machines.
+**54.26** repaired the lock-up listed under [Fixed Defects](#fixed-defects), and a false `MENUPICK` that came when a parent item was selected after one of its sub-items had been highlighted. On Classic machines, native display modes are now redirected to the graphics card during boot, as the BootVGA mode intends; before, they were not.[^logint]
 
 **54.28** works around remains of the border that appeared when a hidden window was sized. The file ships with debug symbols.
 
-**54.33** falls back to the mode `BOOTVGA`, accepts colored pointer images, and no longer crashes through an invalid friend bitmap.
+**54.33** falls back to the mode `BOOTVGA` if no other mode works during boot, uses the colored pointer images of AISS instead of the monochrome ones, and no longer crashes through an invalid friend bitmap.
 
 ## Console
 
@@ -236,24 +236,25 @@ A click on the gadget arrives as `IDCMP_CLOSEWINDOW` with the value 1 in `Code`.
 | 4.1 U2 | 53.1 | 53.1 | – |
 | FE | 53.83 | 53.72 | no change log found |
 | X5000 disc, FE U1 | 53.99 | 53.78 | scrolling back stops the output |
-| FE U2 | 53.105 | 53.82 | three repairs, see below |
+| FE U2 | 53.105 | 53.82 | repairs, see below |
 | FE U3 | 53.130 (8.9.2024) | · | the longest list of any module in this article |
 
 Between 4.1 U2 and FE both modules went up by more than 70 revisions, and no text about this step was found.[^versions]
 
-FE U2 repaired the release of the wrong mutex, the handling of several commands separated by line feeds, and "Save History", which lost the last line.
+In FE U2, console.device 53.105 repaired the release of the wrong mutex, the text position when the cursor stood on an empty last line, and "Save History", which lost the last line. con-handler 53.82 accepts several commands separated by line feeds in one input, which only the 68k version could do before.[^logcon2]
 
 ### The Console of FE Update 3
 
 By the change log, 53.130 brings much that is new:
 
-- **Windows and tabs:** menus, buttons to close tabs, own tab labels, a list of all units, a jump between screens, backdrop windows, and `ForceVisible`.
+- **Windows and tabs:** menus, buttons to close tabs, own tab labels, a list of all units in the window, a jump between screens, backdrop windows, and `ForceVisible`, which keeps the top left corner of a new window on the screen. The log of FE U2 already mentions a jump between screens, with a repair.
 - **Text:** blink and strike-through, a palette by an escape sequence, and the default font from the preferences.
 - **Limits:** 64 shells per window, and a ring buffer of 4096 instead of 256 bytes.
+- **For programs:** the flag `IOF_WAIT_WRITE` for better synchronization with the writing task, and queries for the cursor position and the state of the screen.
 
 Some habits change with it. Next and previous tab are now right Amiga and `>` or `<`, no longer Alt-Tab. The close button is on the left, and the scroll wheel works only over the window. The history can be saved as nothing, the current buffer or the whole session.
 
-The repairs concern crashes when resizing, when iconifying during output, and when shrinking below the minimum. Lock-ups are fixed that came when shells opened and closed quickly, and deadlocks with Intuition. Cursor, highlighting, and cut and paste were corrected, too.
+The repairs concern crashes when resizing, when iconifying during output, when shrinking below the minimum, and after lines were deleted. Lock-ups are fixed that came under high load or when shells opened and closed quickly, and deadlocks with Intuition. Cursor, highlighting, cut and paste, and problems with `C:Ed` and with scripts of Directory Opus were corrected, too.[^logcon3]
 
 Is it a rewrite? The size does not support the word. The executable code grew from 137,000 to 143,816 bytes, and both versions have about 420 functions. The module now uses `bitmap.image` and the images `TBImages:cancel` for the tabs, and tests for a number of 64 when a shell is added. The files `console.prefs` and `console.catalog` are not new; 53.99 and 53.105 already name them. "Extended, with many repairs" is what the evidence supports.[^console]
 
@@ -266,9 +267,9 @@ ReAction is the set of classes from which programs build their windows; the [Cla
 Two changes in `window.class` 54.14 (FE U2) matter to a program that relied on the old behavior:
 
 - `WM_RESTORE` returns FALSE if no saved position exists. Before, it always returned 1.
-- The event `WMHI_VANILLAKEY` comes at key down, not key up. It carries the character, and also works in a window without a layout.
+- The event `WMHI_VANILLAKEY` comes at key down, not key up. It carries the character instead of the key code, and also works in a window without a layout.
 
-In FE U2 the sliders and scrollers also got a workaround for programs that never send `GM_LAYOUT`. Do not rely on it: `layout.gadget` sends the method for you.
+In FE U2 the sliders and scrollers also got a workaround for programs that never send `GM_LAYOUT`. Do not rely on it: `layout.gadget` sends the method for you.[^logre]
 
 ### Other Stated Changes
 
@@ -277,8 +278,10 @@ This is what else the change logs state, as far as a program can notice it:
 | Class | Version | Change |
 |---|---|---|
 | `window.class` | 54.7 | `WA_CloseGadget` can be set back to FALSE |
-| | 54.7 | the wrong IDCMP hook could be used |
+| | 54.7 | the result of the wrong IDCMP hook could be used |
+| | 54.7 | `WINDOW_TextAttr` reaches the root gadget |
 | | 54.14 | freeze with subclasses fixed |
+| | 54.14 | saved window position of a program started in a Shell is stored under the name of the program, not of the Shell |
 | | 54.16 | `WINDOW_CopyTitle` copies the title |
 | | 54.16 | changing `WA_PubScreenName` opens the window only if it was open before |
 | `layout.gadget` | 54.8 | `PAGE_NoDispose` is obeyed |
@@ -288,15 +291,20 @@ This is what else the change logs state, as far as a program can notice it:
 | | 54.10 | `RefreshPageGadget()` crashed with a subclass of `page.gadget` |
 | `listbrowser.gadget` | 53.74 | sorting of hierarchical lists |
 | | 53.74 | crash with `LBCIA_CopyTitle` |
-| | 53.74 | comparison of strings of different length |
+| | 53.74 | strings of different length no longer count as equal when sorted |
+| | 53.74 | new: `LBCIA_SoftStyle`, `LBCIA_HorizJustify`; `LBNCA_VertJustify` now works |
 | | 53.81 | `LBRE_EDIT` was reported before the new value was stored |
 | | 53.81 | Tab ends inline editing |
-| `texteditor.gadget` | 53.32 | limits for undo as tags, higher defaults |
+| `texteditor.gadget` | 53.24 | ARexx commands with arguments |
+| | 53.32 | limits for undo as tags, higher defaults |
 | | 53.32 | method for "replace all", undone in one step |
 | `string.gadget` | 53.24 | password display no longer replaces the text buffer for a moment, which another task could see |
 | `clicktab.gadget` | 53.50 | the close button reacted beside its image |
 | | 53.50 | overflow with many tabs |
-| `speedbar.gadget` | 53.14 | button numbers of 16 bits |
+| `button.gadget` | 53.22 | keyboard shortcut was ignored together with `BUTTON_DomainString` |
+| `requester.class` | 53.20 | `REQI_ReturnEnds` and `REQS_ReturnEnds`: the Return key confirms the input |
+| `radiobutton.gadget` | 53.11 | `RADIOBUTTON_LabelPlace` |
+| `speedbar.gadget` | 53.14 | button numbers of 16 bits, `SBNA_ButtonID` |
 | `getfont.gadget` | 53.11 | default maximum height 128 |
 
 ### Class Versions
@@ -320,7 +328,7 @@ The table leaves out Updates 3 to 6. `checkbox.gadget` had 53.9 and `requester.c
 
 ### workbench.library
 
-The two updates of the Final Edition that touched Workbench changed what a user sees. FE U2 brought the menu item "Shutdown...", with soft reset, hard reset or power off. FE U3 shows "GBytes" in the title bar.
+The two updates of the Final Edition that touched Workbench changed what a user sees. FE U2 brought the menu item "Shutdown...", with soft reset, hard reset or, if the machine can do it, power off. Since FE U3 the title bar can show memory in "GBytes".
 
 | Release | Version | Stated |
 |---|---|---|
@@ -338,7 +346,7 @@ The two updates of the Final Edition that touched Workbench changed what a user 
 
 **53.62** accepts file names up to 255 characters in one structure.
 
-**53.67** adds the ARexx command `WORKBENCH.SHUTDOWN` and an order of the view by date. It repairs the directory that a default tool gets, the slow placing of icons, and errors in `OpenWorkbenchObjectA()` that went up to crashes.
+**53.67** adds the ARexx command `WORKBENCH.SHUTDOWN` and an order of the view by date. It repairs the directory that a default tool gets, the slow placing of icons when a drawer changes from names to icons, and errors in `OpenWorkbenchObjectA()` that went up to crashes.[^logwb]
 
 53.67 also contains things that its change log does not mention. New strings in the file describe a window "System Information" (CPU and bus speed, memory, vendor and product of expansion boards, with "Save report..."), and there are the texts "Check disk...", "Open root" and "Flush libraries".
 
@@ -362,14 +370,14 @@ The disk check names the program `SYS:System/NGFCheck`. No package has that prog
 The other stated changes:
 
 - **`icon.library`**, FE U2: resolves the path of the icon, needed for `APPDIR:`.
-- **`asl.library`**, FE U2: multi-assigns in the file requester. Two errors are gone: a screen could not close after a requester, and the selection was lost when the directory changed.
-- **`application.library`**, U3: "Improved notifications support", without a module name. FE U2: notifications without the program Ringhio, and they stay while the user is away.
-- **`datatypes.library`**, FE U3: repairs a memory corruption if it was opened before `AddDataTypes` ran.
+- **`asl.library`**, FE U2: multi-assigns in the file requester. Two errors are gone: a public screen sometimes could not close after a requester, and a selection of several files was lost when the contents of the drawer changed.
+- **`application.library`**, U3: "Improved notifications support", without a module name. FE U2: notifications without the program Ringhio, and they stay while the user is away. `UnregisterApplication()` now also works with `UNREGAPP_WaitForUnlock` set to FALSE; before, it freed nothing and always returned FALSE. The hotfix removed unfinished code that could disturb other programs.
+- **`datatypes.library`**, FE U1: repairs a crash with `DTST_MEMORY` objects. FE U3: repairs a memory corruption if it was opened before `AddDataTypes` ran.
 - **ScreenMode**, FE U2: 30 Hz as the lowest rate. FE U3: exact frequencies; repairs a crash that came when the last resolution was deleted.
 - **ContextMenus**, FE U3: repairs a crash in copy and paste.
 - **MUI**: version 5 since FE U1.
 
-Twice the log and the file disagree: FE U1 announces `datatypes.library` 54.7 and contains 54.6, and FE U3 announces ContextMenus "53.29" and contains 54.29.
+For the modules of this section the log and the file disagree four times: FE U1 announces `datatypes.library` 54.7 and contains 54.6, and announces `amigaguide.datatype` 53.8 and contains 53.6; FE U2 announces IPrefs 53.28 and contains 53.29, and FE U3 announces ContextMenus "53.29" and contains 54.29.[^loglib]
 
 ## How graphics.library 54.256 Copies with DMA
 
@@ -446,7 +454,7 @@ No speed was measured, because the emulated X5000 has no DMA controller.
 ## References
 
 - AmigaOS 4.1 Update 3 archive, read-me; Updates 4, 5 and 6 archives, `ReadMe.guide`
-- FE Update 1, FE Update 2 with hotfix, and FE Update 3 archives, `ChangeLog.guide`, chapters Graphics, Intuition, Console, ReAction or BOOPSI, Libraries, Preferences
+- FE Update 1, FE Update 2 with hotfix, and FE Update 3 archives, `ChangeLog.guide`, chapters Graphics, Intuition, Console, ReAction or BOOPSI, Libraries, Diskfont, Datatypes, Commodities, Preferences, Warp3D, MiniGL; IPrefs is under AmigaDOS (FE U2) and Shell Commands (FE U3)
 - Version strings and disassembly of the modules in these packages and on the discs
 - SDK 54.25: `graphics/gfx.h`, `graphics/board.h`, `intuition/intuition.h`, `classes/window.h`, `resources/fsldma.h`, `fsldmares.doc`, `intuition.doc`
 - x5000-emu, `docs/os4-defects.md` §6 and `docs/radeon.md` §7, for G1 and G2
@@ -462,12 +470,23 @@ No speed was measured, because the emulated X5000 has no DMA controller.
 - [Intuition on OS 4](../08_gui/intuition_os4.md)
 
 [^sources]: The 4.0 pre-releases, the update of July 2007, the first edition of 4.1, and 4.1 Update 1 were not available, so changes listed for "4.1 U2" can come from any of them. The archives of Updates 3 to 6 have short read-me files without version numbers; only the Final Edition updates have a change log by module.
-[^blit]: The corruption by the blit did not show in a test of the older versions, see "The Same Graphics Calls Under Three Versions".
+[^blit]: Entries of the modules named in the table: FE Update 1, chapters Graphics and Intuition; FE Update 2, chapters Console, Graphics and ReAction; FE Update 3, chapters Graphics and Libraries (workbench.library). The corruption by the blit did not show in a test of the older versions, see "The Same Graphics Calls Under Three Versions".
 [^open]: Contents of the packages; I1 (one run) and G4 tried on the emulated X5000 with FE U3. That G2 has no effect is our conclusion.
 [^dma]: Disassembly of `graphics.library.kmod` 54.256; 54.226 and 54.248 contain no such code. Link addresses: init function 0x01001C68, handler task 0x010BA608, copy functions 0x010B22C0 (RAM to video memory), 0x010B2524 (video memory to RAM), 0x010B2854 (inside video memory), 0x01072FB0 and 0x01073160 (rectangles), loop over the rows 0x01072F50. In the emulator the start-up reports that DMA is not available.
 [^limits]: Conditions in the copy functions for the P50XX. The missing test of the flag is at 0x0107316C. The reason for the low limit is our conclusion.
 [^gfx]: Versions from the strings of the files, slots from the length of the function table; 218 and 219 were also read in running systems. The tag for free video memory is in SDK `graphics/board.h`. That a newer RadeonHD driver brings the modes back is our conclusion.
 [^tests]: FE U1 (graphics.library 54.226), FE U2 (54.248) and FE U3 (54.256). `GCTRL_GetUseDMA` can only be FALSE there, because the emulator has no controller.
+[^cgx]: Change log of FE Update 2, entries getcolor.gadget 53.11, gradientslider.gadget 53.7, listbrowser.gadget 53.74, penmap.image 53.6, scroller.gadget 53.16, printer.device 53.2, animation.datatype 53.3, popupmenu.library 53.14, screenblanker.library 53.7, workbench.library 53.62 and AmiDock 53.43.
+[^log248]: Change log of FE Update 2, entry graphics.library 54.248, for this section. The tag is in SDK `graphics/board.h`.
+[^log256]: Change log of FE Update 3, entry graphics.library 54.256, for this section.
+[^logdrv]: Change logs of FE Update 1 (PCIGraphics.card 53.15, ATIRadeon.chip 53.29), FE Update 2 (PCIGraphics.card 53.18) and FE Update 3 (SiliconMotion502 53.12), chapter Graphics; read-me of Update 4.
+[^logw3d]: Change log of FE Update 1, chapter Warp3D; MiniGL 2.24 from the log of FE Update 2.
+[^logint]: Change logs, entries intuition.library 54.26 (FE Update 1), 54.28 (FE Update 2) and 54.33 (FE Update 3), for these three paragraphs.
+[^logcon2]: Change log of FE Update 2, chapter Console.
+[^logcon3]: Change log of FE Update 3, entry console.device 53.130, for this list and the two paragraphs after it. The flag is in SDK `devices/console.h`.
+[^logre]: Change log of FE Update 2, entries window.class 54.14, slider.gadget 53.17 and scroller.gadget 53.16. For the table below: chapter ReAction in the logs of FE Update 1 and 2, chapter BOOPSI in that of FE Update 3, under the class and version of each row. The log of FE Update 1 writes `windows.class`.
+[^logwb]: Change logs, entries workbench.library 53.62 (FE Update 2) and 53.67 (FE Update 3).
+[^loglib]: Change logs under the name of each module; the hotfix has a log of its own with application.library 53.30.
 [^versions]: Version strings of the files in the packages and on the discs, against the change logs.
 [^intuition]: SDK `intuition/intuition.h` and `intuition.doc/OpenWindowTagList`; the first version in a package is 54.33. The two tags were tried under 54.26, 54.28 and 54.33 on the emulated X5000; in 54.33 the flag is set at 0x0108ED14. The leak is our conclusion. Slots counted in the files from 4.0 on, and read in the running systems with 54.26 to 54.33.
 [^console]: Compared in the code of 53.105 and 53.130; the test for 64 is at 0x01021C10. Only 19 functions are identical, but the file was also built with another compiler, so this number is no measure of the edits.

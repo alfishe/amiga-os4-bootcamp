@@ -35,13 +35,13 @@ If you are deciding on an update: USB, encryption and sockets gained most in FE 
 
 ## Fixed Defects
 
-By the change logs:
+As stated in the change logs; the last column names the entry:
 
 | Defect | Fixed in |
 |---|---|
 | Crash at a warm restart in the USB disk driver | massstorage.usbfd 53.83, FE U1 |
 | Crash of the OHCI and UHCI drivers when a device is removed during a transfer | 53.22 and 53.15, FE U2 |
-| X5000/40: keyboard and mouse did not work on the internal USB | ehci.usbhcd 53.26, FE U2 |
+| X5000/40: keyboard and mouse did not work on the internal USB. The driver sets up the port itself and, as a workaround, repeats failed transfers; the log expects a newer U-Boot to correct the port, too | ehci.usbhcd 53.26, FE U2 |
 | Error in the write-through mode of the block cache, called "serious" by its author | diskio.library 53.21, FE U2 |
 | Lock-ups of the serial driver on the X5000 | serial.device 54.6, FE U2 |
 | Network drivers kept waiting requests at `S2_OFFLINE` and reported wrong event codes | four Ethernet drivers, FE U3 |
@@ -90,9 +90,9 @@ A dot means that the package has no newer file. "X5000" marks a version on the X
 |---|---|
 | 4.1 U3 | USB 2.0. On the Sam460ex EHCI and OHCI cannot work at the same time because of an error in the chip; EHCI wins |
 | 4.1 U4 | "Fixed several USB issues" |
-| FE U1 | EHCI: PCI cards were ignored on machines with a built-in controller. Mouse: one kind of Logitech receiver. OHCI: packets of length zero |
-| FE U2 | stack: new interface to the host controller drivers (version 2), functions for isochronous transfers, single drivers can be stopped with `USBCtrl`, restart although programs hold locks, new detach logic, log switches. EHCI: soft retries for slow devices. Hub: power returns after an overcurrent. Mass storage: disks that report a failed inquiry although it succeeded |
-| FE U3 | EHCI: isochronous transfers, error recovery for USB 1 devices. Stack: tracing, several products per driver description. HID (human interface devices): keyboards that report any number of keys, tablets. Mass storage: more sectors per track if the cylinder number is too large; two ports were freed twice |
+| FE U1 | EHCI: PCI cards were ignored on machines with a built-in controller that is not a PCI device, such as the Sam460ex. Boot mouse driver: one kind of Logitech receiver. OHCI: packets of length zero |
+| FE U2 | stack: new interface to the host controller drivers (version 2), functions for isochronous transfers, single drivers can be stopped with `USBCtrl`, restart although programs hold locks, new detach logic, log switches; a possible deadlock when the alternate setting of an interface changes is gone. EHCI: soft retries for slow devices. Hub: power returns after an overcurrent. Mass storage: a workaround for disks that report a failed inquiry although it succeeded. MIDI: works better behind a hub |
+| FE U3 | EHCI: isochronous transfers, error recovery for USB 1 devices, speed. OHCI and UHCI: faster on the X5000. Stack: tracing, several pairs of vendor and product number in one function driver. HID (human interface devices): keyboards that report any number of keys, tablets. Mass storage: more sectors per track if the cylinder number is too large; two ports were freed twice |
 
 ### USB Stack Crash on Long Lines in `fdclasses`
 
@@ -137,7 +137,7 @@ FE U3 brought a switch that its change log does not mention. `VALIDATEIO` makes 
 | `LOG_ATTACHMENT`, `LOG_HCDCALLS`, `LOGTOSERIAL` | FE U2 | more log lines; the last one sends them to the serial port. In U-Boot: `usbsys_log_attachment`, `usbsys_log_hcdcalls`, `usbsys_log_toserial` |
 | `VALIDATEIO` | FE U3 | checks the memory pages of the buffer of a request and rejects invalid ones. In U-Boot: `usbsys_validateio` |
 
-The switches are environment variables below `usb/system/`, for example `ENV:usb/system/VALIDATEIO`; the value 1 turns them on.
+The switches are environment variables below `usb/system/`, for example `ENV:usb/system/VALIDATEIO`; the value 1 turns them on. The U-Boot variables of the three switches of FE U2 already work while the system boots; once the stack has started completely, the environment variable takes precedence if it exists.
 
 ## Storage
 
@@ -147,13 +147,13 @@ FE U3 contains no disk driver, no mounter.library and no diskio.library. Everyth
 
 | Driver | Course | Stated |
 |---|---|---|
-| Silicon Image 0680, 3112, 3114, 3512 | 4.1 U2: 53.3; U3: 53.8; U5: 53.15; FE: 53.20; FE U2: 53.22 | U5: UDMA by default, except on AmigaOne XE and Micro. FE U2: base address from the resource range instead of the PCI register; memory leak |
+| Silicon Image 0680, 3112, 3114, 3512 | 4.1 U2: 53.3; U3: 53.8; U5: 53.15; FE: 53.20; FE U2: 53.22 | U5: UDMA by default, except on AmigaOne XE and Micro. FE U2: base address from the resource range instead of the PCI register, which gives the address on the bus; memory leak |
 | `a1ide`, `peg2ide`, `it8212ide`, `lsi53c8xx` | from U3: 53.8; U5: 53.15; later: 53.22 | as above |
 | `sb600ide`, `sb600sata` (X1000) | `sb600ide` U6: 53.15; both FE U2: 53.22 | as above |
 | `sam460sata.device` | U3: 53.8; U5: 53.15; FE: 53.20; FE U2: 53.22 | – |
 | `p5020sata.device`, from FE U2 `p50x0sata.device` | X5000 disc: 54.69; FE U2: 54.79 (16.1.2020) | new name; A1222; coherent memory for descriptors; change of media reported to file systems; wrong queue length for ATAPI commands |
 | `diskio.library` | FE: 53.14; FE U2: 53.21 | write-through error; flush without a valid request |
-| `mounter.library` | FE: 53.2; FE U1: 53.19; FE U2: 53.20 | FE U1: "stability fixes". The code of 53.20 is practically that of 53.19 |
+| `mounter.library` | FE: 53.2; FE U1: 53.19; FE U2: 53.20 | FE U1: "stability fixes". FE U2: media without partitions, such as floppies, may again use a unit number that exists; the code of 53.20 is practically that of 53.19 |
 | `ramdrive.device` | 52.4; 52.6; FE U2: 54.1 | 64-bit commands, so that it can carry SFS or NGFS |
 | Media Toolbox and `SP_Engine` | 4.1 U3: SP_Engine 53.10; FE: 53.13; FE U1: 53.14 with Media Toolbox 53.4 | FE U1: more than 2 TB |
 
@@ -171,10 +171,10 @@ None of these files is in FE U3. The catalog with measured limits is in [File Sy
 | NTFileSystem3G | FE: 53.32; FE U2: 54.5 | FE U2: NTFS-3G of 2016; crash when the same partition was formatted twice; needs filesysbox.library 54.3 |
 | `filesysbox.library` | FE: 53.38; FE U2: 54.9 | FE U2: 32-bit user numbers; new files get the protection 775 instead of 700 |
 | CrossDOSFileSystem | 52.3; 4.1 U2: 53.3; U3: 53.7; FE: 53.11 | – |
-| `ram-handler` | 52.2; 53.2; U3: 53.3; FE: 53.171; X5000 disc, FE U1: 53.172; FE U2: 54.24 | FE U2: faster count of used blocks; `Inhibit()` works; no hard link loops; names with colon or slash refused |
-| `env-handler` | 52.2; FE: 54.5; FE U2: 54.18 | – |
+| `ram-handler` | 52.2; 53.2; U3: 53.3; FE: 53.171; X5000 disc, FE U1: 53.172; FE U2: 54.24 | FE U2: faster count of used blocks; `Inhibit()` always works; hard links to drawers may not form a loop; names with colon or slash refused |
+| `env-handler` | 52.2; FE: 54.5; FE U2: 54.18 | FE U2: write protection also holds when the size of a file is changed; names with colon or slash refused |
 | `appdir-handler` | FE U2: 54.17 | was a part of dos.library, now a file |
-| `ssh2-handler` | FE U2: 53.12 | new: SFTP. Its change log names AmiSSL 4 as a requirement, but the package contains no AmiSSL |
+| `ssh2-handler` | FE U2: 53.12 | new: SFTP. The change log says that it uses AmiSSL 4, but the package contains no AmiSSL |
 
 ## Network
 
@@ -209,6 +209,8 @@ if (list == NULL)
 
 In 4.370 itself, set `ai_socktype`, and pass the port as a number. `SBTC_HAVE_GETHOSTADDR_R_API` is another test: 4.307 does not know the tag, 4.370 answers TRUE.
 
+The C library allows for older versions, too: by the change log, newlib.library 53.87 of the same update has a substitute for a missing or broken `gethostbyname_r()` in bsdsocket.library.[^newlib]
+
 Whether a version between the two, published elsewhere, has the functions is not known. Eighteen slots of 4.370 still share one function, but none of the six above. More on versions: [bsdsocket.library](../10_networking/bsdsocket.md#functions-without-code).
 
 ### Roadshow
@@ -224,13 +226,13 @@ Whether a version between the two, published elsewhere, has the functions is not
 
 ### Ethernet Drivers
 
-A protocol stack notices that a card went offline when the driver returns its waiting requests. Until FE U3, the four drivers in the first rows kept them. Now `S2_OFFLINE` returns them, `S2_ONLINE` and `S2_OFFLINE` set `ios2_WireError`, and `S2_ONEVENT` requests can be aborted, as the standard asks; see [SANA-II Network Drivers](../10_networking/sana2_drivers.md#keeping-requests-on-s2_offline).
+A protocol stack notices that a card went offline when the driver returns its waiting requests. Until FE U3, the four drivers in the first rows kept them. By the change log, `S2_OFFLINE` now returns them, `S2_ONLINE` and `S2_OFFLINE` set `ios2_WireError` correctly, and the aborting of `S2_ONEVENT` requests on exit is repaired; see [SANA-II Network Drivers](../10_networking/sana2_drivers.md#keeping-requests-on-s2_offline).
 
-FE U2 had worked on the speed of the two Realtek drivers. Outgoing packets are kept in a list of their own, and interrupts are masked while one is handled, which the log calls "a nice speed increase". It also cured an error: packets after the first one of a burst were not offered to the reader of unknown packet types.
+FE U2 had worked on the speed of the two Realtek drivers. Interrupts are now masked while one is handled, so that the task of the driver gets through all waiting packets, which the log calls "a nice speed increase". It also cured an error: after the first accepted packet of a burst, the others were not offered to the reader of unknown packet types.[^logeth]
 
 | Driver | Course | Stated |
 |---|---|---|
-| `rtl8139.device` | FE: 53.4; X5000 disc: 53.5; FE U2: 53.6; FE U3: 53.11 | see above; FE U3 also: receive pointer after an error |
+| `rtl8139.device` | FE: 53.4; X5000 disc: 53.5; FE U2: 53.6; FE U3: 53.11 | see above; FE U3 also: receive pointer after an error, error code of `S2_ONEVENT` |
 | `rtl8169.device` | FE: 53.4; X5000 disc: 53.5; FE U2: 53.6; FE U3: 53.9 | see above; FE U3: PCI Express chips 8168, 8111, 8411 |
 | `rtl8029.device` | 52.6; 4.1 U2: 53.2; X5000 disc: 53.5; FE U3: 53.6 | FE U3 only |
 | `via-rhine.device` | FE: 53.5; X5000 disc: 53.6; FE U3: 53.7 | FE U3 only |
@@ -252,7 +254,7 @@ Without FE U3 or a separate AmiSSL, a system cannot be expected to open a curren
 
 ## Audio
 
-The core of AHI is from 2005, and only the drivers around it changed. FE U3 has no audio module except the MIDI driver for USB. For the CMI8738 the author of the change wrote that Classic machines were not checked. See [Sound](../09_devices/ahi_audio.md).[^versions]
+The core of AHI is from 2005, and only the drivers around it changed. FE U3 has no audio module except the MIDI driver for USB. For the CMI8738 the author of the change wrote that the driver still has to be checked on Classic machines. Playback of sound files gained in FE U2: `sound.datatype` 53.7 plays with a higher priority, so that sound continues under full CPU load, and works again on Classic machines. See [Sound](../09_devices/ahi_audio.md).[^versions]
 
 | Module | Course | Stated |
 |---|---|---|
@@ -261,8 +263,8 @@ The core of AHI is from 2005, and only the drivers around it changed. FE U3 has 
 | `audio.device` | 52.1; 4.1 U2: 53.2; FE for Pegasos II, Sam460ex and X5000: 53.3 | – |
 | `sm502.audio` (Sam460ex) | U5: 6.3; FE: 6.5 | U5: new, for the AmigaOne 500. The read-me of U3 already names a sound driver for the Sam460ex, but its archive has none |
 | `cmi8738.audio` | FE: 5.17; X5000 disc: 5.18 | FE U2: polling with a timer instead of interrupts on Sam boards |
-| `cs4281.audio` | FE: 5.5; X5000 disc: 5.7 | FE U2: "actually works again" |
-| `camd.library` (MIDI) | U5: 53.2; FE: 53.6; FE U2: 53.7 | U5: new in the OS; FE U2: two receive hooks |
+| `cs4281.audio` | FE: 5.5; X5000 disc: 5.7 | FE U2: repaired "to actually work again" |
+| `camd.library` (MIDI) | U5: 53.2; FE: 53.6; FE U2: 53.7 | U5: new in the OS; FE U2: `MIDI_RecvHook` and `MIDI_PartHook`, which call a program for incoming data and for changes of the participants |
 
 ## Input and Ports
 
@@ -273,9 +275,9 @@ A touch screen, or the tablet of a virtual machine, may behave differently after
 | `input.device` | 52.2; 53.3; U5: 53.4; FE: 53.5; FE U2: 53.6 | – |
 | `keyboard.device` | 52.1; U3: 53.5; U5: 53.10; FE: 53.11; X5000 disc: 53.12 | U3: keyboards of the AmigaOne with exchangeable Alt and Amiga keys |
 | `AmigaInput.library` | 52.2; 4.1 U2: 53.1; FE: 53.3; FE U2: 53.4 | – |
-| `Generic_USB.driver` | 52.1; 4.1 U2: 53.3; FE U3: 53.9 | devices with an unequal number of X and Y axes; several buttons with one number; crash with an empty product name |
+| `Generic_USB.driver` | 52.1; 4.1 U2: 53.3; FE U3: 53.9 | devices with an unequal number of X and Y axes; several buttons or axes with one number; crash with an empty product name |
 | `Generic_Mouse.driver` | 52.1 in all packages | – |
-| AmigaInput preferences | 52.5; 4.1 U2: 53.10; FE U2: 53.13; FE U3: 53.14 | FE U3: crashes with the driver "none" and with missing units |
+| AmigaInput preferences | 52.5; 4.1 U2: 53.10; FE U2: 53.13; FE U3: 53.14 | FE U2: the last entry of the lowlevel list was missing. FE U3: crashes with the driver "none" and with missing units |
 | Input preferences | FE U2: 53.6 | exchange of Alt and Amiga keys is on by default from the X5000/20 on |
 | `serial.device` | 52.1; FE: 53.9; X5000 disc, FE U1: 54.1; FE U2: 54.6 | FE U1: Pegasos II. FE U2: PCI cards with 16C550 chips; A1222; handshake errors; crash at expunge |
 | `timer.device` | 52.4; 53.1; FE: 53.2; FE U2: 53.4 | A1222 |
@@ -302,7 +304,7 @@ Quote the version of the file, not of the log, in a bug report. For the modules 
 ## References
 
 - AmigaOS 4.1 Update 3 archive, read-me; Updates 4, 5 and 6 archives, `ReadMe.guide`
-- FE Update 1, FE Update 2 with hotfix, and FE Update 3 archives, `ChangeLog.guide`, chapters USB, Devices, Handlers, RAM Disk, Networking, Libraries, Preferences
+- FE Update 1, FE Update 2 with hotfix, and FE Update 3 archives, `ChangeLog.guide`, chapters USB, Devices, Kickstart (CDFileSystem, env-handler), Handlers, RAM Disk, Networking, Libraries, Preferences, System (Media Toolbox, Mounter), AmigaDOS (SATAControl)
 - FE Update 3 archive, `Documentation/Roadshow`
 - SDK 54.25: `usbfd.doc`, `usb/system.h`, `interfaces/usbsys.h`, `interfaces/bsdsocket.h`
 
@@ -322,6 +324,8 @@ Quote the version of the file, not of the log, in a bug report. For the modules 
 [^icon]: Disassembly of both versions: 53.22 at 0x010017FC, 53.31 at 0x010013E0 to 0x01001454 (link addresses). Both results observed with the same icon on the emulated X5000. With the icon removed, one start went through: "...FD infos read", then "USB stack fullbooted". Which drivers are lost is our conclusion.
 [^iso]: Slot counts from the running systems and, for FE U3, from the file; the messages are strings in the drivers. That nothing carries the transfers in FE U2 is concluded from the missing messages.
 [^switches]: Change log of FE U2 for the first three switches and the value 1; names read in the file. `VALIDATEIO` from the disassembly of `usbsys.device` 53.31, 0x010060E8; what it cannot find follows from that code.
+[^newlib]: Change log of FE Update 3, entry newlib.library 53.87; not tried.
+[^logeth]: Change logs, entries rtl8139.device and rtl8169.device 53.6 (FE Update 2, chapter Devices) and the four drivers in FE Update 3, chapter Networking. The log writes `S2_EVENT`; the command is `S2_ONEVENT` in SDK `devices/sana2.h`.
 [^versions]: Version strings of the files in each package, against the change log of the same archive.
 [^storage]: Version strings of the files in each package. The old SATA driver was loaded on the disk used for the FE U3 tests on the emulated X5000.
 [^resolver]: Tried on the emulated X5000 with FE U1 (4.307) and FE U3 (4.370); the slots also read in FE U2, the code in both files. The files of 4.0, 4.1 U2 and 4.1 U4 (4.289, 4.292, 4.302) have the same stub in the same six slots.

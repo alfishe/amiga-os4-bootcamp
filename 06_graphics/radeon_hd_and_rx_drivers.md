@@ -324,7 +324,7 @@ A crash or freeze appears in the task that happened to call the driver. The driv
 - amiga-news.de, RadeonRX 2.12, January 11, 2023: <https://amiga-news.de/en/news/AN-2023-01-00049-EN.html>
 - amiga-news.de, RadeonHD V5, September 21, 2022: <https://amiga-news.de/en/news/AN-2022-09-00076-EN.html>
 - amiga-news.de, RadeonHD 5.20 for the Sam460, April 5, 2024: <https://amiga-news.de/en/news/AN-2024-04-00014-EN.html>
-- Amiga wiki, "RadeonHD": <https://wiki.amiga.org/radeonhd> (the page that the driver's Readme names; no claim here rests on it)
+- Amiga wiki, "RadeonHD", archived copy: <https://web.archive.org/web/20251208161156/https://wiki.amiga.org/index.php?title=RadeonHD> (the page that the driver's Readme names; no claim here rests on it)
 
 ## See Also
 

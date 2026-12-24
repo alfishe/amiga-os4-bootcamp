@@ -91,7 +91,7 @@ The new errors in this group have a pattern: F9, F10, N3 and U1 each came along 
 
 | ID | Defect | FE U1 | FE U2 | FE U3 | Verdict |
 |---|---|---|---|---|---|
-| [L1](../13_diagnostics/known_defects.md#l1-missing-shared-object) | missing shared object ends in a guru | present | – | not seen | stated as fixed in elf 54.5 |
+| [L1](../13_diagnostics/known_defects.md#l1-missing-shared-object) | missing shared object ends in a guru | present | – | not seen | stated as fixed in FE U3 (the log says elf 54.4, the file is 54.5) |
 | [L2](../13_diagnostics/known_defects.md#l2-libzso1-is-missing) | `libz.so.1` missing | disk of 2021 | stated: links reset | installer makes the links | fixed by the installers |
 | [F1](../13_diagnostics/known_defects.md#f1-ram-disk-and-4-gib-offsets) | seek beyond 4 GiB in `RAM:` | present, handler 53.172 | present, 54.24 | present, same file | **open** |
 | [F2](../13_diagnostics/known_defects.md#f2-foreach) | `ForEach` without `STEP` | present, 53.3 | same file as FE U3 | present, 53.4 | **open**; the cause is known now |
@@ -185,6 +185,8 @@ These are not errors of the new version. A program that relied on the old behavi
 | FE U2 | dos.library interface four slots shorter ([why](kernel_dos_history.md#why-the-interface-became-shorter)) | a call behind the end of the table |
 | FE U2 | ARexx port of the notifications renamed to `NOTIFYA` | old scripts find no port |
 | FE U2 | `C:Info` needs the colon in a device name | scripts stop |
+| FE U2 | `C:Assign` no longer accepts `DISMOUNT` | the command only prints that the option is obsolete |
+| FE U2 | window.class: key events with characters (`WMHI_VANILLAKEY`) come when the key goes down, not when it goes up | code that waited for the release reacts earlier |
 | FE U3 | `HexToLong()` returns −1 for a value above 32 bits; before, it dropped the first digits, so that "123456789" gave 9 and 0x23456789. Leading zeros do no harm | value 0 instead of a wrong value |
 | FE U3 | timesync.library: the tag `RS_ERRSTR` only returns NULL since 53.10; FE U2 has 53.8, FE U3 53.11. The header renames it to `RS_ERRSTR_OBSOLETE` | an old program gets no error text, and its source does not compile with SDK 53.34 or later |
 | FE U3 | Shell tabs: right Amiga with `<` or `>`, not Alt-Tab | habit |
@@ -199,22 +201,25 @@ A line such as "broken since" in a change log tells which release had an error, 
 | Broken in | Module | Error | Repaired in |
 |---|---|---|---|
 | exec 53.80 | memory allocator on BlizzardPPC | crashes, instability | FE U2, 54.28 |
-| window.class 51.12 | background fill of a subclass | freeze when the window opens | FE U2, 54.14 |
+| loader 53.6 | caches not flushed before the loaded code starts | the boot stops on the Pegasos II and the AmigaOne | FE U2, 54.2 |
+| window.class 51.12 | background fill of a subclass | freeze when the window opens, if the GUI preferences set no background picture | FE U2, 54.14 |
+| diskfont.library 53.8 | not described | `.otag` files could appear twice | FE U1, 53.9 |
 | filesysbox.library 53.29 | path buffers made too small | memory overwritten in `FbxUpdatePaths()` | FE U2, 54.9 |
 | textclip-handler 53.2 | wrong field of the file handle used | not described | hotfix, 53.4 |
 | application.library 53.29 | unfinished code was shipped | trouble with some programs | hotfix, 53.30 |
 | Console preferences 53.23 | old icon stays behind | cosmetic | FE U2, 53.28 |
 | mounter.library before 53.20 | a rule for floppy-like media was lost when the library was split off | an existing unit number was not used for such media | FE U2, 53.20 |
 | newlib.library before 53.61 | test for a feature of bsdsocket.library | sockets did not open with older versions of that library | FE U2, 53.61 |
-| graphics.library before 54.248 | change in `GetBitMapAttr()` for the pixel format | "some problems" | FE U2, 54.248 |
+| graphics.library, the version before 54.248 | a change that is not described; `AttemptBitMapExtra()` now reads the pixel format without `GetBitMapAttr()` | "some problems" | FE U2, 54.248 |
+| graphics.library since about 2005 (the log speaks of 15 years) | comparison of fonts by the aspect ratio of the screen | `OpenDiskFont()` returned a font that was already open although its aspect ratio was wrong; in 3.x this worked | FE U2, 54.248 |
 | system disk of the X5000 | `libpng12.so` | file was broken | FE U2 |
-| dos.library between 54.112 and 54.136 | restructuring of paths | wrong object names in notifications | 54.136 |
+| dos.library, "recent restructuring", version not named | object names with paths relative to the root | malformed names in notifications | FE U3, 54.136 |
 | dos.library 54.112 (hotfix) | the internal check `Memory_Readable()` was narrowed to pages that the user may write | read-only memory probably counted as unreadable | FE U3, 54.136 |
-| dos.library, "introduced earlier" | soft links to drawers | not resolved | 54.136 |
+| dos.library, "introduced earlier" | soft links to drawers | not resolved | FE U3, 54.136 |
 | SDK, early V53 | macro `EXD_IS_SOFTLINK` tested unassigned bits | `ExamineDir()` seems to return wrong types | worked around in dos 54.112 and 54.136 |
-| string.gadget 53.22 | cursor at the end of the text | wrong width | FE U3, 53.24 |
+| string.gadget, the version before 53.24 (FE U2 has 53.22) | cursor at the end of the text | sometimes a wrong width | FE U3, 53.24 |
 
-The first row hit Classic owners hardest. The FE U1 archive of 2016 contains exec 53.89, and the correction came with 54.28 in 2020.
+The error on the BlizzardPPC hit Classic owners hardest. The FE U1 archive of 2016 contains exec 53.89, and the correction came with 54.28 in 2020.
 
 The row about `EXD_IS_SOFTLINK` concerns you as a developer, because the macro is compiled into programs. A program that was built with the old SDK keeps the error, and the library only hides it. Build again.
 
@@ -261,11 +266,11 @@ In elf, intuition, console, ehci and hub no proven new error was found. That is 
 [^k1]: Seen once on the emulated X5000 with the 54.57 debug kernel.
 [^k2]: Stock kernels: 0x010538E4 and 0x01053DC0 in 54.30, 0x010569F4 and 0x01056ED0 in 54.57; the alert at 0x01056B40. The log is from the emulated X5000.
 [^reports]: Two jumps to address 0 in a trap handler on the emulated X5000 with 54.30. The text "No Disassembly" is in the debug kernels 54.30 and 54.57, not in 53.89.
-[^second]: Tested on the emulated X5000: L1 (two test programs with 54.5, no control run with the old library), F1, F2, F5 to F9, N1, N3, U1 and U2. Also read in the code: F2, F9 (53.172 and 54.24), F10 and U1. The repair of F10 is stated in the autodoc, `dos.doc`; the links of L2 were read in the installer.
+[^second]: The repair of F5 is probably the entry of dos.library in the log of FE Update 2 about soft-linked files in the root of a vector-port file system. Tested on the emulated X5000: L1 (two test programs with 54.5, no control run with the old library), F1, F2, F5 to F9, N1, N3, U1 and U2. Also read in the code: F2, F9 (53.172 and 54.24), F10 and U1. The repair of F10 is stated in the autodoc, `dos.doc`; the links of L2 were read in the installer.
 [^third]: Tested on the emulated X5000. I1 with 54.28 and 54.33 in one run each. That G2 has no effect with exec 54.30 is our conclusion.
 [^proven]: All but the last were seen on emulated machines, K8 with 54.30 and K9 with 54.57; all but the HID driver were also read in the code. `MutexAttempt()` is stated in the change log of the hotfix and was read in the code.
 [^usbsys]: Read in the disassembly of both versions, twice and independently. The boot log is from one start of the emulated X5000 with exec 54.57. The motive of the author is our conclusion.
 [^hid]: One start of the emulated X5000 with the icon of U1 removed; the driver crashed twice, and the log line before says that the library could not be opened. The new driver crashed on kernel 54.30 as well, so the kernel is not the reason.
-[^behavior]: `ReleaseSemaphore()` by the change log and the code; the empty slots by the code; the dos interface and `HexToLong()` tried with dos 53.158, 54.112 and 54.136; `RS_ERRSTR` from SDK `libraries/timesync.h`; the rest from the change logs. The comparison of dos.library had 72 result lines.
-[^logs]: Change logs of FE Update 2, its hotfix and FE Update 3. The effect of `Memory_Readable()` is concluded from the entries of both logs. The soft links were tried on the emulated X5000.
+[^behavior]: `ReleaseSemaphore()` by the code; the change log of the hotfix says only that the check for a corrupt semaphore was fixed; the empty slots by the code; the dos interface and `HexToLong()` tried with dos 53.158, 54.112 and 54.136; `RS_ERRSTR` from SDK `libraries/timesync.h`; the rest from the change logs. The comparison of dos.library had 72 result lines.
+[^logs]: Change logs of FE Update 1 (diskfont.library), FE Update 2, its hotfix and FE Update 3, each under the name of the module; the loader under Kickstart, `libpng12.so` under Shared Objects, the Console preferences under Preferences. The log of FE Update 2 gives only the last version of a module, so the correction can be in an earlier one that was never released. The log used here is that of January 2021, which names exec 54.30; that the BlizzardPPC error was repaired by 54.28 follows because the log of the hotfix does not have it. The effect of `Memory_Readable()` is concluded from the entries of both logs. The soft links were tried on the emulated X5000.
 [^suspicions]: Comparison by function, which finds differences, not errors. The wait for the second-level cache is at 0x01003ED8 in kernel 54.57; the DMA task and the port reset were read in the code.

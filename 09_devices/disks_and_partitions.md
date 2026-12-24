@@ -436,7 +436,7 @@ If you write a new table while partitions of the old one are mounted, the DOS de
 | Where the file system code comes from | Kickstart modules and `L:` | also from `FSHD` and `LSEG` blocks of the disk | kernel modules, FUSE |
 | Name of a partition | from the RDB, or made from prefix, unit and letter | from the RDB | `/dev/sda1`, plus UUID and label |
 | Mounting | automatic | automatic for RDB disks, `Mount` for others | `/etc/fstab`, udisks |
-| Taking away | `C:Dismount` removes the DOS device | `Assign DH0: DISMOUNT` only takes the name from the list | `umount` |
+| Taking away | `C:Dismount` removes the DOS device; `Assign` has [no `DISMOUNT` any more](../16_updates/kernel_dos_history.md) since FE Update 2 | `Assign DH0: DISMOUNT` only takes the name from the list | `umount` |
 
 What this means for habits from the other systems:[^assign]
 

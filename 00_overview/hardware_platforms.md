@@ -213,7 +213,7 @@ QEMU has models of the AmigaOne XE, both Pegasos versions and the Sam460ex; its 
 - Wikipedia: [AmigaOne](https://en.wikipedia.org/wiki/AmigaOne), [AmigaOne X1000](https://en.wikipedia.org/wiki/AmigaOne_X1000), [Sam440](https://en.wikipedia.org/wiki/Sam440ep), [Sam460ex](https://en.wikipedia.org/wiki/Sam460ex), [Pegasos](https://en.wikipedia.org/wiki/Genesi_Pegasos), [PowerUP](https://en.wikipedia.org/wiki/PowerUP_(accelerator)), [AmigaOS 4, table of versions](https://en.wikipedia.org/wiki/AmigaOS_4#Versions)
 - Hyperion Entertainment, [news about AmigaOS 4.x](https://hyperion-entertainment.com/index.php/news/36-amigaos-4x); amigaos.net, [History of AmigaOS](https://www.amigaos.net/content/10/history-amigaos)
 - [wiki.amigaos.net: AmigaOne X1000](https://wiki.amigaos.net/wiki/AmigaOne_X1000)
-- [wiki.amiga.org: X5000](http://wiki.amiga.org/index.php?title=X5000)
+- [wiki.amiga.org: X5000, archived copy](https://web.archive.org/web/20261013145933/https://wiki.amiga.org/index.php?title=X5000)
 - [Intuition Base: A1222 Plus](https://intuitionbase.com/articles/a1222-plus-amiga-one-plus)
 - [QEMU: AmigaNG boards](https://www.qemu.org/docs/master/system/ppc/amigang.html)
 - SDK 54.25: `exec/exectags.h`, `expansion/expansion.h`

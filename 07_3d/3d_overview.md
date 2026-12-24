@@ -433,7 +433,7 @@ struct Screen *scr = window->WScreen;
 - `OpenGLES2.doc` and the MiniGL `README`, as installed with the libraries
 - [Warp3D, Wikipedia](https://en.wikipedia.org/wiki/Warp3D): dates of the Nova releases
 - [UserDoc:Warp3D, AmigaOS wiki](https://wiki.amigaos.net/wiki/UserDoc:Warp3D): cards for the old drivers; its list is marked incomplete
-- [Warp3D Nova, wiki.amiga.org](https://wiki.amiga.org/index.php/Warp3D_Nova): supported cards, version 1.85
+- [Warp3D Nova, wiki.amiga.org, archived copy](https://web.archive.org/web/20250415013314/https://wiki.amiga.org/index.php/Warp3D_Nova): supported cards, version 1.85
 - [NovaBridge V54, amiga-news.de, October 2022](https://amiga-news.de/en/news/AN-2022-10-00116-EN.html) and [its announcement, December 2021](https://amiga-news.de/en/news/AN-2021-12-00047-EN.html)
 - [GL4ES source repository](https://github.com/ptitSeb/gl4es)
 - [Mesa for AmigaOS 4, OS4Depot](https://os4depot.net/?function=showfile&file=development/library/graphics/mesa.lha): readme of version 1.2

@@ -65,7 +65,7 @@ For a programmer, the useful additions came late, and most of them in the two bi
 | elf | FPU instructions that a CPU lacks are replaced while a program is loaded | 53.30 | log |
 | elf | `.init_array`, `.fini_array`, `DT_RPATH` | 54.5 | log |
 | elf | destructors of shared objects run when the last user closes them | 54.5 | log |
-| newlib | complete wide-character output, complex numbers, newer math library | 53.87 | log |
+| newlib | input and output of wide characters, complex numbers, newer math library | 53.87 | log |
 | newlib | 161 more slots in the interface | 53.87 | checked |
 | `RAM:` | `Inhibit()` works; soft links take only the memory they need | 54.24 | log |
 
@@ -85,7 +85,7 @@ The DMA copy works **only after a command switches it on**, see [below](#dma-in-
 
 The first three are the work of the [hotfix](#what-the-hotfix-repaired). The one of `GetMemoryAttrs()` was seen on the X5000; the log names the Sam boards, too.
 
-The allocator crashes concern owners of Classic Amigas. FE Update 1 has kernel 53.89, so they probably lived with this error for four years.
+The allocator crashes concern Classic Amigas with a BlizzardPPC card. FE Update 1 has kernel 53.89, so their owners probably lived with this error for four years.
 
 The boot failure came from caches that were not flushed. The archives contain no loader between 53.5 and 54.2 for these two machines, so no package examined here has a faulty version for them.
 
@@ -147,7 +147,7 @@ This section goes through the kernel in four steps: the hotfix of 2021, the DMA 
 
 ### What the Hotfix Repaired
 
-The hotfix of January 2021 states three corrections, and exactly three places differ between the X5000 kernels 54.28 and 54.30.[^hotfix]
+The hotfix of January 2021 states three corrections, and exactly three places differ between the X5000 kernels 54.28 and 54.30. Its log also names an addition, the number of cores in the kernel's processor information; that is not among the three differences.[^hotfix]
 
 **`MutexAttempt()`** calls `Forbid()`, which switches multitasking off, looks at the mutex and calls `Permit()`, which switches it on again. In 54.28 the path for "somebody else owns it" returns 0 without `Permit()`. Each failed attempt raises the nesting count of the caller by one.
 
@@ -155,11 +155,11 @@ The program goes on and gets its 0, so the error is not visible where it happens
 
 **`ReleaseSemaphore()`** became stricter. 53.89 and 54.28 raise the alert AN_SemCorrupt (0x01000008) only if the nest count is negative, so one release too many finds the count 0 and passes without a message. 54.30 and 54.57 raise the alert for 0, too. An old program can therefore show a new alert after the update, and the fault is in the program.
 
-**`GetMemoryAttrs()`** had been wrong for longer. For an address without a page, 53.89 and 54.28 return 0, which is also the value of `MEMATTRF_SUPER_RW`, a page that only the supervisor may access. From 54.30 on the answer is 0x400, `MEMATTRF_NOT_MAPPED`. For user code both mean "do not touch". dos.library 54.112 changed its test for readable memory in the same release.
+**`GetMemoryAttrs()`** had been wrong for longer. For an address without a page, 53.89 and 54.28 return 0, which is also the value of `MEMATTRF_SUPER_RW`, a page that only the supervisor may access. From 54.30 on the answer is 0x400, `MEMATTRF_NOT_MAPPED`. For user code both mean "do not touch". dos.library 54.112 changed its test for readable memory in the same release, and 54.136 corrected that test once more, see [below](#changes-in-the-behavior-of-doslibrary).
 
 ### DMA in CopyMem Is Off by Default
 
-DMA (direct memory access) means that a controller in the processor chip copies the data instead of the CPU. The kernel of FE Update 3 can do that in `CopyMem()` and `CopyMemQuick()` on the X5000, but out of the box nobody uses it. The change log only speaks of "upgraded cache handling and DMA operation".[^copymem]
+DMA (direct memory access) means that a controller in the processor chip copies the data instead of the CPU. The kernel of FE Update 3 can do that in `CopyMem()` and `CopyMemQuick()` on the X5000, but out of the box nobody uses it. The change log speaks of better DMA operation on supported systems and of better error handling when memory is copied by DMA. It does not say that the function is off.[^copymem]
 
 A copy goes to the controller if the switch is on, the size reaches a threshold, and `fsldma.resource` is present. In all other cases, and when the DMA copy fails, the CPU does it:
 
@@ -218,25 +218,30 @@ Two other DMA copies are independent of this switch. On the Sam boards `CopyMem(
 
 Two of these rows need a remark.
 
-**`pasemi_dma.resource`** moved out of the X1000 kernel, and the change log asks for a new `MODULE` line before graphics.library. Somebody who replaces the kernel by hand and keeps the old [kicklayout](../02_boot/kicklayout_and_loader.md), the list of modules to load, must expect to lose DMA in graphics.library.
+**`pasemi_dma.resource`** moved out of the X1000 kernel, and the change log asks for a new `MODULE` line before graphics.library. Somebody who replaces the kernel by hand and keeps the old [kicklayout](../02_boot/kicklayout_and_loader.md), the list of modules to load, must expect to lose DMA in graphics.library. The log also warns that a mistake in the kicklayout can keep the machine from booting.
 
 **The performance monitor** of the X5000 is not in the change log at all. The code shows it: kernel 54.30 has no instruction that accesses the counters of the e5500, and 54.57 has 28 of them.
 
 ### Other Kernel Changes
 
-This is what the change logs say about the other changes. The numbers 53.22, 53.25 and 53.34 stand for Updates 3, 4 and 5; their changes in locked memory, DMA copy on the Sam boards and the result of `Obtain()` are explained in [From 4.0 to 4.1 Update 6](os40_to_update6.md#unlockmem-wrong-page-counts-up-to-update-3).
+This is what the change logs say about the other changes. The numbers 53.22, 53.25 and 53.34 stand for Updates 3, 4 and 5; their changes in locked memory, DMA copy on the Sam boards and the result of `Obtain()` are explained in [From 4.0 to 4.1 Update 6](os40_to_update6.md#unlockmem-wrong-page-counts-up-to-update-3).[^otherkernel]
 
 | Version | Area | Change |
 |---|---|---|
 | 53.89 | memory | extended memory objects repaired |
 | 53.89 | memory | Zorro III and mainboard memory can become system memory with `NORAMPAGER` |
-| 53.89 | X1000 | the power button works |
+| 53.89 | X1000 | a short press of the power button switches the machine off; before, it had to be held for seconds |
 | 54.28 | interrupts | one interrupt layer for X1000, X5000 and A1222 |
 | 54.28 | interrupts | "delayed disable", see below |
-| 54.28 | X5000 | base addresses of PCI devices corrected |
+| 54.28 | PCI | `GetResourceRange()` could return a wrong base address; on the X5000 the address could also be wrong after a program had changed it |
 | 54.28 | X5000/40 | own machine name and time base |
 | 54.28 | low-memory handlers | crash with memory pools gone |
-| 54.28 | low-memory handlers | `MEM_TRY_AGAIN` is called more than once |
+| 54.28 | low-memory handlers | a handler that returns `MEM_TRY_AGAIN` is called again, not only once |
+| 54.28 | `AllocSysObject()` | priority and name of an interrupt can be given as tags, for example `ASOINTR_Pri` |
+| 54.28 | mutexes | the lock count is changed atomically; the debug kernel checks owner and count at the release |
+| 54.28 | memory | large blocks are allocated faster |
+| 54.57 | tasks | errors in the task management corrected that caused rare crashes |
+| 54.57 | interrupts | an error in the handling of debug interrupts corrected |
 
 "Delayed disable" is meant for the multicore scheduler: `Disable()` changes the machine state register only when an interrupt really arrives. Whether the released kernels use it is not known.
 
@@ -273,9 +278,16 @@ The change that breaks old source is in 54.107: the obsolete calls got new names
 |---|---|
 | 53.90 | the obsolete calls and the packets learned to work with vector ports ([details](os40_to_update6.md#dos-5390-file-systems-called-through-vector-ports)) |
 | 54.107 | hard links are refused if the target is on another volume |
+| 54.107 | the code for file notification was rewritten |
 | 54.107 | stack sizes of commands are kept in a dynamic cache |
 | 54.107 | the interfaces of elf.library and hunk.library are opened before the first Shell starts |
 | 54.112 | four obsolete calls take a shorter way on vector-port file systems, see below |
+| 54.112 | the internal test for readable memory accepts only pages that a program may read and write |
+| 54.136 | the same test accepts read-only pages, too |
+| 54.136 | `GetDiskInfoTags()` and `FileSystemAttr()` report the right volume when a path leads to another one through a soft link |
+| 54.136 | drawers are found through soft links again; an earlier version had broken this |
+| 54.136 | names in notification messages are right again for paths that start at the root |
+| 54.136 | `ExamineDir()` no longer leaves a lock behind when it gets more than one name |
 | 54.136 | the entry in the stack size cache lives 120 instead of 300 seconds |
 | 54.136 | the requester that asks for a missing volume runs with a larger stack |
 | 54.136 | functions that need a process complain, "called by task", if a plain task calls them |
@@ -313,7 +325,7 @@ elf.library loads programs and shared objects; newlib is the C library that most
 
 **A missing shared object.** The older library ended in Guru 0100000F ([L1](../13_diagnostics/known_defects.md#l1-missing-shared-object)); with 54.5 the program ends with an error message, and the system goes on.[^missingso]
 
-The other changes, by the change log:
+The other changes, by the change log, which calls elf.library 54.5 by the number 54.4:[^elflog]
 
 | Version | Change |
 |---|---|
@@ -325,11 +337,16 @@ The other changes, by the change log:
 | elf 54.5 | a copy of the data segment no longer reads the file again |
 | elf 54.5 | relocation errors in this copy are reported, not swallowed |
 | elf 54.5 | no requester if `pr_WindowPtr` is −1 |
+| elf 54.5 | repairs a large memory leak with programs built with clib2 or clib4 that open their ELF handle again |
+| elf 54.5 | `DLOpen()` returns `NULL` for an ELF file that is not a shared object |
 | newlib 53.62 | `clock_gettime()`, `posix_memalign()`, `getaddrinfo()` and others |
 | newlib 53.62 | `readlink()` works for links without a target |
+| newlib 53.62 | a file that is made longer is filled with zeros; before, the new part could contain random data |
+| newlib 53.62 | `lround()` and `lroundf()` no longer turn every value between −1 and 1 into 0 |
 | newlib 53.87 | `clock()` no longer compares times from two different epochs |
 | newlib 53.87 | position after writing with `O_APPEND` and in large files corrected |
 | newlib 53.87 | `setstate()` no longer writes in front of its buffer |
+| newlib 53.87 | C99 formats in the `printf()` and `scanf()` families |
 
 If a program has no `_start()`, dos.library 54.107 and later prints a note and installs a dummy ([What Update 2 Changed](../00_overview/update2_changes.md#behavior-that-changed-without-a-new-function)).
 
@@ -345,7 +362,7 @@ If a program has no `_start()`, dos.library 54.107 and later prints a note and i
 
 ## The Loader
 
-The loader reads the kernel and the modules from disk and jumps into the kernel; [Kicklayout and Loader](../02_boot/kicklayout_and_loader.md) describes it. Its important version is 54.2. Before it, a loader that jumped into the kernel without flushing the caches caused the boot failures on Pegasos II and AmigaOne. For 53.5, 53.8 and 54.3 no changes are stated.[^loader]
+The loader reads the kernel and the modules from disk and jumps into the kernel; [Kicklayout and Loader](../02_boot/kicklayout_and_loader.md) describes it. Its important version is 54.2. Before it, from 53.6 on, a loader that jumped into the kernel without flushing the caches caused the boot failures on Pegasos II and AmigaOne. For 53.5 and 53.8 no changes are stated, and for 54.3 the log has only one common entry with exec, in which nothing refers to the loader by name.[^loader]
 
 | Version | Release | Files for |
 |---|---|---|
@@ -356,25 +373,29 @@ The loader reads the kernel and the modules from disk and jumps into the kernel;
 
 Loader 53.5 is also on the Final Edition discs for the Sam460 and the Pegasos II.
 
-According to its change log, 54.2 brought four more changes:
+According to its change log, 54.2 brought these other changes:
 
 - It accepts read-only data modules.
-- It hands the device tree of the X5000 to the kernel.
-- It aligns sections to 4 KB instead of 64 KB.
-- It prints nothing on Open Firmware machines.
+- It hands the device tree, the description of the hardware that the firmware provides, directly to the kernel.
+- It aligns sections to 4 KB instead of 64 KB, and on the Sam boards it rounds their sizes to whole megabytes. The first makes the file smaller, the second saves entries in the TLB, the address cache of the MMU.
+- It corrects the size of the MMU table on the X5000 and A1222.
+- It prints no debug output on the X1000 and Pegasos II.
 
 Classic Amigas have no loader file. There the command `C:BootLoader` does the work, a 68k program: 52.4 with 4.0, 53.1 with 4.1 Update 2 and the Final Edition, 53.2 (14.6.2016) with FE Update 1.
 
 ## Shell Commands
 
-Many commands of FE Update 2 were changed only to accept long names and paths, among them `FileSize`, `ForEach` and `Group`. The Shell itself is unchanged since 2013; its language and limits are in [Shell and Scripts](../05_dos/shell_and_scripts.md).[^commands]
+Many commands of FE Update 2 were changed mainly to accept long names and paths, among them `FileSize`, `Search` and `SetDate`. The Shell itself is unchanged since 2013; its language and limits are in [Shell and Scripts](../05_dos/shell_and_scripts.md).[^commands]
 
 ### Errors in Commands
 
-Four commands need attention. The change log of FE Update 3 states the first two errors as fixed.
+These commands need attention. The change logs state the first four errors as fixed, `Edit` and `AddDataTypes` in FE Update 3, the other two in FE Update 2.
 
 - **`Edit` before 53.8 cut lines at 120 characters**, whatever `WIDTH` said. If you ever edited a file with long lines in it, look at the file again.
-- **`AddDataTypes` could crash other programs** at random, MultiView for example. The repair is listed together with one for memory corruption in datatypes.library.
+- **`AddDataTypes` could crash other programs** at random, MultiView for example. The same log has a second repair of this kind: datatypes.library before 54.9 corrupted memory if it was opened before `AddDataTypes` ran.
+- **`Copy` before 53.13 and `Move` before 53.8 did not notice an incomplete write.** They looked only for the error value −1 and not at the number of bytes. The new versions also handle names above 107 characters and files above 4 GB.
+- **`DiskChange` before 53.4 crashed at random** and overwrote memory.
+- **`Assign` 54.3 of FE Update 2 has no `DISMOUNT` any more**; the option prints that it is obsolete.
 - **`Info` of FE Update 2 requires the full name** of a device or volume with its colon. Check your scripts.
 - **`ForEach` 53.4 of FE Update 2 still crashes** in a counted loop without `STEP`, because it reads the number through a NULL pointer. `STEP 1` avoids it ([F2](../13_diagnostics/known_defects.md#f2-foreach)).
 
@@ -421,15 +442,15 @@ Of the 45 files of FE Update 3, 26 belong to the network stack Roadshow, `wget` 
 
 ### Version Mismatches Between Change Log and Files
 
-Read the version from the file, not from the change log. In FE Update 3 the two disagree for three modules of this article: elf.library is 54.5 and not 54.4, `AddDataTypes` 54.4 and not 54.5, `Date` 53.11 and not 53.12. Whether the fixes named for the higher numbers of the two commands are in the files is not known. The full list is in [Final Edition Update 3](update3.md#version-mismatches-between-change-log-and-files).[^logversions]
+Read the version from the file, not from the change log. The log of FE Update 2 presents `SATAControl` 54.1 as a new command; the file in the archive is 54.3, and a `SATAControl` was already on the X5000 disc. In FE Update 3 the two disagree for three modules of this article: elf.library is 54.5 and not 54.4, `AddDataTypes` 54.4 and not 54.5, `Date` 53.11 and not 53.12. Whether the fixes named for the higher numbers of the two commands are in the files is not known. The full list is in [Final Edition Update 3](update3.md#version-mismatches-between-change-log-and-files).[^logversions]
 
 ## RAM:, ENV: and APPDIR:
 
 The Final Edition rewrote the RAM disk, and ram-handler 54.24 of FE Update 2 changed it again in ways that a program can notice. All this is from the change log of FE Update 2:[^ram]
 
 - **Some names and links are refused.** A program that creates a name with a colon or slash, or a hard link that would make a loop, now gets an error.
-- **More change notifications.** Setting a date, owner or protection always sends one, even if the value stays the same. A program that watches `RAM:` can wake up more often than before.
-- **Less memory.** An empty file no longer keeps a whole block. Blocks are up to 4 MB large and are rounded to the page size.
+- **More change notifications.** Setting a date, owner or protection always sends one, even if the value stays the same. A program that watches `RAM:` can therefore wake up more often than before; that is our conclusion.
+- **Less memory.** An empty file no longer keeps a whole block. Blocks can be up to 4 MB large and are rounded to the page size.
 - **`Inhibit()` works every time**, not only sometimes.
 
 **Do not test 64-bit file code in `RAM:`.** The seek beyond 4 GiB ([F1](../13_diagnostics/known_defects.md#f1-ram-disk-and-4-gib-offsets)) was not touched.
@@ -440,7 +461,7 @@ The Final Edition rewrote the RAM disk, and ram-handler 54.24 of FE Update 2 cha
 | env-handler | 52.2 | · | · | 54.5 | · | 54.18 |
 | `L:appdir-handler` | – | – | – | – | – | 54.17 |
 
-A dot means that the older file stays. FE Update 3 has no new ram-handler. env-handler is a file system of its own type, `ENV\1`, since 54.18, as the change log states. The appdir-handler offers `APPDIR:` as a virtual disk of soft links; up to dos 53.158 it was inside dos.library.
+A dot means that the older file stays. FE Update 3 has no new ram-handler. env-handler reports a DOS type of its own, `ENV\1`, since 54.18, as the change log states; it, too, now refuses names with a colon or slash. The appdir-handler offers `APPDIR:` as a virtual disk of soft links; up to dos 53.158 it was inside dos.library.
 
 ## Interface of exec.library
 
@@ -485,7 +506,7 @@ Some slots lead nowhere, and until FE Update 2 that could be fatal:[^emptyslots]
 
 ### Slots That Prepare for Several Cores
 
-The newest slots of exec look like preparations for more than one core. That is our reading. For a program of today they do nothing useful:
+The newest slots of exec look like preparations for more than one core. That is our reading. For a program of today they do nothing useful:[^cores]
 
 | Slots | Versions | What they do |
 |---|---|---|
@@ -493,11 +514,11 @@ The newest slots of exec look like preparations for more than one core. That is 
 | `Private38` to `Private41` | 54.57 | the same as `Forbid()`, `Permit()`, `Disable()`, `Enable()`, with one exception |
 | `SetTaskAffinity` | 54.57 | one instruction, `blr`, which returns at once |
 
-In the debug kernel, `Private30` to `Private37` print their name at debug level 20; they do nothing else. **FE Update 3 did not fill them.**
+In the debug kernel, `Private30` to `Private37` print their name at debug level 20; they do nothing else. The change log of FE Update 2 names eight functions for reader-writer locks, as many as there are slots, and calls most of them stubs. It lists `RWLockAttemptRead()` and `RWLockObtainRead()` as added functions, but there is no code behind these either. **FE Update 3 did not fill them.**
 
 `Private38` to `Private41` are called `ForbidLocal`, `PermitLocal`, `DisableLocal` and `EnableLocal` in the debug kernel. They lead to the ordinary functions. The exception: if bit 0 (`1<<0`) of the argument is set, the last three only change the nesting counter in ExecBase.
 
-Two documents support our reading. The autodoc says that `SetTaskAffinity()` does nothing on a system with one core. And the tool documentation of FE Update 3 describes the commands `coredemo`, `corestat` and `mutextest` for an "X5000 multicore only" kernel. The released X5000 kernel does not offer these commands, and the change log mentions none of the new slots.
+Three documents support our reading. The change log of FE Update 2 speaks of a multicore scheduler, of spinlocks and of time bases that are synchronized between all cores. The autodoc says that `SetTaskAffinity()` does nothing on a system with one core. And the tool documentation of FE Update 3 describes the commands `coredemo`, `corestat` and `mutextest` for an "X5000 multicore only" kernel. The released X5000 kernel does not offer these commands, and the change log of FE Update 3 mentions none of the slots that are new in 54.57.
 
 ### utility.library
 
@@ -608,23 +629,26 @@ You do not have to test newlib yourself: the version that each function needs is
 - [Kernel Locks and Deadlocks](../03_exec/kernel_locks_and_deadlocks.md)
 - [Interface Catalog](../15_references/interface_catalog.md)
 
-[^improved]: `GetSystemInfo()`, the dos functions of 54.107 and 54.136 and the switch of `CopyMem()` were tried on the emulated X5000; the other entries marked "checked" were read by comparing the files of two releases. For the elf.library rows, strings of the FPU patcher and the section and tag names are in the files.
-[^fixed]: Change logs of FE Update 2, its Hotfix and FE Update 3, and the read-me files of Updates 4 and 5. `MutexAttempt()`, the semaphore and `GetMemoryAttrs()` were also found in the code; `GetMemoryAttrs()` was tested with 53.89, 54.30 and 54.57, `ChangeMode()` with dos 53.158, 54.112 and 54.136. For the unloading of shared objects the code supports the claim. In `RemTask()` the cleanup function did change. The four years on Classic are our conclusion from the version numbers.
+[^improved]: Entries marked "log": ChangeLog of FE Update 2 under Exec, elf.library and ram-handler; of FE Update 3 under elf.library and newlib.library. The log of the full FE Update 2 archive contains the hotfix and gives only the last versions, exec 54.30 and dos 54.112; what the log of the hotfix does not list is assigned here to 54.28 and 54.107. `GetSystemInfo()`, the dos functions of 54.107 and 54.136 and the switch of `CopyMem()` were tried on the emulated X5000; the other entries marked "checked" were read by comparing the files of two releases. For the elf.library rows, strings of the FPU patcher and the section and tag names are in the files.
+[^fixed]: Change logs: FE Update 2 under Exec (BlizzardPPC), loader and dos.library; its Hotfix under Exec, dos.library and newlib.library; FE Update 3 under dos.library and newlib.library. Shared objects: read-me files of Updates 4 and 5. `MutexAttempt()`, the semaphore and `GetMemoryAttrs()` were also found in the code; `GetMemoryAttrs()` was tested with 53.89, 54.30 and 54.57, `ChangeMode()` with dos 53.158, 54.112 and 54.136. For the unloading of shared objects the code supports the claim. In `RemTask()` the cleanup function did change. The four years on Classic are our conclusion from the version numbers.
 [^broken]: K1 and K2 by comparing the code: `PageGet`, `PageMap` and `PageUnmap` differ between 54.30 and 54.57 only in addresses and branch hints, the two functions of K2 not at all. The 54.57 debug kernel also hung once in a circle of the same family as K1, between the backend lock and an allocator lock. K3 and F1 tested in all three versions. K4 read in 54.30 and 54.57, crash seen in 53.89 and 54.57. K7 read in all three; page 0 was overwritten in a test with 54.57, and the same kind of test hung 53.89 and 54.30 once each. All runs on the emulated X5000; its kernels 53.89 and 54.30 carry a patch of the pager and the alert code, 54.57 was changed only where the emulator lacks hardware.
-[^traps]: The requester and ADDR24 are stated in the change logs, the latter under elf.library. The loss of `APPDIR:` is our conclusion. For K8 and K9 see Known Defects.
-[^hotfix]: In the two kernels, two functions differ in structure and one constant differs. The missing `Permit()` is at 0x0105988C in 54.28; that other tasks stand still until the caller waits follows from the nesting count. Unmapped memory: 53.89 returned 0 for five addresses, 54.30 and 54.57 returned 0x400 for the same five on the emulated X5000. Attribute names from SDK `exec/memory.h`.
-[^copymem]: Disassembly of kernel 54.57 for the X5000, 0x0100389C, including the switch and the meaning of the letters. Commands from the FE Update 3 archive, `Documentation/Kernel/Tools/eccclient.readme`; purpose and "blocking" from `fsldmares.doc/CopyMemDMA`. That `S:User-Startup` keeps the setting is our conclusion.
-[^residents]: Version strings and code of the kernel files. X5000 values for FE Update 1 come from its disc of 28.11.2016. The Sam boards also use separate modules for I2C and other chips. The loss of DMA on the X1000 is our conclusion.
+[^traps]: The requester and the removal of the `APPDIR:` code are stated in the change log of FE Update 2 under dos.library, ADDR24 in that of FE Update 3 under elf.library. The loss of `APPDIR:` is our conclusion. For K8 and K9 see Known Defects.
+[^hotfix]: ChangeLog of the Hotfix, entries Exec 54.30 and dos.library 54.112. In the two kernels, two functions differ in structure and one constant differs. The missing `Permit()` is at 0x0105988C in 54.28; that other tasks stand still until the caller waits follows from the nesting count. Unmapped memory: 53.89 returned 0 for five addresses, 54.30 and 54.57 returned 0x400 for the same five on the emulated X5000. Attribute names from SDK `exec/memory.h`.
+[^copymem]: ChangeLog of FE Update 3 under Exec. Disassembly of kernel 54.57 for the X5000, 0x0100389C, including the switch and the meaning of the letters. Commands from the FE Update 3 archive, `Documentation/Kernel/Tools/eccclient.readme`; purpose and "blocking" from `fsldmares.doc/CopyMemDMA`. That `S:User-Startup` keeps the setting is our conclusion.
+[^residents]: Version strings and code of the kernel files. X5000 values for FE Update 1 come from its disc of 28.11.2016. The Sam boards also use separate modules for I2C and other chips. The loss of DMA on the X1000 is our conclusion. `MODULE` line and warning: ChangeLog of FE Update 2, pasemi_dma.resource and Kicklayout.
+[^otherkernel]: ChangeLogs under Exec: 53.89 in that of FE Update 1, 54.28 in that of FE Update 2 (there as 54.30), 54.57 in that of FE Update 3.
 [^execslots]: Read from the kernel files; names from `interfaces/exec.h` of the SDKs 53.24, 53.34, 54.16 and 54.25. SDK 53.30 declares the same 244 slots as 53.24.
 [^emptyslots]: Disassembly of the X5000 kernels; autodoc `exec.doc/SetTaskAffinity`. The missing commands were tried on the emulated X5000 with 54.57.
+[^cores]: Code of the slots: disassembly of the X5000 kernels. ChangeLog of FE Update 2 under Exec; it has `RWLockObtainRead()` in both lists, as a function and as a stub.
 [^dosslots]: Read from the module files; for 53.158, 54.112 and 54.136 the addresses in the slots were also read in running systems. Minimum versions from `dos.doc`.
 [^shorter]: `interfaces/dos.h` of four SDKs. The header of SDK 53.30, the one for the Final Edition, declares 306 slots: it knows `WriteProtectVolumePort()` and leaves out the last seven of the library. The headers of SDK 53.34 and 54.16 have exactly 309 slots and call the last ones "Reserved".
 [^threeversions]: The same program on the emulated X5000 under each version. Results of `SubLock()`: `dos.doc/SubLock`.
-[^dosbehavior]: The work of 53.90 and the early opening of elf and hunk were read in the code, the new names in the header. 54.112 has three new helper functions named `do_fall_forward_…`, 54.136 the message "called by task".
-[^elfinit]: ChangeLog of FE Update 3; section names in the files elf.library 53.30 and 54.5. The dummy `_start()` of 53.30 is a string of dos.library and was seen in the boot log.
+[^dosbehavior]: ChangeLogs of FE Update 2, its Hotfix and FE Update 3, each under dos.library. That 54.112 refused read-only pages is concluded from the entries of the Hotfix and of FE Update 3 for `Memory_Readable()`. The work of 53.90 and the early opening of elf and hunk were read in the code, the new names in the header. 54.112 has three new helper functions named `do_fall_forward_…`, 54.136 the message "called by task".
+[^elfinit]: ChangeLog of FE Update 3 under elf.library and newlib.library; section names in the files elf.library 53.30 and 54.5. The dummy `_start()` of 53.30 is a string of dos.library and was seen in the boot log.
+[^elflog]: ChangeLogs under elf.library and newlib.library: elf 53.27 in that of FE Update 1, elf 53.30 and newlib 53.62 in that of FE Update 2, elf 54.5 and newlib 53.87 in that of FE Update 3. The search for `_start()` is listed for 53.30 and again for 54.5. For 53.17 and 53.18 see the linked article.
 [^missingso]: Two test programs with a missing object on the emulated X5000 with elf 54.5. The change log states the repair; the old library was not run with the same programs.
 [^newlib]: Read from the module files of each package.
-[^loader]: Version strings of the files; ChangeLog in the FE Update 2 archive.
-[^commands]: Version strings of the files, counted in the common part of each package. `Info`, `Edit`, `AddDataTypes` and the long names as stated in the change logs; `ForEach` was read in the code and tried.
-[^logversions]: FE Update 3 archive of 17.10.2025: ChangeLog against version strings.
-[^ram]: Versions from the files. That env-handler 54.18 is a file system of its own type is stated in the change log.
+[^loader]: Version strings of the files; ChangeLog of FE Update 2 under Kickstart, loader 54.2, which says "Cyrus" for the board of the X5000 and "Tabor" for that of the A1222; ChangeLog of FE Update 3 under Exec.
+[^commands]: Version strings of the files, counted in the common part of each package. `Edit`, `AddDataTypes`, datatypes.library and `Mirror` as stated in the ChangeLog of FE Update 3; `Copy`, `Move`, `DiskChange`, `Assign`, `Info` and the long names in that of FE Update 2 under AmigaDOS; `ForEach` was read in the code and tried.
+[^logversions]: ChangeLog against version strings in the archives of FE Update 2 and of FE Update 3 (17.10.2025).
+[^ram]: Versions from the files. Changes from the ChangeLog of FE Update 2: ram-handler 54.24 under RAM Disk, env-handler 54.18 under Kickstart, appdir-handler 54.17 under Handlers.

@@ -328,7 +328,7 @@ What AmigaOS kept is the more unusual part: the drawing interface of 1985 works 
 - Hyperion forum, posts by Hans de Ruiter, August 16, 2011: <https://forum-quelle.hyperion-entertainment.com/viewtopic.php?p=3028>
 - amiga-news.de, RadeonHD driver 0.53, September 19, 2012: <https://amiga-news.de/en/news/AN-2012-09-00052-EN.html>
 - Hans de Ruiter, "RadeonHD_RM.resource Test 2 (VRAM paging)": <https://hdrlab.org.nz/projects/amiga-os-4-projects/radeonhd-driver/radeonhd-development-log/radeonhd-rm-resource-test-2-vram-paging>
-- Amiga wiki, "RadeonHD": <https://wiki.amiga.org/radeonhd>
+- Amiga wiki, "RadeonHD", archived copy: <https://web.archive.org/web/20251208161156/https://wiki.amiga.org/index.php?title=RadeonHD>
 - SDK 54.25: `graphics/gfx.h`, `libraries/Picasso96.h`, `cybergraphx/cybergraphics.h`; autodocs `graphics.doc`, `Picasso96API.doc`
 - RadeonHD 2.22, Readme with version history (from Enhancer Software 1.3 to 1.5; the X5000 disc has 0.65); RadeonHD 3.7, Readme
 - x5000-emu, `docs/os4-pcie.md` §4 and §6.5, `research/radeon-polaris`

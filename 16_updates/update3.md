@@ -137,11 +137,11 @@ DMA in `CopyMem()` is new and off, and must be switched on with a command after 
 | Module | Before | After | Stated | In the files |
 |---|---|---|---|---|
 | `kernel` (exec) | 54.30 (1.1.2021) | 54.57 (29.7.2023) | better cache handling and DMA; errors in task management, memory allocation, debug interrupts; possible races | six more interface slots; DMA copy that is off by default; driver for the performance counters |
-| `loader` | 54.2 (7.5.2020) | 54.3 (25.4.2022) | nothing | – |
+| `loader` | 54.2 (7.5.2020) | 54.3 (25.4.2022) | one entry together with exec, nothing of its own | – |
 | `bootimage` | 53.4 | 53.4, same date | the line "pre-release" is gone | the code is identical, only data changed |
 | `dos.library` | 54.112 (4.1.2021) | 54.136 (24.9.2025) | new functions; process list, soft links, error codes, memory leak | ten more working functions |
-| `elf.library` | 53.30 (27.10.2019) | 54.5 (4.9.2025) | constructors by `.init_array`, `DT_RPATH`, longer cache, about 15 fixed errors | one more function, `GetSOHandles()` |
-| `newlib.library`, `SObjs/libc.so` | 53.62 (1.1.2021), 53.61 | 53.87 (7.9.2025) | wide characters, complex numbers, math library of newlib 3.1.0 | 161 more slots |
+| `elf.library` | 53.30 (27.10.2019) | 54.5 (4.9.2025) | constructors by `.init_array`, `DT_RPATH`, larger cache that keeps files longer, 17 listed fixes | one more function, `GetSOHandles()` |
+| `newlib.library`, `SObjs/libc.so` | 53.62 (1.1.2021), 53.61 | 53.87 (7.9.2025) | wide characters, complex numbers, math library of newlib 3.1.0; `clock()`, file positions of large files and with `O_APPEND` corrected | 161 more slots |
 
 ### Crash Reports
 
@@ -164,7 +164,7 @@ Two habits change. The tab of a Shell window is now changed with right Amiga and
 
 | Module | Before | After | Stated | In the files |
 |---|---|---|---|---|
-| `graphics.library` | 54.248 (23.2.2020) | 54.256 (1.4.2025) | DMA for X5000 and A1222; 4K modes; blit error | a handler task for DMA; needs exec 54.46 |
+| `graphics.library` | 54.248 (23.2.2020) | 54.256 (1.4.2025) | DMA for X5000 and A1222; 4K modes; blit error; modes above 340 MHz are dropped with RadeonHD before 2.23 | a handler task for DMA; needs exec 54.46 |
 | `intuition.library` | 54.28 (3.12.2019) | 54.33 (16.5.2025) | `WA_IconifyGadget`, two gadget flags, fallback mode at boot, one crash | the tag and one flag work; [I1](../13_diagnostics/known_defects.md#i1-nested-lockscreen) still crashes input.device |
 | `console.device` | 53.105 (25.1.2017) | 53.130 (8.9.2024) | menus, close buttons, 26 listed fixes | – |
 
@@ -197,7 +197,7 @@ ehci.usbhcd grew most of all modules, because it now carries isochronous transfe
 | `string.gadget` | 53.22 | 53.24 | text buffer no longer changed for a moment while drawing; cursor width |
 | `texteditor.gadget` | 53.28 | 53.32 | limits for undo; replace all |
 | `clicktab.gadget` | 53.50 | 53.51 | mixture of tabs with and without close button |
-| `checkbox.gadget` | 53.12 | 53.13 | disabled boxes ignore the keyboard; picture follows the mouse |
+| `checkbox.gadget` | 53.12 | 53.13 | disabled boxes ignore the keyboard (the log of FE Update 2 already says this of 53.12); picture follows the mouse |
 
 If your program works around the early `LBRE_EDIT` by a delay, the workaround should do no harm, but it is no longer needed from 53.81 on.
 
@@ -207,7 +207,7 @@ If your program works around the early `LBRE_EDIT` by a delay, the workaround sh
 |---|---|---|---|---|
 | `workbench.library` | 53.62 | 53.67 (1.10.2025) | gigabytes in the title bar; ARexx shutdown; sorting by date; default tool gets its own drawer; crashes in `OpenWorkbenchObjectA()` | strings of a system information window and a disk check that the log does not mention, see [history](graphics_gui_history.md#workbench-and-its-libraries) |
 | `datatypes.library` | 54.7 | 54.9 (9.10.2025) | memory corruption when opened before `AddDataTypes` ran | – |
-| `timesync.library` | 53.8 | 53.11 | `RS_ERRBUFFER` replaces `RS_ERRSTR` | – |
+| `timesync.library` | 53.8 | 53.11 | `RS_ERRBUFFER` replaces `RS_ERRSTR`; size of a path buffer; volume names that occur twice | – |
 | `z.library` | 53.9 | 53.11 | libz 1.2.13 | two more slots |
 | `version.library` | 53.18 | 53.21 | marks the release | – |
 | `xadmaster.library` | new file | 13.2 (17.12.2016) | spaces in drawer names | the same file as in FE Update 1, whose change log already states this repair |
@@ -233,7 +233,7 @@ If your program works around the early `LBRE_EDIT` by a delay, the workaround sh
 | `Prefs/Updates` | new file | 53.19 | **not in the log** |
 | `System/Find` | 53.16 | 53.23 | time arguments; files above 4 GB; device names |
 | `System/Help` | 53.11 | 53.16 | localized help; uses `C:More` in a Shell |
-| `System/AmiUpdate` | new file | 2.58 | – |
+| `System/AmiUpdate` | new file | 2.58 | various fixes |
 | `Utilities/Installer` | new file | 53.12 | radio buttons depended on a race with Intuition |
 | `Utilities/USBInspector` | new file | 53.16 | display while devices come and go |
 | `Utilities/UnArc` | new file | 53.11 | rebuild |
@@ -248,7 +248,7 @@ If your program works around the early `LBRE_EDIT` by a delay, the workaround sh
 | `AddDataTypes` | 53.1 | 54.4 | random crashes in **other** programs such as MultiView |
 | `BindDrivers` | new file | 53.3 | works on Classic Amigas again |
 | `Date` | 53.7 | 53.11 | the new timesync tags |
-| `Edit` | 53.6 | 53.8 | lines were always cut at 120 characters |
+| `Edit` | 53.6 | 53.8 | lines were always cut at 120 characters; `WIDTH` now counts and is 1200 by default |
 | `Info` | 53.15 | 53.18 | output cut at a zero byte in the DosType |
 | `List` | 53.14 | 53.19 | owner of a link's target; display of links |
 | `Mirror` | – | 54.33 | new: copies a drawer or partition and creates the links again |
@@ -365,9 +365,9 @@ These files stay at an older level, and with them their defects:
 [^hangs]: K1 and K2 compared in the code of 54.30 and 54.57; a hang of each kind was seen with the 54.57 debug kernel on the emulated X5000, once each. K7 appears when memory runs out while a file in `RAM:` grows.
 [^hextolong]: The same calls under dos 53.158, 54.112 and 54.136 on the emulated X5000; `dos.doc/HexToLong`.
 [^sockets]: Tried on the emulated X5000 with FE Update 3. For a number without a socket type `bsdsocket.doc/getaddrinfo` announces the error, because a number does not tell the socket type.
-[^timesync]: SDK `libraries/timesync.h`; `timesync.doc/RemoteSync`. The call was not tested; the effect on old programs is our conclusion.
+[^timesync]: SDK `libraries/timesync.h`; `timesync.doc/RemoteSync`. The change log calls the second tag `RS_ERRBUFFERLEN` under timesync.library and `RS_ERRBUFFERSIZE` under Time and Date; the header has both names for the same tag. The call was not tested; the effect on old programs is our conclusion.
 [^sizes]: Read in the running systems on the emulated X5000.
-[^versions]: Version strings of the files in both archives, against ChangeLog version 1.7. Several modules were built with a newer compiler, for example ReAction classes and intuition.library; then almost every function differs, and no numbers of changed functions are given. DOS functions, the two Intuition features and I1 were tried on the emulated X5000.
+[^versions]: Version strings of the files in both archives, against ChangeLog version 1.7, where each module has an entry under its name: the commands under Shell Commands, the classes under BOOPSI Gadgets, the kernel and the loader under Exec. The log of FE Update 2 was used for checkbox.gadget. Several modules were built with a newer compiler, for example ReAction classes and intuition.library; then almost every function differs, and no numbers of changed functions are given. DOS functions, the two Intuition features and I1 were tried on the emulated X5000.
 [^reports]: Debug kernels for the X5000: reports of the running systems, supplemented by the message texts in the files. The corrected bit was read in the code of 54.30.
 [^machines]: Folders of the archive. Only X5000 modules were run.
 [^unlisted]: Slots of exec in SDK `interfaces/exec.h` and in the running system; the crash report, the dos and the socket functions tried on the emulated X5000; the rest read in the files.

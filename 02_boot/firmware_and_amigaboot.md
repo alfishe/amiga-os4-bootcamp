@@ -360,7 +360,7 @@ The device tree is easy to get wrong when you compare machines. With the real am
 - SDK autodocs: `nonvolatile.doc` (`GetUBootVar`, `SetUBootVar`, `FreeUBootVar`)
 - AmigaOS 4.1 FE documentation: `bootmenu.doc` 53.10, `NVSetVar.doc`
 - [Debug Kernel, wiki.amigaos.net](https://wiki.amigaos.net/wiki/Debug_Kernel)
-- [AmigaOne X5000 Update U-Boot, wiki.amiga.org](https://wiki.amiga.org/index.php/AmigaOne_X5000_Update_Uboot)
+- [AmigaOne X5000 Update U-Boot, wiki.amiga.org, archived copy](https://web.archive.org/web/20230603182633/http://wiki.amiga.org/index.php/AmigaOne_X5000_Update_Uboot)
 
 ## See Also
 
@@ -369,7 +369,7 @@ The device tree is easy to get wrong when you compare machines. With the real am
 - [The DOS Boot](dos_boot.md)
 
 [^card]: Unless another source is named, the statements about the card, U-Boot and its menu come from the dump of one card of 2016 and its disassembly (x5000-emu, `docs/x5000-boot-sd.md`). The emulated system skips the firmware.
-[^update]: [AmigaOne X5000 Update U-Boot](https://wiki.amiga.org/index.php/AmigaOne_X5000_Update_Uboot). That the image covers the variables follows from the block range and the layout of the dumped card.
+[^update]: [AmigaOne X5000 Update U-Boot](https://web.archive.org/web/20230603182633/http://wiki.amiga.org/index.php/AmigaOne_X5000_Update_Uboot). That the image covers the variables follows from the block range and the layout of the dumped card.
 [^variables]: Meanings read in the disassembly of U-Boot and amigaboot 53.21; `bootmenu_waitticks` from `bootmenu.doc`.
 [^options]: `serial` and its effect from the disassembly, the other two from the [Debug Kernel](https://wiki.amigaos.net/wiki/Debug_Kernel) page.
 [^amigaboot]: Disassembly of amigaboot 53.21, like the steps and the memory limits below.

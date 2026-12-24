@@ -32,6 +32,7 @@ Look up version.library first and confirm with exec and dos. Single modules can 
 |---|---|---|---|
 | 52.2 | 52.15 | 52.22 | 4.0 Classic |
 | 53.2 | 53.16 | 53.58 | 4.1 Update 2, installed from the Classic disc |
+| 53.3 | 53.12 | 53.58 | 4.1 Update 2 on a Pegasos II; other machines probably the same |
 | 53.7 | 53.22 | 53.76 | 4.1 Update 3 |
 | 53.8 | 53.25 | 53.90 | 4.1 Update 4 |
 | 53.10 | 53.34 | 53.112 | 4.1 Update 5 |
@@ -211,6 +212,8 @@ An installed 4.1 Update 2 does not have the dos of its own disc. The disc starts
 
 The column FE holds for all three discs of 2014. Every module in the tables that is on a disc has the same version on the others and, except for two, the same bytes. The two are the kernel, built per machine, and newlib 53.30, with one build for the Sam460ex and one for the Pegasos II and Classic. The Classic disc has no EHCI, OHCI and UHCI drivers. Outside these tables the discs do differ: see [The Three Discs of 2014](final_edition_and_update1.md#the-three-discs-of-2014-are-not-the-same).
 
+The change logs do not always agree with the files, and the tables follow the files. FE Update 1 announces `datatypes.library` 54.7 and contains 54.6. FE Update 2 announces IPrefs 53.28, launch-handler 54.28 and `System/Mounter` 53.1 and contains 53.29, 53.39 and 53.2. For FE Update 3 see [Version Mismatches](update3.md#version-mismatches-between-change-log-and-files).[^logfile]
+
 ## Same Version Number, Different File
 
 A version check cannot see a file that was rebuilt under its old number, and there are more of these than one would like: up to 25 per package, in the column "Same version, other bytes".[^counts]
@@ -263,9 +266,9 @@ Each time an archive carried a newer file, and the next disc was built without i
 | Developer Pre-release of 2004 and the updates to it | no files found; the known numbers are in [Versions](../00_overview/os_versions.md#kernel-and-system-libraries-by-release) |
 | 4.0 July 2007 Update | no files found |
 | 4.1, first edition (2008), the two Quick Fixes (2009) and Update 1 (2010) | no files found |
-| Update 2 for machines other than Classic | not available as an original package |
+| Update 2 for machines other than Classic | not available as an original package; the numbers under [Recognize a Release](#recognize-a-release) are from one crash log |
 | X1000 discs | no files found |
-| Final Edition discs for the A1, Sam440 and X1000 | no files found. The three discs of 2014 seen here agree in every main module, so the same versions are likely there, not proven |
+| Final Edition discs for the A1, Sam440 and X1000 | no files found. The three discs of 2014 seen here agree in every main module, and published crash logs of a Sam440 and an X1000 name the same version.library, exec and dos[^modules] |
 | Classic Final Edition disc in its first pressing of December 2014 | not seen, only the image of May 2015 |
 | Modules delivered only through AmiUpdate | not visible in this comparison |
 
@@ -289,13 +292,14 @@ Each time an archive carried a newer file, and the next disc was built without i
 - [Graphics and GUI History](graphics_gui_history.md)
 - [Kicklayout and the Loader](../02_boot/kicklayout_and_loader.md): where the Kickstart modules are listed
 
-[^recognize]: Versions from the packages. Confirmed on the emulated X5000 with FE Update 1 (53.15, exec 53.89, "Release 4.1 - Final Edition Update 1"), with the Hotfix (53.18, exec 54.30) and with FE Update 3 (53.21, exec 54.57, "Release 4.1 - Final Edition Update 3"). Unreleased updates: `version.doc/-Releases-`. Delivery by AmiUpdate: [amiga-news.de](https://amiga-news.de/en/news/AN-2012-12-00001-EN.html).
+[^recognize]: Versions from the packages. The row 53.3 is from a [crash log of a Pegasos II](https://forum.hyperion-entertainment.com/viewtopic.php?p=2312) of June 2011 and agrees with `version.doc/-Releases-`. Confirmed on the emulated X5000 with FE Update 1 (53.15, exec 53.89, "Release 4.1 - Final Edition Update 1"), with the Hotfix (53.18, exec 54.30) and with FE Update 3 (53.21, exec 54.57, "Release 4.1 - Final Edition Update 3"). Unreleased updates: `version.doc/-Releases-`. Delivery by AmiUpdate: [amiga-news.de](https://amiga-news.de/en/news/AN-2012-12-00001-EN.html).
+[^logfile]: ChangeLog of FE Update 1 under Datatypes, of FE Update 2 under AmigaDOS, Handlers and System, against the version strings of the files.
 [^releases]: Public dates with all links in [History](../00_overview/history.md); for the 2011 Classic edition [amigaos.net](https://www.amigaos.net/content/10/history-amigaos) and [amiga-news.de](https://amiga-news.de/en/news/AN-2011-05-00032-EN.html); for the X1000 the [announcement of January 2012](https://forum.amigaone.pl/amigaos-f3/amigaos-4-1-update-5-cd-for-the-amigaone-x1000-first-contac-t60.html). Package dates, kernels and version.library from the version strings of the files; Update 1 and 2 in `version.doc/-Releases-`. Prerequisites from read-me files and installer scripts; for FE Update 1 from the name of the package, because its script tests nothing.
 [^images]: The numbers 53.58 and 53.71 come from the names of the images; no version file was found inside. The Final Edition discs do not carry the UltraISO mark. The image of the 4.1 Update 2 disc used here does, with the same date, and its drawer `Updates` holds the archives of Updates 3 to 6; that drawer was not counted as part of the disc. That the images are private combinations, and what the first pressing contains, are our conclusions.
 [^chain]: Read-me files of the archives. Other machines: [Update 2](https://amiga-news.de/en/news/AN-2010-04-00075-EN.html), [Update 1](https://www.hyperion-entertainment.com/index.php/news/36-amigaos-4x/135-update-1-of-amigaos-41-available-for-immediate-download). That there was no archive from Update 6 to the Final Edition is concluded from the packages seen.
 [^installers]: `install.py` of each archive.
 [^machines]: Kernel folders in the archives, for Update 6 folders with machine files; for the Final Edition one disc per machine.
-[^modules]: Version strings of the files in the discs and archives. The Kickstart copy is used where a module also exists elsewhere: 4.0 and the 4.1 disc have a second nonvolatile.library 52.2 in `LIBS:`. That an installed Update 2 has dos 53.58 was read in the installer, not tried.
+[^modules]: Version strings of the files in the discs and archives. Crash logs that users published name the same versions of version.library, exec, dos, elf, icon, asl, diskfont and locale: [Update 4](https://forum.hyperion-entertainment.com/viewtopic.php?p=8804) and [Update 5](https://forum.hyperion-entertainment.com/viewtopic.php?p=15680) on Sam boards, the [Final Edition](https://forum.hyperion-entertainment.com/viewtopic.php?p=31821) on a Sam440, which also has CDFileSystem 53.4. A log of an [X1000](https://forum.hyperion-entertainment.com/viewtopic.php?p=34660) of August 2015 differs in diskfont 53.8 and graphics 54.156, probably delivered by AmiUpdate. The Kickstart copy is used where a module also exists elsewhere: 4.0 and the 4.1 disc have a second nonvolatile.library 52.2 in `LIBS:`. That an installed Update 2 has dos 53.58 was read in the installer, not tried.
 [^counts]: Counted over the files of each package, without the emulation bonus files, the `Extras` drawer, catalogs and documentation. Machine folders are counted separately, so one kernel version counts six times in Updates 3 to 5. A changed file without a version string is counted under "Other version". Such a file with an unchanged number is a rebuild or a machine variant.
 [^builds]: Dates, sizes and contents of the files in the packages.
 [^downgrades]: Version strings of the files in the packages.

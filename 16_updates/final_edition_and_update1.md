@@ -94,7 +94,7 @@ And the disc does not start the same modules as the system it installs. The Kick
 
 ## FE Update 1
 
-The change log of this update is detailed, but it reads as if written for people who had followed AmiUpdate. It corrects an error of diskfont 53.8 and mentions an elf.library 53.23, while the discs of 2014 have 53.5 and 53.19.
+The change log of this update is detailed for some modules and has one general line for others, dos.library and elf.library among them. It also reads as if written for people who had followed AmiUpdate. It corrects an error of diskfont 53.8 and mentions an elf.library 53.23, while the discs of 2014 have 53.5 and 53.19.
 
 What it leaves out concerns programmers most. Six exec slots and seven graphics slots arrived without a word. A program that needs `GetTaskAttrs()` or a `PIP_` function must test for the version in the autodoc, because an unchanged "4.1 Final Edition" of 2014 has neither; [Versions](../00_overview/os_versions.md#milestones-for-developers) lists milestones.
 
@@ -106,7 +106,7 @@ In the tables, "stated" paraphrases the change log; such a fix is a claim unless
 
 | Module | FE | FE U1 | Stated | In the files |
 |---|---|---|---|---|
-| kernel | 53.70 | 53.89 | extended memory objects failed in some cases; Zorro 3 and mainboard memory can be system memory with `NORAMPAGER` on Classic; the X1000 power button; better stability and speed | **not stated:** six new slots, 244 → 250: `AttemptSemaphoreWithSignal`, `AttemptSemaphoreSharedWithSignal`, `GetTaskAttrs`, `GetTaskAttrsTags` and two for disabling mutexes that are already called obsolete. The image is linked to another address |
+| kernel | 53.70 | 53.89 | extended memory objects failed in some cases; Zorro 3 and mainboard memory can be system memory with `NORAMPAGER` on Classic; a short press of the power button is enough to switch the X1000 off; better stability and speed | **not stated:** six new slots, 244 → 250: `AttemptSemaphoreWithSignal`, `AttemptSemaphoreSharedWithSignal`, `GetTaskAttrs`, `GetTaskAttrsTags` and two for disabling mutexes that are already called obsolete. The image is linked to another address |
 | dos | 53.157 | 53.158 | bug fixes, stability | the same 313 slots |
 | elf | 53.19 | 53.27 | stability | 125 → 148 functions; `Version` 53.7 was adapted to it |
 | console.device, con-handler | 53.83, 53.72 | 53.99, 53.78 | output stops while the user scrolls back in the history | menu items to close a shell and to go to the previous or next one |
@@ -123,12 +123,12 @@ In the tables, "stated" paraphrases the change log; such a fix is a claim unless
 | intuition | 54.10 | 54.26 | could lock up the system; Classic display modes were not redirected in BootVGA mode; a wrong menu message with sub-menus | half of the functions changed, no new slot |
 | ATIRadeon.chip | 53.28 | 53.29 | DDC setup failed with older graphics libraries; transparency errors on 16-bit screens | rebuilt with an older compiler, GCC 4.2.0 |
 | PCIGraphics.card | 53.9 | 53.15 | IDs for Radeon "Oland" | also Bonaire, Hainan and one Cirrus chip, which are not stated |
-| window.class | 54.1 | 54.7 | close gadget could not be switched off again; font not passed on; IDCMP hook of another window | – |
+| window.class | 54.1 | 54.7 | close gadget could not be switched off again; font not passed on; result of the wrong IDCMP hook could be used | – |
 | button.gadget | 53.18, 53.19 | 53.21 | size and alignment with `BUTTON_BitMap` | 6 of 23 functions changed |
 | texteditor.gadget | 53.21 | 53.24 | ARexx commands with arguments; redo buffer | – |
 | Warp3D | 53.22 | 53.27 | special stencil operations; driver search | rebuilt with GCC 4.2.0 |
 | W3D_R200, W3D_Radeon | 53.26, 53.21 | 53.30, 53.23 | 16-bit depth buffer, DXT textures, full stencil functions, many fixes | R200 grew from 87 KB to 100 KB |
-| minigl, mglut | 2.5 | 2.21 | buffer objects in system memory "for source compatibility", S3TC, more formats | nine new slots, exactly the nine stated functions |
+| minigl, mglut | 2.5 | 2.21 | buffer objects, but only in system memory and only so that source code compiles; S3TC, more formats | nine new slots, exactly the nine stated functions |
 | datatypes | 53.4 | 54.6 | crash with `DTST_MEMORY`; wrong icons | the archive contains 54.6 while the log speaks of **54.7** |
 | MUI | 20.6271 | 21.1 | 5.0-2016R1 | installed only if the system has no muimaster of version 21.1 |
 
@@ -140,12 +140,12 @@ The archive has new USB drivers, but leaves usbsys.device and usbresource.librar
 |---|---|---|---|---|
 | locale | 53.7 | 54.2 | catalogs are also searched in `CURRDIR:` | it works, with a side effect, see [below](#localelibrary-542-catalogs-from-currdir) |
 | diskfont | 53.5 | 53.9 | a bug **of 53.8** created duplicate `.otag` files; run `SYS:System/FixFonts` once | 61 KB → 53 KB |
-| amigaguide | 53.3 | 53.8 | leaks; access to freed structures; longer paths | – |
+| amigaguide | 53.3 | 53.8 | leaks; access to freed structures; asynchronous clients get `ShutdownMsgID` when the user closes the window; paths up to 1024 bytes | – |
 | codesets | 6.18 | 6.20 | link to a log | a table for Windows-1258 |
 | xadmaster | 13.1 | 13.2 | names in LhA archives keep their spaces | file grew by 40 KB |
 | btree, lzma | 53.1, – | 53.3, 53.5 | new headers; liblzma 5.2.1 | lzma.library is new for updated machines |
 | massstorage.usbfd | 53.39 | 53.83 | crash at warm reboot | 76 KB → 37 KB: the window for mounting is gone from it |
-| mounter.library | 53.2 | 53.19 | stability | takes over that work; reads `diskboot.config` |
+| mounter.library | 53.2 | 53.19 | stability | takes over that work; reads `diskboot.config`. By the log of FE Update 2, the treatment of floppy-like media was lost in the move and came back with 53.20 |
 | ehci.usbhcd | 53.18 | 53.24 | PCI cards were ignored on machines with a built-in controller, such as the Sam460ex | recognizes the P50xx and P10xx processors; variable `ehci_early_stop` |
 | ohci.usbhcd | 53.19 | 53.21 | zero-length packets for KryoFlux | – |
 | bootmouse.usbfd | 53.2 | 53.3 | Logitech receiver 0x046D/0xC51A | both IDs and a message about the quirk are in the file |
@@ -157,7 +157,7 @@ The archive has new USB drivers, but leaves usbsys.device and usbresource.librar
 | LhA | – | 2.15 | new in the distribution | – |
 | version.library | 53.14 | 53.15 | marks the update | code 1768 → 2484 bytes; can print on a console |
 
-The log also covers amigaguide.datatype, picture.datatype, text.datatype, AsyncWB, ClickToFront, ContextMenus, NotePad, WBStartup, Workbench preferences and seven localizations.
+The log also covers amigaguide.datatype, picture.datatype, text.datatype, AsyncWB, ClickToFront, ContextMenus, NotePad, WBStartup, Workbench preferences, Warp3D_Picasso96 53.12 and ten localizations, of which Czech, Dutch and Finnish are new. It removes `CatComp` 51.9, the old catalog compiler; translators find the current one in the SDK.
 
 ### locale.library 54.2: Catalogs from `CURRDIR:`
 
@@ -202,7 +202,7 @@ Two AHI drivers (cmi8738, cs4281) and System_Rollback are newer too. Both versio
 | p5020sata.device 54.69 | SATA ports of the processor |
 | bootsd.resource 54.5 | access to the SD card with the firmware variables |
 | NGFileSystem 54.34, `C:NGFCheck` | new file system; see [File System Catalog](../05_dos/filesystem_catalog.md) |
-| xena.resource 53.2 | the XMOS chip; the driver checks the machine first |
+| xena.resource 53.2 | the XMOS chip; the driver checks the machine first. The log of FE Update 2 states support for the X5000 only for 53.3 |
 | amigaboot.ub, UpdateAmigaBoot | second-stage loader |
 
 Before you move a disk from an older machine, look at its file systems. SmartFilesystem, JXFileSystem and diskcache.library are Kickstart files on the older discs and are **not** in the Kickstart of the X5000 disc. Partitions with SFS or JXFS need these files from another source. SmartFilesystem 1.293 and diskcache.library 3.31 are in [Enhancer Software](enhancer_software.md).
@@ -227,7 +227,7 @@ These cases were worked out from the installation script, the change log and the
 
 | Symptom | Cause | Remedy |
 |---|---|---|
-| Fonts missing or listed twice | the font cache has the old format | run `SYS:System/FixFonts` after the restart, as the log demands |
+| Fonts missing or listed twice | the font cache was made by an older diskfont.library; 53.8 could create `.otag` files twice | run `SYS:System/FixFonts` after the restart, as the log demands |
 | X1000 or Pegasos II starts with the old loader | `amigaboot.of` goes to a separate boot partition | choose the right destination on the extra page of the installer |
 | New module in `Kickstart`, but not active | the loader reads the module list, not the drawer | check the [Kicklayout](../02_boot/kicklayout_and_loader.md) |
 | Mounting of USB sticks is gone in one boot configuration | massstorage.usbfd 53.83 leaves mounting to mounter.library. The Kicklayouts that the Pegasos II and Sam460ex discs install do not list that module; the four of the Classic disc do. Where no line names it, the script appends `MODULE Kickstart/mounter.library` once, **at the end of the file**, so only the last configuration gets it. The file on the disc has a single configuration; this affects users who added others | copy the line into every configuration |
@@ -266,7 +266,7 @@ Defects that were found on this level are collected in [Known Defects](../13_dia
 [^fe]: Version strings, interface tables and code of the files on the discs, compared with the packages before. Many modules were rebuilt with another compiler between 2012 and 2016, so counts of changed functions are given only where they mean something.
 [^discs]: The discs for Pegasos II (53.54), Sam460ex (53.58) and Classic (53.71), compared file by file. The last two numbers come from the names of the images. Which versions the statements of FE Update 1 mean is our conclusion.
 [^pegasos]: Files and `install.py` of the disc. Its list of network hardware names the on-board 100 Mbit port with `via-rhine.device` and has no entry for the gigabit port. That the old Picasso96API file is never loaded is our conclusion.
-[^u1]: FE Update 1 archive, ChangeLog 1.10, against the modules of the same archive and of the Final Edition discs. That the log is written for users of AmiUpdate is our conclusion.
+[^u1]: FE Update 1 archive, ChangeLog 1.10, entries under the names of the modules (the Shell commands under AmigaDOS, the 3D drivers under Warp3D), against the modules of the same archive and of the Final Edition discs. That the log is written for users of AmiUpdate is our conclusion.
 [^catalog]: A test program on the emulated X5000 with FE Update 1, locale.library 54.2. The comment about `CURRDIR:` is in `install.py`. The advice to flush memory is our conclusion.
-[^x5000]: Comparison of the files in both packages. The release string of the first build of version.library was also read in the running system.
-[^install]: The causes in the first, third and fourth row are partly our conclusion from the files.
+[^x5000]: Comparison of the files in both packages. xena.resource: ChangeLog of FE Update 2 under Kickstart. The release string of the first build of version.library was also read in the running system.
+[^install]: `FixFonts`: ChangeLog of FE Update 1 under diskfont.library. The causes in the first, third and fourth row are partly our conclusion from the files.

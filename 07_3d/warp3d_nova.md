@@ -468,7 +468,7 @@ If you come from Warp3D, you will not find a hardware lock. Your program cannot 
 - Warp3D Nova SDK: `Warp3DNova/Warp3DNova.h`, `Warp3DNova/Context.h`, `interfaces/Warp3DNova.h`; Autodoc `Warp3DNova.doc`; examples HelloTriangle, Gears, RenderToTex
 - `Readme` and `W3DN_SI_Readme` of the Warp3D Nova documentation (Hans de Ruiter, A-EON Technology)
 - [Warp3D Nova 1.85, amiga-news.de, June 2021](https://amiga-news.de/en/news/AN-2021-06-00030-EN.html)
-- [Warp3D Nova, wiki.amiga.org](https://wiki.amiga.org/index.php/Warp3D_Nova): list of supported cards
+- [Warp3D Nova, wiki.amiga.org, archived copy](https://web.archive.org/web/20250415013314/https://wiki.amiga.org/index.php/Warp3D_Nova): list of supported cards
 - [SPIR-V specification, Khronos](https://registry.khronos.org/SPIR-V/)
 
 ## See Also

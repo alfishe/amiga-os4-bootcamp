@@ -399,7 +399,7 @@ The card is the ROM of the machine and has no file system. Firmware, its variabl
 
 ## References
 
-- [wiki.amiga.org: X5000](http://wiki.amiga.org/index.php?title=X5000): connectors, revisions, LEDs, SD card
+- [wiki.amiga.org: X5000, archived copy](https://web.archive.org/web/20261013145933/https://wiki.amiga.org/index.php?title=X5000): connectors, revisions, LEDs, SD card
 - [amigaos.net: AmigaOne X5000](https://www.amigaos.net/hardware/133/amigaone-x5000)
 - [minQEMU](https://github.com/derfsss/minQEMU), `docs/lspci-real-x5000-vvv.txt`: PCI listing of a real X5000/20
 - x5000-emu, `docs/x5000-peripherals.md`, `docs/x5000-machine.md`, `docs/os4-pcie.md`
@@ -416,11 +416,11 @@ The card is the ROM of the machine and has no file system. Firmware, its variabl
 - [Diagnosing Hangs](../13_diagnostics/diagnosing_hangs.md): which part of a hung system still runs
 
 [^fixed]: Disassembly of kernel and drivers; x5000-emu, `docs/x5000-peripherals.md` §1.2.
-[^board]: Cores, clocks, memory and board revisions from the [X5000 page of wiki.amiga.org](http://wiki.amiga.org/index.php?title=X5000). Level 2 cache of the P5020 from its data sheet, confirmed in the running system; Frame Managers from x5000-emu, `docs/x5000-peripherals.md` §10; machine types from `expansion/expansion.h`.
+[^board]: Cores, clocks, memory and board revisions from the [X5000 page of wiki.amiga.org](https://web.archive.org/web/20261013145933/https://wiki.amiga.org/index.php?title=X5000). Level 2 cache of the P5020 from its data sheet, confirmed in the running system; Frame Managers from x5000-emu, `docs/x5000-peripherals.md` §10; machine types from `expansion/expansion.h`.
 [^type]: Disassembly of both kernels and of `p50x0_eth.device`; x5000-emu, `docs/x5000-peripherals.md` §13 and §10.2.
 [^order]: x5000-emu, `docs/x5000-peripherals.md` §3.2, §4.2 and §9.2. The read from user mode was tried on the emulated X5000.
 [^blocks]: Disassembly of kernel 53.89 and the drivers named; x5000-emu, `docs/x5000-peripherals.md` §1.3 and §3 to §13. The LEDs and their board logic are described on wiki.amiga.org.
-[^slots]: [wiki.amiga.org](http://wiki.amiga.org/index.php?title=X5000) and [amigaos.net](https://www.amigaos.net/hardware/133/amigaone-x5000).
+[^slots]: [wiki.amiga.org](https://web.archive.org/web/20261013145933/https://wiki.amiga.org/index.php?title=X5000) and [amigaos.net](https://www.amigaos.net/hardware/133/amigaone-x5000).
 [^lspci]: `docs/lspci-real-x5000-vvv.txt` in [minQEMU](https://github.com/derfsss/minQEMU), made with `lspci`.
 [^clocks]: Boot log of the emulated X5000. The clock of the X5000/40 comes from the U-Boot board file, cited in x5000-emu, `docs/x5000-peripherals.md`.
 [^firmware]: x5000-emu, `docs/x5000-peripherals.md` §3, §6, §9 and §10; reset and power off in §6.3 and §6.4. The use of the SD card is also described on wiki.amiga.org.
