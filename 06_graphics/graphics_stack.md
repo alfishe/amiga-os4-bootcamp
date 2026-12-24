@@ -176,7 +176,7 @@ int main(void)
 
 ---
 
-## What Is Still an Analogue of 3.x
+## What Is Still an Analog of 3.x
 
 | 3.x concept | On AmigaOS 4.1 |
 |---|---|

@@ -1,0 +1,130 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 980 590" font-family="'Menlo','Consolas','Courier New',monospace" font-size="12">
+<title>Shapes that the 13 usable composition operators leave of two opaque pictures</title>
+<desc>Each cell shows an opaque source square S and an opaque destination square D that overlap, and which of the three areas survive: only source, overlap, only destination.</desc>
+<defs>
+<marker id="at" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#a6adc8"/></marker>
+<marker id="ay" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#f9e2af"/></marker>
+<marker id="ag" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#a6e3a1"/></marker>
+<marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#f38ba8"/></marker>
+<marker id="ab" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#89b4fa"/></marker>
+<marker id="as" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#89dceb"/></marker>
+<marker id="am" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#cba6f7"/></marker>
+<marker id="ap" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#fab387"/></marker>
+<marker id="ak" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#94e2d5"/></marker>
+</defs>
+<rect x="0" y="0" width="980" height="590" rx="6" fill="#1e1e2e"/>
+<text x="490.0" y="28.0" font-size="15" font-weight="bold" text-anchor="middle" fill="#cdd6f4">What each operator leaves of two opaque pictures</text>
+<rect x="14.0" y="46.0" width="184.0" height="156.0" rx="5" fill="#313244" stroke="#585b70"/>
+<text x="106.0" y="66.0" font-weight="bold" text-anchor="middle" fill="#cdd6f4">Clear</text>
+<polygon points="50.0,78.0 116.0,78.0 116.0,110.0 90.0,110.0 90.0,134.0 50.0,134.0" fill="none" stroke="#7f849c" stroke-dasharray="3,3"/>
+<polygon points="116.0,110.0 160.0,110.0 160.0,166.0 90.0,166.0 90.0,134.0 116.0,134.0" fill="none" stroke="#7f849c" stroke-dasharray="3,3"/>
+<polygon points="90.0,110.0 116.0,110.0 116.0,134.0 90.0,134.0" fill="none" stroke="#7f849c" stroke-dasharray="3,3"/>
+<text x="106.0" y="190.0" fill="#a6adc8" text-anchor="middle">0</text>
+<rect x="206.0" y="46.0" width="184.0" height="156.0" rx="5" fill="#313244" stroke="#585b70"/>
+<text x="298.0" y="66.0" font-weight="bold" text-anchor="middle" fill="#cdd6f4">Src</text>
+<polygon points="242.0,78.0 308.0,78.0 308.0,110.0 282.0,110.0 282.0,134.0 242.0,134.0" fill="#f9e2af" fill-opacity="0.8" stroke="#f9e2af"/>
+<text x="262.0" y="111.0" fill="#11111b" font-weight="bold" font-size="12" text-anchor="middle">S</text>
+<polygon points="308.0,110.0 352.0,110.0 352.0,166.0 282.0,166.0 282.0,134.0 308.0,134.0" fill="none" stroke="#7f849c" stroke-dasharray="3,3"/>
+<polygon points="282.0,110.0 308.0,110.0 308.0,134.0 282.0,134.0" fill="#f9e2af" fill-opacity="0.8" stroke="#f9e2af"/>
+<text x="295.0" y="127.0" fill="#11111b" font-weight="bold" font-size="12" text-anchor="middle">S</text>
+<text x="298.0" y="190.0" fill="#a6adc8" text-anchor="middle">S</text>
+<rect x="398.0" y="46.0" width="184.0" height="156.0" rx="5" fill="#313244" stroke="#585b70"/>
+<text x="490.0" y="66.0" font-weight="bold" text-anchor="middle" fill="#cdd6f4">Dest</text>
+<polygon points="434.0,78.0 500.0,78.0 500.0,110.0 474.0,110.0 474.0,134.0 434.0,134.0" fill="none" stroke="#7f849c" stroke-dasharray="3,3"/>
+<polygon points="500.0,110.0 544.0,110.0 544.0,166.0 474.0,166.0 474.0,134.0 500.0,134.0" fill="#a6e3a1" fill-opacity="0.8" stroke="#a6e3a1"/>
+<text x="522.0" y="144.0" fill="#11111b" font-weight="bold" font-size="12" text-anchor="middle">D</text>
+<polygon points="474.0,110.0 500.0,110.0 500.0,134.0 474.0,134.0" fill="#a6e3a1" fill-opacity="0.8" stroke="#a6e3a1"/>
+<text x="487.0" y="127.0" fill="#11111b" font-weight="bold" font-size="12" text-anchor="middle">D</text>
+<text x="490.0" y="190.0" fill="#a6adc8" text-anchor="middle">D</text>
+<rect x="590.0" y="46.0" width="184.0" height="156.0" rx="5" fill="#313244" stroke="#585b70"/>
+<text x="682.0" y="66.0" font-weight="bold" text-anchor="middle" fill="#cdd6f4">Src_Over_Dest</text>
+<polygon points="626.0,78.0 692.0,78.0 692.0,110.0 666.0,110.0 666.0,134.0 626.0,134.0" fill="#f9e2af" fill-opacity="0.8" stroke="#f9e2af"/>
+<text x="646.0" y="111.0" fill="#11111b" font-weight="bold" font-size="12" text-anchor="middle">S</text>
+<polygon points="692.0,110.0 736.0,110.0 736.0,166.0 666.0,166.0 666.0,134.0 692.0,134.0" fill="#a6e3a1" fill-opacity="0.8" stroke="#a6e3a1"/>
+<text x="714.0" y="144.0" fill="#11111b" font-weight="bold" font-size="12" text-anchor="middle">D</text>
+<polygon points="666.0,110.0 692.0,110.0 692.0,134.0 666.0,134.0" fill="#f9e2af" fill-opacity="0.8" stroke="#f9e2af"/>
+<text x="679.0" y="127.0" fill="#11111b" font-weight="bold" font-size="12" text-anchor="middle">S</text>
+<text x="682.0" y="190.0" fill="#a6adc8" text-anchor="middle">S + D(1−Sa)</text>
+<rect x="782.0" y="46.0" width="184.0" height="156.0" rx="5" fill="#313244" stroke="#585b70"/>
+<text x="874.0" y="66.0" font-weight="bold" text-anchor="middle" fill="#cdd6f4">Dest_Over_Src</text>
+<polygon points="818.0,78.0 884.0,78.0 884.0,110.0 858.0,110.0 858.0,134.0 818.0,134.0" fill="#f9e2af" fill-opacity="0.8" stroke="#f9e2af"/>
+<text x="838.0" y="111.0" fill="#11111b" font-weight="bold" font-size="12" text-anchor="middle">S</text>
+<polygon points="884.0,110.0 928.0,110.0 928.0,166.0 858.0,166.0 858.0,134.0 884.0,134.0" fill="#a6e3a1" fill-opacity="0.8" stroke="#a6e3a1"/>
+<text x="906.0" y="144.0" fill="#11111b" font-weight="bold" font-size="12" text-anchor="middle">D</text>
+<polygon points="858.0,110.0 884.0,110.0 884.0,134.0 858.0,134.0" fill="#a6e3a1" fill-opacity="0.8" stroke="#a6e3a1"/>
+<text x="871.0" y="127.0" fill="#11111b" font-weight="bold" font-size="12" text-anchor="middle">D</text>
+<text x="874.0" y="190.0" fill="#a6adc8" text-anchor="middle">D + S(1−Da)</text>
+<rect x="14.0" y="210.0" width="184.0" height="156.0" rx="5" fill="#313244" stroke="#585b70"/>
+<text x="106.0" y="230.0" font-weight="bold" text-anchor="middle" fill="#cdd6f4">Src_In_Dest</text>
+<polygon points="50.0,242.0 116.0,242.0 116.0,274.0 90.0,274.0 90.0,298.0 50.0,298.0" fill="none" stroke="#7f849c" stroke-dasharray="3,3"/>
+<polygon points="116.0,274.0 160.0,274.0 160.0,330.0 90.0,330.0 90.0,298.0 116.0,298.0" fill="none" stroke="#7f849c" stroke-dasharray="3,3"/>
+<polygon points="90.0,274.0 116.0,274.0 116.0,298.0 90.0,298.0" fill="#f9e2af" fill-opacity="0.8" stroke="#f9e2af"/>
+<text x="103.0" y="291.0" fill="#11111b" font-weight="bold" font-size="12" text-anchor="middle">S</text>
+<text x="106.0" y="354.0" fill="#a6adc8" text-anchor="middle">S·Da</text>
+<rect x="206.0" y="210.0" width="184.0" height="156.0" rx="5" fill="#313244" stroke="#585b70"/>
+<text x="298.0" y="230.0" font-weight="bold" text-anchor="middle" fill="#cdd6f4">Dest_In_Src</text>
+<polygon points="242.0,242.0 308.0,242.0 308.0,274.0 282.0,274.0 282.0,298.0 242.0,298.0" fill="none" stroke="#7f849c" stroke-dasharray="3,3"/>
+<polygon points="308.0,274.0 352.0,274.0 352.0,330.0 282.0,330.0 282.0,298.0 308.0,298.0" fill="none" stroke="#7f849c" stroke-dasharray="3,3"/>
+<polygon points="282.0,274.0 308.0,274.0 308.0,298.0 282.0,298.0" fill="#a6e3a1" fill-opacity="0.8" stroke="#a6e3a1"/>
+<text x="295.0" y="291.0" fill="#11111b" font-weight="bold" font-size="12" text-anchor="middle">D</text>
+<text x="298.0" y="354.0" fill="#a6adc8" text-anchor="middle">D·Sa</text>
+<rect x="398.0" y="210.0" width="184.0" height="156.0" rx="5" fill="#313244" stroke="#585b70"/>
+<text x="490.0" y="230.0" font-weight="bold" text-anchor="middle" fill="#cdd6f4">Src_Out_Dest</text>
+<polygon points="434.0,242.0 500.0,242.0 500.0,274.0 474.0,274.0 474.0,298.0 434.0,298.0" fill="#f9e2af" fill-opacity="0.8" stroke="#f9e2af"/>
+<text x="454.0" y="275.0" fill="#11111b" font-weight="bold" font-size="12" text-anchor="middle">S</text>
+<polygon points="500.0,274.0 544.0,274.0 544.0,330.0 474.0,330.0 474.0,298.0 500.0,298.0" fill="none" stroke="#7f849c" stroke-dasharray="3,3"/>
+<polygon points="474.0,274.0 500.0,274.0 500.0,298.0 474.0,298.0" fill="none" stroke="#7f849c" stroke-dasharray="3,3"/>
+<text x="490.0" y="354.0" fill="#a6adc8" text-anchor="middle">S(1−Da)</text>
+<rect x="590.0" y="210.0" width="184.0" height="156.0" rx="5" fill="#313244" stroke="#585b70"/>
+<text x="682.0" y="230.0" font-weight="bold" text-anchor="middle" fill="#cdd6f4">Dest_Out_Src</text>
+<polygon points="626.0,242.0 692.0,242.0 692.0,274.0 666.0,274.0 666.0,298.0 626.0,298.0" fill="none" stroke="#7f849c" stroke-dasharray="3,3"/>
+<polygon points="692.0,274.0 736.0,274.0 736.0,330.0 666.0,330.0 666.0,298.0 692.0,298.0" fill="#a6e3a1" fill-opacity="0.8" stroke="#a6e3a1"/>
+<text x="714.0" y="308.0" fill="#11111b" font-weight="bold" font-size="12" text-anchor="middle">D</text>
+<polygon points="666.0,274.0 692.0,274.0 692.0,298.0 666.0,298.0" fill="none" stroke="#7f849c" stroke-dasharray="3,3"/>
+<text x="682.0" y="354.0" fill="#a6adc8" text-anchor="middle">D(1−Sa)</text>
+<rect x="782.0" y="210.0" width="184.0" height="156.0" rx="5" fill="#313244" stroke="#585b70"/>
+<text x="874.0" y="230.0" font-weight="bold" text-anchor="middle" fill="#cdd6f4">Src_Atop_Dest</text>
+<polygon points="818.0,242.0 884.0,242.0 884.0,274.0 858.0,274.0 858.0,298.0 818.0,298.0" fill="none" stroke="#7f849c" stroke-dasharray="3,3"/>
+<polygon points="884.0,274.0 928.0,274.0 928.0,330.0 858.0,330.0 858.0,298.0 884.0,298.0" fill="#a6e3a1" fill-opacity="0.8" stroke="#a6e3a1"/>
+<text x="906.0" y="308.0" fill="#11111b" font-weight="bold" font-size="12" text-anchor="middle">D</text>
+<polygon points="858.0,274.0 884.0,274.0 884.0,298.0 858.0,298.0" fill="#f9e2af" fill-opacity="0.8" stroke="#f9e2af"/>
+<text x="871.0" y="291.0" fill="#11111b" font-weight="bold" font-size="12" text-anchor="middle">S</text>
+<text x="874.0" y="354.0" fill="#a6adc8" text-anchor="middle">S·Da + D(1−Sa)</text>
+<rect x="14.0" y="374.0" width="184.0" height="156.0" rx="5" fill="#313244" stroke="#585b70"/>
+<text x="106.0" y="394.0" font-weight="bold" text-anchor="middle" fill="#cdd6f4">Dest_Atop_Src</text>
+<polygon points="50.0,406.0 116.0,406.0 116.0,438.0 90.0,438.0 90.0,462.0 50.0,462.0" fill="#f9e2af" fill-opacity="0.8" stroke="#f9e2af"/>
+<text x="70.0" y="439.0" fill="#11111b" font-weight="bold" font-size="12" text-anchor="middle">S</text>
+<polygon points="116.0,438.0 160.0,438.0 160.0,494.0 90.0,494.0 90.0,462.0 116.0,462.0" fill="none" stroke="#7f849c" stroke-dasharray="3,3"/>
+<polygon points="90.0,438.0 116.0,438.0 116.0,462.0 90.0,462.0" fill="#a6e3a1" fill-opacity="0.8" stroke="#a6e3a1"/>
+<text x="103.0" y="455.0" fill="#11111b" font-weight="bold" font-size="12" text-anchor="middle">D</text>
+<text x="106.0" y="518.0" fill="#a6adc8" text-anchor="middle">D·Sa + S(1−Da)</text>
+<rect x="206.0" y="374.0" width="184.0" height="156.0" rx="5" fill="#313244" stroke="#585b70"/>
+<text x="298.0" y="394.0" font-weight="bold" text-anchor="middle" fill="#cdd6f4">Src_Xor_Dest</text>
+<polygon points="242.0,406.0 308.0,406.0 308.0,438.0 282.0,438.0 282.0,462.0 242.0,462.0" fill="#f9e2af" fill-opacity="0.8" stroke="#f9e2af"/>
+<text x="262.0" y="439.0" fill="#11111b" font-weight="bold" font-size="12" text-anchor="middle">S</text>
+<polygon points="308.0,438.0 352.0,438.0 352.0,494.0 282.0,494.0 282.0,462.0 308.0,462.0" fill="#a6e3a1" fill-opacity="0.8" stroke="#a6e3a1"/>
+<text x="330.0" y="472.0" fill="#11111b" font-weight="bold" font-size="12" text-anchor="middle">D</text>
+<polygon points="282.0,438.0 308.0,438.0 308.0,462.0 282.0,462.0" fill="none" stroke="#7f849c" stroke-dasharray="3,3"/>
+<text x="298.0" y="518.0" fill="#a6adc8" text-anchor="middle">S(1−Da) + D(1−Sa)</text>
+<rect x="398.0" y="374.0" width="184.0" height="156.0" rx="5" fill="#313244" stroke="#585b70"/>
+<text x="490.0" y="394.0" font-weight="bold" text-anchor="middle" fill="#cdd6f4">Plus</text>
+<polygon points="434.0,406.0 500.0,406.0 500.0,438.0 474.0,438.0 474.0,462.0 434.0,462.0" fill="#f9e2af" fill-opacity="0.8" stroke="#f9e2af"/>
+<text x="454.0" y="439.0" fill="#11111b" font-weight="bold" font-size="12" text-anchor="middle">S</text>
+<polygon points="500.0,438.0 544.0,438.0 544.0,494.0 474.0,494.0 474.0,462.0 500.0,462.0" fill="#a6e3a1" fill-opacity="0.8" stroke="#a6e3a1"/>
+<text x="522.0" y="472.0" fill="#11111b" font-weight="bold" font-size="12" text-anchor="middle">D</text>
+<polygon points="474.0,438.0 500.0,438.0 500.0,462.0 474.0,462.0" fill="#fab387" fill-opacity="0.8" stroke="#fab387"/>
+<text x="487.0" y="455.0" fill="#11111b" font-weight="bold" font-size="11" text-anchor="middle">S+D</text>
+<text x="490.0" y="518.0" fill="#a6adc8" text-anchor="middle">S + D</text>
+<rect x="590.0" y="374.0" width="376.0" height="156.0" rx="5" fill="none" stroke="#f38ba8" stroke-width="2"/>
+<text x="606.0" y="402.0" fill="#f38ba8" font-weight="bold">Maximum, Minimum: avoid</text>
+<text x="606.0" y="430.0" fill="#a6adc8">No picture: both gave the same result</text>
+<text x="606.0" y="448.0" fill="#a6adc8">in hardware and changed nothing</text>
+<text x="606.0" y="466.0" fill="#a6adc8">in software.</text>
+<rect x="20.0" y="551.0" width="16.0" height="16.0" fill="#f9e2af" fill-opacity="0.8"/>
+<text x="44.0" y="564.0" fill="#cdd6f4">S source</text>
+<rect x="130.0" y="551.0" width="16.0" height="16.0" fill="#a6e3a1" fill-opacity="0.8"/>
+<text x="154.0" y="564.0" fill="#cdd6f4">D destination</text>
+<rect x="276.0" y="551.0" width="16.0" height="16.0" fill="none" stroke="#7f849c" stroke-dasharray="3,3"/>
+<text x="300.0" y="564.0" fill="#cdd6f4">transparent: nothing left</text>
+<text x="500.0" y="564.0" fill="#a6adc8">Computed from the formulas, with Sa and Da 0 or 1.</text>
+</svg>

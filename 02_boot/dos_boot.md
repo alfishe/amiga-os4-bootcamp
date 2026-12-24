@@ -15,7 +15,7 @@ On 3.x, a hard disk controller brought its driver in its own ROM, configured by 
 
 After that point the classic machinery takes over, nearly unchanged: a list of boot nodes sorted by priority, `strap`, dos.library, `S:Startup-Sequence`, `LoadWB`. This article follows the path from the driver to the Workbench. The preceding residents are listed in [Resident Modules](resident_modules.md).
 
-The observations come from an emulated X5000 with one SATA disk that has two SFS partitions, `ADH0` and `ADH1` `[Live]`.
+The observations come from an emulated X5000 with one SATA disk that has two SFS (Smart File System) partitions, `ADH0` and `ADH1` `[Live]`.
 
 ## From the Driver to the Boot Node
 
@@ -54,7 +54,7 @@ Two properties of `AnnounceDevice()` make this work `[AutoDoc]`:
 
 In the log, the init code of `p5020sata.device` returns only after both boot nodes exist. That fits the documented protocol `[Inferred]`.
 
-The mounter understands four layouts: GPT, MBR, RDB, and media without partitions. Only the Rigid Disk Block (RDB) carries Amiga boot priorities.
+The mounter understands four layouts: GPT (GUID partition table), MBR (master boot record), RDB, and media without partitions. Only the Rigid Disk Block (RDB) carries Amiga boot priorities.
 
 ### Three Finders
 
@@ -171,6 +171,28 @@ Everything from `strap` on looks the same in the logs of the emulated Pegasos II
 6. It runs the residents of the AFTERDOS pass `[AutoDoc]`. One of them is `ramlib`; from then on, `OpenLibrary()` can load from `LIBS:`.
 7. It creates the basic assigns and runs the Startup-Sequence. Before the first line of the script, `ENVARC:` is `SYS:Prefs/Env-Archive`, and `LOCALE:` and `CLASSES:` exist `[RE]`.
 
+```mermaid
+flowchart TB
+    subgraph X["exec.task"]
+        A1["strap starts<br/>dos.library"] --> A2["add the service<br/>processes"] --> A3["add Initial CLI"] --> A4["remove itself"]
+    end
+    subgraph I["Initial CLI"]
+        B1["start the boot file<br/>system, CON:, RAW:"] --> B2["start the AFTERDOS<br/>residents"] --> B3["create the<br/>basic assigns"] --> B4["run the<br/>Startup-Sequence"]
+    end
+    subgraph F["File system process, here ADH0"]
+        C1["serves the boot volume"]
+    end
+    subgraph R["ramlib"]
+        D1["loads from LIBS: for<br/>OpenLibrary()"]
+    end
+    A3 ==>|"hand-over"| B1
+    B1 -->|"creates"| C1
+    B2 -->|"creates"| D1
+    C1 -.->|"script file"| B4
+```
+
+*Who does what. Each box group is one task or process, thick is the hand-over. X5000, dos 53.158, emulated `[Live]`; AFTERDOS pass `[AutoDoc]`, assigns `[RE]`.*
+
 Step 5 explains an old rule in new clothes. The file system of the boot partition must be in the Kickstart, because it is needed before anything can be read. `FFS`, `NGFS` and the CD file system are there. `SFS` is there on the examined volume because Enhancer Software was installed; the Kickstart of the X5000 disc does not have it, the ones for the Pegasos II, Sam460ex and Classic do `[RE]`. The FAT and NTFS file systems are installed in `L:`, so a partition of that type cannot be the boot volume of a stock system.
 
 ## Startup-Sequence to Workbench
@@ -262,7 +284,7 @@ Only the first two lines took part in the boot. The others were mounted later fr
 
 **Why**: the call only sends a message. `strap` can run before the mounter has read the partition table, and the machine shows the insert-disk picture. It works on some boots, which makes the error hard to find.
 
-**Right**: pass `MNTA_AnnounceCompletedHook` and wait for it, with a timeout. A disk without a readable partition table must not stop the boot.
+**Right**: pass `MNTA_AnnounceCompletedHook` and wait for it, with a timeout. A disk without a readable partition table must not stop the boot. The pitfall follows from the autodoc `[AutoDoc]`; the failure was not provoked in a test.
 
 ### 2. A program in User-Startup that waits
 

@@ -76,7 +76,7 @@ A consequence for diagnosis: a machine whose mouse pointer moves and whose windo
 | `exec.task` | | | | temporary: initializes the residents, removes itself when dos.library has started |
 | `reaper.task` | 10 | 32760 | 3 signals | **a process.** Receives crashed tasks and starts `SYS:System/GrimReaper` for each; kernel resident of the AFTERDOS pass |
 | `Exec Command and Control` | 30 | 16384 | port `ECC_COM_PORT` | only 54.30: resident "Command and Control Launch" 54.1 |
-| `DMA1 Channel 1 Handler` to `DMA2 Channel 4 Handler` | 0 | 16384 | 2 signals | only 54.30: 8 tasks of fsldma.resource 53.4, one per DMA channel of the SoC |
+| `DMA1 Channel 1 Handler` to `DMA2 Channel 4 Handler` | 0 | 16384 | 2 signals | only 54.30: 8 tasks of fsldma.resource 53.4, one per DMA (direct memory access) channel of the processor |
 
 `[Live]` for priority and stack, `[RE]` for the role.
 
@@ -145,7 +145,7 @@ Every mounted device that has been used has a process named `<device>/<handler> 
 | `APPDIR`, `AUDIO`, `RANDOM`, `URL` | 5 | 64 KB; `URL`: 503800 | `Mount` |
 | `TEXTCLIP/textclip-handler 53.4` | 3 | 65528 | `Mount` |
 | `appdir envarc manager` | −50 | 65528 | appdir-handler 54.17 |
-| `SFS DosList handler` | 19 | 32760 | the first `SmartFilesystem` process; seen in Update 1 only, because the Update 2 system has no SFS partition |
+| `SFS DosList handler` | 19 | 32760 | the first `SmartFilesystem` process; seen in Update 1 only, because the Update 2 system has no SFS (SmartFilesystem) partition |
 
 `[Live]` exec 54.30 unless marked.
 
@@ -172,7 +172,7 @@ So the difference between the two guests is a setting, not a change of the updat
 | Process | Pri | Started by | Role |
 |---|---|---|---|
 | `« IPrefs »` | 0 | Startup-Sequence | reads the preferences in `ENV:Sys` and applies them, also after each change |
-| `DST watcher` | 0 | timezone.library, on `IPrefs` | switches between summer and winter time |
+| `DST watcher` | 0 | timezone.library, on `IPrefs` | switches between standard and daylight saving time |
 | `datatypes.library` | 0 | datatypes.library, on `IPrefs` | up to 20 short processes of this name appear during the boot, one remains |
 | `application.library messageserver` | 0 | application.library | a **task** with 4000 bytes of stack; frees returned messages |
 | `ConClip` | 0 | Startup-Sequence | clipboard for console windows |
@@ -191,7 +191,7 @@ So the difference between the two guests is a setting, not a change of the updat
 | Process | Role, from the name and the strings of the library `[RE]` |
 |---|---|
 | `TCP/IP Log` | log output |
-| `TCP/IP Configuration` | set-up of interfaces, DHCP |
+| `TCP/IP Configuration` | setup of interfaces, DHCP |
 | `TCP/IP Superserver` | starts servers on demand, like inetd |
 | `TCP/IP Control` | the control process of the stack |
 

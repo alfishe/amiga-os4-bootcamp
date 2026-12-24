@@ -221,7 +221,7 @@ mode 0x50021300, screen 1024 x 768, depth 24, format 6
 
 ## The Monitor: DDC
 
-The driver asks the monitor for its description, the EDID block, through two lines of the video cable (DDC). `GetMonitorDataTags(board, monitor, …)`, from V54, returns the content. The test system answered `[Live]`:
+The driver asks the monitor for its description, the EDID (Extended Display Identification Data) block, through two lines of the video cable, the Display Data Channel (DDC). `GetMonitorDataTags(board, monitor, …)`, from V54, returns the content. The test system answered `[Live]`:
 
 | Tag | Value |
 |---|---|
@@ -244,7 +244,8 @@ A monitor file is a small program with an icon. The tool types of the icon are t
 
 | Tool type | Meaning | Default |
 |---|---|---|
-| `BOARDTYPE`, `BOARDNAME` | which card the icon is for; the first overrides the file name | file name |
+| `BOARDTYPE` | which card driver to use; overrides the file name | file name |
+| `BOARDNAME` | in the installed icon; graphics.library 54.226 and 54.248 do not contain the word, so it should have no effect there `[Inferred]` | |
 | `HSYNCMIN`, `HSYNCMAX` | range of the line frequency in Hz | 31500, 38000 |
 | `VSYNCMIN`, `VSYNCMAX` | range of the frame rate in Hz | 60, 75 |
 | `MODE=1280x1024@60` | defines a mode | |

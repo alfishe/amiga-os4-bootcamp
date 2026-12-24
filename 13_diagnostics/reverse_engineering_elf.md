@@ -116,6 +116,10 @@ The compiler mixes the instructions of independent statements. Ignore the order 
 
 A name, a version, a result that is tested for 0: that is `OpenLibrary("utility.library", 53)`, and the variable at 0x01010018 is `IExec`. **From now on every call through this variable has a name.**
 
+<img src="assets/interface_call_pattern.svg" width="940" alt="lwz r9,24(r25) reads the variable IExec, which points to the interface; lwz r10,424(r9) reads slot 91, OpenLibrary; mtctr and bctrl jump to the address found there">
+
+*The four instructions of the listing above, GCC 11.5.0 [RE]; offsets from `exec/interfaces.h` and `interfaces/exec.h` [SDK].*
+
 Other patterns:
 
 | Code | Meaning |
@@ -254,6 +258,29 @@ Devices have the same structure with type 3. Programs with a normal C start have
 
 ## Step 5: From a Running System to the File
 
+The range of an address decides which way leads to the file:
+
+```mermaid
+flowchart TB
+    A["Address in a running system"] --> Q{"Which range?"}
+    Q -->|"0x018... to 0x01F..."| N1{"Module and<br/>offset known?"}
+    Q -->|"0x020... to 0x023..."| KD["Kickstart data:<br/>subtract the distance<br/>of the section"]
+    Q -->|"0x7..."| N2{"Section and<br/>offset known?"}
+    Q -->|"0x1... to 0x6..."| HP["Heap or stack: in no file;<br/>data of a program: compare<br/>one address with nm"]
+    Q -->|"0x8... and higher"| HW["Card, chip register or<br/>kernel heap: in no file"]
+    N1 -->|"yes"| K1["add the offset to<br/>the start of .text"]
+    N1 -->|"kernel"| K2["subtract 0x007FFF80"]
+    N1 -->|"no"| W["nearest interface function:<br/>whois.py"]
+    N2 -->|"yes"| D1["start of .text + offset<br/>+ correction"]
+    N2 -->|"no"| D2["subtract the load distance:<br/>compare one address with nm"]
+    D1 --> L["addr2line"]
+    D2 --> L
+```
+
+*Ranges: X5000, exec 53.89 [Live], from the [Address Map](../01_hardware/address_map.md#reading-a-pointer); a Classic Amiga uses others. Distance of the kernel code: [Relocation](../02_boot/kicklayout_and_loader.md#relocation) [RE].*
+
+The correction for code from disk: for ip add 4, for lr and the stack trace nothing. With a 54.x kernel and "section 0" add 0x24 and 0x20. [Crash Logs](crash_logs.md#step-4-where-module-section-offset) has the measurements.
+
 ### Disk-based modules
 
 A crash report gives module, section and offset; [Crash Logs](crash_logs.md) has the conversion, including the 4 bytes that are missing. If you have only an address, you need the load address of the module. For your own program it is simple: compare the printed address of a function with `nm`:
@@ -357,7 +384,7 @@ Interactive tools such as Ghidra and IDA read PowerPC ELF files. They were not t
 ## What Others Will Get Wrong
 
 - **3.x programmers** look for `JSR -552(A6)`. Offsets are positive here, count from the interface and not from the library base, and are different numbers.
-- **Linux programmers** look for a PLT and `DT_NEEDED`. Only programs linked with `-use-dynld` have these: [Shared Objects](../04_executables/shared_objects.md).
+- **Linux programmers** look for a PLT (procedure linkage table) and `DT_NEEDED`. Only programs linked with `-use-dynld` have these: [Shared Objects](../04_executables/shared_objects.md).
 
 ## References
 

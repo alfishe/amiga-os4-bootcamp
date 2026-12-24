@@ -53,12 +53,12 @@ The number is the *MIBenum* of the IANA registry, a copy of which is in `L:CharS
 
 ## Catalogs
 
-A catalog is an IFF file (`CTLG`) with numbered strings of one language. The program contains its strings in one language itself and asks for replacements.
+A catalog is a file in the Interchange File Format (IFF, type `CTLG`) with numbered strings of one language. The program contains its strings in one language itself and asks for replacements.
 
 ### How `OpenCatalog()` Works
 
 1. Take the list of preferred languages. A language from `OC_Language` comes before them.
-2. If a language equals `OC_BuiltInLanguage` (default "english"), return NULL. The built-in strings are right. If you gave `OC_BuiltInCodeSet`, that set must match too.
+2. If a language equals `OC_BuiltInLanguage` (default "english"), return NULL. The built-in strings are right. If you gave `OC_BuiltInCodeSet`, that set must match too. `OC_PreferExternal, TRUE` (V53.4) makes the library look on the disk even then, so that users can correct your texts; it works only together with an `OC_BuiltInCodeSet` other than 0 and 3.
 3. Otherwise search `PROGDIR:Catalogs/<language>/<name>`, then `LOCALE:Catalogs/<language>/<name>`, then the same with the additions for UTF-8 and ASCII variants, then under the old name of the language ("deutsch" for "german").
 4. Compare the version with `OC_Version`. It must be **equal**; 0, the default, accepts every version.
 5. Convert the strings to the wanted character set. What does not exist there becomes `?`.
@@ -110,6 +110,35 @@ Three text files and one tool, `CatComp` from the SDK:
 | `program_strings.h` | `CatComp program.cd CFILE program_strings.h` | constants and the built-in strings |
 | `program.ct` | translator, one per language | header lines and the translated texts |
 | `program.catalog` | `CatComp program.cd program.ct CATALOG Catalogs/german/program.catalog` | the loadable catalog |
+
+Who does what, and where a mistake slips through:
+
+```mermaid
+flowchart TB
+    subgraph P["programmer"]
+        cd["write program.cd"]
+        build["compile the program"]
+    end
+    subgraph T["translator"]
+        ct["write program.ct<br/>with language and codeset"]
+    end
+    subgraph C["CatComp"]
+        hdr["make program_strings.h"]
+        cat["make program.catalog"]
+    end
+    subgraph R["running program"]
+        open{"OpenCatalog()<br/>finds a catalog?"}
+        use["translated text"]
+        def["built-in text"]
+    end
+    cd --> hdr --> build --> open
+    cd --> ct
+    cd --> cat
+    ct -->|"codeset line: nobody checks it"| cat
+    cat --> open
+    open -->|yes| use
+    open -->|no| def
+```
 
 The translator's file begins like this:
 

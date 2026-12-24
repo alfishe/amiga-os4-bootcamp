@@ -82,8 +82,8 @@ This page defines the terms that the articles of this knowledge base use without
 | **ISI** | Instruction Storage Interrupt: execution at an address that holds no executable code | [Crash Logs](../13_diagnostics/crash_logs.md) |
 | **Item pool** | Allocator for many objects of one size | [Memory](../03_exec/memory.md#pools) |
 | **Kernel debug output** | Text of kernel and drivers, sent to the serial port or a memory buffer | [Kernel Debug Output](../13_diagnostics/kernel_debug_output.md) |
-| **Kickstart** | The kernel and the modules that the loader brings into memory. On OS 4 files on the disk, not a ROM | [Boot Overview](../02_boot/boot_overview.md) |
 | **Kicklayout** | Text file that lists the Kickstart modules to load | [Kicklayout and Loader](../02_boot/kicklayout_and_loader.md#the-kicklayout-file) |
+| **Kickstart** | The kernel and the modules that the loader brings into memory. On OS 4 files on the disk, not a ROM | [Boot Overview](../02_boot/boot_overview.md) |
 
 ## L to P
 
@@ -135,6 +135,7 @@ This page defines the terms that the articles of this knowledge base use without
 | **Skip list, splay tree** | Two sorted containers of utility.library | [utility.library](../11_libraries/utility_library.md) |
 | **Slab** | Batch of memory divided into slots of one size | [Memory](../03_exec/memory.md#from-request-to-address) |
 | **Small data** | Data addressed relative to register `r13`, up to 64 KiB | [PowerPC ABI](../04_executables/ppc_abi.md) |
+| **SoC** | System-on-chip: processor cores and device controllers in one chip, such as the P5020, the 440EP and the 460EX | [Hardware Platforms](hardware_platforms.md) |
 | **Soft interrupt** | Function that runs after the interrupt servers and before tasks, started with `Cause()` | [Interrupts and Exceptions](../03_exec/interrupts_and_exceptions.md#soft-interrupts) |
 | **Soft link** | Directory entry with a path as its content | [Examining Objects](../05_dos/examining_objects.md#links) |
 | **SPE** | Signal Processing Engine: unit of the e500v2 that calculates floating point in general registers | [PowerPC](../01_hardware/powerpc_for_os4.md) |
@@ -175,7 +176,7 @@ This page defines the terms that the articles of this knowledge base use without
 | **Handler** | A signal or interrupt function | First of all a DOS process or its code; interrupt functions are called servers |
 | **Exception** | CPU event; C++ `throw` | Both the CPU event and an exec mechanism, in which a signal calls a function of the task |
 | **Device** | A file in `/dev` | An exec module that takes IORequests, or a DOS name with a colon. `ahi.device` is the first, `DH0:` the second |
-| **Nova** | | Warp3D Nova shares only the name with Warp3D |
+| **Nova** | – | Warp3D Nova shares only the name with Warp3D |
 
 ## Evidence Tags
 

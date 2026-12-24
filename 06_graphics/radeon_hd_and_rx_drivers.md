@@ -7,7 +7,7 @@
 
 ## Overview
 
-A GPU that stops answering has two different outcomes on an X5000. With RadeonRX.chip 2.11 the serial log reports the ring that hung, and after three seconds the driver attempts a soft reset. With RadeonHD.chip the code has no reset, and usually no report either: the function that waits for the end of a GPU job has no exit except success, and no message. All versions examined, from 0.65 to 3.7, wait in this way. Only the wait for a completely idle chip prints a warning. The task that called it spins for ever, and if it holds the graphics lock at that moment, every other task that wants to draw stops behind it.
+A graphics processing unit (GPU) that stops answering has two different outcomes on an X5000. With RadeonRX.chip 2.11 the serial log reports the ring that hung, and after three seconds the driver attempts a soft reset. With RadeonHD.chip the code has no reset, and usually no report either: the function that waits for the end of a GPU job has no exit except success, and no message. All versions examined, from 0.65 to 3.7, wait in this way. Only the wait for a completely idle chip prints a warning. The task that called it spins forever, and if it holds the graphics lock at that moment, every other task that wants to draw stops behind it.
 
 Both drivers share one design. Their hardware code comes from open-source drivers written for Linux, placed under an interface from the 1990s, and they bring along what that interface never had: microcode, command rings in memory, fences, and a memory manager that moves buffers between RAM and video memory (VRAM). Most of the differences in stability and speed between the two come from three decisions: where the rings live, how a wait ends, and who controls the clocks.
 
@@ -30,7 +30,7 @@ This article describes these mechanisms. The split into card and chip driver and
 
 [RE: RadeonHD.chip 3.7 and RadeonRX.chip 2.11, version strings, `Resident` structures, strings] [RE: x5000-emu, `research/radeon-polaris/re`] The origin of RadeonHD is read from the license texts next to its Readme and from the `rhd...` function names in the binary [Inferred].
 
-The X5000 disc of AmigaOS 4.1 FE contains RadeonHD 0.65 (12.8.2016), the "lite" build according to its version string [RE]. Version 2.22 comes from Enhancer Software 1.3 to 1.5 of A-EON Technology, 3.6 and 3.7 from the betas of 2.0 and from 2.2; no FE update replaces the driver. RadeonRX exists only in that package, see [Enhancer Software](../16_updates/enhancer_software.md). The 3.x versions, among other things, add GPU-only VRAM (3.1) and a fix for GPU addresses above 4 GiB (3.7) (RadeonHD 3.7, Readme). Later versions of both drivers may exist; nothing here has been checked against them.
+The X5000 disc of AmigaOS 4.1 FE contains RadeonHD 0.65 (12.8.2016), the "lite" build according to its version string [RE]. Version 2.22 comes from Enhancer Software 1.3 to 1.5 of A-EON Technology, 3.6 and 3.7 from the betas of 2.0 and from 2.2; no FE update replaces the driver. Of the packages examined here, only the betas of 2.0 and version 2.2 contain RadeonRX, see [Enhancer Software](../16_updates/enhancer_software.md); it had been sold since October 2018 as version 1.11, together with RadeonHD 3.6, in the "Enhancer Software Graphics Upgrade" [Web 1]. The 3.x versions, among other things, add GPU-only VRAM (3.1) and a fix for GPU addresses above 4 GiB (3.7) (RadeonHD 3.7, Readme). Later versions exist: RadeonRX 2.12 of January 2023 [Web 2], and RadeonHD 5, a separate product for Southern Islands only, with a new code base, GART and dynamic power management (5.14 in September 2022 [Web 3], 5.20 for the Sam460 in April 2024 [Web 4]). Nothing here has been checked against them.
 
 ---
 
@@ -92,7 +92,7 @@ add ip block number 6 <uvd_v6_0>          video decoder
 
 The text on the right is added here. The memory controller starts first, because the later blocks put their data into memory that it manages.
 
-Two blocks of the Linux driver are missing: the DMA engine (SDMA) and the video encoder (VCE). Copies are done by the command processor instead [RE: x5000-emu, `research/radeon-polaris/design.md`].
+Two blocks of the Linux driver are missing: the engine for direct memory access (DMA), called SDMA, and the video encoder (VCE). Copies are done by the command processor instead [RE: x5000-emu, `research/radeon-polaris/design.md`].
 
 The command processors, the memory controller and the power controller run microcode, which the driver must load after each reset:
 
@@ -132,7 +132,7 @@ The completion interrupt is not used for this. Both drivers poll the fence [RE: 
 
 ### Where the rings live
 
-It is best to have rings and fences in system RAM: the CPU polls its own cache and not a register behind PCI Express. Two things are needed: the GPU's address table for system memory, called GART, and a machine in which PCI devices see the contents of the CPU caches.
+It is best to have rings and fences in system RAM: the CPU polls its own cache and not a register behind PCI Express. Two things are needed: the GPU's address table for system memory, called GART (graphics address remapping table), and a machine in which PCI devices see the contents of the CPU caches.
 
 | | RadeonHD 3.7 | RadeonRX 2.11, coherent machine | RadeonRX 2.11, other machine |
 |---|---|---|---|
@@ -160,7 +160,7 @@ While a RAM page is bound to the GART, the driver maps it cache-inhibited throug
 
 ## The Memory Manager
 
-The RTG core of graphics.library knows one linear block of VRAM. Modern cards have more VRAM than the PCI window shows: the driver log for the emulated card reports 2048 MiB of VRAM behind a window of 256 MiB [Live, emulated Polaris model]. So both drivers replace the allocator of the core. Their manager has four places for a buffer:
+The RTG (retargetable graphics) core of graphics.library knows one linear block of VRAM. Modern cards have more VRAM than the PCI window shows: the driver log for the emulated card reports 2048 MiB of VRAM behind a window of 256 MiB [Live, emulated Polaris model]. So both drivers replace the allocator of the core. Their manager has four places for a buffer:
 
 | Place | CPU access | GPU access |
 |---|---|---|
@@ -171,15 +171,37 @@ The RTG core of graphics.library knows one linear block of VRAM. Modern cards ha
 
 [RE: x5000-emu, `research/radeon-polaris/re`; RadeonHD.chip 3.7, Readme 3.1]
 
+The labels show who copies between these places. The GPU copies directly between the two parts of VRAM. The CPU cannot reach the GPU-only part, so data on its way between there and ordinary RAM takes two copies, with a staging buffer in between:
+
+```mermaid
+flowchart LR
+    subgraph RAM["System RAM"]
+        SYS["ordinary buffers"]
+        GART["GART pages<br/>RadeonRX only"]
+    end
+    subgraph VRAM["Video memory"]
+        VIS["visible part"]
+        STG["staging buffer,<br/>also visible"]
+        INV["GPU-only part"]
+    end
+    SYS <-->|"CPU"| VIS
+    SYS <-->|"CPU"| STG
+    STG <-->|"GPU"| INV
+    VIS <-->|"GPU"| INV
+    GART <-->|"GPU, any part"| VRAM
+```
+
+[RE: RadeonHD.chip 3.7 debug build, function at 0x0109D75C, which moves a buffer; RadeonRX.chip 2.11, x5000-emu, `research/radeon-polaris/re`, reconstruction]
+
 1. **Allocation.** The usage flags of a buffer select an ordered list of places. The first with space wins.
 2. **Eviction.** If VRAM is full, the least recently used buffers are moved out.
-3. **CPU access.** A lock on a buffer in GPU-only VRAM moves it to a visible place first, by way of a staging buffer.
+3. **CPU access.** A lock on a buffer in GPU-only VRAM moves it to a place that the CPU can reach first. If that is visible VRAM, the GPU copies the buffer there directly.
 4. **Correction.** Since 2.9 RadeonRX counts real usage. A buffer that was declared "GPU only" but is locked by the CPU again and again is treated as streaming data (RadeonRX.chip Readme 2.9).
 5. **Release.** Memory that the GPU may still read is freed later by the task `rx_gc` or `rhd_gc`.
 
-Copies are the expensive part. RadeonRX with GART hands them to the command processor if a row is wider than 64 bytes and the whole copy larger than 4096 bytes [RE: x5000-emu, `research/radeon-polaris/re`, reconstruction of 2.11]. RadeonHD 3.7 has no GART: `rhdGARTInit` only prints "is not implemented yet". So the CPU copies between RAM and visible VRAM, and the GPU copies only between staging buffers in visible VRAM and GPU-only VRAM [RE: RadeonHD.chip 3.7 debug build, 0x0109F654, 0x01083980, functions `cpuCopyToVRAM` and `gpuCopyToVRAM`]. Each driver has an AltiVec copy loop, one for the SPE unit of the A1222, and one that uses floating-point registers [RE: x5000-emu, `research/radeon-polaris/re`] (RadeonHD, Readme 3.5; RadeonRX, Readme 1.7). The e5500 core of the X5000 has neither AltiVec nor SPE and gets the last one.
+Copies are the expensive part. RadeonRX with GART hands them to the command processor if a row is wider than 64 bytes and the whole copy larger than 4096 bytes [RE: x5000-emu, `research/radeon-polaris/re`, reconstruction of 2.11]. RadeonHD 3.7 has no GART: `rhdGARTInit` only prints "is not implemented yet". So the CPU does every copy between RAM and visible VRAM, staging buffers included, and the GPU copies only inside VRAM [RE: RadeonHD.chip 3.7 debug build, 0x0109F654, 0x01083980, 0x0109D75C, functions `cpuCopyToVRAM` and `gpuCopyToVRAM`]. Each driver has an AltiVec copy loop, one for the SPE (Signal Processing Engine) of the A1222, and one that uses floating-point registers [RE: x5000-emu, `research/radeon-polaris/re`] (RadeonHD, Readme 3.5; RadeonRX, Readme 1.7). The e5500 core of the X5000 has neither AltiVec nor SPE and gets the last one.
 
-The practical rule is the same for both: **do not make the CPU read or lock what the GPU draws.** It costs a wait for the whole GPU, then possibly two copies.
+The practical rule is the same for both: **do not make the CPU read or lock what the GPU draws.** It costs a wait for the whole GPU, then possibly a copy of the buffer.
 
 ---
 
@@ -406,6 +428,10 @@ The source is amdgpu, the environment is not. No kernel validates command stream
 - PCIGraphics.card 53.18 and 53.15, ATIRadeon.chip 53.29
 - SDK 54.25: `exec/exectags.h`, `graphics/board.h`, `interfaces/exec.h` (`mmu` interface, DMA functions)
 - x5000-emu, `research/radeon-polaris` (design, emulated card, reconstruction of RadeonRX.chip 2.11), `docs/graphics-drivers.md`
+- [Web 1] amiga-news.de, "Enhancer Software Graphics Upgrade", October 25, 2018: <https://amiga-news.de/en/news/AN-2018-10-00054-EN.html>
+- [Web 2] amiga-news.de, RadeonRX 2.12, January 11, 2023: <https://amiga-news.de/en/news/AN-2023-01-00049-EN.html>
+- [Web 3] amiga-news.de, RadeonHD V5, September 21, 2022: <https://amiga-news.de/en/news/AN-2022-09-00076-EN.html>
+- [Web 4] amiga-news.de, RadeonHD 5.20 for the Sam460, April 5, 2024: <https://amiga-news.de/en/news/AN-2024-04-00014-EN.html>
 - Amiga wiki, "RadeonHD": <https://wiki.amiga.org/radeonhd> (the page that the driver's Readme names; no claim here rests on it)
 
 ## See Also

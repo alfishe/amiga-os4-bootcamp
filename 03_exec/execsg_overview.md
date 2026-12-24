@@ -29,7 +29,7 @@ Consequences for a developer:
 | Task private data | `struct Task` | `struct Task` plus a private extension that "must *NOT* be accessed" | `[SDK]` `exec/tasks.h` |
 | Nesting counters | `IDNestCnt`, `TDNestCnt` in ExecBase | fields are marked `FieldIsObsolete` | `[SDK]` `exec/execbase.h` |
 | CPU type | `AttnFlags` | `GetCPUInfoTags()` | `[AutoDoc]` `exec.doc/GetCPUInfo` |
-| Objects | `CreateMsgPort()`, `CreateIORequest()`, structures on the stack | `AllocSysObjectTags()` | `[AutoDoc]` `exec.doc/AllocSysObjectTagList` |
+| Objects | `CreateMsgPort()`, `CreateIORequest()`, structures on the stack | `AllocSysObjectTags()` | `[AutoDoc]` `exec.doc/AllocSysObject` |
 | Library creation | `MakeLibrary()` | `CreateLibraryTags()` | `[AutoDoc]` `exec.doc/CreateLibrary` |
 
 ---
@@ -38,7 +38,7 @@ Consequences for a developer:
 
 The file `Kickstart/kernel` contains more than exec.library. The debug version of the kernel prefixes its log lines with function names, and those prefixes show the internal borders `[Live]` (serial log at debug level 7):
 
-- `HAL_...` is the hardware abstraction layer: exception vectors, the interrupt controller, the decrementer, task contexts, cache and TLB instructions. `HAL_SetupMMU`, `HAL_InitInterruptController` and `HAL_InitTaskContext` all appear in the boot log.
+- `HAL_...` is the hardware abstraction layer: exception vectors, the interrupt controller, the decrementer, task contexts, cache and TLB (Translation Lookaside Buffer) instructions. `HAL_SetupMMU`, `HAL_InitInterruptController` and `HAL_InitTaskContext` all appear in the boot log.
 - `_impl_...` is exec as programs know it: `_impl_AddTask`, `_impl_OpenLibrary`, `_impl_CreateLibrary`. These are the functions behind the `main` interface.
 - `_mmu_...` implements the `mmu` interface: `MapMemory()`, `SetMemoryAttrs()` and friends.
 - Below them are layers without public names: slab caches, the page allocator and the pagers. Their entry points sit in the `main` interface as `Private...` vectors `[RE]` exec 53.89, `kernel.debug`; x5000-emu, `docs/os4-internals.md` §2.
@@ -101,8 +101,8 @@ Supervisor mode is entered in two ways:
 
 *Compiled from the articles named below; machines and versions are given there. The mode "user" is `[Inferred]` for all code that runs in a task and was measured only for the task exception.*
 
-- **Interrupt context.** Interrupt servers, soft interrupts and trap handlers run in supervisor mode with interrupts off `[Live]`; servers have a stack of their own ([Interrupts and Exceptions](interrupts_and_exceptions.md)). An AHI `PlayerFunc` is called from a soft interrupt of the sound driver `[Live]`, except by a few drivers that mix in a task `[RE]` ([AHI](../09_devices/ahi_audio.md#the-path-of-a-sample)).
-- **input.device**, a task with priority 20 and not a process. It runs every input handler `[RE]` ([Input Path](../08_gui/input_path.md#the-handler-chain)) and the methods of a BOOPSI gadget at a click and, depending on the class, at a resize `[Live]` ([BOOPSI](../08_gui/boopsi_on_ppc.md#which-task-runs-your-method)). A method that waits there stops keyboard and mouse.
+- **Interrupt context.** Interrupt servers, soft interrupts and trap handlers run in supervisor mode with interrupts off `[Live]`; servers have a stack of their own ([Interrupts and Exceptions](interrupts_and_exceptions.md)). A `PlayerFunc` of AHI, the audio system, is called from a soft interrupt of the sound driver `[Live]`, except by a few drivers that mix in a task `[RE]` ([AHI](../09_devices/ahi_audio.md#the-path-of-a-sample)).
+- **input.device**, a task with priority 20 and not a process. It runs every input handler `[RE]` ([Input Path](../08_gui/input_path.md#the-handler-chain)) and the methods of a BOOPSI gadget (an object of Intuition's class system) at a click and, depending on the class, at a resize `[Live]` ([BOOPSI](../08_gui/boopsi_on_ppc.md#which-task-runs-your-method)). A method that waits there stops keyboard and mouse.
 - **`dos_filedir_notify`**, a process with priority 5, with FE Update 3 priority 4 ([System Processes](system_processes.md#update-3)). It calls the hooks of `NRF_CALL_HOOK` `[Live]` and serves all programs, so a slow hook holds up everybody's notifications ([Examining Objects](../05_dos/examining_objects.md#which-method), [DOS Internals](../05_dos/dos_internals.md)).
 - **The caller.** `BeginIO()` of a device runs in the task that sends the request, because exec passes the request directly to the device `[AutoDoc]` `exec.doc/BeginIO`, and that may be an interrupt: queue the work and return ([Exec Device Skeleton](../14_driver_development/exec_device_skeleton.md#waiting-in-beginio)). The functions of a vector-port file system run in the calling process, on its stack. Many callers can be inside at once, so these functions do take locks `[AutoDoc]` `dos.dospackets.doc` ([Handlers and File Systems](../05_dos/handlers_and_filesystems.md#way-2-vector-ports)).
 - **Your own task.** Only a task exception runs there, in user mode and on your stack `[Live]`, but between any two instructions. Whether it may wait or call DOS is not documented; not tested here. Set a flag and return.
@@ -294,7 +294,7 @@ A suspended task keeps its memory, locks, windows and open files. During develop
 ## References
 
 - SDK 54.25: `exec/interfaces.h`, `exec/execbase.h`, `exec/tasks.h`, `exec/memory.h`, `interfaces/exec.h`
-- SDK 54.25 autodocs: `exec.doc` (`SuperState`, `Supervisor`, `GetCPUInfo`, `GetSystemInfo`, `AllocVecTagList`, `AllocSysObjectTagList`, `CreateLibrary`)
+- SDK 54.25 autodocs: `exec.doc` (`SuperState`, `Supervisor`, `GetCPUInfo`, `GetSystemInfo`, `AllocVecTagList`, `AllocSysObject`, `CreateLibrary`)
 - x5000-emu, `docs/os4-internals.md` §1–2 (layers, address map), `docs/os4-defects.md` (kernel defects)
 
 ## See Also

@@ -11,7 +11,7 @@ The mouse pointer does not move, the shell does not answer, and the serial log e
 
 An emulator offers another way. The system's memory is a file on the host, the processor can be stopped between two instructions, and nothing in the guest notices. From the address of ExecBase you can reach every task, its state, the signals it waits for, and its stack. Two sleeping tasks that wait for each other become visible in a minute. And the gdb of the host can stop in *your* program at a source line, which the native debugger does badly; see [Debugging Programs](../12_toolchain/debugging_programs.md).
 
-The one difficulty is the address translation. Pointers in the lists are virtual, and QEMU's own commands know only the pages that the processor used recently.
+The one difficulty is the address translation. Pointers in the lists are virtual, and QEMU's own commands know only the pages that the processor used recently, those in its TLB (translation lookaside buffer).
 
 ```mermaid
 flowchart LR

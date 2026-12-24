@@ -52,7 +52,7 @@ Equal offsets do not mean equal contents; see the "Live" columns.
 | `ExceptionContext` | 968 | 8 |
 | `ExecBase` (public part) | 678 | 2 |
 
-Sizes such as 34 and 46 are not multiples of 4. If you put your own data behind such a structure, let the compiler place it, and do not assume the alignment that `lwarx` or a DMA engine needs.
+Sizes such as 34 and 46 are not multiples of 4. If you put your own data behind such a structure, let the compiler place it, and do not assume the alignment that `lwarx` or a DMA (direct memory access) engine needs.
 
 ---
 

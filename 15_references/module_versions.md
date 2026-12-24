@@ -7,7 +7,7 @@
 
 ## Overview
 
-Version strings of the system modules on the AmigaOS 4.1 FE volume of the first live system of this base, an emulated X5000 with FE Update 1. **The volume also carries third-party files**, see [Files That Are Not Part of AmigaOS](#files-that-are-not-part-of-amigaos). Use the list to decide whether an observation made here can apply to your installation. The modules of a running kernel, in start order, are in [Resident Modules](../02_boot/resident_modules.md).
+This page lists the version strings of the system modules on the AmigaOS 4.1 FE volume of the first live system of this base, an emulated X5000 with FE Update 1. **The volume also carries third-party files**, see [Files That Are Not Part of AmigaOS](#files-that-are-not-part-of-amigaos). Use the list to decide whether an observation made here can apply to your installation. The modules of a running kernel, in start order, are in [Resident Modules](../02_boot/resident_modules.md).
 
 ---
 

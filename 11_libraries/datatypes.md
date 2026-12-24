@@ -29,7 +29,7 @@ flowchart TB
 ```
 
 - A **descriptor** says how to recognize a format and which class handles it. The files in `DEVS:DataTypes` are loaded by `C:AddDataTypes` in the `Startup-Sequence`.
-- A **class** is a shared library with one job: return a BOOPSI class. Its `main` interface has the single method `ObtainEngine()` `[SDK]` `interfaces/dtclass.h`.
+- A **class** is a shared library with one job: return a class for BOOPSI, the object system of intuition.library. Its `main` interface has the single method `ObtainEngine()` `[SDK]` `interfaces/dtclass.h`.
 - A **group class** (`picture`, `sound`, `text`, `animation`) is the common superclass of a kind of data. It does everything that is not decoding.
 
 The chain in the diagram was read from the live system by following `cl_Super` from `ObtainEngine()`: `png.datatype`, `picture.datatype`, `datatypesclass`, `gadgetclass`, `rootclass`. For sound it is `wav.datatype`, `sound.datatype`, `datatypesclass` and so on `[Live]`. So every loaded picture **is a gadget**.
@@ -38,7 +38,7 @@ The chain in the diagram was read from the live system by following `cl_Super` f
 
 ## How a File Is Recognized
 
-The descriptor is an IFF file of type `DTYP`. Its chunk `DTHD` holds this header:
+The descriptor is a file in the Interchange File Format (IFF) of type `DTYP`. Its chunk `DTHD` holds this header:
 
 ```c sdk=datatypes/datatypes.h
 struct DataTypeHeader
@@ -131,6 +131,10 @@ picture.datatype 53.10 behaves differently, and the pixel format decides `[Live]
 | Sam460ex, 16-bit | not a true-color bitmap, no usable pixels | 16-bit bitmap, blended with black |
 
 As a gadget in a window, the picture stood on the gray of the window on the X5000, and on black on the other two. With an ARGB screen, `DrawDTObject()` in this version even wrote the pixel `00000000` into the window instead of blending it. A program that needs alpha must not depend on any of this: read the pixels.
+
+<img src="assets/transparent_pixel_layout.svg" width="900" alt="Swatches of one transparent corner pixel. Version 53.7: transparent in the file, opaque black in the bitmap of the layout and after DrawDTObject(), opaque gray in a gadget. Version 53.10: alpha intact on the X5000, blended with black on the Pegasos II and the Sam460ex when PDTA_Screen is given, no usable pixels on the Sam460ex without it">
+
+*Source: the two tables and the text above `[Live]`, picture.datatype 53.7 on the emulated X5000, 53.10 on the emulated X5000, Pegasos II and Sam460ex.*
 
 ### The 1994 Default
 

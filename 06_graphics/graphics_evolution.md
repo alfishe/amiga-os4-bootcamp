@@ -7,7 +7,7 @@
 
 ## Overview
 
-A Workbench screen of 1280×800 in 32-bit color needs 4,000 KiB. That is twice the largest chip RAM of an Amiga 4000, for one screen, before any window has a surface of its own. On the test system the same desktop with a few windows occupies about 49 MiB of video memory [Live]. Between these two numbers lies a change of model, not only of size.
+A Workbench screen of 1280×800 in 32-bit color needs 4,000 KiB. That is almost twice the largest chip RAM of an Amiga 4000, for one screen, before any window has a surface of its own. On the test system the same desktop with a few windows occupies about 49 MiB of video memory [Live]. Between these two numbers lies a change of model, not only of size.
 
 The original graphics.library was written against one display chip: pixels are spread over bitplanes, the planes are in chip RAM, CPU and chipset share that memory, and the display hardware can show any part of it. Every step since then broke one of these assumptions. RTG (retargetable graphics) broke "one chip" and "planar". PCI cards broke "same byte order". AmigaOS 4.1 broke "a window is a part of the screen". Cards with gigabytes of memory broke "the CPU can reach every pixel".
 
@@ -18,19 +18,22 @@ The application interface survived all of it, which is why old constructs such a
 ## The Steps
 
 ```mermaid
-flowchart LR
-    P["Planar<br/>chip RAM up to 2 MB<br/>1985–1994"] --> E["Own display systems<br/>EGS, RetinaEmu<br/>from 1992"]
-    E --> R["System RTG<br/>CyberGraphX 1995<br/>Picasso96 1996"]
-    R --> N["OS 4.0<br/>native PowerPC Picasso96<br/>2004"]
-    N --> C["OS 4.1<br/>composited surfaces<br/>2008"]
-    C --> M["RadeonHD<br/>VRAM manager with paging<br/>2012"]
-    C --> U["Final Edition<br/>RTG inside graphics.library<br/>2014"]
+timeline
+    1985 : Bitplanes in chip RAM
+    1992 : EGS and Retina, each with its own software
+    1995 : CyberGraphX, true color for Workbench
+    1996 : Picasso96, card and chip drivers
+    2004 : OS 4.0 pre-release, native PowerPC Picasso96
+    2008 : OS 4.1, one surface per window
+    2012 : RadeonHD 0.53, VRAM manager with paging
+    2014 : Final Edition, RTG inside graphics.library
+    2015 : RadeonHD 2.9, least recently used first
 ```
 
 | Step | Where pixels live | Who draws | What the application had to change |
 |---|---|---|---|
 | Planar | Chip RAM, bitplanes | Blitter, CPU | nothing: this is the original contract |
-| EGS and similar | Board memory, chunky | Board blitter through a private API | Everything: a separate API |
+| EGS and similar | Board memory, chunky | Board blitter through a private API | Nothing in the Workbench emulation; for more than 256 colors, a separate API |
 | CyberGraphX, Picasso96 | Board memory; fast RAM when off-screen or full | Board blitter, else CPU | Stop writing to `Planes[]`; lock, or use chunky calls |
 | OS 4.0 | The same, over PCI or AGP | Chip driver in PowerPC code | Recompile; no custom chips on most machines |
 | OS 4.1 | One RGBA surface per window | 2D engine and 3D engine | Stop reading or patching the screen bitmap |
@@ -66,15 +69,17 @@ For a screen on a graphics card the content is a disguise: `Depth` said 8 for a 
 
 ## Step 2: Graphics Cards With Their Own World
 
-The first cards could not make AmigaOS use them. EGS (Enhanced Graphics System), written by Viona Development for the Piccolo and Spectrum boards, was a display system next to the Amiga one. It was shown in April 1992 with the GVP EGS 110/24 card. Magazines discussed it as a possible standard, but most applications could not run on it [Web 1]. The Retina of the same year came with a Workbench emulation called RetinaEmu [Web 5].
+The first cards came with software of their own, and each maker's was different. EGS (Enhanced Graphics System), written by Viona Development and used by the Piccolo and Spectrum boards, was a display system next to the Amiga one, with its own screens and windows. It was shown in April 1992 with the GVP EGS 110/24 card [Web 1]. A separate *Workbench emulation* put Workbench and other Intuition screens on the card [Web 17], but usually with 16 or 256 colors at most; deeper screens were only for programs written for that system. Magazines discussed EGS as a possible standard, but its compatibility with most applications was limited [Web 1].
 
-For an application this meant one port per display system. For the user it meant two worlds, often on two monitors.
+The Retina is dated 1992, too; the hardware database lists a driver RetinaEmu for it [Web 5]. How many colors its Workbench had is not clear: the same article says 24 bits in one place and four colors in another [Web 1].
+
+For an application this meant one port per display system. For the user it meant two sets of screens: Intuition knew nothing of the EGS screens and could not flip to them [Web 17].
 
 ---
 
 ## Step 3: System RTG — CyberGraphX and Picasso96
 
-**CyberGraphX** (Thomas Sontowski and Frank Mariak, later with phase5) came in 1995 with the CyberVision 64. According to the published history it was the first RTG software that allowed true-color screens for Workbench and for applications [Web 1] [Web 6]. **Picasso96** (Alexander Kneer and Tobias Abt, named in the copyright text of graphics.library [RE: 54.226, strings]) followed in 1996 for the cards of Village Tronic and is largely compatible with it [Web 1]. Both do the same trick: they replace functions of graphics.library, so that `RectFill()` or `Text()` on a card's bitmap goes to a card driver.
+**CyberGraphX** (Thomas Sontowski and Frank Mariak, later with phase5 [Web 6]) came in 1995 with the CyberVision 64. According to Wikipedia it was the first RTG software that allowed full true-color screens for Workbench and for applications [Web 1]; the note on the Retina above limits this claim. **Picasso96** (Alexander Kneer and Tobias Abt, named in the copyright text of graphics.library [RE: 54.226, strings]) followed in 1996 for the cards of Village Tronic and is largely compatible with it [Web 1]. Both do the same trick: they replace functions of graphics.library, so that `RectFill()` or `Text()` on a card's bitmap goes to a card driver.
 
 ### What changed for applications
 
@@ -115,7 +120,7 @@ What was different was the machine. The AmigaOne has no custom chips, so RTG cha
 
 ## Step 5: AmigaOS 4.1 — Windows Become Surfaces
 
-AmigaOS 4.1, announced in July 2008 and released in August or September ([the sources differ](../00_overview/history.md)), contained "3D hardware accelerated" Porter/Duff image composition [Web 2] [Web 3]. The hardware path needed a Radeon R100 or R200 [Web 2]. The alpha channel, until then the unused fourth byte of a 32-bit pixel, now has a meaning. The headers still say "A unused alpha channel" next to `PIXF_A8R8G8B8` [SDK graphics/gfx.h]; for composition this is obsolete.
+AmigaOS 4.1, announced in July 2008 and released in August or September ([the sources differ](../00_overview/history.md)), contained "3D hardware accelerated" Porter/Duff image composition [Web 2]. The hardware path needed a Radeon R100 or R200 [Web 2]. The alpha channel, until then the unused fourth byte of a 32-bit pixel, now has a meaning. The headers still say "A unused alpha channel" next to `PIXF_A8R8G8B8` [SDK graphics/gfx.h]; for composition this is obsolete.
 
 | Property | Before | With compositing |
 |---|---|---|
@@ -123,9 +128,13 @@ AmigaOS 4.1, announced in July 2008 and released in August or September ([the so
 | Moving a window | Blit on the screen, repair damage behind it | New position of a rectangle at the next composition |
 | Uncovering a simple refresh window | Application must redraw | Content is still in the surface |
 | VRAM for windows | About the visible area | Sum of all window areas |
-| Unit of the GPU | 2D blitter | 3D engine, textured rectangles |
+| Unit of the GPU (graphics processing unit) | 2D blitter | 3D engine, textured rectangles |
 
 [Live: layer bitmaps, reading a window behind another] [Inferred: first column from the 3.x layers model]
+
+<img src="assets/window_storage_before_after.svg" width="980" alt="Before: the screen bitmap holds window B and the visible part of window A, and only the hidden part of A lies in a small backing bitmap. With compositing: A and B each have a complete surface off-screen, and the 3D engine blends both into the screen bitmap">
+
+*Drawn from the table above: the left half is [Inferred] from the 3.x layers model, the right half follows the layer bitmaps of graphics.library 54.226 [Live, emulated X5000]. Not to scale. The back buffer between the surfaces and the screen is left out; [Compositing](compositing.md#surfaces) shows it.*
 
 This step made VRAM size matter. Each window costs width × height × 4 bytes, whether it is visible or not. For the driver it added one entry, a compose function, whose implementation needs the 3D part of the chip.
 
@@ -150,7 +159,7 @@ The answers came in stages:
 | RadeonHD 3.x | "64-bit VRAM support" | [Web 16] |
 | RadeonRX 2.11 | Separate pools for visible and invisible VRAM, moved by GPU copies | [RE: RadeonRX.chip 2.11, x5000-emu `research/radeon-polaris`] |
 
-So a 2 GiB card is not a 2 GiB framebuffer for graphics.library. It is a CPU-visible window for bitmaps, and a large area in which textures and buffers of the 3D drivers live. The kernel sets a further limit: it treats the lower half of a 64-bit BAR as a 32-bit BAR, and the PCIe window of an X5000 is 512 MiB [RE: X5000 kernel 53.89, x5000-emu, `docs/os4-pcie.md` §4, §6.5]. A BAR resized to several gigabytes, common on PCs, could not be mapped there [Inferred: from these two numbers].
+So a 2 GiB card is not a 2 GiB framebuffer for graphics.library; the [bars in Framebuffers and VRAM](framebuffers_and_vram.md#aperture-size-and-vram-size-are-two-numbers) show the proportion. It is a CPU-visible window for bitmaps, and a large area in which textures and buffers of the 3D drivers live. The kernel sets a further limit: it treats the lower half of a 64-bit BAR as a 32-bit BAR, and the PCIe window of an X5000 is 512 MiB [RE: X5000 kernel 53.89, x5000-emu, `docs/os4-pcie.md` §4, §6.5]. A BAR resized to several gigabytes, common on PCs, could not be mapped there [Inferred: from these two numbers].
 
 ---
 
@@ -255,7 +264,7 @@ Lock the bitmap and use the address, the row length and the format that the lock
 
 ### Assuming that the format you see is the format you will always see
 
-A 32-bit screen was `PIXF_A8R8G8B8` on the test card. The RadeonHD Readme states that 16-bit screens on Southern Islands cards are little-endian, because the chip cannot display big-endian 16-bit pixels. A program that hard-codes `PIXF_R5G6B5` swaps colors on such a screen. Ask for the format, or let `WritePixelArray()` convert.
+A 32-bit screen was `PIXF_A8R8G8B8` on the test card. The RadeonHD Readme states that 16-bit screens on Southern Islands cards are little-endian since version 2.4 (August 2014), because these chips no longer support big-endian 16-bit bitmaps and textures. A program that hard-codes `PIXF_R5G6B5` swaps colors on such a screen. Ask for the format, or let `WritePixelArray()` convert.
 
 ### Reporting total card memory as usable bitmap memory
 
@@ -275,10 +284,10 @@ This history has no equivalent of the kernel mode-setting and buffer-sharing wor
 
 - [Web 1] Wikipedia, "Retargetable graphics": <https://en.wikipedia.org/wiki/Retargetable_graphics>
 - [Web 2] Hyperion Entertainment, "Announcing AmigaOS 4.1", July 11, 2008: <https://hyperion-entertainment.com/index.php/news/36-amigaos-4x/60-announcing-amigaos-41>
-- [Web 3] Wikipedia, "AmigaOS 4 version history": <https://en.wikipedia.org/wiki/AmigaOS_4_version_history>
+- [Web 3] Hyperion Entertainment, "First AmigaOS 4.0 Pre-Release update available", October 10, 2004: <https://www.hyperion-entertainment.com/index.php/news/36-amigaos-4x/84-first-amigaos-40-pre-release-update-available>
 - [Web 4] Hyperion forum, posts by Hans de Ruiter, August 16, 2011: <https://forum-quelle.hyperion-entertainment.com/viewtopic.php?p=3028>
 - [Web 5] Amiga Hardware Database, Retina: <https://amiga.resource.cx/exp/retina>
-- [Web 6] Wikipedia, "CyberGraphX": <https://en.wikipedia.org/wiki/CyberGraphX>
+- [Web 6] Wikipedia, "CyberGraphX", for the authors and phase5: <https://en.wikipedia.org/wiki/CyberGraphX>
 - [Web 7] Individual Computers, "P96 Driver Development": <https://wiki.icomp.de/wiki/P96_Driver_Development>
 - [Web 8] Amiga Hardware Database, Picasso II: <https://amiga.resource.cx/exp/picasso2>
 - [Web 9] Amiga Hardware Database, CyberVision 64: <https://amiga.resource.cx/exp/cybervision64>
@@ -289,6 +298,7 @@ This history has no equivalent of the kernel mode-setting and buffer-sharing wor
 - [Web 14] amiga-news.de, RadeonHD driver 0.53, September 19, 2012: <https://amiga-news.de/en/news/AN-2012-09-00052-EN.html>
 - [Web 15] Hans de Ruiter, "RadeonHD_RM.resource Test 2 (VRAM paging)": <https://hdrlab.org.nz/projects/amiga-os-4-projects/radeonhd-driver/radeonhd-development-log/radeonhd-rm-resource-test-2-vram-paging>
 - [Web 16] Amiga wiki, "RadeonHD": <https://wiki.amiga.org/radeonhd>
+- [Web 17] Brian Wright, "EGS FAQ", in Amiga Report 2.05: <https://bigbookofamigahardware.com/amigareport/www.amigareport.com/ar205/p1-8.html>
 - SDK 54.25: `graphics/gfx.h`, `libraries/Picasso96.h`, `cybergraphx/cybergraphics.h`; autodocs `graphics.doc`, `Picasso96API.doc`
 - RadeonHD 2.22, Readme with version history (from Enhancer Software 1.3 to 1.5; the X5000 disc has 0.65); RadeonHD 3.7, Readme
 - x5000-emu, `docs/os4-pcie.md` §4 and §6.5, `research/radeon-polaris`

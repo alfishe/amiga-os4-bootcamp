@@ -19,7 +19,7 @@ This reference compares AmigaOS 4 on Classic Amigas with a PowerPC card (Blizzar
 | Custom chips, chip memory | yes | no |
 | Graphics | custom chips, Zorro cards, PCI Radeon up to R200 behind a bus board | PCI, AGP or PCI Express; the newer machines Radeon HD and RX |
 | 3D interfaces | Warp3D, MiniGL | also Warp3D Nova, OpenGL ES 2, on newer cards |
-| USB | host driver for one clock port controller | EHCI (USB 2.0), OHCI, UHCI |
+| USB | host driver for one clock port controller | host drivers for EHCI (USB 2.0), OHCI and UHCI (USB 1.1) controllers |
 | Same program file | yes | yes |
 
 Processors and clocks: `[Web]`, sources in [Hardware Platforms](hardware_platforms.md#the-machines). Classic memory: `[RE]` (Classic FAQ 3.4). Drivers: `[RE]` (discs). Cards for the 3D interfaces: [3D Overview](../07_3d/3d_overview.md#which-card-runs-what).
@@ -34,7 +34,7 @@ The most important row is the last one. dos, elf, graphics, Intuition, ReAction 
 
 | Aspect | The same | Classic | Native |
 |---|---|---|---|
-| First program | – | Kickstart 3.x in ROM, on the 68k | U-Boot (AmigaOne, Sam, X5000, A1222), Open Firmware (Pegasos II), CFE (X1000) |
+| First program | – | Kickstart 3.x in ROM, on the 68k | U-Boot (AmigaOne, Sam, X5000, A1222), Open Firmware (Pegasos II), Common Firmware Environment (CFE, X1000) |
 | Loader | a Kicklayout lists the kernel and the modules | `C:BootLoader`, a 68k program started from `S:Startup-Sequence` of the same partition | `amigaboot` or `amigaboot.of`, then `Kickstart/loader` or `loader.of` |
 | Kicklayout | text file, same syntax | one per model: `KickLayout-A1200`, `-A3000`, `-A4000`, `-A4000T` | one: `Kicklayout` |
 | Kernel options | words on a command line | argument of `BootLoader` | variable of the firmware |
@@ -51,7 +51,7 @@ The most important row is the last one. dos, elf, graphics, Intuition, ReAction 
 | Aspect | The same | Classic | Native |
 |---|---|---|---|
 | Kernel file | same version numbers and `IExec` interface | own file, "Classic PowerPC" | own file for each machine |
-| CPU family | user instruction set, ABI | `60X` | `7X0`, `74XX`, `4XX`, `PA6T`, `E5500`, `E500` |
+| CPU family | user instruction set, binary interface (ABI) | `60X` | `7X0`, `74XX`, `4XX`, `PA6T`, `E5500`, `E500` |
 | Vector unit | asked with `GCIT_VectorUnit` | none | AltiVec on G4, compatible unit on the PA6T; none on the others |
 | Floating point | classic instructions in every program | hardware | hardware; **emulated** on the A1222 |
 | Processors used | one | one; the 68k is held in reset | one, also on chips with two or four cores |
@@ -87,7 +87,7 @@ Classic: `[RE]` (kernels 53.16 and 53.89, `BootLoader.doc`, Classic FAQ) and `[L
 | Address translation | one address space for all tasks, pages of 4 KB | hashed page table of 8 MB, block registers (BAT) for kernel and I/O | X5000: one flat table of 8 MiB, searched by software. AmigaOne, Pegasos II: hashed table and BAT. X1000: hashed table with segment buffer. Sam: software TLB. See [MMU](../17_powerpc/mmu.md) |
 | Access with a fault handler | used by exec for paging | also moves the PCI window of a Mediator 1200 | not seen for a bus |
 | Cache line | asked with `GCIT_CacheLineSize` | 32 bytes | 32 bytes; 64 on the X5000 and the X1000 |
-| Device registers | uncached mapping | custom chips, Zorro, bus board | SoC registers, PCI windows |
+| Device registers | uncached mapping | custom chips, Zorro, bus board | registers of the system-on-chip (SoC), PCI windows |
 
 `[RE]` (kernels 53.16 and 53.89). Cache lines: `[Web]` and `[Live]` for the X5000, see [Caches](../01_hardware/powerpc_for_os4.md#caches) and [Caches and DMA](../17_powerpc/caches_and_dma.md).
 
@@ -158,7 +158,7 @@ A program gets these advantages without a test if it keeps bitmaps in video memo
 |---|---|---|---|
 | File systems on the FE disc | FFS, CDFileSystem, CrossDOS, NTFS | also SFS and JXFS; FFS and SFS a second time in `L:` | SFS and JXFS in the Kickstart of the Pegasos II and Sam460ex discs; NGFileSystem on the X5000 disc |
 | Drivers for PCI cards | `sii0680`, `sii3112`, `sii3114`, `sii3512` | the same, no start from them | the same, and more |
-| On-board | – | IDE at PIO mode 0; SCSI of the CyberStorm; floppy | SATA in the SoC (X5000, Sam460), IDE with DMA (Pegasos II, AmigaOne) |
+| On-board | – | IDE at PIO (programmed I/O) mode 0; SCSI of the CyberStorm; floppy | SATA in the SoC (X5000, Sam460), IDE with DMA (Pegasos II, AmigaOne) |
 | Not supported | – | SCSI of the BlizzardPPC and of the A4000T | floppy drives: no `trackdisk.device` in the Kicklayouts of the Pegasos II, Sam460ex and X5000 discs |
 | Boot partition | – | in the first 4 GiB, file system usable by the 68k | what the firmware or `amigaboot` can read |
 | Optical | CDFileSystem reads ISO and audio | drive at IDE or SCSI, a drive at the CyberStorm can start the disc | SATA, IDE or USB |
@@ -216,8 +216,8 @@ Modules: `[RE]` (Kicklayouts). Missing keys: `[SDK]` `libraries/keymap.h`, "Not 
 
 | Aspect | Classic | Native |
 |---|---|---|
-| First release | 4.0, November 2007 | 4.0 for the AmigaOne, December 2006 |
-| 4.1 | with Update 2, 2011 | from 2008 |
+| First release | 4.0, 30 November 2007 | 4.0 for the AmigaOne, December 2006 |
+| 4.1 | with Update 2, May 2011 | from 2008 |
 | Updates 3 to 5 | own kernel | own kernels |
 | Update 6 | no folder of its own | five folders |
 | FE Update 1 to 3 | kernel in each; extra: `BootLoader`, BootVGA in FE Update 1, `p96Config` | FE Update 1: kernels for all but the X5000 and the A1222; FE Update 2 and 3: for all but the A1222; extra: loaders, X5000 drivers |

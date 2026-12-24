@@ -1,4 +1,4 @@
-[← Home](../README.md) · [Section](README.md)
+[← Home](../README.md) · [Driver Development](README.md)
 
 # PCI Drivers
 
@@ -67,7 +67,7 @@ To support a family of chips, use `FDT_CandidateList` with an array of vendor an
 
 The lock is advisory, and the drivers of the system do not all use it. An exclusive lock on the Radeon and on the ES1370 succeeded while `ATIRadeon.chip` and `sb128.audio` were running with these cards [Live]. A successful lock therefore does not prove that a card is free. Never write to a card of a class that the system drives.
 
-Because the lock belongs to a task, call `Unlock()` in the task that called `Lock()`. A driver that locks in its library init function, in the context of whoever opened it first, has to think about this. Whether the kernel accepts an `Unlock()` from another task is not documented; not tested here.
+Because the lock belongs to a task, call `Unlock()` in the task that called `Lock()`. A driver that locks in its library init function, in the context of whoever opened it first, has to think about this. Whether the kernel accepts an `Unlock()` from another task is not documented and was not tested here.
 
 ### Step 3: Switch the card on
 
@@ -154,7 +154,11 @@ Rules from the autodocs that are easy to miss [AutoDoc: `exec.doc/StartDMA`, `Ge
 
 **How many segments?** On the freshly booted test system even an ordinary 1 MiB allocation had only one segment [Live]. That is a trap: a driver that ignores the count passes every test on a machine with free memory and corrupts data on a fragmented one. A card with scatter-gather descriptors should take as many entries as `StartDMA()` returns. For a card without them, allocate the buffer with `AVT_Contiguous` and `AVT_Lock`, and check that the count is 1.
 
-**Which buffers?** For streaming data, map the caller's buffer for each request. For a permanent descriptor ring that both sides write, a pair of calls for each access is not practical. Such a ring needs memory whose cache state is under control; whether the X5000 keeps the caches coherent with PCIe DMA under AmigaOS is not documented; not tested here. The emulator cannot answer it, because its memory is always coherent.
+<img src="assets/dma_list_pieces.svg" width="980" alt="Four pages that follow each other in the buffer lie in three separate pieces of physical memory, so the list has three entries; with AVT_Contiguous they are one piece and one entry">
+
+*Schematic, after `exec.doc/StartDMA` and `GetDMAList` [AutoDoc]. A buffer in several pieces was not observed on the test system.*
+
+**Which buffers?** For streaming data, map the caller's buffer for each request. For a permanent descriptor ring that both sides write, a pair of calls for each access is not practical. Such a ring needs memory whose cache state is under control; whether the X5000 keeps the caches coherent with PCIe DMA under AmigaOS is not documented and was not tested here. The emulator cannot answer it, because its memory is always coherent.
 
 ### Step 7: Shut down in reverse
 
@@ -466,7 +470,7 @@ What the output shows:
 
 **Work in the server or in the task?** Keep the server to reading status, acknowledging and signaling. The caller of `Signal()` in an interrupt pays only a task switch. Use a software interrupt (`IExec->Cause()`) when the delay of the task scheduler is too long, for example for a sound buffer.
 
-**Can a program do without a module?** Yes. Everything above ran from an ordinary user-mode program. For a card that only one application uses, that is a complete solution, and it is by far the easiest way to develop a driver: a restart takes a second and no reboot.
+**Can a program do without a module?** Yes. Everything above ran from an ordinary user-mode program. For a card that only one application uses, that is a complete solution, and it is by far the easiest way to develop a driver: a restart takes a second and needs no reboot.
 
 ## Troubleshooting
 

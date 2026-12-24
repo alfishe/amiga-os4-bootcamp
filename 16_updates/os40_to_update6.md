@@ -131,11 +131,11 @@ The read-me names one exception to UDMA, and the documentation in the same archi
 
 ## Update 6 (November 2012)
 
-Twelve program files, no kernel, no list of fixes.
+Twelve program files, among them the Installation Utility twice; no kernel, no list of fixes.
 
 | Module | Version | Purpose |
 |---|---|---|
-| AmiUpdate, with CopyStore and System_Rollback | 2.22 | online updates |
+| AmiUpdate, with CopyStore, System_Rollback and RebootDeamon | 2.22, with 2.6, 2.1 and 2.2 | online updates |
 | update.library | 53.9 | new |
 | `Prefs/Updates` | 53.6 | location of the rollback drawer, schedule |
 | workbench | 53.45 → 53.49 | menu item "Update software…"; also a string for the removal of an incomplete item in the requester |
@@ -158,6 +158,12 @@ Locked memory must not be paged out. Each page has a lock count, and unlocking m
 | 52.15, 53.16 | 4.0 Classic, Update 2 | `address & 0xFFF`, the offset instead of the page | always 0 | the loop never runs: **no page is unlocked** |
 | 53.22 | Update 3 | `address & ~0xFFF` | `(size + 0x1000) >> 12` | one page too many when the size is a multiple of 4096 |
 | 53.25, 53.34 | Updates 4, 5 | `address & ~0xFFF` | `(size + 0xFFF) >> 12` | the same pages as the lock method |
+
+For a block of two whole pages, 8192 bytes, the formulas give 0, 3 and 2 pages:
+
+<img src="assets/unlock_page_counts.svg" width="1000" alt="Pages visited when 8192 aligned bytes are unlocked: none in 52.15 and 53.16, three in 53.22, the right two in 53.25 and 53.34. Below, 4096 bytes that start in the middle of a page touch two pages and only the first is visited">
+
+*Calculated from the loop bounds in the table, `vmarea_unlockmemory` of the kernels named `[RE]`; not run.*
 
 - Up to 53.16 every locked page stays locked. A system with swap slowly loses memory that it could page out.
 - In 53.22 the lock count of the next page is lowered. If somebody else had locked that page, it can be paged out too early.

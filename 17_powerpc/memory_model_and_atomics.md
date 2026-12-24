@@ -70,7 +70,34 @@ descriptor->owner  = DEVICE;    /* ordinary memory */
 card->doorbell     = 1;         /* device register */
 ```
 
-It is a fragment because the types belong to an imaginary card. The three stores go to two kinds of memory. No rule in the list covers them, so the card may see the doorbell before the descriptor is complete. `volatile` does not help. It binds the compiler, not the CPU.
+It is a fragment because the types belong to an imaginary card. The three stores go to two kinds of memory. No rule in the list covers them, so the card may see the doorbell before the descriptor is complete:
+
+```mermaid
+sequenceDiagram
+    participant C as CPU
+    participant M as Ordinary memory
+    participant R as Doorbell register
+    participant D as Card
+    Note over C,D: Without a barrier
+    C->>M: store length
+    C->>R: store doorbell, before owner
+    R->>D: start
+    D->>M: read the descriptor
+    M-->>D: length new, owner old
+    C->>M: store owner, too late
+    Note over C,D: With sync before the doorbell
+    C->>M: store length
+    C->>M: store owner
+    Note over C: sync waits for both stores
+    C->>R: store doorbell
+    R->>D: start
+    D->>M: read the descriptor
+    M-->>D: length and owner new
+```
+
+*A permitted order, not an observed one `[Inferred]` from the rules above; the card is imaginary. If the descriptor lies in cached memory, the card also needs a write-back before the `sync`, see [Caches and DMA](caches_and_dma.md#descriptors-in-memory).*
+
+`volatile` does not help. It binds the compiler, not the CPU.
 
 ### Memory Attributes
 
@@ -100,7 +127,7 @@ The page table marks heap memory with none of them, on the emulated X5000, Pegas
 
 `[Manual]` (EREF 2.0, Table 4-41 and §6.4.8.3; e5500 Core Reference Manual Rev. 4, §5.5.5.2)
 
-**`eieio` has two meanings.** The mnemonic without an operand gives 0x7C0006AC. On a classic core (G3, G4) that is `eieio`. On a Book E core the same bits mean `mbar 0`, the stronger barrier; the equivalent of the old `eieio` there is `mbar 1` `[Manual]` (EREF 2.0, Table 4-41). Code with `eieio` is therefore right on both, and only the X5000 family gives more than was asked for.
+**`eieio` has two meanings.** The mnemonic without an operand gives 0x7C0006AC. On a classic core (G3, G4) that is `eieio`. On a Book E core the same bits mean `mbar 0`, the stronger barrier; the equivalent of the old `eieio` there is `mbar 1` `[Manual]` (EREF 2.0, Table 4-41). Code with `eieio` is therefore right on both, and a Book E core merely does more than was asked for.
 
 **`lwsync` is not universal.** EREF says that some older implementations do not provide it and may raise an illegal instruction exception `[Manual]` (EREF 2.0, §5, `sync`). The e500 core is one of them: Linux had to replace `lwsync` there because it generates an illegal instruction exception `[Web]` [1]. The CPU of the A1222 contains e500v2 cores, see [Hardware Platforms](../00_overview/hardware_platforms.md). For all other 32-bit cores Linux emits a full `sync` in its place `[Web]` [2]. An application that shall run on every OS 4 machine uses `sync`.
 

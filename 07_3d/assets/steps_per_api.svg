@@ -1,0 +1,104 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 980 560" font-family="'Menlo','Consolas','Courier New',monospace" font-size="12">
+<title>Who does which step from the 3D model to the pixel in the four APIs</title>
+<desc>Matrix of seven steps and four APIs. Warp3D: the program does transform, lighting, clipping and perspective division. MiniGL: the library does them on the CPU. Warp3D Nova and OpenGL ES 2: transform, lighting and texturing are shaders of the program, clipping and division are a fixed step after the vertex shader. Rasterizing and blending are fixed steps everywhere.</desc>
+<defs>
+<marker id="at" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#a6adc8"/></marker>
+<marker id="ay" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#f9e2af"/></marker>
+<marker id="ag" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#a6e3a1"/></marker>
+<marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#f38ba8"/></marker>
+<marker id="ab" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#89b4fa"/></marker>
+<marker id="as" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#89dceb"/></marker>
+<marker id="am" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#cba6f7"/></marker>
+<marker id="ap" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#fab387"/></marker>
+<marker id="ak" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#94e2d5"/></marker>
+</defs>
+<rect x="0" y="0" width="980" height="560" rx="6" fill="#1e1e2e"/>
+<text x="490.0" y="28.0" font-size="15" font-weight="bold" text-anchor="middle" fill="#cdd6f4">Who does which step on the way from the model to the pixel?</text>
+<text x="16.0" y="128.0" fill="#cdd6f4">1  transform</text>
+<line x1="10.0" y1="97.0" x2="970.0" y2="97.0" stroke="#585b70"/>
+<text x="16.0" y="182.0" fill="#cdd6f4">2  lighting</text>
+<line x1="10.0" y1="151.0" x2="970.0" y2="151.0" stroke="#585b70"/>
+<text x="16.0" y="236.0" fill="#cdd6f4">3  clipping</text>
+<line x1="10.0" y1="205.0" x2="970.0" y2="205.0" stroke="#585b70"/>
+<text x="16.0" y="290.0" fill="#cdd6f4">4  perspective division</text>
+<line x1="10.0" y1="259.0" x2="970.0" y2="259.0" stroke="#585b70"/>
+<text x="16.0" y="344.0" fill="#cdd6f4">5  rasterizing</text>
+<line x1="10.0" y1="313.0" x2="970.0" y2="313.0" stroke="#585b70"/>
+<text x="16.0" y="398.0" fill="#cdd6f4">6  texturing</text>
+<line x1="10.0" y1="367.0" x2="970.0" y2="367.0" stroke="#585b70"/>
+<text x="16.0" y="452.0" fill="#cdd6f4">7  blending</text>
+<line x1="10.0" y1="421.0" x2="970.0" y2="421.0" stroke="#585b70"/>
+<text x="289.0" y="62.0" font-weight="bold" text-anchor="middle" fill="#cdd6f4">Warp3D</text>
+<text x="289.0" y="81.0" fill="#a6adc8" text-anchor="middle">R200 and older</text>
+<rect x="199.0" y="100.0" width="180.0" height="46.0" rx="4" fill="#f9e2af" fill-opacity="0.3" stroke="#f9e2af" stroke-width="2"/>
+<text x="289.0" y="128.0" text-anchor="middle" fill="#cdd6f4">your program, CPU</text>
+<rect x="199.0" y="154.0" width="180.0" height="46.0" rx="4" fill="#f9e2af" fill-opacity="0.3" stroke="#f9e2af" stroke-width="2"/>
+<text x="289.0" y="182.0" text-anchor="middle" fill="#cdd6f4">your program, CPU</text>
+<rect x="199.0" y="208.0" width="180.0" height="46.0" rx="4" fill="#f9e2af" fill-opacity="0.3" stroke="#f9e2af" stroke-width="2"/>
+<text x="289.0" y="236.0" text-anchor="middle" fill="#cdd6f4">your program, CPU</text>
+<rect x="199.0" y="262.0" width="180.0" height="46.0" rx="4" fill="#f9e2af" fill-opacity="0.3" stroke="#f9e2af" stroke-width="2"/>
+<text x="289.0" y="290.0" text-anchor="middle" fill="#cdd6f4">your program, CPU</text>
+<rect x="199.0" y="316.0" width="180.0" height="46.0" rx="4" fill="#89b4fa" fill-opacity="0.3" stroke="#89b4fa" stroke-width="2"/>
+<text x="289.0" y="344.0" text-anchor="middle" fill="#cdd6f4">fixed step</text>
+<rect x="199.0" y="370.0" width="180.0" height="46.0" rx="4" fill="#89b4fa" fill-opacity="0.3" stroke="#89b4fa" stroke-width="2"/>
+<text x="289.0" y="398.0" text-anchor="middle" fill="#cdd6f4">fixed step</text>
+<rect x="199.0" y="424.0" width="180.0" height="46.0" rx="4" fill="#89b4fa" fill-opacity="0.3" stroke="#89b4fa" stroke-width="2"/>
+<text x="289.0" y="452.0" text-anchor="middle" fill="#cdd6f4">fixed step</text>
+<text x="483.0" y="62.0" font-weight="bold" text-anchor="middle" fill="#cdd6f4">MiniGL</text>
+<text x="483.0" y="81.0" fill="#a6adc8" text-anchor="middle">R200 and older</text>
+<rect x="393.0" y="100.0" width="180.0" height="46.0" rx="4" fill="#fab387" fill-opacity="0.3" stroke="#fab387" stroke-width="2"/>
+<text x="483.0" y="128.0" text-anchor="middle" fill="#cdd6f4">the library, CPU</text>
+<rect x="393.0" y="154.0" width="180.0" height="46.0" rx="4" fill="#fab387" fill-opacity="0.3" stroke="#fab387" stroke-width="2"/>
+<text x="483.0" y="182.0" text-anchor="middle" fill="#cdd6f4">the library, CPU</text>
+<rect x="393.0" y="208.0" width="180.0" height="46.0" rx="4" fill="#fab387" fill-opacity="0.3" stroke="#fab387" stroke-width="2"/>
+<text x="483.0" y="236.0" text-anchor="middle" fill="#cdd6f4">the library, CPU</text>
+<rect x="393.0" y="262.0" width="180.0" height="46.0" rx="4" fill="#fab387" fill-opacity="0.3" stroke="#fab387" stroke-width="2"/>
+<text x="483.0" y="290.0" text-anchor="middle" fill="#cdd6f4">the library, CPU</text>
+<rect x="393.0" y="316.0" width="180.0" height="46.0" rx="4" fill="#89b4fa" fill-opacity="0.3" stroke="#89b4fa" stroke-width="2"/>
+<text x="483.0" y="344.0" text-anchor="middle" fill="#cdd6f4">fixed step</text>
+<rect x="393.0" y="370.0" width="180.0" height="46.0" rx="4" fill="#89b4fa" fill-opacity="0.3" stroke="#89b4fa" stroke-width="2"/>
+<text x="483.0" y="398.0" text-anchor="middle" fill="#cdd6f4">fixed step</text>
+<rect x="393.0" y="424.0" width="180.0" height="46.0" rx="4" fill="#89b4fa" fill-opacity="0.3" stroke="#89b4fa" stroke-width="2"/>
+<text x="483.0" y="452.0" text-anchor="middle" fill="#cdd6f4">fixed step</text>
+<text x="677.0" y="62.0" font-weight="bold" text-anchor="middle" fill="#cdd6f4">Warp3D Nova</text>
+<text x="677.0" y="81.0" fill="#a6adc8" text-anchor="middle">Southern Islands, Polaris</text>
+<rect x="587.0" y="100.0" width="180.0" height="46.0" rx="4" fill="#cba6f7" fill-opacity="0.3" stroke="#cba6f7" stroke-width="2"/>
+<text x="677.0" y="128.0" text-anchor="middle" fill="#cdd6f4">your vertex shader</text>
+<rect x="587.0" y="154.0" width="180.0" height="46.0" rx="4" fill="#cba6f7" fill-opacity="0.3" stroke="#cba6f7" stroke-width="2"/>
+<text x="677.0" y="182.0" text-anchor="middle" fill="#cdd6f4">one of your shaders</text>
+<rect x="587.0" y="208.0" width="180.0" height="46.0" rx="4" fill="#89b4fa" fill-opacity="0.3" stroke="#89b4fa" stroke-width="2"/>
+<text x="677.0" y="236.0" text-anchor="middle" fill="#cdd6f4">fixed step</text>
+<rect x="587.0" y="262.0" width="180.0" height="46.0" rx="4" fill="#89b4fa" fill-opacity="0.3" stroke="#89b4fa" stroke-width="2"/>
+<text x="677.0" y="290.0" text-anchor="middle" fill="#cdd6f4">fixed step</text>
+<rect x="587.0" y="316.0" width="180.0" height="46.0" rx="4" fill="#89b4fa" fill-opacity="0.3" stroke="#89b4fa" stroke-width="2"/>
+<text x="677.0" y="344.0" text-anchor="middle" fill="#cdd6f4">fixed step</text>
+<rect x="587.0" y="370.0" width="180.0" height="46.0" rx="4" fill="#cba6f7" fill-opacity="0.3" stroke="#cba6f7" stroke-width="2"/>
+<text x="677.0" y="398.0" text-anchor="middle" fill="#cdd6f4">your fragment shader</text>
+<rect x="587.0" y="424.0" width="180.0" height="46.0" rx="4" fill="#89b4fa" fill-opacity="0.3" stroke="#89b4fa" stroke-width="2"/>
+<text x="677.0" y="452.0" text-anchor="middle" fill="#cdd6f4">fixed step</text>
+<text x="871.0" y="62.0" font-weight="bold" text-anchor="middle" fill="#cdd6f4">ogles2</text>
+<text x="871.0" y="81.0" fill="#a6adc8" text-anchor="middle">over Warp3D Nova</text>
+<rect x="781.0" y="100.0" width="180.0" height="46.0" rx="4" fill="#cba6f7" fill-opacity="0.3" stroke="#cba6f7" stroke-width="2"/>
+<text x="871.0" y="128.0" text-anchor="middle" fill="#cdd6f4">your vertex shader</text>
+<rect x="781.0" y="154.0" width="180.0" height="46.0" rx="4" fill="#cba6f7" fill-opacity="0.3" stroke="#cba6f7" stroke-width="2"/>
+<text x="871.0" y="182.0" text-anchor="middle" fill="#cdd6f4">one of your shaders</text>
+<rect x="781.0" y="208.0" width="180.0" height="46.0" rx="4" fill="#89b4fa" fill-opacity="0.3" stroke="#89b4fa" stroke-width="2"/>
+<text x="871.0" y="236.0" text-anchor="middle" fill="#cdd6f4">fixed step</text>
+<rect x="781.0" y="262.0" width="180.0" height="46.0" rx="4" fill="#89b4fa" fill-opacity="0.3" stroke="#89b4fa" stroke-width="2"/>
+<text x="871.0" y="290.0" text-anchor="middle" fill="#cdd6f4">fixed step</text>
+<rect x="781.0" y="316.0" width="180.0" height="46.0" rx="4" fill="#89b4fa" fill-opacity="0.3" stroke="#89b4fa" stroke-width="2"/>
+<text x="871.0" y="344.0" text-anchor="middle" fill="#cdd6f4">fixed step</text>
+<rect x="781.0" y="370.0" width="180.0" height="46.0" rx="4" fill="#cba6f7" fill-opacity="0.3" stroke="#cba6f7" stroke-width="2"/>
+<text x="871.0" y="398.0" text-anchor="middle" fill="#cdd6f4">your fragment shader</text>
+<rect x="781.0" y="424.0" width="180.0" height="46.0" rx="4" fill="#89b4fa" fill-opacity="0.3" stroke="#89b4fa" stroke-width="2"/>
+<text x="871.0" y="452.0" text-anchor="middle" fill="#cdd6f4">fixed step</text>
+<rect x="16.0" y="496.0" width="18.0" height="16.0" fill="#f9e2af" fill-opacity="0.3" stroke="#f9e2af" stroke-width="2"/>
+<text x="44.0" y="509.0" fill="#a6adc8">CPU, you write it</text>
+<rect x="256.0" y="496.0" width="18.0" height="16.0" fill="#fab387" fill-opacity="0.3" stroke="#fab387" stroke-width="2"/>
+<text x="284.0" y="509.0" fill="#a6adc8">CPU, done for you</text>
+<rect x="496.0" y="496.0" width="18.0" height="16.0" fill="#cba6f7" fill-opacity="0.3" stroke="#cba6f7" stroke-width="2"/>
+<text x="524.0" y="509.0" fill="#a6adc8">GPU, you write it</text>
+<rect x="736.0" y="496.0" width="18.0" height="16.0" fill="#89b4fa" fill-opacity="0.3" stroke="#89b4fa" stroke-width="2"/>
+<text x="764.0" y="509.0" fill="#a6adc8">fixed, you set state</text>
+<text x="16.0" y="542.0" fill="#a6adc8">Steps 3 and 4 in Nova work only after SetViewport(): the default is a 2D mode without clipping.</text>
+</svg>

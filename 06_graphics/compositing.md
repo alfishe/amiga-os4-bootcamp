@@ -7,14 +7,14 @@
 
 ## Overview
 
-Blend a half transparent red over an empty bitmap with `CompositeTags()`, then blend the result over a window. The red comes out too dark. Nothing failed: the function takes colors with *straight* alpha as input and writes *premultiplied* colors as output. The second pass multiplied by alpha again [Live]. This asymmetry is the most important thing to know about the function, and the autodoc mentions only half of it.
+Blend a half-transparent red over an empty bitmap with `CompositeTags()`, then blend the result over a window. The red comes out too dark. Nothing failed: the function takes colors with *straight* alpha as input and writes *premultiplied* colors as output. The second pass multiplied by alpha again [Live]. This asymmetry is the most important thing to know about the function, and the autodoc mentions only half of it.
 
 Compositing in AmigaOS 4.1 has two sides that share one engine:
 
 - **The system compositor.** Each window draws into a surface of its own. A system task, `compose.task` of intuition.library, blends the surfaces into the picture on the screen; [From Window to Screen](window_to_screen.md) follows it in detail. Windows can be transparent, have shadows and arbitrary shapes, and need no refresh when uncovered.
 - **`CompositeTags()`**, the same operation for applications: blend, scale, tint and map triangles from one bitmap to another, in hardware when the card can.
 
-Both use the 3D engine of the graphics chip, and both have a software path. On an emulated Pegasos II and an emulated Sam460ex, whose drivers offer no hardware composition, a screen with `SA_Compositing` still gave its windows surfaces, and the CPU did the blending. On an emulated Classic with AGA a window had no surface [Live: graphics.library 54.248, 54.148 on the Classic]. AmigaOS 4.1 introduced both sides in 2008 for Radeon R100 and R200 cards [Web 1]; support for Radeon HD came in January 2012 with RadeonHD.chip 0.32 (RadeonHD 2.22, Readme).
+Both use the 3D engine of the graphics chip, and both have a software path. On an emulated Pegasos II and an emulated Sam460ex, whose drivers offer no hardware composition, a screen with `SA_Compositing` still gave its windows surfaces, and the CPU did the blending. On an emulated Classic with AGA a window had no surface [Live: graphics.library 54.248, 54.148 on the Classic]. AmigaOS 4.1 introduced both sides in 2008 for Radeon R100 and R200 cards [Web 1]; support for Radeon HD followed in 2012, one chip family after the other: HD 2000 to 4000 with RadeonHD.chip 0.32 (January), HD 5000 and 6000 with 0.49 (July), Southern Islands with 0.54 (September) (RadeonHD 3.7, Readme; dates of its change log).
 
 ---
 
@@ -104,7 +104,7 @@ A hidden window costs the same as a visible one. An application with many large 
 1. Cut the source rectangle (`COMPTAG_SrcX`, `SrcY`, `SrcWidth`, `SrcHeight`).
 2. Scale it (`COMPTAG_ScaleX`, `ScaleY`, 16.16 fixed point), with a filter if `COMPFLAG_SrcFilter` is set.
 3. Place it at `COMPTAG_OffsetX`, `OffsetY`, relative to the destination **bitmap**, not to the destination rectangle.
-4. Combine with the alpha: from the pixel, or a mask bitmap, multiplied by or replaced with a constant.
+4. Combine with the alpha: from the pixel, or a mask bitmap, multiplied by or replaced with a constant. Set `COMPTAG_SrcAlphaX` and `SrcAlphaY` yourself when you use a mask and a source rectangle: the autodoc gives 0 as their default, the header the values of `COMPTAG_SrcX` and `SrcY` [AutoDoc graphics.doc/CompositeTagList] [SDK graphics/composite.h]. Which one is right was not tested here.
 5. Apply the operator, and keep only pixels inside the destination rectangle (`COMPTAG_DestX` and so on).
 
 [AutoDoc graphics.doc/CompositeTagList]
@@ -136,6 +136,12 @@ The autodoc refers to the header for the operators; the formulas are those of Po
 | `COMPOSITE_Plus` | S + D | C0800040 |
 
 S and D are premultiplied colors, Sa and Da alpha values [Live: hardware path, ATIRadeon.chip 53.29 on an emulated R200].
+
+With two opaque pictures, the formulas reduce to a question of shape: which of the three areas survives, only source, overlap, or only destination?
+
+<img src="assets/porter_duff_operators.svg" width="980" alt="Thirteen small pictures, one for each operator, with an opaque source square S and an opaque destination square D that overlap: for example, Src_Over_Dest keeps everything with S on top, Src_In_Dest keeps only the overlap from S, Src_Out_Dest only the part of S outside D, Src_Xor_Dest everything but the overlap; Maximum and Minimum are marked as to be avoided">
+
+*The shapes are computed from the formulas in the table, with Sa and Da 0 or 1; they are not screenshots. The source bitmap is taken as transparent around S. What an operator does to destination pixels that the source rectangle does not cover was not tested here.*
 
 `COMPOSITE_Maximum` and `COMPOSITE_Minimum` are not in the table: both gave the same result here, which cannot be right for two different operations. The software path of graphics.library 54.248 failed in its own way: both operators left the destination unchanged [Live, emulated Pegasos II, QEMU]. The cause in the hardware path, driver or emulator, was not found. In RadeonRX.chip 2.11 the blend table has 13 entries for 15 operators, so the last two read beyond it [RE: RadeonRX.chip 2.11, x5000-emu `research/radeon-polaris/re`]. **Avoid both operators.**
 
@@ -323,7 +329,7 @@ The compositor is not replaceable, there is no protocol to hand it buffers, and 
 - [Web 1] Hyperion Entertainment, "Announcing AmigaOS 4.1", July 11, 2008: <https://hyperion-entertainment.com/index.php/news/36-amigaos-4x/60-announcing-amigaos-41>
 - SDK 54.25: `graphics/composite.h`, `graphics/clip.h`, `intuition/intuition.h`, `intuition/screens.h`; example `CompositeYUV`
 - SDK autodocs: `graphics.doc` (`CompositeTagList`, `AllocBitMapTagList`)
-- RadeonHD 2.22, Readme (from Enhancer Software 1.3 to 1.5; the X5000 disc has 0.65)
+- RadeonHD 2.22, Readme (from Enhancer Software 1.3 to 1.5; the X5000 disc has 0.65); RadeonHD 3.7, Readme
 - x5000-emu, `docs/amigaos-compositing.md`, `research/radeon-polaris/re`
 
 ## See Also

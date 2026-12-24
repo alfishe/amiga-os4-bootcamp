@@ -1,4 +1,4 @@
-[← Home](../README.md) · [Section](README.md)
+[← Home](../README.md) · [Driver Development](README.md)
 
 # Driver Models by Device Class
 
@@ -385,7 +385,7 @@ The open count shows use, not presence: `uhci.usbhcd` is resident with count 0 b
 | A PCI network card | a SANA-II device in `DEVS:Networks` |
 | A sound card | an AHI library in `DEVS:AHI` and a mode file |
 | A USB gadget with a vendor protocol | a function driver, or an ordinary program that claims the interface |
-| A gamepad on USB | nothing first: `Generic_usb.driver` may handle it; else an AmigaInput driver |
+| A gamepad on USB | perhaps nothing: `Generic_usb.driver` may handle it; otherwise an AmigaInput driver |
 | A data acquisition card for one program | code in the program itself: `FindDeviceTags()`, `Lock()`, `AddIntServer()` need no driver module |
 | A graphics card | not possible from the SDK alone: `BoardInfo` is not documented |
 

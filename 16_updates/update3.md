@@ -324,7 +324,21 @@ BOOL ParseAddress(CONST_STRPTR text, uint32 *address)
 
 ### Do not mix levels
 
-Kernel 54.57 without elf.library 54.x, graphics.library 54.256 with kernel 54.30, and programs for newlib 53.87 on an older newlib all lose something: from a missing DMA path to a module that cannot be loaded. If you go back, go back with all Kickstart modules. The [kicklayout](../02_boot/kicklayout_and_loader.md) can hold both sets as two configurations.
+Kernel 54.57 without elf.library 54.x, graphics.library 54.256 with kernel 54.30, and programs for newlib 53.87 on an older newlib all lose something: from a missing DMA path to a module that cannot be loaded. The requirements that this article names, in one picture:
+
+```mermaid
+flowchart LR
+    I["Installer of<br/>FE Update 3"] -->|"required: 53.18 or newer"| V["version.library"]
+    G["graphics.library 54.256"] -.->|"feature lost: DMA path<br/>needs exec 54.46 or later"| K["kernel 54.57"]
+    K -->|"required: 54.4 or later,<br/>relocation type ADDR24"| E["elf.library"]
+    P["C++ program with<br/>__cxa_atexit()"] -->|"required: 54.2 or later"| E
+    P -->|"required: 53.87"| N["newlib.library"]
+    S["SDK files<br/>of the update"] -->|"required: 54.16 or newer"| D["installed SDK"]
+```
+
+*An arrow points to what is needed. "Required" means that the step or the program does not work without it; "feature lost" means that the module works, here by copying with the CPU. Installer, SDK and graphics.library: read in the code `[RE]`. ADDR24 and `__cxa_atexit()`: stated in the change log. No mixed system was run.*
+
+If you go back, go back with all Kickstart modules. The [kicklayout](../02_boot/kicklayout_and_loader.md) can hold both sets as two configurations.
 
 ### The known hangs are not repaired
 

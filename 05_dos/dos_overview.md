@@ -142,7 +142,7 @@ What to use depends on the size of the pieces and on the kind of file system `[L
 | `RAM:`, 1 MiB with one `FRead()` | 22 to 24 ms |
 | `RAM:`, 1 MiB in pieces of 32 bytes, `Read()` | 8.7 to 12 ms |
 | `RAM:`, 1 MiB in pieces of 32 bytes, `FRead()` | 27 to 45 ms |
-| SFS, piece of 32 bytes, `Read()` | 1.0 to 5.9 µs each |
+| SFS (SmartFilesystem), piece of 32 bytes, `Read()` | 1.0 to 5.9 µs each |
 | SFS, piece of 32 bytes, `FRead()` | 0.8 to 0.9 µs each |
 
 These are times of an emulator, not of an X5000. Two relations are still instructive. Buffering does not make a big transfer faster; it adds a copy, and the implementation copies slowly. And the 3.x rule "small pieces need a buffer" came from the price of a packet. On a vector port the direct call was cheaper than the buffer.
@@ -165,6 +165,10 @@ IDOS->Write(fh, "B", 1);    /* goes to the file now */
 IDOS->FPutC(fh, 'C');
 IDOS->Close(fh);            /* writes "AC" */
 ```
+
+<img src="assets/buffer_order.svg" width="720" alt="Buffer and file after each of the four calls: the A waits in the buffer while the B goes to the file directly, then C joins A, and Close() writes AC behind the B, so the file contains BAC">
+
+*Source: the excerpt above; the result "BAC" was read back from the file `[Live]`. The states in between follow from the rules of the buffer `[Inferred]`.*
 
 Reading is no better. After one `FGetC()` from a file of three bytes, `Read()` returned 0, end of file, since the buffer had taken all three. Call `FFlush()` before you change from one kind to the other, or use one kind only.
 

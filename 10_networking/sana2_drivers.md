@@ -70,7 +70,7 @@ The following sequence was logged by a version of the example driver that prints
 |---|---|---|---|
 | 1 | `OpenDevice()`, flags 0 | `AddNetInterface` | tags `S2_CopyToBuff`, `S2_CopyFromBuff`, `S2_DMACopyToBuff32`, `S2_DMACopyFromBuff32`; all four functions are 68k code (`IsNative()` is FALSE) |
 | 2 | `S2_SANA2HOOK` (0xC008) | `AddNetInterface` | first command; the hook offers the same four methods |
-| 3 | `S2_DEVICEQUERY` | `AddNetInterface` | MTU, speed, hardware type |
+| 3 | `S2_DEVICEQUERY` | `AddNetInterface` | maximum packet size (MTU), speed, hardware type |
 | 4 | `S2_GETSTATIONADDRESS` | `AddNetInterface` | |
 | 5 | `S2_CONFIGINTERFACE` | `AddNetInterface` | the hardware starts here |
 | 6 | 32 × `CMD_READ` 0x0800, 4 × `CMD_READ` 0x0806 | `AddNetInterface` | IP and ARP |
@@ -118,10 +118,27 @@ Two consequences for a driver:
 
 ### The states of a unit
 
+```mermaid
+stateDiagram-v2
+    [*] --> Opened: OpenDevice()
+    Opened --> Online: S2_CONFIGINTERFACE
+    Online --> Offline: S2_OFFLINE
+    Offline --> Online: S2_ONLINE
+    note right of Opened: queries work
+    note right of Online
+        a second S2_CONFIGINTERFACE gives
+        S2ERR_BAD_STATE, S2WERR_IS_CONFIGURED
+    end note
+    note right of Offline
+        pending and new reads and writes
+        end with S2ERR_OUTOFSERVICE,
+        event requests stay
+    end note
+```
+
 1. **Opened.** Queries work. `p50x0_eth.device` 52.6 does not start the hardware at this point; its set-up code is called only from the handler of `S2_CONFIGINTERFACE` [RE: `.text` 0x1558, 0x3470]. A driver that starts the card in `OpenDevice()` receives frames before anybody can read them.
-2. **Configured.** `S2_CONFIGINTERFACE` sets the station address and brings the unit online. It works once; a second attempt gives `S2ERR_BAD_STATE` with `S2WERR_IS_CONFIGURED` [Web: SANA-II]. Roadshow's documentation gives the same limit for its option `HARDWAREADDRESS` [Web: Roadshow, `AddNetInterface.doc`].
-3. **Offline.** All pending reads and writes go back with `S2ERR_OUTOFSERVICE`. New ones are refused with the same error. Event requests stay.
-4. **Online again** after `S2_ONLINE`.
+2. **Configured.** `S2_CONFIGINTERFACE` sets the station address and brings the unit online. It works once; a second attempt gives `S2ERR_BAD_STATE` with `S2WERR_IS_CONFIGURED` [Web: SANA-II]. Roadshow's documentation gives the same limit for its option `HARDWAREADDRESS` [Web: Roadshow, `AddNetInterface.doc`]. Only a driver whose address cannot be set may ignore the command and accept it again [Web: SANA-II revision 7].
+3. **Offline.** All pending reads and writes go back with `S2ERR_OUTOFSERVICE`. New ones are refused with the same error. Event requests stay. `S2_ONLINE` brings the unit back.
 
 `S2_ONEVENT` is how a program learns about these changes: the request stays in the driver until one of the events in its mask happens. If the unit is already in the state that is asked for, the request returns at once.
 
@@ -183,7 +200,7 @@ The example below has no hardware. The table says where a card's work goes:
 | Transmit done | server, then task | reply to the write, take the next one from the queue |
 | `S2_OFFLINE`, last close | unit task | stop the card first, then `EndDMA()`, `RemIntServer()`, free the rings |
 
-The on-chip driver installs two servers when it is configured: virtual interrupt 112 for the network controller and 19 for its PHY [Live]. It also shows two shortcuts that should not be copied. It has no transmit interrupt: a write whose descriptor is still busy fails at once with `S2ERR_TX_FAILURE` instead of waiting. And its handler for the PHY claims every interrupt, although the line is shared with PCI Express [RE]. By the autodoc of `AddIntServer()` this would starve the servers behind it; exec 53.89 calls them anyway, see [Known Defects](../13_diagnostics/known_defects.md#k3-interrupt-chains-do-not-stop).
+The on-chip driver installs two servers when it is configured: virtual interrupt 112 for the network controller and 19 for its PHY, the chip that drives the cable [Live]. It also shows two shortcuts that should not be copied. It has no transmit interrupt: a write whose descriptor is still busy fails at once with `S2ERR_TX_FAILURE` instead of waiting. And its handler for the PHY claims every interrupt, although the line is shared with PCI Express [RE]. By the autodoc of `AddIntServer()` this would starve the servers behind it; exec 53.89 calls them anyway, see [Known Defects](../13_diagnostics/known_defects.md#k3-interrupt-chains-do-not-stop).
 
 ## Configuration Files
 
@@ -614,8 +631,9 @@ The addresses that go into descriptors are physical addresses from `GetDMAList()
 
 - SDK: `devices/sana2.h`, `exec/emulation.h`, `utility/hooks.h`; `exec.doc/EmulateTags`, `exec.doc/IsNative`, `utility.doc/CallHookPkt`
 - SANA-II Network Device Driver Specification, revision 3.1 (2002), and the proposals for revisions 4 and 5, in the documentation of the AmigaOS 3.2 NDK
+- [SANA-II Revision 7](https://wiki.amigaos.net/wiki/SANA-II_Revision_7), AmigaOS Documentation Wiki: the later text, which includes these proposals
 - Roadshow: `AddNetInterface.doc`, `ConfigureNetInterface.doc`, `RemoveNetInterface.doc`, installed with AmigaOS 4.1 in `Documentation/Roadshow`
-- x5000-emu, `docs/x5000-peripherals.md` §10 (FMan Ethernet and `p50x0_eth.device`)
+- x5000-emu, `docs/x5000-peripherals.md` §10 (Ethernet of the Frame Manager, FMan, and `p50x0_eth.device`)
 
 ## See Also
 

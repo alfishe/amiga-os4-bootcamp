@@ -132,6 +132,40 @@ Two pieces of code decide. The first is exec itself, `_impl_GetInterface` `[RE]`
 
 The second piece is `ramlib` 53.19, the Kickstart module that loads libraries from disk. It has replaced the `GetInterface` vector of exec `[Live]` (the vector points into `ramlib.kmod`). Its version calls the original. If the result is NULL, it tries to load a file from `LIBS:` whose initialization can add the interface, and then calls the original once more `[RE]` `ramlib.kmod` 53.19. This applies to native and to 68k libraries.
 
+```mermaid
+flowchart TB
+    subgraph RAMLIB["ramlib.kmod"]
+        R1["IExec->GetInterface() arrives here;<br/>call the original"]
+        R2{"result NULL,<br/>first pass?"}
+        R3["load LIBS:name.l.interface;<br/>its init code can add the interface"]
+    end
+    subgraph EXEC["exec: the original"]
+        E1{"native library?"}
+        EF["search for a foreign interface"]
+        E2{"manager has its own<br/>GetInterface method?"}
+        EM["that method decides alone"]
+        E3{"name, version and<br/>flags match?"}
+        E4{"IFLF_PRIVATE?"}
+        CL["Clone()"]
+        OB["Obtain()"]
+    end
+    R1 --> E1
+    E1 -->|"no"| EF
+    E1 -->|"yes"| E2
+    E2 -->|"yes"| EM
+    E2 -->|"no"| E3
+    E3 -->|"yes"| E4
+    E4 -->|"yes"| CL
+    E4 -->|"no"| OB
+    E3 -->|"no: NULL"| R2
+    EF -->|"not found: NULL"| R2
+    R2 -->|"yes"| R3
+    R3 -->|"second pass"| R1
+    R2 -->|"no"| NULL["the program gets NULL"]
+```
+
+*The other boxes without a way out return an interface to the program. A NULL from a manager's own method also goes to ramlib. `[RE]` exec 53.89 and ramlib 53.19.*
+
 Measured with utility.library 54.1 `[Live]` exec 53.89; the results are the same with 54.30 and 54.57:
 
 | Call | Result |
@@ -259,6 +293,8 @@ On the measured system `IExec` and `IUtility` both have `Flags` 0x0008, that is 
 | `C:SetPatch` | `AvailMem`, `FreeMem`, `FreeVec`, `OpenDevice` |
 | `locale.library` | `RawDoFmt` |
 | `keyboard.device.kmod` | `ColdReboot`, `IceColdReboot` |
+
+`ramlib` also replaces `OpenDevice`, eight methods in all `[RE]` `ramlib.kmod` 53.19. `C:SetPatch` runs later, in the Startup-Sequence, and replaces it again, so the table shows `OpenDevice` there.
 
 The owners were identified by comparing the code at each address with the files on the system disk. So the operating system uses `SetMethod()` in normal operation, and a disassembly of the kernel alone does not show what these methods do in a running system. In `IUtility`, `locale.library` replaces `Stricmp`, `Strnicmp`, `ToLower` and `ToUpper` `[Live]`, see [utility.library](../11_libraries/utility_library.md).
 

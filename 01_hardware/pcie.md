@@ -145,7 +145,7 @@ Ports are per controller as well. The Radeon on PEX1 and the RTL8139 on PEX2 bot
 
 ## Direct Memory Access
 
-In the other direction a card reads and writes main memory with bus addresses. The firmware sets the inbound windows so that a bus address equals the physical address [RE: x5000-emu, `docs/os4-pcie.md` §8]. The P5020 does contain an IOMMU, the Peripheral Access Management Unit (PAMU), which can restrict what a bus master reaches [Web: P5020 data sheet, block diagram]. The Linux device tree names it as the IOMMU of the PCIe controllers [Web: `p5020si-post.dtsi`]. No function in the exec or expansion autodocs mentions it, and whether firmware or kernel programs it on the board is not documented; not tested here. The emulator has none. Write a driver as if nothing protects you: a wrong address in a descriptor then corrupts memory without a trace.
+In the other direction a card reads and writes main memory with bus addresses. The firmware sets the inbound windows so that a bus address equals the physical address [RE: x5000-emu, `docs/os4-pcie.md` §8]. The P5020 does contain an IOMMU, the Peripheral Access Management Unit (PAMU), which can restrict what a bus master reaches [Manual: P5020 data sheet, block diagram]. The Linux device tree names it as the IOMMU of the PCIe controllers [Web: `p5020si-post.dtsi`]. No function in the exec or expansion autodocs mentions it, and whether firmware or kernel programs it on the board is not documented; not tested here. The emulator has none. Write a driver as if nothing protects you: a wrong address in a descriptor then corrupts memory without a trace.
 
 Physical is not effective. The buffer at EA 0x52EFB000 in a test was at 0x2177C000 on the bus [Live]. `IExec->StartDMA()` and `IExec->GetDMAList()` do the conversion and flush the caches. [Memory](../03_exec/memory.md) describes why a buffer can move, and the [driver guide](../14_driver_development/pci_drivers.md) shows the sequence.
 
@@ -304,7 +304,7 @@ There is no `ioremap()`: the kernel has mapped every BAR at boot, and `GetResour
 ## References
 
 - SDK 54.25: `expansion/pci.h`, `interfaces/expansion.h`, `exec/memory.h`; `expansion.doc`, `exec.doc`
-- NXP (Freescale), *P5020 QorIQ Integrated Processor* data sheet, block diagram: the PAMU [Web]; no stable direct link, see [Sources](../15_references/sources.md)
+- NXP (Freescale), *P5020 QorIQ Integrated Processor* data sheet, block diagram: the PAMU [Manual]; no stable direct link, see [Sources](../15_references/sources.md)
 - Linux, [p5020si-post.dtsi](https://github.com/torvalds/linux/blob/master/arch/powerpc/boot/dts/fsl/p5020si-post.dtsi): `fsl,iommu-parent` of the PCIe nodes [Web]
 - x5000-emu, `docs/os4-pcie.md` §1 to §8, §14; `docs/graphics-drivers.md`; `docs/radeon.md` §3
 - Live measurements: the program above, `GetMemoryAttrs()` and `GetPhysicalAddress()` in supervisor mode, boot log of the debug kernel, endian comparison on an RTL8139

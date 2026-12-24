@@ -57,6 +57,8 @@ Blocks marked `par` run at the same time, so the order between their parts can c
 3. It creates assigns that the script itself needs. The strings of dos.library name `ENVARC:` (`SYS:Prefs/Env-Archive`), `LOCALE:`, `CLASSES:` and `SObjs:` (`SYS:SObjs`).
 4. It opens the script `S:Startup-Sequence` with a console of this kind: `CON:///-1/AmigaDOS/Auto/Close/Simple/NoHistory`. `Auto` means that the window opens at the first output. A clean boot therefore shows no window.
 
+A [diagram](dos_boot.md#doslibrary-starts) shows which task or process does which step.
+
 From step 2 on, libraries can be loaded from disk, because `ramlib` exists. Before that, every library must be in the Kickstart.
 
 ## Phase 2: The Script

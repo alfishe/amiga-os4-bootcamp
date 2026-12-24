@@ -128,6 +128,10 @@ These need no `OpenClass()`: `NewObject(NULL, "<name>", ...)` always finds the c
 
 `[Live: list of public classes, intuition.library 54.26]` `[AutoDoc]`
 
+<img src="assets/boopsi_class_tree.svg" width="960" alt="Class tree from rootclass: 18 classes built into Intuition; of the classes on disk, 28 are subclasses of gadgetclass, 7 of imageclass and 4 of rootclass">
+
+*The tables of this article as a tree `[AutoDoc]` `[Live]`: 18 classes in intuition.library, 39 on disk.*
+
 The names `scrollergclass`, `gaugeiclass` and `menuclass` do not occur in the headers of the NDK 3.2. datatypes.library adds `datatypesclass`, a subclass of `gadgetclass`; the data types are subclasses of it.
 
 ---

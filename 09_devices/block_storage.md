@@ -178,13 +178,19 @@ Support as reported by `NSCMD_DEVICEQUERY` `[Live]`, numbers from `devices/track
 A USB stick reaches the same command set by another road:
 
 ```mermaid
-flowchart LR
-    FS["File system"] --> UD["usbdisk.device unit n"]
-    CD["CDFileSystem"] --> UD
-    UD --> MS["massstorage.usbfd<br/>SCSI commands in bulk transfers"]
-    MS --> US["usbsys.device"]
-    US --> HC["ehci, ohci or uhci .usbhcd"]
+flowchart TB
+    SFS["SmartFilesystem"] --> DC["diskcache.library"]
+    DC -->|"direct reads:<br/>64 KiB each"| CMD["Block commands,<br/>e.g. NSCMD_TD_READ64"]
+    OTH["Other file systems,<br/>CDFileSystem"] --> CMD
+    CMD --> SD
+    CMD --> UD
+    SD["SATA:<br/>p5020sata.device, port task"] -->|"commands of<br/>up to 128 KiB"| SC["SATA controller"]
+    UD["USB:<br/>usbdisk.device unit n"] --> MS["massstorage.usbfd"]
+    MS -->|"SCSI reads of 32 KiB,<br/>as bulk transfers"| US["usbsys.device"]
+    US --> HC["ehci, ohci or<br/>uhci .usbhcd"]
 ```
+
+*Transfer sizes seen on the emulated X5000 `[Live]`: diskcache.library 3.31. The 32 KiB are those of one emulated stick.*
 
 `massstorage.usbfd` is started by the USB stack for each storage device. It creates `usbdisk.device` when needed and gives each logical unit of the stick a unit number `[RE]`. Differences to SATA:
 

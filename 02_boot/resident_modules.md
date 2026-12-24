@@ -59,6 +59,10 @@ flowchart LR
 | AFTERDOS | the initial CLI process `[AutoDoc]` | 9 | dos.library; disk-based libraries once `ramlib` runs |
 | none | the caller | 16 | depends on the caller |
 
+<img src="assets/resident_priority_ladder.svg" width="980" alt="All 87 residents on a priority axis from 127 to -128, in four columns: SINGLETASK, COLDSTART, AFTERDOS and no pass flag. The COLDSTART column ends with strap at -60, after a cluster of nine disk and USB modules at -46; only the AFTERDOS residents below ramlib at -99 may use LIBS:.">
+
+*The tables of this article as a picture. The green areas are the recommended priorities for own modules, see [Choosing Flags and Priority](#choosing-flags-and-priority-for-a-new-module). Emulated X5000, exec 53.89 `[Live]`.*
+
 Within a pass:
 
 1. The **higher priority** starts first. The full range is −128 to 127.
@@ -92,15 +96,15 @@ One more resident carries this flag: `uhci_early_stop`, priority 102. It has bot
 | 90 | `emulator.resource` | 53.1 | 0x21 | `kernel` | interface to the 68k emulation |
 | 90 | `memdebug.resident` | 52.2 | 0x21 | `kernel` | memory debugging support |
 | 89 | `async_serial_debug.resident` | 53.1 | 0x21 | `kernel` | asynchronous serial debug output |
-| 80 | `FileSystem.resource` | 53.1 | 0x21 | `FileSystem.resource.kmod` | registry of file systems by DOS type; adds `filesystem` (FFS) |
+| 80 | `FileSystem.resource` | 53.1 | 0x21 | `FileSystem.resource.kmod` | registry of file systems by DOS type; adds `filesystem` (FFS, Fast File System) |
 | 79 | `CDFileSystem` | 53.4 | 0x21 | `CDFileSystem` | registers the CD and DVD file system |
-| 79 | `SmartFilesystem` | 1.293 | 0x21 | `SmartFileSystem` | registers SFS |
+| 79 | `SmartFilesystem` | 1.293 | 0x21 | `SmartFileSystem` | registers SFS (Smart File System) |
 | 75 | `i2c.resource` | 53.2 | 0x21 | `kernel` | access to the I²C buses |
 | 70 | `battclock.resource` | 54.1 | 0x21 | `battclock.resource.kmod` | battery-backed clock on the I²C bus |
 | 65 | `CardPatch` | – | 0x21 | `RadeonHD.chip` | replaces two methods of PCIGraphics.card before the graphics start-up, see [Radeon HD and RX Drivers](../06_graphics/radeon_hd_and_rx_drivers.md#how-the-driver-gets-hold-of-the-card) |
 | 64 | `timer.device` | 53.2 | 0x21 | `timer.device.kmod` | timers; reads the clock |
 | 64 | `ohci_early_stop` | – | 0x21 | `ohci.usbhcd` | as `uhci_early_stop`, for OHCI |
-| 64 | `ehci_early_stop` | – | 0x21 | `ehci.usbhcd` | as `uhci_early_stop`, for EHCI |
+| 64 | `ehci_early_stop` | – | 0x21 | `ehci.usbhcd` | as `uhci_early_stop`, for EHCI (USB 2.0) controllers |
 | 63 | `Graphics Startup` | 54.226 | 0x21 | `graphics.library.kmod` | graphics.library, graphics card driver, boot picture |
 | 62 | `bootsd.resource` | 54.5 | 0x21 | `bootsd.resource.kmod` | raw access to the boot card; found none in the emulator |
 | 62 | `graphicsPPC_PIV_support` | 52.1 | 0x21 | `graphics.library.kmod` | Picasso IV support |

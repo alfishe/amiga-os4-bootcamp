@@ -136,7 +136,23 @@ The last place of `local/common/include` has a practical effect: a file there is
 | `include/include_h/openssl` | `OpenSSL 4.1.0 23 Oct 2026` | `amissl.library` |
 | `local/common/include/openssl` | `OpenSSL 3.5.7 9 Jun 2026` | the static `libcrypto.a` and `libssl.a` in `local/*/lib` |
 
-A program that includes `openssl/ssl.h` and links with `-lssl -lcrypto` is therefore compiled with the 4.1.0 headers and linked with 3.5.7 code. This was confirmed with the compiler and all three runtimes `[RE]`. Put the matching headers first, with `-isystem`:
+A program that includes `openssl/ssl.h` and links with `-lssl -lcrypto` is therefore compiled with the 4.1.0 headers and linked with 3.5.7 code. This was confirmed with the compiler and all three runtimes `[RE]`. Put the matching headers first, with `-isystem`. The solid arrows show the default, in which the 3.5.7 headers are never reached; the dotted one shows what `-isystem` changes:
+
+```mermaid
+flowchart LR
+    subgraph C["Compile: the first match wins"]
+        INC["include openssl/ssl.h"] --> H1["include/include_h<br/>4.1.0 headers"]
+        INC -.->|"with -isystem"| H2["local/common/include<br/>3.5.7 headers"]
+    end
+    subgraph L["Link: the first match wins"]
+        LIB["-lssl -lcrypto"] --> L1["newlib/lib<br/>no such file"]
+        L1 --> L2["local/newlib/lib<br/>3.5.7 code"]
+    end
+    H1 --> P["Program: 4.1.0 headers<br/>with 3.5.7 code"]
+    L2 --> P
+```
+
+*Directories and versions of SDK 54.25 in the examined installation, runtime newlib `[RE]`.*
 
 ```sh
 ppc-amigaos-gcc -isystem $SDK/local/common/include client.c -lssl -lcrypto
@@ -282,7 +298,7 @@ Three changes break old source code:
 - **The `pixie` interface is gone** from `interfaces/graphics.h`. The release notes say so.
 - **Private names.** Nine graphics slots, for example `AddDisplayInfo` and `SetDefaultMonitor`, are called `Private1` to `Private9`. SDK 53.34 gives the old names back.
 
-For comparison, 53.34 is the SDK for FE Update 2. According to its release notes it also collects the internal versions 53.31 and 53.32, the SDK parts of FE Updates 1 and 2. A function of FE Update 1, such as `GetTaskAttrs()` or `PIP_OpenTagList()`, is therefore missing in 53.30 although the SDK is called the one for the Final Edition `[SDK]`.
+For comparison, 53.34 is the SDK for FE Update 2. According to its release notes it also collects 53.31 and 53.32, the SDK parts of FE Updates 1 and 2 `[SDK]`. These came inside the update archives, whose installers write `SDK 53.31 (24.12.2015)` and `SDK 53.32 (23.12.2020)` into the version file `[RE]`; only 53.33 (10.3.2021) is called internal `[SDK]`. A function of FE Update 1, such as `GetTaskAttrs()` or `PIP_OpenTagList()`, is therefore missing in 53.30 although the SDK is called the one for the Final Edition `[SDK]`.
 
 ### What SDK 54.25 Changed
 
@@ -316,6 +332,7 @@ The new DOS methods need FE Update 3. The four in reserved slots return 0 withou
 ## References
 
 - SDK 54.25: `AmigaOS 4.1 SDK.pdf`, `SDK-Version.txt`, `include/`, `Documentation/`, `Tools/set_defGCC`
+- `install.py` of the archives of FE Update 1 and FE Update 2 (January 2021)
 - SDK installer archives 53.24, 53.30, 53.34, 54.16 and 54.25: `SDK-Version.txt`, `sdk_relnotes` (from 53.30 on), `base.lha`, `docs.lha` (53.24 only)
 - Output of `ppc-amigaos-gcc -dumpspecs` and of `ppc-amigaos-objdump`, GCC 11.5.0, binutils 2.40
 - [AmigaGCConDocker](https://github.com/walkero-gr/AmigaGCConDocker), source of the container image

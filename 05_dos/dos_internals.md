@@ -169,6 +169,10 @@ Both are real functions in 54.112 and stubs in 53.158 (see [Interface Catalog](.
 | 0, 4 or 7 ticks (up to 140 ms) | 3.5 s: only the end of the *other* process woke the parent |
 | 12, 20 or 40 ticks | 0.25, 0.4 and 0.8 s |
 
+<img src="assets/child_exit_gap.svg" width="900" alt="Two time lanes of WaitForChildExit(). Upper lane: the child ends within the pause of 0.2 s after the check, and the parent sleeps until another process ends at 3.5 s. Lower lane: the child ends after the pause, and the call returns after 0.25, 0.4 or 0.8 s">
+
+*Source: the measurements above `[Live]`, dos 54.112 on the emulated Pegasos II and Sam460ex; the pause and the sleep are from the code `[RE]`. The time between 1.1 s and 3.5 s is shortened.*
+
 In a second series on three machines, eight of nine calls hung in this way. The change signal probably gets lost inside `Delay()` `[Inferred]`. Without another process the parent hangs without a limit. So do not call this function in versions before 54.120. Ask with `CheckForChildExit()` in a loop with a short `Delay()`, as the example below does, or wait for the death message.
 
 | Situation | Measured in 54.112 `[Live]` |

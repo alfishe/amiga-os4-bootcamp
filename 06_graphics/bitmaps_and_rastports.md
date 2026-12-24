@@ -13,7 +13,7 @@ This is the general pattern of graphics.library in OS 4. The functions are those
 
 Minimum versions: `BltBitMapTags()` and the color tags of `SetRPAttrs()` need V51, `AllocBitMapTags()` V53.7; `RectFillColor()`, `ReadPixelColor()`, `WritePixelArray()`, `BMA_ISRTG`, `BMA_BITSPERPIXEL` and `BMA_PIXELFORMAT` need V54 `[AutoDoc: graphics.doc]` `[SDK: graphics/gfx.h]`.
 
-This article explains the two objects, the color rules, the copy functions, and how to draw off-screen safely. Where a bitmap is stored, when it moves and how to lock it is the subject of [Framebuffers and VRAM](framebuffers_and_vram.md); which call uses the GPU is in [Acceleration](acceleration.md).
+This article explains the two objects, the color rules, the copy functions, and how to draw off-screen safely. Where a bitmap is stored, when it moves and how to lock it is the subject of [Framebuffers and VRAM](framebuffers_and_vram.md); which call uses the graphics processing unit (GPU) is in [Acceleration](acceleration.md).
 
 ## Two Objects
 
@@ -64,6 +64,12 @@ The names in `graphics/gfx.h` give the order of the bytes in memory, for the for
 | `PIXF_R5G6B5PC` | 4 | `06 11` | 16 | 16 | 0xFF102031 |
 | `PIXF_R5G5B5` | 11 | `08 86` with a random top bit | 15 | 16 | 0xFF102131 |
 | `PIXF_ALPHA8` | 21 | `33` | 8 | 8 | |
+
+The picture splits four of these values into bits. In R5G6B5 the value is 0x1106, five bits of red (00010), six of green (001000) and five of blue (00110), so green crosses the border between the two bytes.
+
+<img src="assets/pixel_format_bits.svg" width="980" alt="Bits of the color 0xFF112233 in memory: A8R8G8B8 with one byte per channel; R5G6B5 as 11 06 with green across the byte border; R5G6B5PC as 06 11 with green in two pieces; R5G5B5 as 08 86 or 88 86 with an unused top bit">
+
+*Bytes measured with graphics.library 54.226 on the emulated X5000 [Live]; the division into fields follows from the format names and agrees with these bytes.*
 
 Four things to read from this table:
 
@@ -172,7 +178,7 @@ Results of an 8 × 8 source with 0x80FF0000 on a destination with 0xFF0000FF `[L
 | `BLITT_CHUNKY` with `BLITA_CLUT` | color from the table, alpha set to 0xFF |
 | `BLITT_CHUNKY` without table, private bitmap | 0x00000000 |
 
-After blending, the alpha of the *source* is in the destination: an opaque bitmap has become half transparent. For a target that is read with its alpha later, use `CompositeTags()` or restore the alpha.
+After blending, the alpha of the *source* is in the destination: an opaque bitmap has become half-transparent. For a target that is read with its alpha later, use `CompositeTags()` or restore the alpha.
 
 Overlapping copies inside one bitmap were correct in a test with a shift of four pixels to the right `[Live]`.
 

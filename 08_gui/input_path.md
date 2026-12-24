@@ -96,7 +96,7 @@ The commands with numbers from 9 to 24, except `IND_SETTHRESH` and `IND_SETPERIO
 
 | Command | Use | Qualifiers | Events |
 |---|---|---|---|
-| `IND_WRITEEVENT` | send an event exactly as filled in | not merged | one |
+| `IND_WRITEEVENT` | send an event exactly as filled in | not merged | one; the contents are destroyed |
 | `IND_ADDEVENT` (V50) | feed for a driver: raw keys, mouse, wheel | merged, state kept | several in one request; the contents are destroyed |
 
 `[AutoDoc]` input.doc, `[RE]`
@@ -123,12 +123,32 @@ It gets a list of events and returns a list of events. Returning `NULL` ends the
 | Priority | Name | Seen on |
 |---|---|---|
 | 127 | `IPrefs mouse handler` | both |
-| 100 | `ScreenBlanker Input Handler` | Update 1; Update 2 on the emulated Pegasos II |
+| 100 | `ScreenBlanker Input Handler` | Update 1; Update 2 only on the emulated Pegasos II |
 | 53 | `commodities.library` | both |
 | 50 | `intuition.library` | both |
 | 0 | `console.device` | both |
 
+*"Both" means FE Update 1 and FE Update 2.*
+
 All of them are native code. The list depends on what is running.
+
+A key press runs down this list until a handler uses it:
+
+```mermaid
+flowchart TB
+    EV["Key event in input.device"] --> M["127: IPrefs mouse handler<br/>100: ScreenBlanker<br/>53: commodities.library"]
+    M --> IN["50: intuition.library"]
+    IN --> Q{"Did the active window<br/>ask for this key?"}
+    Q -->|"yes, event is used up"| UP["IntuiMessage to the UserPort"]
+    UP --> APP["Program"]
+    UP -->|"Shell window"| WF["WinFrame process"]
+    WF --> CH["con-handler, then<br/>Read() of the program"]
+    Q -->|"no"| LOW["Handlers from 49 to 1"]
+    LOW --> CON["0: console.device"]
+    CON --> END["Raw keys stop here"]
+```
+
+*Order from `IND_GETHANDLERLIST`, the branches from probes at priorities 49 and −1 `[Live]`. The way through a Shell window is explained in [Shell Windows Are Not Special](#shell-windows-are-not-special), the exact rules for the question in [Which message is sent](#which-message-is-sent): a key release, for example, can be used up without any message. The diagram leaves out the other states of the table below: an active gadget, for example, gets the key itself.*
 
 **There is no protection.** No timeout, no check of the time used, no other task that takes over. A handler that waits stops keyboard, mouse and Intuition's clock. A handler that crashes does it in the context of input.device, and the crash report names that task, not the owner.
 

@@ -9,7 +9,7 @@
 
 "The driver is accelerated" says little about a program. On the test system `RectFill()`, `BltBitMap()` and `Draw()` ran on the graphics chip. `Text()`, `WritePixelArray()`, `BitMapScale()` and every blit with alpha through `BltBitMapTagList()` ran on the CPU, on the same bitmap in the same video memory [Live]. A program that blends with the wrong one of two equivalent functions gets the CPU, and the CPU has to read the destination across the bus.
 
-Up to four workers can execute a graphics call: the 2D engine of the card, its 3D engine, the CPU, and on some machines a DMA (direct memory access) engine on the processor chip. AmigaOS does not tell you which one was used, because the software path always gives a result. This article shows how the decision is made, which calls ended where, and how to stay on the fast path.
+Up to four workers can execute a graphics call: the 2D engine of the graphics processing unit (GPU), its 3D engine, the CPU, and on some machines a DMA (direct memory access) engine on the processor chip. AmigaOS does not tell you which one was used, because the software path always gives a result. This article shows how the decision is made, which calls ended where, and how to stay on the fast path.
 
 ---
 
@@ -89,7 +89,7 @@ The table describes one driver. Without a 3D engine the last row changes, too: t
 For everything except plain copies, fills and lines, `CompositeTags()` (V53) is the call with the best chance of hardware support: it scales, filters, blends, tints and maps triangles in one step. What it needs:
 
 - Source and destination are not `BMATags_UserPrivate`.
-- The formats are in the driver's lists. As source, the Radeon 9000 driver took 8-bit CLUT, 8-bit alpha, 15 and 16-bit formats and all four 32-bit orders. As destination, it took the 15 and 16-bit formats and ARGB, ABGR and BGRA, but not RGBA, CLUT or alpha. All 24-bit and YUV formats were refused [Live].
+- The formats are in the driver's lists. As source, the Radeon 9000 driver took 8-bit CLUT, 8-bit alpha, 15- and 16-bit formats and all four 32-bit orders. As destination, it took the 15- and 16-bit formats and ARGB, ABGR and BGRA, but not RGBA, CLUT or alpha. All 24-bit and YUV formats were refused [Live].
 - `COMPFLAG_IgnoreDestAlpha` when the destination has no useful alpha. The autodoc names the reason: the R200 driver then needs no temporary texture [AutoDoc graphics.doc/CompositeTagList].
 
 `COMPSRC_SOLIDCOLOR` as a source was refused by the hardware path of this driver [Live]. For a blended fill, use a small bitmap of one color as the source and scale it.

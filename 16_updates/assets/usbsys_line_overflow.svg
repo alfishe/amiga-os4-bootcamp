@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 350" font-family="'Menlo','Consolas','Courier New',monospace" font-size="12">
+<title>Buffer and copy in usbsys.device</title>
+<desc>Drawn to scale. Version 53.22 copies at most 1024 bytes. Version 53.31 copies a line of 9419 bytes into a buffer of 2052 bytes and fails at 0x6D6CB000, two pages behind the start.</desc>
+<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#a6adc8"/></marker></defs>
+<rect x="0" y="0" width="1000" height="350" rx="6" fill="#1e1e2e"/>
+<text x="500" y="28" font-size="15" text-anchor="middle" font-weight="bold" fill="#cdd6f4">usbsys.device: a line of 9419 bytes and the buffer for it</text>
+<rect x="16" y="44" width="968" height="64" rx="5" fill="#313244"/>
+<text x="30" y="72" font-size="13" font-weight="bold" fill="#cdd6f4">53.22</text>
+<text x="30" y="92" font-size="12" fill="#a6adc8">copy</text>
+<rect x="140" y="62" width="86.9731" height="30" rx="3" fill="#a6e3a1" fill-opacity="0.25" stroke="#a6e3a1" stroke-width="1.5"/>
+<text x="238.973" y="82" font-size="12" fill="#a6e3a1">at most 1024 bytes, the rest of the line is cut off</text>
+<rect x="16" y="120" width="968" height="216" rx="5" fill="#313244"/>
+<text x="30" y="146" font-size="13" font-weight="bold" fill="#cdd6f4">53.31</text>
+<line x1="140" y1="158" x2="140" y2="292" stroke="#f9e2af" stroke-width="1.2" stroke-dasharray="4,3"/>
+<text x="140" y="150" font-size="12" text-anchor="middle" fill="#f9e2af">0x6D6C9000</text>
+<line x1="487.893" y1="158" x2="487.893" y2="292" stroke="#f9e2af" stroke-width="1.2" stroke-dasharray="4,3"/>
+<text x="487.893" y="150" font-size="12" text-anchor="middle" fill="#f9e2af">0x6D6CA000</text>
+<line x1="835.785" y1="158" x2="835.785" y2="292" stroke="#f9e2af" stroke-width="1.2" stroke-dasharray="4,3"/>
+<text x="835.785" y="150" font-size="12" text-anchor="middle" fill="#f9e2af">0x6D6CB000</text>
+<text x="30" y="186" font-size="12" fill="#a6adc8">buffer</text>
+<rect x="140" y="168" width="174.286" height="30" rx="3" fill="#89b4fa" fill-opacity="0.25" stroke="#89b4fa" stroke-width="1.5"/>
+<text x="227.143" y="187" font-size="12" text-anchor="middle" fill="#89b4fa">2052 bytes</text>
+<text x="30" y="228" font-size="12" fill="#a6adc8">copy</text>
+<rect x="140" y="210" width="174.286" height="30" rx="3" fill="#a6e3a1" fill-opacity="0.25" stroke="#a6e3a1" stroke-width="1.5"/>
+<text x="227.143" y="229" font-size="12" text-anchor="middle" fill="#a6e3a1">fits</text>
+<rect x="314.286" y="210" width="521.499" height="30" rx="3" fill="#f38ba8" fill-opacity="0.25" stroke="#f38ba8" stroke-width="1.5"/>
+<text x="401.089" y="229" font-size="12" text-anchor="middle" fill="#f38ba8">foreign memory</text>
+<text x="661.839" y="229" font-size="12" text-anchor="middle" fill="#f38ba8">overwritten silently</text>
+<rect x="835.785" y="210" width="104.215" height="30" rx="3" fill="#1e1e2e" stroke="#f38ba8" stroke-width="1.2" stroke-dasharray="4,3"/>
+<text x="887.893" y="229" font-size="12" text-anchor="middle" fill="#f38ba8">not done</text>
+<line x1="140" y1="262" x2="938" y2="262" stroke="#a6adc8" stroke-width="1.2" marker-end="url(#a)"/>
+<rect x="513.713" y="252" width="180" height="20" rx="3" fill="#313244"/>
+<text x="603.713" y="266" font-size="12" text-anchor="middle" fill="#cdd6f4">line: 9419 bytes</text>
+<line x1="835.785" y1="318" x2="835.785" y2="298" stroke="#a6adc8" stroke-width="1.5" marker-end="url(#a)"/>
+<text x="823.785" y="316" font-size="12" text-anchor="end" font-weight="bold" fill="#f38ba8">the store fails here, two pages after the start</text>
+</svg>

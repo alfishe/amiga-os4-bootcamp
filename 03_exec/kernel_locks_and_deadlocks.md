@@ -7,7 +7,7 @@
 
 ## Overview
 
-`AvailMem()` looks like a harmless question. In exec 53.89, 54.30 and 54.57 it can wait forever, and so can `TypeOfMem()`, `FreeVec()` and `StartDMA()`. All of them take the same semaphore as `AllocVecTags()`. When the owner of that semaphore stops, the first task that touches memory stops with it, then the next one, and after a few seconds the machine shows a perfect still picture with an idle processor.
+`AvailMem()` looks like a harmless question. In exec 53.89, 54.30 and 54.57 it can wait forever, and so can `TypeOfMem()`, `FreeVec()` and `StartDMA()`. All of them take the same semaphore as `AllocVecTags()`. When the owner of that semaphore stops, the first task that touches memory stops with it, then the next one, and after a few seconds the machine shows a perfect but frozen picture with an idle processor.
 
 Two defects of the kernel lead there. In the first, two tasks take two kernel locks in opposite order. In the second, one task is suspended by an alert while it holds a lock. Neither needs a broken program that writes to foreign memory: in the first case, starting and ending two Shell commands is enough.
 
@@ -234,7 +234,7 @@ C2 to C4 have a common condition: memory is short or paging is active. A machine
 
 ### Outside the Kernel
 
-The lock checker reported 31 pairs of locks taken in both orders during a boot of 54.30 with some work in the Shell, none of them in the page layer `[Live]` (debug kernel, patched). The addresses were assigned to modules for this article by comparing the code in memory with the module files. Two groups matter, with 20 and 6 pairs; of the other five, three are locks of graphics.library and intuition.library during start-up and two are in newlib.library.
+The lock checker reported 31 pairs of locks taken in both orders during a boot of 54.30 with some work in the Shell, none of them in the page layer `[Live]` (debug kernel, patched). The addresses were assigned to modules for this article by comparing the code in memory with the module files. Two groups matter, with 20 and 6 pairs; of the other five, three are locks of graphics.library and intuition.library during startup and two are in newlib.library.
 
 **File handles and environment variables: probably harmless.** 20 of the 31 pairs consist of one fixed lock and many different ones. The fixed lock belongs to env-handler. The others are the optional locks inside dos.library file handles: the code checks for the word "FILE" in the object before it takes the lock at offset 64 `[RE]`. A program holds the lock of its handle while it calls the handler of `ENV:`; the handler holds its own lock while it closes a file that *it* has opened. These are two different handles. They look like one because the memory of a closed handle is used again at the same address (last freed, first reused). The checker compares addresses, not lifetimes `[Inferred]`.
 

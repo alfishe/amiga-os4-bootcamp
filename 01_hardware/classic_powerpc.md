@@ -60,6 +60,30 @@ SetPatch QUIET WAITFORVALIDATE ADDCHIPRAM=2
 
 At power-on the Kickstart 3.x in ROM starts, mounts the AmigaOS 4 partition, and executes this script on the 68k. `BootLoader` is a 68k program. It loads the Kickstart modules of AmigaOS 4, prepares the memory, and resets the computer. The PowerPC kernel starts, mounts the same partition, and executes the same script again. This time `BootLoader` finds a running AmigaOS 4 and does nothing `[RE]` (`BootLoader.doc`, FE Update 1 archive), and `SetPatch` starts the rest of the system.
 
+```mermaid
+flowchart LR
+    subgraph C68["68k"]
+        A(["Power on"]) --> B["Kickstart 3.x ROM<br/>mounts partition"]
+        B --> D["Script:<br/>ATA3.driver"]
+        D --> E["BootLoader loads<br/>modules, resets"]
+    end
+    subgraph DM["Disk and memory"]
+        S[("Partition with<br/>Startup-Sequence")]
+        I[("Kickstart image<br/>in memory")]
+    end
+    subgraph PPC["PowerPC"]
+        W(["Warm reset"]) --> K["Kernel starts,<br/>mounts partition"]
+        K --> N["Same script:<br/>BootLoader<br/>does nothing"]
+        N --> P["SetPatch,<br/>rest of the system"]
+    end
+    S -.->|"first run"| D
+    E --> I
+    I -->|"hand-over"| K
+    S -.->|"second run"| N
+```
+
+*Sources as in the text above. Dotted: the script is read from the partition, once by each processor. Its first command, `ATA3.driver`, is left out in the second run. Between the reset by `BootLoader` and the start of the kernel lie more steps, see [The Hand-Over in Phases](#the-hand-over-in-phases).*
+
 Three consequences follow:
 
 - **The boot partition must be readable by both systems.** The FE installation notes want it within the first 4 GiB of the disk, and a file system that comes from the partition table must have a version that the 68k can run `[RE]` (installation documents on the disc).
@@ -277,7 +301,7 @@ Clock rates are missing here on purpose: `GetCPUInfoTags()` gave another number 
 
 | Bus | Reached through | Publisher's statement of 2014 |
 |---|---|---|
-| On-board IDE | mainboard bus | PIO mode 0 |
+| On-board IDE | mainboard bus | PIO (programmed I/O) mode 0 |
 | Zorro III | mainboard bus | – |
 | Mediator, Prometheus | Zorro III, or the slot of the A1200 | about 8 to 10 MB/s, limited by Zorro III |
 | G-REX 1200 | local connector of the BlizzardPPC | up to 25 MB/s |
@@ -467,7 +491,7 @@ A loop that reads back pixels, a lock with `Disable()`, a table of 200 MB: all t
 
 ### What 3.x Programmers Get Wrong
 
-- **"The hardware is the same, so my hardware tricks work."** The registers are there, but the system uses virtual memory. The address of an ordinary buffer is not a physical address, `Forbid()` does not stop another machine-wide user of the blitter, and code that depends on 68k timing runs in a translator.
+- **"The hardware is the same, so my hardware tricks work."** The registers are there, but the system uses virtual memory. The address of an ordinary buffer is not a physical address, `Forbid()` does not reserve the blitter, and code that depends on 68k timing runs in a translator.
 - **"More Zorro memory, more free memory."** Without `NORAMPAGER` it is swap space and does not appear in the free memory. Mainboard memory is not used at all.
 - **"The registers are protected now."** They are not: a program could read 0xDFF000 and 0xBFE000, and the attributes of these pages allow writing too `[Live]`.
 - **"The accelerator menu has settings for the 68060, so they matter."** They matter until `BootLoader` runs.

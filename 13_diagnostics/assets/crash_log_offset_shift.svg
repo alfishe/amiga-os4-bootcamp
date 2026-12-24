@@ -15,7 +15,7 @@
 <marker id="a7f849c" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#7f849c"/></marker>
 </defs>
 <rect x="0" y="0" width="940" height="524" rx="6" fill="#1e1e2e"/>
-<text x="470" y="28" fill="#cdd6f4" text-anchor="middle" font-size="15" font-weight="bold">One shifted ruler, two rules</text>
+<text x="470" y="28" fill="#cdd6f4" text-anchor="middle" font-size="15" font-weight="bold">One shifted origin, two rules</text>
 <text x="24" y="62" fill="#cdd6f4" font-size="13" font-weight="bold">Kernel 53.89, and 54.x with "section 1" or higher: shifted by 4</text>
 <text x="216" y="100" fill="#7f849c" text-anchor="end">instruction</text>
 <rect x="230" y="78" width="160" height="34" rx="0" fill="#7f849c" fill-opacity="0.1" stroke="#7f849c" stroke-width="1.2"/>

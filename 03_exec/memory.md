@@ -217,7 +217,7 @@ buffer 0x54d12000, first byte 0, type 0x180f
 
 ## The Old Calls
 
-`AllocMem()`, `AllocVec()` and their flags still work, but the interface marks `AllocMem()` and `FreeMem()` as deprecated `[SDK]` `interfaces/exec.h`. They accept the old flags and translate them. In exec 53.89, 54.30 and 54.57, `MEMF_ANY`, `MEMF_PUBLIC`, `MEMF_CHIP`, `MEMF_FAST`, `MEMF_VIRTUAL`, `MEMF_PRIVATE` and `MEMF_SHARED` all returned blocks from the same primary heap `[Live]`.
+`AllocMem()`, `AllocVec()` and their flags still work, but the interface marks `AllocMem()`, `AllocVec()` and `FreeMem()` as deprecated `[SDK]` `interfaces/exec.h`. They accept the old flags and translate them. In exec 53.89, 54.30 and 54.57, `MEMF_ANY`, `MEMF_PUBLIC`, `MEMF_CHIP`, `MEMF_FAST`, `MEMF_VIRTUAL`, `MEMF_PRIVATE` and `MEMF_SHARED` all returned blocks from the same primary heap `[Live]`.
 
 | 3.x source | OS 4 replacement |
 |---|---|
@@ -293,7 +293,7 @@ Allocate first, then lock the list with a mutex and insert. Interrupt code must 
 
 ### 5. "Exit Frees It"
 
-The system does not promise to release `AllocVecTags()` blocks when a program ends. For system objects there is an emergency tracking: with `ASO_NoTrack, FALSE`, exec frees the object when the task ends, and the autodoc presents this as a safety net only `[AutoDoc]` `exec.doc/AllocSysObjectTagList`.
+The system does not promise to release `AllocVecTags()` blocks when a program ends. For system objects there is an emergency tracking: with `ASO_NoTrack, FALSE`, exec frees the object when the task ends, and the autodoc presents this as a safety net only `[AutoDoc]` `exec.doc/AllocSysObject`.
 
 ### 6. "FreeVec() Twice"
 

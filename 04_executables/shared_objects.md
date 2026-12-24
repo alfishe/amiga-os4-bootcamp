@@ -112,6 +112,35 @@ A call to a function in another object goes through an 8-byte entry in the PLT. 
 - The resolver patches the entry. If the target is less than 8 MiB away, the entry becomes a direct branch. elf.library does not use the full 32 MiB reach of the instruction. Otherwise the entry goes through an address table.
 - All later calls use the patched entry.
 
+```mermaid
+sequenceDiagram
+    participant C as Caller
+    participant P as PLT entry
+    participant R as Resolver in elf.library
+    participant T as Target function
+    Note over C,T: First call
+    C->>P: call
+    P->>R: unpatched entry leads to the resolver
+    R->>R: save argument registers, search the name
+    alt symbol not found
+        Note over R: requester, then the<br/>process is suspended<br/>forever
+    else target less than 8 MiB away
+        R->>P: patch entry to a direct branch
+        R->>T: jump to the target
+        T-->>C: return
+    else target farther away
+        R->>P: patch entry to use the address table
+        R->>T: jump to the target
+        T-->>C: return
+    end
+    Note over C,T: Every later call
+    C->>P: call
+    P->>T: patched entry, no resolver
+    T-->>C: return
+```
+
+*Lazy binding. The branch "symbol not found" also applies to an entry that eager binding could not resolve: it still leads to the resolver, see [Pitfalls](#pitfalls). elf.library 53.27 `[RE]`.*
+
 Lazy binding shortens the start of a large program and moves the errors from the start to a random later moment.
 
 ## Loading by Hand
@@ -221,7 +250,7 @@ A static host exports no symbols. If the plug-in needs functions of the host, pa
 
 **Wrong**: start a program, see its window, and conclude that all symbols were found.
 
-**Why**: the eager binding of elf.library 53.27 does not report a function it cannot resolve. The PLT entry stays on the resolver. The first call of the function opens a requester, "Unable to resolve symbol", and the process is suspended for ever `[RE]`. It cannot release its locks or windows any more.
+**Why**: the eager binding of elf.library 53.27 does not report a function it cannot resolve. The PLT entry stays on the resolver. The first call of the function opens a requester, "Unable to resolve symbol", and the process is suspended forever `[RE]`. It cannot release its locks or windows any more.
 
 **Right**: check at build time with `-Wl,--no-undefined`. The linker then lists every open symbol. `INewlib` and the functions of the host are expected in that list, because the main program supplies them. In addition, test a plug-in with `DLSym()` for each function that you need.
 

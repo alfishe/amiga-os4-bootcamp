@@ -36,22 +36,11 @@ Bringing another screen to the front moves its bitmap into VRAM if necessary and
 
 ## Apertures: How the CPU Sees VRAM
 
-A PCI card exposes its resources through base address registers (BARs). The test card has three:
+A PCI card exposes its resources through base address registers (BARs). The test card has three. BAR 0, 128 MiB and prefetchable, starts at 0x80000000 and shows the VRAM from offset 0. The first 16 KiB hold the hardware cursor, the front screen follows at 0x80004000. The emulated card reports 124 MiB of memory, up to 0x87C00000, which is offset 0x07C00000; the emulator keeps the last 4 MiB for itself, so a real card can differ. BAR 2 shows 64 KiB of display, 2D and 3D registers from 0x88000000 to 0x88010000, and BAR 1 shows the first 256 bytes of the same registers through I/O space:
 
-```text
-CPU effective address
-0x80000000 ┌──────────────────────────────┐ BAR 0, 128 MiB, prefetchable
-           │ hardware cursor (16 KiB)     │
-0x80004000 │ front screen bitmap          │
-           │ window surfaces, other       │
-           │ screens, off-screen bitmaps, │
-           │ 3D textures                  │
-0x87C00000 │ (end of 124 MiB VRAM in use) │
-0x88000000 ├──────────────────────────────┤ BAR 2, 64 KiB, registers
-           │ display, 2D and 3D registers │
-0x88010000 └──────────────────────────────┘
-           BAR 1: the same registers through I/O space
-```
+<img src="assets/aperture_map.svg" width="980" alt="BAR 0 from 0x80000000 shows the video memory from offset 0: 16 KiB hardware cursor, the front screen bitmap at 0x80004000 or offset 0x4000, then other bitmaps up to 0x87C00000 or offset 124 MiB; BAR 2 at 0x88000000 shows 64 KiB of registers, and BAR 1 shows the first 256 bytes of the same registers in I/O space">
+
+*Addresses of the emulated X5000 with the Radeon 9000 model, exec 53.89. The offsets on the right are the CPU addresses minus 0x80000000. Not to scale.*
 
 [Live: resource ranges and `CONFIG_MEMSIZE`] [RE: ATIRadeon.chip 53.29, x5000-emu, `docs/radeon.md` §3]
 
@@ -67,17 +56,22 @@ flowchart LR
 
 [Live: BAR values] [RE: X5000 kernel 53.89, x5000-emu, `docs/os4-pcie.md` §6.5–6.6]
 
-On older AmigaOnes the effective address and the bus address of a card may be equal, and drivers have relied on that. On the X5000 they differ. For your own PCI code, read the address from the resource range and do not calculate it.
+On older AmigaOnes the effective address and the bus address of a card may be equal, and drivers have relied on that. On the X5000 they differ. For your own PCI code, read the address from the resource range and do not calculate it. [PCI Express on the X5000](../01_hardware/pcie.md#the-three-address-spaces) draws the address spaces side by side for both controllers.
 
 ### Aperture size and VRAM size are two numbers
 
-Three cases exist:
+Three cases exist; the second has two examples:
 
 | Case | Example | Consequence |
 |---|---|---|
 | Aperture ≥ VRAM | Radeon 9000, 128 MiB window, 124 MiB usable | Everything is CPU accessible |
 | Aperture < VRAM | 1 GiB card with a 256 MiB window [Web 1] | graphics.library places bitmaps in the first part only |
+| Aperture < VRAM | 2048 MiB behind a window of 256 MiB [Live, emulated Polaris model] | The CPU sees one eighth; the rest is for the GPU only |
 | VRAM in two PCI functions | some Radeon 9250 with 2 × 128 MiB [Web 1] | Only the first block is used |
+
+<img src="assets/aperture_and_vram_size.svg" width="980" alt="Four bars in one scale: Radeon 9000 with 124 MiB, all visible to the CPU; Radeon 9250 with two blocks of 128 MiB, only the first in use; a 1 GiB card with 256 MiB visible and 768 MiB for the GPU only; a 2048 MiB card with 256 MiB visible and 1792 MiB for the GPU only">
+
+*Sizes from the table; 768 and 1792 MiB are the differences. The 9000 and the 2048 MiB card are emulated models [Live], the other two are described in [Web 1].*
 
 `GetBoardDataTags()` reports both: `GBD_TotalMemory` is the CPU accessible memory for bitmaps, `GBD_InternalMemorySize` includes the rest [AutoDoc graphics.doc/GetBoardDataTagList]. On the test card both are 126,960 KiB [Live].
 
@@ -115,6 +109,10 @@ With ATIRadeon.chip the first way is visible in the register `SURFACE_CNTL`, who
 [Live: register read while the bitmap was locked, ATIRadeon.chip 53.29]
 
 This has a consequence that is easy to miss: **the swap setting belongs to the card, not to the bitmap**. While a 32-bit bitmap is locked, the whole aperture swaps 32-bit words. If a program accesses a 16-bit bitmap at the same time through an old pointer, the bytes arrive in the wrong order. The lock is what makes the setting valid.
+
+<img src="assets/aperture_byte_swap.svg" width="980" alt="Three panels. Without a swap the bytes 80 11 22 33 reach the video memory unchanged and the display engine reads 0x33221180. With the 32-bit swap they lie as 33 22 11 80 and the engine reads 0x80112233. With the 16-bit swap the bytes 11 06 lie as 06 11 and the engine reads 0x1106">
+
+*Swap modes from the table above [Live: ATIRadeon.chip 53.29, emulated Radeon 9000]. The bytes in video memory after a swap were not read back; they follow from the swap [Inferred].*
 
 The memory layout that a program sees under a lock, for the color 0x80112233:
 
@@ -158,7 +156,7 @@ Details that matter in practice:
 - **`BMATags_Displayable` alone does not mean VRAM.** Without a friend it changed only the row alignment [Live].
 - **`BMATags_DisplayID`** gives VRAM, but the row length of the mode: 5,120 bytes per row for a bitmap 200 pixels wide on a 1280 pixel mode [Live].
 - **Large bitmaps**: with 32 bits per pixel, a width of 4032 was placed in VRAM and 4064 was not; a height of 4096 was placed in VRAM and 4097 was not [Live]. A bitmap beyond the limit is allocated in system RAM without an error.
-- **Row length** is rounded up. `GetBoardBytesPerRow()` returned multiples of 128 bytes for 8, 16 and 32-bit formats: 100 pixels of 32 bits take 512 bytes [Live]. The step belongs to the driver: a bitmap 200 pixels wide with 16 bits took 512 bytes per row here, 416 on an emulated Pegasos II and 448 on an emulated Sam460ex [Live]. Never calculate `width * 4`.
+- **Row length** is rounded up. `GetBoardBytesPerRow()` returned multiples of 128 bytes for 8-, 16- and 32-bit formats: 100 pixels of 32 bits take 512 bytes [Live]. The step belongs to the driver: a bitmap 200 pixels wide with 16 bits took 512 bytes per row here, 416 on an emulated Pegasos II and 448 on an emulated Sam460ex [Live]. Never calculate `width * 4`.
 
 ---
 
@@ -205,7 +203,7 @@ The lock of a program leaves the bitmap where it is. Only the board lock for 3D 
 
 First come, first served has an unpleasant effect: the bitmaps that a program allocates last, often the ones it needs most, are the ones in system memory. An application with a large image cache should allocate its rendering target first.
 
-These rules describe the RTG core with the ATIRadeon driver. RadeonHD.chip has "VRAM buffer management, including paging" of its own since version 0.53 and a least-recently-used policy since 2.9 (RadeonHD 2.22, Readme). How its paging and the core's migration work together was not tested here.
+These rules describe the RTG (retargetable graphics) core with the ATIRadeon driver. RadeonHD.chip has "VRAM buffer management, including paging" of its own since version 0.53 and a least-recently-used policy since 2.9 (RadeonHD 2.22, Readme). How its paging and the core's migration work together was not tested here.
 
 ---
 

@@ -7,7 +7,7 @@
 
 ## Overview
 
-`ogles2.library` implements the full function set of OpenGL ES 2.0 on top of [Warp3D Nova](warp3d_nova.md). It is the most portable way to use shaders on AmigaOS 4: the `gl*` functions behave as the Khronos specification says, GLSL source is compiled at run time, and the same rendering code runs on phones, on Linux and in browsers with small changes.
+`ogles2.library` implements the full function set of OpenGL ES 2.0 on top of [Warp3D Nova](warp3d_nova.md). It is the most portable way to use shaders on AmigaOS 4: the `gl*` functions behave as the Khronos specification says, source text in GLSL (OpenGL ES Shading Language) is compiled at run time, and the same rendering code runs on phones, on Linux and in browsers with small changes.
 
 Only the connection to the operating system is special. Other systems use EGL to create a context and to swap buffers. Here a handful of functions with the prefix **`agl`** does that job, controlled by tags.
 
@@ -30,7 +30,7 @@ graph TD
     N --> D["W3DN_SI or W3DN_GCN"]
 ```
 
-The library file has 2.5 MB. Most of that is the Khronos GLSL compiler, which has been integrated since version 1.15; before, the library started an external tool and passed files through `T:` [AutoDoc OpenGLES2.doc]. The way of a shader is therefore: GLSL text, then SPIR-V, then GPU code in the Nova driver. Two compilers run one after the other, so compile shaders while loading, never within a frame.
+The library file is 2.5 MB long. Most of that is the Khronos GLSL compiler, which has been integrated since version 1.15; before, the library started an external tool and passed files through `T:` [AutoDoc OpenGLES2.doc]. The way of a shader is therefore: GLSL text, then SPIR-V, then GPU code in the Nova driver. Two compilers run one after the other, so compile shaders while loading, never within a frame.
 
 ### What the wrapper adds to Nova
 
@@ -85,7 +85,7 @@ All tags except the last are described in the change log [AutoDoc OpenGLES2.doc]
 
 ### Making it current
 
-A context must be current before any `gl*` call. The first context you create becomes current by itself. If another one was current, it stays so [RE ogles2.library 3.3, `CreateContextWithParams`]. Do not rely on either rule, but call `aglMakeCurrent()`.
+A context must be current before any `gl*` call. Without one, the result is undefined in versions before 3.3; since 3.3 every `gl*` call checks for a context first [AutoDoc OpenGLES2.doc, history]. The first context you create becomes current by itself. If another one was current, it stays so [RE ogles2.library 3.3, `CreateContextWithParams`]. Do not rely on either rule, but call `aglMakeCurrent()`.
 
 `aglMakeCurrent(NULL)` does nothing in version 3.3: it returns before touching the current context [RE]. Code that uses it to "release" a context for another task, as with EGL, has no effect. The current context belongs to the interface, not to the task; keep all GL calls in one task.
 
@@ -304,9 +304,9 @@ Two functions go beyond ES 2 without an extension string: `glPolygonMode()` and 
 
 ## Performance
 
-- **Use buffer objects.** Drawing from client memory works, but every change of the data is an upload. The author measured a scene of 1,024 balls without buffer objects: 3.3 frames per second before the hashing was added in version 1.11 and 12.5 to 16 after it, on his own unnamed machine [AutoDoc OpenGLES2.doc]. Static data belongs into `GL_STATIC_DRAW` buffers.
+- **Use buffer objects.** Drawing from client memory works, but every change of the data is an upload. The author measured a scene of 1,024 balls without buffer objects: 3.3 frames per second before the hashing was added in version 1.11 and 12.5 to 16 after it, on his own unnamed machine [AutoDoc OpenGLES2.doc]. Static data belongs in `GL_STATIC_DRAW` buffers.
 - **Batch.** The log names the number of Nova submissions as one of the main costs. `glFinish()` and `glReadPixels()` in the middle of a frame need the finished picture so far, so they force an early submission [Inferred].
-- **Avoid formats that are converted.** `GL_RGB` data is expanded in the CPU at every upload. Store RGBA or BGRA.
+- **Avoid formats that are converted.** `GL_RGB` data is expanded by the CPU at every upload. Store RGBA or BGRA.
 - **Compile once.** With `GL_OES_get_program_binary` you can keep linked programs. They contain SPIR-V, not GPU code, so they save only the GLSL step. Version 3.3 changed the format [AutoDoc OpenGLES2.doc], so keep the source as a fallback for the time after an update.
 
 No measurements were made here.

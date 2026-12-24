@@ -268,7 +268,7 @@ README                           10 ----rwed Today     06:48:56
 
 In the test the target directory existed and was written with a `/` at the end.
 
-What belongs into it:
+What belongs in it:
 
 | File | Purpose |
 |---|---|
@@ -315,7 +315,7 @@ This was tested with CMake in the container, one C and one C++ file: compiler de
 
 ## BumpRev
 
-The SDK's own tool for version numbers is `BumpRev` `[SDK]` (`Documentation/Tools/BumpRev/BumpRev.doc`). `bumprev 1 hello` increments the revision in `hello_rev.rev` and writes `hello_rev.h`:
+The SDK's own tool for version numbers is `BumpRev` `[SDK]` (`Documentation/Tools/BumpRev/BumpRev.doc`). `bumprev 1 hello` increments the revision in `hello_rev.rev` and writes `hello_rev.h`, with the same data for assembly language in `hello_rev.i` and `hello_rev.s`. The macros of the C header:
 
 | Macro | Content |
 |---|---|

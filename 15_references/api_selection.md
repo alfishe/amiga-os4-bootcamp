@@ -19,7 +19,7 @@ This page answers one question: you know a call from AmigaOS 3.x, Picasso96 or a
 
 Every interface method in a "Use" column exists on the reference system, and no dos method among them leads to the "not implemented" routine. This was checked with a program that compared the offset of each method with `Data.PositiveSize`, looked for empty slots, and compared the dos slots with the address of the stub `[Live]`. It does not prove that each call works in each case. The exceptions, calls that the SDK declares but this system lacks, are in [Do Not Use Yet](#do-not-use-yet).
 
-"Since" matters for programs that shall run on older releases; [Versions](../00_overview/os_versions.md) maps library versions to releases.
+"Since" matters for programs that must run on older releases; [Versions](../00_overview/os_versions.md) maps library versions to releases.
 
 ## exec.library
 
@@ -33,8 +33,8 @@ Every interface method in a "Use" column exists on the reference system, and no 
 | Pool of equal pieces, private free list | `AllocSysObjectTags(ASOT_ITEMPOOL, …)`, `ItemPoolAlloc()`, `ItemPoolFree()` | V50 | [Memory](../03_exec/memory.md#pools) |
 | **`CreateMsgPort()`**, **`CreatePort()`** | `AllocSysObjectTags(ASOT_PORT, …)` | V50 | [Messages and Signals](../03_exec/messages_and_signals.md) |
 | **`CreateIORequest()`**, `CreateExtIO()` | `AllocSysObjectTags(ASOT_IOREQUEST, …)` | V50 | Give `ASOIOR_Size` and `ASOIOR_ReplyPort` |
-| `InitSemaphore()` on an own structure | `AllocSysObjectTags(ASOT_SEMAPHORE, …)` | V50 | |
-| `Forbid()` around own data | `MutexObtain()`, `MutexRelease()` with `ASOT_MUTEX` | V52 | Shared read access needs a semaphore: [Synchronization](../03_exec/synchronization.md) |
+| `InitSemaphore()` on a structure of your own | `AllocSysObjectTags(ASOT_SEMAPHORE, …)` | V50 | |
+| `Forbid()` around your own data | `MutexObtain()`, `MutexRelease()` with `ASOT_MUTEX` | V52 | Shared read access needs a semaphore: [Synchronization](../03_exec/synchronization.md) |
 | `AddTask()`, `CreateTask()` of amiga.lib | `CreateTaskTags()` | V50 | The autodoc prefers it to `AddTask()`. The growing stack that it gives as a reason was not found in exec 53.89: [Tasks and Scheduling](../03_exec/tasks_and_scheduling.md) |
 | **`StackSwap()`** | `NewStackRunTags()` | V52.6 | Runs a function on a new stack |
 | **`MakeLibrary()`** | `CreateLibraryTags()` | V50 | `MakeLibrary()` is for 68k libraries only: [Writing a Library](../04_executables/writing_a_library.md) |
@@ -51,7 +51,7 @@ Every interface method in a "Use" column exists on the reference system, and no 
 
 ## dos.library
 
-[API Coverage](os3_api_coverage.md#renamed) has the complete lists of the 17 obsolete and 16 renamed functions. Those are the ones a port meets first, plus replacements that no rename list shows:
+[API Coverage](os3_api_coverage.md#renamed) has the complete lists of the 17 obsolete and 16 renamed functions. These are the ones a port meets first, plus replacements that no rename list shows:
 
 | Old | Use | Since | Note |
 |---|---|---|---|
@@ -205,7 +205,7 @@ These look like the modern answer in SDK 54.25. On FE Update 1, the reference sy
 | `IDOS->GetContext()`, `SetContext()`, `GetFinalData()`, `SetChildPID()` | stub; in U2 a stub that returns 0 | U3 | `NP_UserData`, death messages |
 | `IDOS->SubLock()`, `RelativePath()` | stub; missing in U2 | U3 | `SameLock()` and `ParentDir()` in a loop |
 | `IDOS->DupCmdPathList()` | the slot holds another function | U2, U3 | leave the path to `SystemTags()` |
-| `IUtility->SortList()`, `SortMinList()` | beyond the end; V54.2 | U2, U3 | an own sort, or a skip list |
+| `IUtility->SortList()`, `SortMinList()` | beyond the end; V54.2 | U2, U3 | your own sort, or a skip list |
 | `IGraphics->SetRastColor()` | beyond the end | U2, U3 | `RectFillColor()` over the whole area |
 
 The complete list with the method of measurement is in [API Coverage](os3_api_coverage.md#declared-but-not-implemented). A program can test the first kind at run time. The second kind passes this test, so it needs a version check:
@@ -248,7 +248,7 @@ On FE Update 2 the first line says `yes`, on FE Update 3 the first two `[Live]`.
 
 - **`FreeVec()` for everything.** The autodoc defines `FreeVec()` only for memory from the `AllocVec…()` calls; `AllocMem()` belongs to `FreeMem()`, which needs the size `[AutoDoc exec.doc/FreeVec, FreeMem]`. Change allocation and release together.
 - **Mechanical replacement of results.** `Seek()` returned the old position and -1 on error, `ChangeFilePosition()` returns true or false. A test `== -1` compiles and never reports an error.
-- **Comparing with `TRUE`.** Since V50 the dos autodocs demand a test against zero only; some calls return -1, others 1 or a pointer `[AutoDoc dos.doc/AAA-Compatibility-Notice]`.
+- **Comparing with `TRUE`.** Since V50 the dos autodocs demand a test against zero only; some calls return −1, others 1 or a pointer `[AutoDoc dos.doc/AAA-Compatibility-Notice]`.
 - **New is not always better.** `GetDiskObject()`, `SetAPen()`, `BltBitMapRastPort()` and `Lock()` are neither deprecated nor slow by nature. Replace a call when it is marked, when it carries a limit you can hit, or when you need the feature.
 
 ## References

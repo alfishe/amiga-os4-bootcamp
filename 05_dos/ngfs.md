@@ -166,6 +166,12 @@ The documentation says that user data are written first and metadata afterward, 
 
 The code explains it. The flush walks the list of the cache, in which clusters are ordered by use `[RE]`. Nothing in this loop asks whether a cluster contains data, a directory or the bitmap. In all batches of the tests the bitmap was the last or next to last group.
 
+From write 2 to write 5 the file is visible while its blocks are still marked as free:
+
+<img src="assets/ngfs_new_file_writes.svg" width="900" alt="Matrix of six writes and seven parts of a new file: header and first data reach the disk with write 1, the directory entry with write 2, the rest of the data with writes 3 to 5, the bitmap with write 6. After writes 2 to 5 a power cut leaves a visible file whose blocks are free; after write 3 there are 64 KiB missing">
+
+*Source: order and contents of the groups from the recording `[Live]`, NGFileSystem 54.34 on the emulated X5000. The missing amounts, 68, 64 and 32 KiB after writes 2, 3 and 4, are derived from the table `[Inferred]`. In the state that was mounted, a cut after write 3, 64 KiB were missing `[Live]`.*
+
 ### What a Power Cut Leaves Behind
 
 Each state is a prefix of the recording, with the journal applied:
@@ -199,7 +205,7 @@ This state was constructed by cutting the command after 60 of 64 sectors, that i
 What happened next is worth knowing for every NGFS problem:
 
 1. The device was mounted without an error message to the user. The kernel log had one line: `Assert 'ValidRelAddress (gd, address)' failed at src/objutil.c:35`.
-2. Workbench asked for a lock on the new volume and **crashed with a DSI in `NGFileSystem`**. The code stored an error number through a NULL pointer, at offset 0x9794 of the module.
+2. Workbench asked for a lock on the new volume and **crashed with a DSI** (data storage interrupt, an access to an address that is not mapped) **in `NGFileSystem`**. The code stored an error number through a NULL pointer, at offset 0x9794 of the module.
 3. Every later access to this volume did not return; three programs were still waiting when the emulator was stopped after some minutes.
 
 Step 2 is the price of the vector port: a defect of the file system kills the *program that calls it*. Step 3 follows, since the dead process still owns the semaphore of the volume `[Inferred]`. In a [crash log](../13_diagnostics/crash_logs.md) with `NGFileSystem` in the stack trace, the named program is probably innocent, and all other programs that use this volume will hang.

@@ -21,7 +21,7 @@ This article covers the two ways to start code, your own function as a child and
 | Structure | `struct Task` | `struct Process`, begins with the task | the same, plus CLI structure |
 | May call DOS | no, with few exceptions | yes | yes |
 | Current directory, streams, variables | no | yes | yes |
-| Has a PID | no | yes | yes |
+| Has a process number (PID) | no | yes | yes |
 | Runs | a function | a function or a segment list | a command line |
 | Use for | small drivers without DOS | own threads | other programs |
 
@@ -285,7 +285,7 @@ Do not load a foreign program with `LoadSeg()` and start it with `CreateNewProcT
 | Result | return code of the command | 0 |
 | Not startable | −1 | −1 |
 | `IoErr()` on success | not useful | PID, from 51.77 |
-| Streams you pass | stay open, you close them | **closed** by DOS, input and output |
+| Streams you pass | stay open, you close them | **closed** by DOS, input and output; an error stream from `SYS_Error` only with `SYS_CloseError, TRUE` `[AutoDoc: dos.doc/System]` |
 | Streams you do not pass | the parent's are used | the parent's are used **and closed** |
 
 Results from the test system, synchronous `[Live]`:

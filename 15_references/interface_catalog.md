@@ -7,7 +7,7 @@
 
 ## Overview
 
-Every library in the exec library list of one booted AmigaOS 4.1 FE system, with the interfaces it exports and the number of method slots in each. The table is a snapshot of that system, not a list of what every AmigaOS 4 installation provides. Some modules come from [Enhancer Software](../16_updates/enhancer_software.md), among them clipview.library, diskcache.library 3.31, mpega.library, sound.datatype 54.6 and wav.datatype 54.4 `[RE]`. The table was read from guest memory with [os4probe.py](../tools/os4probe.py) `[Live]`; the mechanism behind it is explained in [Libraries and Interfaces](../03_exec/libraries_and_interfaces.md).
+This page lists every library in the exec library list of one booted AmigaOS 4.1 FE system, with the interfaces it exports and the number of method slots in each. The table is a snapshot of that system, not a list of what every AmigaOS 4 installation provides. Some modules come from [Enhancer Software](../16_updates/enhancer_software.md), among them clipview.library, diskcache.library 3.31, mpega.library, sound.datatype 54.6 and wav.datatype 54.4 `[RE]`. The table was read from guest memory with [os4probe.py](../tools/os4probe.py) `[Live]`; the mechanism behind it is explained in [Libraries and Interfaces](../03_exec/libraries_and_interfaces.md).
 
 ---
 

@@ -76,7 +76,7 @@ The cause of the last line is alignment. The variable arguments lie on the stack
 
 ## Step 3: Guard Pages Against Buffer Overflows
 
-The MMU checks each access, but only per page of 4096 bytes. The trick: place the block so that it **ends** at a page boundary, and take away all rights from the page behind it. The first byte too far is a DSI exception, at the instruction that did it.
+The MMU checks each access, but only per page of 4096 bytes. The trick: place the block so that it **ends** at a page boundary, and take away all rights from the page behind it. The first byte too far is a DSI (data storage interrupt), an exception at the instruction that did it.
 
 ```c
 #include <stdio.h>
@@ -183,7 +183,7 @@ Notes:
 
 - **`SetMemoryAttrs()` needs supervisor mode**, therefore the pair `SuperState()` / `UserState()`. Keep that section as short as shown.
 - **Restore the attributes before `FreeVec()`.** The page goes back to the system, and the next owner would crash.
-- `AVT_Lock` prevents that the pager moves the page away.
+- `AVT_Lock` keeps the pager from moving the page away.
 - An overflow into the up to 7 bytes behind a block whose size is not a multiple of 8 is not found.
 - To find writes **before** a block, put the closed page in front.
 - Each block costs at least two pages. Use it for the suspected blocks, not for every allocation.

@@ -128,10 +128,14 @@ sequenceDiagram
 Properties that follow from the code:
 
 - **First come, first served.** Priority plays no role in the queue.
-- **No priority inheritance.** If a task of low priority holds the lock and a task of medium priority computes, a waiter of high priority waits for the medium one. Keep the locked section short, or raise the priority of the holder. The same holds for the mutex: an owner at priority −3 stayed at −3 while a task of priority 2 waited, for exclusive, shared and mutex locks `[Live]` exec 53.89, 54.30 and 54.57.
+- **No priority inheritance.** If a task of low priority holds the lock and a task of medium priority computes, a waiter of high priority waits for the medium one. Keep the locked section short, or raise the priority of the holder. The picture below shows the case. The same holds for the mutex: an owner at priority −3 stayed at −3 while a task of priority 2 waited, for exclusive, shared and mutex locks `[Live]` exec 53.89, 54.30 and 54.57.
 - **graphics.library is the exception.** The log of a debug kernel may show `Changing Background CLI priority to 1 (by Task compose.task)`. That is not exec: the board lock of graphics.library has its own queue and raises each holder to the highest waiting priority with `SetTaskPri()`, until the release `[RE]` graphics 54.248, 0x0104F27C–0x0104F2D0; the log line is from 54.226 `[Live]`.
 - **Nesting by owner.** The same task may obtain repeatedly and must release as often.
 - **Shared to exclusive is a deadlock.** A reader that asks for exclusive access waits for itself; the autodoc forbids it `[AutoDoc]` `exec.doc/ObtainSemaphoreShared`. Exclusive to shared works and just nests.
+
+<img src="assets/priority_inversion.svg" width="960" alt="Time lanes of three tasks. The low task obtains the lock, the high task asks for it and waits. The medium task computes, so the low task cannot run and release the lock. The high task runs only after the medium task has finished and the low task has released.">
+
+*Priority inversion, schematic. The owner at −3 that was not raised for a waiter at 2 is measured on the emulated X5000 `[Live]` exec 53.89, 54.30 and 54.57; the medium task at 0 is an example that follows from it `[Inferred]`.*
 
 `Procure()` puts a message into the same queue. When the lock is granted, the message comes to its reply port with `ssm_Semaphore` set. Before the call, `ln_Name` of the message must be 0 for exclusive or 1 for shared access; other values are not valid `[AutoDoc]` `exec.doc/Procure`. `Vacate()` withdraws a request that has not been granted, and the message then comes back with `ssm_Semaphore` = `NULL` `[AutoDoc]` `exec.doc/Vacate`.
 

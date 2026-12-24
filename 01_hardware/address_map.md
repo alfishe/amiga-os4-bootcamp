@@ -21,7 +21,7 @@ This page lists what lies at which address: before the kernel starts, in the run
 | 0x8xxxxxxx to 0xBxxxxxxx | memory window of a PCI card | graphics memory, card registers |
 | 0xExxxxxxx | kernel heap: contexts, small kernel objects | internal pointers |
 | 0xF80xxxxx | PCI I/O space | |
-| 0xFExxxxxx | register of the SoC | |
+| 0xFExxxxxx | register of the system-on-chip (SoC) | |
 | 0xDEADBEEF, 0xABADCAFE and similar | a fill pattern of the debug kernel, not an address | use of freed or uninitialized memory |
 
 Ranges: `[Live]` exec 53.89. Fill patterns: [Kernel Cold Start](../02_boot/kernel_coldstart.md).
@@ -118,11 +118,11 @@ U-Boot leaves this map to the boot loader and the kernel `[RE]` (x5000-emu, `doc
 | 0xA0000000 | 0xC_20000000 | 512 MiB | PCIe 2, memory |
 | 0xC0000000 | 0xC_40000000 | 512 MiB | PCIe 3, memory |
 | 0xE0000000 | 0xF_E0000000 | 64 KiB | local bus, chip select 0 (device unknown) |
-| 0xF0000000 | 0xF_00000000 | 4 MiB | debug registers (DCSR) |
+| 0xF0000000 | 0xF_00000000 | 4 MiB | debug control and status registers (DCSR) |
 | 0xF4000000 | 0xF_F4000000 | 2 MiB | Buffer Manager portals |
 | 0xF4200000 | 0xF_F4200000 | 2 MiB | Queue Manager portals |
 | 0xF8000000 | 0xF_F8000000 | 3 × 64 KiB | PCIe 1, 2, 3, I/O space |
-| 0xFE000000 | 0xF_FE000000 | 16 MiB | SoC registers (CCSR) |
+| 0xFE000000 | 0xF_FE000000 | 16 MiB | Configuration, Control and Status Registers of the SoC (CCSR) |
 
 The kernel does not keep the map as it is. In its own map, EA 0xE0000000 belongs to the kernel heap, and nothing maps the local bus, DCSR or the portals.
 
@@ -232,8 +232,10 @@ EA = 0xFE000000 + offset. "User" is the AmigaOS component that accesses the bloc
 | 0x110000 | SPI | big | none found |
 | 0x114000 | SD card controller | big | `bootsd.resource` |
 | 0x118000, 0x118100, 0x119000, 0x119100 | I²C 1 to 4 | byte registers | `i2c.resource` |
-| 0x11C500, 0x11C600 | UART 1, 2 | byte registers | kernel, `serial.device` |
-| 0x11D500, 0x11D600 | UART 3, 4 | byte registers | `serial.device` |
+| 0x11C500 | UART 1 | byte registers | kernel (debug output), `serial.device` unit 0 |
+| 0x11C600 | UART 2 | byte registers | the kernel sets 38400 baud and does not use it |
+| 0x11D500 | UART 3 | byte registers | `serial.device` unit 1 |
+| 0x11D600 | UART 4 | byte registers | none found |
 | 0x124000 | local bus controller | big | none found |
 | 0x130000 | GPIO | big | kernel, `p5020sata.device` |
 | 0x200000, 0x201000 | PCI Express 1, 2 | big | kernel |
@@ -244,7 +246,7 @@ EA = 0xFE000000 + offset. "User" is the AmigaOS component that accesses the bloc
 | 0x400000 | Frame Manager 1 | big | `p50x0_eth.device` |
 | 0x500000 | Frame Manager 2, P5040 only | big | `p50x0_eth.device` |
 
-Offsets and users: `[RE]` (x5000-emu, `docs/x5000-peripherals.md` §1.2). The blocks are in the physical order of the chip's manual; the gaps are not listed. On the emulated board an unknown register reads as 0 and swallows writes. The real chip may behave differently.
+Offsets and users: `[RE]` (x5000-emu, `docs/x5000-peripherals.md` §1.2, §3). The blocks are in the physical order of the chip's manual; the gaps are not listed. On the emulated board an unknown register reads as 0 and swallows writes. The real chip may behave differently.
 
 ### Interrupt Controller
 

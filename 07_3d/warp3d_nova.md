@@ -28,7 +28,7 @@ graph TD
     K --> G["GPU"]
 ```
 
-**Warp3DNova.library is small.** It finds the graphics card, opens the matching driver and hands out contexts; the 1.68 file has 28 KB. The drivers in `LIBS:Warp3DNova/` have 3.4 MB each and contain the shader compiler [RE module sizes and SPIR-V parser classes of W3DN_SI.library]. `W3DN_SI` serves Southern Islands; `W3DN_GCN` serves Polaris and was added with version 1.56 in July 2018 [AutoDoc Warp3D Nova Readme].
+**Warp3DNova.library is small.** It finds the graphics card, opens the matching driver and hands out contexts; the 1.68 file is 28 KB long. The drivers in `LIBS:Warp3DNova/` are 3.5 MB each and contain the shader compiler [RE module sizes and SPIR-V parser classes of W3DN_SI.library]. `W3DN_SI` serves Southern Islands; `W3DN_GCN` serves Polaris and was added with version 1.56 in July 2018 [AutoDoc Warp3D Nova Readme].
 
 ### Two calling conventions in one API
 
@@ -277,7 +277,11 @@ stateDiagram-v2
     InFlight --> Free: IsDone / WaitDone
 ```
 
-Use one submission for each frame or pass. The author of ogles2.library names the number of submissions as one of Nova's main costs [AutoDoc OpenGLES2.doc]. For the same reason do not call `WaitDone()` directly after every `Submit()`: CPU and GPU then take turns, and neither is busy for the whole frame.
+Use one submission for each frame or pass. The author of ogles2.library names the number of submissions as one of Nova's main costs [AutoDoc OpenGLES2.doc]. For the same reason do not call `WaitDone()` directly after every `Submit()`: CPU and GPU then take turns, and neither is busy for the whole frame. With two or three buffers in rotation, the CPU writes the next frame while the GPU still draws the present one:
+
+<img src="assets/submit_turns_or_overlap.svg" width="980" alt="Two timing charts. With WaitDone directly after each Submit, the CPU waits while the GPU draws and the GPU idles while the CPU writes. With buffers A, B and C in rotation, the CPU writes frame 2 into B while the GPU draws frame 1 from A, and so on; both lanes stay filled">
+
+*Drawn from the rules in this section [AutoDoc Warp3DNova.doc/WaitDone, IsDone]. Qualitative: no times were measured, not to scale.*
 
 ---
 
@@ -326,7 +330,7 @@ Version numbers jump: the 1.x series ends with 1.85, which was announced in June
 |---|---|
 | You write an engine and want explicit control over buffers and waits | You port OpenGL code: take [ogles2](opengl_es2.md), GL4ES or Mesa |
 | You render from several tasks | You need cards older than Southern Islands: take [Warp3D](warp3d.md) |
-| You ship shaders as binaries, compiled from GLSL or HLSL | You must compile GLSL at run time: ogles2 contains a compiler |
+| You ship shaders as binaries, compiled from GLSL (OpenGL Shading Language) or HLSL (its Direct3D counterpart) | You must compile GLSL at run time: ogles2 contains a compiler |
 
 ---
 

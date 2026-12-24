@@ -1,0 +1,127 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 980 440" font-family="'Menlo','Consolas','Courier New',monospace" font-size="12">
+<title>Which lines CacheClearE() writes back</title>
+<desc>Generated code over four cache lines. With ClearD and ClearI all four lines reach memory and the instruction cache. With ClearI alone on X5000, Sam440 and Sam460 only the first line does, and three lines are fetched with old contents.</desc>
+<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#a6adc8"/></marker></defs>
+<rect x="0" y="0" width="980" height="440" rx="6" fill="#1e1e2e"/>
+<text x="490" y="28" font-size="15" text-anchor="middle" font-weight="bold" fill="#cdd6f4">New code over four cache lines</text>
+<rect x="16" y="44" width="948" height="186" rx="5" fill="#313244"/>
+<text x="30" y="68" font-size="13" font-weight="bold" fill="#cdd6f4">CACRF_ClearD | CACRF_ClearI</text>
+<text x="30" y="87" font-size="12" fill="#a6adc8">all machines</text>
+<text x="160" y="118" font-size="12" text-anchor="middle" fill="#a6adc8">L1 data cache</text>
+<rect x="40" y="128" width="60" height="46" rx="3" fill="#a6e3a1" fill-opacity="0.25" stroke="#a6e3a1" stroke-width="1.5"/>
+<text x="70" y="155.32" font-size="12" text-anchor="middle" fill="#a6e3a1"></text>
+<text x="70" y="147" font-size="12" text-anchor="middle" fill="#a6e3a1">1</text>
+<text x="70" y="164" font-size="12" text-anchor="middle" fill="#a6e3a1">new</text>
+<rect x="100" y="128" width="60" height="46" rx="3" fill="#a6e3a1" fill-opacity="0.25" stroke="#a6e3a1" stroke-width="1.5"/>
+<text x="130" y="155.32" font-size="12" text-anchor="middle" fill="#a6e3a1"></text>
+<text x="130" y="147" font-size="12" text-anchor="middle" fill="#a6e3a1">2</text>
+<text x="130" y="164" font-size="12" text-anchor="middle" fill="#a6e3a1">new</text>
+<rect x="160" y="128" width="60" height="46" rx="3" fill="#a6e3a1" fill-opacity="0.25" stroke="#a6e3a1" stroke-width="1.5"/>
+<text x="190" y="155.32" font-size="12" text-anchor="middle" fill="#a6e3a1"></text>
+<text x="190" y="147" font-size="12" text-anchor="middle" fill="#a6e3a1">3</text>
+<text x="190" y="164" font-size="12" text-anchor="middle" fill="#a6e3a1">new</text>
+<rect x="220" y="128" width="60" height="46" rx="3" fill="#a6e3a1" fill-opacity="0.25" stroke="#a6e3a1" stroke-width="1.5"/>
+<text x="250" y="155.32" font-size="12" text-anchor="middle" fill="#a6e3a1"></text>
+<text x="250" y="147" font-size="12" text-anchor="middle" fill="#a6e3a1">4</text>
+<text x="250" y="164" font-size="12" text-anchor="middle" fill="#a6e3a1">new</text>
+<text x="490" y="118" font-size="12" text-anchor="middle" fill="#a6adc8">L2 or memory</text>
+<rect x="370" y="128" width="60" height="46" rx="3" fill="#a6e3a1" fill-opacity="0.25" stroke="#a6e3a1" stroke-width="1.5"/>
+<text x="400" y="155.32" font-size="12" text-anchor="middle" fill="#a6e3a1"></text>
+<text x="400" y="147" font-size="12" text-anchor="middle" fill="#a6e3a1">1</text>
+<text x="400" y="164" font-size="12" text-anchor="middle" fill="#a6e3a1">new</text>
+<rect x="430" y="128" width="60" height="46" rx="3" fill="#a6e3a1" fill-opacity="0.25" stroke="#a6e3a1" stroke-width="1.5"/>
+<text x="460" y="155.32" font-size="12" text-anchor="middle" fill="#a6e3a1"></text>
+<text x="460" y="147" font-size="12" text-anchor="middle" fill="#a6e3a1">2</text>
+<text x="460" y="164" font-size="12" text-anchor="middle" fill="#a6e3a1">new</text>
+<rect x="490" y="128" width="60" height="46" rx="3" fill="#a6e3a1" fill-opacity="0.25" stroke="#a6e3a1" stroke-width="1.5"/>
+<text x="520" y="155.32" font-size="12" text-anchor="middle" fill="#a6e3a1"></text>
+<text x="520" y="147" font-size="12" text-anchor="middle" fill="#a6e3a1">3</text>
+<text x="520" y="164" font-size="12" text-anchor="middle" fill="#a6e3a1">new</text>
+<rect x="550" y="128" width="60" height="46" rx="3" fill="#a6e3a1" fill-opacity="0.25" stroke="#a6e3a1" stroke-width="1.5"/>
+<text x="580" y="155.32" font-size="12" text-anchor="middle" fill="#a6e3a1"></text>
+<text x="580" y="147" font-size="12" text-anchor="middle" fill="#a6e3a1">4</text>
+<text x="580" y="164" font-size="12" text-anchor="middle" fill="#a6e3a1">new</text>
+<text x="820" y="118" font-size="12" text-anchor="middle" fill="#a6adc8">L1 instruction cache</text>
+<rect x="700" y="128" width="60" height="46" rx="3" fill="#a6e3a1" fill-opacity="0.25" stroke="#a6e3a1" stroke-width="1.5"/>
+<text x="730" y="155.32" font-size="12" text-anchor="middle" fill="#a6e3a1"></text>
+<text x="730" y="147" font-size="12" text-anchor="middle" fill="#a6e3a1">1</text>
+<text x="730" y="164" font-size="12" text-anchor="middle" fill="#a6e3a1">new</text>
+<rect x="760" y="128" width="60" height="46" rx="3" fill="#a6e3a1" fill-opacity="0.25" stroke="#a6e3a1" stroke-width="1.5"/>
+<text x="790" y="155.32" font-size="12" text-anchor="middle" fill="#a6e3a1"></text>
+<text x="790" y="147" font-size="12" text-anchor="middle" fill="#a6e3a1">2</text>
+<text x="790" y="164" font-size="12" text-anchor="middle" fill="#a6e3a1">new</text>
+<rect x="820" y="128" width="60" height="46" rx="3" fill="#a6e3a1" fill-opacity="0.25" stroke="#a6e3a1" stroke-width="1.5"/>
+<text x="850" y="155.32" font-size="12" text-anchor="middle" fill="#a6e3a1"></text>
+<text x="850" y="147" font-size="12" text-anchor="middle" fill="#a6e3a1">3</text>
+<text x="850" y="164" font-size="12" text-anchor="middle" fill="#a6e3a1">new</text>
+<rect x="880" y="128" width="60" height="46" rx="3" fill="#a6e3a1" fill-opacity="0.25" stroke="#a6e3a1" stroke-width="1.5"/>
+<text x="910" y="155.32" font-size="12" text-anchor="middle" fill="#a6e3a1"></text>
+<text x="910" y="147" font-size="12" text-anchor="middle" fill="#a6e3a1">4</text>
+<text x="910" y="164" font-size="12" text-anchor="middle" fill="#a6e3a1">new</text>
+<line x1="288" y1="151" x2="362" y2="151" stroke="#a6adc8" stroke-width="1.5" marker-end="url(#a)"/>
+<text x="325" y="142" font-size="11" text-anchor="middle" fill="#a6adc8">write back</text>
+<line x1="618" y1="151" x2="692" y2="151" stroke="#a6adc8" stroke-width="1.5" marker-end="url(#a)"/>
+<text x="655" y="142" font-size="11" text-anchor="middle" fill="#a6adc8">fetch</text>
+<text x="325" y="168" font-size="11" text-anchor="middle" font-weight="bold" fill="#a6e3a1">4 lines</text>
+<text x="490" y="208" font-size="13" text-anchor="middle" font-weight="bold" fill="#a6e3a1">All four lines run as written.</text>
+<rect x="16" y="242" width="948" height="186" rx="5" fill="#313244"/>
+<text x="30" y="266" font-size="13" font-weight="bold" fill="#cdd6f4">CACRF_ClearI alone</text>
+<text x="30" y="285" font-size="12" fill="#a6adc8">X5000, Sam440, Sam460</text>
+<text x="160" y="316" font-size="12" text-anchor="middle" fill="#a6adc8">L1 data cache</text>
+<rect x="40" y="326" width="60" height="46" rx="3" fill="#a6e3a1" fill-opacity="0.25" stroke="#a6e3a1" stroke-width="1.5"/>
+<text x="70" y="353.32" font-size="12" text-anchor="middle" fill="#a6e3a1"></text>
+<text x="70" y="345" font-size="12" text-anchor="middle" fill="#a6e3a1">1</text>
+<text x="70" y="362" font-size="12" text-anchor="middle" fill="#a6e3a1">new</text>
+<rect x="100" y="326" width="60" height="46" rx="3" fill="#a6e3a1" fill-opacity="0.25" stroke="#a6e3a1" stroke-width="1.5"/>
+<text x="130" y="353.32" font-size="12" text-anchor="middle" fill="#a6e3a1"></text>
+<text x="130" y="345" font-size="12" text-anchor="middle" fill="#a6e3a1">2</text>
+<text x="130" y="362" font-size="12" text-anchor="middle" fill="#a6e3a1">new</text>
+<rect x="160" y="326" width="60" height="46" rx="3" fill="#a6e3a1" fill-opacity="0.25" stroke="#a6e3a1" stroke-width="1.5"/>
+<text x="190" y="353.32" font-size="12" text-anchor="middle" fill="#a6e3a1"></text>
+<text x="190" y="345" font-size="12" text-anchor="middle" fill="#a6e3a1">3</text>
+<text x="190" y="362" font-size="12" text-anchor="middle" fill="#a6e3a1">new</text>
+<rect x="220" y="326" width="60" height="46" rx="3" fill="#a6e3a1" fill-opacity="0.25" stroke="#a6e3a1" stroke-width="1.5"/>
+<text x="250" y="353.32" font-size="12" text-anchor="middle" fill="#a6e3a1"></text>
+<text x="250" y="345" font-size="12" text-anchor="middle" fill="#a6e3a1">4</text>
+<text x="250" y="362" font-size="12" text-anchor="middle" fill="#a6e3a1">new</text>
+<text x="490" y="316" font-size="12" text-anchor="middle" fill="#a6adc8">L2 or memory</text>
+<rect x="370" y="326" width="60" height="46" rx="3" fill="#a6e3a1" fill-opacity="0.25" stroke="#a6e3a1" stroke-width="1.5"/>
+<text x="400" y="353.32" font-size="12" text-anchor="middle" fill="#a6e3a1"></text>
+<text x="400" y="345" font-size="12" text-anchor="middle" fill="#a6e3a1">1</text>
+<text x="400" y="362" font-size="12" text-anchor="middle" fill="#a6e3a1">new</text>
+<rect x="430" y="326" width="60" height="46" rx="3" fill="#9399b2" fill-opacity="0.25" stroke="#9399b2" stroke-width="1.5"/>
+<text x="460" y="353.32" font-size="12" text-anchor="middle" fill="#9399b2"></text>
+<text x="460" y="345" font-size="12" text-anchor="middle" fill="#9399b2">2</text>
+<text x="460" y="362" font-size="12" text-anchor="middle" fill="#9399b2">old</text>
+<rect x="490" y="326" width="60" height="46" rx="3" fill="#9399b2" fill-opacity="0.25" stroke="#9399b2" stroke-width="1.5"/>
+<text x="520" y="353.32" font-size="12" text-anchor="middle" fill="#9399b2"></text>
+<text x="520" y="345" font-size="12" text-anchor="middle" fill="#9399b2">3</text>
+<text x="520" y="362" font-size="12" text-anchor="middle" fill="#9399b2">old</text>
+<rect x="550" y="326" width="60" height="46" rx="3" fill="#9399b2" fill-opacity="0.25" stroke="#9399b2" stroke-width="1.5"/>
+<text x="580" y="353.32" font-size="12" text-anchor="middle" fill="#9399b2"></text>
+<text x="580" y="345" font-size="12" text-anchor="middle" fill="#9399b2">4</text>
+<text x="580" y="362" font-size="12" text-anchor="middle" fill="#9399b2">old</text>
+<text x="820" y="316" font-size="12" text-anchor="middle" fill="#a6adc8">L1 instruction cache</text>
+<rect x="700" y="326" width="60" height="46" rx="3" fill="#a6e3a1" fill-opacity="0.25" stroke="#a6e3a1" stroke-width="1.5"/>
+<text x="730" y="353.32" font-size="12" text-anchor="middle" fill="#a6e3a1"></text>
+<text x="730" y="345" font-size="12" text-anchor="middle" fill="#a6e3a1">1</text>
+<text x="730" y="362" font-size="12" text-anchor="middle" fill="#a6e3a1">new</text>
+<rect x="760" y="326" width="60" height="46" rx="3" fill="#9399b2" fill-opacity="0.25" stroke="#9399b2" stroke-width="1.5"/>
+<text x="790" y="353.32" font-size="12" text-anchor="middle" fill="#9399b2"></text>
+<text x="790" y="345" font-size="12" text-anchor="middle" fill="#9399b2">2</text>
+<text x="790" y="362" font-size="12" text-anchor="middle" fill="#9399b2">old</text>
+<rect x="820" y="326" width="60" height="46" rx="3" fill="#9399b2" fill-opacity="0.25" stroke="#9399b2" stroke-width="1.5"/>
+<text x="850" y="353.32" font-size="12" text-anchor="middle" fill="#9399b2"></text>
+<text x="850" y="345" font-size="12" text-anchor="middle" fill="#9399b2">3</text>
+<text x="850" y="362" font-size="12" text-anchor="middle" fill="#9399b2">old</text>
+<rect x="880" y="326" width="60" height="46" rx="3" fill="#9399b2" fill-opacity="0.25" stroke="#9399b2" stroke-width="1.5"/>
+<text x="910" y="353.32" font-size="12" text-anchor="middle" fill="#9399b2"></text>
+<text x="910" y="345" font-size="12" text-anchor="middle" fill="#9399b2">4</text>
+<text x="910" y="362" font-size="12" text-anchor="middle" fill="#9399b2">old</text>
+<line x1="288" y1="349" x2="362" y2="349" stroke="#a6adc8" stroke-width="1.5" marker-end="url(#a)"/>
+<text x="325" y="340" font-size="11" text-anchor="middle" fill="#a6adc8">write back</text>
+<line x1="618" y1="349" x2="692" y2="349" stroke="#a6adc8" stroke-width="1.5" marker-end="url(#a)"/>
+<text x="655" y="340" font-size="11" text-anchor="middle" fill="#a6adc8">fetch</text>
+<text x="325" y="366" font-size="11" text-anchor="middle" font-weight="bold" fill="#f38ba8">line 1 only</text>
+<text x="490" y="406" font-size="13" text-anchor="middle" font-weight="bold" fill="#f38ba8">Only the first line is new. Lines 2 to 4 are old bytes.</text>
+</svg>

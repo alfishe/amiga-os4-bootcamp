@@ -59,6 +59,10 @@ sequenceDiagram
 3. The method number selects the case. What the class does not know goes to the superclass, unchanged, and the result of the superclass is returned.
 4. `INST_DATA(cl, o)` adds the offset of your data. For a direct subclass of gadgetclass it was 112 bytes, for one of imageclass 20 `[Live: cl_InstOffset]`.
 
+<img src="assets/boopsi_object_memory.svg" width="960" alt="Memory of two objects: a 12-byte header with the class pointer lies before the object pointer; the data of the superclasses begin at offset 0, the own data of a gadget class at offset 112 and of an image class at offset 20">
+
+*Header from `intuition/classes.h` `[SDK]`, offsets for direct subclasses of gadgetclass and imageclass `[Live: cl_InstOffset, intuition.library 54.26]`. Take the offset from `INST_DATA()`, never as a constant.*
+
 ```c sdk=intuition/classes.h
 typedef struct IClass
 {

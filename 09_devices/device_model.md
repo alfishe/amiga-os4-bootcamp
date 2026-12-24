@@ -330,6 +330,25 @@ Note what the function does when the time is over: it asks for the abort and the
 | `timer.device` | 5 s delay running | Returned at once with −2 `[Live]` |
 | `p5020sata.device` | Fourth in the queue | Ignored, error 0, data transferred `[Live]` |
 
+The second line in detail. Four reads were sent, and the last one was aborted while it still waited:
+
+```mermaid
+sequenceDiagram
+    participant C as Caller
+    participant T as SATA unit task
+    C->>T: SendIO() four times, requests 1 to 4
+    activate T
+    Note over T: request 1 runs
+    Note over C: AbortIO() on request 4<br/>calls the driver, returns<br/>at once, changes nothing
+    Note over C,T: FreeVec() here would let the DMA<br/>write into foreign memory
+    Note over T: requests 2 and 3 run,<br/>then request 4 runs<br/>and writes its buffer
+    T-->>C: ReplyMsg() for request 4, error 0
+    deactivate T
+    Note over C: WaitIO() returns,<br/>only now the buffer<br/>may be freed
+```
+
+*Order, error code and transferred data from the emulated X5000 `[Live]`: p5020sata.device 54.69. The replies of requests 1 to 3 are left out. The note about `FreeVec()` is a conclusion, it was not tried `[Inferred]`.*
+
 An abort is useful for requests that may never end by themselves: timers, serial reads, network reads, audio. For a disk it buys nothing.
 
 ## Pitfalls

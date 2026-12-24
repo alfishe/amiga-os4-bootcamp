@@ -88,7 +88,7 @@ struct FileSystemVectorPort
 };
 ```
 
-The first element is an ordinary port, so the structure can stand wherever a port is expected. The type of its node is `NT_FILESYSTEM`. After it comes a table with some 45 functions. A few of them:
+The first element is an ordinary port, so the structure can stand wherever a port is expected. The type of its node is `NT_FILESYSTEM`. After it comes a table with 50 function pointers, two of them reserved `[SDK: dos/filehandler.h]`. A few of them:
 
 ```c sdk=dos/filehandler.h
     struct Lock * (*FSLock)(struct FSVP *vp, int32 *res2, struct Lock *rel_lock, CONST_STRPTR obj, int32 mode);
@@ -355,7 +355,29 @@ The order matters for a vector port, because callers do not queue `[AutoDoc: dos
 1. Take the lock of the file system exclusively, so that no caller is inside.
 2. Set `FSV.Version` to 0. From now on DOS no longer calls the functions.
 3. Remove the volume node, then clear `dn_Port`, exactly once. The next access may already start a new process, and a second clearing would wipe out *its* port.
-4. Hand over the locks and files, then reply.
+4. Hand over the locks, files and notifications, then reply.
+
+```mermaid
+sequenceDiagram
+    participant C as caller of DismountDevice()
+    participant H as file system
+    participant L as dos_lock_handler
+    participant P as program with an open file
+    C->>H: ACTION_SHUTDOWN
+    activate H
+    H->>H: take the lock exclusively
+    Note over H,P: no caller is inside
+    H->>H: FSV.Version = 0
+    Note over H,P: DOS no longer calls the functions
+    H->>H: remove the volume node, clear dn_Port once
+    loop each lock, open file and notification
+        H->>L: ACTION_COLLECT
+    end
+    H-->>C: reply
+    deactivate H
+    P->>L: Close()
+    L-->>P: answered, no crash
+```
 
 If step 2 is missing, programs still jump into a file system that is being taken down.
 

@@ -1,0 +1,65 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 940 470" font-family="'Menlo','Consolas','Courier New',monospace" font-size="12">
+<title>Three loads and one jump: a call through an interface</title>
+<desc>The instruction lwz r9,24(r25) reads the variable IExec at 0x01010018, which points to the interface. lwz r10,424(r9) reads the slot at offset 424, number 91, which holds the address of OpenLibrary. mtctr and bctrl jump there.</desc>
+<defs>
+<marker id="acdd6f4" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#cdd6f4"/></marker>
+<marker id="aa6adc8" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#a6adc8"/></marker>
+<marker id="af9e2af" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#f9e2af"/></marker>
+<marker id="aa6e3a1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#a6e3a1"/></marker>
+<marker id="af38ba8" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#f38ba8"/></marker>
+<marker id="a89b4fa" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#89b4fa"/></marker>
+<marker id="a89dceb" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#89dceb"/></marker>
+<marker id="acba6f7" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#cba6f7"/></marker>
+<marker id="afab387" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#fab387"/></marker>
+<marker id="a94e2d5" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#94e2d5"/></marker>
+<marker id="a7f849c" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#7f849c"/></marker>
+</defs>
+<rect x="0" y="0" width="940" height="470" rx="6" fill="#1e1e2e"/>
+<text x="470" y="28" fill="#cdd6f4" text-anchor="middle" font-size="15" font-weight="bold">The offset in the second load names the function</text>
+<text x="24" y="62" fill="#a6adc8">instructions</text>
+<text x="350" y="62" fill="#a6adc8">variable</text>
+<text x="620" y="62" fill="#a6adc8">interface</text>
+<rect x="24" y="76" width="250" height="44" rx="3" fill="#f9e2af" fill-opacity="0.22" stroke="#f9e2af" stroke-width="1.5"/>
+<text x="38" y="95" fill="#cdd6f4" font-size="13" font-weight="bold">lwz r9,24(r25)</text>
+<text x="38" y="112" fill="#a6adc8" font-size="11">r9 = the interface</text>
+<rect x="24" y="236" width="250" height="44" rx="3" fill="#a6e3a1" fill-opacity="0.22" stroke="#a6e3a1" stroke-width="1.5"/>
+<text x="38" y="255" fill="#cdd6f4" font-size="13" font-weight="bold">lwz r10,424(r9)</text>
+<text x="38" y="272" fill="#a6adc8" font-size="11">r10 = the function</text>
+<rect x="24" y="300" width="250" height="44" rx="3" fill="#7f849c" fill-opacity="0.22" stroke="#7f849c" stroke-width="1.5"/>
+<text x="38" y="319" fill="#cdd6f4" font-size="13" font-weight="bold">mtctr r10</text>
+<text x="38" y="336" fill="#a6adc8" font-size="11">into the count register</text>
+<rect x="24" y="364" width="250" height="44" rx="3" fill="#cba6f7" fill-opacity="0.22" stroke="#cba6f7" stroke-width="1.5"/>
+<text x="38" y="383" fill="#cdd6f4" font-size="13" font-weight="bold">bctrl</text>
+<text x="38" y="400" fill="#a6adc8" font-size="11">call it</text>
+<rect x="350" y="76" width="180" height="44" rx="3" fill="#f9e2af" fill-opacity="0.22" stroke="#f9e2af" stroke-width="1.5"/>
+<text x="440" y="95" fill="#cdd6f4" text-anchor="middle" font-size="13" font-weight="bold">IExec</text>
+<text x="440" y="112" fill="#a6adc8" text-anchor="middle" font-size="11">at 0x01010018</text>
+<polyline points="276,98 347,98" fill="none" stroke="#f9e2af" stroke-width="2" marker-end="url(#af9e2af)"/>
+<polyline points="531,98 617,98" fill="none" stroke="#f9e2af" stroke-width="2" marker-end="url(#af9e2af)"/>
+<rect x="620" y="76" width="250" height="44" rx="0" fill="#89b4fa" fill-opacity="0.15" stroke="#89b4fa" stroke-width="1.5"/>
+<text x="632" y="102" fill="#cdd6f4">InterfaceData</text>
+<text x="858" y="102" fill="#a6adc8" text-anchor="end" font-size="11">0 to 59</text>
+<rect x="620" y="120" width="250" height="32" rx="0" fill="#89b4fa" fill-opacity="0.15" stroke="#89b4fa" stroke-width="1.5"/>
+<text x="632" y="140" fill="#cdd6f4">Obtain</text>
+<text x="858" y="140" fill="#a6adc8" text-anchor="end" font-size="11">60, slot 0</text>
+<rect x="620" y="152" width="250" height="32" rx="0" fill="#89b4fa" fill-opacity="0.15" stroke="#89b4fa" stroke-width="1.5"/>
+<text x="632" y="172" fill="#cdd6f4">Release</text>
+<text x="858" y="172" fill="#a6adc8" text-anchor="end" font-size="11">64, slot 1</text>
+<rect x="620" y="184" width="250" height="52" rx="0" fill="#7f849c" fill-opacity="0.05" stroke="#7f849c" stroke-width="1.5"/>
+<text x="632" y="214" fill="#a6adc8">89 more slots</text>
+<text x="858" y="214" fill="#a6adc8" text-anchor="end" font-size="11">4 bytes each</text>
+<rect x="620" y="236" width="250" height="44" rx="0" fill="#a6e3a1" fill-opacity="0.35" stroke="#a6e3a1" stroke-width="1.5"/>
+<text x="632" y="262" fill="#cdd6f4" font-size="13" font-weight="bold">OpenLibrary</text>
+<text x="858" y="262" fill="#a6e3a1" text-anchor="end" font-weight="bold">424, slot 91</text>
+<rect x="620" y="280" width="250" height="32" rx="0" fill="#7f849c" fill-opacity="0.05" stroke="#7f849c" stroke-width="1.5"/>
+<text x="632" y="300" fill="#a6adc8">more slots</text>
+<text x="858" y="300" fill="#a6adc8" text-anchor="end" font-size="11"></text>
+<polyline points="276,258 617,258" fill="none" stroke="#a6e3a1" stroke-width="2" marker-end="url(#aa6e3a1)"/>
+<rect x="620" y="364" width="250" height="44" rx="3" fill="#cba6f7" fill-opacity="0.22" stroke="#cba6f7" stroke-width="1.5"/>
+<text x="745" y="391" fill="#cdd6f4" text-anchor="middle" font-size="13" font-weight="bold">code of OpenLibrary()</text>
+<polyline points="872,258 904,258 904,386 873,386" fill="none" stroke="#a6e3a1" stroke-width="2" marker-end="url(#aa6e3a1)"/>
+<polyline points="276,386 617,386" fill="none" stroke="#cba6f7" stroke-width="2" marker-end="url(#acba6f7)"/>
+<text x="446" y="248" fill="#a6e3a1" text-anchor="middle">offset 424</text>
+<text x="446" y="376" fill="#cba6f7" text-anchor="middle">jump</text>
+<text x="24" y="440" fill="#a6adc8">(424 - 60) / 4 = 91: the header gives slot 91 its name. The slots are not to scale.</text>
+</svg>

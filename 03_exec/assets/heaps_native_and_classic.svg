@@ -1,0 +1,66 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 560" font-family="'Menlo','Consolas','Courier New',monospace" font-size="12">
+<title>Three heaps in 4 GiB: X5000 and Classic</title>
+<desc>Address space to scale. X5000: primary heap 1.5 GiB at 0x10000000, executable heap 256 MiB above it at 0x70000000, kernel heap 256 MiB at 0xE0000000. Classic: executable heap 256 MiB at 0x10000000, primary heap 512 MiB above it at 0x20000000, kernel heap 128 MiB at 0xC0000000.</desc>
+<defs>
+<marker id="t" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#cdd6f4"/></marker>
+<marker id="r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#f38ba8"/></marker>
+<marker id="g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#a6e3a1"/></marker>
+<marker id="s" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#a6adc8"/></marker>
+<marker id="y" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#f9e2af"/></marker>
+<marker id="b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#89b4fa"/></marker>
+</defs>
+<rect x="0" y="0" width="960" height="560" rx="6" fill="#1e1e2e"/>
+<text x="480.0" y="28" fill="#cdd6f4" text-anchor="middle" font-size="15" font-weight="bold">Three heaps in 4 GiB: X5000 and Classic</text>
+<text x="245.0" y="64" fill="#cdd6f4" text-anchor="middle" font-size="13" font-weight="bold">X5000, Pegasos II</text>
+<rect x="150" y="84" width="190" height="416" rx="3" fill="#313244" stroke="#585b70" stroke-width="1.5"/>
+<rect x="150" y="318.0" width="190" height="156.0" rx="0" fill="#cba6f7" fill-opacity="0.28" stroke="#cba6f7" stroke-width="1.5"/>
+<text x="245.0" y="392.0" fill="#cba6f7" text-anchor="middle" font-weight="bold">primary heap</text>
+<text x="245.0" y="410.0" fill="#cba6f7" text-anchor="middle">1.5 GiB</text>
+<line x1="142" y1="474.0" x2="150" y2="474.0" stroke="#a6adc8" stroke-width="1.5"/>
+<text x="136" y="478.0" fill="#a6adc8" text-anchor="end" font-size="11">0x10000000</text>
+<line x1="142" y1="318.0" x2="150" y2="318.0" stroke="#a6adc8" stroke-width="1.5"/>
+<text x="136" y="322.0" fill="#a6adc8" text-anchor="end" font-size="11">0x70000000</text>
+<rect x="150" y="292.0" width="190" height="26.0" rx="0" fill="#89dceb" fill-opacity="0.28" stroke="#89dceb" stroke-width="1.5"/>
+<text x="245.0" y="309.0" fill="#89dceb" text-anchor="middle" font-size="11" font-weight="bold">executable, 256 MiB</text>
+<line x1="142" y1="292.0" x2="150" y2="292.0" stroke="#a6adc8" stroke-width="1.5"/>
+<text x="136" y="296.0" fill="#a6adc8" text-anchor="end" font-size="11">0x80000000</text>
+<rect x="150" y="110.0" width="190" height="26.0" rx="0" fill="#94e2d5" fill-opacity="0.28" stroke="#94e2d5" stroke-width="1.5"/>
+<text x="245.0" y="127.0" fill="#94e2d5" text-anchor="middle" font-size="11" font-weight="bold">kernel heap, 256 MiB</text>
+<line x1="142" y1="136.0" x2="150" y2="136.0" stroke="#a6adc8" stroke-width="1.5"/>
+<text x="136" y="140.0" fill="#a6adc8" text-anchor="end" font-size="11">0xE0000000</text>
+<line x1="142" y1="110.0" x2="150" y2="110.0" stroke="#a6adc8" stroke-width="1.5"/>
+<text x="136" y="114.0" fill="#a6adc8" text-anchor="end" font-size="11">0xF0000000</text>
+<text x="695.0" y="64" fill="#cdd6f4" text-anchor="middle" font-size="13" font-weight="bold">Classic</text>
+<rect x="600" y="84" width="190" height="416" rx="3" fill="#313244" stroke="#585b70" stroke-width="1.5"/>
+<rect x="600" y="448.0" width="190" height="26.0" rx="0" fill="#89dceb" fill-opacity="0.28" stroke="#89dceb" stroke-width="1.5"/>
+<text x="695.0" y="465.0" fill="#89dceb" text-anchor="middle" font-size="11" font-weight="bold">executable, 256 MiB</text>
+<line x1="592" y1="474.0" x2="600" y2="474.0" stroke="#a6adc8" stroke-width="1.5"/>
+<text x="586" y="478.0" fill="#a6adc8" text-anchor="end" font-size="11">0x10000000</text>
+<line x1="592" y1="448.0" x2="600" y2="448.0" stroke="#a6adc8" stroke-width="1.5"/>
+<text x="586" y="452.0" fill="#a6adc8" text-anchor="end" font-size="11">0x20000000</text>
+<rect x="600" y="396.0" width="190" height="52.0" rx="0" fill="#cba6f7" fill-opacity="0.28" stroke="#cba6f7" stroke-width="1.5"/>
+<text x="695.0" y="418.0" fill="#cba6f7" text-anchor="middle" font-weight="bold">primary</text>
+<text x="695.0" y="436.0" fill="#cba6f7" text-anchor="middle">512 MiB</text>
+<line x1="592" y1="396.0" x2="600" y2="396.0" stroke="#a6adc8" stroke-width="1.5"/>
+<text x="586" y="400.0" fill="#a6adc8" text-anchor="end" font-size="11">0x40000000</text>
+<rect x="600" y="175.0" width="190" height="13.0" rx="0" fill="#94e2d5" fill-opacity="0.28" stroke="#94e2d5" stroke-width="1.5"/>
+<text x="802" y="185.5" fill="#94e2d5" font-size="11" font-weight="bold">kernel heap, 128 MiB</text>
+<line x1="592" y1="188.0" x2="600" y2="188.0" stroke="#a6adc8" stroke-width="1.5"/>
+<text x="586" y="192.0" fill="#a6adc8" text-anchor="end" font-size="11">0xC0000000</text>
+<line x1="592" y1="175.0" x2="600" y2="175.0" stroke="#a6adc8" stroke-width="1.5"/>
+<text x="586" y="179.0" fill="#a6adc8" text-anchor="end" font-size="11">0xC8000000</text>
+<text x="136" y="504.0" fill="#a6adc8" text-anchor="end" font-size="11">0x00000000</text>
+<line x1="142" y1="500.0" x2="150" y2="500.0" stroke="#a6adc8" stroke-width="1.5"/>
+<text x="586" y="504.0" fill="#a6adc8" text-anchor="end" font-size="11">0x00000000</text>
+<line x1="592" y1="500.0" x2="600" y2="500.0" stroke="#a6adc8" stroke-width="1.5"/>
+<path d="M346,295.0 h10 V471.0 h-10" fill="none" stroke="#cdd6f4" stroke-width="1.5"/>
+<text x="364" y="373.0" fill="#cdd6f4">1.75 GiB</text>
+<text x="364" y="389.0" fill="#a6adc8" font-size="11">for all programs</text>
+<text x="364" y="405.0" fill="#a6adc8" font-size="11">together</text>
+<path d="M796,399.0 h10 V471.0 h-10" fill="none" stroke="#cdd6f4" stroke-width="1.5"/>
+<text x="814" y="425.0" fill="#cdd6f4">768 MiB</text>
+<text x="814" y="441.0" fill="#a6adc8" font-size="11">for all programs</text>
+<text x="814" y="457.0" fill="#a6adc8" font-size="11">together</text>
+<text x="24" y="528" fill="#a6adc8">Mauve: data. Blue: program code, above the data on the X5000 and Pegasos II, below it on Classic.</text>
+<text x="24" y="546" fill="#a6adc8">Dark: not a heap, or not described here. To scale.</text>
+</svg>

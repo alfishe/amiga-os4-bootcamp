@@ -303,7 +303,15 @@ out:
 }
 ```
 
-Timing on the same system with 100 ms buffers `[Live, emulated]`: the first reply came after 120 ms, later ones every 88 to 106 ms. The 20 ms surplus is the period of the mixer. Aborting a one-second request after 200 ms returned `io_Error` −2 (`IOERR_ABORTED`) and `io_Actual` 8818 of 44100 bytes, which is 200 ms of 16-bit mono at 22050 Hz: a player can compute its position from it.
+Timing on the same system with 100 ms buffers `[Live, emulated]`: the first reply came after 120 ms, later ones every 88 to 106 ms. The 20 ms surplus is the period of the mixer.
+
+<img src="assets/ahi_two_linked_requests.svg" width="960" alt="Time chart of two requests and the program: while one request plays its 100 ms, the other is queued behind it with ahir_Link; the program wakes at each reply, renders the next buffer and sends it">
+
+*Order from the program above, first reply and buffer length from the emulated X5000 `[Live, emulated]`; ahi.device 6.6. The later replies are drawn at even distances. That the 20 ms lie before the first buffer is an assumption of the drawing, and the time for rendering was not measured.*
+
+The program has almost the length of one buffer to render the next one. If it is later than that, no request is waiting when the playing one ends, and the stream has a gap `[Inferred]`.
+
+Aborting a one-second request after 200 ms returned `io_Error` −2 (`IOERR_ABORTED`) and `io_Actual` 8818 of 44100 bytes, which is 200 ms of 16-bit mono at 22050 Hz: a player can compute its position from it.
 
 The recorded tone had 446 Hz, not 440. The driver reports 48000 Hz, but the ES1370 derives its rate by an integer division, 1411200 / 29 = 48662 Hz, and that ratio is exactly the error `[Inferred]` from the measured pitch and the chip's clock formula. A mixing rate is what the driver *claims*; synchronize video to the count of played frames, not to a computed rate.
 
@@ -425,7 +433,7 @@ AmigaOS for Classic Amigas has audio.device 53.2, which still programs Paula; se
 
 *`[Live, emulated]`. Paula itself cannot play period 60 by DMA; the wrapper can.*
 
-Sample data may lie in any memory: `MEMF_CHIP` has no special meaning here. What cannot work is everything below the device: `ADKCON` modulation, audio interrupts through `SetIntVector()`, and writes to `0xDFF0A0`. A program that opens audio.device also occupies an AHI unit, with the rules of the last section.
+Sample data may lie in any memory: `MEMF_CHIP` has no special meaning here. What cannot work is everything below the device: `ADKCON` modulation, audio interrupts through `SetIntVector()`, and writes to `0xDFF0A0`. A program that opens audio.device also occupies an AHI unit, with the consequences described in [Who Can Play at the Same Time](#who-can-play-at-the-same-time).
 
 ## Pitfalls
 
@@ -461,7 +469,7 @@ A player that opens unit 0 at start and never closes it blocks every low-level p
 
 ### For a Linux Programmer
 
-`CMD_WRITE` is not `write()` on a PCM device: it does not return when the data is *copied*, but when it has been *played*. The buffer stays yours to leave alone until the reply. There is also no sound server: mixing is done inside the device, in interrupt context, and there is no routing or resampling layer to configure beyond the unit prefs.
+`CMD_WRITE` is not `write()` on a PCM device: it does not return when the data is *copied*, but when it has been *played*. Do not touch the buffer until the reply. There is also no sound server: mixing is done inside the device, in interrupt context, and there is no routing or resampling layer to configure beyond the unit prefs.
 
 ## References
 

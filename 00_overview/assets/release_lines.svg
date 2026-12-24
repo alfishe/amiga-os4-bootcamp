@@ -1,0 +1,144 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 440" font-family="'Menlo','Consolas','Courier New',monospace" font-size="12">
+<title>Releases of the 68k line and of AmigaOS 4 on one time axis, 1994 to 2026</title>
+<desc>68k line: 3.1 in 1994, 3.5 in October 1999, 3.9 in December 2000, 3.1.4 in 2018, 3.2 in 2021. AmigaOS 4 line: contract in November 2001 on the basis of 3.1, pre-release May 2004, 4.0 December 2006, 4.1 in August or September 2008, Updates 1 to 6 from 2010 to 2012, Final Edition December 2014, its updates in December 2016, December 2020 and October 2025.</desc>
+<defs><marker id="am" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="#cba6f7"/></marker><marker id="ap" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="#fab387"/></marker><marker id="at" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="#a6adc8"/></marker><marker id="ag" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="#a6e3a1"/></marker><marker id="ay" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="#f9e2af"/></marker><marker id="as" viewBox="0 0 8 8" refX="1" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M8,0 L0,4 L8,8 z" fill="#a6adc8"/></marker><pattern id="hy" width="8" height="8" patternUnits="userSpaceOnUse"><path d="M0,8 L8,0" stroke="#f9e2af" stroke-width="2"/></pattern></defs>
+<rect x="0" y="0" width="1000" height="440" rx="6" fill="#1e1e2e"/>
+<text x="500" y="28" fill="#cdd6f4" text-anchor="middle" font-size="15" font-weight="bold">Two lines from one ancestor</text>
+<line x1="112" y1="62" x2="112" y2="376" stroke="#585b70" stroke-width="1"/>
+<text x="112" y="56" fill="#a6adc8" text-anchor="middle" font-size="11">1994</text>
+<line x1="138.2" y1="62" x2="138.2" y2="69" stroke="#585b70" stroke-width="1"/>
+<line x1="164.4" y1="62" x2="164.4" y2="69" stroke="#585b70" stroke-width="1"/>
+<line x1="190.6" y1="62" x2="190.6" y2="69" stroke="#585b70" stroke-width="1"/>
+<line x1="216.8" y1="62" x2="216.8" y2="69" stroke="#585b70" stroke-width="1"/>
+<line x1="243" y1="62" x2="243" y2="69" stroke="#585b70" stroke-width="1"/>
+<line x1="269.2" y1="62" x2="269.2" y2="376" stroke="#585b70" stroke-width="1"/>
+<text x="269.2" y="56" fill="#a6adc8" text-anchor="middle" font-size="11">2000</text>
+<line x1="295.4" y1="62" x2="295.4" y2="69" stroke="#585b70" stroke-width="1"/>
+<line x1="321.6" y1="62" x2="321.6" y2="69" stroke="#585b70" stroke-width="1"/>
+<line x1="347.8" y1="62" x2="347.8" y2="69" stroke="#585b70" stroke-width="1"/>
+<line x1="374" y1="62" x2="374" y2="69" stroke="#585b70" stroke-width="1"/>
+<line x1="400.2" y1="62" x2="400.2" y2="376" stroke="#585b70" stroke-width="1"/>
+<text x="400.2" y="56" fill="#a6adc8" text-anchor="middle" font-size="11">2005</text>
+<line x1="426.4" y1="62" x2="426.4" y2="69" stroke="#585b70" stroke-width="1"/>
+<line x1="452.6" y1="62" x2="452.6" y2="69" stroke="#585b70" stroke-width="1"/>
+<line x1="478.8" y1="62" x2="478.8" y2="69" stroke="#585b70" stroke-width="1"/>
+<line x1="505" y1="62" x2="505" y2="69" stroke="#585b70" stroke-width="1"/>
+<line x1="531.2" y1="62" x2="531.2" y2="376" stroke="#585b70" stroke-width="1"/>
+<text x="531.2" y="56" fill="#a6adc8" text-anchor="middle" font-size="11">2010</text>
+<line x1="557.4" y1="62" x2="557.4" y2="69" stroke="#585b70" stroke-width="1"/>
+<line x1="583.6" y1="62" x2="583.6" y2="69" stroke="#585b70" stroke-width="1"/>
+<line x1="609.8" y1="62" x2="609.8" y2="69" stroke="#585b70" stroke-width="1"/>
+<line x1="636" y1="62" x2="636" y2="69" stroke="#585b70" stroke-width="1"/>
+<line x1="662.2" y1="62" x2="662.2" y2="376" stroke="#585b70" stroke-width="1"/>
+<text x="662.2" y="56" fill="#a6adc8" text-anchor="middle" font-size="11">2015</text>
+<line x1="688.4" y1="62" x2="688.4" y2="69" stroke="#585b70" stroke-width="1"/>
+<line x1="714.6" y1="62" x2="714.6" y2="69" stroke="#585b70" stroke-width="1"/>
+<line x1="740.8" y1="62" x2="740.8" y2="69" stroke="#585b70" stroke-width="1"/>
+<line x1="767" y1="62" x2="767" y2="69" stroke="#585b70" stroke-width="1"/>
+<line x1="793.2" y1="62" x2="793.2" y2="376" stroke="#585b70" stroke-width="1"/>
+<text x="793.2" y="56" fill="#a6adc8" text-anchor="middle" font-size="11">2020</text>
+<line x1="819.4" y1="62" x2="819.4" y2="69" stroke="#585b70" stroke-width="1"/>
+<line x1="845.6" y1="62" x2="845.6" y2="69" stroke="#585b70" stroke-width="1"/>
+<line x1="871.8" y1="62" x2="871.8" y2="69" stroke="#585b70" stroke-width="1"/>
+<line x1="898" y1="62" x2="898" y2="69" stroke="#585b70" stroke-width="1"/>
+<line x1="924.2" y1="62" x2="924.2" y2="376" stroke="#585b70" stroke-width="1"/>
+<text x="924.2" y="56" fill="#a6adc8" text-anchor="middle" font-size="11">2025</text>
+<line x1="950.4" y1="62" x2="950.4" y2="69" stroke="#585b70" stroke-width="1"/>
+<text x="14" y="116" fill="#fab387" font-size="13" font-weight="bold">68k</text>
+<text x="14" y="253" fill="#89b4fa" font-size="13" font-weight="bold">AmigaOS 4</text>
+<text x="14" y="268" fill="#a6adc8" font-size="11">PowerPC</text>
+<line x1="138.2" y1="112" x2="976.076" y2="112" stroke="#fab387" stroke-width="2" stroke-opacity="0.45"/>
+<rect x="112" y="104" width="26.2" height="16" rx="3" fill="#fab387" fill-opacity="0.75" stroke="#fab387" stroke-width="1.2"/>
+<rect x="112.167" y="81" width="25.866" height="15" fill="#1e1e2e" fill-opacity="0.92"/>
+<text x="125.1" y="92" fill="#fab387" text-anchor="middle" font-size="11">3.1</text>
+<rect x="263.698" y="104" width="4" height="16" rx="3" fill="#fab387" fill-opacity="0.75" stroke="#fab387" stroke-width="1.2"/>
+<rect x="174.874" y="81" width="92.086" height="15" fill="#1e1e2e" fill-opacity="0.92"/>
+<text x="263.96" y="92" fill="#fab387" text-anchor="end" font-size="11">3.5, Oct 1999</text>
+<rect x="293.304" y="104" width="4" height="16" rx="3" fill="#fab387" fill-opacity="0.75" stroke="#fab387" stroke-width="1.2"/>
+<rect x="287.304" y="81" width="92.086" height="15" fill="#1e1e2e" fill-opacity="0.92"/>
+<text x="290.304" y="92" fill="#fab387" font-size="11">3.9, Dec 2000</text>
+<rect x="740.8" y="104" width="26.2" height="16" rx="3" fill="#fab387" fill-opacity="0.75" stroke="#fab387" stroke-width="1.2"/>
+<rect x="714.479" y="81" width="78.842" height="15" fill="#1e1e2e" fill-opacity="0.92"/>
+<text x="753.9" y="92" fill="#fab387" text-anchor="middle" font-size="11">3.1.4, 2018</text>
+<rect x="819.4" y="104" width="26.2" height="16" rx="3" fill="#fab387" fill-opacity="0.75" stroke="#fab387" stroke-width="1.2"/>
+<rect x="799.701" y="81" width="65.598" height="15" fill="#1e1e2e" fill-opacity="0.92"/>
+<text x="832.5" y="92" fill="#fab387" text-anchor="middle" font-size="11">3.2, 2021</text>
+<path d="M125.1,121 V252 H314.408" fill="none" stroke="#f9e2af" stroke-width="2" marker-end="url(#ay)"/>
+<rect x="132.1" y="215" width="111.952" height="15" fill="#1e1e2e" fill-opacity="0.92"/>
+<text x="135.1" y="226" fill="#f9e2af" font-size="11">AmigaOS 4: based</text>
+<rect x="132.1" y="230" width="98.708" height="15" fill="#1e1e2e" fill-opacity="0.92"/>
+<text x="135.1" y="241" fill="#f9e2af" font-size="11">in part on 3.1</text>
+<path d="M295.304,121 V152 H337.32 V245" fill="none" stroke="#a6adc8" stroke-width="1.5" marker-end="url(#at)" stroke-dasharray="5,4"/>
+<rect x="343.32" y="155" width="151.7" height="15" fill="#1e1e2e" fill-opacity="0.92"/>
+<text x="346.32" y="166" fill="#a6adc8" font-size="11">the contract names 3.5</text>
+<rect x="343.32" y="170" width="151.7" height="15" fill="#1e1e2e" fill-opacity="0.92"/>
+<text x="346.32" y="181" fill="#a6adc8" font-size="11">and 3.9 too; a few old</text>
+<rect x="343.32" y="185" width="151.7" height="15" fill="#1e1e2e" fill-opacity="0.92"/>
+<text x="346.32" y="196" fill="#a6adc8" font-size="11">modules date from then</text>
+<line x1="321.408" y1="252" x2="976.076" y2="252" stroke="#89b4fa" stroke-width="2" stroke-opacity="0.45"/>
+<rect x="317.408" y="244" width="4" height="16" rx="3" fill="#89b4fa" fill-opacity="0.75" stroke="#89b4fa" stroke-width="1.2"/>
+<line x1="319.408" y1="261" x2="319.408" y2="268" stroke="#89b4fa" stroke-width="1" stroke-opacity="0.7"/>
+<rect x="289.92" y="269" width="58.976" height="15" fill="#1e1e2e" fill-opacity="0.92"/>
+<text x="319.408" y="280" fill="#89b4fa" text-anchor="middle" font-size="11">contract</text>
+<rect x="283.298" y="284" width="72.22" height="15" fill="#1e1e2e" fill-opacity="0.92"/>
+<text x="319.408" y="295" fill="#a6adc8" text-anchor="middle" font-size="11">3 Nov 2001</text>
+<rect x="382.1" y="244" width="4" height="16" rx="3" fill="#89b4fa" fill-opacity="0.75" stroke="#89b4fa" stroke-width="1.2"/>
+<line x1="384.1" y1="261" x2="384.1" y2="308" stroke="#89b4fa" stroke-width="1" stroke-opacity="0.7"/>
+<rect x="330.933" y="309" width="105.33" height="15" fill="#1e1e2e" fill-opacity="0.92"/>
+<text x="384.1" y="320" fill="#89b4fa" text-anchor="middle" font-size="11">4.0 pre-release</text>
+<rect x="347.488" y="324" width="72.22" height="15" fill="#1e1e2e" fill-opacity="0.92"/>
+<text x="384.1" y="335" fill="#a6adc8" text-anchor="middle" font-size="11">May 2004</text>
+<rect x="452.076" y="244" width="4" height="16" rx="3" fill="#89b4fa" fill-opacity="0.75" stroke="#89b4fa" stroke-width="1.2"/>
+<line x1="454.076" y1="261" x2="454.076" y2="268" stroke="#89b4fa" stroke-width="1" stroke-opacity="0.7"/>
+<rect x="441.143" y="269" width="25.866" height="15" fill="#1e1e2e" fill-opacity="0.92"/>
+<text x="454.076" y="280" fill="#89b4fa" text-anchor="middle" font-size="11">4.0</text>
+<rect x="424.588" y="284" width="58.976" height="15" fill="#1e1e2e" fill-opacity="0.92"/>
+<text x="454.076" y="295" fill="#a6adc8" text-anchor="middle" font-size="11">Dec 2006</text>
+<rect x="493.996" y="244" width="4.454" height="16" rx="3" fill="#89b4fa" fill-opacity="0.75" stroke="#89b4fa" stroke-width="1.2"/>
+<line x1="496.092" y1="261" x2="496.092" y2="308" stroke="#89b4fa" stroke-width="1" stroke-opacity="0.7"/>
+<rect x="483.159" y="309" width="25.866" height="15" fill="#1e1e2e" fill-opacity="0.92"/>
+<text x="496.092" y="320" fill="#89b4fa" text-anchor="middle" font-size="11">4.1</text>
+<rect x="440.116" y="324" width="111.952" height="15" fill="#1e1e2e" fill-opacity="0.92"/>
+<text x="496.092" y="335" fill="#a6adc8" text-anchor="middle" font-size="11">Aug or Sept 2008</text>
+<rect x="532.248" y="244" width="4" height="16" rx="3" fill="#89b4fa" fill-opacity="0.75" stroke="#89b4fa" stroke-width="1.2"/>
+<rect x="539.846" y="244" width="4" height="16" rx="3" fill="#89b4fa" fill-opacity="0.75" stroke="#89b4fa" stroke-width="1.2"/>
+<rect x="574.692" y="244" width="4" height="16" rx="3" fill="#89b4fa" fill-opacity="0.75" stroke="#89b4fa" stroke-width="1.2"/>
+<rect x="582.814" y="244" width="4" height="16" rx="3" fill="#89b4fa" fill-opacity="0.75" stroke="#89b4fa" stroke-width="1.2"/>
+<rect x="599.844" y="244" width="4" height="16" rx="3" fill="#89b4fa" fill-opacity="0.75" stroke="#89b4fa" stroke-width="1.2"/>
+<rect x="607.573" y="244" width="4" height="16" rx="3" fill="#89b4fa" fill-opacity="0.75" stroke="#89b4fa" stroke-width="1.2"/>
+<path d="M532.248,239 V233 H611.573 V239" fill="none" stroke="#89b4fa" stroke-width="1.2"/>
+<rect x="521.146" y="215" width="98.708" height="15" fill="#1e1e2e" fill-opacity="0.92"/>
+<text x="570.5" y="226" fill="#89b4fa" text-anchor="middle" font-size="11">Updates 1 to 6</text>
+<rect x="661.152" y="244" width="4" height="16" rx="3" fill="#a6e3a1" fill-opacity="0.75" stroke="#a6e3a1" stroke-width="1.2"/>
+<line x1="663.152" y1="261" x2="663.152" y2="268" stroke="#a6e3a1" stroke-width="1" stroke-opacity="0.7"/>
+<rect x="617.109" y="269" width="92.086" height="15" fill="#1e1e2e" fill-opacity="0.92"/>
+<text x="663.152" y="280" fill="#a6e3a1" text-anchor="middle" font-size="11">Final Edition</text>
+<rect x="633.664" y="284" width="58.976" height="15" fill="#1e1e2e" fill-opacity="0.92"/>
+<text x="663.152" y="295" fill="#a6adc8" text-anchor="middle" font-size="11">Dec 2014</text>
+<rect x="714.338" y="244" width="4" height="16" rx="3" fill="#a6e3a1" fill-opacity="0.75" stroke="#a6e3a1" stroke-width="1.2"/>
+<line x1="716.338" y1="261" x2="716.338" y2="308" stroke="#a6e3a1" stroke-width="1" stroke-opacity="0.7"/>
+<rect x="676.917" y="309" width="78.842" height="15" fill="#1e1e2e" fill-opacity="0.92"/>
+<text x="716.338" y="320" fill="#a6e3a1" text-anchor="middle" font-size="11">FE Update 1</text>
+<rect x="686.85" y="324" width="58.976" height="15" fill="#1e1e2e" fill-opacity="0.92"/>
+<text x="716.338" y="335" fill="#a6adc8" text-anchor="middle" font-size="11">Dec 2016</text>
+<rect x="818.876" y="244" width="4" height="16" rx="3" fill="#a6e3a1" fill-opacity="0.75" stroke="#a6e3a1" stroke-width="1.2"/>
+<line x1="820.876" y1="261" x2="820.876" y2="268" stroke="#a6e3a1" stroke-width="1" stroke-opacity="0.7"/>
+<rect x="781.455" y="269" width="78.842" height="15" fill="#1e1e2e" fill-opacity="0.92"/>
+<text x="820.876" y="280" fill="#a6e3a1" text-anchor="middle" font-size="11">FE Update 2</text>
+<rect x="791.388" y="284" width="58.976" height="15" fill="#1e1e2e" fill-opacity="0.92"/>
+<text x="820.876" y="295" fill="#a6adc8" text-anchor="middle" font-size="11">Dec 2020</text>
+<rect x="945.16" y="244" width="4" height="16" rx="3" fill="#a6e3a1" fill-opacity="0.75" stroke="#a6e3a1" stroke-width="1.2"/>
+<line x1="947.16" y1="261" x2="947.16" y2="268" stroke="#a6e3a1" stroke-width="1" stroke-opacity="0.7"/>
+<rect x="907.739" y="269" width="78.842" height="15" fill="#1e1e2e" fill-opacity="0.92"/>
+<text x="947.16" y="280" fill="#a6e3a1" text-anchor="middle" font-size="11">FE Update 3</text>
+<rect x="917.672" y="284" width="58.976" height="15" fill="#1e1e2e" fill-opacity="0.92"/>
+<text x="947.16" y="295" fill="#a6adc8" text-anchor="middle" font-size="11">Oct 2025</text>
+<line x1="668.152" y1="230" x2="710.338" y2="230" stroke="#a6adc8" marker-end="url(#at)" marker-start="url(#as)"/>
+<text x="687.745" y="222" fill="#a6adc8" text-anchor="middle" font-size="11">2 years</text>
+<line x1="721.338" y1="230" x2="814.876" y2="230" stroke="#a6adc8" marker-end="url(#at)" marker-start="url(#as)"/>
+<text x="766.607" y="222" fill="#a6adc8" text-anchor="middle" font-size="11">4 years</text>
+<line x1="825.876" y1="230" x2="941.16" y2="230" stroke="#a6adc8" marker-end="url(#at)" marker-start="url(#as)"/>
+<text x="882.018" y="222" fill="#a6adc8" text-anchor="middle" font-size="11">almost 5 years</text>
+<text x="14" y="402" fill="#cdd6f4">The number does not give the age: 3.1.4 and 3.2 are younger than every version before FE Update 2.</text>
+<text x="14" y="422" fill="#a6adc8">Time axis to scale. A mark one year wide means that only the year is given.</text>
+</svg>

@@ -7,7 +7,7 @@
 
 ## Overview
 
-AmigaOS 4 runs on nine PowerPC cores that span almost twenty years of design, from the 603e with two 16 KB caches to the e5500 with three levels of cache. This page collects their numbers from the manuals and data sheets of the manufacturers and says which kernel file serves which core. What a program should do with the differences is in [PowerPC for AmigaOS 4](../01_hardware/powerpc_for_os4.md) (with a table of [compiler options](../01_hardware/powerpc_for_os4.md#which-options-to-use)); the machines are described in [Hardware Platforms](../00_overview/hardware_platforms.md).
+AmigaOS 4 runs on nine PowerPC cores and core families, from the 603e of 1995 with two 16 KB caches to the e5500, introduced in 2010, with three levels of cache `[Web]` ([PowerPC 600](https://en.wikipedia.org/wiki/PowerPC_600), [e5500](https://en.wikipedia.org/wiki/PowerPC_e5500)). This page collects their numbers from the manuals and data sheets of the manufacturers and says which kernel file serves which core. What a program should do with the differences is in [PowerPC for AmigaOS 4](../01_hardware/powerpc_for_os4.md) (with a table of [compiler options](../01_hardware/powerpc_for_os4.md#which-options-to-use)); the machines are described in [Hardware Platforms](../00_overview/hardware_platforms.md).
 
 How to read the tables:
 
@@ -215,7 +215,7 @@ Sources `[Manual]`: feature lists; e5500 manual, table 3-1; EREF 2.0, descriptio
 - Freescale, AN2203, *MPC7450 RISC Microprocessor Family Software Optimization Guide*, Rev. 2: compares 750, 7400 and 7450
 - IBM, *The PowerPC 440 Core*, 1999 ([bitsavers mirror](https://bitsavers.mirrorservice.org/components/amcc/PPC440/The_PowerPC_440_Core_199909.pdf)); AMCC, data sheets *440EP*, Rev. 1.26, and *460EX*, Rev. 1.19
 - P.A. Semi, *Low-Power, High-Performance Architecture of the PWRficient Processor Family*, Hot Chips 18, 2006 ([slides](https://old.hotchips.org/wp-content/uploads/hc_archives/hc18/2_Mon/HC18.S2/HC18.S2T1.pdf))
-- Freescale, *PowerPC e500 Core Family Reference Manual*, Rev. 1, 2005; *e5500 Core Reference Manual*, Rev. 4; *P5020 QorIQ Integrated Processor* data sheet; *EREF*, Rev. 2.0
+- Freescale, *PowerPC e500 Core Family Reference Manual*, Rev. 1, 2005; *e5500 Core Reference Manual*, Rev. 4; *P5020 QorIQ Integrated Processor* data sheet; *EREF 2.0*, Rev. 0
 - NXP product pages: [P1022](https://nxp.com/products/P1022), [P5040](https://nxp.com/products/P5040)
 - Wikipedia: [PowerPC 7xx](https://en.wikipedia.org/wiki/PowerPC_7xx)
 - Kernel files of FE Update 3 (exec 54.57), stock and debug

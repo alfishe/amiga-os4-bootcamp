@@ -306,6 +306,26 @@ static const struct Resident lib_res USED =
 
 `lib_Expunge()` and `lib_Close()` return either `NULL` or the seglist. Returning the seglist is the order to unload the code. The function must therefore read `base->segList` *before* `DeleteLibrary()` frees the base.
 
+Together, the functions keep the library in one of four states:
+
+```mermaid
+stateDiagram-v2
+    state "Not in memory" as Out
+    state "Loaded, open count 0" as Idle
+    state "Open, count 1 or more" as Open
+    state "Open, LIBF_DELEXP set" as Delayed
+    [*] --> Out
+    Out --> Idle: lib_Init() succeeds
+    Idle --> Open: lib_Open()
+    Open --> Idle: last lib_Close()
+    Open --> Delayed: lib_Expunge() refuses, returns NULL
+    Delayed --> Open: lib_Open() clears the flag
+    Delayed --> Out: last lib_Close() returns the seglist
+    Idle --> Out: lib_Expunge() returns the seglist
+```
+
+*The states of `kbdemo.library`, from the code above. If `lib_Init()` returns NULL, the library stays out of memory and the open fails. A last close without `LIBF_DELEXP` leaves the library loaded with an open count of 0; it goes only when somebody expunges it.*
+
 The counters in `iface_Obtain()` and `iface_Release()` are not atomic; the skeleton in the SDK examples does the same `[SDK Examples/AmiDock/skeletondocky/init.c]`. If several tasks call `Obtain()` directly on one interface, guard the counter.
 
 ## Step 3: Build

@@ -38,7 +38,7 @@ MODULE Kickstart/RadeonHD.chip
 | `LABEL text` | starts a configuration; the text appears in the amigaboot menu and can be named in `boot_config` |
 | `EXEC file` | exactly one per configuration; the program that amigaboot jumps to |
 | `MODULE file` | one per module, path relative to the partition root |
-| `;` | comment |
+| `;` | comment; amigaboot 53.21 also accepts `#` `[RE]` |
 | comment-only line | ignored; safe as a visual separator |
 | empty line | **ends the configuration** |
 
@@ -140,8 +140,8 @@ struct Resident
 The flags are 0, so exec never tries to run it. Any later module finds the file with `FindResident()` and needs no file system. Four users are known:
 
 - `diskboot.config`: the list of disk drivers for `diskboot`, see [The DOS Boot](dos_boot.md).
-- `BootDevice`: a text file with a DOS device name. The boot menu takes it as the preferred device.
-- `BootRAD.adf`: a disk image for ramdrive.device, which offers it as the bootable device `BOOTRAD` (`ramdrive_dev.doc` of AmigaOS 4.1 FE).
+- `BootDevice`: a text file with a DOS device name. The boot menu takes it as the preferred device. The name of the module is case-sensitive (`bootmenu.doc`).
+- `BootRAD.adf`: a disk image for ramdrive.device, which offers it as the bootable device `BOOTRAD`, unit 100 with boot priority −8. The name is case-sensitive. The document allows images of 1440K and 1760K (`ramdrive_dev.doc` of AmigaOS 4.1 FE), but loader 53.8 gives a data module of this name size 0 if it is larger than 1 MiB, and skips it `[RE]`.
 - `dtb`: a device tree. The loader itself looks for this name and passes the pointer to the kernel `[RE]`.
 
 ## Memory Layout
@@ -208,8 +208,8 @@ sequenceDiagram
 | `HAL_BootArea` offset | Content `[RE]` |
 |---|---|
 | +0x000, +0x004 | addresses of the kernel's serial output and input functions |
-| +0x014, +0x018 | code area |
-| +0x01C, +0x020 | data areas |
+| +0x014, +0x018 | start and end of the code area |
+| +0x01C, +0x020 | start of the read-only data area, end of the used part of the data area |
 | +0x028, +0x02C | module table address and number of entries |
 | +0x034 | RAM size |
 | +0x044 | command line, 256 bytes |
@@ -228,6 +228,7 @@ No message appears in a normal boot. Each of these except the first is followed 
 | `fdt_check_header() failed` | the boot information block points to an invalid device tree; the boot continues |
 | `Loader: No modules loaded` | empty module list |
 | `Loader: Failed to preload ...` | the header of a file is damaged, or the file is truncated |
+| `Loader: Could not preload module list` | at least one module failed in this step, for any reason |
 | `Loader: Module ... is no PPC module` | ELF file for another CPU |
 | `Loader: Cannot load 68k module ...` | HUNK file with 68k code |
 | `Loader: Code Area overflow` | more than 8 MiB of code |

@@ -85,7 +85,7 @@ Details with practical weight:
 
 - **The chip driver must be in the kicklayout.** At priority 63 no file system exists. Modules are found by name in the resident list, first `PCIGraphics.card`, then the chip [Live: boot log].
 - **Order in the kicklayout does not select the driver.** The chip driver has resident priority −128 and waits until the card driver asks for it [Live: boot log].
-- **EDID** (the monitor's own description) limits the modes offered. On the test system the driver read it by toggling a pin pair in software [RE: x5000-emu, `docs/graphics-drivers.md` §6.3].
+- **EDID** (Extended Display Identification Data, the monitor's own description) limits the modes offered. On the test system the driver read it by toggling a pin pair in software [RE: x5000-emu, `docs/graphics-drivers.md` §6.3].
 - **A monitor file is a second, later step.** When DOS ran the file "Radeon R7 250" from `DEVS:Monitors`, the system tried to open a library `Radeon R7 250.card`. It does not exist; the message in the serial log is harmless [Live: boot log].
 
 ---
@@ -120,7 +120,7 @@ The table says a lot about the system:
 - **Compositing was fitted into a reserved slot.** The structure did not change shape for AmigaOS 4.1.
 - **No memory manager in the driver.** ATIRadeon.chip does not install an allocator, so the core manages the video memory. RadeonHD.chip brings its own [RE] and RadeonHD 2.22, Readme.
 
-Sources conflict on the composition slot. The static analysis reads that it accepts only the four 32-bit formats; in the tests, hardware composition also worked with 15 and 16-bit and 8-bit sources [Live]. The measurement is the safer statement; how the driver gets there is open.
+Sources conflict on the composition slot. The static analysis reads that it accepts only the four 32-bit formats; in the tests, hardware composition also worked with 8-, 15- and 16-bit sources [Live]. The measurement is the safer statement; how the driver gets there is open.
 
 ---
 
@@ -138,7 +138,7 @@ Sources conflict on the composition slot. The static analysis reads that it acce
 
 [RE: ATIRadeon.chip 53.29, x5000-emu, `docs/graphics-drivers.md` §7, `docs/radeon.md` §3.1] [RE: RadeonRX.chip 2.11, x5000-emu, `research/radeon-polaris`]
 
-The FIFO model is simple and synchronous: when the FIFO is full, the CPU polls. The ring model lets the CPU continue. In exchange it needs fences, numbers that the GPU writes to memory when a job is done, and it is fast only if the CPU sees these writes in its own cache. Both ring drivers [poll the fences](radeon_hd_and_rx_drivers.md#rings-fences-and-coherence); they do not use a completion interrupt. RadeonRX.chip 2.11 decides by the platform: strings in the file say that the address table for system memory (GART) is disabled when the platform is not fully coherent, and that command buffers go to VRAM when no GART space can be had [RE: RadeonRX.chip 2.11, strings]. RadeonHD.chip 3.7 has no such test; its strings say that its memory manager does not support GART yet [RE: RadeonHD.chip 3.7, strings].
+The FIFO (first in, first out) model is simple and synchronous: when the queue is full, the CPU polls. The ring model lets the CPU continue. In exchange it needs fences, numbers that the GPU writes to memory when a job is done, and it is fast only if the CPU sees these writes in its own cache. Both ring drivers [poll the fences](radeon_hd_and_rx_drivers.md#rings-fences-and-coherence); they do not use a completion interrupt. RadeonRX.chip 2.11 decides by the platform: strings in the file say that the address table for system memory (GART) is disabled when the platform is not fully coherent, and that command buffers go to VRAM when no GART space can be had [RE: RadeonRX.chip 2.11, strings]. RadeonHD.chip 3.7 has no such test; its strings say that its memory manager does not support GART yet [RE: RadeonHD.chip 3.7, strings].
 
 ### Sharing the GPU with 3D
 

@@ -16,10 +16,10 @@ Two tables: one of the release packages with date, prerequisite and content, and
 | Release | Public date | Package examined | Kernel | version.library | Needs | Content in one line |
 |---|---|---|---|---|---|---|
 | 4.0 for Classic | 30 Nov 2007 | disc 52.21 (19.11.2007) | 52.15 (20.9.2007) | 52.2 | – | complete system for BlizzardPPC and CyberStormPPC |
-| 4.1 with Update 2, Classic | April or May 2011 | disc 53.46 (13.4.2011) | 53.16 (21.2.2011) | **53.2** | – | complete system; paging to disk and Zorro memory, notifications, JXFS |
+| 4.1 with Update 2, Classic | 17 or 18 May 2011 | disc 53.46 (13.4.2011) | 53.16 (21.2.2011) | **53.2** | – | complete system; paging to disk and Zorro memory, notifications, JXFS |
 | 4.1 Update 3 | 29 Aug 2011 | archive | 53.22 (22.8.2011) | 53.7 | Update 2 | USB 2.0, I2C on the Sam boards, DOS with argument checks |
 | 4.1 Update 4 | 22 Dec 2011 | archive | 53.25 (9.12.2011) | 53.8 | Update 3 | 3.x ROM files for UAE, vector-port file systems in DOS, fixes |
-| 4.1 Update 5 | 16 Aug 2012; X1000 disc 28 Jan 2012 | archive | 53.34 (15.7.2012) | 53.10 | Update 4 | DMA copy on the 440EP and 460EX, UDMA by default, camd.library |
+| 4.1 Update 5 | 16 Aug 2012; X1000 disc January 2012 (press release of 25 January) | archive | 53.34 (15.7.2012) | 53.10 | Update 4 | DMA copy on the 440EP and 460EX, UDMA by default, camd.library |
 | 4.1 Update 6 | 30 Nov 2012 | archive | none | 53.11 | Update 5 | AmiUpdate and its preferences; 12 program files in total |
 | 4.1 Final Edition | 18 Dec 2014 | discs for Pegasos II, Sam460ex and Classic | 53.70 (16.10.2014) | 53.14 | – | complete system; one graphics.library, new console, extended memory |
 | Final Edition, X5000 | 30 Nov 2016, called pre-release | disc 53.25 (28.11.2016) | 53.89 (28.11.2016) | 53.15 (7.5.2016) | – | complete system at the level of FE Update 1, plus X5000 drivers |
@@ -32,6 +32,7 @@ Two tables: one of the release packages with date, prerequisite and content, and
 
 Remarks to single rows:
 
+- **The date of the 2011 Classic edition has two sources.** amigaos.net lists "April 2011" and, as a second entry, 17 May 2011; dealers had it on 18 May `[Web]` ([amigaos.net](https://www.amigaos.net/content/10/history-amigaos), [amiga-news.de](https://amiga-news.de/en/news/AN-2011-05-00032-EN.html)). April fits the date of the disc `[Inferred]`.
 - **The version.library number of the 2011 Classic disc is that of Update 1.** The autodoc assigns 53.2 to Update 1 and 53.3 to Update 2 `[AutoDoc]` `version.doc/-Releases-`, the start script of the disc calls the system "AmigaOS 4.1 Update 2", and the file on it is 53.2 of 2.12.2009 `[RE]`. A tool that maps this number to a release name gives the wrong answer on such a system.
 - **Update 6 has no kernel.** Its folders are AmigaOne, AmigaOne X1000, Pegasos II, Sam440EP and Sam460ex; there is none for Classic Amigas `[RE]`. The archive is the first here that knows the X1000.
 - **No X1000 kernel is in Updates 3 to 6.** The first package examined here with one is FE Update 1 `[RE]`. The X1000 got its system on discs of its own `[Web]` ([announcement of January 2012](https://forum.amigaone.pl/amigaos-f3/amigaos-4-1-update-5-cd-for-the-amigaone-x1000-first-contac-t60.html)); those discs were not available.
@@ -52,7 +53,7 @@ flowchart LR
     X5 --> F2C
 ```
 
-The line of 2011 and 2012 is a strict chain: each archive contains only what changed since the one before, and each read-me says that it does not work on anything older. A disc cuts the chain, because it contains the whole system. Nothing leads from Update 6 to the Final Edition except a new installation: no archive for that step is among the packages `[Inferred]`.
+The line of 2011 and 2012 is a strict chain: each archive contains only what changed since the one before, and each read-me says that it does not work on anything older. The diagram shows the Classic line, where Update 2 came as a disc. On the AmigaOne, Sam440ep and Pegasos II, Update 2 was itself an update and needed Update 1, which had to be installed on a clean partition `[Web]` ([Update 2](https://amiga-news.de/en/news/AN-2010-04-00075-EN.html), [Update 1](https://www.hyperion-entertainment.com/index.php/news/36-amigaos-4x/135-update-1-of-amigaos-41-available-for-immediate-download)). A disc cuts the chain, because it contains the whole system. Nothing leads from Update 6 to the Final Edition except a new installation: no archive for that step is among the packages `[Inferred]`.
 
 **What the installers really test.** From FE Update 2 on, the script runs `Version` on `LIBS:version.library` and stops when the number is too low `[RE]`:
 
@@ -252,7 +253,7 @@ The pattern is the same in each row: an archive carried a newer file, and the ne
 |---|---|
 | Developer Pre-release of 2004 and the updates to it | no files found; the known numbers are in [Versions](../00_overview/os_versions.md#kernel-and-system-libraries-by-release) |
 | 4.0 July 2007 Update | no files found |
-| 4.1, first edition (2008), Quick Fix (2009) and Update 1 (2010) | no files found |
+| 4.1, first edition (2008), the two Quick Fixes (2009) and Update 1 (2010) | no files found |
 | Update 2 for machines other than Classic | not available as an original package |
 | X1000 discs | no files found |
 | Final Edition discs for the A1, Sam440 and X1000 | no files found. The three discs of 2014 seen here agree in every main module, so the same versions are likely there, not proven |

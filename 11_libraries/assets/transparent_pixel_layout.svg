@@ -1,0 +1,131 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 530" font-family="'Menlo','Consolas','Courier New',monospace" font-size="12">
+<title>What becomes of a transparent corner pixel in layout</title>
+<desc>With picture.datatype 53.7 the pixel is 00000000 in the file, FF000000 in the bitmap of the layout and after DrawDTObject, and FFCFCFCF in a gadget. With 53.10 the result depends on the format of the screen: alpha stays intact, is blended with black, or there are no usable pixels.</desc>
+<defs>
+<marker id="ay" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#f9e2af"/></marker>
+<marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#f38ba8"/></marker>
+<marker id="as" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#a6adc8"/></marker>
+</defs>
+<rect x="0" y="0" width="900" height="530" rx="6" fill="#1e1e2e"/>
+<text x="450.0" y="28.0" text-anchor="middle" font-size="15" font-weight="bold" fill="#cdd6f4">A transparent corner pixel after layout</text>
+<text x="24.0" y="62.0" font-size="13" font-weight="bold" fill="#cdd6f4">picture.datatype 53.7, X5000: measured ARGB values</text>
+<rect x="24.0" y="76.0" width="205.0" height="132.0" rx="4" fill="#313244" stroke="#585b70"/>
+<text x="36.0" y="96.0" font-size="12" font-weight="bold" fill="#cdd6f4">in the file</text>
+<text x="36.0" y="113.0" font-size="11" fill="#a6adc8">PDTM_READPIXELARRAY</text>
+<rect x="36.0" y="126.0" width="70.0" height="70.0" rx="2" fill="#7f849c" fill-opacity="0.1" stroke="#7f849c" stroke-width="1"/>
+<rect x="36.0" y="126.0" width="10" height="10" fill="#7f849c" fill-opacity="0.45"/>
+<rect x="36.0" y="146.0" width="10" height="10" fill="#7f849c" fill-opacity="0.45"/>
+<rect x="36.0" y="166.0" width="10" height="10" fill="#7f849c" fill-opacity="0.45"/>
+<rect x="36.0" y="186.0" width="10" height="10" fill="#7f849c" fill-opacity="0.45"/>
+<rect x="46.0" y="136.0" width="10" height="10" fill="#7f849c" fill-opacity="0.45"/>
+<rect x="46.0" y="156.0" width="10" height="10" fill="#7f849c" fill-opacity="0.45"/>
+<rect x="46.0" y="176.0" width="10" height="10" fill="#7f849c" fill-opacity="0.45"/>
+<rect x="56.0" y="126.0" width="10" height="10" fill="#7f849c" fill-opacity="0.45"/>
+<rect x="56.0" y="146.0" width="10" height="10" fill="#7f849c" fill-opacity="0.45"/>
+<rect x="56.0" y="166.0" width="10" height="10" fill="#7f849c" fill-opacity="0.45"/>
+<rect x="56.0" y="186.0" width="10" height="10" fill="#7f849c" fill-opacity="0.45"/>
+<rect x="66.0" y="136.0" width="10" height="10" fill="#7f849c" fill-opacity="0.45"/>
+<rect x="66.0" y="156.0" width="10" height="10" fill="#7f849c" fill-opacity="0.45"/>
+<rect x="66.0" y="176.0" width="10" height="10" fill="#7f849c" fill-opacity="0.45"/>
+<rect x="76.0" y="126.0" width="10" height="10" fill="#7f849c" fill-opacity="0.45"/>
+<rect x="76.0" y="146.0" width="10" height="10" fill="#7f849c" fill-opacity="0.45"/>
+<rect x="76.0" y="166.0" width="10" height="10" fill="#7f849c" fill-opacity="0.45"/>
+<rect x="76.0" y="186.0" width="10" height="10" fill="#7f849c" fill-opacity="0.45"/>
+<rect x="86.0" y="136.0" width="10" height="10" fill="#7f849c" fill-opacity="0.45"/>
+<rect x="86.0" y="156.0" width="10" height="10" fill="#7f849c" fill-opacity="0.45"/>
+<rect x="86.0" y="176.0" width="10" height="10" fill="#7f849c" fill-opacity="0.45"/>
+<rect x="96.0" y="126.0" width="10" height="10" fill="#7f849c" fill-opacity="0.45"/>
+<rect x="96.0" y="146.0" width="10" height="10" fill="#7f849c" fill-opacity="0.45"/>
+<rect x="96.0" y="166.0" width="10" height="10" fill="#7f849c" fill-opacity="0.45"/>
+<rect x="96.0" y="186.0" width="10" height="10" fill="#7f849c" fill-opacity="0.45"/>
+<text x="118.0" y="156.0" font-size="13" font-weight="bold" fill="#cdd6f4">00000000</text>
+<text x="118.0" y="176.0" font-size="11" fill="#a6e3a1">transparent</text>
+<rect x="240.0" y="76.0" width="205.0" height="132.0" rx="4" fill="#313244" stroke="#585b70"/>
+<text x="252.0" y="96.0" font-size="12" font-weight="bold" fill="#cdd6f4">bitmap of the layout</text>
+<text x="252.0" y="113.0" font-size="11" fill="#a6adc8">PDTA_DestBitMap</text>
+<rect x="252.0" y="126.0" width="70.0" height="70.0" fill="#11111b" stroke="#a6adc8" stroke-width="1.5"/>
+<text x="334.0" y="156.0" font-size="13" font-weight="bold" fill="#cdd6f4">FF000000</text>
+<text x="334.0" y="176.0" font-size="11" fill="#fab387">opaque black</text>
+<rect x="456.0" y="76.0" width="205.0" height="132.0" rx="4" fill="#313244" stroke="#585b70"/>
+<text x="468.0" y="96.0" font-size="12" font-weight="bold" fill="#cdd6f4">drawn into a window</text>
+<text x="468.0" y="113.0" font-size="11" fill="#a6adc8">DrawDTObject()</text>
+<rect x="468.0" y="126.0" width="70.0" height="70.0" fill="#11111b" stroke="#a6adc8" stroke-width="1.5"/>
+<text x="550.0" y="156.0" font-size="13" font-weight="bold" fill="#cdd6f4">FF000000</text>
+<text x="550.0" y="176.0" font-size="11" fill="#fab387">opaque black</text>
+<rect x="672.0" y="76.0" width="205.0" height="132.0" rx="4" fill="#313244" stroke="#585b70"/>
+<text x="684.0" y="96.0" font-size="12" font-weight="bold" fill="#cdd6f4">gadget in a window</text>
+<rect x="684.0" y="126.0" width="70.0" height="70.0" fill="#bac2de" stroke="#a6adc8" stroke-width="1.5"/>
+<text x="766.0" y="156.0" font-size="13" font-weight="bold" fill="#cdd6f4">FFCFCFCF</text>
+<text x="766.0" y="176.0" font-size="11" fill="#fab387">opaque gray</text>
+<text x="24.0" y="246.0" font-size="13" font-weight="bold" fill="#cdd6f4">picture.datatype 53.10: the format of the screen decides</text>
+<text x="230.0" y="270.0" font-size="12" font-weight="bold" fill="#cdd6f4">PDTA_DestBitMap</text>
+<text x="230.0" y="286.0" font-size="12" fill="#a6adc8">without PDTA_Screen</text>
+<text x="447.0" y="270.0" font-size="12" font-weight="bold" fill="#cdd6f4">PDTA_DestBitMap</text>
+<text x="447.0" y="286.0" font-size="12" fill="#a6adc8">with PDTA_Screen</text>
+<text x="664.0" y="270.0" font-size="12" font-weight="bold" fill="#cdd6f4">gadget</text>
+<text x="664.0" y="286.0" font-size="12" fill="#a6adc8">in a window</text>
+<text x="24.0" y="321.0" font-size="12" font-weight="bold" fill="#cdd6f4">X5000</text>
+<text x="24.0" y="338.0" font-size="12" fill="#a6adc8">32-bit ARGB</text>
+<rect x="226.0" y="296.0" width="208.0" height="56.0" rx="4" fill="#313244" stroke="#585b70"/>
+<rect x="234.0" y="304.0" width="40.0" height="40.0" rx="2" fill="#7f849c" fill-opacity="0.1" stroke="#7f849c" stroke-width="1"/>
+<rect x="234.0" y="304.0" width="10" height="10" fill="#7f849c" fill-opacity="0.45"/>
+<rect x="234.0" y="324.0" width="10" height="10" fill="#7f849c" fill-opacity="0.45"/>
+<rect x="244.0" y="314.0" width="10" height="10" fill="#7f849c" fill-opacity="0.45"/>
+<rect x="244.0" y="334.0" width="10" height="10" fill="#7f849c" fill-opacity="0.45"/>
+<rect x="254.0" y="304.0" width="10" height="10" fill="#7f849c" fill-opacity="0.45"/>
+<rect x="254.0" y="324.0" width="10" height="10" fill="#7f849c" fill-opacity="0.45"/>
+<rect x="264.0" y="314.0" width="10" height="10" fill="#7f849c" fill-opacity="0.45"/>
+<rect x="264.0" y="334.0" width="10" height="10" fill="#7f849c" fill-opacity="0.45"/>
+<text x="286.0" y="328.0" font-size="12" fill="#a6e3a1">alpha intact</text>
+<rect x="443.0" y="296.0" width="208.0" height="56.0" rx="4" fill="#313244" stroke="#585b70"/>
+<rect x="451.0" y="304.0" width="40.0" height="40.0" rx="2" fill="#7f849c" fill-opacity="0.1" stroke="#7f849c" stroke-width="1"/>
+<rect x="451.0" y="304.0" width="10" height="10" fill="#7f849c" fill-opacity="0.45"/>
+<rect x="451.0" y="324.0" width="10" height="10" fill="#7f849c" fill-opacity="0.45"/>
+<rect x="461.0" y="314.0" width="10" height="10" fill="#7f849c" fill-opacity="0.45"/>
+<rect x="461.0" y="334.0" width="10" height="10" fill="#7f849c" fill-opacity="0.45"/>
+<rect x="471.0" y="304.0" width="10" height="10" fill="#7f849c" fill-opacity="0.45"/>
+<rect x="471.0" y="324.0" width="10" height="10" fill="#7f849c" fill-opacity="0.45"/>
+<rect x="481.0" y="314.0" width="10" height="10" fill="#7f849c" fill-opacity="0.45"/>
+<rect x="481.0" y="334.0" width="10" height="10" fill="#7f849c" fill-opacity="0.45"/>
+<text x="503.0" y="328.0" font-size="12" fill="#a6e3a1">alpha intact</text>
+<rect x="660.0" y="296.0" width="208.0" height="56.0" rx="4" fill="#313244" stroke="#585b70"/>
+<rect x="668.0" y="304.0" width="40.0" height="40.0" fill="#bac2de" stroke="#a6adc8" stroke-width="1.5"/>
+<text x="720.0" y="320.0" font-size="12" fill="#fab387">gray of the</text>
+<text x="720.0" y="337.0" font-size="12" fill="#fab387">window</text>
+<text x="24.0" y="383.0" font-size="12" font-weight="bold" fill="#cdd6f4">Pegasos II</text>
+<text x="24.0" y="400.0" font-size="12" fill="#a6adc8">24-bit</text>
+<rect x="226.0" y="358.0" width="208.0" height="56.0" rx="4" fill="#313244" stroke="#585b70"/>
+<rect x="234.0" y="366.0" width="40.0" height="40.0" rx="2" fill="#7f849c" fill-opacity="0.1" stroke="#7f849c" stroke-width="1"/>
+<rect x="234.0" y="366.0" width="10" height="10" fill="#7f849c" fill-opacity="0.45"/>
+<rect x="234.0" y="386.0" width="10" height="10" fill="#7f849c" fill-opacity="0.45"/>
+<rect x="244.0" y="376.0" width="10" height="10" fill="#7f849c" fill-opacity="0.45"/>
+<rect x="244.0" y="396.0" width="10" height="10" fill="#7f849c" fill-opacity="0.45"/>
+<rect x="254.0" y="366.0" width="10" height="10" fill="#7f849c" fill-opacity="0.45"/>
+<rect x="254.0" y="386.0" width="10" height="10" fill="#7f849c" fill-opacity="0.45"/>
+<rect x="264.0" y="376.0" width="10" height="10" fill="#7f849c" fill-opacity="0.45"/>
+<rect x="264.0" y="396.0" width="10" height="10" fill="#7f849c" fill-opacity="0.45"/>
+<text x="286.0" y="390.0" font-size="12" fill="#a6e3a1">alpha intact</text>
+<rect x="443.0" y="358.0" width="208.0" height="56.0" rx="4" fill="#313244" stroke="#585b70"/>
+<rect x="451.0" y="366.0" width="40.0" height="40.0" fill="#11111b" stroke="#a6adc8" stroke-width="1.5"/>
+<text x="503.0" y="382.0" font-size="12" fill="#fab387">blended</text>
+<text x="503.0" y="399.0" font-size="12" fill="#fab387">with black</text>
+<rect x="660.0" y="358.0" width="208.0" height="56.0" rx="4" fill="#313244" stroke="#585b70"/>
+<rect x="668.0" y="366.0" width="40.0" height="40.0" fill="#11111b" stroke="#a6adc8" stroke-width="1.5"/>
+<text x="720.0" y="390.0" font-size="12" fill="#fab387">black</text>
+<text x="24.0" y="445.0" font-size="12" font-weight="bold" fill="#cdd6f4">Sam460ex</text>
+<text x="24.0" y="462.0" font-size="12" fill="#a6adc8">16-bit</text>
+<rect x="226.0" y="420.0" width="208.0" height="56.0" rx="4" fill="#313244" stroke="#585b70"/>
+<rect x="234.0" y="428.0" width="40.0" height="40.0" rx="2" fill="#f38ba8" fill-opacity="0.1" stroke="#f38ba8" stroke-width="1.5" stroke-dasharray="4,3"/>
+<line x1="240.0" y1="434.0" x2="268.0" y2="462.0" stroke="#f38ba8" stroke-width="2"/>
+<line x1="268.0" y1="434.0" x2="240.0" y2="462.0" stroke="#f38ba8" stroke-width="2"/>
+<text x="286.0" y="444.0" font-size="12" fill="#f38ba8">no usable</text>
+<text x="286.0" y="461.0" font-size="12" fill="#f38ba8">pixels</text>
+<rect x="443.0" y="420.0" width="208.0" height="56.0" rx="4" fill="#313244" stroke="#585b70"/>
+<rect x="451.0" y="428.0" width="40.0" height="40.0" fill="#11111b" stroke="#a6adc8" stroke-width="1.5"/>
+<text x="503.0" y="444.0" font-size="12" fill="#fab387">blended</text>
+<text x="503.0" y="461.0" font-size="12" fill="#fab387">with black</text>
+<rect x="660.0" y="420.0" width="208.0" height="56.0" rx="4" fill="#313244" stroke="#585b70"/>
+<rect x="668.0" y="428.0" width="40.0" height="40.0" fill="#11111b" stroke="#a6adc8" stroke-width="1.5"/>
+<text x="720.0" y="452.0" font-size="12" fill="#fab387">black</text>
+<text x="24.0" y="506.0" font-size="12" fill="#a6adc8">Checkerboard: transparent. The swatches show the kind of result; exact colors are given as ARGB values, above only.</text>
+</svg>

@@ -84,6 +84,10 @@ A layout has one direction. The default is horizontal; set `LAYOUT_Orientation` 
 
 The effect, measured with two buttons in a column, the second with weight 0: the window opened with 64 × 105 pixels, which was also its minimum. After it grew by 100 lines, the first button was 122 lines high instead of 22, and the second was still 22 `[Live]`.
 
+<img src="assets/layout_weights_extra_space.svg" width="860" alt="Two windows with two buttons each: at the minimum size both buttons are 22 lines high; with 100 more lines the button with weight 100 is 122 lines high and the button with weight 0 is still 22">
+
+*Sizes measured on the emulated X5000 `[Live]`: window.class 54.7, layout.gadget 54.2, button.gadget 53.21. The test made the window 100 pixels wider as well.*
+
 So one member of every resizable form needs a weight that can absorb space: a list, a text editor, or an empty space.gadget. If all have weight 0, the space collects at the edge.
 
 ### Failures
@@ -124,6 +128,23 @@ Two traps in the names. `WA_Width` means the inner width here, as `WA_InnerWidth
 | `WMHI_ICONIFY` | Calls `WM_ICONIFY`, sets its window pointer to NULL |
 | `WMHI_UNICONIFY` | Calls `WM_OPEN`, stores the new pointer |
 | `WMHI_JUMPSCREEN` | Moves to another screen: close, set the screen, open |
+
+The window object outlives its window, and the program's window pointer is valid in only one of three states:
+
+```mermaid
+stateDiagram-v2
+    state "Object only: window pointer NULL" as Closed
+    state "Window open: pointer valid, mask 0x60000000" as Open
+    state "Iconified: pointer NULL, mask 0x40000000" as Icon
+    [*] --> Closed: NewObject
+    Closed --> Open: WM_OPEN
+    Open --> Closed: WM_CLOSE
+    Open --> Icon: WMHI_ICONIFY, program calls WM_ICONIFY
+    Icon --> Open: WMHI_UNICONIFY, program calls WM_OPEN
+    Closed --> [*]: DisposeObject
+```
+
+*The mask is `WINDOW_SigMask`, measured with an AppPort `[Live]`. `DisposeObject()` also works in the other two states: it closes an open window, as the program below does at its end.*
 
 Three details decide whether the loop is correct:
 

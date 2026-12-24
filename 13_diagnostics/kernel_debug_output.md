@@ -7,9 +7,9 @@
 
 ## Overview
 
-The kernel keeps a diary. Every message that a program sends with `IExec->DebugPrintF()`, every crash report and every complaint of a driver ends up in it, even if nobody has connected a serial cable. By default the messages go to a buffer in memory, and one command prints it.
+The kernel keeps a log. Every message that a program sends with `IExec->DebugPrintF()`, every crash report and every complaint of a driver ends up in it, even if nobody has connected a serial cable. By default the messages go to a buffer in memory, and one command prints it.
 
-What stands in the diary depends on the kernel. The release kernel writes almost nothing itself: a complete boot to the desktop gave 7.7 KB in a test. The debug kernel, a second file on the same disk, wrote more than 700 KB for the same boot, with the name of each resident, task and interrupt server [Live].
+What the log contains depends on the kernel. The release kernel writes almost nothing itself: a complete boot to the desktop gave 7.7 KB in a test. The debug kernel, a second file on the same disk, wrote more than 700 KB for the same boot, with the name of each resident, task and interrupt server [Live].
 
 This guide shows how to read the buffer, how to get more into it, and how to find the interesting lines among thousands of others. [Reading crash logs](crash_logs.md) continues with the crash reports.
 
@@ -84,7 +84,7 @@ The autodoc defines the scale [AutoDoc: `exec.doc/debug/GetDebugLevel`]:
 
 At level 7 the debug kernel names each resident, library, task and interrupt server [Live].
 
-The level filters only the kernel's own trace. **`DebugPrintF()` is not filtered**: a message printed at level 0 appeared like the others, on both kernels [Live]. If your program shall be silent, it must decide that itself, for instance with `IDebug->GetDebugLevel()`.
+The level filters only the kernel's own trace. **`DebugPrintF()` is not filtered**: a message printed at level 0 appeared like the others, on both kernels [Live]. If your program should be silent, it must decide that itself, for instance with `IDebug->GetDebugLevel()`.
 
 ### Step 4: Use the debug kernel
 

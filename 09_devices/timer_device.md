@@ -68,7 +68,7 @@ flowchart TD
 
 All of this is `[RE]` from timer.device 53.2:
 
-1. **Start.** The kernel has a simple decrementer handler of its own. When timer.device is initialized, it replaces that handler by copying a small stub over the vector code. The system time is set from the battery-backed clock.
+1. **Start.** The kernel has a simple decrementer handler of its own. When timer.device is initialized, it installs a handler of its own: it writes the address to a private field of `ExecBase`, and the exception code of the kernel calls it and loads the returned value into the decrementer `[RE]` (timer.device 53.2, kernel 53.89 for the X5000). The device also contains a stub that it can copy over the vector code instead; that kernel does not ask for it. Details: [Interrupts and Timers](../01_hardware/interrupts_and_timers.md#decrementer-one-register-for-everybody). The system time is set from the battery-backed clock.
 2. **Request.** `BeginIO` runs in the caller's context. It converts the time to ticks of the time base, inserts the request in a sorted list within `Disable()`, and if the new request is the earliest one, forces an early decrementer exception.
 3. **Exception.** The handler reads the time base, replies to every request whose time has come, and checks whether the quantum of the running task is over. Then it loads the decrementer with the distance to the next event. There is no periodic tick. With nothing to do the next exception comes at the end of the quantum: 50 ms on the X5000, 29 ms on the emulated Sam460ex, see [Tasks and Scheduling](../03_exec/tasks_and_scheduling.md).
 4. **Reply.** `ReplyMsg()` is called directly in the exception. There is no timer task in between that could be delayed.
@@ -246,7 +246,13 @@ E-clock 25000000 Hz, 20 beats in 1000 ms, late: average 12276 us, worst 71885 us
 E-clock 25000000 Hz, 20 beats in 1010 ms, late: average 9514 us, worst 38303 us
 ```
 
-Single beats were very late on the busy emulator, once by more than a whole period. The sum is still right: 1000 and 1010 ms instead of 1000. With relative requests of 50 ms the average delay of 10 ms would have been added twenty times. If a due time has already passed when the request is sent, it returns at once, so the program catches up. If missed beats should be skipped instead, advance `due` until it lies in the future.
+Single beats were very late on the busy emulator, once by more than a whole period. The total is right all the same: 1000 and 1010 ms for a plan of 1000. With relative requests of 50 ms, a delay of 10 ms would be added at every beat, and the last beat would come after 20 × 60 = 1200 ms `[Inferred: calculated]`.
+
+<img src="assets/timer_absolute_and_relative.svg" width="960" alt="Two time lines of twenty beats, each wake-up 10 ms late: with due times from the plan the last beat comes at 1010 ms, with relative requests it falls behind by 50 ms every five beats and comes at 1200 ms">
+
+*Calculated for a constant delay of 10 ms, about the average of the runs above; not a measurement.*
+
+If a due time has already passed when the request is sent, it returns at once, so the program catches up. If missed beats should be skipped instead, advance `due` until it lies in the future.
 
 ---
 
@@ -286,7 +292,7 @@ The order in the second half is always the same: `CheckIO()`, `AbortIO()`, `Wait
 | `TR_READENTROPY` | 12 | `UNIT_ENTROPY` only, needs a `struct IOStdReq` |
 | `NSCMD_DEVICEQUERY` | 0x4000 | supported |
 
-The entropy unit collects low bits of the differences between timer events. The autodoc warns that one byte can take several milliseconds and that the randomness should not be overestimated `[AutoDoc]` `timer.doc/TD_READENTROPY`. Use it as a seed for a generator, a few bytes at a time.
+The entropy unit collects low bits of the differences between timer events. The autodoc warns that one byte can take several milliseconds and that the randomness should not be overestimated `[AutoDoc]` `timer.doc/TD_READENTROPY` (the entry has this name; the constant in the header is `TR_READENTROPY`). Use it as a seed for a generator, a few bytes at a time.
 
 ---
 

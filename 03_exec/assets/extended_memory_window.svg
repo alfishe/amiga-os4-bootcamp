@@ -1,0 +1,73 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 980 500" font-family="'Menlo','Consolas','Courier New',monospace" font-size="12">
+<title>An extended memory object: pages stay, addresses come and go</title>
+<desc>Three steps with a 256 MiB object and a 1 MiB window. Map() at offset 0 allocates 1 MiB of pages and gives them addresses. Unmap() returns the addresses, the pages stay. Map() at offset 200 MiB allocates another 1 MiB.</desc>
+<defs>
+<marker id="t" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#cdd6f4"/></marker>
+<marker id="r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#f38ba8"/></marker>
+<marker id="g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#a6e3a1"/></marker>
+<marker id="s" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#a6adc8"/></marker>
+<marker id="y" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#f9e2af"/></marker>
+<marker id="b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#89b4fa"/></marker>
+</defs>
+<rect x="0" y="0" width="980" height="500" rx="6" fill="#1e1e2e"/>
+<text x="490.0" y="28" fill="#cdd6f4" text-anchor="middle" font-size="15" font-weight="bold">An extended memory object: pages stay, addresses come and go</text>
+<rect x="24" y="52" width="300" height="372" rx="3" fill="#313244" stroke="#585b70" stroke-width="1.5"/>
+<text x="38" y="74" fill="#cdd6f4" font-size="13" font-weight="bold">1  Map(), offset 0</text>
+<text x="38" y="92" fill="#a6adc8" font-size="11">pages are allocated now</text>
+<text x="82" y="120" fill="#cdd6f4" text-anchor="middle">object</text>
+<text x="82" y="135" fill="#a6adc8" text-anchor="middle" font-size="11">256 MiB</text>
+<text x="262" y="120" fill="#cdd6f4" text-anchor="middle">address</text>
+<text x="262" y="135" fill="#cdd6f4" text-anchor="middle">space</text>
+<rect x="38" y="146" width="88" height="230" rx="3" fill="#1e1e2e" stroke="#585b70" stroke-width="1.5" stroke-dasharray="4,3"/>
+<text x="82" y="246" fill="#a6adc8" text-anchor="middle" font-size="11">no memory</text>
+<rect x="38" y="146" width="88" height="24" rx="3" fill="#a6e3a1" fill-opacity="0.35" stroke="#a6e3a1" stroke-width="1.5"/>
+<text x="82" y="162" fill="#a6e3a1" text-anchor="middle" font-size="11">pages</text>
+<text x="130" y="158" fill="#a6adc8" font-size="11">0</text>
+<line x1="126" y1="325.7" x2="138" y2="325.7" stroke="#a6adc8" stroke-width="1.5"/>
+<text x="142" y="329.7" fill="#a6adc8" font-size="11">200 MiB</text>
+<rect x="218" y="146" width="88" height="230" rx="3" fill="#1e1e2e" stroke="#585b70" stroke-width="1.5"/>
+<rect x="218" y="230" width="88" height="24" rx="3" fill="#89b4fa" fill-opacity="0.35" stroke="#89b4fa" stroke-width="1.5"/>
+<text x="262" y="246" fill="#89b4fa" text-anchor="middle" font-size="11">window</text>
+<line x1="216" y1="242" x2="142" y2="162" stroke="#89b4fa" stroke-width="2" marker-end="url(#b)"/>
+<text x="38" y="404" fill="#a6e3a1">memory taken: 1 MiB</text>
+<rect x="340" y="52" width="300" height="372" rx="3" fill="#313244" stroke="#585b70" stroke-width="1.5"/>
+<text x="354" y="74" fill="#cdd6f4" font-size="13" font-weight="bold">2  Unmap()</text>
+<text x="354" y="92" fill="#a6adc8" font-size="11">addresses return, pages do not</text>
+<text x="398" y="120" fill="#cdd6f4" text-anchor="middle">object</text>
+<text x="398" y="135" fill="#a6adc8" text-anchor="middle" font-size="11">256 MiB</text>
+<text x="578" y="120" fill="#cdd6f4" text-anchor="middle">address</text>
+<text x="578" y="135" fill="#cdd6f4" text-anchor="middle">space</text>
+<rect x="354" y="146" width="88" height="230" rx="3" fill="#1e1e2e" stroke="#585b70" stroke-width="1.5" stroke-dasharray="4,3"/>
+<text x="398" y="246" fill="#a6adc8" text-anchor="middle" font-size="11">no memory</text>
+<rect x="354" y="146" width="88" height="24" rx="3" fill="#a6e3a1" fill-opacity="0.35" stroke="#a6e3a1" stroke-width="1.5"/>
+<text x="398" y="162" fill="#a6e3a1" text-anchor="middle" font-size="11">pages</text>
+<text x="446" y="158" fill="#a6adc8" font-size="11">0</text>
+<line x1="442" y1="325.7" x2="454" y2="325.7" stroke="#a6adc8" stroke-width="1.5"/>
+<text x="458" y="329.7" fill="#a6adc8" font-size="11">200 MiB</text>
+<rect x="534" y="146" width="88" height="230" rx="3" fill="#1e1e2e" stroke="#585b70" stroke-width="1.5"/>
+<rect x="534" y="230" width="88" height="24" rx="3" fill="#1e1e2e" stroke="#a6adc8" stroke-width="1.5" stroke-dasharray="4,3"/>
+<text x="578" y="246" fill="#a6adc8" text-anchor="middle" font-size="11">free again</text>
+<text x="354" y="404" fill="#a6e3a1">memory taken: 1 MiB</text>
+<rect x="656" y="52" width="300" height="372" rx="3" fill="#313244" stroke="#585b70" stroke-width="1.5"/>
+<text x="670" y="74" fill="#cdd6f4" font-size="13" font-weight="bold">3  Map(), offset 200 MiB</text>
+<text x="670" y="92" fill="#a6adc8" font-size="11">the window moves to other pages</text>
+<text x="714" y="120" fill="#cdd6f4" text-anchor="middle">object</text>
+<text x="714" y="135" fill="#a6adc8" text-anchor="middle" font-size="11">256 MiB</text>
+<text x="894" y="120" fill="#cdd6f4" text-anchor="middle">address</text>
+<text x="894" y="135" fill="#cdd6f4" text-anchor="middle">space</text>
+<rect x="670" y="146" width="88" height="230" rx="3" fill="#1e1e2e" stroke="#585b70" stroke-width="1.5" stroke-dasharray="4,3"/>
+<text x="714" y="246" fill="#a6adc8" text-anchor="middle" font-size="11">no memory</text>
+<rect x="670" y="146" width="88" height="24" rx="3" fill="#a6e3a1" fill-opacity="0.35" stroke="#a6e3a1" stroke-width="1.5"/>
+<text x="714" y="162" fill="#a6e3a1" text-anchor="middle" font-size="11">pages</text>
+<rect x="670" y="325.7" width="88" height="24" rx="3" fill="#a6e3a1" fill-opacity="0.35" stroke="#a6e3a1" stroke-width="1.5"/>
+<text x="714" y="341.7" fill="#a6e3a1" text-anchor="middle" font-size="11">pages</text>
+<text x="762" y="158" fill="#a6adc8" font-size="11">0</text>
+<text x="762" y="349.7" fill="#a6adc8" font-size="11">200 MiB</text>
+<rect x="850" y="146" width="88" height="230" rx="3" fill="#1e1e2e" stroke="#585b70" stroke-width="1.5"/>
+<rect x="850" y="230" width="88" height="24" rx="3" fill="#89b4fa" fill-opacity="0.35" stroke="#89b4fa" stroke-width="1.5"/>
+<text x="894" y="246" fill="#89b4fa" text-anchor="middle" font-size="11">window</text>
+<line x1="848" y1="242" x2="760" y2="329.7" stroke="#89b4fa" stroke-width="2" marker-end="url(#b)"/>
+<text x="670" y="404" fill="#a6e3a1">memory taken: 2 MiB</text>
+<text x="24" y="450" fill="#cdd6f4">Default policy DELAYED. The table of pages takes 256 KiB more. FreeSysObject() returns all pages.</text>
+<text x="24" y="476" fill="#a6adc8">Pages and windows are 1 MiB each and drawn enlarged; the places of the offsets are to scale.</text>
+</svg>

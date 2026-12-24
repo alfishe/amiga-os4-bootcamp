@@ -311,7 +311,7 @@ Two things deviate from OpenGL. A **signed** byte is divided by 255, not mapped 
 |---|---|
 | Port of an OpenGL 1.x program, R200 or older card | **MiniGL** |
 | The same port on Southern Islands or Polaris | GL4ES or Mesa; or MiniGL over NovaBridge, see [3D overview](3d_overview.md#bridges-and-newer-paths) |
-| Program needs GLSL | [ogles2](opengl_es2.md) or Mesa |
+| Program needs GLSL (OpenGL Shading Language) | [ogles2](opengl_es2.md) or Mesa |
 | New program for old cards | MiniGL; [Warp3D](warp3d.md) only if its overhead hurts |
 
 ---

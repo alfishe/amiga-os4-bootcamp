@@ -180,7 +180,7 @@ A run-time check has to compare both the version and `Data.PositiveSize`. An exa
 
 *Read from the module files `[RE]`.*
 
-FE Update 3 has four builds of newlib 53.87: for all machines, for the A1222, for the Sam440 and for the Sam460. They share one version number. FE Update 2 has three. Older packages have two: Updates 3 and 5 one for the Sam boards and one for the others, the Final Edition discs of 2014 one for the Sam460ex and one for the Pegasos II and Classic `[RE]`. Do not copy the file from one machine to another.
+FE Update 3 has three builds of newlib 53.87 in four files: one for the A1222, one for the Sam440 and Sam460, whose two files are identical, and one for all other machines. They share one version number. The older packages have two builds: FE Update 2 and its Hotfix, like Updates 3 and 5, one for the Sam boards and one for the others, the Final Edition discs of 2014 one for the Sam460ex and one for the Pegasos II and Classic `[RE]`. Do not copy the file from one machine to another.
 
 ## The Kernel File
 

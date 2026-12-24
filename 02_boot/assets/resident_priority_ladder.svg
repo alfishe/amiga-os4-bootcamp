@@ -1,0 +1,194 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 980 865" font-family="'Menlo','Consolas','Courier New',monospace" font-size="12">
+<title>Priorities of the 87 residents of the X5000 in the order of the three passes</title>
+<desc>Four columns share one priority axis from 127 at the top to -128 at the bottom. Each short bar is one resident. SINGLETASK runs from 120 to 105, then COLDSTART from 127 to -60 with nine disk and USB modules at -46, then AFTERDOS from 127 to -127. Sixteen residents without a pass flag start on demand.</desc>
+<defs>
+<marker id="a89dceb" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="10" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#89dceb"/></marker>
+<marker id="af9e2af" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="10" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#f9e2af"/></marker>
+</defs>
+<rect x="0" y="0" width="980" height="865" rx="6" fill="#1e1e2e"/>
+<text x="490" y="28" text-anchor="middle" font-size="15" font-weight="bold" fill="#cdd6f4">87 residents: the column comes first, then the priority</text>
+<rect x="60" y="52" width="160" height="735.0" rx="3" fill="#313244" stroke="#585b70"/>
+<text x="70" y="72" font-size="13" font-weight="bold" fill="#f9e2af">1 SINGLETASK</text>
+<text x="70" y="90" fill="#a6adc8">4 start here</text>
+<rect x="240" y="52" width="264" height="735.0" rx="3" fill="#313244" stroke="#585b70"/>
+<text x="250" y="72" font-size="13" font-weight="bold" fill="#89dceb">2 COLDSTART</text>
+<text x="250" y="90" fill="#a6adc8">58 on exec.task</text>
+<rect x="522" y="52" width="220" height="735.0" rx="3" fill="#313244" stroke="#585b70"/>
+<text x="532" y="72" font-size="13" font-weight="bold" fill="#cba6f7">3 AFTERDOS</text>
+<text x="532" y="90" fill="#a6adc8">9 on Initial CLI</text>
+<rect x="760" y="52" width="208" height="735.0" rx="3" fill="#313244" stroke="#585b70"/>
+<text x="770" y="72" font-size="13" font-weight="bold" fill="#fab387">no pass flag</text>
+<text x="770" y="90" fill="#a6adc8">16 on demand</text>
+<text x="50" y="116.0" text-anchor="end" fill="#a6adc8">127</text>
+<line x1="60" y1="112.0" x2="220" y2="112.0" stroke="#585b70" stroke-width="1" stroke-dasharray="2,4"/>
+<line x1="240" y1="112.0" x2="504" y2="112.0" stroke="#585b70" stroke-width="1" stroke-dasharray="2,4"/>
+<line x1="522" y1="112.0" x2="742" y2="112.0" stroke="#585b70" stroke-width="1" stroke-dasharray="2,4"/>
+<line x1="760" y1="112.0" x2="968" y2="112.0" stroke="#585b70" stroke-width="1" stroke-dasharray="2,4"/>
+<text x="50" y="186.2" text-anchor="end" fill="#a6adc8">100</text>
+<line x1="60" y1="182.2" x2="220" y2="182.2" stroke="#585b70" stroke-width="1" stroke-dasharray="2,4"/>
+<line x1="240" y1="182.2" x2="504" y2="182.2" stroke="#585b70" stroke-width="1" stroke-dasharray="2,4"/>
+<line x1="522" y1="182.2" x2="742" y2="182.2" stroke="#585b70" stroke-width="1" stroke-dasharray="2,4"/>
+<line x1="760" y1="182.2" x2="968" y2="182.2" stroke="#585b70" stroke-width="1" stroke-dasharray="2,4"/>
+<text x="50" y="316.2" text-anchor="end" fill="#a6adc8">50</text>
+<line x1="60" y1="312.2" x2="220" y2="312.2" stroke="#585b70" stroke-width="1" stroke-dasharray="2,4"/>
+<line x1="240" y1="312.2" x2="504" y2="312.2" stroke="#585b70" stroke-width="1" stroke-dasharray="2,4"/>
+<line x1="522" y1="312.2" x2="742" y2="312.2" stroke="#585b70" stroke-width="1" stroke-dasharray="2,4"/>
+<line x1="760" y1="312.2" x2="968" y2="312.2" stroke="#585b70" stroke-width="1" stroke-dasharray="2,4"/>
+<text x="50" y="446.2" text-anchor="end" fill="#a6adc8">0</text>
+<line x1="60" y1="442.2" x2="220" y2="442.2" stroke="#585b70" stroke-width="1" stroke-dasharray="2,4"/>
+<line x1="240" y1="442.2" x2="504" y2="442.2" stroke="#585b70" stroke-width="1" stroke-dasharray="2,4"/>
+<line x1="522" y1="442.2" x2="742" y2="442.2" stroke="#585b70" stroke-width="1" stroke-dasharray="2,4"/>
+<line x1="760" y1="442.2" x2="968" y2="442.2" stroke="#585b70" stroke-width="1" stroke-dasharray="2,4"/>
+<text x="50" y="576.2" text-anchor="end" fill="#a6adc8">-50</text>
+<line x1="60" y1="572.2" x2="220" y2="572.2" stroke="#585b70" stroke-width="1" stroke-dasharray="2,4"/>
+<line x1="240" y1="572.2" x2="504" y2="572.2" stroke="#585b70" stroke-width="1" stroke-dasharray="2,4"/>
+<line x1="522" y1="572.2" x2="742" y2="572.2" stroke="#585b70" stroke-width="1" stroke-dasharray="2,4"/>
+<line x1="760" y1="572.2" x2="968" y2="572.2" stroke="#585b70" stroke-width="1" stroke-dasharray="2,4"/>
+<text x="50" y="706.2" text-anchor="end" fill="#a6adc8">-100</text>
+<line x1="60" y1="702.2" x2="220" y2="702.2" stroke="#585b70" stroke-width="1" stroke-dasharray="2,4"/>
+<line x1="240" y1="702.2" x2="504" y2="702.2" stroke="#585b70" stroke-width="1" stroke-dasharray="2,4"/>
+<line x1="522" y1="702.2" x2="742" y2="702.2" stroke="#585b70" stroke-width="1" stroke-dasharray="2,4"/>
+<line x1="760" y1="702.2" x2="968" y2="702.2" stroke="#585b70" stroke-width="1" stroke-dasharray="2,4"/>
+<text x="50" y="779.0" text-anchor="end" fill="#a6adc8">-128</text>
+<line x1="60" y1="775.0" x2="220" y2="775.0" stroke="#585b70" stroke-width="1" stroke-dasharray="2,4"/>
+<line x1="240" y1="775.0" x2="504" y2="775.0" stroke="#585b70" stroke-width="1" stroke-dasharray="2,4"/>
+<line x1="522" y1="775.0" x2="742" y2="775.0" stroke="#585b70" stroke-width="1" stroke-dasharray="2,4"/>
+<line x1="760" y1="775.0" x2="968" y2="775.0" stroke="#585b70" stroke-width="1" stroke-dasharray="2,4"/>
+<text x="12" y="72" fill="#a6adc8">pri</text>
+<rect x="244" y="110.5" width="256" height="166.8" rx="3" fill="#a6e3a1" fill-opacity="0.13" stroke="#a6e3a1" stroke-width="1" stroke-dasharray="5,4"/>
+<rect x="244" y="557.7" width="84" height="16.0" rx="3" fill="#a6e3a1" fill-opacity="0.13" stroke="#a6e3a1" stroke-width="1" stroke-dasharray="5,4"/>
+<rect x="526" y="700.7" width="212" height="75.8" rx="3" fill="#a6e3a1" fill-opacity="0.13" stroke="#a6e3a1" stroke-width="1" stroke-dasharray="5,4"/>
+<rect x="72" y="129.2" width="6" height="2" fill="#f9e2af"/>
+<rect x="72" y="155.2" width="6" height="2" fill="#f9e2af"/>
+<rect x="72" y="165.6" width="6" height="2" fill="#f9e2af"/>
+<rect x="72" y="168.2" width="6" height="2" fill="#f9e2af"/>
+<rect x="252" y="111.0" width="6" height="2" fill="#89dceb"/>
+<rect x="252" y="168.2" width="6" height="2" fill="#89dceb"/>
+<rect x="252" y="170.8" width="6" height="2" fill="#89dceb"/>
+<rect x="252" y="173.4" width="6" height="2" fill="#89dceb"/>
+<rect x="252" y="176.0" width="6" height="2" fill="#89dceb"/>
+<rect x="252" y="207.2" width="6" height="2" fill="#89dceb"/>
+<rect x="260" y="207.2" width="6" height="2" fill="#89dceb"/>
+<rect x="268" y="207.2" width="6" height="2" fill="#89dceb"/>
+<rect x="276" y="207.2" width="6" height="2" fill="#89dceb"/>
+<rect x="252" y="209.8" width="6" height="2" fill="#89dceb"/>
+<rect x="252" y="233.2" width="6" height="2" fill="#89dceb"/>
+<rect x="252" y="235.8" width="6" height="2" fill="#89dceb"/>
+<rect x="260" y="235.8" width="6" height="2" fill="#89dceb"/>
+<rect x="252" y="246.2" width="6" height="2" fill="#89dceb"/>
+<rect x="252" y="259.2" width="6" height="2" fill="#89dceb"/>
+<rect x="252" y="272.2" width="6" height="2" fill="#89dceb"/>
+<rect x="252" y="274.8" width="6" height="2" fill="#89dceb"/>
+<rect x="260" y="274.8" width="6" height="2" fill="#89dceb"/>
+<rect x="268" y="274.8" width="6" height="2" fill="#89dceb"/>
+<rect x="252" y="277.4" width="6" height="2" fill="#89dceb"/>
+<rect x="252" y="280.0" width="6" height="2" fill="#89dceb"/>
+<rect x="260" y="280.0" width="6" height="2" fill="#89dceb"/>
+<rect x="252" y="285.2" width="6" height="2" fill="#89dceb"/>
+<rect x="260" y="285.2" width="6" height="2" fill="#89dceb"/>
+<rect x="268" y="285.2" width="6" height="2" fill="#89dceb"/>
+<rect x="252" y="321.6" width="6" height="2" fill="#89dceb"/>
+<rect x="252" y="324.2" width="6" height="2" fill="#89dceb"/>
+<rect x="252" y="326.8" width="6" height="2" fill="#89dceb"/>
+<rect x="252" y="337.2" width="6" height="2" fill="#89dceb"/>
+<rect x="252" y="376.2" width="6" height="2" fill="#89dceb"/>
+<rect x="252" y="389.2" width="6" height="2" fill="#89dceb"/>
+<rect x="252" y="415.2" width="6" height="2" fill="#89dceb"/>
+<rect x="252" y="417.8" width="6" height="2" fill="#89dceb"/>
+<rect x="252" y="428.2" width="6" height="2" fill="#89dceb"/>
+<rect x="260" y="428.2" width="6" height="2" fill="#89dceb"/>
+<rect x="252" y="441.2" width="6" height="2" fill="#89dceb"/>
+<rect x="260" y="441.2" width="6" height="2" fill="#89dceb"/>
+<rect x="268" y="441.2" width="6" height="2" fill="#89dceb"/>
+<rect x="276" y="441.2" width="6" height="2" fill="#89dceb"/>
+<rect x="284" y="441.2" width="6" height="2" fill="#89dceb"/>
+<rect x="252" y="532.2" width="6" height="2" fill="#89dceb"/>
+<rect x="252" y="545.2" width="6" height="2" fill="#89dceb"/>
+<rect x="252" y="558.2" width="6" height="2" fill="#89dceb"/>
+<rect x="260" y="558.2" width="6" height="2" fill="#89dceb"/>
+<rect x="252" y="560.8" width="6" height="2" fill="#89dceb"/>
+<rect x="260" y="560.8" width="6" height="2" fill="#89dceb"/>
+<rect x="268" y="560.8" width="6" height="2" fill="#89dceb"/>
+<rect x="276" y="560.8" width="6" height="2" fill="#89dceb"/>
+<rect x="284" y="560.8" width="6" height="2" fill="#89dceb"/>
+<rect x="292" y="560.8" width="6" height="2" fill="#89dceb"/>
+<rect x="300" y="560.8" width="6" height="2" fill="#89dceb"/>
+<rect x="308" y="560.8" width="6" height="2" fill="#89dceb"/>
+<rect x="316" y="560.8" width="6" height="2" fill="#89dceb"/>
+<rect x="252" y="566.0" width="6" height="2" fill="#89dceb"/>
+<rect x="252" y="568.6" width="6" height="2" fill="#89dceb"/>
+<rect x="252" y="571.2" width="6" height="2" fill="#89dceb"/>
+<rect x="252" y="584.2" width="6" height="2" fill="#89dceb"/>
+<rect x="252" y="597.2" width="6" height="2" fill="#89dceb"/>
+<rect x="534" y="111.0" width="6" height="2" fill="#cba6f7"/>
+<rect x="534" y="129.2" width="6" height="2" fill="#cba6f7"/>
+<rect x="534" y="441.2" width="6" height="2" fill="#cba6f7"/>
+<rect x="542" y="441.2" width="6" height="2" fill="#cba6f7"/>
+<rect x="534" y="467.2" width="6" height="2" fill="#cba6f7"/>
+<rect x="534" y="698.6" width="6" height="2" fill="#cba6f7"/>
+<rect x="534" y="701.2" width="6" height="2" fill="#cba6f7"/>
+<rect x="534" y="727.2" width="6" height="2" fill="#cba6f7"/>
+<rect x="534" y="771.4" width="6" height="2" fill="#cba6f7"/>
+<rect x="772" y="441.2" width="6" height="2" fill="#fab387"/>
+<rect x="780" y="441.2" width="6" height="2" fill="#fab387"/>
+<rect x="788" y="441.2" width="6" height="2" fill="#fab387"/>
+<rect x="796" y="441.2" width="6" height="2" fill="#fab387"/>
+<rect x="772" y="651.8" width="6" height="2" fill="#fab387"/>
+<rect x="772" y="753.2" width="6" height="2" fill="#fab387"/>
+<rect x="780" y="753.2" width="6" height="2" fill="#fab387"/>
+<rect x="788" y="753.2" width="6" height="2" fill="#fab387"/>
+<rect x="796" y="753.2" width="6" height="2" fill="#fab387"/>
+<rect x="772" y="755.8" width="6" height="2" fill="#fab387"/>
+<rect x="772" y="758.4" width="6" height="2" fill="#fab387"/>
+<rect x="772" y="774.0" width="6" height="2" fill="#fab387"/>
+<rect x="780" y="774.0" width="6" height="2" fill="#fab387"/>
+<rect x="788" y="774.0" width="6" height="2" fill="#fab387"/>
+<rect x="796" y="774.0" width="6" height="2" fill="#fab387"/>
+<rect x="804" y="774.0" width="6" height="2" fill="#fab387"/>
+<line x1="81" y1="169.2" x2="100" y2="181.2" stroke="#7f849c" stroke-width="1"/>
+<text x="104" y="185.2" font-size="11" fill="#cdd6f4">exec.library 105</text>
+<line x1="261" y1="174.4" x2="342" y2="165.4" stroke="#7f849c" stroke-width="1"/>
+<text x="346" y="169.4" font-size="11" fill="#cdd6f4">utility.library 103</text>
+<line x1="261" y1="177.0" x2="342" y2="183.0" stroke="#7f849c" stroke-width="1"/>
+<text x="346" y="187.0" font-size="11" fill="#cdd6f4">uhci_early_stop 102 *</text>
+<line x1="261" y1="278.4" x2="342" y2="286.4" stroke="#7f849c" stroke-width="1"/>
+<text x="346" y="290.4" font-size="11" fill="#cdd6f4">Graphics Startup 63</text>
+<line x1="261" y1="338.2" x2="342" y2="338.2" stroke="#7f849c" stroke-width="1"/>
+<text x="346" y="342.2" font-size="11" fill="#cdd6f4">input.device 40</text>
+<line x1="261" y1="416.2" x2="342" y2="412.2" stroke="#7f849c" stroke-width="1"/>
+<text x="346" y="416.2" font-size="11" fill="#cdd6f4">intuition.library 10</text>
+<line x1="269" y1="559.2" x2="342" y2="539.2" stroke="#7f849c" stroke-width="1"/>
+<text x="346" y="543.2" font-size="11" fill="#cdd6f4">diskboot, mounter -45</text>
+<line x1="325" y1="561.8" x2="342" y2="558.8" stroke="#7f849c" stroke-width="1"/>
+<text x="346" y="562.8" font-size="11" fill="#cdd6f4">disk, USB: 9 at -46</text>
+<line x1="261" y1="569.6" x2="342" y2="577.6" stroke="#7f849c" stroke-width="1"/>
+<text x="346" y="581.6" font-size="11" fill="#cdd6f4">USB delay -49</text>
+<line x1="261" y1="572.2" x2="342" y2="593.2" stroke="#7f849c" stroke-width="1"/>
+<text x="346" y="597.2" font-size="11" fill="#cdd6f4">bootmenu -50</text>
+<line x1="261" y1="598.2" x2="342" y2="609.2" stroke="#7f849c" stroke-width="1"/>
+<text x="346" y="613.2" font-size="11" fill="#cdd6f4">strap -60</text>
+<line x1="543" y1="130.2" x2="576" y2="136.2" stroke="#7f849c" stroke-width="1"/>
+<text x="580" y="140.2" font-size="11" fill="#cdd6f4">reaper.task 120</text>
+<line x1="551" y1="442.2" x2="576" y2="442.2" stroke="#7f849c" stroke-width="1"/>
+<text x="580" y="446.2" font-size="11" fill="#cdd6f4">petunia.library 0</text>
+<line x1="543" y1="699.6" x2="576" y2="691.6" stroke="#7f849c" stroke-width="1"/>
+<text x="580" y="695.6" font-size="11" fill="#cdd6f4">ramlib -99</text>
+<line x1="543" y1="772.4" x2="576" y2="765.4" stroke="#7f849c" stroke-width="1"/>
+<text x="580" y="769.4" font-size="11" fill="#cdd6f4">newlib locale -127</text>
+<line x1="805" y1="442.2" x2="830" y2="442.2" stroke="#7f849c" stroke-width="1"/>
+<text x="834" y="446.2" font-size="11" fill="#cdd6f4">PCIGraphics.card 0</text>
+<line x1="781" y1="652.8" x2="830" y2="652.8" stroke="#7f849c" stroke-width="1"/>
+<text x="834" y="656.8" font-size="11" fill="#cdd6f4">filesystem -81</text>
+<line x1="805" y1="754.2" x2="830" y2="744.2" stroke="#7f849c" stroke-width="1"/>
+<text x="834" y="748.2" font-size="11" fill="#cdd6f4">dos.library -120</text>
+<line x1="813" y1="775.0" x2="830" y2="772.0" stroke="#7f849c" stroke-width="1"/>
+<text x="834" y="776.0" font-size="11" fill="#cdd6f4">kernel, chips -128</text>
+<text x="346" y="238.2" font-size="11" fill="#a6e3a1">silence hardware here</text>
+<text x="346" y="524.2" font-size="11" fill="#a6e3a1">boot disk drivers here</text>
+<text x="580" y="737.4" font-size="11" fill="#a6e3a1">may use LIBS:</text>
+<path d="M215,181.2 L230,181.2 L230,119.8 L239,119.8" fill="none" stroke="#f9e2af" stroke-width="2" marker-end="url(#af9e2af)"/>
+<path d="M412,609.2 L513,609.2 L513,119.8 L521,119.8" fill="none" stroke="#89dceb" stroke-width="2" marker-end="url(#a89dceb)"/>
+<text x="24" y="811.0" fill="#a6adc8">One bar is one resident; bars side by side have the same priority. Within a column, start runs from top to bottom.</text>
+<text x="24" y="829.0" fill="#a6adc8">Arrows: exec.library enables multitasking and starts pass 2, strap starts dos.library and with it pass 3.</text>
+<text x="24" y="847.0" fill="#a6adc8">* Has both flags, SINGLETASK and COLDSTART, but exec.library does not return to pass 1, so it starts in pass 2.</text>
+</svg>

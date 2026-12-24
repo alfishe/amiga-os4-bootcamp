@@ -128,7 +128,7 @@ On the 68k, soft interrupts ran at a lower processor level than hardware interru
 
 | Work | Place |
 |---|---|
-| Read status, acknowledge, empty a small FIFO | interrupt server |
+| Read status, acknowledge, empty a small hardware queue (FIFO) | interrupt server |
 | Something that several servers or the timer trigger, some microseconds long | soft interrupt |
 | Reaction to a reply message without a task switch | [`PA_SOFTINT` port](messages_and_signals.md#message-ports) |
 | Everything longer, everything that allocates, waits or copies much | a task with high priority |
@@ -260,7 +260,7 @@ exec refuses `TRAPNUM_THERMAL` with the result 0 in all three versions. On the X
 
 ### Handlers for Illegal Instructions Are Broken in 54.30 and 54.57
 
-Handlers for a data access (DSI) work in all three versions `[Live]`. The class "program exception" does not. It covers `TRAPNUM_ILLEGAL_INSTRUCTION`, `TRAPNUM_PRIVILEGE_VIOLATION`, `TRAPNUM_TRAP` and floating-point errors, which share one CPU vector and one path in the kernel `[RE]`. On the X5000 only `TRAPNUM_TRAP` was run. A test program with a handler for `TRAPNUM_TRAP` and one `trap` instruction `[Live]`:
+Handlers for a data access (DSI, data storage interrupt) work in all three versions `[Live]`. The class "program exception" does not. It covers `TRAPNUM_ILLEGAL_INSTRUCTION`, `TRAPNUM_PRIVILEGE_VIOLATION`, `TRAPNUM_TRAP` and floating-point errors, which share one CPU vector and one path in the kernel `[RE]`. On the X5000 only `TRAPNUM_TRAP` was run. A test program with a handler for `TRAPNUM_TRAP` and one `trap` instruction `[Live]`:
 
 | exec | Result | Reason in the X5000 kernel, debug and stock `[RE]` |
 |---|---|---|
@@ -277,7 +277,7 @@ The handler has the same prototype as an interrupt server, with the opposite use
 Two details that the autodoc leaves out:
 
 - `Context->Traptype` is the PowerPC vector, not the `TRAPNUM_...` value: `0x700` for `TRAPNUM_TRAP`, `0x300` for a data access `[Live]`.
-- `ip` points **to** the failing instruction. If the handler returns 1 without changing `ip` or the reason, the instruction fails again, for ever.
+- `ip` points **to** the failing instruction. If the handler returns 1 without changing `ip` or the reason, the instruction fails again, forever.
 
 A probe for a readable address, run on the emulated X5000 with 53.89, 54.30 and 54.57 `[Live]`:
 

@@ -77,7 +77,7 @@ Sizes include the 60 bytes of `InterfaceData`. intuition `main` has 234 slots in
 Two traps follow:
 
 1. **The stub is a different one.** In 53.158 the stub calls `Alert()` with 0x000C8007 ([Interface Catalog](../15_references/interface_catalog.md#slots-that-exist-but-do-nothing)). In 54.112 it returns 0 `[RE]`; a call through the slot of `GetContext()` returned 0 without a message `[Live]`. A program that uses such a method looks correct on Update 2 and does nothing.
-2. **The interface became shorter.** 53.158 has four more *reserved* slots at the end than 54.112. The headers of SDK 53.34 and 54.16 call the last slots "Reserved"; only SDK 54.25 gives the place of the last one the name `SubLock()` `[SDK]` `interfaces/dos.h`. No function was lost, but a call of `SubLock()` on Update 2 takes the address from memory behind the table. In the examined guest the four words there were 0 `[Live]`, so the program would jump to address 0; nothing guarantees that value. The headers of the SDK 54.25 declare the method, so the compiler does not complain.
+2. **The interface became shorter.** 53.158 has four more *reserved* slots at the end than 54.112. The headers of SDK 53.34 and 54.16 call the last slots "Reserved"; only SDK 54.25 gives the place of the last one the name `SubLock()` `[SDK]` `interfaces/dos.h`. No function was lost, but a call of `SubLock()` on Update 2 takes the address from memory behind the table. In the examined guest the four words there were 0 `[Live]`, so the program would jump to address 0; nothing guarantees that value. The headers of SDK 54.25 declare the method, so the compiler does not complain.
 
 ### A Test at Run Time
 

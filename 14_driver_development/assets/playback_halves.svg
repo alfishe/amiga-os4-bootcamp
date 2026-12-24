@@ -1,0 +1,90 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 980 560" font-family="'Menlo','Consolas','Courier New',monospace" font-size="12">
+<title>One half plays while the other is filled</title>
+<desc>Time chart of three periods of 10 ms. The card plays half 0, half 1 and half 0. At the end of each half it interrupts, and a software interrupt fills the half that does not play. The fill has to end before the next interrupt. A second chart shows a fill that ends after it: the card plays old samples first.</desc>
+<defs>
+<marker id="acdd6f4" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#cdd6f4"/></marker>
+<marker id="aa6adc8" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#a6adc8"/></marker>
+<marker id="af9e2af" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#f9e2af"/></marker>
+<marker id="aa6e3a1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#a6e3a1"/></marker>
+<marker id="af38ba8" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#f38ba8"/></marker>
+<marker id="a89b4fa" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#89b4fa"/></marker>
+<marker id="a89dceb" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#89dceb"/></marker>
+<marker id="acba6f7" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#cba6f7"/></marker>
+<marker id="afab387" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#fab387"/></marker>
+<marker id="a94e2d5" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#94e2d5"/></marker>
+<marker id="a7f849c" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#7f849c"/></marker>
+</defs>
+<rect x="0" y="0" width="980" height="560" rx="6" fill="#1e1e2e"/>
+<text x="490" y="28" fill="#cdd6f4" text-anchor="middle" font-size="15" font-weight="bold">Each fill has to end before the next interrupt</text>
+<text x="180" y="58" fill="#a6adc8" text-anchor="middle">0 ms</text>
+<polyline points="180,66 180,206" fill="none" stroke="#7f849c" stroke-width="1.2" stroke-dasharray="4,3"/>
+<text x="430" y="58" fill="#a6adc8" text-anchor="middle">10 ms</text>
+<polyline points="430,66 430,206" fill="none" stroke="#7f849c" stroke-width="1.2" stroke-dasharray="4,3"/>
+<text x="680" y="58" fill="#a6adc8" text-anchor="middle">20 ms</text>
+<polyline points="680,66 680,206" fill="none" stroke="#7f849c" stroke-width="1.2" stroke-dasharray="4,3"/>
+<text x="930" y="58" fill="#a6adc8" text-anchor="middle">30 ms</text>
+<polyline points="930,66 930,206" fill="none" stroke="#7f849c" stroke-width="1.2" stroke-dasharray="4,3"/>
+<text x="20" y="92" fill="#cdd6f4" font-weight="bold">card plays</text>
+<text x="20" y="108" fill="#a6adc8" font-size="11">441 frames</text>
+<rect x="182" y="74" width="246" height="40" rx="0" fill="#89b4fa" fill-opacity="0.22" stroke="#89b4fa" stroke-width="1.5"/>
+<text x="305" y="99" fill="#89b4fa" text-anchor="middle" font-size="13" font-weight="bold">half 0</text>
+<rect x="432" y="74" width="246" height="40" rx="0" fill="#fab387" fill-opacity="0.22" stroke="#fab387" stroke-width="1.5"/>
+<text x="555" y="99" fill="#fab387" text-anchor="middle" font-size="13" font-weight="bold">half 1</text>
+<rect x="682" y="74" width="246" height="40" rx="0" fill="#89b4fa" fill-opacity="0.22" stroke="#89b4fa" stroke-width="1.5"/>
+<text x="805" y="99" fill="#89b4fa" text-anchor="middle" font-size="13" font-weight="bold">half 0</text>
+<text x="20" y="142" fill="#cdd6f4" font-weight="bold">card interrupt</text>
+<text x="20" y="158" fill="#a6adc8" font-size="11">end of a half</text>
+<polyline points="180,122 180,158" fill="none" stroke="#f38ba8" stroke-width="2.4" marker-end="url(#af38ba8)"/>
+<polyline points="430,122 430,158" fill="none" stroke="#f38ba8" stroke-width="2.4" marker-end="url(#af38ba8)"/>
+<polyline points="680,122 680,158" fill="none" stroke="#f38ba8" stroke-width="2.4" marker-end="url(#af38ba8)"/>
+<polyline points="930,122 930,158" fill="none" stroke="#f38ba8" stroke-width="2.4" marker-end="url(#af38ba8)"/>
+<text x="20" y="184" fill="#cdd6f4" font-weight="bold">software fills</text>
+<text x="20" y="200" fill="#a6adc8" font-size="11">the other half</text>
+<rect x="184" y="166" width="122" height="40" rx="0" fill="#fab387" fill-opacity="0.22" stroke="#fab387" stroke-width="1.5"/>
+<text x="245" y="191" fill="#fab387" text-anchor="middle" font-size="13" font-weight="bold">half 1</text>
+<rect x="306" y="166" width="122" height="40" rx="0" fill="none" stroke="#7f849c" stroke-width="1.2" stroke-dasharray="4,3"/>
+<text x="367" y="191" fill="#a6adc8" text-anchor="middle">time left</text>
+<rect x="434" y="166" width="122" height="40" rx="0" fill="#89b4fa" fill-opacity="0.22" stroke="#89b4fa" stroke-width="1.5"/>
+<text x="495" y="191" fill="#89b4fa" text-anchor="middle" font-size="13" font-weight="bold">half 0</text>
+<rect x="556" y="166" width="122" height="40" rx="0" fill="none" stroke="#7f849c" stroke-width="1.2" stroke-dasharray="4,3"/>
+<text x="617" y="191" fill="#a6adc8" text-anchor="middle">time left</text>
+<rect x="684" y="166" width="122" height="40" rx="0" fill="#fab387" fill-opacity="0.22" stroke="#fab387" stroke-width="1.5"/>
+<text x="745" y="191" fill="#fab387" text-anchor="middle" font-size="13" font-weight="bold">half 1</text>
+<rect x="806" y="166" width="122" height="40" rx="0" fill="none" stroke="#7f849c" stroke-width="1.2" stroke-dasharray="4,3"/>
+<text x="867" y="191" fill="#a6adc8" text-anchor="middle">time left</text>
+<polyline points="184,208 180,248" fill="none" stroke="#7f849c" stroke-width="1" stroke-dasharray="4,3"/>
+<polyline points="306,208 930,248" fill="none" stroke="#7f849c" stroke-width="1" stroke-dasharray="4,3"/>
+<text x="20" y="270" fill="#cdd6f4" font-weight="bold">inside one fill</text>
+<text x="20" y="286" fill="#a6adc8" font-size="11">order of AHI</text>
+<rect x="180" y="250" width="140" height="38" rx="0" fill="#89dceb" fill-opacity="0.22" stroke="#89dceb" stroke-width="1.5"/>
+<text x="250" y="274" fill="#89dceb" text-anchor="middle">1 player hook</text>
+<rect x="320" y="250" width="150" height="38" rx="0" fill="#cba6f7" fill-opacity="0.22" stroke="#cba6f7" stroke-width="1.5"/>
+<text x="395" y="274" fill="#cba6f7" text-anchor="middle">2 pre-timer hook</text>
+<rect x="470" y="250" width="140" height="38" rx="0" fill="#a6e3a1" fill-opacity="0.22" stroke="#a6e3a1" stroke-width="1.5"/>
+<text x="540" y="274" fill="#a6e3a1" text-anchor="middle">3 mixer hook</text>
+<rect x="610" y="250" width="160" height="38" rx="0" fill="#f9e2af" fill-opacity="0.22" stroke="#f9e2af" stroke-width="1.5"/>
+<text x="690" y="274" fill="#f9e2af" text-anchor="middle">4 convert, flush</text>
+<rect x="770" y="250" width="160" height="38" rx="0" fill="#94e2d5" fill-opacity="0.22" stroke="#94e2d5" stroke-width="1.5"/>
+<text x="850" y="274" fill="#94e2d5" text-anchor="middle">5 post-timer hook</text>
+<polyline points="20,318 960,318" fill="none" stroke="#585b70" stroke-width="1"/>
+<text x="20" y="346" fill="#f38ba8" font-size="13" font-weight="bold">A fill that ends too late</text>
+<polyline points="180,360 180,478" fill="none" stroke="#7f849c" stroke-width="1.2" stroke-dasharray="4,3"/>
+<polyline points="500,360 500,478" fill="none" stroke="#7f849c" stroke-width="1.2" stroke-dasharray="4,3"/>
+<polyline points="820,360 820,412" fill="none" stroke="#7f849c" stroke-width="1.2" stroke-dasharray="4,3"/>
+<text x="20" y="384" fill="#cdd6f4" font-weight="bold">card plays</text>
+<text x="20" y="400" fill="#a6adc8" font-size="11"></text>
+<rect x="182" y="366" width="316" height="40" rx="0" fill="#89b4fa" fill-opacity="0.22" stroke="#89b4fa" stroke-width="1.5"/>
+<text x="340" y="391" fill="#89b4fa" text-anchor="middle" font-size="13" font-weight="bold">half 0</text>
+<rect x="502" y="366" width="110" height="40" rx="0" fill="#f38ba8" fill-opacity="0.35" stroke="#f38ba8" stroke-width="1.5"/>
+<text x="557" y="391" fill="#f38ba8" text-anchor="middle">old samples</text>
+<rect x="612" y="366" width="206" height="40" rx="0" fill="#fab387" fill-opacity="0.22" stroke="#fab387" stroke-width="1.5"/>
+<text x="715" y="391" fill="#fab387" text-anchor="middle" font-size="13" font-weight="bold">half 1, new</text>
+<text x="20" y="448" fill="#cdd6f4" font-weight="bold">software fills</text>
+<text x="20" y="464" fill="#a6adc8" font-size="11"></text>
+<rect x="184" y="424" width="426" height="40" rx="0" fill="#fab387" fill-opacity="0.22" stroke="#fab387" stroke-width="1.5"/>
+<text x="342" y="449" fill="#fab387" text-anchor="middle" font-size="13" font-weight="bold">half 1</text>
+<text x="626" y="441" fill="#f38ba8" font-weight="bold">The card does not wait:</text>
+<text x="626" y="458" fill="#f38ba8">the listener hears a click.</text>
+<text x="20" y="510" fill="#a6adc8">Player rate 100 Hz, mixing rate 44100 Hz: 441 frames last 10 ms.</text>
+<text x="20" y="530" fill="#a6adc8">The length of the fill and of its five parts is not to scale; it was not measured.</text>
+</svg>

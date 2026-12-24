@@ -1,0 +1,130 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 590" font-family="'Menlo','Consolas','Courier New',monospace" font-size="12">
+<title>Blocks of the P5020 and what uses them under kernel 53.89</title>
+<desc>The kernel uses cores, interrupt controller, PCI Express 1 and 2, UART 1 and GPIO. Separate drivers serve SATA, USB, Ethernet, UART, I2C, SD card and disk LED. Memory controllers are left to the firmware; the level 3 cache is set up by the firmware and only read by the kernel. No user was found for PCI Express 3 and 4, the DMA engines in this version, SPI, local bus, crypto and pattern engines, RAID engine, queue and buffer managers.</desc>
+<defs><marker id="am" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="#cba6f7"/></marker><marker id="ap" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="#fab387"/></marker><marker id="at" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="#a6adc8"/></marker><marker id="ag" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="#a6e3a1"/></marker><marker id="ay" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="#f9e2af"/></marker><pattern id="hy" width="8" height="8" patternUnits="userSpaceOnUse"><path d="M0,8 L8,0" stroke="#f9e2af" stroke-width="2"/></pattern></defs>
+<rect x="0" y="0" width="960" height="590" rx="6" fill="#1e1e2e"/>
+<text x="480" y="28" fill="#cdd6f4" text-anchor="middle" font-size="15" font-weight="bold">P5020: what AmigaOS uses and what lies idle</text>
+<rect x="14" y="44" width="932" height="468" rx="6" fill="#313244" fill-opacity="0.9" stroke="#7f849c" stroke-width="2"/>
+<text x="28" y="64" fill="#a6adc8" font-weight="bold">Cores and memory</text>
+<rect x="28" y="72" width="292" height="54" rx="3" fill="#89b4fa" fill-opacity="0.2" stroke="#89b4fa" stroke-width="1.6"/>
+<text x="37" y="90" fill="#cdd6f4" font-weight="bold">Core 0, time base</text>
+<rect x="300" y="78" width="15" height="15" rx="2" fill="#89b4fa" fill-opacity="1" stroke="#89b4fa" stroke-width="0"/>
+<text x="307.5" y="89.5" fill="#11111b" text-anchor="middle" font-size="11" font-weight="bold">K</text>
+<text x="37" y="107" fill="#a6adc8" font-size="11">scheduler, timer.device</text>
+<rect x="28" y="132" width="292" height="40" rx="3" fill="#7f849c" fill-opacity="0.08" stroke="#7f849c" stroke-width="1.6" stroke-dasharray="4,3"/>
+<text x="37" y="150" fill="#a6adc8" font-weight="bold">Core 1</text>
+<rect x="300" y="138" width="15" height="15" rx="2" fill="#7f849c" fill-opacity="1" stroke="#7f849c" stroke-width="0"/>
+<text x="307.5" y="149.5" fill="#11111b" text-anchor="middle" font-size="11" font-weight="bold">×</text>
+<rect x="28" y="178" width="292" height="54" rx="3" fill="#89b4fa" fill-opacity="0.2" stroke="#89b4fa" stroke-width="1.6"/>
+<text x="37" y="196" fill="#cdd6f4" font-weight="bold">Interrupt controller</text>
+<rect x="300" y="184" width="15" height="15" rx="2" fill="#89b4fa" fill-opacity="1" stroke="#89b4fa" stroke-width="0"/>
+<text x="307.5" y="195.5" fill="#11111b" text-anchor="middle" font-size="11" font-weight="bold">K</text>
+<text x="37" y="213" fill="#a6adc8" font-size="11">MPIC</text>
+<rect x="28" y="238" width="292" height="54" rx="3" fill="#f9e2af" fill-opacity="0.2" stroke="#f9e2af" stroke-width="1.6"/>
+<text x="37" y="256" fill="#cdd6f4" font-weight="bold">Level 3 cache</text>
+<rect x="281" y="244" width="15" height="15" rx="2" fill="#f9e2af" fill-opacity="1" stroke="#f9e2af" stroke-width="0"/>
+<text x="288.5" y="255.5" fill="#11111b" text-anchor="middle" font-size="11" font-weight="bold">F</text>
+<rect x="300" y="244" width="15" height="15" rx="2" fill="#89b4fa" fill-opacity="1" stroke="#89b4fa" stroke-width="0"/>
+<text x="307.5" y="255.5" fill="#11111b" text-anchor="middle" font-size="11" font-weight="bold">K</text>
+<text x="37" y="273" fill="#a6adc8" font-size="11">the kernel only reads a register</text>
+<rect x="28" y="298" width="292" height="54" rx="3" fill="#f9e2af" fill-opacity="0.2" stroke="#f9e2af" stroke-width="1.6"/>
+<text x="37" y="316" fill="#cdd6f4" font-weight="bold">Memory controllers 1, 2</text>
+<rect x="300" y="304" width="15" height="15" rx="2" fill="#f9e2af" fill-opacity="1" stroke="#f9e2af" stroke-width="0"/>
+<text x="307.5" y="315.5" fill="#11111b" text-anchor="middle" font-size="11" font-weight="bold">F</text>
+<text x="37" y="333" fill="#a6adc8" font-size="11">set up before the kernel starts</text>
+<rect x="28" y="358" width="292" height="40" rx="3" fill="#7f849c" fill-opacity="0.08" stroke="#7f849c" stroke-width="1.6" stroke-dasharray="4,3"/>
+<text x="37" y="376" fill="#a6adc8" font-weight="bold">Local bus</text>
+<rect x="300" y="364" width="15" height="15" rx="2" fill="#7f849c" fill-opacity="1" stroke="#7f849c" stroke-width="0"/>
+<text x="307.5" y="375.5" fill="#11111b" text-anchor="middle" font-size="11" font-weight="bold">×</text>
+<text x="334" y="64" fill="#a6adc8" font-weight="bold">Fast input and output</text>
+<rect x="334" y="72" width="292" height="54" rx="3" fill="#89b4fa" fill-opacity="0.2" stroke="#89b4fa" stroke-width="1.6"/>
+<text x="343" y="90" fill="#cdd6f4" font-weight="bold">PCI Express 1, 2</text>
+<rect x="606" y="78" width="15" height="15" rx="2" fill="#89b4fa" fill-opacity="1" stroke="#89b4fa" stroke-width="0"/>
+<text x="613.5" y="89.5" fill="#11111b" text-anchor="middle" font-size="11" font-weight="bold">K</text>
+<text x="343" y="107" fill="#a6adc8" font-size="11">with expansion.library</text>
+<rect x="334" y="132" width="292" height="40" rx="3" fill="#7f849c" fill-opacity="0.08" stroke="#7f849c" stroke-width="1.6" stroke-dasharray="4,3"/>
+<text x="343" y="150" fill="#a6adc8" font-weight="bold">PCI Express 3, 4</text>
+<rect x="606" y="138" width="15" height="15" rx="2" fill="#7f849c" fill-opacity="1" stroke="#7f849c" stroke-width="0"/>
+<text x="613.5" y="149.5" fill="#11111b" text-anchor="middle" font-size="11" font-weight="bold">×</text>
+<rect x="334" y="178" width="292" height="54" rx="3" fill="#a6e3a1" fill-opacity="0.2" stroke="#a6e3a1" stroke-width="1.6"/>
+<text x="343" y="196" fill="#cdd6f4" font-weight="bold">SATA 1, 2</text>
+<rect x="606" y="184" width="15" height="15" rx="2" fill="#a6e3a1" fill-opacity="1" stroke="#a6e3a1" stroke-width="0"/>
+<text x="613.5" y="195.5" fill="#11111b" text-anchor="middle" font-size="11" font-weight="bold">D</text>
+<text x="343" y="213" fill="#a6adc8" font-size="11">p5020sata.device</text>
+<rect x="334" y="238" width="292" height="54" rx="3" fill="#a6e3a1" fill-opacity="0.2" stroke="#a6e3a1" stroke-width="1.6"/>
+<text x="343" y="256" fill="#cdd6f4" font-weight="bold">USB 2.0, controllers 1, 2</text>
+<rect x="606" y="244" width="15" height="15" rx="2" fill="#a6e3a1" fill-opacity="1" stroke="#a6e3a1" stroke-width="0"/>
+<text x="613.5" y="255.5" fill="#11111b" text-anchor="middle" font-size="11" font-weight="bold">D</text>
+<text x="343" y="273" fill="#a6adc8" font-size="11">ehci.usbhcd</text>
+<rect x="334" y="298" width="292" height="69" rx="3" fill="#a6e3a1" fill-opacity="0.2" stroke="#a6e3a1" stroke-width="1.6"/>
+<text x="343" y="316" fill="#cdd6f4" font-weight="bold">Ethernet: Frame Manager</text>
+<rect x="606" y="304" width="15" height="15" rx="2" fill="#a6e3a1" fill-opacity="1" stroke="#a6e3a1" stroke-width="0"/>
+<text x="613.5" y="315.5" fill="#11111b" text-anchor="middle" font-size="11" font-weight="bold">D</text>
+<text x="343" y="333" fill="#a6adc8" font-size="11">p50x0_eth.device (no part of AmigaOS)</text>
+<text x="343" y="348" fill="#a6adc8" font-size="11">microcode loaded by the firmware</text>
+<rect x="334" y="373" width="292" height="69" rx="3" fill="#7f849c" fill-opacity="0.08" stroke="#7f849c" stroke-width="1.6" stroke-dasharray="4,3"/>
+<text x="343" y="391" fill="#a6adc8" font-weight="bold">DMA engines 1, 2</text>
+<rect x="606" y="379" width="15" height="15" rx="2" fill="#7f849c" fill-opacity="1" stroke="#7f849c" stroke-width="0"/>
+<text x="613.5" y="390.5" fill="#11111b" text-anchor="middle" font-size="11" font-weight="bold">×</text>
+<text x="343" y="408" fill="#a6adc8" font-size="11">no user in 53.89;</text>
+<text x="343" y="423" fill="#a6adc8" font-size="11">fsldma.resource from 54.30 on</text>
+<text x="640" y="64" fill="#a6adc8" font-weight="bold">Slow input and output</text>
+<rect x="640" y="72" width="292" height="69" rx="3" fill="#89b4fa" fill-opacity="0.2" stroke="#89b4fa" stroke-width="1.6"/>
+<text x="649" y="90" fill="#cdd6f4" font-weight="bold">UART 1 to 4</text>
+<rect x="893" y="78" width="15" height="15" rx="2" fill="#89b4fa" fill-opacity="1" stroke="#89b4fa" stroke-width="0"/>
+<text x="900.5" y="89.5" fill="#11111b" text-anchor="middle" font-size="11" font-weight="bold">K</text>
+<rect x="912" y="78" width="15" height="15" rx="2" fill="#a6e3a1" fill-opacity="1" stroke="#a6e3a1" stroke-width="0"/>
+<text x="919.5" y="89.5" fill="#11111b" text-anchor="middle" font-size="11" font-weight="bold">D</text>
+<text x="649" y="107" fill="#a6adc8" font-size="11">kernel: debug output on UART 1</text>
+<text x="649" y="122" fill="#a6adc8" font-size="11">serial.device: UART 1 and 3</text>
+<rect x="640" y="147" width="292" height="54" rx="3" fill="#89b4fa" fill-opacity="0.2" stroke="#89b4fa" stroke-width="1.6"/>
+<text x="649" y="165" fill="#cdd6f4" font-weight="bold">GPIO</text>
+<rect x="893" y="153" width="15" height="15" rx="2" fill="#89b4fa" fill-opacity="1" stroke="#89b4fa" stroke-width="0"/>
+<text x="900.5" y="164.5" fill="#11111b" text-anchor="middle" font-size="11" font-weight="bold">K</text>
+<rect x="912" y="153" width="15" height="15" rx="2" fill="#a6e3a1" fill-opacity="1" stroke="#a6e3a1" stroke-width="0"/>
+<text x="919.5" y="164.5" fill="#11111b" text-anchor="middle" font-size="11" font-weight="bold">D</text>
+<text x="649" y="182" fill="#a6adc8" font-size="11">reset, power off; disk LED</text>
+<rect x="640" y="207" width="292" height="54" rx="3" fill="#a6e3a1" fill-opacity="0.2" stroke="#a6e3a1" stroke-width="1.6"/>
+<text x="649" y="225" fill="#cdd6f4" font-weight="bold">I²C 1 to 4</text>
+<rect x="912" y="213" width="15" height="15" rx="2" fill="#a6e3a1" fill-opacity="1" stroke="#a6e3a1" stroke-width="0"/>
+<text x="919.5" y="224.5" fill="#11111b" text-anchor="middle" font-size="11" font-weight="bold">D</text>
+<text x="649" y="242" fill="#a6adc8" font-size="11">i2c.resource</text>
+<rect x="640" y="267" width="292" height="69" rx="3" fill="#a6e3a1" fill-opacity="0.2" stroke="#a6e3a1" stroke-width="1.6"/>
+<text x="649" y="285" fill="#cdd6f4" font-weight="bold">SD card controller</text>
+<rect x="912" y="273" width="15" height="15" rx="2" fill="#a6e3a1" fill-opacity="1" stroke="#a6e3a1" stroke-width="0"/>
+<text x="919.5" y="284.5" fill="#11111b" text-anchor="middle" font-size="11" font-weight="bold">D</text>
+<text x="649" y="302" fill="#a6adc8" font-size="11">bootsd.resource,</text>
+<text x="649" y="317" fill="#a6adc8" font-size="11">nonvolatile.library</text>
+<rect x="640" y="342" width="292" height="40" rx="3" fill="#7f849c" fill-opacity="0.08" stroke="#7f849c" stroke-width="1.6" stroke-dasharray="4,3"/>
+<text x="649" y="360" fill="#a6adc8" font-weight="bold">SPI</text>
+<rect x="912" y="348" width="15" height="15" rx="2" fill="#7f849c" fill-opacity="1" stroke="#7f849c" stroke-width="0"/>
+<text x="919.5" y="359.5" fill="#11111b" text-anchor="middle" font-size="11" font-weight="bold">×</text>
+<text x="28" y="424" fill="#a6adc8" font-weight="bold">Accelerators</text>
+<rect x="28" y="432" width="292" height="66" rx="3" fill="#7f849c" fill-opacity="0.08" stroke="#7f849c" stroke-width="1.6" stroke-dasharray="4,3"/>
+<text x="37" y="450" fill="#a6adc8" font-weight="bold">Queue and Buffer Managers</text>
+<rect x="300" y="438" width="15" height="15" rx="2" fill="#7f849c" fill-opacity="1" stroke="#7f849c" stroke-width="0"/>
+<text x="307.5" y="449.5" fill="#11111b" text-anchor="middle" font-size="11" font-weight="bold">×</text>
+<text x="37" y="467" fill="#a6adc8" font-size="11">the Ethernet driver works</text>
+<text x="37" y="482" fill="#a6adc8" font-size="11">without them</text>
+<rect x="334" y="458" width="292" height="40" rx="3" fill="#7f849c" fill-opacity="0.08" stroke="#7f849c" stroke-width="1.6" stroke-dasharray="4,3"/>
+<text x="343" y="476" fill="#a6adc8" font-weight="bold">Crypto engine (SEC 4.2)</text>
+<rect x="606" y="464" width="15" height="15" rx="2" fill="#7f849c" fill-opacity="1" stroke="#7f849c" stroke-width="0"/>
+<text x="613.5" y="475.5" fill="#11111b" text-anchor="middle" font-size="11" font-weight="bold">×</text>
+<rect x="640" y="458" width="292" height="40" rx="3" fill="#7f849c" fill-opacity="0.08" stroke="#7f849c" stroke-width="1.6" stroke-dasharray="4,3"/>
+<text x="649" y="476" fill="#a6adc8" font-weight="bold">Pattern matcher, RAID engine</text>
+<rect x="912" y="464" width="15" height="15" rx="2" fill="#7f849c" fill-opacity="1" stroke="#7f849c" stroke-width="0"/>
+<text x="919.5" y="475.5" fill="#11111b" text-anchor="middle" font-size="11" font-weight="bold">×</text>
+<rect x="14" y="526" width="15" height="15" rx="2" fill="#89b4fa" fill-opacity="1" stroke="#89b4fa" stroke-width="0"/>
+<text x="21.5" y="537.5" fill="#11111b" text-anchor="middle" font-size="11" font-weight="bold">K</text>
+<text x="36" y="538" fill="#cdd6f4">kernel</text>
+<rect x="110" y="526" width="15" height="15" rx="2" fill="#a6e3a1" fill-opacity="1" stroke="#a6e3a1" stroke-width="0"/>
+<text x="117.5" y="537.5" fill="#11111b" text-anchor="middle" font-size="11" font-weight="bold">D</text>
+<text x="132" y="538" fill="#cdd6f4">driver or resource</text>
+<rect x="290" y="526" width="15" height="15" rx="2" fill="#f9e2af" fill-opacity="1" stroke="#f9e2af" stroke-width="0"/>
+<text x="297.5" y="537.5" fill="#11111b" text-anchor="middle" font-size="11" font-weight="bold">F</text>
+<text x="312" y="538" fill="#cdd6f4">set up by the firmware</text>
+<rect x="490" y="526" width="15" height="15" rx="2" fill="#7f849c" fill-opacity="1" stroke="#7f849c" stroke-width="0"/>
+<text x="497.5" y="537.5" fill="#11111b" text-anchor="middle" font-size="11" font-weight="bold">×</text>
+<text x="512" y="538" fill="#cdd6f4">no user found</text>
+<text x="14" y="566" fill="#a6adc8">Kernel 53.89. Tiles are grouped by function: this is not the layout of the chip, not to scale.</text>
+</svg>

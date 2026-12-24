@@ -7,7 +7,7 @@
 
 ## Overview
 
-Tables that connect release names, version.library numbers, kernel versions, SDK versions and the `V5x` marks in autodocs. The source for the first of them is the autodoc of version.library, which exists for this purpose. Dates with a story behind them are in [History](history.md); versions of all modules on one system are in [Module Versions](../15_references/module_versions.md).
+This article has the tables that connect release names, version.library numbers, kernel versions, SDK versions and the `V5x` marks in autodocs. The source for the first table is the autodoc of version.library, which exists for this purpose. Dates with a story behind them are in [History](history.md); versions of all modules on one system are in [Module Versions](../15_references/module_versions.md).
 
 The rule for programs comes first: **test the version of the library whose function you call, never the name of the release.** Since 2012, single components are updated through AmiUpdate between releases, so two systems with the same release name can have different modules.
 
@@ -28,16 +28,16 @@ The major number of a module says when its line was renewed, not in which releas
 
 | AmigaOS release | version.library | Date in the autodoc | Public release |
 |---|---|---|---|
-| 4.0 (Developer Pre-release) | 50.2 | 5/2003 | April to May 2004 |
+| 4.0 (Developer Pre-release) | 50.2 | 5/2003 | May 2004 (gone gold on 16 April) |
 | 4.0 Update 1 | 51.1 | 9/2004 | 10 October 2004 |
 | 4.0 Update 4 | 51.4 | 12/2005 | 8 February 2006 |
 | 4.0 for Classic ("Update 4 (CyberStormPPC/BlizzardPPC)") | 52.2 | 10/2007 | 30 November 2007 |
-| 4.1 | 53.1 | 12/2008 | August or September 2008 |
+| 4.1 | 53.1 | 12/2008 | August or early September 2008 |
 | 4.1 Update 1 | 53.2 | 12/2009 | 14 January 2010 |
 | 4.1 Update 2 | 53.3; Classic disc: 53.2 `[RE]` | 1/2011 | 30 April 2010 |
 | 4.1 Update 3 | 53.7 | 8/2011 | 29 August 2011 |
 | 4.1 Update 4 | 53.8 | 9/2011 | 22 December 2011 |
-| 4.1 Update 5 | 53.10 | 1/2012 | 28 January 2012 (X1000), 16 August 2012 |
+| 4.1 Update 5 | 53.10 | 1/2012 | January 2012 (X1000), 16 August 2012 |
 | 4.1 Update 6 | 53.11 | 10/2012 | 30 November 2012 |
 | 4.1 Updates 7 and 8 | 53.12, 53.13 | 1/2014, 9/2014 | not released |
 | 4.1 Final Edition | 53.14 | 10/2014 | 18 December 2014 |
@@ -122,7 +122,7 @@ A mark with a revision, such as V53.72, is exact. A mark without one, such as V5
 | intuition | V50 | most new calls, among them BOOPSI calls as methods |
 | | V54 | menus from `menuclass`; built-in iconification V54.31 |
 | utility | V51 | `ClearMem()`, `MoveMem()` |
-| | V53 | splay trees, `Strlen()` |
+| | V53 | `CreateSplayTree()` V53.2 (the other splay tree functions are marked V50), `Strlen()` V53.4 |
 | | V54 | UTF-8 and UCS-4; `SortList()` V54.2 |
 
 *`[AutoDoc]` of the library in SDK 54.25. FE Update 1 lacks the exec and dos functions of the V54 rows and `SortList()` `[Live]`, and with intuition 54.26 also the iconification, which intuition 54.28 of FE Update 2 cannot have either `[Inferred]` from the version. FE Update 3 has slots for all functions of the exec, dos and utility rows; FE Update 2 has them without `SetTaskAffinity()` and `SubLock()` `[Live]`.*
@@ -133,19 +133,19 @@ On the X5000 with Final Edition Update 1 a program can therefore use everything 
 
 | SDK | Date | Belongs to |
 |---|---|---|
-| on the CD, V50 headers | April 2004 | Developer Pre-release |
+| on the CD, V50 headers | May 2004 | Developer Pre-release |
 | 51.15 | 5 August 2005 | Update 3 of 4.0 |
 | 51.22 | 10 April 2006 | Update 4 of 4.0 |
 | 53.13 | 26 January 2009 | 4.1 |
 | 53.15 | 21 August 2009 | 4.1; alignment fixes for the 440EP |
 | 53.20 | 3 March 2010 (file date) | |
 | 53.24 | 12 October 2013 (version file: 11.10.2013) | last SDK before the Final Edition |
-| 53.30 | 30 August 2015 (version file: 5.9.2015) | Final Edition; see [What SDK 53.30 Changed](../12_toolchain/sdk_layout.md#what-sdk-5330-changed) |
+| 53.30 | 6 September 2015 (file date; version file: 5.9.2015). The SDK was announced on 30 August; its first download was probably 53.29 of 10.8.2015 `[Inferred]` from the release notes | Final Edition; see [What SDK 53.30 Changed](../12_toolchain/sdk_layout.md#what-sdk-5330-changed) |
 | 53.34 | 25 December 2021 (file date; version file: 15.12.2021) | includes SDK parts of Updates 1 and 2, execsg SDK 54.26, dos SDK 54.117 |
 | 54.16 | 4 October 2022 (file date; version file: 22.8.2022) | execsg SDK 54.31, dos SDK 54.120 |
-| 54.25 | 14 June 2026 (its version file says 12.6.2026) | Update 3: execsg SDK 54.32, dos SDK 54.136 |
+| 54.25 | 14 June 2026 (announcement; file date 13 June, version file 12.6.2026) | Update 3: execsg SDK 54.32, dos SDK 54.136 |
 
-*`[Web]` (Hyperion: [2005](https://www.hyperion-entertainment.com/index.php/news/36-amigaos-4x/73-updated-sdk-available-for-amigaos-40-developer-pre-release), [2006](https://www.hyperion-entertainment.com/index.php/news/36-amigaos-4x/69-amigaos-40-sdk-available-for-download), [January 2009](https://www.hyperion-entertainment.com/index.php/news/36-amigaos-4x/105-new-amigaos-41-sdk-available), [August 2009](https://www.hyperion-entertainment.com/index.php/news/36-amigaos-4x/133-amigaos-41-sdk-available-for-download), [2015](https://www.hyperion-entertainment.com/index.php/news/36-amigaos-4x/163-aos4fe-sdk), [current](https://www.hyperion-entertainment.com/index.php/downloads?view=files&parent=30) and [older downloads](https://www.hyperion-entertainment.com/index.php/downloads?view=files&parent=31); [SDK Release Notes](https://wiki.amigaos.net/wiki/SDK_Release_Notes))*
+*`[Web]` (Hyperion: [2005](https://www.hyperion-entertainment.com/index.php/news/36-amigaos-4x/73-updated-sdk-available-for-amigaos-40-developer-pre-release), [2006](https://www.hyperion-entertainment.com/index.php/news/36-amigaos-4x/69-amigaos-40-sdk-available-for-download), [January 2009](https://www.hyperion-entertainment.com/index.php/news/36-amigaos-4x/105-new-amigaos-41-sdk-available), [August 2009](https://www.hyperion-entertainment.com/index.php/news/36-amigaos-4x/133-amigaos-41-sdk-available-for-download), [2015](https://www.hyperion-entertainment.com/index.php/news/36-amigaos-4x/163-aos4fe-sdk), [2026](https://www.hyperion-entertainment.com/index.php/news/36-amigaos-4x), [current](https://www.hyperion-entertainment.com/index.php/downloads?view=files&parent=30) and [older downloads](https://www.hyperion-entertainment.com/index.php/downloads?view=files&parent=31); [SDK Release Notes](https://wiki.amigaos.net/wiki/SDK_Release_Notes))*
 
 The parts of an SDK have versions of their own. SDK 54.25 says `execsg_sdk 54.32 (26.10.2023)` and documents a function of V54.48; `dos_sdk 54.136 (24.9.2025)` describes a library newer than any 53.x `[SDK]`. The number of the SDK is not the number of the system it runs on.
 

@@ -17,7 +17,7 @@ For cards from Southern Islands on, use [Warp3D Nova](warp3d_nova.md) or [OpenGL
 
 ## From 3.x to AmigaOS 4
 
-Warp3D was written for 68k Amigas in 1998, and the API carries that age visibly:
+Warp3D was written in 1998 for Classic Amigas ([history](3d_overview.md#why-there-are-two-generations)), and the API carries that age visibly:
 
 - Structures are packed to 2-byte alignment, as a 68k compiler would lay them out. The header forces this with `#pragma pack(2)` on PowerPC [SDK warp3d/warp3d.h]. Do not copy the declarations into your own header without the pragma.
 - `W3D_Bool` is a `short`, not a `BOOL`.
@@ -32,7 +32,7 @@ The API grew in levels. The Autodocs mark functions with the level that introduc
 | V1 | context, state, textures, single primitives (`W3D_DrawTriangle()`, fans, strips), depth and stencil buffers |
 | V2 | driver enumeration: `W3D_GetDrivers()`, `W3D_QueryDriver()`, `W3D_RequestMode()` |
 | V3 | `W3D_BestModeID()` |
-| V4 | vertex arrays: `W3D_VertexPointer()`, `W3D_ColorPointer()`, `W3D_TexCoordPointer()`, `W3D_DrawArray()`, `W3D_DrawElements()` |
+| V4 (2001, before AmigaOS 4) | vertex arrays: `W3D_VertexPointer()`, `W3D_ColorPointer()`, `W3D_TexCoordPointer()`, `W3D_DrawArray()`, `W3D_DrawElements()` |
 | V5 | multitexturing: `W3D_SetTextureBlend()`; `W3D_InterleavedArray()`, `W3D_ClearBuffers()`, fog coordinates, working stencil buffers |
 
 All of it is present in the library that ships with AmigaOS 4 [AutoDoc warp3d.doc]. New code should use the V4 and V5 functions; the single-primitive calls cannot use more than one texture, because `W3D_Vertex` has room for one set of texture coordinates only.
@@ -55,7 +55,7 @@ graph TD
 
 The front end selects one **hardware driver** for each context. The driver is a library of its own in `LIBS:Warp3D/HWdrivers/`, with an interface of type `W3DHWIFace` that only Warp3D uses; the context keeps the pointer in `DriverIFace` [SDK warp3d/warp3d.h]. A second driver class in `LIBS:Warp3D/GFXdrivers/` connects Warp3D to the graphics system, so that both agree about bitmaps and video memory [UserDoc:Warp3D, Web]. The drivers on the reference volume are listed in [3D overview](3d_overview.md#what-is-installed-on-the-reference-system).
 
-The 2D driver keeps working on the same card. Both sides feed one GPU, which explains the lock described below. On the R200 there is no command ring: the packets of a MiniGL game reached the card through a copy loop in ATIRadeon.chip that fills the [command FIFO](../06_graphics/graphics_drivers.md#how-the-driver-talks-to-the-chip) [RE: x5000-emu, `docs/qemu-patches.md` §3.152]. W3D_R200 itself writes the surface registers around texture uploads [RE: W3D_R200.library 53.30; x5000-emu, `docs/qemu-patches.md` §3.55].
+The 2D driver keeps working on the same card. Both sides feed one graphics processing unit (GPU), which explains the lock described below. On the R200 there is no command ring: the packets of a MiniGL game reached the card through a copy loop in ATIRadeon.chip that fills the [command FIFO](../06_graphics/graphics_drivers.md#how-the-driver-talks-to-the-chip) [RE: x5000-emu, `docs/qemu-patches.md` §3.152]. W3D_R200 itself writes the surface registers around texture uploads [RE: W3D_R200.library 53.30; x5000-emu, `docs/qemu-patches.md` §3.55].
 
 ---
 
@@ -259,7 +259,7 @@ Every draw call costs CPU time in Warp3D and in the driver. A profile of GLQuake
 
 `W3D_AllocTexObj()` describes an image, it does not necessarily copy it. The image, its format, width and height are mandatory, and both sides must be powers of two [AutoDoc warp3d.doc/W3D_AllocTexObj]. The pointer you pass is considered locked until `W3D_FreeTexObj()` or `W3D_UpdateTexImage()`.
 
-**Mipmaps.** `W3D_ATO_MIPMAP` is a bit mask of the levels that Warp3D shall generate, with bit 0 standing for level 1. The other levels come from `W3D_ATO_MIPMAPPTRS`, a NULL-terminated array. Zero means that you supply all of them. Compressed formats cannot be generated. The Autodoc also says "bit n to level n-1" in the same paragraph, but its worked example settles it: for a 128x128 texture with levels 3 and 5 supplied, the mask is 0x6B, which has exactly bits 2 and 4 clear. Bit n is level n+1.
+**Mipmaps.** `W3D_ATO_MIPMAP` is a bit mask of the levels that Warp3D is to generate, with bit 0 standing for level 1. The other levels come from `W3D_ATO_MIPMAPPTRS`, a NULL-terminated array. Zero means that you supply all of them. Compressed formats cannot be generated. The Autodoc also says "bit n to level n-1" in the same paragraph, but its worked example settles it: for a 128x128 texture with levels 3 and 5 supplied, the mask is 0x6B, which has exactly bits 2 and 4 clear. Bit n is level n+1.
 
 **Video memory.** With `W3D_AUTOTEXMANAGEMENT`, Warp3D uploads on demand and evicts the least recently used texture. Without it, you call `W3D_UploadTexture()` and `W3D_ReleaseTexture()` yourself, and a draw call fails with `W3D_TEXNOTRESIDENT`. Allocate the depth buffer **before** textures go to the card; otherwise video memory can be too fragmented for it [AutoDoc warp3d.doc/W3D_AllocZBuffer].
 

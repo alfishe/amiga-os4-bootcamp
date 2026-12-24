@@ -67,8 +67,8 @@ DSISR: 00000000  DAR: 0000000E
 ```
 
 - **Guru Meditation 80000003** is `ACPU_AddressErr`, the number for every bad access [SDK: `exec/alerts.h`]. It adds nothing to the exception type. Other numbers come from `Alert()` and are listed in the header.
-- **DSI**: a load or store failed. The address that was accessed is **DAR**, *not* the "on address" of the window, which is the instruction.
-- **ISI**: the processor could not fetch an instruction. The program jumped to a wrong place, and IP is that place.
+- **DSI** (data storage interrupt): a load or store failed. The address that was accessed is **DAR**, *not* the "on address" of the window, which is the instruction.
+- **ISI** (instruction storage interrupt): the processor could not fetch an instruction. The program jumped to a wrong place, and IP is that place.
 
 The value of DAR (or of IP for an ISI) usually gives the cause away:
 
@@ -103,7 +103,7 @@ The report of 54.30 depends on the machine `[Live]`, emulated:
 | Machine | Reason registers in the report | Extra parts |
 |---|---|---|
 | Pegasos II (G4) | DSISR and DAR; the text "Access was a store operation" was right for a store (DSISR 42000000) | `V0` to `V31`, VSCR, VRSAVE |
-| Sam460ex | ESR and DEAR | registers of critical and machine check exceptions, all entries of the TLB |
+| Sam460ex | ESR and DEAR | registers of critical and machine check exceptions, all entries of the TLB (translation lookaside buffer) |
 
 So decide with the marked line of the disassembly, the register dump and DAR:
 
@@ -153,7 +153,7 @@ ppc-amigaos-addr2line -f -e program.debug 0x10007a4 # 0x010000b4 + 0x6F0, see be
 - For **ip**, add offset + 4; with 54.x and "section 0", offset + 0x24.
 - For **lr and the stack trace**, add only the offset; with 54.x and "section 0", offset + 0x20. These are return addresses: they point behind the call. The missing 4 bytes lead to the call instruction itself, which is the line you want. In the test program below, 0x10007a4 gave `bt.c:20`, the call, and 0x10007a8 gave `bt.c:21`.
 
-The picture shows why these are not four rules but one. The log uses a ruler that is shifted by a fixed amount. For lr, reading the wrong ruler happens to do the step back to the call that you need anyway.
+The picture shows why these are not four rules but one. The log counts from an origin that is shifted by a fixed amount. For lr, the shifted number happens to contain the step back to the call that you need anyway.
 
 <img src="assets/crash_log_offset_shift.svg" width="940" alt="The log prints 0x6F0 for the instruction at offset 0x6F4: adding 4 gives the instruction itself, adding nothing gives the call before it; with section 0 of a 54.x kernel the shift is 0x24">
 

@@ -9,7 +9,7 @@
 
 A program filled a small window without a pause: 246,000 times in one second. The visible screen changed 29 times. Not 60, although the display ran at 60 Hz and `WaitTOF()` returned every 16.7 ms [Live, emulated card].
 
-The reason is not a slow GPU. A composited screen has a task of its own, `compose.task`, that copies window contents to the screen at a pace it sets itself. In the default setting it waits twice in each round: once for a timer of 1/60 second, then for the next vertical blank. On a 60 Hz display the two waits do not fit into one frame, so it takes two.
+The reason is not a slow graphics processing unit (GPU). A composited screen has a task of its own, `compose.task`, that copies window contents to the screen at a pace it sets itself. In the default setting it waits twice in each round: once for a timer of 1/60 second, then for the next vertical blank. On a 60 Hz display the two waits do not fit into one frame, so it takes two.
 
 This article follows one drawing call through that machinery: which step runs in which task, which locks are involved, and why a half-finished picture can become visible. The composition itself, with its operators and surfaces, is in [Compositing](compositing.md); the libraries on the way are in [Graphics Stack](graphics_stack.md).
 
@@ -171,6 +171,36 @@ right half visible 33 to 34 ms after it was drawn
 ```
 
 [Live: both systems, six trials each] `LockLayer()` protects a layer against other tasks that draw or move it. **It does not hold back the compositor.** Holding the lock of another window, or `LockLayerInfo()`, did not delay the update either [Live].
+
+```mermaid
+sequenceDiagram
+    participant P as Program
+    participant S as Window surface
+    participant T as compose.task
+    participant F as Screen bitmap
+    alt drawn in two steps under a lock
+        P->>S: LockLayer()
+        activate S
+        P->>S: RectFill(), left half
+        T->>S: read, without asking for the layer lock
+        T->>F: BltBitMap()
+        Note over F: left half new,<br/>right half old
+        P->>S: RectFill(), right half
+        P->>S: UnlockLayer()
+        deactivate S
+        T->>S: read in the next round
+        T->>F: BltBitMap()
+        Note over F: complete
+    else prepared off-screen
+        P->>P: draw off-screen
+        P->>S: one BltBitMapRastPort()
+        T->>S: read
+        T->>F: BltBitMap()
+        Note over F: complete at once
+    end
+```
+
+The bar is the time in which the program holds the layer lock. The back buffer is left out. The upper half follows the measurement above; the lower half is [Inferred] from the same mechanism.
 
 So a window that is erased and then drawn again in many steps can flicker, even with a surface of its own. The solution is the old one: draw into an off-screen bitmap and transfer it with a single call.
 

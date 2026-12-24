@@ -61,11 +61,15 @@ Read from guest memory `[Live]` exec 53.89, emulated X5000 with 2 GiB:
 | 0xE0000000–0xEFFFFFFF | kernel heap: slab caches, task contexts | |
 | 0xFE000000–0xFEFFFFFF | processor configuration space | |
 
-The primary and the executable heap have the same ranges on the emulated Pegasos II and Sam460ex (54.30). The kernel heap has it on the Pegasos II; on the Sam460ex it is 0xF0000000–0xFFFFFFFF. **Classic is different:** primary heap 0x20000000–0x3FFFFFFF, only 512 MiB; executable heap 0x10000000–0x1FFFFFFF, 256 MiB; kernel heap 0xC0000000–0xC7FFFFFF `[Live]` (boot log).
+The primary and the executable heap have the same ranges on the emulated Pegasos II and Sam460ex (54.30). The kernel heap has it on the Pegasos II; on the Sam460ex it is 0xF0000000–0xFFFFFFFF. **Classic is different:** primary heap 0x20000000–0x3FFFFFFF, only 512 MiB; executable heap 0x10000000–0x1FFFFFFF, 256 MiB; kernel heap 0xC0000000–0xC7FFFFFF, 128 MiB `[Live]` (boot log).
 
 The three interceptors are a trap for old software. No memory exists at the addresses of the custom chips, but the areas have a fault handler of their own `[Live]` `[RE]`, so an access can be recognized. What the handler does with it was not examined.
 
-The two heaps together are 1.75 GiB of address space, shared by all programs. This, and not the amount of RAM, is the limit on a machine with more memory.
+<img src="assets/heaps_native_and_classic.svg" width="960" alt="Two address spaces of 4 GiB to scale. X5000 and Pegasos II: primary heap of 1.5 GiB, executable heap of 256 MiB above it, kernel heap of 256 MiB at 0xE0000000. Classic: executable heap of 256 MiB, primary heap of 512 MiB above it, kernel heap of 128 MiB at 0xC0000000.">
+
+*Ranges of the three heaps `[Live]`: X5000 with exec 53.89, Pegasos II with 54.30, Classic with 53.70, all emulated. The Kickstart region below 0x10000000 is drawn in [Kernel Cold Start](../02_boot/kernel_coldstart.md).*
+
+The primary and the executable heap together are 1.75 GiB of address space, 768 MiB on Classic, shared by all programs. This, and not the amount of RAM, is the limit on a machine with more memory.
 
 ---
 
@@ -73,21 +77,15 @@ The two heaps together are 1.75 GiB of address space, shared by all programs. Th
 
 The e5500 core has no hardware that searches a page table. When the Translation Lookaside Buffer (TLB) has no entry for an address, the processor raises an exception and the kernel supplies one. ExecSG on this machine uses the simplest table that is possible: one flat array for the whole 4 GiB address space, 2^20 entries of 8 bytes, 8 MiB in total, at 0x01000000 `[Live]` (x5000-emu, `docs/os4-internals.md` §2.2).
 
-The meaning of the bits follows from the TLB miss handler, which copies them into the MMU assist registers (MAS) `[RE]` exec 53.89, `kernel.debug` link address 0x010013F8. Values are written with bit value `1<<n`, not in PowerPC numbering:
+The meaning of the bits follows from the TLB miss handler, which copies them into the MMU assist registers (MAS) `[RE]` exec 53.89, `kernel.debug` link address 0x010013F8. Bits are numbered by value, `1<<n`, not in PowerPC numbering.
 
-```text
- entry address = 0x01000000 + (virtual address >> 12) * 8
+<img src="assets/page_table_entry_bits.svg" width="980" alt="Bit fields of the two words of a page table entry. Word 0: physical page in bits 31 to 12, six rights in bits 5 to 0. Word 1: physical address bits 35 to 32 in bits 31 to 28, cache attributes W, I, M, G in bits 4 to 1, invalid in bit 0. Below each word, the bits of entries that were found.">
 
- word 0   0xFFFFF000   physical page, address bits 31..12        → MAS3
-          0x0000003F   rights: 01 super read     02 user read
-                               04 super write    08 user write
-                               10 super execute  20 user execute
+*Fields `[RE]` exec 53.89, the TLB miss handler; examples `[Live]`, emulated X5000, from the table below. "Not examined" means that the use of these bits was not looked into.*
 
- word 1   0xF0000000   physical address bits 35..32               → MAS7
-          0x0000001E   10 write-through  08 cache-inhibited       → MAS2
-                       04 coherent       02 guarded
-          0x00000001   1 = entry is invalid: go to the fault handler
-```
+The entry for an address is at `0x01000000 + (address >> 12) * 8`. Word 0 goes to MAS3 as a whole: the physical page, address bits 31 to 12 (mask 0xFFFFF000), and the rights (mask 0x3F). Word 1 holds the physical address bits 35 to 32 (mask 0xF0000000, to MAS7), the cache attributes (mask 0x1E, to MAS2) and the invalid bit `[RE]` exec 53.89.
+
+The rights are 0x01 supervisor read, 0x02 user read, 0x04 supervisor write, 0x08 user write, 0x10 supervisor execute and 0x20 user execute. In word 1, 0x10 is write-through, 0x08 cache-inhibited, 0x04 coherent, 0x02 guarded and 0x01 invalid.
 
 The handler tests the lowest bit of word 1 first. If it is set, control passes to the data storage exception at vector 0x300 and nothing is loaded into the TLB. A page can therefore keep its old physical address and rights in word 0 and still be inaccessible. [Live Inspection](../13_diagnostics/live_inspection.md#translating-by-hand) shows the walk for one address as a picture.
 
@@ -104,7 +102,7 @@ Entries as found `[Live]`:
 | Processor configuration space | 0x0F | 0xA | cache-inhibited, guarded |
 | Page 0, guard pages | any | 0x1 | invalid |
 
-The supervisor-only entries are one block of 202 MiB (51,744 pages) in the primary heap. Its first page holds an SFS root block, and its address is stored next to the base of diskcache.library `[Live]`. Programs cannot read cached disk blocks directly.
+The supervisor-only entries are one block of 202 MiB (51,744 pages) in the primary heap. Its first page holds a root block of the SmartFilesystem (SFS), and its address is stored next to the base of diskcache.library `[Live]`. Programs cannot read cached disk blocks directly.
 
 There is one table, and a task switch does not change it. That is the technical form of "one address space".
 
@@ -156,7 +154,7 @@ Three policies decide when physical pages are taken:
 
 ### The Access Policy Is Broken
 
-`Map()` walks the pages of the window. For a page that does not exist yet, it allocates one **only if the policy is DELAYED**; otherwise it continues with the NULL pointer and stores to offset 12 of it `[RE]` `kernel.debug` 53.89, link addresses 0x01072018–0x01072024 and 0x01071FD0. The same path is in 54.30 (0x010906B4 to 0x010904D4) and in 54.57 (0x010AF4D4 to 0x010AF2F4) `[RE]`. With 53.89, a test program that tried all three policies in turn died there: DSI exception, address 0x0000000C, inside the kernel, in supervisor mode `[Live]`. The output of the program was lost, so the policy in use at that moment is concluded from the code `[Inferred]`. With 54.57 each policy ran alone, and only `EXTMEMPOLICY_ACCESS` died, at the same address 0x0000000C `[Live]`. Use DELAYED. See [K4](../13_diagnostics/known_defects.md#k4-extended-memory-policies).
+`Map()` walks the pages of the window. For a page that does not exist yet, it allocates one **only if the policy is DELAYED**; otherwise it continues with the NULL pointer and stores to offset 12 of it `[RE]` `kernel.debug` 53.89, link addresses 0x01072018–0x01072024 and 0x01071FD0. The same path is in 54.30 (0x010906B4 to 0x010904D4) and in 54.57 (0x010AF4D4 to 0x010AF2F4) `[RE]`. With 53.89, a test program that tried all three policies in turn died there: DSI exception (data storage interrupt), address 0x0000000C, inside the kernel, in supervisor mode `[Live]`. The output of the program was lost, so the policy in use at that moment is concluded from the code `[Inferred]`. With 54.57 each policy ran alone, and only `EXTMEMPOLICY_ACCESS` died, at the same address 0x0000000C `[Live]`. Use DELAYED. See [K4](../13_diagnostics/known_defects.md#k4-extended-memory-policies).
 
 ### No Page Left: Not Checked Either
 
@@ -164,7 +162,7 @@ If the page backend has no page, `Map()` under DELAYED and the function that all
 
 ### Example: A 256 MiB Object Through a 1 MiB Window
 
-The program writes one word into two distant places of the object, then maps the first place again to show that the data survived. It was run on the emulated X5000 `[Live]`. `IExec` comes from the startup code.
+The program writes one word into two distant places of the object, then maps the second place again to show that the data survived. It was run on the emulated X5000 `[Live]`. `IExec` comes from the startup code.
 
 ```c
 #include <stdio.h>
@@ -232,11 +230,15 @@ read back 0x22222222 at 0xe00000
 
 `Unmap()` gives back addresses, not memory. The pages stay with the object until `FreeSysObject()`.
 
+<img src="assets/extended_memory_window.svg" width="980" alt="Three steps. Map() at offset 0 gives 1 MiB of pages a window in the address space. After Unmap() the window is gone and the pages remain. Map() at offset 200 MiB adds another 1 MiB of pages.">
+
+*The two windows of the example, policy DELAYED. Sizes from its output, emulated X5000 `[Live]`.*
+
 ### Rules for Windows
 
 - Base address and offset must be multiples of the page size `[AutoDoc]`. Pass NULL as the base and let exec choose.
 - An address that you pass is only a wish: if it is not free, exec moves the window. With `EXTMEMF_FAIL_UNAVAIL` the call returns NULL instead `[AutoDoc]`. Always test the result, and use only the address that `Map()` returns.
-- **Do not hand a window to anything that does DMA.** The autodoc explicitly includes device I/O and dos.library calls like `Read()` `[AutoDoc]`. Read into a normal buffer and copy.
+- **Do not hand a window to anything that does DMA (direct memory access).** The autodoc explicitly includes device I/O and dos.library calls like `Read()` `[AutoDoc]`. Read into a normal buffer and copy.
 - The address may lie anywhere. Windows were mapped at 0x00010000 and at 0xF8020000 `[Live]`, outside both heaps and also above 2 GiB. Code that treats a pointer as a signed integer fails here.
 - A second window onto pages that are mapped already returned NULL, both with and without `EXTMEMF_READONLY` `[Live]`. Do not use two windows as an alias of the same data.
 - `TypeOfMem()` returns 0 for a window `[Live]`.

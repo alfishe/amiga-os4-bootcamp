@@ -1,0 +1,91 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 560" font-family="'Menlo','Consolas','Courier New',monospace" font-size="12">
+<title>The BOOPSI class tree</title>
+<desc>Tree from rootclass. The classes built into Intuition are single boxes. 28 gadget classes on disk are below gadgetclass, 7 image classes below imageclass and 4 other classes directly below rootclass.</desc>
+<rect x="0" y="0" width="960" height="560" rx="6" fill="#1e1e2e"/>
+<text x="480.0" y="28.0" text-anchor="middle" font-size="15" font-weight="bold" fill="#cdd6f4">What a class inherits from: 18 classes in Intuition, 39 on disk</text>
+<rect x="24.0" y="50.0" width="130.0" height="26.0" rx="4" fill="#f9e2af" fill-opacity="0.28" stroke="#f9e2af" stroke-width="1.5"/>
+<text x="34.0" y="67.0" text-anchor="start" font-size="12" font-weight="bold" fill="#cdd6f4">rootclass</text>
+<line x1="89.0" y1="76.0" x2="89.0" y2="96.0" stroke="#a6adc8" stroke-width="1.5"/>
+<line x1="44.0" y1="96.0" x2="760.0" y2="96.0" stroke="#a6adc8" stroke-width="1.5"/>
+<rect x="24.0" y="110.0" width="350.0" height="26.0" rx="4" fill="#89b4fa" fill-opacity="0.28" stroke="#89b4fa" stroke-width="1.5"/>
+<text x="34.0" y="127.0" text-anchor="start" font-size="12" font-weight="bold" fill="#cdd6f4">gadgetclass</text>
+<line x1="44.0" y1="96.0" x2="44.0" y2="110.0" stroke="#a6adc8" stroke-width="1.5"/>
+<rect x="60.0" y="156.0" width="314.0" height="26.0" rx="4" fill="#89b4fa" fill-opacity="0.28" stroke="#89b4fa" stroke-width="1.5"/>
+<text x="70.0" y="173.0" text-anchor="start" font-size="12" fill="#cdd6f4">buttongclass</text>
+<rect x="96.0" y="192.0" width="278.0" height="26.0" rx="4" fill="#89b4fa" fill-opacity="0.28" stroke="#89b4fa" stroke-width="1.5"/>
+<text x="106.0" y="209.0" text-anchor="start" font-size="12" fill="#cdd6f4">frbuttonclass</text>
+<line x1="78.0" y1="182.0" x2="78.0" y2="205.0" stroke="#a6adc8" stroke-width="1.5"/>
+<line x1="78.0" y1="205.0" x2="96.0" y2="205.0" stroke="#a6adc8" stroke-width="1.5"/>
+<rect x="60.0" y="228.0" width="314.0" height="26.0" rx="4" fill="#89b4fa" fill-opacity="0.28" stroke="#89b4fa" stroke-width="1.5"/>
+<text x="70.0" y="245.0" text-anchor="start" font-size="12" fill="#cdd6f4">propgclass</text>
+<rect x="60.0" y="264.0" width="314.0" height="26.0" rx="4" fill="#89b4fa" fill-opacity="0.28" stroke="#89b4fa" stroke-width="1.5"/>
+<text x="70.0" y="281.0" text-anchor="start" font-size="12" fill="#cdd6f4">scrollergclass</text>
+<rect x="60.0" y="300.0" width="314.0" height="26.0" rx="4" fill="#89b4fa" fill-opacity="0.28" stroke="#89b4fa" stroke-width="1.5"/>
+<text x="70.0" y="317.0" text-anchor="start" font-size="12" fill="#cdd6f4">strgclass</text>
+<rect x="60.0" y="336.0" width="314.0" height="26.0" rx="4" fill="#89b4fa" fill-opacity="0.28" stroke="#89b4fa" stroke-width="1.5"/>
+<text x="70.0" y="353.0" text-anchor="start" font-size="12" fill="#cdd6f4">groupgclass</text>
+<rect x="60.0" y="372.0" width="314.0" height="142.0" rx="4" fill="#89b4fa" fill-opacity="0.12" stroke="#89b4fa" stroke-width="1.5" stroke-dasharray="5,4"/>
+<text x="70.0" y="389.0" text-anchor="start" font-size="12" font-weight="bold" fill="#cdd6f4">28 gadget classes on disk</text>
+<text x="70.0" y="406.0" text-anchor="start" font-size="11" fill="#a6adc8">button, checkbox, chooser, clicktab,</text>
+<text x="70.0" y="422.0" text-anchor="start" font-size="11" fill="#a6adc8">colorwheel, datebrowser, diffview, fuelgauge,</text>
+<text x="70.0" y="438.0" text-anchor="start" font-size="11" fill="#a6adc8">getcolor, getfile, getfont, getscreenmode,</text>
+<text x="70.0" y="454.0" text-anchor="start" font-size="11" fill="#a6adc8">gradientslider, integer, layout, listbrowser,</text>
+<text x="70.0" y="470.0" text-anchor="start" font-size="11" fill="#a6adc8">palette, partition, radiobutton, scroller,</text>
+<text x="70.0" y="486.0" text-anchor="start" font-size="11" fill="#a6adc8">sketchboard, slider, space, speedbar, string,</text>
+<text x="70.0" y="502.0" text-anchor="start" font-size="11" fill="#a6adc8">tapedeck, texteditor, virtual</text>
+<line x1="40.0" y1="136.0" x2="40.0" y2="389.0" stroke="#a6adc8" stroke-width="1.5"/>
+<line x1="40.0" y1="169.0" x2="60.0" y2="169.0" stroke="#a6adc8" stroke-width="1.5"/>
+<line x1="40.0" y1="241.0" x2="60.0" y2="241.0" stroke="#a6adc8" stroke-width="1.5"/>
+<line x1="40.0" y1="277.0" x2="60.0" y2="277.0" stroke="#a6adc8" stroke-width="1.5"/>
+<line x1="40.0" y1="313.0" x2="60.0" y2="313.0" stroke="#a6adc8" stroke-width="1.5"/>
+<line x1="40.0" y1="349.0" x2="60.0" y2="349.0" stroke="#a6adc8" stroke-width="1.5"/>
+<line x1="40.0" y1="389.0" x2="60.0" y2="389.0" stroke="#a6adc8" stroke-width="1.5"/>
+<rect x="396.0" y="110.0" width="312.0" height="26.0" rx="4" fill="#94e2d5" fill-opacity="0.28" stroke="#94e2d5" stroke-width="1.5"/>
+<text x="406.0" y="127.0" text-anchor="start" font-size="12" font-weight="bold" fill="#cdd6f4">imageclass</text>
+<line x1="416.0" y1="96.0" x2="416.0" y2="110.0" stroke="#a6adc8" stroke-width="1.5"/>
+<rect x="432.0" y="156.0" width="276.0" height="26.0" rx="4" fill="#94e2d5" fill-opacity="0.28" stroke="#94e2d5" stroke-width="1.5"/>
+<text x="442.0" y="173.0" text-anchor="start" font-size="12" fill="#cdd6f4">frameiclass</text>
+<rect x="432.0" y="192.0" width="276.0" height="26.0" rx="4" fill="#94e2d5" fill-opacity="0.28" stroke="#94e2d5" stroke-width="1.5"/>
+<text x="442.0" y="209.0" text-anchor="start" font-size="12" fill="#cdd6f4">fillrectclass</text>
+<rect x="432.0" y="228.0" width="276.0" height="26.0" rx="4" fill="#94e2d5" fill-opacity="0.28" stroke="#94e2d5" stroke-width="1.5"/>
+<text x="442.0" y="245.0" text-anchor="start" font-size="12" fill="#cdd6f4">itexticlass</text>
+<rect x="432.0" y="264.0" width="276.0" height="26.0" rx="4" fill="#94e2d5" fill-opacity="0.28" stroke="#94e2d5" stroke-width="1.5"/>
+<text x="442.0" y="281.0" text-anchor="start" font-size="12" fill="#cdd6f4">sysiclass</text>
+<rect x="432.0" y="300.0" width="276.0" height="26.0" rx="4" fill="#94e2d5" fill-opacity="0.28" stroke="#94e2d5" stroke-width="1.5"/>
+<text x="442.0" y="317.0" text-anchor="start" font-size="12" fill="#cdd6f4">gaugeiclass</text>
+<rect x="432.0" y="336.0" width="276.0" height="62.0" rx="4" fill="#94e2d5" fill-opacity="0.12" stroke="#94e2d5" stroke-width="1.5" stroke-dasharray="5,4"/>
+<text x="442.0" y="353.0" text-anchor="start" font-size="12" font-weight="bold" fill="#cdd6f4">7 image classes on disk</text>
+<text x="442.0" y="370.0" text-anchor="start" font-size="11" fill="#a6adc8">bevel, bitmap, drawlist, filler,</text>
+<text x="442.0" y="386.0" text-anchor="start" font-size="11" fill="#a6adc8">glyph, label, penmap</text>
+<line x1="412.0" y1="136.0" x2="412.0" y2="353.0" stroke="#a6adc8" stroke-width="1.5"/>
+<line x1="412.0" y1="169.0" x2="432.0" y2="169.0" stroke="#a6adc8" stroke-width="1.5"/>
+<line x1="412.0" y1="205.0" x2="432.0" y2="205.0" stroke="#a6adc8" stroke-width="1.5"/>
+<line x1="412.0" y1="241.0" x2="432.0" y2="241.0" stroke="#a6adc8" stroke-width="1.5"/>
+<line x1="412.0" y1="277.0" x2="432.0" y2="277.0" stroke="#a6adc8" stroke-width="1.5"/>
+<line x1="412.0" y1="313.0" x2="432.0" y2="313.0" stroke="#a6adc8" stroke-width="1.5"/>
+<line x1="412.0" y1="353.0" x2="432.0" y2="353.0" stroke="#a6adc8" stroke-width="1.5"/>
+<rect x="740.0" y="110.0" width="196.0" height="26.0" rx="4" fill="#cba6f7" fill-opacity="0.28" stroke="#cba6f7" stroke-width="1.5"/>
+<text x="750.0" y="127.0" text-anchor="start" font-size="12" fill="#cdd6f4">icclass</text>
+<rect x="776.0" y="146.0" width="160.0" height="26.0" rx="4" fill="#cba6f7" fill-opacity="0.28" stroke="#cba6f7" stroke-width="1.5"/>
+<text x="786.0" y="163.0" text-anchor="start" font-size="12" fill="#cdd6f4">modelclass</text>
+<line x1="760.0" y1="136.0" x2="760.0" y2="159.0" stroke="#a6adc8" stroke-width="1.5"/>
+<line x1="760.0" y1="159.0" x2="776.0" y2="159.0" stroke="#a6adc8" stroke-width="1.5"/>
+<rect x="740.0" y="192.0" width="196.0" height="26.0" rx="4" fill="#cba6f7" fill-opacity="0.28" stroke="#cba6f7" stroke-width="1.5"/>
+<text x="750.0" y="209.0" text-anchor="start" font-size="12" fill="#cdd6f4">pointerclass</text>
+<rect x="740.0" y="232.0" width="196.0" height="26.0" rx="4" fill="#cba6f7" fill-opacity="0.28" stroke="#cba6f7" stroke-width="1.5"/>
+<text x="750.0" y="249.0" text-anchor="start" font-size="12" fill="#cdd6f4">menuclass</text>
+<rect x="740.0" y="272.0" width="196.0" height="62.0" rx="4" fill="#cba6f7" fill-opacity="0.12" stroke="#cba6f7" stroke-width="1.5" stroke-dasharray="5,4"/>
+<text x="750.0" y="289.0" text-anchor="start" font-size="12" font-weight="bold" fill="#cdd6f4">4 classes on disk</text>
+<text x="750.0" y="306.0" text-anchor="start" font-size="11" fill="#a6adc8">arexx, popupmenu,</text>
+<text x="750.0" y="322.0" text-anchor="start" font-size="11" fill="#a6adc8">requester, window</text>
+<line x1="760.0" y1="96.0" x2="760.0" y2="110.0" stroke="#a6adc8" stroke-width="1.5"/>
+<line x1="724.0" y1="96.0" x2="724.0" y2="289.0" stroke="#a6adc8" stroke-width="1.5"/>
+<line x1="724.0" y1="205.0" x2="740.0" y2="205.0" stroke="#a6adc8" stroke-width="1.5"/>
+<line x1="724.0" y1="245.0" x2="740.0" y2="245.0" stroke="#a6adc8" stroke-width="1.5"/>
+<line x1="724.0" y1="289.0" x2="740.0" y2="289.0" stroke="#a6adc8" stroke-width="1.5"/>
+<rect x="740.0" y="372.0" width="14.0" height="12.0" rx="3" fill="#313244" fill-opacity="1" stroke="#585b70" stroke-width="1.5"/>
+<text x="762.0" y="382.0" text-anchor="start" font-size="12" fill="#cdd6f4">built into Intuition</text>
+<rect x="740" y="396" width="14" height="12" rx="2" fill="none" stroke="#a6adc8" stroke-width="1.5" stroke-dasharray="4,3"/>
+<text x="762.0" y="406.0" text-anchor="start" font-size="12" fill="#cdd6f4">on disk, OpenClass()</text>
+<text x="24.0" y="542.0" text-anchor="start" font-size="12" fill="#a6adc8">A class inherits the attributes and methods of every class above it.</text>
+</svg>

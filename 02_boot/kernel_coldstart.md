@@ -11,7 +11,7 @@ The log of the debug kernel contains the line `AbsExecBase points to 0x4E800020`
 
 "From nothing" is literal. When the loader calls the kernel there is no memory allocator, no task, no interrupt handler, and the MMU still uses the entries that U-Boot wrote. The kernel must build a memory system before it can allocate anything, but the memory system needs memory for its own tables. It must start exec.library, but exec.library is itself a resident module that needs a running exec. This article shows how the kernel breaks these circles.
 
-On 3.x this phase took a few hundred instructions. Exec sized the RAM, put ExecBase and a memory list there, and was ready, since the 68000 had no MMU, no caches and one flat address space. On AmigaOS 4 the kernel has a virtual address space, a page table and several layers of allocators. Most of the code between the first instruction and multitasking builds them.
+On 3.x this phase was short. Exec sized the RAM, put ExecBase and a memory list there, and was ready, since the 68000 had no MMU, no caches and one flat address space. On AmigaOS 4 the kernel has a virtual address space, a page table and several layers of allocators. Most of the code between the first instruction and multitasking builds them.
 
 The result matters later. The address ranges chosen here are the ones in every pointer that you see in a debugger. The access rights set here decide which stray writes are caught.
 
@@ -224,6 +224,8 @@ The names are strings in the kernel `[RE]`. The effects of all but `moremem` are
 | `munge` | memory munging: marks freed memory (0xDEADBEEF, 0xFEFEBEEF) and uninitialized memory (0xABADCAFE); the values show up as fault addresses in crash logs | search for use after free | performance tests |
 | `nofpuemu` | `AttnFlags` in ExecBase describe a 68020 without FPU | testing how 68k programs behave without an FPU | normal use |
 | `moremem` | memory size from the device tree | more than 2 GiB of RAM `[RE]` | direct boot in the emulator: no tree |
+
+The wiki also lists `baudrate` for the speed of the serial port `[Web]`. Neither kernel 53.89, release or debug, contains a string with `baud` `[RE]`, so the option probably has no effect there `[Inferred]`; not tested here.
 
 The wiki contradicts itself about `munge` on the release kernel: it says that the option works with both kernels and that it does nothing on a release kernel. The code of the release kernel 53.89 supports the first statement: it reads the option and then fills memory with 0xABADCAFE and 0xDEADBEEF, only without a message `[RE]`. It was tested with the debug kernel only `[Live]`.
 

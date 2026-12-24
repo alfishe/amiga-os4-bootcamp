@@ -71,19 +71,13 @@ With `AHISF_TIMING`, the block length *is* the clock. For a 100 Hz player at 441
 
 ## The Playback Loop
 
-```mermaid
-stateDiagram-v2
-    [*] --> Silence: AHIsub_Start()
-    Silence --> A: DMA on, both halves silent
-    state "Card plays half 0, software fills half 1" as A
-    state "Card plays half 1, software fills half 0" as B
-    A --> B: interrupt at the end of half 0
-    B --> A: interrupt at the end of half 1
-    A --> [*]: AHIsub_Stop()
-    B --> [*]: AHIsub_Stop()
-```
+The buffer has two halves. `AHIsub_Start()` begins with silence in both and switches DMA on. From then on the card plays one half while the software fills the other. The interrupt at the end of a half swaps the roles, until `AHIsub_Stop()` ends the loop in either of them.
 
-Inside each state the software interrupt runs once:
+<img src="assets/playback_halves.svg" width="980" alt="In each period of 10 ms the card plays one half while a software interrupt fills the other; the fill has to end before the next card interrupt, or the card plays old samples and the listener hears a click">
+
+*The example of a 100 Hz player at 44100 Hz from above, with the hook order of `ahi_sub.doc/AHIsub_Start` [AutoDoc]. How long a fill takes was not measured.*
+
+The software interrupt runs once per period:
 
 1. Call `ahiac_PlayerFunc`. It may change notes and even `ahiac_BuffSamples`, so read the length *after* it.
 2. Call `ahiac_PreTimerFunc`. If it returns `TRUE`, the CPU budget from the preferences is used up: skip the mixer and play silence.

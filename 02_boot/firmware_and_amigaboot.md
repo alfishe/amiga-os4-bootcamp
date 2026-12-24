@@ -123,7 +123,7 @@ amigaboot is a 66 KiB program with an unusual property: **it has no drivers**. I
 
 That design decides what is bootable. amigaboot sees a disk only if U-Boot has a driver for its controller. A PCI SATA card with an AmigaOS driver works fine from Workbench and is still invisible here `[Inferred]`, from the fact that amigaboot has no other access path.
 
-On top of the block reads, amigaboot has its own read-only file system code: the Rigid Disk Block (RDB) partition table, FFS, SFS, NGFS and ISO 9660 `[RE]`. A Kickstart on a partition with any other file system cannot be found.
+On top of the block reads, amigaboot has its own read-only file system code: the Rigid Disk Block (RDB) partition table, the file systems FFS (Fast File System), SFS (Smart File System) and NGFS, and ISO 9660 for optical discs `[RE]`. A Kickstart on a partition with any other file system cannot be found.
 
 ### Steps
 
@@ -133,6 +133,34 @@ On top of the block reads, amigaboot has its own read-only file system code: the
 4. Read the `EXEC` file and all `MODULE` files completely into RAM. Nothing is parsed.
 5. Add extra list nodes: `BootDevice` if `os4_bootdevice` asks for it, and `dtb`, a small device tree with only a `/memory` node.
 6. Call the first byte of the `EXEC` file.
+
+Step 3 decides about the Kickstart only. Which volume dos.library boots is a second decision, made later by the Kickstart itself:
+
+```mermaid
+flowchart TB
+    subgraph D["Which DOS volume? bootmenu and strap decide"]
+        direction TB
+        D0["boot nodes of<br/>all partitions"] --> D1{"BootDevice module<br/>or os4_bootdevice?"}
+        D1 -->|"device name"| D2["this device<br/>is preferred"]
+        D1 -->|"os4_bootdevice<br/>= auto"| D3["the partition of the<br/>Kickstart is preferred"]
+        D1 -->|"neither"| D4["the highest<br/>priority decides"]
+        D2 --> D5["dos.library starts<br/>from this node"]
+        D3 --> D5
+        D4 --> D5
+    end
+    subgraph K["Which Kickstart? amigaboot decides"]
+        direction TB
+        K1["partitions with a Kicklayout;<br/>bootable_only: only those<br/>with the bootable flag"] --> K4{"boot_config set?"}
+        K4 -->|"yes"| K5["default: configuration<br/>with this name"]
+        K4 -->|"no"| K6["default: partition with the<br/>highest boot priority"]
+        K5 --> K7{"amigaboot_quiet?"}
+        K6 --> K7
+        K7 -->|"yes"| K8["start the<br/>default at once"]
+        K7 -->|"no"| K9["menu with<br/>countdown"]
+    end
+```
+
+*Two independent decisions, without a choice by the user in one of the two menus. What wins if both a `BootDevice` module and `os4_bootdevice` exist is not documented; not tested here. amigaboot 53.21 `[RE]`, bootmenu documentation 53.10.*
 
 The heap lies between T − 96 MiB and T − 64 MiB. Everything that is handed over lies in the last 64 MiB below T `[RE]`; a [picture of the memory](kicklayout_and_loader.md#memory-layout) shows it together with the later stages. The size of a Kickstart is therefore limited, though 48 files with less than 10 MiB in total are far from the limit `[Live]`.
 

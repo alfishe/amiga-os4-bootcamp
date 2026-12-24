@@ -1,0 +1,127 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 980 520" font-family="'Menlo','Consolas','Courier New',monospace" font-size="12">
+<title>Byte order of a pixel between CPU and display engine</title>
+<desc>Three panels. Without a swap the display engine reads the bytes 80 11 22 33 as 0x33221180, which is wrong. With the 32-bit swap of the aperture the bytes lie reversed in video memory and the engine reads 0x80112233. With the 16-bit swap the two bytes of an R5G6B5 pixel change places and the engine reads 0x1106.</desc>
+<defs>
+<marker id="at" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#a6adc8"/></marker>
+<marker id="ay" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#f9e2af"/></marker>
+<marker id="ag" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#a6e3a1"/></marker>
+<marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#f38ba8"/></marker>
+<marker id="ab" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#89b4fa"/></marker>
+<marker id="as" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#89dceb"/></marker>
+<marker id="am" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#cba6f7"/></marker>
+<marker id="ap" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#fab387"/></marker>
+<marker id="ak" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#94e2d5"/></marker>
+</defs>
+<rect x="0" y="0" width="980" height="520" rx="6" fill="#1e1e2e"/>
+<text x="490.0" y="28.0" font-size="15" font-weight="bold" text-anchor="middle" fill="#cdd6f4">The swap sits in the aperture, between the CPU and the video memory</text>
+<line x1="330.0" y1="46.0" x2="330.0" y2="476.0" stroke="#585b70"/>
+<line x1="660.0" y1="46.0" x2="660.0" y2="476.0" stroke="#585b70"/>
+<text x="165.0" y="60.0" font-weight="bold" text-anchor="middle" fill="#cdd6f4">32 bits, no swap</text>
+<text x="165.0" y="90.0" fill="#a6adc8" text-anchor="middle">the CPU stores, offset 0 first</text>
+<rect x="42.0" y="100.0" width="54.0" height="34.0" fill="#a6adc8" fill-opacity="0.3" stroke="#a6adc8" stroke-width="2"/>
+<text x="69.0" y="122.0" font-size="14" text-anchor="middle" fill="#cdd6f4">80</text>
+<rect x="106.0" y="100.0" width="54.0" height="34.0" fill="#f38ba8" fill-opacity="0.3" stroke="#f38ba8" stroke-width="2"/>
+<text x="133.0" y="122.0" font-size="14" text-anchor="middle" fill="#cdd6f4">11</text>
+<rect x="170.0" y="100.0" width="54.0" height="34.0" fill="#a6e3a1" fill-opacity="0.3" stroke="#a6e3a1" stroke-width="2"/>
+<text x="197.0" y="122.0" font-size="14" text-anchor="middle" fill="#cdd6f4">22</text>
+<rect x="234.0" y="100.0" width="54.0" height="34.0" fill="#89b4fa" fill-opacity="0.3" stroke="#89b4fa" stroke-width="2"/>
+<text x="261.0" y="122.0" font-size="14" text-anchor="middle" fill="#cdd6f4">33</text>
+<rect x="36.0" y="150.0" width="258.0" height="56.0" fill="#313244" stroke="#7f849c" stroke-dasharray="4,3"/>
+<text x="165.0" y="246.0" fill="#a6adc8" text-anchor="middle">bytes in video memory</text>
+<rect x="42.0" y="256.0" width="54.0" height="34.0" fill="#a6adc8" fill-opacity="0.3" stroke="#a6adc8" stroke-width="2"/>
+<text x="69.0" y="278.0" font-size="14" text-anchor="middle" fill="#cdd6f4">80</text>
+<rect x="106.0" y="256.0" width="54.0" height="34.0" fill="#f38ba8" fill-opacity="0.3" stroke="#f38ba8" stroke-width="2"/>
+<text x="133.0" y="278.0" font-size="14" text-anchor="middle" fill="#cdd6f4">11</text>
+<rect x="170.0" y="256.0" width="54.0" height="34.0" fill="#a6e3a1" fill-opacity="0.3" stroke="#a6e3a1" stroke-width="2"/>
+<text x="197.0" y="278.0" font-size="14" text-anchor="middle" fill="#cdd6f4">22</text>
+<rect x="234.0" y="256.0" width="54.0" height="34.0" fill="#89b4fa" fill-opacity="0.3" stroke="#89b4fa" stroke-width="2"/>
+<text x="261.0" y="278.0" font-size="14" text-anchor="middle" fill="#cdd6f4">33</text>
+<text x="165.0" y="370.0" fill="#a6adc8" text-anchor="middle">word that the engine reads</text>
+<rect x="42.0" y="380.0" width="54.0" height="34.0" fill="#89b4fa" fill-opacity="0.3" stroke="#89b4fa" stroke-width="2"/>
+<text x="69.0" y="402.0" font-size="14" text-anchor="middle" fill="#cdd6f4">33</text>
+<rect x="106.0" y="380.0" width="54.0" height="34.0" fill="#a6e3a1" fill-opacity="0.3" stroke="#a6e3a1" stroke-width="2"/>
+<text x="133.0" y="402.0" font-size="14" text-anchor="middle" fill="#cdd6f4">22</text>
+<rect x="170.0" y="380.0" width="54.0" height="34.0" fill="#f38ba8" fill-opacity="0.3" stroke="#f38ba8" stroke-width="2"/>
+<text x="197.0" y="402.0" font-size="14" text-anchor="middle" fill="#cdd6f4">11</text>
+<rect x="234.0" y="380.0" width="54.0" height="34.0" fill="#a6adc8" fill-opacity="0.3" stroke="#a6adc8" stroke-width="2"/>
+<text x="261.0" y="402.0" font-size="14" text-anchor="middle" fill="#cdd6f4">80</text>
+<line x1="69.0" y1="136.0" x2="69.0" y2="232.0" stroke="#a6adc8" stroke-width="2"/>
+<line x1="69.0" y1="292.0" x2="261.0" y2="354.0" stroke="#a6adc8" stroke-width="2"/>
+<line x1="133.0" y1="136.0" x2="133.0" y2="232.0" stroke="#f38ba8" stroke-width="2"/>
+<line x1="133.0" y1="292.0" x2="197.0" y2="354.0" stroke="#f38ba8" stroke-width="2"/>
+<line x1="197.0" y1="136.0" x2="197.0" y2="232.0" stroke="#a6e3a1" stroke-width="2"/>
+<line x1="197.0" y1="292.0" x2="133.0" y2="354.0" stroke="#a6e3a1" stroke-width="2"/>
+<line x1="261.0" y1="136.0" x2="261.0" y2="232.0" stroke="#89b4fa" stroke-width="2"/>
+<line x1="261.0" y1="292.0" x2="69.0" y2="354.0" stroke="#89b4fa" stroke-width="2"/>
+<rect x="103.0" y="169.0" width="124.0" height="19.0" fill="#313244"/>
+<text x="165.0" y="183.0" fill="#a6adc8" text-anchor="middle">no swap</text>
+<text x="165.0" y="442.0" font-size="15" font-weight="bold" fill="#f38ba8" text-anchor="middle">0x33221180</text>
+<text x="165.0" y="462.0" fill="#f38ba8" text-anchor="middle">wrong colors</text>
+<text x="495.0" y="60.0" font-weight="bold" text-anchor="middle" fill="#cdd6f4">32 bits, 32-bit swap</text>
+<text x="495.0" y="90.0" fill="#a6adc8" text-anchor="middle">the CPU stores, offset 0 first</text>
+<rect x="372.0" y="100.0" width="54.0" height="34.0" fill="#a6adc8" fill-opacity="0.3" stroke="#a6adc8" stroke-width="2"/>
+<text x="399.0" y="122.0" font-size="14" text-anchor="middle" fill="#cdd6f4">80</text>
+<rect x="436.0" y="100.0" width="54.0" height="34.0" fill="#f38ba8" fill-opacity="0.3" stroke="#f38ba8" stroke-width="2"/>
+<text x="463.0" y="122.0" font-size="14" text-anchor="middle" fill="#cdd6f4">11</text>
+<rect x="500.0" y="100.0" width="54.0" height="34.0" fill="#a6e3a1" fill-opacity="0.3" stroke="#a6e3a1" stroke-width="2"/>
+<text x="527.0" y="122.0" font-size="14" text-anchor="middle" fill="#cdd6f4">22</text>
+<rect x="564.0" y="100.0" width="54.0" height="34.0" fill="#89b4fa" fill-opacity="0.3" stroke="#89b4fa" stroke-width="2"/>
+<text x="591.0" y="122.0" font-size="14" text-anchor="middle" fill="#cdd6f4">33</text>
+<rect x="366.0" y="150.0" width="258.0" height="56.0" fill="#313244" stroke="#fab387" stroke-dasharray="none"/>
+<text x="495.0" y="246.0" fill="#a6adc8" text-anchor="middle">bytes in video memory (derived)</text>
+<rect x="372.0" y="256.0" width="54.0" height="34.0" fill="#89b4fa" fill-opacity="0.3" stroke="#89b4fa" stroke-width="2"/>
+<text x="399.0" y="278.0" font-size="14" text-anchor="middle" fill="#cdd6f4">33</text>
+<rect x="436.0" y="256.0" width="54.0" height="34.0" fill="#a6e3a1" fill-opacity="0.3" stroke="#a6e3a1" stroke-width="2"/>
+<text x="463.0" y="278.0" font-size="14" text-anchor="middle" fill="#cdd6f4">22</text>
+<rect x="500.0" y="256.0" width="54.0" height="34.0" fill="#f38ba8" fill-opacity="0.3" stroke="#f38ba8" stroke-width="2"/>
+<text x="527.0" y="278.0" font-size="14" text-anchor="middle" fill="#cdd6f4">11</text>
+<rect x="564.0" y="256.0" width="54.0" height="34.0" fill="#a6adc8" fill-opacity="0.3" stroke="#a6adc8" stroke-width="2"/>
+<text x="591.0" y="278.0" font-size="14" text-anchor="middle" fill="#cdd6f4">80</text>
+<text x="495.0" y="370.0" fill="#a6adc8" text-anchor="middle">word that the engine reads</text>
+<rect x="372.0" y="380.0" width="54.0" height="34.0" fill="#a6adc8" fill-opacity="0.3" stroke="#a6adc8" stroke-width="2"/>
+<text x="399.0" y="402.0" font-size="14" text-anchor="middle" fill="#cdd6f4">80</text>
+<rect x="436.0" y="380.0" width="54.0" height="34.0" fill="#f38ba8" fill-opacity="0.3" stroke="#f38ba8" stroke-width="2"/>
+<text x="463.0" y="402.0" font-size="14" text-anchor="middle" fill="#cdd6f4">11</text>
+<rect x="500.0" y="380.0" width="54.0" height="34.0" fill="#a6e3a1" fill-opacity="0.3" stroke="#a6e3a1" stroke-width="2"/>
+<text x="527.0" y="402.0" font-size="14" text-anchor="middle" fill="#cdd6f4">22</text>
+<rect x="564.0" y="380.0" width="54.0" height="34.0" fill="#89b4fa" fill-opacity="0.3" stroke="#89b4fa" stroke-width="2"/>
+<text x="591.0" y="402.0" font-size="14" text-anchor="middle" fill="#cdd6f4">33</text>
+<line x1="399.0" y1="136.0" x2="591.0" y2="232.0" stroke="#a6adc8" stroke-width="2"/>
+<line x1="399.0" y1="292.0" x2="591.0" y2="354.0" stroke="#89b4fa" stroke-width="2"/>
+<line x1="463.0" y1="136.0" x2="527.0" y2="232.0" stroke="#f38ba8" stroke-width="2"/>
+<line x1="463.0" y1="292.0" x2="527.0" y2="354.0" stroke="#a6e3a1" stroke-width="2"/>
+<line x1="527.0" y1="136.0" x2="463.0" y2="232.0" stroke="#a6e3a1" stroke-width="2"/>
+<line x1="527.0" y1="292.0" x2="463.0" y2="354.0" stroke="#f38ba8" stroke-width="2"/>
+<line x1="591.0" y1="136.0" x2="399.0" y2="232.0" stroke="#89b4fa" stroke-width="2"/>
+<line x1="591.0" y1="292.0" x2="399.0" y2="354.0" stroke="#a6adc8" stroke-width="2"/>
+<rect x="433.0" y="169.0" width="124.0" height="19.0" fill="#313244"/>
+<text x="495.0" y="183.0" fill="#fab387" text-anchor="middle">32-bit swap</text>
+<text x="495.0" y="442.0" font-size="15" font-weight="bold" fill="#a6e3a1" text-anchor="middle">0x80112233</text>
+<text x="495.0" y="462.0" fill="#a6e3a1" text-anchor="middle">right</text>
+<text x="820.0" y="60.0" font-weight="bold" text-anchor="middle" fill="#cdd6f4">R5G6B5, 16-bit swap</text>
+<text x="820.0" y="90.0" fill="#a6adc8" text-anchor="middle">the CPU stores, offset 0 first</text>
+<rect x="761.0" y="100.0" width="54.0" height="34.0" fill="#f9e2af" fill-opacity="0.3" stroke="#f9e2af" stroke-width="2"/>
+<text x="788.0" y="122.0" font-size="14" text-anchor="middle" fill="#cdd6f4">11</text>
+<rect x="825.0" y="100.0" width="54.0" height="34.0" fill="#f9e2af" fill-opacity="0.3" stroke="#f9e2af" stroke-width="2"/>
+<text x="852.0" y="122.0" font-size="14" text-anchor="middle" fill="#cdd6f4">06</text>
+<rect x="755.0" y="150.0" width="130.0" height="56.0" fill="#313244" stroke="#fab387" stroke-dasharray="none"/>
+<text x="820.0" y="246.0" fill="#a6adc8" text-anchor="middle">bytes in video memory (derived)</text>
+<rect x="761.0" y="256.0" width="54.0" height="34.0" fill="#f9e2af" fill-opacity="0.3" stroke="#f9e2af" stroke-width="2"/>
+<text x="788.0" y="278.0" font-size="14" text-anchor="middle" fill="#cdd6f4">06</text>
+<rect x="825.0" y="256.0" width="54.0" height="34.0" fill="#f9e2af" fill-opacity="0.3" stroke="#f9e2af" stroke-width="2"/>
+<text x="852.0" y="278.0" font-size="14" text-anchor="middle" fill="#cdd6f4">11</text>
+<text x="820.0" y="370.0" fill="#a6adc8" text-anchor="middle">word that the engine reads</text>
+<rect x="761.0" y="380.0" width="54.0" height="34.0" fill="#f9e2af" fill-opacity="0.3" stroke="#f9e2af" stroke-width="2"/>
+<text x="788.0" y="402.0" font-size="14" text-anchor="middle" fill="#cdd6f4">11</text>
+<rect x="825.0" y="380.0" width="54.0" height="34.0" fill="#f9e2af" fill-opacity="0.3" stroke="#f9e2af" stroke-width="2"/>
+<text x="852.0" y="402.0" font-size="14" text-anchor="middle" fill="#cdd6f4">06</text>
+<line x1="788.0" y1="136.0" x2="852.0" y2="232.0" stroke="#f9e2af" stroke-width="2"/>
+<line x1="788.0" y1="292.0" x2="852.0" y2="354.0" stroke="#f9e2af" stroke-width="2"/>
+<line x1="852.0" y1="136.0" x2="788.0" y2="232.0" stroke="#f9e2af" stroke-width="2"/>
+<line x1="852.0" y1="292.0" x2="788.0" y2="354.0" stroke="#f9e2af" stroke-width="2"/>
+<rect x="758.0" y="169.0" width="124.0" height="19.0" fill="#313244"/>
+<text x="820.0" y="183.0" fill="#fab387" text-anchor="middle">16-bit swap</text>
+<text x="820.0" y="442.0" font-size="15" font-weight="bold" fill="#a6e3a1" text-anchor="middle">0x1106</text>
+<text x="820.0" y="462.0" fill="#a6e3a1" text-anchor="middle">right</text>
+<text x="490.0" y="500.0" fill="#a6adc8" text-anchor="middle">The engine is little-endian: the byte at the highest offset is the most significant one.</text>
+</svg>

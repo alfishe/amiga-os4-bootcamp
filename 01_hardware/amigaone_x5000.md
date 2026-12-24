@@ -39,7 +39,7 @@ flowchart LR
 | Property | X5000/20 | X5000/40 | Source |
 |---|---|---|---|
 | SoC | P5020, 2 cores, 2.0 GHz | P5040, 4 cores, 2.2 GHz | `[Web]` wiki.amiga.org |
-| Level 2 cache per core | 512 KiB | 512 KiB | `[Web]` P5020 data sheet, `[Live]`; P5040: [Cores Compared](../17_powerpc/cores_compared.md) |
+| Level 2 cache per core | 512 KiB | 512 KiB | `[Manual]` P5020 data sheet, `[Live]`; P5040: [Cores Compared](../17_powerpc/cores_compared.md) |
 | Memory | 2 DDR3 DIMMs, 1333 MHz or faster | 2 DDR3 DIMMs, 1600 MHz or faster | `[Web]` wiki.amiga.org |
 | Frame Managers | 1 | 2 | `[RE]` x5000-emu, `docs/x5000-peripherals.md` §10 |
 | Machine type | 9 | 10 | `[SDK]` `expansion/expansion.h` |
@@ -48,7 +48,7 @@ The memory controllers can address up to 64 GB `[Web]` (wiki.amiga.org). What Am
 
 **Machine type.** Kernel 53.89 returns type 9 without looking at the chip. Kernel 54.30 (Update 2 with hotfix) reads the System Version Register and returns 10 on a P5040 `[RE]` (x5000-emu, `docs/x5000-peripherals.md` §13). With an old kernel, type 9 does not prove that the CPU is a P5020. `GetCPUInfo()` does not help either: the model constant `CPUTYPE_P50XX` covers both.
 
-**Board revisions.** 1.0 (micro-ATX, early 2012), 2.0 (ATX, early 2013), 2.1 (beta testers, 2014 to 2015) and 2.2 (sold to customers, 2015) `[Web]` (wiki.amiga.org). The code name of the board is Cyrus; the firmware calls it Cyrus too.
+**Board revisions.** 1.0 (micro-ATX, early 2012), 2.0 (ATX, early 2013), 2.1 (beta testers, 2014 to 2015) and 2.2 (for customers, produced in 2015) `[Web]` (wiki.amiga.org). The start of sales was announced in October 2016, see [Hardware Platforms](../00_overview/hardware_platforms.md#amigaone-x5000). The code name of the board is Cyrus; the firmware calls it Cyrus too.
 
 ## One Chip, One Register Window
 
@@ -58,6 +58,10 @@ Byte order differs from block to block. The interrupt controller, GPIO and Ether
 
 ## Which Driver Serves Which Block
 
+<img src="assets/p5020_block_users.svg" width="960" alt="The blocks of the P5020 as tiles: the kernel uses core 0, the interrupt controller and PCI Express 1 and 2; drivers use SATA, USB, Ethernet, UART, I2C, GPIO and the SD controller; memory and level 3 cache are left to the firmware; core 1, PCI Express 3 and 4, DMA, SPI, local bus and the accelerators have no user">
+
+*X5000/20 with kernel 53.89 `[RE]`; the tables below give the details. Not to scale, and not the layout of the chip.*
+
 "Kickstart" means loaded by the boot loader through the kicklayout; "disk" means loaded later from `DEVS:`. Rows without another tag: `[RE]` (x5000-emu, `docs/x5000-peripherals.md` §1.3, §3 to §13). Offsets are relative to 0xFE000000. How interrupt numbers work is explained in [Interrupts and Timers](interrupts_and_timers.md).
 
 ### Inside the SoC
@@ -66,7 +70,7 @@ Byte order differs from block to block. The interrupt controller, GPIO and Ether
 |---|---|---|---|---|
 | Interrupt controller (MPIC) | 0x040000 | all | kernel | |
 | Time base, decrementer | in the core | none | kernel, `timer.device` | |
-| UART 1 to 4 (DUART 1, 2) | 0x11C500, 0x11D500 | 52, 53 | kernel (debug output, polled); `serial.device` 54.1 (disk) | the driver uses port A of each pair; port B: no user found |
+| UART 1 to 4 (DUART 1, 2) | 0x11C500, 0x11D500 | 52, 53 | kernel (debug output, polled); `serial.device` 54.1 (disk) | the driver uses port A of each pair (UART 1 and 3); port B: no user found, although the kernel sets UART 2 to 38400 baud |
 | I²C 1 to 4 | 0x118000 to 0x119100 | none, polled | `i2c.resource` 53.2 | AmigaOS numbers them as buses 0 to 3 |
 | SD card controller | 0x114000 | none, polled | `bootsd.resource` 54.5, `nonvolatile.library` 54.2 | firmware variables only; not a disk |
 | GPIO | 0x130000 | none | kernel, `p5020sata.device` | reset, power off, disk LED |
@@ -91,13 +95,13 @@ Byte order differs from block to block. The interrupt controller, GPIO and Ether
 |---|---|---|---|
 | Clock chip MCP7941x | I²C bus 3, address 0x6F | `battclock.resource` 54.1 | |
 | EEPROMs with board ID and MAC addresses | I²C buses 0 and 3 | **none found** | firmware reads them |
-| Memory module data (SPD) | I²C bus 1 | **none found** | firmware only |
-| Two Ethernet PHYs (Micrel KSZ90x1) | management bus, addresses 3 and 7 | `p50x0_eth.device` | from [Enhancer Software](../16_updates/enhancer_software.md), not a part of AmigaOS |
+| Memory module data (SPD, Serial Presence Detect) | I²C bus 1 | **none found** | firmware only |
+| Two Ethernet transceivers (PHYs, Micrel KSZ90x1) | management bus, addresses 3 and 7 | `p50x0_eth.device` | from [Enhancer Software](../16_updates/enhancer_software.md), not a part of AmigaOS |
 | micro SD card | SD controller | `bootsd.resource` | holds firmware and its variables |
 | Power button | external interrupt 4 | kernel ("Shutdown Handler") | see below |
 | Reset and power-off lines | GPIO 2 and 3 | kernel | see below |
 | Disk LED | GPIO 5 | `p5020sata.device` | |
-| Status LEDs, temperature warning LED | board logic (CPLD) `[Web]` | **none found** | |
+| Status LEDs, temperature warning LED | board logic (CPLD, a programmable logic chip) `[Web]` | **none found** | |
 | Temperature and fan sensors | not known | **none found** | |
 | Xena (XMOS microcontroller) | not known; the SDK names a local-bus mode | `xena.resource` 53.2, **not loaded** in the examined system | see below |
 | Audio | does not exist | drivers for PCI cards | see [AHI Audio](../09_devices/ahi_audio.md) |

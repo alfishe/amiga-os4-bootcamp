@@ -184,11 +184,13 @@ Output of GCC 11.5.0 with `-O2` `[RE]`:
 
 Read it in this order:
 
-1. **Which registers live longer than a call?** `r30` and `r31` are used but never set here. They belong to the callee-saved group, so the start of the function copied the arguments into them. The method is `Enqueue(list, node)`: `r30` = list, `r31` = node.
+1. **Which registers live longer than a call?** `r30` and `r31` are used but never set here. They belong to the callee-saved group, so the start of the function, between `stwu` and line 1, saved their old values with `stw` and copied the arguments into them: `or. r30,r3,r3`, which also tests for 0, and `mr r31,r4`. The method is `Enqueue(list, node)`: `r30` = list, `r31` = node.
 2. **Which offsets?** 0, 4 and 9 behind a pointer. In `exec/nodes.h` that is `ln_Succ`, `ln_Pred` and `ln_Pri` `[SDK]`. Offset 0 of the list is `lh_Head`.
-3. **Types.** Lines 3 to 6 load bytes and extend the sign: `ln_Pri` is an `int8`. Line 7 compares signed.
+3. **Types.** Lines 3 to 6 load bytes and extend the sign: `ln_Pri` is an `int8`. Line 7 compares signed. The condition of a branch comes from the last compare that wrote the same CR field, here CR7.
 4. **The loop.** Line 12 jumps back, so 3 to 12 are the loop. Line 2 enters it in the middle, at the test: that is a `while`, not a `do`.
 5. **Two copies of one variable.** `r7` is the successor of `r8`. Line 9 moves on.
+6. **Calls.** There is none here. At a `bctrl`, look for the interface in `r3` and for the offset with which the method was loaded.
+7. **The test.** Write the C, compile it and compare the listings. If the structure differs, go back to step 2.
 
 ```c fragment
 /* Reconstruction, not original source */
@@ -205,16 +207,17 @@ The listing answers questions that no document has to answer. The loop ends only
 
 ```mermaid
 flowchart TD
-    A["Function start:<br/>stwu, mflr, stw r28-r31"] --> B["mr r31,r4 etc.:<br/>name the saved registers"]
-    B --> C["Offsets behind each pointer:<br/>find the structure"]
-    C --> D["Backward branch:<br/>limits of the loop"]
-    D --> E["Last compare of the same CR field:<br/>condition and signedness"]
-    E --> F["bctrl: which interface is in r3,<br/>which offset was loaded"]
-    F --> G["Write C, compile it,<br/>compare the listings"]
-    G -->|"differs in structure"| C
+    A["Lines 1-2<br/>s = first node"] --> T
+    T["Lines 10-12<br/>load the successor of s,<br/>compare it with 0"] -->|"bne: node exists"| C
+    C["Lines 3-8<br/>compare the priorities"] -->|"s has the same<br/>or a higher priority"| N["Line 9<br/>s = successor"]
+    N --> T
+    T -->|"end of the list"| I["Lines 13-18<br/>insert the node before s"]
+    C -->|"blt: lower priority found"| I
 ```
 
-The last step is the test of a reconstruction. The C above, compiled with GCC 11.5.0, gives the same loop with other registers and CR0 in place of CR7 `[RE]`.
+*Control flow of the listing, `[RE]` exec 54.30: a loop that is entered at its test and has two exits to the same place. `s` is `r8`.*
+
+The last step in practice: the C above, compiled with GCC 11.5.0, gives the same loop with other registers and CR0 in place of CR7 `[RE]`.
 
 ### Start and End of a Function
 

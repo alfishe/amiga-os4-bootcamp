@@ -1,0 +1,59 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 430" font-family="'Menlo','Consolas','Courier New',monospace" font-size="12">
+<title>Priority inversion: the medium task decides when the high one runs</title>
+<desc>A low task holds the lock, a high task waits for it, and a medium task computes. The low task cannot run and cannot release the lock until the medium task has finished.</desc>
+<defs>
+<marker id="t" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#cdd6f4"/></marker>
+<marker id="r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#f38ba8"/></marker>
+<marker id="g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#a6e3a1"/></marker>
+<marker id="s" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#a6adc8"/></marker>
+<marker id="y" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#f9e2af"/></marker>
+<marker id="b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#89b4fa"/></marker>
+</defs>
+<rect x="0" y="0" width="960" height="430" rx="6" fill="#1e1e2e"/>
+<text x="480.0" y="28" fill="#cdd6f4" text-anchor="middle" font-size="15" font-weight="bold">Priority inversion: the medium task decides when the high one runs</text>
+<text x="24" y="99" fill="#a6e3a1" font-weight="bold">High</text>
+<text x="24" y="115" fill="#a6adc8" font-size="11">priority 2</text>
+<text x="24" y="161" fill="#fab387" font-weight="bold">Medium</text>
+<text x="24" y="177" fill="#a6adc8" font-size="11">priority 0</text>
+<text x="24" y="223" fill="#89b4fa" font-weight="bold">Low</text>
+<text x="24" y="239" fill="#a6adc8" font-size="11">priority −3</text>
+<text x="24" y="307" fill="#f9e2af" font-weight="bold">Lock</text>
+<text x="24" y="323" fill="#a6adc8" font-size="11">held by</text>
+<line x1="314" y1="76" x2="314" y2="332" stroke="#f9e2af" stroke-width="1.5" stroke-dasharray="5,4"/>
+<line x1="398" y1="76" x2="398" y2="332" stroke="#585b70" stroke-width="1.5" stroke-dasharray="5,4"/>
+<line x1="468" y1="76" x2="468" y2="332" stroke="#585b70" stroke-width="1.5" stroke-dasharray="5,4"/>
+<line x1="734" y1="76" x2="734" y2="332" stroke="#585b70" stroke-width="1.5" stroke-dasharray="5,4"/>
+<line x1="818" y1="76" x2="818" y2="332" stroke="#f9e2af" stroke-width="1.5" stroke-dasharray="5,4"/>
+<rect x="230" y="208" width="168" height="34" rx="3" fill="#1e1e2e" stroke="#1e1e2e" stroke-width="1.5"/>
+<rect x="230" y="208" width="168" height="34" rx="3" fill="#89b4fa" fill-opacity="0.3" stroke="#89b4fa" stroke-width="1.5"/>
+<text x="314.0" y="230" fill="#89b4fa" text-anchor="middle">computes</text>
+<rect x="398" y="84" width="70" height="34" rx="3" fill="#1e1e2e" stroke="#1e1e2e" stroke-width="1.5"/>
+<rect x="398" y="84" width="70" height="34" rx="3" fill="#a6e3a1" fill-opacity="0.3" stroke="#a6e3a1" stroke-width="1.5"/>
+<text x="433.0" y="106" fill="#a6e3a1" text-anchor="middle">asks</text>
+<rect x="468" y="84" width="350" height="34" rx="3" fill="#1e1e2e" stroke="#1e1e2e" stroke-width="1.5"/>
+<rect x="468" y="84" width="350" height="34" rx="3" fill="#f38ba8" fill-opacity="0.12" stroke="#f38ba8" stroke-width="1.5" stroke-dasharray="4,3"/>
+<text x="643.0" y="106" fill="#f38ba8" text-anchor="middle">waits for the lock, longer than its owner needs</text>
+<rect x="818" y="84" width="112" height="34" rx="3" fill="#1e1e2e" stroke="#1e1e2e" stroke-width="1.5"/>
+<rect x="818" y="84" width="112" height="34" rx="3" fill="#a6e3a1" fill-opacity="0.3" stroke="#a6e3a1" stroke-width="1.5"/>
+<text x="874.0" y="106" fill="#a6e3a1" text-anchor="middle">runs</text>
+<rect x="468" y="146" width="266" height="34" rx="3" fill="#1e1e2e" stroke="#1e1e2e" stroke-width="1.5"/>
+<rect x="468" y="146" width="266" height="34" rx="3" fill="#fab387" fill-opacity="0.3" stroke="#fab387" stroke-width="1.5"/>
+<text x="601.0" y="168" fill="#fab387" text-anchor="middle">computes, does not know the lock</text>
+<rect x="398" y="208" width="336" height="34" rx="3" fill="#1e1e2e" stroke="#1e1e2e" stroke-width="1.5"/>
+<rect x="398" y="208" width="336" height="34" rx="3" fill="#a6adc8" fill-opacity="0.08" stroke="#a6adc8" stroke-width="1.5" stroke-dasharray="4,3"/>
+<text x="566.0" y="230" fill="#a6adc8" text-anchor="middle">ready, but does not run: priority stays at −3</text>
+<rect x="734" y="208" width="84" height="34" rx="3" fill="#1e1e2e" stroke="#1e1e2e" stroke-width="1.5"/>
+<rect x="734" y="208" width="84" height="34" rx="3" fill="#89b4fa" fill-opacity="0.3" stroke="#89b4fa" stroke-width="1.5"/>
+<text x="776.0" y="230" fill="#89b4fa" text-anchor="middle">releases</text>
+<rect x="314" y="292" width="504" height="34" rx="3" fill="#1e1e2e" stroke="#1e1e2e" stroke-width="1.5"/>
+<rect x="314" y="292" width="504" height="34" rx="3" fill="#89b4fa" fill-opacity="0.3" stroke="#89b4fa" stroke-width="1.5"/>
+<text x="566.0" y="314" fill="#89b4fa" text-anchor="middle">low task, the whole time</text>
+<rect x="818" y="292" width="112" height="34" rx="3" fill="#1e1e2e" stroke="#1e1e2e" stroke-width="1.5"/>
+<rect x="818" y="292" width="112" height="34" rx="3" fill="#a6e3a1" fill-opacity="0.3" stroke="#a6e3a1" stroke-width="1.5"/>
+<text x="874.0" y="314" fill="#a6e3a1" text-anchor="middle">high</text>
+<text x="314" y="64" fill="#f9e2af" text-anchor="middle">Low obtains</text>
+<text x="818" y="64" fill="#f9e2af" text-anchor="middle">Low releases</text>
+<line x1="230" y1="356" x2="930" y2="356" stroke="#a6adc8" stroke-width="1.5" marker-end="url(#s)"/>
+<text x="580" y="376" fill="#a6adc8" text-anchor="middle">time, schematic, not to scale</text>
+<text x="24" y="408" fill="#a6adc8">Tested: an owner at −3 stayed at −3 while a task of priority 2 waited. The medium task is an example.</text>
+</svg>

@@ -16,13 +16,31 @@ Two consequences follow for anybody who works on the system:
 - **A failure belongs to one stage, and the stages fail differently.** U-Boot has a prompt, the loader stops in an endless loop, the kernel writes to a serial port. The first step of any diagnosis is to find out which program was running.
 - **A driver for the boot disk is needed up to three times**: in U-Boot for amigaboot, in the Kickstart for dos.library, and on disk for everything else. A controller that Workbench can use is not necessarily one the machine can boot from.
 
+```mermaid
+flowchart LR
+    subgraph S1["Firmware"]
+        AB["amigaboot"] -->|"UBootAPI table"| UD["driver in U-Boot"]
+    end
+    subgraph S2["Kickstart"]
+        DOS["dos.library and<br/>file system"] --> KD["driver module"]
+    end
+    subgraph S3["Running system"]
+        WB["Workbench and<br/>programs"] --> DD["driver from disk"]
+    end
+    UD -->|"reads the<br/>Kickstart files"| C1["Controller 1:<br/>bootable"]
+    KD -->|"mounts the<br/>boot volume"| C1
+    DD -->|"mounts more<br/>volumes"| C2["Controller 2: visible in<br/>Workbench, not bootable"]
+```
+
+*Three places for a disk driver. That amigaboot reaches only disks with a driver in U-Boot is a conclusion from its use of the UBootAPI table `[Inferred]`; see [Firmware and amigaboot](firmware_and_amigaboot.md).*
+
 The observations below come from an emulated X5000 that enters the chain at the loader, with the debug kernel. Statements about U-Boot and amigaboot come from a disassembly of a real boot card. The tags say which is which.
 
 ## The Stages
 
 | Stage | Program | Stored on | Started by | Ends when |
 |---|---|---|---|---|
-| 0 | P5020 pre-boot loader (hardware) | SoC; reads the boot card at byte 0x1000 | power-on | U-Boot is in on-chip SRAM |
+| 0 | P5020 pre-boot loader (hardware) | SoC; reads the boot card at byte 0x1000 | power-on | U-Boot is in on-chip static RAM (SRAM) |
 | 1 | U-Boot 2014.04, board name CYRUS | boot card | stage 0 | `boota` calls amigaboot |
 | 2 | amigaboot 53.21 | boot card, byte 0x800000 | U-Boot command `boota` | it jumps to the first byte of the loader |
 | 3 | `Kickstart/loader` 53.8 | boot partition | amigaboot | it calls `HAL_start` in the kernel |

@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 330" font-family="'Menlo','Consolas','Courier New',monospace" font-size="12">
+<title>What became of the 1013 public functions of AmigaOS 3.1</title>
+<desc>Proportional bar: 848 functions under the same name, 22 more that are deprecated, 36 renamed, 94 in modules without a native interface, 87 of them in math libraries, and 13 single functions missing. A second bar to the same scale shows 413 new methods.</desc>
+<defs>
+<marker id="acdd6f4" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#cdd6f4"/></marker>
+<marker id="aa6adc8" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#a6adc8"/></marker>
+<marker id="af9e2af" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#f9e2af"/></marker>
+<marker id="aa6e3a1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#a6e3a1"/></marker>
+<marker id="af38ba8" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#f38ba8"/></marker>
+<marker id="a89b4fa" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#89b4fa"/></marker>
+<marker id="a89dceb" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#89dceb"/></marker>
+<marker id="acba6f7" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#cba6f7"/></marker>
+<marker id="afab387" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#fab387"/></marker>
+<marker id="a94e2d5" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#94e2d5"/></marker>
+<marker id="a7f849c" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#7f849c"/></marker>
+</defs>
+<rect x="0" y="0" width="960" height="330" rx="6" fill="#1e1e2e"/>
+<text x="480" y="28" fill="#cdd6f4" text-anchor="middle" font-size="15" font-weight="bold">Nine of ten functions of 3.1 have a native counterpart</text>
+<text x="30" y="68" fill="#cdd6f4" font-weight="bold">1013 public functions of 3.1</text>
+<rect x="30" y="84" width="753.406" height="54" rx="0" fill="#a6e3a1" fill-opacity="0.4" stroke="#a6e3a1" stroke-width="1.2"/>
+<rect x="783.406" y="84" width="19.5459" height="54" rx="0" fill="#f9e2af" fill-opacity="0.4" stroke="#f9e2af" stroke-width="1.2"/>
+<rect x="802.952" y="84" width="31.9842" height="54" rx="0" fill="#89b4fa" fill-opacity="0.4" stroke="#89b4fa" stroke-width="1.2"/>
+<rect x="834.936" y="84" width="83.5143" height="54" rx="0" fill="#f38ba8" fill-opacity="0.4" stroke="#f38ba8" stroke-width="1.2"/>
+<rect x="918.45" y="84" width="11.5499" height="54" rx="0" fill="#fab387" fill-opacity="0.4" stroke="#fab387" stroke-width="1.2"/>
+<text x="406.703" y="109" fill="#a6e3a1" text-anchor="middle" font-size="18" font-weight="bold">848</text>
+<text x="406.703" y="128" fill="#cdd6f4" text-anchor="middle">same name, not deprecated</text>
+<text x="876.693" y="117" fill="#f38ba8" text-anchor="middle" font-size="15" font-weight="bold">94</text>
+<polyline points="793.179,140 793.179,160 748,160" fill="none" stroke="#f9e2af" stroke-width="1.2"/>
+<text x="740" y="164" fill="#f9e2af" text-anchor="end">22 same name, deprecated</text>
+<polyline points="818.944,140 818.944,182 748,182" fill="none" stroke="#89b4fa" stroke-width="1.2"/>
+<text x="740" y="186" fill="#89b4fa" text-anchor="end">36 renamed</text>
+<polyline points="876.693,140 876.693,204 748,204" fill="none" stroke="#f38ba8" stroke-width="1.2"/>
+<text x="740" y="208" fill="#f38ba8" text-anchor="end">94 in modules without a native interface, 87 of them math</text>
+<polyline points="924.225,140 924.225,226 748,226" fill="none" stroke="#fab387" stroke-width="1.2"/>
+<text x="740" y="230" fill="#fab387" text-anchor="end">13 single functions missing</text>
+<text x="30" y="248" fill="#cdd6f4" font-weight="bold">413 new methods in the same modules, to the same scale</text>
+<rect x="30" y="258" width="366.93" height="34" rx="0" fill="#cba6f7" fill-opacity="0.4" stroke="#cba6f7" stroke-width="1.2"/>
+<text x="213.465" y="281" fill="#cba6f7" text-anchor="middle" font-size="15" font-weight="bold">413</text>
+<text x="30" y="316" fill="#a6adc8">A matching name says nothing about the behavior.</text>
+</svg>

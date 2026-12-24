@@ -38,7 +38,7 @@ The steps in detail `[RE: mounter.library 53.19]` `[Live]`:
 
 1. **Geometry.** The mounter asks the driver with `NSCMD_DEVICEQUERY` whether it knows `NSCMD_TD_GETGEOMETRY64`. If not, it falls back to `TD_GETGEOMETRY`, and the disk ends for it at 2^32 blocks.
 2. **RDB.** It reads blocks 0 to 15, one at a time, until it finds `RDSK` with a correct checksum. An MBR in block 0 does not stop this search. A disk may therefore carry both tables, and the mounter collects the partitions of both.
-3. **GPT.** Only if block 0 ends with 0x55 0xAA, it looks for `EFI PART` in block 1. Entries must have 128 bytes. The type GUID is **not** evaluated.
+3. **GPT.** Only if block 0 ends with 0x55 0xAA does the mounter look for `EFI PART` in block 1. Entries must have 128 bytes. The type GUID is **not** evaluated.
 4. **MBR.** Only if step 3 found no partition. Types 0x05 and 0x0F are followed as extended partitions.
 5. **No table.** The whole medium is treated as one partition. That covers floppy-like USB sticks and all optical discs.
 6. **Overlaps.** The list is sorted by start block and nested ranges are resolved.
@@ -47,8 +47,8 @@ One damaged block spoils an RDB: if the ID or the checksum of any `PART` block i
 
 The scan runs when a unit is announced. A function to repeat it was not found in the library `[RE]`. Two tools work by hand `[AutoDoc: mounter_readme]` `[AutoDoc: Mounter.doc]`; neither was tested here:
 
-- Ctrl-Alt-M opens a small window of the mounter, with buttons to mount and dismount `[RE: strings]`.
-- `SYS:System/Mounter` is a separate, older program (44.3). It reads an RDB and mounts its partitions, for example `Mounter DEVICE=p5020sata.device UNIT=0`. By default it unmounts a partition of the same name first.
+- Ctrl-Alt-M opens a small window of the mounter, with buttons to mount and dismount `[RE: strings]`. The environment variable `Mounter/CX_POPKEY` changes the key.
+- `SYS:System/Mounter` is a separate, older program: 52.2 of 2007 in FE Update 1, 53.2 of 2017 in FE Update 2 `[RE: version strings]`. The title of its documentation names other versions, 44.3 and 53.1. It reads an RDB and mounts its partitions, for example `Mounter DEVICE=p5020sata.device UNIT=0`. By default it unmounts a partition of the same name first.
 
 ## How the File System Is Chosen
 
@@ -101,7 +101,7 @@ Sources conflict on one point. The same file says that the type `DEFAULT` sets p
 - The **letter** starts with C and counts partitions, also those that are not mounted. The stick from above gave `USB3C:` and `USB3E:`. With a single partition there is no letter: `USB1:`. The letter is not cosmetic. CrossDOSFileSystem reads it to find its partition in an MBR `[AutoDoc: CrossDOS documentation]`.
 - If the name exists already, the mounter tries other names, up to 16 times `[RE]`.
 - `PBFF_NOMOUNT` is respected: such a partition was not mounted `[Live]`.
-- Only file systems that are already resident can become boot nodes. The FAT partitions of a SATA disk that was present at power-on got no boot node; they were mounted when dos.library was up `[Live]`. A FAT volume cannot be `SYS:` for this reason alone `[Inferred]`.
+- Only file systems that are already resident can become boot nodes. The FAT partitions of a SATA disk that was present at power-on got no boot node; they were mounted when dos.library was up `[Live]`. This alone rules out a FAT volume as `SYS:` `[Inferred]`.
 
 `DEVS:DOSDrivers` is not involved in any of this. It serves devices that do not announce themselves, for example the image units `IDF0:` and `ICD0:`.
 
@@ -142,7 +142,7 @@ The comparison uses positions and types, not a serial number. Two sticks partiti
 
 ## The Rigid Disk Block
 
-The format is that of 3.x. Four kinds of blocks form linked lists; every pointer is a block number, and 0xFFFFFFFF ends a list. Block 0 to 15 may hold the start (`RDB_LOCATION_LIMIT` is 16).
+The format is that of 3.x. Four kinds of blocks form linked lists; every pointer is a block number, and 0xFFFFFFFF ends a list. Any of blocks 0 to 15 may hold the start (`RDB_LOCATION_LIMIT` is 16).
 
 ```text
 RDSK ── rdb_PartitionList ──────► PART ─► PART ─► PART ─► 0xFFFFFFFF
@@ -155,7 +155,7 @@ What OS 4 changed `[SDK: devices/hardblocks.h]`:
 
 - `rdb_BootStrapCode` and the block type `BOOT` are new. Machines whose firmware loads the second-level bootloader from the RDB use it. The X5000 does not need it, see [Firmware and amigaboot](../02_boot/firmware_and_amigaboot.md).
 - The list of bad blocks is obsolete.
-- File system code in `FSHD` and `LSEG` blocks is not loaded for announced disks. Mounter.library 53.19 has no code that reads these blocks; only the older finder `diskboot` does, for the drivers in `diskboot.config` `[RE]`. On SATA and USB the file system must therefore be in the Kickstart or in `L:`.
+- File system code in `FSHD` and `LSEG` blocks is not loaded for announced disks. The mounter.library 53.19 has no code that reads these blocks; only the older finder `diskboot` does, for the drivers in `diskboot.config` `[RE]`. On SATA and USB the file system must therefore be in the Kickstart or in `L:`.
 
 A partition is described by the same environment vector that a DOS device has:
 

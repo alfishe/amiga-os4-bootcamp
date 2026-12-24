@@ -1,0 +1,57 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 980 580" font-family="'Menlo','Consolas','Courier New',monospace" font-size="12">
+<title>Where the pixels of two overlapping windows are, without and with compositing</title>
+<desc>Left: the screen bitmap holds window B and the visible part of window A; the hidden part of A lies in a small backing bitmap. Right: both windows have a complete surface of their own, and the compositor blends the surfaces into the screen bitmap.</desc>
+<defs>
+<marker id="at" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#a6adc8"/></marker>
+<marker id="ay" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#f9e2af"/></marker>
+<marker id="ag" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#a6e3a1"/></marker>
+<marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#f38ba8"/></marker>
+<marker id="ab" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#89b4fa"/></marker>
+<marker id="as" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#89dceb"/></marker>
+<marker id="am" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#cba6f7"/></marker>
+<marker id="ap" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#fab387"/></marker>
+<marker id="ak" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#94e2d5"/></marker>
+</defs>
+<rect x="0" y="0" width="980" height="580" rx="6" fill="#1e1e2e"/>
+<text x="490.0" y="28.0" font-size="15" font-weight="bold" text-anchor="middle" fill="#cdd6f4">The same two windows, stored in two ways</text>
+<line x1="490.0" y1="46.0" x2="490.0" y2="470.0" stroke="#585b70"/>
+<text x="245.0" y="58.0" font-weight="bold" text-anchor="middle" fill="#cdd6f4">Before: the screen bitmap is the storage</text>
+<text x="735.0" y="58.0" font-weight="bold" text-anchor="middle" fill="#cdd6f4">With compositing: the screen is a result</text>
+<text x="16.0" y="84.0" fill="#a6adc8">off-screen</text>
+<text x="110.0" y="470.0" fill="#a6e3a1">screen bitmap, shown on the monitor</text>
+<text x="506.0" y="84.0" fill="#a6adc8">off-screen</text>
+<text x="600.0" y="470.0" fill="#a6e3a1">screen bitmap, shown on the monitor</text>
+<rect x="110.0" y="262.0" width="270.0" height="190.0" fill="#7f849c" fill-opacity="0.2" stroke="#a6e3a1" stroke-width="2"/>
+<rect x="130.0" y="280.0" width="150.0" height="110.0" fill="#89b4fa" fill-opacity="0.4" stroke="#89b4fa" stroke-width="2"/>
+<rect x="220.0" y="335.0" width="140.0" height="100.0" fill="#1e1e2e"/>
+<rect x="220.0" y="335.0" width="140.0" height="100.0" fill="#cba6f7" fill-opacity="0.4" stroke="#cba6f7" stroke-width="2"/>
+<text x="142.0" y="302.0" fill="#89b4fa" font-weight="bold">A</text>
+<text x="340.0" y="424.0" fill="#cba6f7" font-weight="bold">B</text>
+<rect x="220.0" y="335.0" width="60.0" height="55.0" fill="none" stroke="#89b4fa" stroke-dasharray="4,3"/>
+<rect x="220.0" y="130.0" width="60.0" height="55.0" fill="#89b4fa" fill-opacity="0.4" stroke="#89b4fa" stroke-width="2"/>
+<line x1="250.0" y1="333.0" x2="250.0" y2="190.0" stroke="#89b4fa" stroke-width="2" marker-end="url(#ab)"/>
+<text x="294.0" y="146.0" fill="#89b4fa">backing bitmap:</text>
+<text x="294.0" y="162.0" fill="#89b4fa">only the hidden</text>
+<text x="294.0" y="178.0" fill="#89b4fa">part of A</text>
+<rect x="600.0" y="262.0" width="270.0" height="190.0" fill="#7f849c" fill-opacity="0.2" stroke="#a6e3a1" stroke-width="2"/>
+<rect x="620.0" y="280.0" width="150.0" height="110.0" fill="#89b4fa" fill-opacity="0.4" stroke="#89b4fa" stroke-width="2"/>
+<rect x="710.0" y="335.0" width="140.0" height="100.0" fill="#1e1e2e"/>
+<rect x="710.0" y="335.0" width="140.0" height="100.0" fill="#cba6f7" fill-opacity="0.4" stroke="#cba6f7" stroke-width="2"/>
+<text x="632.0" y="302.0" fill="#89b4fa" font-weight="bold">A</text>
+<text x="830.0" y="424.0" fill="#cba6f7" font-weight="bold">B</text>
+<rect x="540.0" y="100.0" width="150.0" height="110.0" fill="#89b4fa" fill-opacity="0.4" stroke="#89b4fa" stroke-width="2"/>
+<text x="552.0" y="122.0" fill="#89b4fa" font-weight="bold">A, complete</text>
+<rect x="770.0" y="100.0" width="140.0" height="100.0" fill="#cba6f7" fill-opacity="0.4" stroke="#cba6f7" stroke-width="2"/>
+<text x="782.0" y="122.0" fill="#cba6f7" font-weight="bold">B, complete</text>
+<line x1="650.0" y1="212.0" x2="676.0" y2="277.0" stroke="#89b4fa" stroke-width="2" marker-end="url(#ab)"/>
+<line x1="830.0" y1="202.0" x2="800.0" y2="332.0" stroke="#cba6f7" stroke-width="2" marker-end="url(#am)"/>
+<text x="694.0" y="232.0" fill="#fab387">blended by the</text>
+<text x="694.0" y="248.0" fill="#fab387">3D engine</text>
+<text x="16.0" y="502.0" fill="#a6adc8">Move B: copy on the screen, then repair what was behind it.</text>
+<text x="16.0" y="520.0" fill="#a6adc8">Uncover A: restore from the backing bitmap, or ask the</text>
+<text x="16.0" y="538.0" fill="#a6adc8">program to redraw. VRAM: about the visible area.</text>
+<text x="506.0" y="502.0" fill="#a6adc8">Move B: another position at the next composition.</text>
+<text x="506.0" y="520.0" fill="#a6adc8">Uncover A: nothing to do, the surface is complete.</text>
+<text x="506.0" y="538.0" fill="#a6adc8">VRAM: the sum of all window areas.</text>
+<text x="490.0" y="566.0" fill="#a6adc8" text-anchor="middle">Not to scale.</text>
+</svg>

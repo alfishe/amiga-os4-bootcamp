@@ -152,7 +152,13 @@ memcpy(buffer, line, length);                      /* length can be 9419 */
 buffer[length] = 0;
 ```
 
-In a boot log the size of the copy was 9419 bytes and the buffer began at 0x6D6C9000; the store failed at 0x6D6CB000, two pages later `[Live]`. The failing address changed from start to start, the function did not. Lines of 1025 to 2050 characters fit into the enlarged buffer and are now read completely, which is the intended improvement.
+In a boot log the size of the copy was 9419 bytes and the buffer began at 0x6D6C9000; the store failed at 0x6D6CB000, two pages later `[Live]`:
+
+<img src="assets/usbsys_line_overflow.svg" width="1000" alt="To scale: 53.22 copies at most 1024 bytes; 53.31 has a buffer of 2052 bytes for a line of 9419 bytes, overwrites the memory behind it without a message and fails at 0x6D6CB000, two pages after the start">
+
+*Drawn to scale. Sizes from the code `[RE]`; line length and addresses of 53.31 from one start of the emulated X5000 with exec 54.57 `[Live]`.*
+
+Everything between the end of the buffer and the failing page had been overwritten before the crash. The failing address changed from start to start, the function did not. Lines of 1025 to 2050 characters fit into the enlarged buffer and are now read completely, which is the intended improvement.
 
 ### hid.usbfd 53.23 Without nonvolatile.library
 

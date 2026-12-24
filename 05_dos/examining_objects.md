@@ -87,8 +87,8 @@ Not always. Times of the second pass in one run `[Live, emulated]`:
 |---|---|---|---|
 | `RAM:` | 15 | 335 µs | 163 µs |
 | `ENV:` | 40 | 351 µs | 211 µs |
-| FFS on a floppy image | 62 | about 2310 µs | about 1900 µs |
-| SFS, `C:` | 170 | 155 µs | 565 µs |
+| FFS (FastFileSystem) on a floppy image | 62 | about 2310 µs | about 1900 µs |
+| SFS (SmartFilesystem), `C:` | 170 | 155 µs | 565 µs |
 | SFS, `LIBS:` | 79 | 92 µs | 372 µs |
 
 On SmartFilesystem 1.293 the old call was faster in every run, by a factor of 4 to 19 for `C:`. The reason was not examined. These are emulator times: `ExamineDir()` on `C:` took between 0.6 and 2.9 ms in different runs, so only the order counts. Correct data is the reason for the new functions, not speed.
@@ -150,7 +150,7 @@ else
 IDOS->MakeLink("RAM:link", (APTR)lock, LINK_HARD);
 ```
 
-**Why it fails**: ram-handler 54.24 crashes here. For a name directly in the root, DOS passes no directory lock (0), and `FSCreateHardLink()` reads the volume from it without a test: a DSI at address 0x0000000C, module offset 0x4644 `[RE]`. The handler is a [vector port](handlers_and_filesystems.md#way-2-vector-ports), so the crash hits the *calling program*. It dies with the lock of the file system in its hands, and in the test the guest answered no further job until it was restarted `[Live]`, emulated X5000. Versions 53.171 and 53.172 do not have this access `[RE]`.
+**Why it fails**: ram-handler 54.24 crashes here. For a name directly in the root, DOS passes no directory lock (0), and `FSCreateHardLink()` reads the volume from it without a test: a DSI (data storage interrupt) at address 0x0000000C, module offset 0x4644 `[RE]`. The handler is a [vector port](handlers_and_filesystems.md#way-2-vector-ports), so the crash hits the *calling program*. It dies with the lock of the file system in its hands, and in the test the guest answered no further job until it was restarted `[Live]`, emulated X5000. Versions 53.171 and 53.172 do not have this access `[RE]`.
 
 **Right**: create hard links in a subdirectory. `RAM:d/link` worked with 54.24 on the emulated X5000 and Pegasos II `[Live]`.
 
@@ -330,6 +330,32 @@ int main(int argc, char **argv)
 What is new since 3.x: from 52.33 on, dos.library has a notification service of its own, the process `dos_filedir_notify`. It takes over when a file system refuses a request `[AutoDoc: dos.doc/StartNotify]`. On the test system this was the normal case. The flag `NRF_DOS_NOTIFY_ONLY`, which DOS sets if it handles the request itself, was set for `RAM:`, `ENV:` and SFS, with 54.112 for NGFS too; only FFS served requests itself `[Live]`.
 
 This service sees changes that go through dos.library on this machine `[AutoDoc: "local file and directory notification"]`. A change by another computer on a network volume, or by a program that writes to the block device, is invisible to it `[Inferred]`.
+
+The way of a change through this service `[RE]` `[Live]`; a file system that serves requests itself, like FFS, does not take part in it:
+
+```mermaid
+sequenceDiagram
+    participant C as changing program
+    participant D as dos.library
+    participant N as dos_filedir_notify
+    participant W as watching program
+    W->>D: StartNotify()
+    C->>D: Open(), Write()
+    Note over D: no notification
+    C->>D: Close() after a change
+    D--)N: message about the change
+    D-->>C: returns, the program goes on
+    N->>N: compare with the names of all requests
+    alt NRF_SEND_SIGNAL
+        N--)W: signal
+    else NRF_SEND_MESSAGE
+        N--)W: message
+        W-->>N: ReplyMsg()
+    else NRF_CALL_HOOK
+        N->>N: call the hook
+        Note over N: the hook runs here.<br/>Until it returns,<br/>nobody else is notified
+    end
+```
 
 ### What Triggers It
 

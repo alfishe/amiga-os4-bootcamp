@@ -7,7 +7,7 @@
 
 ## Overview
 
-Enhancer Software is a commercial package by A-EON Technology for AmigaOS 4.1. **It is a third-party product, not an update of the operating system**, but it replaces system files: Shell commands, datatypes.library, ReAction classes, preferences, and in version 2.2 even `Copy` and `Version`. It is also the source of RadeonHD.chip 2.x and 3.x, RadeonRX.chip, Warp3D Nova and ogles2.library. This article lists its releases and module versions, what the change logs state, what the files show, and which files it shares with the FE updates. The drivers themselves are described in [RadeonHD and RadeonRX Drivers](../06_graphics/radeon_hd_and_rx_drivers.md) and [Warp3D Nova](../07_3d/warp3d_nova.md).
+Enhancer Software is a commercial package by A-EON Technology for AmigaOS 4.1. **It is a third-party product, not an update of the operating system**, but it replaces system files: Shell commands, datatypes.library, ReAction classes, preferences, and since version 2.0 even `Copy` and `Version` [Web 2]. It is also the source of RadeonHD.chip 2.x and 3.x, RadeonRX.chip, Warp3D Nova and ogles2.library. This article lists its releases and module versions, what the change logs state, what the files show, and which files it shares with the FE updates. The drivers themselves are described in [RadeonHD and RadeonRX Drivers](../06_graphics/radeon_hd_and_rx_drivers.md) and [Warp3D Nova](../07_3d/warp3d_nova.md).
 
 ## How to Read This Article
 
@@ -30,18 +30,20 @@ Enhancer Software is a commercial package by A-EON Technology for AmigaOS 4.1. *
 | 1.4 | 7.9.2018 | 9.9.2018 | Nova 1.58 with the first driver for Polaris cards; X5000 network driver |
 | 1.5 | 30.6.2019 | 30.6.2019 | Nova 1.65, ogles2 2.8, HDAudio driver. **Without the Polaris driver `W3DN_GCN.library`** |
 | Core 1.0 | 8.9.2019 | not checked | free part: ReAction classes, network and audio drivers, Updater |
-| 2.0 **beta** 25 | 21.9.2019 | – | first RadeonRX.chip (1.12), RadeonHD 3.6, Warp2D, va.library |
+| 2.0 **beta** 25 | 21.9.2019 | – | first archive examined with RadeonRX.chip (1.12) and RadeonHD 3.x (3.6); Warp2D, va.library |
 | 2.0 **beta** 27, 28 | 10.11.2019 | – | RadeonHD 3.7, RadeonRX 1.15 |
 | 2.0 **beta** 29 | 22.12.2019 | – | Nova 1.68, ogles2 2.11 |
 | 2.0 **beta** 30 | 16.2.2020 | – | RadeonRX 1.17 |
 | 2.0 **beta** 32, 33 | 12.7.2020, 19.7.2020 | – | RadeonRX 2.2; the first datatypes.library |
-| 2.0 | – | 28.3.2021 | not examined |
-| 2.1 | – | 17.10.2021 | not examined |
-| 2.2 | 9.8.2022 | 9.8.2022 | Nova 54.16, ogles2 3.3, RadeonRX 2.11, Shell commands, picture datatypes |
+| 2.0 | – | 28.3.2021 | not examined; announced with Nova 1.83, ogles2 3.1, RadeonRX 2.4, datatypes.library 54.11, seven Shell commands and five AK- picture datatypes [Web 2] |
+| 2.1 | – | 17.10.2021 | not examined; its component list adds `AddBuffers`, AK-8SVX, AK-BMP, the tabbed gadget and the Datatypes preferences to that of 2.0 [Web 3] |
+| 2.2 | 9.8.2022 | 9.8.2022 | Nova 54.16, ogles2 3.3, RadeonRX 2.11, newer Shell commands and datatypes, dt2ico |
 
-*"Published" from [Web 1]. Version file dates: `Version.txt` of each archive `[RE]`. The examined archives of 1.3 to 1.5 call themselves "Plus Edition", that of 2.2 names no edition.*
+*"Published" from [Web 1]. Version file dates: `Version.txt` of each archive `[RE]`. The examined archives of 1.3 to 1.5 call themselves "Plus Edition", that of 2.2 names no edition. amiga-news.de reported 1.1 on 30.8.2016, a day before the date in [Web 1] [Web 4].*
 
-The release notes are not a reliable list of what is inside. In every examined beta they are behind the files: beta 33 announces Nova 1.72 and contains 1.74 `[RE]`. The gap in 1.5 is not mentioned in its notes either: the 1.4 archive has `W3DN_GCN.library` 1.58, the 1.5 archive has none `[RE]`.
+**The date of the version file is not always the date of the package.** Beta 25 contains an installer script of 3.11.2019; betas 27 and 28 contain RadeonHD.chip 3.7 of 19.11.2019, and beta 28 also Nova 1.67 of 22.11.2019. These packages were made later than their version file says `[RE]`.
+
+The release notes are not a reliable list of what is inside. In every examined beta they are behind the files: beta 33 announces Nova 1.72 and contains 1.74 `[RE]`. The gap in 1.5 is not mentioned in its notes either: the 1.4 archive has `W3DN_GCN.library` 1.58, the 1.5 archive has none `[RE]`. Between the two, in October 2018, A-EON began to sell the drivers for Polaris cards as a separate product, the "Enhancer Software Graphics Upgrade", with RadeonHD 3.6, RadeonRX 1.11 and the Nova driver for RadeonRX [Web 5]. That is the likely reason for the gap `[Inferred]`.
 
 ## Modules by Version
 
@@ -153,7 +155,7 @@ In the code: the messages about a timeout, a hung ring and a GPU reset are in ev
 
 ### Warp3D Nova
 
-The Readme has **two parallel lines**: 1.85 (28.4.2021) is newer than 54.1 to 54.4, and 54.1 (3.3.2021) is the first release with NovaBridge. A version test such as "54 is newer than 1.85" is wrong for these four.
+The Readme has **two parallel lines**: 1.85 (28.4.2021) is newer than 54.1 to 54.4, and 54.1 (3.3.2021) is the first entry that names NovaBridge, which went on sale in October 2022 [Web 6]. A version test such as "54 is newer than 1.85" is wrong for these four.
 
 | Version | Stated |
 |---|---|
@@ -201,7 +203,11 @@ Two limits remain in the Readme of 54.16: data buffers hold only 32-bit data, an
 - Almost no function matches: 2 of about 140 `[RE]`. Another compiler alone could cause that, so this count supports the other points and proves nothing by itself.
 - All 63 slots of the SDK interface that hold methods are filled. Reserved and private ones share a function that returns 0 `[RE]`.
 
-FE Updates 1 to 3 carry their own 54.6, 54.7 and 54.9. **Two families of code use the same number range**, so "54.15 is newer than 54.9" is true for the number and false for the content.
+FE Updates 1 to 3 carry their own 54.6, 54.7 and 54.9. **Two families of code use the same number range**, so "54.15 is newer than 54.9" is true for the number and false for the content. Even inside the package the number fell, from 54.20 in beta 32 to 54.2 in beta 33 one week later:
+
+<img src="assets/datatypes_two_lines.svg" width="1000" alt="Version of datatypes.library over time in two separate lines: AmigaOS rises from 54.6 to 54.7 and 54.9; the Enhancer line starts at 54.20, falls to 54.2 one week later, is announced as 54.11 in 2021 and reaches 54.15 in 2022, above the 54.9 of 2025">
+
+*Dates of the packages, not of datatypes.library. AmigaOS: 28.12.2016, 23.12.2020 (public date) and 17.10.2025, see [Release Matrix](release_matrix.md#releases). Enhancer Software: version files of 12.7.2020, 19.7.2020 and 9.8.2022, see [Releases](#releases). Versions: strings of the files `[RE]`. The hollow mark is the 54.11 in the announcement of 2.0, 28.3.2021 [Web 2]; 2.0 and 2.1 were not examined.*
 
 | File | What the package says or shows |
 |---|---|
@@ -384,11 +390,11 @@ Nova 54.x with ogles2 2.11 shows wrong graphics for reasons that the author desc
 
 ## Not Known
 
-- The content of the finals 2.0 and 2.1, so also the release in which most of the 2.2 commands and datatypes first appeared.
+- The files of the finals 2.0 and 2.1; their components are known only from the announcement and the wiki. For RadeonHD.chip the sources disagree: the announcement of 2.0 names 3.6 [Web 2], although betas 27 to 33 have 3.7 `[RE]`; a later report says that 3.7 came with 2.1 [Web 7].
 - What SmartFilesystem 1.293 and diskcache.library 3.31 correct.
 - How the two datatypes families behave together in practice, and which of two descriptors for one format wins, apart from the one 8SVX test.
 - Whether the soft reset of RadeonRX.chip works on an X5000 with a hung card.
-- Whether the release after 2.2, if there is one, changes any of this. The package's wiki page still names 2.2 as the current release [Web 1].
+- Whether a complete release after 2.2 exists. The wiki page names 2.2 as the current one, but was last changed on 26 December 2022 [Web 1]. Single drivers did go on: RadeonHD 5.14 (September 2022) and 5.20 for the Sam460 (April 2024), RadeonRX 2.12 (January 2023) [Web 7], [Web 8], [Web 9]. They were not examined.
 
 ## References
 
@@ -399,6 +405,14 @@ Nova 54.x with ogles2 2.11 shows wrong graphics for reasons that the author desc
 - File lists and checksums of the disks behind Live systems 1 and 2 `[RE]`
 - FE Update 1, 2 and 3 archives, AmigaOS 4.1 FE discs for the X5000 and Sam460: module files; `ChangeLog.guide` of FE Update 3
 - [Web 1] [Enhancer Software, wiki.amiga.org](https://wiki.amiga.org/enhancersoftware): release dates
+- [Web 2] [Enhancer Software 2.0](https://amiga-news.de/en/news/AN-2021-03-00076-EN.html), amiga-news.de, 28 March 2021: components with versions
+- [Web 3] Component lists of [2.0](https://wiki.amiga.org/index.php/Enhancer_Software_2.0) and [2.1](https://wiki.amiga.org/index.php/Enhancer_Software_2.1), wiki.amiga.org
+- [Web 4] [Enhancer Software 1.1](https://amiga-news.de/en/news/AN-2016-08-00064-EN.html), amiga-news.de, 30 August 2016
+- [Web 5] [Enhancer Software Graphics Upgrade](https://amiga-news.de/en/news/AN-2018-10-00054-EN.html), amiga-news.de, 25 October 2018
+- [Web 6] [NovaBridge V54 available](https://amiga-news.de/en/news/AN-2022-10-00116-EN.html), amiga-news.de, 27 October 2022
+- [Web 7] [RadeonHD V5](https://amiga-news.de/en/news/AN-2022-09-00076-EN.html), amiga-news.de, 21 September 2022
+- [Web 8] [RadeonHD V5.20 for Sam460](https://amiga-news.de/en/news/AN-2024-04-00014-EN.html), amiga-news.de, 5 April 2024
+- [Web 9] [RadeonRX V2.12](https://amiga-news.de/en/news/AN-2023-01-00049-EN.html), amiga-news.de, 11 January 2023
 
 ## See Also
 

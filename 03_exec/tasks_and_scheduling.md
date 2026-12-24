@@ -156,7 +156,7 @@ A selection from a running Workbench `[Live]` exec 53.89; the row for priority 3
 
 Practical ranges `[Inferred]` from this table: applications stay at 0; calculation tasks go to −1 or lower, so that the desktop stays responsive; an audio or stream task that runs for microseconds may use 5 to 10. Above 20 you compete with the mouse pointer.
 
-`ObtainSemaphore()` and `MutexObtain()` do not raise the priority of the owner `[Live]` exec 53.89, 54.30 and 54.57. Only the board lock of graphics.library does, see [Synchronization](synchronization.md#signalsemaphore). A low-priority owner that is kept from running by a middle task blocks a high-priority waiter for as long as the middle task is busy (priority inversion). Do not share a semaphore between a priority 10 task and a priority −5 task.
+`ObtainSemaphore()` and `MutexObtain()` do not raise the priority of the owner `[Live]` exec 53.89, 54.30 and 54.57. Only the board lock of graphics.library does, see [Synchronization](synchronization.md#signalsemaphore). A low-priority owner that is kept from running by a middle task blocks a high-priority waiter for as long as the middle task is busy (priority inversion, [drawn here](synchronization.md#signalsemaphore)). Do not share a semaphore between a priority 10 task and a priority −5 task.
 
 ---
 

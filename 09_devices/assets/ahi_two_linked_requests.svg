@@ -1,0 +1,76 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 400" font-family="'Menlo','Consolas','Courier New',monospace" font-size="12">
+<title>Two linked requests keep the card busy</title>
+<desc>Requests 0 and 1 play alternately for 100 ms each. While one plays, the other is already queued with ahir_Link. The program sleeps in WaitIO and only wakes to render and send the next buffer.</desc>
+<defs><marker id="m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#cba6f7"/></marker><marker id="g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#a6e3a1"/></marker></defs>
+<rect x="0" y="0" width="960" height="400" rx="6" fill="#1e1e2e"/>
+<text x="480.0" y="28.0" text-anchor="middle" font-size="15" font-weight="bold" fill="#cdd6f4">One buffer plays, the other one is already waiting behind it</text>
+<line x1="344.4" y1="52.0" x2="344.4" y2="290.0" stroke="#585b70" stroke-width="1" stroke-dasharray="3,3"/>
+<line x1="506.4" y1="52.0" x2="506.4" y2="290.0" stroke="#585b70" stroke-width="1" stroke-dasharray="3,3"/>
+<line x1="668.4" y1="52.0" x2="668.4" y2="290.0" stroke="#585b70" stroke-width="1" stroke-dasharray="3,3"/>
+<line x1="830.4" y1="52.0" x2="830.4" y2="290.0" stroke="#585b70" stroke-width="1" stroke-dasharray="3,3"/>
+<text x="24.0" y="90.0" text-anchor="start" font-size="13" font-weight="bold" fill="#cdd6f4">Request 0</text>
+<text x="24.0" y="166.0" text-anchor="start" font-size="13" font-weight="bold" fill="#cdd6f4">Request 1</text>
+<text x="24.0" y="248.0" text-anchor="start" font-size="13" font-weight="bold" fill="#cdd6f4">Program</text>
+<rect x="182.4" y="68.0" width="162.0" height="34.0" rx="3" fill="#89b4fa" fill-opacity="0.4" stroke="#89b4fa" stroke-width="1.5"/>
+<text x="263.4" y="90.0" text-anchor="middle" font-size="12" fill="#cdd6f4">plays, 100 ms</text>
+<rect x="357.4" y="68.0" width="149.0" height="34" rx="3" fill="#313244" fill-opacity="0.4" stroke="#a6adc8" stroke-width="1.5" stroke-dasharray="5,4"/>
+<text x="431.9" y="90.0" text-anchor="middle" font-size="11" fill="#a6adc8">queued, linked to 1</text>
+<rect x="506.4" y="68.0" width="162.0" height="34.0" rx="3" fill="#89b4fa" fill-opacity="0.4" stroke="#89b4fa" stroke-width="1.5"/>
+<text x="587.4" y="90.0" text-anchor="middle" font-size="12" fill="#cdd6f4">plays</text>
+<rect x="681.4" y="68.0" width="149.0" height="34" rx="3" fill="#313244" fill-opacity="0.4" stroke="#a6adc8" stroke-width="1.5" stroke-dasharray="5,4"/>
+<text x="755.9" y="90.0" text-anchor="middle" font-size="11" fill="#a6adc8">queued</text>
+<rect x="830.4" y="68.0" width="81.0" height="34.0" rx="3" fill="#89b4fa" fill-opacity="0.4" stroke="#89b4fa" stroke-width="1.5"/>
+<text x="870.9" y="90.0" text-anchor="middle" font-size="12" fill="#cdd6f4">plays</text>
+<rect x="150.0" y="144.0" width="194.4" height="34" rx="3" fill="#313244" fill-opacity="0.4" stroke="#a6adc8" stroke-width="1.5" stroke-dasharray="5,4"/>
+<text x="247.2" y="166.0" text-anchor="middle" font-size="11" fill="#a6adc8">queued, linked to 0</text>
+<rect x="344.4" y="144.0" width="162.0" height="34.0" rx="3" fill="#94e2d5" fill-opacity="0.4" stroke="#94e2d5" stroke-width="1.5"/>
+<text x="425.4" y="166.0" text-anchor="middle" font-size="12" fill="#cdd6f4">plays, 100 ms</text>
+<rect x="519.4" y="144.0" width="149.0" height="34" rx="3" fill="#313244" fill-opacity="0.4" stroke="#a6adc8" stroke-width="1.5" stroke-dasharray="5,4"/>
+<text x="593.9" y="166.0" text-anchor="middle" font-size="11" fill="#a6adc8">queued, linked to 0</text>
+<rect x="668.4" y="144.0" width="162.0" height="34.0" rx="3" fill="#94e2d5" fill-opacity="0.4" stroke="#94e2d5" stroke-width="1.5"/>
+<text x="749.4" y="166.0" text-anchor="middle" font-size="12" fill="#cdd6f4">plays</text>
+<rect x="843.4" y="144.0" width="68.0" height="34" rx="3" fill="#313244" fill-opacity="0.4" stroke="#a6adc8" stroke-width="1.5" stroke-dasharray="5,4"/>
+<text x="877.4" y="166.0" text-anchor="middle" font-size="11" fill="#a6adc8">queued</text>
+<line x1="344.4" y1="104.0" x2="344.4" y2="142.0" stroke="#a6e3a1" stroke-width="2" marker-end="url(#g)"/>
+<line x1="506.4" y1="142.0" x2="506.4" y2="104.0" stroke="#a6e3a1" stroke-width="2" marker-end="url(#g)"/>
+<line x1="668.4" y1="104.0" x2="668.4" y2="142.0" stroke="#a6e3a1" stroke-width="2" marker-end="url(#g)"/>
+<line x1="830.4" y1="142.0" x2="830.4" y2="104.0" stroke="#a6e3a1" stroke-width="2" marker-end="url(#g)"/>
+<rect x="163.0" y="234.0" width="181.4" height="18.0" rx="3" fill="#313244" fill-opacity="1" stroke="#585b70" stroke-width="1"/>
+<text x="253.7" y="247.0" text-anchor="middle" font-size="11" fill="#a6adc8">WaitIO()</text>
+<rect x="357.4" y="234.0" width="149.0" height="18.0" rx="3" fill="#313244" fill-opacity="1" stroke="#585b70" stroke-width="1"/>
+<text x="431.9" y="247.0" text-anchor="middle" font-size="11" fill="#a6adc8">WaitIO()</text>
+<rect x="519.4" y="234.0" width="149.0" height="18.0" rx="3" fill="#313244" fill-opacity="1" stroke="#585b70" stroke-width="1"/>
+<text x="593.9" y="247.0" text-anchor="middle" font-size="11" fill="#a6adc8">WaitIO()</text>
+<rect x="681.4" y="234.0" width="149.0" height="18.0" rx="3" fill="#313244" fill-opacity="1" stroke="#585b70" stroke-width="1"/>
+<text x="755.9" y="247.0" text-anchor="middle" font-size="11" fill="#a6adc8">WaitIO()</text>
+<rect x="843.4" y="234.0" width="68.0" height="18.0" rx="3" fill="#313244" fill-opacity="1" stroke="#585b70" stroke-width="1"/>
+<text x="877.4" y="247.0" text-anchor="middle" font-size="11" fill="#a6adc8">...</text>
+<rect x="150.0" y="226.0" width="13.0" height="34.0" rx="3" fill="#f9e2af" fill-opacity="0.8" stroke="#f9e2af" stroke-width="1"/>
+<rect x="344.4" y="226.0" width="13.0" height="34.0" rx="3" fill="#f9e2af" fill-opacity="0.8" stroke="#f9e2af" stroke-width="1"/>
+<rect x="506.4" y="226.0" width="13.0" height="34.0" rx="3" fill="#f9e2af" fill-opacity="0.8" stroke="#f9e2af" stroke-width="1"/>
+<rect x="668.4" y="226.0" width="13.0" height="34.0" rx="3" fill="#f9e2af" fill-opacity="0.8" stroke="#f9e2af" stroke-width="1"/>
+<rect x="830.4" y="226.0" width="13.0" height="34.0" rx="3" fill="#f9e2af" fill-opacity="0.8" stroke="#f9e2af" stroke-width="1"/>
+<text x="152.0" y="278.0" text-anchor="start" font-size="11" fill="#f9e2af">start()</text>
+<text x="152.0" y="292.0" text-anchor="start" font-size="11" fill="#f9e2af">twice</text>
+<text x="347.4" y="278.0" text-anchor="start" font-size="11" fill="#f9e2af">reply of 0</text>
+<text x="347.4" y="292.0" text-anchor="start" font-size="11" fill="#f9e2af">render, SendIO()</text>
+<text x="509.4" y="278.0" text-anchor="start" font-size="11" fill="#f9e2af">reply of 1</text>
+<text x="509.4" y="292.0" text-anchor="start" font-size="11" fill="#f9e2af">render, SendIO()</text>
+<text x="671.4" y="278.0" text-anchor="start" font-size="11" fill="#f9e2af">reply of 0</text>
+<text x="671.4" y="292.0" text-anchor="start" font-size="11" fill="#f9e2af">render, SendIO()</text>
+<text x="833.4" y="278.0" text-anchor="start" font-size="11" fill="#f9e2af">reply of 1</text>
+<text x="833.4" y="292.0" text-anchor="start" font-size="11" fill="#f9e2af">render, SendIO()</text>
+<line x1="150.0" y1="310.0" x2="911.4" y2="310.0" stroke="#a6adc8" stroke-width="1"/>
+<line x1="150.0" y1="310.0" x2="150.0" y2="316.0" stroke="#a6adc8" stroke-width="1"/>
+<text x="150.0" y="331.0" text-anchor="middle" font-size="12" fill="#a6adc8">0</text>
+<line x1="344.4" y1="310.0" x2="344.4" y2="316.0" stroke="#a6adc8" stroke-width="1"/>
+<text x="344.4" y="331.0" text-anchor="middle" font-size="12" fill="#a6adc8">120 ms</text>
+<line x1="506.4" y1="310.0" x2="506.4" y2="316.0" stroke="#a6adc8" stroke-width="1"/>
+<text x="506.4" y="331.0" text-anchor="middle" font-size="12" fill="#a6adc8">220 ms</text>
+<line x1="668.4" y1="310.0" x2="668.4" y2="316.0" stroke="#a6adc8" stroke-width="1"/>
+<text x="668.4" y="331.0" text-anchor="middle" font-size="12" fill="#a6adc8">320 ms</text>
+<line x1="830.4" y1="310.0" x2="830.4" y2="316.0" stroke="#a6adc8" stroke-width="1"/>
+<text x="830.4" y="331.0" text-anchor="middle" font-size="12" fill="#a6adc8">420 ms</text>
+<text x="24.0" y="358.0" text-anchor="start" font-size="12" fill="#a6adc8">Green arrow: handover by ahir_Link, on the exact sample. Yellow: the program works; width not to scale.</text>
+<text x="24.0" y="378.0" text-anchor="start" font-size="12" fill="#a6adc8">Drawn with even times: first reply after 120 ms, then one per 100 ms. Measured later replies: every 88 to 106 ms.</text>
+</svg>

@@ -172,7 +172,7 @@ With a = d = 1.1 and b = c = 3.3 the mathematical result is 0. Compiled with `-O
 | `-ffp-contract=off` | separate |
 | `-std=c99` and other strict standards | separate |
 
-Use `-ffp-contract=off` for the files where reproducible results matter, and keep it on elsewhere. Where you *want* the exact product, call `fma()` of newlib, which is really fused: `fma(x, x, -(x*x))` gave −8.3e-19 for x = 0.1, the rounding error of the product `[Live]`.
+Use `-ffp-contract=off` for the files where reproducible results matter, and leave the default, which fuses, for all others. Where you *want* the exact product, call `fma()` of newlib, which is really fused: `fma(x, x, -(x*x))` gave −8.3e-19 for x = 0.1, the rounding error of the product `[Live]`.
 
 ### Instructions That Are Missing
 
@@ -258,7 +258,28 @@ A program that uses `v5` without setting bit 5 works until an interrupt switches
 | not set in the child | the child lost its value 2 times |
 | not set in the parent | the parent lost its value 3 times |
 
-The program that forgets the bit damages only itself. The numbers are small because the value can only change at a task switch: such an error passes a short test. Hence:
+The program that forgets the bit damages only itself, as the course of one loss shows:
+
+```mermaid
+sequenceDiagram
+    participant A as Process A,<br/>bit for v20 not set
+    participant K as Kernel
+    participant B as Process B,<br/>bit for v20 set
+    Note over A: loads v20<br/>with its value
+    A->>K: interrupt, task switch
+    Note over K: VRSAVE of A: bit clear,<br/>v20 is not stored
+    K->>B: B runs
+    Note over B: writes its own v20
+    B->>K: interrupt, task switch
+    Note over K: VRSAVE of B: bit set,<br/>v20 is stored
+    K->>A: A runs again
+    Note over A: calculates with<br/>the v20 of B
+    Note over K,B: B loses nothing,<br/>its v20 is loaded again
+```
+
+*Course `[Inferred]` from the entry code above `[RE]` and the test on the emulated Pegasos II, 54.30 `[Live]`. With the bit set in A too, its `v20` is stored and loaded again like that of B.*
+
+The numbers are small because the value can only change at a task switch: such an error passes a short test. Hence:
 
 - With `-maltivec -mabi=altivec` GCC maintains `VRSAVE` at the start and end of each function `[RE]`. Nothing to do.
 - Hand-written assembly, and objects or tables of instructions taken **from Linux sources**, usually do not. Add `mfvrsave`, `oris`/`ori`, `mtvrsave` and the restore.
@@ -295,7 +316,7 @@ The e500v2 core has neither `f` nor `v` registers. Its general registers are 64 
 
 **It is not the same arithmetic.** SPE operations never produce infinity, NaN or denormalized numbers in hardware. With the SPE exceptions disabled, an overflow gives the largest finite number, an underflow gives 0, and an infinity, NaN or denormalized number as *input* gives a default result. Results as in IEEE 754 need exception handlers in software `[Web]` (SPE Programming Environments Manual, §3.3.1.3 and §3.3.1.4). Which of these modes OS 4 selects is not known here.
 
-**And it is not the same ABI.** FE Update 3 contains newlib 53.87 four times with the same version number. Counted in the files `[RE]`:
+**And it is not the same ABI.** FE Update 3 contains three builds of newlib 53.87 with the same version number; the A1222 has one of its own. Counted in the files `[RE]`:
 
 | Instructions | normal build | A1222 build |
 |---|---|---|
@@ -516,7 +537,7 @@ It cannot run there: the first vector instruction is illegal. A handler for ille
 - GCC: [mailing list on `lvx`](https://gcc.gnu.org/legacy-ml/gcc/2015-03/msg00140.html); [options for floating point](https://gcc.gnu.org/onlinedocs/gcc-11.5.0/gcc/Optimize-Options.html)
 - SDK 54.25: `exec/exectags.h`, `exec/interrupts.h`; autodoc `exec.doc` (`GetCPUInfo`)
 - Intuition Base, [A1222 Plus](https://intuitionbase.com/articles/a1222-plus-amiga-one-plus): the two FPU emulators in use
-- FE Update 2 archive: kernels of seven machines, ChangeLog; FE Update 3 archive: newlib 53.87 in four builds, ChangeLog
+- FE Update 2 archive: kernels of seven machines, ChangeLog; FE Update 3 archive: newlib 53.87 in three builds, ChangeLog
 
 ## See Also
 

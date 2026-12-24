@@ -68,7 +68,13 @@ MPIC source  = n            for external IRQ 0 to 11
 virtual IRQ  = MPIC source + 16
 ```
 
-`[RE]` (x5000-emu, `docs/x5000-peripherals.md` §2.1). The debug kernel logs both numbers when a server is added `[Live]`:
+`[RE]` (x5000-emu, `docs/x5000-peripherals.md` §2.1).
+
+<img src="assets/interrupt_numbers.svg" width="960" alt="Four parallel rulers: SATA 1 is 52 in the manual, 68 at the MPIC and 84 as a virtual IRQ; PCIe 1 INTA is 24, 40 and 56; the power button is external 4, source 4 and virtual IRQ 20; virtual IRQs 0 to 15 have no hardware line">
+
+*The formulas and the three examples of the table, X5000/20 `[RE]`.*
+
+Equal numbers on different rulers can mean different devices: 52 is SATA 1 in the manual and the first pair of UARTs as a virtual IRQ. The debug kernel logs both numbers when a server is added `[Live]`:
 
 ```text
 [_impl_AddIntServer] Adding interrupt server 0x6FFFD7E0 (Code: 0x01DBE0EC) to virtual IRQ 84
@@ -94,7 +100,7 @@ Ranges: `[RE]` (`kernel.debug` 53.89, 0x0100B4AC to 0x0100B4B4); 300 returned `F
 | Virtual IRQ | MPIC source | Device | Server found in a running system |
 |---|---|---|---|
 | 5 | none | vertical blank (`INTB_VERTB`) | graphics.library |
-| 17, 18, 19 | external 1, 2, 3 | PCIe 1 INTB, INTC, INTD | 19: also the PHY of the first Ethernet port. 17: that of the second, seen only in the code of the driver `[RE]` |
+| 17, 18, 19 | external 1, 2, 3 | PCIe 1 INTB, INTC, INTD | 19: also the transceiver chip (PHY) of the first Ethernet port. 17: that of the second, seen only in the code of the driver `[RE]` |
 | 20 | external 4 | power button | kernel "Shutdown Handler" |
 | 21, 22, 23 | external 5, 6, 7 | PCIe 2 INTB, INTC, INTD | |
 | 32 | 16 | bus and memory errors | none |
@@ -166,7 +172,7 @@ flowchart TD
 
 ### Time Base
 
-The time base is a 64-bit counter that never stops. One tick is 40 ns. User programs can read it with `mftb` and `mftbu` `[Live]`. The E clock of `timer.device` is the same counter: `ReadEClock()` returned a frequency of 25,000,000, and over one second its difference agreed with that of the time base to within 600 ticks, 24 microseconds, in two runs `[Live]`.
+The time base is a 64-bit counter that never stops. One tick is 40 ns. User programs can read it with `mftb` and `mftbu` `[Live]`. The E-clock of `timer.device` is the same counter: `ReadEClock()` returned a frequency of 25,000,000, and over one second its difference agreed with that of the time base to within 600 ticks, 24 microseconds, in two runs `[Live]`.
 
 The kernel does not measure the frequency. It takes the bus frequency from the firmware, reads one register to learn the source, and divides by 32 `[Live]` (boot log):
 
@@ -181,12 +187,20 @@ On other machines the frequency is different: 33,333,333 on the emulated Pegasos
 
 The decrementer counts down with the same clock and raises an exception when it reaches zero. AmigaOS uses it in "one shot" mode. The kernel's exception code works like this `[RE]` (`kernel.debug` 53.89, 0x01003B40 to 0x01003BB0):
 
-1. Load the decrementer with 0x7FFFFFFF, so that it cannot expire again soon.
+1. Load the decrementer with 0x7FFF0000, about 86 seconds, so that it cannot expire again soon.
 2. Clear the decrementer and watchdog status.
 3. If no hook is installed: request a reschedule and load the quantum.
 4. If a hook is installed: call it. **Its return value is the new decrementer value.**
 
-`timer.device` installs this hook when it starts `[RE]` (`timer.device` 53.2, 0x01000FD4 and 0x010020D8). It replies the requests that are due, decides whether the quantum is over, and returns the time to the next event, whichever is first. That is why a request for 100 microseconds can be served on a system with a time slice of 50 ms. It also explains a measurement: the decrementer, sampled at random moments, never held more than 736,275, although the quantum is 1,250,000 `[Live]`.
+`timer.device` installs this hook when it starts: it writes the address of its handler, 0x010013F4, to a private field of `ExecBase` at offset 0x244, which the exception code reads `[RE]` (`timer.device` 53.2, 0x01000FCC to 0x01000FD4). The device also contains another way, a small stub that it copies over the vector code. It takes that way only if the kernel has put an address into the field at offset 0x2B8. Kernel 53.89 sets this field to 0 (0x0103B764, 0x0103C5D4), so the X5000 uses the hook `[RE]`.
+
+The handler replies to the requests that are due, decides whether the quantum is over, and returns the time to the next event, whichever is first. A new request that is earlier than all others forces an early decrementer exception `[RE]` ([timer.device](../09_devices/timer_device.md#how-it-works)). That is why a request for 100 microseconds can be served on a system with a time slice of 50 ms, and why there is no periodic tick:
+
+<img src="assets/decrementer_deadlines.svg" width="960" alt="The decrementer falls to zero several times within a quantum of 50 ms: a new request of 100 microseconds forces an early exception, its end and the end of an older request cause the next two, the end of the quantum the last; after each the distance to the nearest event is loaded">
+
+*Schematic, with example moments for the requests; mechanism `[RE]` (`timer.device` 53.2), quantum `[Live]` (emulated X5000, exec 53.89).*
+
+The mechanism also explains a measurement: the decrementer, sampled at random moments, never held more than 736,275, although the quantum is 1,250,000 `[Live]`.
 
 On the X5000 the quantum of 50 ms is computed from the frequency: `Default quantum: 0x001312D0`, `Decrementer frequency: 25 MHz` `[Live]`. The kernels for the Sam440 and Sam460ex use a constant instead, see [Tasks and Scheduling](../03_exec/tasks_and_scheduling.md#the-quantum-is-50-ms).
 
@@ -363,7 +377,7 @@ IExec->AddIntServer(28, irq);
 
 The server counts the interrupt, signals a task, and lets the task clear the status register. The task never runs: the source is pending again as soon as the kernel unmasks it, and the handler loops. Clear or mask the cause in the server, and leave only the data for the task.
 
-### Assuming the PAL or 68k E clock
+### Assuming the PAL or 68k E-clock
 
 709,379 Hz is a fact about a PAL Amiga. Code with this constant runs 35 times too fast on the X5000. Use the return value of `ReadEClock()`.
 

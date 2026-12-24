@@ -162,6 +162,10 @@ What to do: before you write much to `RAM:`, compare the size with `AvailMem(MEM
 | 54.28, 54.30 | address of the **pointer** 0x010A2108 (0x01005DA4 to 0x01005E34) | takes two unrelated words behind the pointer for the data and the function of the handler, and calls 0 |
 | 54.57 | loads the pointer (0x01005FF4 to 0x01006084) | correct up to the call, then [K9](#k9-return-from-a-trap-handler) |
 
+<img src="assets/k8_table_or_pointer.svg" width="990" alt="Kernel 53.89 goes straight to the table and the handler runs; 54.28 and 54.30 treat the pointer variable as the table and call address 0; 54.57 follows the pointer, but the return from the handler fails">
+
+*The three rows of the table above, code of the stock X5000 kernels [RE]; the ends were seen with 53.89, 54.30 and 54.57 on the emulated X5000 [Live].*
+
 A program with a handler for `TRAPNUM_TRAP` and one `trap` instruction died with `ip` 0x00000000 in 54.30; in 53.89 the handler ran and the program went on [Live]. **Only the X5000 is affected.** The kernels for the other machines in the same packages take the table correctly, and they have no code like K9 [RE]. On the emulated Pegasos II and Sam460ex with 54.30, handlers for a `trap`, an illegal and a privileged instruction all ran and the program went on; the same holds for Classic with 53.70 [Live]. The code does not ask first whether the task has a handler, so an illegal instruction in any program should end in the same way [Inferred].
 
 What to do: do not use these exceptions as a test in a program. In a crash report of 54.30 with `ip` 0, also look for an illegal instruction or a `trap`; see [Traps](../03_exec/interrupts_and_exceptions.md#handlers-for-illegal-instructions-are-broken-in-5430-and-5457).
@@ -187,7 +191,7 @@ Handlers for a data access (`TRAPNUM_DATA_SEGMENT_VIOLATION`) use another path a
 [HAL_SuspendTaskWithUpdate] Suspending 0x5BB8AC40 with state=2, DAR=0xC1E4022E, at IP=0x0181CAA8, LR=0x0182C9C4
 ```
 
-The report then broke off at "Registers pointing to code:", as in K2, and the guest did not recover. By the code, `AVT_Alignment` above 16 takes the same path; plain shared memory of size 0 gave a valid pointer. **54.30 and 54.57 return NULL** forevery type [Live]. Test the size before the call, see [Memory](../03_exec/memory.md).
+The report then broke off at "Registers pointing to code:", as in K2, and the guest did not recover. By the code, `AVT_Alignment` above 16 takes the same path; plain shared memory of size 0 gave a valid pointer. **54.30 and 54.57 return NULL** for every type [Live]. Test the size before the call, see [Memory](../03_exec/memory.md).
 
 ### K11: CacheClearE() for generated code
 
@@ -275,7 +279,7 @@ What to do: keep every partition below 2 TiB, counted from the start of the disk
 
 ### F4: Other limits above 2 TiB
 
-`usbdisk.device` 53.83 returns error -5 for reads beyond block 2^32. `mounter.library` describes a GPT partition on a SATA disk of that size with a geometry that does not fit the device. The partition then appears as "Uninitialized", and formatting it would write to the wrong place [Live]. Details as for F3.
+`usbdisk.device` 53.83 returns error −5 for reads beyond block 2^32. `mounter.library` describes a GPT (GUID partition table) partition on a SATA disk of that size with a geometry that does not fit the device. The partition then appears as "Uninitialized", and formatting it would write to the wrong place [Live]. Details as for F3.
 
 ### F5: Relative soft links in the root of RAM:
 
@@ -403,7 +407,7 @@ USB FD Starter {6D7F4980}: Unable to open nonvolatile.library v52!
 [HAL_SuspendTaskWithUpdate] Suspending 0x6D7F4B00 with state=2, DAR=0x000000CC, at IP=0x7FCE5D4C, LR=0x7FCE2DF8
 ```
 
-The same driver crashed in the same way with kernel 54.30 [Live]. `hid.usbfd` 53.14 of FE Update 2 survives the missing library. The library never opens in the emulator, which has no NVRAM. **On a real X5000 it is expected to open** [Inferred], so this entry is no explanation for trouble on a board. If the message does appear in the log of a board, the driver of FE Update 2 is the way round [Inferred].
+The same driver crashed in the same way with kernel 54.30 [Live]. `hid.usbfd` 53.14 of FE Update 2 survives the missing library. The library never opens in the emulator, which has no NVRAM (nonvolatile memory). **On a real X5000 it is expected to open** [Inferred], so this entry is no explanation for trouble on a board. If the message does appear in the log of a board, the driver of FE Update 2 is the way round [Inferred].
 
 ## Input, Windows, Locale
 

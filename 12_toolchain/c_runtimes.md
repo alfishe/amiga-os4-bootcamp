@@ -205,7 +205,7 @@ Pass Amiga paths to DOS functions in every mode. The translation happens inside 
 
 ## Threads
 
-A thread on OS 4 is a process that runs a function of your program: [Processes](../05_dos/processes.md). For the C library three questions matter:
+A thread on OS 4 is a process that runs a function of your program: [Processes](../05_dos/processes.md). For the C library four questions matter:
 
 | Question | newlib | clib2 | clib4 |
 |---|---|---|---|
@@ -365,7 +365,7 @@ The developer's machine has a newer newlib than the user's. **Right**: inspect `
 
 ### 5. Ctrl-C ends the program inside printf()
 
-newlib tests for Ctrl-C in its output functions and ends the program `[Live]`. Libraries and memory allocated from exec stay behind. **Right**: `signal(SIGINT, SIG_IGN)` and an own test of `SIGBREAKF_CTRL_C`; a complete case is in [Sockets](../10_networking/bsdsocket.md).
+newlib tests for Ctrl-C in its output functions and ends the program `[Live]`. Libraries and memory allocated from exec stay behind. **Right**: `signal(SIGINT, SIG_IGN)` and your own test of `SIGBREAKF_CTRL_C`; a complete case is in [Sockets](../10_networking/bsdsocket.md).
 
 ---
 

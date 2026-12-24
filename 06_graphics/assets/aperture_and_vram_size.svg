@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 980 430" font-family="'Menlo','Consolas','Courier New',monospace" font-size="12">
+<title>Size of the CPU window compared with the size of the video memory</title>
+<desc>Four bars in one scale. Radeon 9000: 124 MiB, all visible. Radeon 9250 with two functions: 128 MiB used, 128 MiB unused. Card with 1 GiB: 256 MiB visible, 768 MiB only for the GPU. Card with 2048 MiB: 256 MiB visible, 1792 MiB only for the GPU.</desc>
+<defs>
+<pattern id="h" width="8" height="8" patternUnits="userSpaceOnUse"><path d="M0 8L8 0" stroke="#fab387" stroke-width="2"/></pattern>
+<marker id="at" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#a6adc8"/></marker>
+<marker id="ay" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#f9e2af"/></marker>
+<marker id="ag" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#a6e3a1"/></marker>
+<marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#f38ba8"/></marker>
+<marker id="ab" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#89b4fa"/></marker>
+<marker id="as" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#89dceb"/></marker>
+<marker id="am" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#cba6f7"/></marker>
+<marker id="ap" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#fab387"/></marker>
+<marker id="ak" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#94e2d5"/></marker>
+</defs>
+<rect x="0" y="0" width="980" height="430" rx="6" fill="#1e1e2e"/>
+<text x="490.0" y="28.0" font-size="15" font-weight="bold" text-anchor="middle" fill="#cdd6f4">How much of the video memory does the CPU see?</text>
+<text x="16.0" y="78.0" font-weight="bold" fill="#cdd6f4">Radeon 9000</text>
+<text x="16.0" y="95.0" fill="#a6adc8">window 128 MiB</text>
+<rect x="196.0" y="60.0" width="46.0" height="44.0" fill="#a6e3a1" fill-opacity="0.6" stroke="#a6e3a1" stroke-width="2"/>
+<text x="254.0" y="87.0" fill="#a6e3a1">124 MiB in use, all of it visible</text>
+<text x="16.0" y="148.0" font-weight="bold" fill="#cdd6f4">Radeon 9250</text>
+<text x="16.0" y="165.0" fill="#a6adc8">2 PCI functions</text>
+<rect x="196.0" y="130.0" width="47.5" height="44.0" fill="#a6e3a1" fill-opacity="0.6" stroke="#a6e3a1" stroke-width="2"/>
+<rect x="243.5" y="130.0" width="47.5" height="44.0" fill="none" stroke="#7f849c" stroke-width="2" stroke-dasharray="4,3"/>
+<text x="303.0" y="157.0" fill="#cdd6f4">2 × 128 MiB: only the first block is used</text>
+<text x="16.0" y="218.0" font-weight="bold" fill="#cdd6f4">1 GiB card</text>
+<text x="16.0" y="235.0" fill="#a6adc8">window 256 MiB</text>
+<rect x="196.0" y="200.0" width="95.0" height="44.0" fill="#a6e3a1" fill-opacity="0.6" stroke="#a6e3a1" stroke-width="2"/>
+<rect x="291.0" y="200.0" width="285.0" height="44.0" fill="url(#h)" stroke="#fab387" stroke-width="2"/>
+<text x="16.0" y="288.0" font-weight="bold" fill="#cdd6f4">2048 MiB card</text>
+<text x="16.0" y="305.0" fill="#a6adc8">window 256 MiB</text>
+<rect x="196.0" y="270.0" width="95.0" height="44.0" fill="#a6e3a1" fill-opacity="0.6" stroke="#a6e3a1" stroke-width="2"/>
+<rect x="291.0" y="270.0" width="665.0" height="44.0" fill="url(#h)" stroke="#fab387" stroke-width="2"/>
+<text x="243.0" y="227.0" text-anchor="middle" fill="#cdd6f4">256</text>
+<text x="243.0" y="297.0" text-anchor="middle" fill="#cdd6f4">256</text>
+<rect x="355.5" y="211.0" width="156.0" height="22.0" fill="#1e1e2e"/>
+<text x="433.5" y="227.0" fill="#fab387" text-anchor="middle">768 MiB, GPU only</text>
+<rect x="545.5" y="281.0" width="156.0" height="22.0" fill="#1e1e2e"/>
+<text x="623.5" y="297.0" fill="#fab387" text-anchor="middle">1792 MiB, GPU only</text>
+<rect x="196.0" y="346.0" width="22.0" height="18.0" fill="#a6e3a1" fill-opacity="0.6" stroke="#a6e3a1"/>
+<text x="228.0" y="360.0" fill="#cdd6f4">visible: bitmaps that the CPU can lock</text>
+<rect x="196.0" y="374.0" width="22.0" height="18.0" fill="url(#h)" stroke="#fab387"/>
+<text x="228.0" y="388.0" fill="#cdd6f4">GPU only: 3D textures and buffers of the driver</text>
+<text x="196.0" y="416.0" fill="#a6adc8">All bars in one scale.</text>
+</svg>

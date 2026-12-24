@@ -114,6 +114,12 @@ The table is from `utility.doc` and was confirmed: "abcdef" into 4 bytes gave 6 
 | `"%05ld"` with −42 | `-0042` |
 | `"%f"` with 1.5 | `f`: floating point is not supported |
 
+The first line in detail: 70000 is `0x00011170`, and `%d` takes only the upper half, `0x0001`.
+
+<img src="assets/rawdofmt_shift.svg" width="760" alt="The bytes 00 01 11 70 of the argument 70000 and the next argument. Two formats %ld take four bytes each and print the right values. A format %d takes only two bytes and prints 1, and the next %ld reads half of each argument">
+
+*Source: result of the first two lines of the table `[Live]`; the default of 16 bits is from `exec.doc/RawDoFmt` `[AutoDoc]`, the reading of the following format is derived `[Inferred]`.*
+
 The document gives `ll` "since 54.1" `[AutoDoc]` `exec.doc/RawDoFmt`. It worked here with exec 53.89, where locale.library has replaced `RawDoFmt()`; before locale.library is loaded this was not tested.
 
 Always write `%ld`, `%lu`, `%lx`, and `%lc` for characters. A compiler cannot check this: its warnings follow the rules of C.

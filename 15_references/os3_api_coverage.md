@@ -23,6 +23,12 @@ This page counts which functions of AmigaOS 3.1 and 3.2 exist in the native inte
 
 *Computed from FD files and `interfaces/*.h` `[SDK]`; shares are rounded.*
 
+Of the 870 functions under the same name, 848 are not deprecated (870 − 22). The picture puts these numbers in proportion:
+
+<img src="assets/coverage_of_31.svg" width="960" alt="Bar of 1013 functions: 848 same name, 22 deprecated, 36 renamed, 94 in modules without a native interface, 13 single functions missing; a second bar shows 413 new methods to the same scale">
+
+*Numbers of the table above and of the next paragraph; 87 of the 94 are the functions of the math libraries `[SDK]`. A matching name says nothing about the behavior.*
+
 In the 35 modules that do have an interface, 906 of 919 functions (99 %) are present. The same 35 interfaces add **413** methods that 3.1 did not have, not counting private slots and variable-argument twins.
 
 ## Method and Limits

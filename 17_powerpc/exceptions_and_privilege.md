@@ -58,13 +58,13 @@ The user mode values are the supervisor values that the program printed, with PR
 |---|---|---|---|
 | Vector address | fixed offsets, `0x00000000` or `0xFFF00000` as base | fixed offsets | base in IVPR plus one offset register (IVOR) per type |
 | Save registers | one pair, SRR0 and SRR1 | the same pair, 64 bits wide | one pair **per level** |
-| Return | `rfi` | `rfid` | `rfi`, `rfci`, `rfmci`, on the e5500 also `rfdi` |
+| Return | `rfi` | `rfid` | `rfi`, `rfci`; on the 460EX and e5500 also `rfmci`, on the e5500 also `rfdi` |
 | Reason of a program exception | bits in SRR1 | bits in SRR1 | ESR, the exception syndrome register |
 | Bad address, reason of a data fault | DAR, DSISR | DAR, DSISR | DEAR, ESR |
 | MMU state after the jump | translation off | translation off | translation on, address space 0 |
 | TLB miss | hardware walks a hash table (603e: software) | hardware, plus segment faults | always software |
 
-Sources: EREF 2.0 and e5500 manual, sections 4.1, 4.8 and 4.9 `[Manual]`; the first two columns from the kernels for these boards, which use exactly these registers and return instructions `[RE]`, exec 54.57.
+Sources: EREF 2.0 and e5500 manual, sections 4.1, 4.8 and 4.9 `[Manual]`; `rfmci` of the 460EX from Linux `[Web]` [1], [2]; the first two columns from the kernels for these boards, which use exactly these registers and return instructions `[RE]`, exec 54.57.
 
 ### What the kernels install
 
@@ -162,6 +162,10 @@ Step 6 has a practical consequence. A handler that decodes `Context->dsisr` work
 
 One pair of save registers has a weak point. Between the jump and the moment when SRR0 is in memory, a second exception would overwrite it, and the first return address would be lost. The older design has one answer: interrupts off, and a flag (RI) that tells the machine check handler whether it hit that window. Book E adds levels with registers of their own:
 
+<img src="assets/save_register_pairs.svg" width="1000" alt="Upper lane: with one pair a second exception before SRR0 is saved overwrites the return address of the program, and the first handler returns into itself. Lower lane: in Book E standard, critical, debug and machine check level nest, each with its own register pair and return instruction">
+
+*Not to scale. Levels, registers and return instructions of the e5500 `[Manual]` (e5500 Core Reference Manual Rev. 4, sections 4.1.1 to 4.1.4). The upper lane is a possible course `[Inferred]`, not an observed one.*
+
 | Level | Enabled by | Registers | Can interrupt | Sources on the e5500 |
 |---|---|---|---|---|
 | Standard | EE, for the asynchronous ones | SRR0/1 | programs | page faults, traps, devices, decrementer |
@@ -175,8 +179,7 @@ A level is worth something only if the handler uses the right pair. The kernels 
 
 - **Debug, 54.30.** The stub reads SRR0 and SRR1, although the e5500 saves a debug exception in DSRR0 and DSRR1. The kernel contains no `rfdi` at all. 54.57 reads the right registers (SPR 574 and 575) and ends with `rfdi`. A hardware breakpoint or single step on 54.30 would therefore return to an old address `[Inferred]`.
 - **Critical and machine check, X5000, 54.57.** `ip` and `msr` of the context come from the right pair. But the test "was the FPU in use" looks at SRR1, the register of the *standard* level (`0x010008AC`, `0x01007324`). It then holds the MSR of whichever standard exception came last. If that one had FP clear, the FPU registers of the interrupted program are not saved, and the handler may destroy them `[Inferred]`.
-
-- **Machine check, Sam460, 54.57.** The stub at `0x200` reads SRR0 and SRR1, writes them back at the end and then executes `rfci`, which returns through CSRR0 and CSRR1 (`0x01006A70`, `0x01006CD4`). Which pair a machine check of the 460EX uses was not checked in its manual; entry and exit do not agree in either case.
+- **Machine check, Sam460, 54.57.** The stub at `0x200` reads SRR0 and SRR1, writes them back at the end and then executes `rfci`, which returns through CSRR0 and CSRR1 (`0x01006A70`, `0x01006CD4`). Entry and exit do not agree, and neither fits the processor: Linux handles a machine check of the 460EX with MCSRR0, MCSRR1 and `rfmci`, and only that of the 440EP as a critical exception with CSRR0 and CSRR1 `[Web]` [1], [2]. The manual of the core was not available.
 
 None of this matters for normal programs. It matters for somebody who writes a debugger or a machine check handler. The effect on real hardware was not tested.
 
@@ -483,10 +486,12 @@ Each caught fault costs a full context save and restore. For memory rights there
 ## References
 
 - NXP/Freescale, *e5500 Core Reference Manual*, Rev. 4: section 2.7.1 (MSR), tables 2-6 to 2-9 (IVOR, ESR, MCSR), table 3-1, sections 4.1 to 4.9
-- NXP/Freescale, *EREF: A Programmer's Reference Manual for Freescale Power Architecture Processors*, Rev. 2.0, chapter 7
+- NXP/Freescale, *EREF 2.0: A Programmer's Reference Manual for Freescale Power Architecture Processors*, Rev. 0, chapter 7
 - SDK 54.25: `exec/interrupts.h`, `exec/exectags.h`; autodocs `exec.doc` (`SuperState`, `UserState`, `Supervisor`, `SetTaskTrap`)
 - Kernel files of FE Update 2 (exec 54.30) and FE Update 3 (exec 54.57), stock and debug; addresses are those of the X5000 debug kernel 54.57 unless stated
 - x5000-emu, `docs/os4-boot-chain.md` §6.3 (IVOR set-up)
+- [1] [Linux `cpu_specs_44x.h`](https://github.com/torvalds/linux/blob/master/arch/powerpc/kernel/cpu_specs_44x.h): `machine_check_4xx` for the 440EP, `machine_check_440A` for the 460EX
+- [2] [Linux `head_44x.S`](https://github.com/torvalds/linux/blob/master/arch/powerpc/kernel/head_44x.S) and [`head_booke.h`](https://github.com/torvalds/linux/blob/master/arch/powerpc/kernel/head_booke.h): the two machine check entries and their registers
 
 ## See Also
 

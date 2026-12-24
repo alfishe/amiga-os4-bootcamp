@@ -43,7 +43,7 @@ There is no way to mix both kinds in one executable. A program is an ELF file fo
 | `SysBase` in `A6`, negative offsets | library functions are methods of an interface | `IExec->`, `GetInterface()` | [Libraries and Interfaces](../03_exec/libraries_and_interfaces.md) |
 | Register arguments, `__asm`, `__saveds` | the PowerPC ABI passes arguments in r3–r10 | plain C functions | [PowerPC ABI](../04_executables/ppc_abi.md) |
 | HUNK files, overlays | ELF, shared objects | relink | [ELF Executables](../04_executables/elf_executables.md) |
-| `MEMF_CHIP`, `MEMF_FAST` | accepted, without meaning | `AllocVecTags()` with `MEMF_SHARED` or `MEMF_PRIVATE` | [Memory](../03_exec/memory.md) |
+| `MEMF_CHIP`, `MEMF_FAST` | accepted by `AllocMem()`, without meaning; only on Classic Amigas `MEMF_CHIP` still gives chip memory | `AllocVecTags()` with `MEMF_SHARED` or `MEMF_PRIVATE` | [Memory](../03_exec/memory.md) |
 | Pointer = bus address | pages are mapped anywhere | `StartDMA()`, `GetDMAList()` | [PCI Drivers](../14_driver_development/pci_drivers.md) |
 | `CreateMsgPort()`, `CreateIORequest()` | deprecated, still work | `AllocSysObjectTags()` | [below](#step-3-memory-and-exec-objects) |
 | `MakeLibrary()`, jump tables | 68k libraries only | `CreateLibrary()` | [Writing a Library](../04_executables/writing_a_library.md) |
@@ -238,7 +238,7 @@ Programs that use Intuition, layers and `RastPort` drawing work without change: 
 ## Step 7: Devices and Time
 
 - **Open and check.** `OpenDevice("gameport.device", …)` failed on the X5000, and so did `parallel`, `trackdisk`, `scsi`, `cd` and `narrator` `[Live]`. In 3.x these opens could hardly fail, so the check is often missing.
-- **The E clock is not 709 kHz.** `ex_EClockFrequency` read 25000000 on the emulated X5000 `[Live]`. Always use the value that `ReadEClock()` returns. A 32-bit difference overflows after 172 seconds instead of 100 minutes, and after 3.7 seconds on a Sam460ex, whose E clock runs at 1150 MHz (emulated) `[Live]`. Subtract all 64 bits.
+- **The E-clock is not 709 kHz.** `ex_EClockFrequency` read 25000000 on the emulated X5000 `[Live]`. Always use the value that `ReadEClock()` returns. A 32-bit difference overflows after 172 seconds instead of 100 minutes, and after 3.7 seconds on a Sam460ex, whose E-clock runs at 1150 MHz (emulated) `[Live]`. Subtract all 64 bits.
 - **Faster processor, same timer.** Delays by counting loops are wrong everywhere.
 - **Byte order.** The CPU is big-endian like the 68k, so files need no conversion. PCI devices are little-endian.
 

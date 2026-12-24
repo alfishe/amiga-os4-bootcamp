@@ -97,7 +97,7 @@ A second caution: the driver implements a **subset** of SPIR-V, and newer compil
 
 ## Step 2: Load Shaders and Link a Pipeline
 
-`CompileShaderTags()` turns SPIR-V into code for the GPU. It is the expensive step, so do it while loading. The input is a file (`W3DNTag_FileName`, only from a DOS process) or memory (`W3DNTag_DataBuffer` with `W3DNTag_DataSize`).
+`CompileShaderTags()` turns SPIR-V into code for the graphics processing unit (GPU). It is the expensive step, so do it while loading. The input is a file (`W3DNTag_FileName`, only from a DOS process) or memory (`W3DNTag_DataBuffer` with `W3DNTag_DataSize`).
 
 A **pipeline** joins one vertex and one fragment shader. The outputs of the first must match the inputs of the second by location; a mismatch gives `W3DNEC_SHADERSINCOMPATIBLE`.
 
@@ -408,16 +408,23 @@ ctx->SetViewport(pass1, 0.0, 512.0, 512.0, -512.0, 0.0, 1.0);
 ```
 
 ```mermaid
-sequenceDiagram
-    participant A as Application
-    participant R1 as RSO pass1 (texture target)
-    participant R0 as Default RSO (bitmap target)
-    A->>R1: Clear, draw the scene
-    A->>R0: BindTexture(target), draw the screen quad
-    A->>A: Submit() once for both passes
+flowchart LR
+    subgraph ONE["one Submit() for both passes"]
+        subgraph P1["Pass 1, RSO pass1"]
+            SC["scene"] --> D1["draw, 512 × 512"]
+            Z["own depth buffer"] --- D1
+        end
+        T[("texture target")]
+        subgraph P2["Pass 2, default RSO"]
+            Q["screen quad"] --> D2["draw"]
+        end
+        D1 -->|"color output"| T
+        T -->|"BindTexture()"| D2
+    end
+    D2 --> B["bitmap"]
 ```
 
-A separate RSO for each pass keeps the two sets of state apart, so nothing has to be restored. The RenderToTex example of the SDK does it with one RSO and rebinds the frame buffer twice for each frame; both are valid.
+The texture is the output of the first pass and an input of the second. A separate RSO for each pass keeps the two sets of state apart, so nothing has to be restored. The RenderToTex example of the SDK does it with one RSO and rebinds the frame buffer twice for each frame; both are valid.
 
 Rules for the target:
 

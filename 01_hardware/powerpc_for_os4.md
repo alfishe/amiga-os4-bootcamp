@@ -98,7 +98,7 @@ Four consequences:
 - **Initialize every variable.** A tag that the kernel does not know is skipped without an error, as the last row shows.
 - **Use the string, not the number, for a version.** The two disagree on this system.
 - **Compare no model strings.** They differ in style from machine to machine: `Motorola MPC 7447/7457 Apollo` on the Pegasos II and `AMCC PPC460EX` on the Sam460ex (54.30), `604e` on Classic (53.70) `[Live]`.
-- **A zero is an answer about the kernel, not about the chip.** The zero for the level 3 cache does not mean that there is none: the data sheet of the P5020 lists a 2 MiB CoreNet platform cache `[Web]`, and the boot log shows the kernel reading its control register, `cpccsr0 = 0x00000000` `[Live]`. On the emulator this register is a plain value; what a real board reports was not measured.
+- **A zero is an answer about the kernel, not about the chip.** The zero for the level 3 cache does not mean that there is none: the data sheet of the P5020 lists a 2 MiB CoreNet platform cache `[Manual]`, and the boot log shows the kernel reading its control register, `cpccsr0 = 0x00000000` `[Live]`. On the emulator this register is a plain value; what a real board reports was not measured.
 
 The machine has its own query, `IExpansion->GetMachineInfo()`. Its answers for the X5000 are in [AmigaOne X5000](amigaone_x5000.md). Do not derive CPU features from the machine type.
 
@@ -106,7 +106,7 @@ The machine has its own query, `IExpansion->GetMachineInfo()`. Its answers for t
 
 Interface calls pass `float` and `double` in the registers `f1` to `f8`, so the classic FPU is part of the ABI. All supported CPUs except the e500 have one.
 
-**Optional instructions.** Not every FPU has every instruction. The e5500 lacks, among others, `fsqrt`, `fre`, `frsqrtes`, `fcpsgn`, and the rounding instructions `frim`, `frin`, `frip` and `friz`; executing one raises an illegal-instruction exception `[Web]` (e5500 manual, Table 3-1). The kernel 53.89 does not emulate them: in a test, `fsqrt`, `fre`, `frsqrtes`, `frim` and `fcpsgn` all reached the trap handler of the task `[Live]`. Its handler for illegal instructions recognizes `lswi`, `lswx`, `stswi` and `stswx`, and treats every other instruction as a program error `[RE]` (`kernel.debug` 53.89, 0x01003110 to 0x01003154).
+**Optional instructions.** Not every FPU has every instruction. The e5500 lacks, among others, `fsqrt`, `fre`, `frsqrtes`, `fcpsgn`, and the rounding instructions `frim`, `frin`, `frip` and `friz`; executing one raises an illegal-instruction exception `[Manual]` (e5500 manual, Table 3-1). The kernel 53.89 does not emulate them: in a test, `fsqrt`, `fre`, `frsqrtes`, `frim` and `fcpsgn` all reached the trap handler of the task `[Live]`. Its handler for illegal instructions recognizes `lswi`, `lswx`, `stswi` and `stswx`, and treats every other instruction as a program error `[RE]` (`kernel.debug` 53.89, 0x01003110 to 0x01003154).
 
 The four emulated string instructions show the opposite case. They belong to the PowerPC user instruction set, and the e500 line of cores, including the e5500, leaves them out. `usbsys.device` executes two at each start, and the kernel completes them in software `[RE]` (x5000-emu, `docs/debugging-boot.md` §10.8). The program works, slower than intended, and nobody is told.
 
@@ -126,7 +126,7 @@ The system does the same: graphics.library contains AltiVec routines for the G4 
 
 ## 64-Bit Cores in a 32-Bit System
 
-The e5500 runs AmigaOS in its 32-bit mode. The mode changes how addresses and condition bits are computed. It does not disable the 64-bit instructions, and instructions that set a 64-bit register still affect all 64 bits `[Web]` (e5500 manual, §2.7.1 and §3.2). So `ld`, `std` and `mulld` work. The trouble begins at the next interrupt:
+The e5500 runs AmigaOS in its 32-bit mode. The mode changes how addresses and condition bits are computed. It does not disable the 64-bit instructions, and instructions that set a 64-bit register still affect all 64 bits `[Manual]` (e5500 manual, §2.7.1 and §3.2). So `ld`, `std` and `mulld` work. The trouble begins at the next interrupt:
 
 ```c sdk=exec/interrupts.h
     uint32  Flags;    /* Flags, describing the context (READ-ONLY)*/
@@ -146,7 +146,13 @@ iteration 190: hi=00000000 lo=00005678
 long: lost 126 of 20000
 ```
 
-exec 54.30 does the same: 108 of 20,000 rounds lost the upper half `[Live]`. The lower half always survived. A single short run looks correct, which is what makes the error hard to find `[Live]`.
+exec 54.30 does the same: 108 of 20,000 rounds lost the upper half `[Live]`. The lower half always survived.
+
+<img src="assets/r14_upper_half.svg" width="900" alt="Register r14 as two halves in three stages: before the interrupt 0x00001234 and 0x00005678; the field gpr[14] of the context holds only the lower half; after the interrupt the upper half is zero">
+
+*Values of the test on the emulated X5000, exec 53.89 `[Live]`; the way through `stw` and `lwz`: exception code of the same kernel `[RE]`.*
+
+A single short run looks correct, which is what makes the error hard to find `[Live]`.
 
 The compiler does not protect you. GCC 11.5.0 was asked for assembler output of the same small functions with different options `[RE]`:
 
@@ -177,13 +183,14 @@ What the cache calls do on each machine is in [Caches and DMA](../17_powerpc/cac
 
 ## Alignment
 
-The e5500 completes a misaligned integer load or store in hardware. It costs nothing extra inside an aligned doubleword, and one access per three cycles when it crosses the border. The following accesses raise an alignment exception instead `[Web]` (e5500 manual, §4.9.7):
+The e5500 completes a misaligned integer load or store in hardware. It costs nothing extra inside an aligned doubleword, and one access per three cycles when it crosses the border. The following accesses raise an alignment exception instead `[Manual]` (e5500 manual, §3.4.3.2 and §4.9.7):
 
 | Access | Requirement |
 |---|---|
 | **Floating-point load or store** | word aligned (4 bytes) |
 | `lmw`, `stmw` | word aligned |
 | `lwarx`, `stwcx.` | word aligned; must not be emulated |
+| `ldarx`, `stdcx.` (64-bit) | doubleword aligned; must not be emulated |
 | `dcbz` | page must be cached, copy-back |
 
 The kernel emulates only a part of these. Its alignment handler looks up the primary opcode in a table (`kernel.debug` 53.89, handler at 0x0105FCF4, table at 0x010D99C4) `[RE]`:

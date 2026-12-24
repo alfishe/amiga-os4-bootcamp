@@ -24,9 +24,20 @@ Two things blur this clean picture and are treated below: bridge drivers that ru
 
 ## Why There Are Two Generations
 
-Warp3D appeared in 1998 for 68k Amigas with PCI-like graphics boards; its header still carries version "1.0 (20.05.98)" and the 1998 copyright [SDK warp3d/warp3d.h]. The cards of that time drew triangles whose corners were already in screen coordinates. The API mirrors this: a vertex is an `x`, `y` in pixels, a depth, a color and texture coordinates. There are no matrices and no lights in it. AmigaOS 4 kept the API, compiled it for PowerPC, and added vertex arrays (V4) and multitexturing (V5) [AutoDoc warp3d.doc/W3D_DrawArray] [SDK warp3d/warp3d.h].
+Warp3D was released by Haage & Partner on December 18, 1998, for Classic Amigas with a 3D graphics board [Web 8]. The header still carries the date of its first version, "1.0 (20.05.98)", and the 1998 copyright [SDK warp3d/warp3d.h]. The cards of that time drew triangles whose corners were already in screen coordinates. The API mirrors this: a vertex is an `x`, `y` in pixels, a depth, a color and texture coordinates. There are no matrices and no lights in it. The API grew in levels. Vertex arrays came with V4 of April 2001, before AmigaOS 4, for 68k programs and for PowerPC programs under WarpUp [Web 9] [AutoDoc warp3d.doc/W3D_DrawArray]. AmigaOS 4 kept the API, compiled it as native PowerPC code, and brought V5 with multitexturing [Web 2] [AutoDoc warp3d.doc/W3D_SetTextureBlend]; the paper on V5 is from 2005.
 
 Later cards removed the fixed-function path from the chip. A Southern Islands or Polaris GPU (Graphics Processing Unit) executes vertex and fragment programs and reads vertices from buffers in its own memory. Presenting such a chip through the Warp3D model costs performance and hides what the chip can do, so A-EON Technology commissioned a second API. **Warp3D Nova shares the name with Warp3D, but neither the interface nor the concepts**: no fixed pipeline, SPIR-V shaders as input, state in objects, explicit submission [AutoDoc Warp3DNova.doc]. It was first released in 2016 [Web 1].
+
+Four of the steps from the model to the pixel changed their place:
+
+- **Warp3D**: the program transforms, lights, clips and divides; the card rasterizes, textures and blends. See [Warp3D](warp3d.md).
+- **MiniGL**: the library does the first four on the CPU; see [MiniGL](minigl.md#architecture).
+- **Warp3D Nova**: transform and lighting are your shaders. Division by w and the limits of the view volume are a fixed step after the vertex shader. It works only after `SetViewport()`; the default is a 2D mode without it [AutoDoc Warp3DNova.doc/SetViewport].
+- **OpenGL ES 2**: the same division of work, given by the standard: clipping and perspective division belong to the fixed part after the vertex shader [Web 7, sections 2.12 and 2.13].
+
+<img src="assets/steps_per_api.svg" width="980" alt="Matrix of seven steps and four APIs. Transform, lighting, clipping and perspective division are done by your program on the CPU in Warp3D and by the library on the CPU in MiniGL. In Warp3D Nova and ogles2, transform, lighting and texturing are your shaders, and clipping, division, rasterizing and blending are fixed steps">
+
+*Compiled from the list above. "Fixed step" means that you set parameters but supply no code.*
 
 The OpenGL layers follow from this. MiniGL needs a fixed-function rasterizer below it, which Warp3D is. OpenGL ES 2 is defined around shaders, which Nova accepts after translation.
 
@@ -88,11 +99,11 @@ The driver for a Radeon HD on the 2D side says nothing about 3D. A 2D driver can
 
 ## Bridges and Newer Paths
 
-**Old programs on new cards.** Two commercial Warp3D drivers fill the gap for Radeon HD cards. `W3D_SI` (2015) implements Warp3D for Southern Islands. **NovaBridge** (first release in the Nova change log: 54.1, March 2021; on sale in 2022) is a Warp3D hardware driver that issues Nova calls, so Warp3D and MiniGL programs run on every card Nova supports [Web 4]. Both are placed in `LIBS:Warp3D/HWdrivers/`; an application sees an ordinary Warp3D driver and needs no change. The readme of Nova 54.16 names three limits of NovaBridge: no chroma test, no line stippling and no logic operations [AutoDoc Warp3D Nova Readme for 54.16]. Neither driver was available for tests here.
+**Old programs on new cards.** Two commercial Warp3D drivers fill the gap for Radeon HD cards. `W3D_SI`, on sale since April 2015 as "Warp3D-SI" [Web 10], implements Warp3D for Southern Islands. **NovaBridge** (first release in the Nova change log: 54.1, March 2021; presented as work in progress in October 2021 [Web 11]; on sale since October 2022) is a Warp3D hardware driver that issues Nova calls, so Warp3D and MiniGL programs run on every card Nova supports [Web 4]. Both are placed in `LIBS:Warp3D/HWdrivers/`; an application sees an ordinary Warp3D driver and needs no change. The readme of Nova 54.16 names three limits of NovaBridge: no chroma test, no line stippling and no logic operations [AutoDoc Warp3D Nova Readme for 54.16]. Neither driver was available for tests here.
 
 **OpenGL 2.x programs.** GL4ES translates desktop OpenGL up to about 2.1 to OpenGL ES 2 [Web 5]. It is not part of SDK 54.25; the cross-compiler image used here ([Image and Installer](../12_toolchain/sdk_layout.md#image-and-installer)) adds its headers, a shared object `libGL.so.1` for the clib4 C library, and ported examples in `Examples/GL4ES` [SDK].
 
-**Mesa.** In August 2026 a port of Mesa 26.1.5 was released. Its author states OpenGL up to 4.6 and OpenGL ES up to 3.2, on Southern Islands and Polaris cards, and says that it bypasses both ogles2.library and Warp3DNova.library and talks to the Radeon drivers directly [Web 6]. The headers of its `mesa.library` are not in SDK 54.25 but in the cross-compiler image, including `MesaIFace` with its `MesaCreateContext` [SDK interfaces/mesa.h]. The package needs the RadeonHD 3.x or 5.x, or the RadeonRX 2.x driver; none of them can be tested on the reference machine. The performance claims in its readme are the author's.
+**Mesa.** On August 21, 2026 a port of Mesa 26.1.5 was released; the readme used here is that of version 1.2 of September 23. Its author states OpenGL up to 4.6 and OpenGL ES up to 3.2, on Southern Islands and Polaris cards, and says that it bypasses both ogles2.library and Warp3DNova.library and talks to the Radeon drivers directly [Web 6]. The headers of its `mesa.library` are not in SDK 54.25 but in the cross-compiler image, including `MesaIFace` with its `MesaCreateContext` [SDK interfaces/mesa.h]. The package needs FE Update 3 and the RadeonHD 3.x or 5.x, or the RadeonRX 2.x driver; its author advises against RadeonHD 3.x for its poor performance. None of these drivers can be tested on the reference machine. The performance claims in its readme are the author's.
 
 The diagram shows the ways side by side. GL4ES and NovaBridge meet in Nova; `W3D_SI` and Mesa pass it by.
 
@@ -136,7 +147,7 @@ graph TD
 | Your situation | Choose | Why |
 |---|---|---|
 | Porting an OpenGL 1.x game or tool | [MiniGL](minigl.md) | the source compiles with few changes; matrices, lighting and clipping are done for you |
-| Porting code with GLSL shaders | GL4ES, Mesa or [ogles2](opengl_es2.md) | MiniGL has no shader functions at all |
+| Porting code with shaders in GLSL (OpenGL Shading Language) | GL4ES, Mesa or [ogles2](opengl_es2.md) | MiniGL has no shader functions at all |
 | New program, modern cards only | [ogles2](opengl_es2.md) | a documented standard, GLSL at run time, code portable to other systems |
 | New engine or driver-level work on modern cards | [Warp3D Nova](warp3d_nova.md) | several render states, explicit synchronization, SPIR-V, no GL state emulation |
 | 2.5D or sprite work on old cards | [Warp3D](warp3d.md) | screen-space triangles with textures and blending are exactly what it does |
@@ -334,6 +345,11 @@ The cross-compiler image has MiniGL headers from SDK 54.25 and added GL4ES and M
 - [Web 4] [NovaBridge V54, amiga-news.de, October 2022](https://amiga-news.de/en/news/AN-2022-10-00116-EN.html) and [its announcement, December 2021](https://amiga-news.de/en/news/AN-2021-12-00047-EN.html)
 - [Web 5] [GL4ES source repository](https://github.com/ptitSeb/gl4es)
 - [Web 6] [Mesa for AmigaOS 4, OS4Depot](https://os4depot.net/?function=showfile&file=development/library/graphics/mesa.lha): readme of version 1.2
+- [Web 7] [OpenGL ES 2.0.25 specification, Khronos](https://registry.khronos.org/OpenGL/specs/es/2.0/es_full_spec_2.0.pdf)
+- [Web 8] [3D World, news page of Haage & Partner, December 1998](https://discmaster.textfiles.com/file/1049/Amiga%20Format%20CD38%20%281999-03-15%29%28Future%20Publishing%29%28GB%29%28Track%201%20of%203%29%5B%21%5D%5Bissue%201999-04%5D.iso/-websites-/haage%26partner/3dworld/main-e.htm), archived on a magazine CD of March 1999
+- [Web 9] [Warp3D 4.0, Aminet, April 7, 2001](https://aminet.net/package/driver/video/Warp3D-4.0) and [its developer archive, June 2001](https://aminet.net/package/driver/video/Warp3DDev-4.0), whose header marks the vertex pointers "NEW for V4"
+- [Web 10] [Warp3D-SI, amiga-news.de, April 2, 2015](https://amiga-news.de/en/news/AN-2015-04-00003-EN.html)
+- [Web 11] [AmiWest report, amiga-news.de, October 2021](https://amiga-news.de/en/news/AN-2021-10-00039-EN.html)
 
 ## See Also
 

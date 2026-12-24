@@ -112,7 +112,11 @@ The faulty loop, X5000 54.57 at 0x010044C0:
         blr
 ```
 
-In the kernels for A1, Pegasos II, Classic and X1000 the comparison is `cmplw r3,r4`, which is right.
+In the kernels for A1, Pegasos II, Classic and X1000 the comparison is `cmplw r3,r4`, which is right. What the faulty loop leaves behind, for new code that covers four lines:
+
+<img src="assets/clear_i_first_line.svg" width="980" alt="New code over four cache lines. With ClearD and ClearI all four lines are written back and fetched as new. With ClearI alone on X5000, Sam440 and Sam460 only line 1 reaches memory, and lines 2 to 4 are fetched with their old contents">
+
+*Four lines are an example. Drawn from the code of the kernels 54.57 `[RE]`; the course of the lower case is `[Inferred]`, not reproduced. A line that the cache has written back by itself in the meantime is new in memory too.*
 
 | Kernel | 53.89 | 54.30 | 54.57 |
 |---|---|---|---|
