@@ -20,6 +20,8 @@ So when the desktop does not come up, or comes up without its network, you have 
 
 ## The Sequence at a Glance
 
+The diagram shows who starts whom. An arrow that "returns at once" is a start that the script does not wait for:
+
 ```mermaid
 sequenceDiagram
     participant S as Initial CLI
@@ -96,6 +98,12 @@ The column to watch in the standard `S:Startup-Sequence` 53.12 (26.6.2017) is "W
 | 16 | `Run ... SoundPlayer QUIET` | no | the start sound |
 | 17 | `EndCLI` | | `Initial CLI` ends |
 
+The picture lists the same 17 steps from top to bottom and shows next to each what it leaves running:
+
+<img src="assets/startup_sequence_lanes.svg" width="980" alt="The 17 steps of the Startup-Sequence from top to bottom, each marked as waiting, returning at once or unknown; to the right one lane per process that stays: IPrefs from step 7, USB stack Process from 8, handlers from 9, ConClip and RexxMaster from 11, the network shell from 13, Workbench from 15; Initial CLI ends at step 17 and the others go on">
+
+*Follow a lane to the lower edge: everything that reaches it is still running when `Initial CLI` has ended. The heights show no durations.*[^lanes]
+
 ### SetPatch: Patches and Waiting for the Disks
 
 `SetPatch` has little left to patch. It can apply corrections for devices that do not follow the New Style Device rules, from `DEVS:NSDPatch.cfg`. Its more important job is `WAITFORVALIDATE`. After a crash a file system repairs its structures at the next start; the option holds the boot until this has ended, because working on a disk that is being repaired is slow. Ctrl+C or both mouse buttons end the wait.[^setpatch]
@@ -150,6 +158,28 @@ The main processes appear in the same order in the logs of the X5000 with Update
 
 `ENVARC:` is a directory on the disk. `ENV:` holds the values that are valid now. A program in `Prefs` writes to `ENV:` for "Use" and to both for "Save". The resident `env-handler` serves `ENV:`, so it works before the script starts, and the script contains no `Copy ENVARC: ENV:` as on 3.x. That holds for Update 1 and Update 2 alike (`env-handler` 54.5 and 54.18).
 
+The diagram shows who writes and who reads the two places during a start:
+
+```mermaid
+flowchart TB
+    subgraph DISK["Boot volume"]
+        ARC["ENVARC: =<br/>SYS:Prefs/Env-Archive"]
+    end
+    subgraph MEM["Handler"]
+        ENV["ENV:, served by the<br/>resident env-handler"]
+    end
+    CLI["Initial CLI, before<br/>the script"] -->|"creates the assign"| ARC
+    PREFS["program in Prefs"] -->|"Use and Save"| ENV
+    PREFS -->|"Save only"| ARC
+    ENV -->|"ENV:Sys"| IP["IPrefs"]
+    IP -->|"hands settings over,<br/>again after each change"| LIBS["libraries, Workbench screen"]
+    ENV -->|"ENV:Sys/wbstartup.prefs,<br/>first choice"| WBS["wbstartup.library"]
+    ARC -->|"ENVARC:Sys/wbstartup.prefs,<br/>second choice"| WBS
+    REP["repair Shell, booted<br/>without the script"] -.->|"rename the<br/>damaged file"| ARC
+```
+
+No arrow leads from `ENVARC:` to `ENV:`, because the script has no such step. How the handler takes over the saved values is not documented; not tested here.
+
 This has a practical use. A setting that prevents the desktop from starting is a file under `SYS:Prefs/Env-Archive/Sys`. Boot without the Startup-Sequence, rename that file, and boot again.
 
 ---
@@ -157,6 +187,31 @@ This has a practical use. A setting that prevents the desktop from starting is a
 ## Phase 4: The Network Starts in the Background
 
 `S:Network-Startup` 53.2 contains one command: `AddNetInterface QUIET DEVS:NetInterfaces/~(#?.info)`. It opens bsdsocket.library, which starts four processes and the Ethernet driver. With DHCP the command waits up to 60 seconds for an address, unless `TIMEOUT` says otherwise.[^dhcp]
+
+The sequence diagram shows the two branches that begin at steps 13 and 15 of the script:
+
+```mermaid
+sequenceDiagram
+    participant S as Initial CLI
+    participant B as Background Shell
+    participant A as AddNetInterface
+    participant L as bsdsocket.library
+    participant W as Workbench
+    S->>B: Run Execute S:Network-Startup, returns at once
+    S->>W: LoadWB, returns at once
+    par network
+        B->>A: AddNetInterface QUIET DEVS:NetInterfaces/...
+        A->>L: opens the library
+        Note over L: starts TCP/IP Log, Configuration,<br/>Superserver, Control
+        Note over L: starts the Ethernet driver
+        Note over A: with DHCP: waits up to 60 s<br/>for an address
+        Note over B: then the commands below it:<br/>programs that need the network
+    and desktop
+        Note over W: programs of the WBStartup list<br/>start, with or without a network
+    end
+```
+
+Nothing connects the two branches. The only place that is certain to come after `AddNetInterface` is the rest of `S:Network-Startup` itself.[^netproc]
 
 The script runs in the background, **at the same time as `LoadWB`**. So nothing on the desktop may expect a working network at its start. A program that needs one belongs below `AddNetInterface` in the same script, or it must try again; see [bsdsocket.library](../10_networking/bsdsocket.md).
 
@@ -173,6 +228,25 @@ Here is the reason for the program that did not start. The code of workbench.lib
 1. Open wbstartup.library and let it read the list `wbstartup.prefs`. The library looks in `ENV:Sys` first and in `ENVARC:Sys` second (wbstartup.library 53.8).
 2. If the list was read, start the programs in it. **The drawer `SYS:WBStartup` is not opened.**
 3. Only if that fails, search the drawer as older versions did: find the icons, sort them by the tooltype `STARTPRI`, and respect `DONOTWAIT`.
+
+As a flowchart, from `LoadWB` to the first program:
+
+```mermaid
+flowchart TD
+    A["LoadWB"] --> B["process Workbench,<br/>priority 1"]
+    B --> C["Workbench Clipboard Server,<br/>Workbench DosList Notify"]
+    C --> D["wbstartup.library<br/>loaded from disk"]
+    D --> E{"wbstartup.prefs<br/>in ENV:Sys?"}
+    E -->|"yes"| G["take the next<br/>entry of the list"]
+    E -->|"no"| F{"in ENVARC:Sys?"}
+    F -->|"yes"| G
+    F -->|"no: no list"| H["search the drawer SYS:WBStartup:<br/>icons, STARTPRI, DONOTWAIT"]
+    G --> I{"bit 0x100 in<br/>its first word?"}
+    I -->|"set: probably<br/>disabled"| J["not started"]
+    I -->|"clear"| K["new process with<br/>the parent Workbench"]
+```
+
+The drawer is reached only through the rightmost exit, and a system with a readable list never takes it.
 
 The running system agrees: its drawer held two programs with icons, and neither of them started. All programs that did start were on the list. The description of `LoadWB` still speaks of the drawer.[^list]
 
@@ -329,6 +403,21 @@ When the desktop does not appear, what you see tells you how far the script came
 | Desktop appears, dock and menus missing | 15 | the list of `WBStartup`, wbstartup.library |
 | Desktop appears and freezes seconds later | 17 | programs of the list; disable half of them, then the other half |
 
+The same table as a decision tree, for the moment when you sit in front of the machine:
+
+```mermaid
+flowchart TD
+    A{"Does the desktop<br/>appear?"} -->|"no"| B{"Mouse pointer on<br/>an empty screen?"}
+    B -->|"yes"| B1["Steps up to 12 worked: a command in<br/>S:User-Startup does not return"]
+    B -->|"no, the boot<br/>picture stays"| C{"Disk activity?"}
+    C -->|"yes"| C1["Step 1: SetPatch waits for validation;<br/>both mouse buttons end the wait"]
+    C -->|"no"| C2["Between steps 5 and 7: monitor file,<br/>preferences file, datatype"]
+    A -->|"yes"| D{"What is wrong?"}
+    D -->|"no network"| D1["Step 15 worked: look at<br/>DEVS:NetInterfaces and the driver"]
+    D -->|"no dock,<br/>no menus"| D2["Step 15 worked: the list of<br/>WBStartup, wbstartup.library"]
+    D -->|"freezes after<br/>some seconds"| D3["Step 17 worked: programs of the list;<br/>disable half of them, then the other half"]
+```
+
 For a closer look, hold Ctrl at the start to skip the Startup-Sequence (see [The DOS Boot](dos_boot.md#the-boot-menu-and-the-preferred-boot-device)) and type the commands one by one. The Shell that you get lacks the assigns and paths that the script would have set. The debug kernel prints each new process, which gives the same answer without a change to the disk, see [Kernel Debug Output](../13_diagnostics/kernel_debug_output.md).
 
 ---
@@ -426,6 +515,8 @@ In detail:
 - [What Update 2 Changed](../00_overview/update2_changes.md)
 
 [^log]: Boot log of the debug kernel on the emulated X5000 with Update 2. Log lines and process names in this article come from it unless another system is named.
+[^lanes]: Steps and "Waits?" from the table above; the processes and the step after which each appears from the boot log of the debug kernel on the emulated X5000 with Update 2. Durations were not measured.
+[^netproc]: The four process names from the process list of the running system, see [System Processes](../03_exec/system_processes.md); the rest from `Documentation/Roadshow/AddNetInterface.doc` and the script.
 [^shell]: Steps 1 and 2 from the log, steps 3 and 4 from dos.library 54.112.
 [^script]: Commands from the file on the system disk. "Waits?" combines the script (`Run` or not), the command descriptions and the order of processes in the log.
 [^setpatch]: `Documentation/C/SetPatch.doc` and the code of SetPatch 53.5.

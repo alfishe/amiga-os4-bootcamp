@@ -23,6 +23,25 @@ This catalog lists the file systems and handlers of AmigaOS 4.1 with their limit
 | exchange with a PC | FAT32 | safe only for files below 2 GiB |
 | temporary files | `RAM:` | takes memory; not for tests with positions beyond 4 GiB |
 
+The table as a series of questions, with the two conditions that decide whether SFS is a choice at all:
+
+```mermaid
+flowchart TD
+    S["A partition or a place for files"] --> T{"Temporary files, small<br/>against the free memory?"}
+    T -->|"yes"| RAM["RAM:"]
+    T -->|"no"| X{"Exchange with a PC?"}
+    X -->|"yes"| FAT["FAT32<br/>files below 2 GiB only"]
+    X -->|"no"| C{"Classic Amiga media<br/>or floppy images?"}
+    C -->|"yes"| FFS["FFS"]
+    C -->|"no"| N{"Long names, long comments,<br/>hard links and big files together?"}
+    N -->|"yes"| NGFS["NGFS<br/>X5000 edition only"]
+    N -->|"no"| H{"SFS on this system?"}
+    H -->|"yes"| B{"Partition reaches<br/>beyond 2 TiB?"}
+    B -->|"no"| SFS["SFS\2"]
+    B -->|"yes"| ALT["NGFS or FFS<br/>FFS ends every file at 2 GiB"]
+    H -->|"no"| ALT
+```
+
 The X5000 disc of AmigaOS 4.1 Final Edition offers two Amiga file systems for a hard disk partition, and both have a catch. The Fast File System (FFS) ends every file at 2 GiB. NGFileSystem (NGFS) takes much larger files, but its own documentation calls the two variants of the Smart File System (SFS) "far more mature", and SFS is not on that disc.
 
 A wrong choice may go unnoticed for a long time, because most limits give no warning: a name that is too long is simply cut, by FFS, SFS and NGFS alike.

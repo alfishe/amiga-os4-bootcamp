@@ -22,18 +22,26 @@ That the kernel starts from nothing can be seen in the log. Every Amiga programm
 
 ## The Seven Phases
 
+The flowchart gives the order. The number in a box is the phase, and the section with the same number below explains it:
+
 ```mermaid
 flowchart TD
-    A["HAL_start: own stack,<br/>vector offsets, timers off"] --> B["ColdStart: banner, CPU type,<br/>memory map"]
-    B --> C["MMU table, stage 1 mappings,<br/>caches on"]
-    C --> D["ExecBase in the data area,<br/>free page pool"]
-    D --> E["Virtual ranges, heaps,<br/>intercept areas"]
-    E --> F["Scan for RomTags:<br/>87 found"]
-    F --> G["SINGLETASK residents"]
-    G -->|"exec.library, priority 105"| H["StartExec: interrupts, scheduler,<br/>watchdog, page allocator"]
-    H --> I["exec.task added,<br/>multitasking on"]
+    A["1 · HAL_start: own stack,<br/>vector offsets, timers off"] --> B["2 · ColdStart: banner,<br/>CPU type, map of the<br/>address space"]
+    B --> C["3 · Page table, stage 1<br/>mappings, caches on"]
+    C --> D["4 · ExecBase in the data<br/>area, free page pool"]
+    D --> E["5 · Struct allocators,<br/>virtual ranges, heaps,<br/>intercept areas"]
+    E --> F["6 · Scan for RomTags:<br/>87 found"]
+    F --> G["6 · SINGLETASK residents:<br/>priorities 120, 110, 106"]
+    G -->|"the fourth: exec.library,<br/>priority 105"| H["7 · StartExec: interrupts,<br/>scheduler, watchdog,<br/>page allocator"]
+    H --> I["7 · exec.task added,<br/>multitasking on"]
     I --> J["COLDSTART residents<br/>run on exec.task"]
 ```
+
+Each phase adds something that all later code relies on. The picture shows from which phase on each of these things exists:
+
+<img src="assets/coldstart_what_exists_when.svg" width="980" alt="Nine rows, from stack to multitasking, against the seven phases of the cold start as columns; a bar starts in the phase that creates the thing: stack in phase 1, address map in 2, own translations and caches in 3, ExecBase and page pool in 4, allocators and heaps in 5, resident list in 6, interrupts and tasks in 7">
+
+*Read a column from top to bottom to see what code of that phase may use. A SINGLETASK resident runs in the last column but one: it has memory and no task.*[^exists]
 
 ### 1. HAL_start: First Instructions and Stack
 
@@ -111,6 +119,26 @@ The other rows promise more or less than they keep, because fixed entries in TLB
 
 After the mappings, the kernel switches address space, so that its own translations replace those of U-Boot, and enables the L1 and L2 caches.
 
+The order of these steps in the log, with the two moments at which the owner of the translations changes:
+
+```mermaid
+sequenceDiagram
+    participant F as Entries of U-Boot
+    participant K as Kernel
+    participant T as Page table at 0x01000000
+    participant C as Caches
+    Note over F,K: the kernel runs on the one-to-one<br/>map that the firmware left
+    K->>T: HAL_SetupMMU: 8 MiB over the dead loader
+    K->>T: map the page table itself, attributes 0x44
+    K->>T: map constants 0xC0, data 0x80,<br/>code 0xC0, vectors 0x80
+    K->>F: Enabling MMU: switch the address space
+    Note over K,T: from here the kernel's own<br/>translations are in force
+    K->>C: L2 on, L1 invalidated and on
+    Note over K: only now: look at address 4,<br/>build ExecBase
+```
+
+The fourth arrow is the hand-over. Before it the kernel depends on what U-Boot set up, after it on its own entries, and it looks for an old ExecBase only when that is done.[^mmuorder]
+
 ### 4. ExecBase and Physical Pages
 
 ExecBase is built inside the kernel's data area, at 0x022E7CB2 in the observed boot. The address is only 2-byte aligned, as the structures have 68k packing. It has 151 jump table entries for 68k programs, and next to it lies the main interface `IExec` at 0x021828D4.
@@ -171,6 +199,28 @@ Then it initializes the residents with the flag `RTF_SINGLETASK`. There are five
 
 Step 7 turns the running code into a task after the fact. Before it, the CPU executed a program without a name. Afterward the same code continues as `exec.task`, and another task can interrupt it.
 
+The sequence diagram shows why this start cannot be an ordinary function call. The left lifeline is code without a task; it calls the residents one by one and never gets control back from the fourth:
+
+```mermaid
+sequenceDiagram
+    participant L as loader
+    participant C as Kernel start code, no task
+    participant R as SINGLETASK residents
+    participant S as StartExec
+    participant T as exec.task
+    L->>C: HAL_start, interrupts disabled
+    Note over C: phases 1 to 5: stack, map,<br/>MMU, ExecBase, memory systems
+    Note over C: phase 6: 87 RomTags found
+    C->>R: flush.resident 120, expansion.library 110,<br/>post reset code of timer.device 106
+    R-->>C: each returns
+    C->>S: exec.library, priority 105
+    Note over S: MPIC, exception handlers, decrementer,<br/>scheduler, watchdog, buddy allocator
+    S->>T: add exec.task on the stack in use
+    Note over S,T: the same code goes on as a task,<br/>interrupts are enabled
+    T->>T: COLDSTART residents, 127 down to -60
+    Note over C: never resumed: uhci_early_stop 102<br/>is not started from this loop
+```
+
 One consequence is visible in the list of residents. `StartExec` does not return to the loop that initializes the SINGLETASK residents. The fifth of them, `uhci_early_stop` with priority 102, comes after exec.library (105) in the list, and the log shows it starting in the COLDSTART pass, because it carries both flags. We conclude that a resident with `RTF_SINGLETASK` alone and a priority below 105 would never start.
 
 ---
@@ -187,6 +237,25 @@ One consequence is visible in the list of residents. `StartExec` does not return
 | 4 | `input.device` | input.device | input events |
 | 5 | `Mounter Task` | mounter.library | looks at announced disks |
 | 6 onward | SATA ports, USB stack, USB controllers | drivers | device I/O |
+
+The table gives the order. The diagram adds who was at work when each task appeared: every arrow is labeled with the resident that `exec.task` was initializing at that moment, and its priority.
+
+```mermaid
+flowchart LR
+    SE["StartExec"] --> ET["exec.task"]
+    ET -->|"idle.task, 90"| IT["idle.task"]
+    ET -->|"Graphics Startup, 63"| BI["bootimage"]
+    ET -->|"input.device, 40"| ID["input.device"]
+    ET -->|"mounter.library, -45"| MT["Mounter Task"]
+    ET -->|"massstorage.usbfd, -46"| MN["MassStorage Notifier"]
+    ET -->|"p5020sata.device launch, -46"| SP["p5020sata.device<br/>Port 0, Port 1"]
+    ET -->|"usbsys.device, -48"| US["USB stack"]
+    ET -->|"USB boot point delay, -49"| EH["EHCI Controller Task<br/>Unit 0, Unit 1"]
+    ET -->|"strap, -60: dos.library"| DS["five service processes<br/>of dos.library"]
+    ET -->|"strap, -60: dos.library"| IC["Initial CLI"]
+```
+
+All these tasks start while one task, `exec.task`, works through the list. A driver task that is added at −46 runs in parallel with the residents below it. That is why the driver of a boot disk has to wait for the mounter before its init code returns, see [The DOS Boot](dos_boot.md#from-the-driver-to-the-boot-node-announcedevice).[^tasks]
 
 You will not find `exec.task` in a running system. Its last action is to remove itself: `initial doslib create task now ending`. See [Resident Modules](resident_modules.md) and [The DOS Boot](dos_boot.md).
 
@@ -399,6 +468,9 @@ All four kernels print `No ExecBase found` and build ExecBase with 151 jump tabl
 - [Interface Catalog](../15_references/interface_catalog.md)
 
 [^cold]: Unless a note says otherwise, log lines, addresses and counts come from the debug kernel 53.89 on an emulated X5000 with 2 GiB of RAM. Statements about single instructions come from the disassembly in x5000-emu, `docs/os4-boot-chain.md` §6.
+[^exists]: Each row is a statement of the numbered sections below; the phase is the one in which the log of the debug kernel 53.89 on the emulated X5000 first shows the thing.
+[^mmuorder]: Order of the lines `[HAL_SetupMMU]`, `[InternalMapMemory]`, `Enabling MMU`, `Setting up L2 cache`, `Enabling caches`, `Flash invalidating L1 cache before enabling it` and `AbsExecBase points to` in the log of the debug kernel 53.89.
+[^tasks]: `Adding Task` lines of the same log, each assigned to the last `Initializing` line before it. The log names the task, not its creator, so "added while this resident was initializing" is what the arrows mean.
 [^picture]: Emulated X5000 with 2 GiB, debug kernel 53.89.
 [^stage1]: Ranges and values from the boot log; the meaning of the bits from `exec/memory.h`.
 [^rights]: Tried from a program on 53.89: stores to 0x02000000, 0x02100000 and 0x0213FFFC succeeded, stores to 0x01800000 and 0x01C00000 were refused. In the page table of the running system, the page of ExecBase has the access bits 0x0F (read and write for supervisor and user), Kickstart code and constants have 0x03 (read only). The pages of the vectors keep 0x0F, but the second word of each entry has the invalid bit set (0x0000000F 0x00000001 for page 0).

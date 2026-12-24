@@ -79,6 +79,12 @@ struct IOStdReq
 | `io_Error` | device | 0, or a negative code of exec, or a positive code of the class |
 | `io_Actual` | device | Bytes transferred. For some commands a result, for 64-bit commands an *input* |
 
+The same structure byte by byte, with the four fields that `struct IOStdReq` adds:
+
+<img src="assets/iorequest_layout.svg" width="980" alt="The 48 bytes of struct IOStdReq in two rows: the message head from byte 0 to 19 with list pointers, type, reply port and length; io_Device, io_Unit, io_Command, io_Flags and io_Error up to byte 31; then io_Actual, io_Length, io_Data and io_Offset. Each field is marked as written by the caller, the device, the Open() of the device, exec or both sides.">
+
+*Read the marks as ownership: what the caller fills in before sending, and what it may read only after the reply. The bracket under the second row is the 64-bit offset of the disk commands in [Block Storage](block_storage.md#disk-commands-and-which-driver-knows-them).*[^layout]
+
 There is no file descriptor and no kernel object behind a request. The pair `io_Device` and `io_Unit` is the whole "open" state, so opening once is enough: copy the opened request with `ASOIOR_Duplicate`, and each copy can be in flight at the same time.
 
 ---
@@ -583,3 +589,4 @@ If you come from 3.x, two habits have to go:
 [^example]: The output comes from the emulated X5000. The program also ran on an emulated Pegasos II and Sam460ex (`peg2ide.device`, `sii3112ide.device` 53.22) and on an emulated Classic Amiga (`cybppc.device` 53.2).
 [^checkio]: `exec.doc/CheckIO` and `exec.doc/DoIO`; tried with exec 53.89, 54.30 and 54.57.
 [^compare]: AmigaOS 3.x: *Amiga ROM Kernel Reference Manual: Devices*, [synchronous and asynchronous requests](http://amigadev.elowar.com/read/ADCD_2.1/Devices_Manual_guide/node0009.html); [`BeginIO()`](http://amigadev.elowar.com/read/ADCD_2.1/Includes_and_Autodocs_3._guide/node0023.html) and [`AbortIO()`](http://amigadev.elowar.com/read/ADCD_2.1/Includes_and_Autodocs_3._guide/node01D7.html); the [NSD commands](https://wiki.amigaos.net/wiki/NSD_Command_Specifications) and [NSDPatch](https://aminet.net/package/disk/misc/NSDPatch43_20), which adds them to older drivers. Linux: [io_uring(7)](https://man7.org/linux/man-pages/man7/io_uring.7.html), [io_uring_enter(2)](https://man7.org/linux/man-pages/man2/io_uring_enter.2.html), [io_uring_register(2)](https://man7.org/linux/man-pages/man2/io_uring_register.2.html), [pread(2)](https://man7.org/linux/man-pages/man2/pread.2.html), [ioctl(2)](https://man7.org/linux/man-pages/man2/ioctl.2.html), [VFS](https://docs.kernel.org/filesystems/vfs.html). Windows: [synchronous and asynchronous I/O](https://learn.microsoft.com/en-us/windows/win32/fileio/synchronous-and-asynchronous-i-o), [completion ports](https://learn.microsoft.com/en-us/windows/win32/fileio/i-o-completion-ports), [`ReadFile()`](https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-readfile), [`DeviceIoControl()`](https://learn.microsoft.com/en-us/windows/win32/api/ioapiset/nf-ioapiset-deviceiocontrol), [`CancelIoEx()`](https://learn.microsoft.com/en-us/windows/win32/api/ioapiset/nf-ioapiset-cancelioex), [driver objects](https://learn.microsoft.com/en-us/windows-hardware/drivers/kernel/introduction-to-driver-objects).
+[^layout]: Offsets calculated from `exec/nodes.h`, `exec/ports.h` and `exec/io.h`, which pack these structures to 2 bytes. Who writes a field: the table above; `io_Length`, `io_Data` and `io_Offset` are inputs of the caller for the disk commands.

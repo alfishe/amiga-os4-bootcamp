@@ -1,0 +1,98 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 690" font-family="'Menlo','Consolas','Courier New',monospace" font-size="12">
+<title>Directory tree of the AmigaOS 4.1 SDK 54.25</title>
+<desc>Tree of SDK 54.25 as installed in the cross-compiler image: include with include_h, interfaces and netinclude; the C runtimes newlib, clib2 and clib4; local with ported libraries; Documentation, Examples, Tools. Marked are the additions of the image (clib4, most of local) and the parts that only the installer archive has: gcc, vbcc, C, S, Data. Numbers on the right give the search order of headers.</desc>
+<defs><marker id="acdd6f4" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#cdd6f4"/></marker><marker id="aa6adc8" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#a6adc8"/></marker><marker id="af9e2af" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#f9e2af"/></marker><marker id="aa6e3a1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#a6e3a1"/></marker><marker id="af38ba8" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#f38ba8"/></marker><marker id="a89b4fa" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#89b4fa"/></marker><marker id="a89dceb" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#89dceb"/></marker><marker id="acba6f7" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#cba6f7"/></marker><marker id="afab387" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#fab387"/></marker><marker id="a94e2d5" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#94e2d5"/></marker><marker id="a7f849c" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#7f849c"/></marker></defs>
+<rect x="0" y="0" width="1000" height="690" rx="6" fill="#1e1e2e"/>
+<text x="500" y="28" fill="#cdd6f4" text-anchor="middle" font-weight="bold" font-size="15">SDK 54.25: where things are, and who brought them</text>
+<rect x="16" y="44" width="968" height="574" rx="5" fill="#313244"/>
+<text x="40" y="70" fill="#cdd6f4" font-weight="bold" font-size="13">SDK:</text>
+<text x="300" y="70" fill="#a6adc8"></text>
+<text x="410" y="70" fill="#a6adc8">root; an assign on the Amiga, SDK_PATH in the container</text>
+<polyline points="46,70 46,97 64,97" fill="none" stroke="#585b70" stroke-width="1.2"/>
+<text x="68" y="101" fill="#cdd6f4" font-weight="bold" font-size="13">include/</text>
+<text x="300" y="101" fill="#a6adc8">1,422 files</text>
+<text x="410" y="101" fill="#a6adc8">everything the compiler reads about the system</text>
+<polyline points="74,101 74,128 92,128" fill="none" stroke="#585b70" stroke-width="1.2"/>
+<text x="96" y="132" fill="#cdd6f4" font-weight="bold" font-size="13">include_h/</text>
+<text x="300" y="132" fill="#a6adc8">1,236 headers</text>
+<text x="410" y="132" fill="#a6adc8">proto/ (include these), interfaces/, inline4/, exec/, dos/, ...</text>
+<text x="970" y="132" fill="#89b4fa" text-anchor="end">search 5</text>
+<polyline points="74,101 74,159 92,159" fill="none" stroke="#585b70" stroke-width="1.2"/>
+<text x="96" y="163" fill="#cdd6f4" font-weight="bold" font-size="13">interfaces/</text>
+<text x="300" y="163" fill="#a6adc8">111 XML files</text>
+<text x="410" y="163" fill="#a6adc8">interface descriptions, the input of idltool</text>
+<polyline points="74,101 74,190 92,190" fill="none" stroke="#585b70" stroke-width="1.2"/>
+<text x="96" y="194" fill="#cdd6f4" font-weight="bold" font-size="13">netinclude/</text>
+<text x="300" y="194" fill="#a6adc8"></text>
+<text x="410" y="194" fill="#a6adc8">headers of the Roadshow TCP/IP stack</text>
+<text x="970" y="194" fill="#89b4fa" text-anchor="end">search 6</text>
+<polyline points="46,70 46,221 64,221" fill="none" stroke="#585b70" stroke-width="1.2"/>
+<text x="68" y="225" fill="#cdd6f4" font-weight="bold" font-size="13">newlib/</text>
+<text x="300" y="225" fill="#a6adc8">129 files</text>
+<text x="410" y="225" fill="#a6adc8">default C runtime: include/, lib/ with crtbegin.o, libc.a, libauto.a</text>
+<text x="970" y="225" fill="#89b4fa" text-anchor="end">search 3</text>
+<polyline points="46,70 46,252 64,252" fill="none" stroke="#585b70" stroke-width="1.2"/>
+<text x="68" y="256" fill="#cdd6f4" font-weight="bold" font-size="13">clib2/</text>
+<text x="300" y="256" fill="#a6adc8">105 files</text>
+<text x="410" y="256" fill="#a6adc8">C runtime that is linked into the program</text>
+<text x="970" y="256" fill="#89b4fa" text-anchor="end">search 3</text>
+<polyline points="46,70 46,283 64,283" fill="none" stroke="#585b70" stroke-width="1.2"/>
+<text x="68" y="287" fill="#a6e3a1" font-weight="bold" font-size="13">clib4/</text>
+<text x="300" y="287" fill="#a6adc8">175 files</text>
+<text x="410" y="287" fill="#a6adc8">C runtime with POSIX additions and its clib4.library</text>
+<text x="970" y="287" fill="#a6e3a1" text-anchor="end">image only</text>
+<text x="876" y="287" fill="#89b4fa" text-anchor="end">search 3</text>
+<polyline points="46,70 46,314 64,314" fill="none" stroke="#585b70" stroke-width="1.2"/>
+<text x="68" y="318" fill="#a6e3a1" font-weight="bold" font-size="13">local/</text>
+<text x="300" y="318" fill="#a6adc8">22,538 files</text>
+<text x="410" y="318" fill="#a6adc8">ported libraries; an SDK update does not touch it</text>
+<text x="970" y="318" fill="#a6e3a1" text-anchor="end">mostly image</text>
+<polyline points="74,318 74,345 92,345" fill="none" stroke="#585b70" stroke-width="1.2"/>
+<text x="96" y="349" fill="#cdd6f4" font-weight="bold" font-size="13">newlib/, clib2/, clib4/</text>
+<text x="300" y="349" fill="#a6adc8">90, 64, 186 .a</text>
+<text x="410" y="349" fill="#a6adc8">include/, lib/, lib/pkgconfig/ for each runtime</text>
+<text x="970" y="349" fill="#89b4fa" text-anchor="end">search 4</text>
+<polyline points="74,318 74,376 92,376" fill="none" stroke="#585b70" stroke-width="1.2"/>
+<text x="96" y="380" fill="#cdd6f4" font-weight="bold" font-size="13">common/include/</text>
+<text x="300" y="380" fill="#a6adc8"></text>
+<text x="410" y="380" fill="#a6adc8">headers that fit every runtime; searched last</text>
+<text x="970" y="380" fill="#89b4fa" text-anchor="end">search 7</text>
+<polyline points="46,70 46,407 64,407" fill="none" stroke="#585b70" stroke-width="1.2"/>
+<text x="68" y="411" fill="#cdd6f4" font-weight="bold" font-size="13">Documentation/</text>
+<text x="300" y="411" fill="#a6adc8">339 files</text>
+<text x="410" y="411" fill="#a6adc8">AutoDocs/ with 171 files, tool guides, manuals</text>
+<polyline points="46,70 46,438 64,438" fill="none" stroke="#585b70" stroke-width="1.2"/>
+<text x="68" y="442" fill="#cdd6f4" font-weight="bold" font-size="13">Examples/</text>
+<text x="300" y="442" fill="#a6adc8">797 files</text>
+<text x="410" y="442" fill="#a6adc8">example programs, many with binaries</text>
+<polyline points="46,70 46,469 64,469" fill="none" stroke="#585b70" stroke-width="1.2"/>
+<text x="68" y="473" fill="#cdd6f4" font-weight="bold" font-size="13">Tools/</text>
+<text x="300" y="473" fill="#a6adc8">2 files</text>
+<text x="410" y="473" fill="#a6adc8">set_defGCC, selects the default native compiler</text>
+<polyline points="46,70 46,500 64,500" fill="none" stroke="#585b70" stroke-width="1.2"/>
+<text x="68" y="504" fill="#cdd6f4" font-weight="bold" font-size="13">SDK-Version.txt</text>
+<text x="300" y="504" fill="#a6adc8"></text>
+<text x="410" y="504" fill="#a6adc8">SDK 54.25 (12.6.2026); three more *_sdk_version.txt files</text>
+<polyline points="46,70 46,531 64,531" fill="none" stroke="#585b70" stroke-width="1.2"/>
+<text x="68" y="535" fill="#fab387" font-weight="bold" font-size="13">gcc/</text>
+<text x="300" y="535" fill="#a6adc8"></text>
+<text x="410" y="535" fill="#a6adc8">native GCC 6.4.0, 8.4.0, 11.5.0</text>
+<text x="970" y="535" fill="#fab387" text-anchor="end">installer only</text>
+<polyline points="46,70 46,562 64,562" fill="none" stroke="#585b70" stroke-width="1.2"/>
+<text x="68" y="566" fill="#fab387" font-weight="bold" font-size="13">vbcc/</text>
+<text x="300" y="566" fill="#a6adc8"></text>
+<text x="410" y="566" fill="#a6adc8">the vbcc compiler with its own C library</text>
+<text x="970" y="566" fill="#fab387" text-anchor="end">installer only</text>
+<polyline points="46,70 46,593 64,593" fill="none" stroke="#585b70" stroke-width="1.2"/>
+<text x="68" y="597" fill="#fab387" font-weight="bold" font-size="13">C/, S/, Data/</text>
+<text x="300" y="597" fill="#a6adc8">34 commands</text>
+<text x="410" y="597" fill="#a6adc8">idltool, BumpRev, CatComp, gdb, make, gmake, ...</text>
+<text x="970" y="597" fill="#fab387" text-anchor="end">installer only</text>
+<text x="30" y="642" fill="#89b4fa" font-weight="bold">search n</text>
+<text x="100" y="642" fill="#a6adc8">: place in the header search of the compiler driver. 1 is -I and -isystem, 2 the headers of the</text>
+<text x="30" y="659" fill="#a6adc8">compiler itself. Only one of the three runtimes takes part, the one chosen with -mcrt.</text>
+<text x="30" y="680" fill="#a6e3a1" font-weight="bold">image only</text>
+<text x="114" y="680" fill="#a6adc8">: added by the cross-compiler image.</text>
+<text x="400" y="680" fill="#fab387" font-weight="bold">installer only</text>
+<text x="508" y="680" fill="#a6adc8">: in Hyperion's archive, not in the image.</text>
+</svg>

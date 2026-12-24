@@ -82,6 +82,24 @@ On the X5000 each core has three caches:
 
 Behind them the chip has platform caches in front of the memory controllers. They belong to memory and need no attention from software.[^x5000caches]
 
+```mermaid
+flowchart TD
+    F["Instruction fetch"] --> L1I
+    D["Loads and stores"] --> L1D
+    subgraph CORE["Each e5500 core"]
+        L1I["L1 instructions: 32 KiB, 8 ways.<br/>Not coherent: only icbi reaches it"]
+        L1D["L1 data: 32 KiB, 8 ways.<br/>Coherent by the MESI protocol"]
+        L2["L2: 512 KiB, 8 ways,<br/>instructions and data"]
+        L1I --- L2
+        L1D --- L2
+    end
+    L2 --- PC["Platform caches of the chip"]
+    PC --- MEM["Memory controllers,<br/>main memory"]
+    DEV["Device that reads or writes<br/>memory by itself (DMA)"] --- MEM
+```
+
+*The core has two entry paths, and neither sees the other: an instruction that a program has just stored sits on the data side, while the fetch still finds the old one on the instruction side. A device enters at the bottom and sees neither. The sections [Generated Code](#generated-code) and [Memory for Devices](#memory-for-devices) deal with one case each.*
+
 Even the "yes" in the last column has a condition. The hardware watches accesses to a page only if the page carries the attribute M, *memory coherence required*, and AmigaOS sets M for PCI memory on the X5000 but not for the heap. The heaps of the other systems we looked at have no M either ([Virtual Memory](../03_exec/virtual_memory_pager.md#the-page-table)).[^m] ExecSG does not rely on the hardware for ordinary memory. It writes caches back by software, and so must you, through its functions.
 
 ---

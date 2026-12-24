@@ -57,6 +57,23 @@ Start it with `Execute RAM:hello Anna`. `.KEY` declares one argument, `Execute` 
 
 A command given without a path is searched in this order: resident list, current directory, the directories of `Path`. On the examined systems the path begins with the current directory, `RAM:` and `C:`. Because `RAM:` stands before `C:`, a file `RAM:Copy` hides the real command.[^path]
 
+From the name to the code that runs:
+
+```mermaid
+flowchart TD
+    A["Command name without a path"] --> R{"On the resident list?"}
+    R -->|"yes"| RES["The resident command runs"]
+    R -->|"no"| CD{"File of that name in<br/>the current directory?"}
+    CD -->|"no"| PA{"In a directory of Path?<br/>searched in order,<br/>RAM: before C:"}
+    PA -->|"no"| NF["Unknown command:<br/>return code 10"]
+    CD -->|"yes"| SB{"S protection<br/>bit set?"}
+    PA -->|"yes, the first hit"| SB
+    SB -->|"yes"| SCR["Read as a script,<br/>in the same shell"]
+    SB -->|"no"| LS["Loaded as a program"]
+```
+
+*Nothing in this flow compares versions or dates. The first place that has the name wins, which is how a forgotten `RAM:Copy` replaces the real command.* How a program file is loaded is in [ELF Executables](../04_executables/elf_executables.md#who-loads-what), and the S bit is explained [below](#starting-a-script-by-its-name).
+
 ---
 
 ## Step 1: Redirect Output and Errors

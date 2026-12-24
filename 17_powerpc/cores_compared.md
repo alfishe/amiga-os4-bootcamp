@@ -63,6 +63,31 @@ A program learns the core with `GetCPUInfoTags()`: `GCIT_Family`, `GCIT_Model`, 
 
 A pipeline works on several instructions at once, each in a different stage. The first column of numbers says how many can start or finish per cycle. It is a limit, not a promise. An instruction that needs the result of its neighbor waits on any of these cores, and so do two instructions that need the same single unit. Most of the cores let an instruction overtake an older one only within a short queue. The e5500, for example, dispatches in program order and issues integer instructions and loads out of order from the two lowest entries of a queue of four.[^pipeline]
 
+The row of the e5500, the core of the X5000, as a picture:
+
+```mermaid
+flowchart TB
+    BT["Branch target buffer: 512 entries with history.<br/>After a wrong prediction: 5 cycles until<br/>the next instruction executes"] -.-> F1
+    F1["Fetch 1"] --> F2["Fetch 2:<br/>up to 4 instructions per cycle"]
+    F2 --> D["Dispatch:<br/>in program order"]
+    D --> Q["Issue queue of 4 for<br/>integer instructions and loads:<br/>the 2 lowest entries may<br/>leave out of order"]
+    D --> FQ["Floating-point<br/>instructions"]
+    subgraph EX["Execute"]
+        SU["2 simple integer units"]
+        CU["1 complex integer unit"]
+        FP["1 FPU, fully pipelined"]
+    end
+    Q --> SU
+    Q --> CU
+    FQ --> FP
+    SU --> C["Complete:<br/>up to 2 per cycle,<br/>14 instructions in flight"]
+    CU --> C
+    FP --> C
+    C --> W["Write-back"]
+```
+
+*Four instructions enter per cycle and two leave. The narrow places are the single complex unit, the single FPU and the completion of two per cycle.*
+
 | Core | Instructions per cycle | Stages, short integer instruction | Order of execution | Integer units | FPU | Vector unit | Instructions in flight (completion queue) |
 |---|---|---|---|---|---|---|---|
 | 603e | 3 issued (2 + 1 branch), 2 completed from the queue | ? | out of order, in-order completion | 1, plus add and compare in the system unit | 1 | – | 5 |
@@ -169,6 +194,10 @@ The line size is a matter of correctness: a loop with `dcbz` or `dcbf` that assu
 | e5500 (P5020, P5040) | 32 KB, 32 KB | 8-way | **64 bytes** | 512 KB per core, 8-way | 11 cycles after the L1 access | 2 MB platform cache, shared |
 
 The L2 of the e5500 is a victim cache for data. A line gets there when it leaves the L1 data cache; it is not copied there when it is loaded. Data therefore fills L1 and L2 one after the other, about 544 KB in all.
+
+<img src="assets/cache_sizes_by_core.svg" width="1000" alt="One row per core with bars to scale for the level 1 data cache, level 2 and level 3: 16 KB on the 603e, 32 KB on most cores, level 2 from 256 KB to 2 MB, level 3 only on some G4 chips and the e5500; the line size is 32 bytes except 64 on the PA6T and the e5500">
+
+*The first cache is the thin stripe at the left edge of each row. A loop over more data than that pays the latency of the next bar, and on the 603e, 604e and 440EP there is no next bar on the chip.*
 
 For the PA6T the cost of missing both caches is known too: 100 cycles for a load from an open memory page, 120 from a closed one, 42 from the L1 cache of the other core.
 

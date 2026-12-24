@@ -160,6 +160,32 @@ static uint32 card_irq(struct ExceptionContext *ctx, struct ExecBase *sysBase, A
 
 By the autodoc a non-zero result ends the chain. In fact exec 53.89, 54.30 and 54.57 ignore the value and call all servers, see [known defect K3](../13_diagnostics/known_defects.md#k3-interrupt-chains-do-not-stop). Follow the documented rule anyway. It is correct for a server that did its work, because if a second card also has a reason, the level stays active and the chain runs again. On a kernel that obeys the rule, returning non-zero without checking starves the other cards.[^server]
 
+One interrupt on a line that two cards share, seen from our server:
+
+```mermaid
+sequenceDiagram
+    participant C as Our card
+    participant K as Kernel
+    participant O as Server of<br/>the other card
+    participant S as Our server
+    participant T as Our task
+    C->>K: asserts the line and holds it
+    K->>O: call
+    O->>O: reads its own status: nothing
+    O-->>K: 0
+    K->>S: call
+    S->>C: read the status register: ours
+    S->>C: write it: the reason is removed
+    S->>C: read it again: the write has arrived
+    C-->>K: releases the line
+    S->>T: Signal()
+    S-->>K: 1
+    Note over K,S: the kernels examined call every server<br/>of the line, whatever each one returns
+    K-->>T: the task runs after the interrupt
+```
+
+*If the two reads and the write in the middle are missing, the line stays asserted and the CPU enters the interrupt again at once, without end. The order of the two servers follows their priorities.*
+
 `ln_Pri` sorts the servers on a line and `ln_Name` helps in debug output, so set both. The graphics driver uses 100, SATA and USB use 10.
 
 ### Step 6: Prepare Memory for DMA
@@ -494,6 +520,12 @@ registers at 0xa0000000, bus 0xE0000000
 
 The memory path and the I/O path read the same register. Both are byte-reversed on the way, one by `lwbrx` and one by the device object. The effective and the bus address of a buffer, on the other hand, have nothing in common.
 
+The picture puts the numbers of this run side by side:
+
+<img src="assets/cpu_view_card_view.svg" width="980" alt="The register window is 0xA0000000 for the program and 0xE0000000 on the bus; the receive buffer is 0x5877A000 for the program and 0x19524000 for the card, the transmit buffer 0x591B4000 and 0x19527000; the register TCR holds the bytes 00 00 80 74, which a plain load reads as 0x00008074 and a byte-reversed load as 0x74800000">
+
+*Above: every address exists twice, and only the system knows the relation. Below: every value of more than one byte exists in two orders, and only the driver knows which one a register or a descriptor has.*[^views]
+
 The virtual interrupt 57 was shared with the server of `sb128.audio`. (The two cards sit behind one root port, which only the emulator allows.) That card was idle, so no foreign call was counted.
 
 Two interrupts did the whole job, one for the timer and one for the frame, because send and receive completed together. On real hardware they may come one by one. Code that waits for *one* interrupt per event would hang here.
@@ -655,4 +687,5 @@ There is no DMA mask: nothing asks whether the card can address the memory. For 
 [^server]: `exec.doc/AddIntServer`; the priorities are from the server list of the emulated X5000.
 [^dma]: `exec.doc` under `StartDMA`, `GetDMAList`, `EndDMA` and `CachePreDMA`. The segment count comes from the emulated X5000, where we never saw a buffer in several pieces; the picture follows the autodocs.
 [^run]: Exec 53.89. That version of the program took the bus address from `Physical`; the lines that read it from the register instead were compiled, but the whole program was not run again.
+[^views]: Addresses and the value of TCR from the output above. The single bytes and the result of a plain load follow from the little-endian order of the card; they were not read one by one.
 [^compare]: AmigaOS 3.x: *Amiga ROM Kernel Reference Manual: Libraries*, [`FindConfigDev()`](http://amigadev.elowar.com/read/ADCD_2.1/Libraries_Manual_guide/node0417.html), [`struct ConfigDev`](http://amigadev.elowar.com/read/ADCD_2.1/Libraries_Manual_guide/node0416.html) with the flag and the board address, [interrupt servers](http://amigadev.elowar.com/read/ADCD_2.1/Libraries_Manual_guide/node030B.html); [`CachePreDMA()`](http://amigadev.elowar.com/read/ADCD_2.1/Includes_and_Autodocs_3._guide/node01F3.html). Linux: [PCI drivers](https://docs.kernel.org/PCI/pci.html), [PCI functions](https://docs.kernel.org/driver-api/pci/pci.html), [register access](https://docs.kernel.org/driver-api/device-io.html), [DMA API](https://docs.kernel.org/core-api/dma-api-howto.html).

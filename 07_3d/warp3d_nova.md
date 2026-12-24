@@ -345,6 +345,17 @@ Older versions had two more problems worth knowing. Before 1.59, arrays with dif
 
 Testing for a version takes care, because the numbers jump. The 1.x series ends with 1.85, and the edition in Enhancer Software 2.2 is 54.16. The two lines overlap: 54.1 (3.3.2021) is older than 1.85 (28.4.2021, announced in June). `OpenLibrary("Warp3DNova.library", 1)` accepts all of them. For a fix that came with 1.71, test `lib_Version > 1 || lib_Revision >= 71`. For the correction for RX 570/580, 54.1 to 54.3 must fail the test too. [Enhancer Software](../16_updates/enhancer_software.md) lists the versions release by release.[^versions]
 
+The two lines of version numbers by date:
+
+```mermaid
+timeline
+    2018 to 2019 : July 2018, 1.56, W3DN_GCN for Polaris
+                 : December 2019, 1.68
+    2021 : March, 54.1
+         : April, 1.85, the last of 1.x
+    2022 : April, 54.16, in Enhancer Software 2.2
+```
+
 ---
 
 ## When to Use Nova, and When Not

@@ -145,6 +145,22 @@ DRIVER    "hid.usbfd"
 
 A keyword that is missing matches everything. `CLASS` alone takes every device of the class; `VENDOR` with `PRODUCT` takes one model. The driver with the highest `PRI` (0 to 255) is asked first, and "asked" is meant literally: the stack starts the driver, and the driver may refuse with `USBERR_UNSUPPORTED`. Then the next one gets its turn.[^choice]
 
+The search for a driver is a loop over the candidates, and the driver has the last word:
+
+```mermaid
+flowchart TD
+    H["A hub reports a new function"] --> D["The stack reads its descriptors"]
+    D --> S["Candidates from both registries:<br/>usbresource.library and the<br/>.fdclass files read at the start"]
+    S --> M{"A matching entry<br/>that was not tried?"}
+    M -- no --> N["No driver is started"]
+    M -- yes --> P["Start the driver of the entry with<br/>the highest PRI, in a process of its own"]
+    P --> R{"What does its<br/>entry function return?"}
+    R -- "USBERR_UNSUPPORTED" --> M
+    R -- "USBERR_NOERROR" --> B["Handled: the search ends"]
+```
+
+*A driver that accepts the device stays inside its entry function while it serves it, so the second answer usually comes only after the device has left.*
+
 So you can take a device away from the system. A USB stick normally goes to `massstorage.usbfd`, with priority 5. After an example driver had been registered for the stick's vendor and product with priority 10, the same stick went to the example driver.
 
 **The files are read only when the stack starts.** A new `.fdclass` file in `DEVS:USB/fdclasses` has no effect on a device that is plugged in afterwards. It takes a `USBCtrl RESTART`, which asks the user for permission in a requester. A program that wants to add a driver without a restart must call `USBResRegisterFD()`, and that works at once. For HCDs there is no such way: they are opened only while the stack boots.
@@ -176,6 +192,25 @@ A USB device can disappear at any time, also in the middle of a function call. T
 | Give back with | `USBUnlockInterface()` | `USBDeclaimInterface()` |
 
 The same pair exists for functions. While one of the references is held, the memory stays valid even if the device is gone; only the transfers fail, with `USBERR_DETACHED` (−11). A claimer can give a message port and receives a notification when the device leaves.
+
+The two references of a program that found an interface itself and claimed it:
+
+```mermaid
+stateDiagram-v2
+    Raw: raw reference, locked - descriptors readable
+    state "claim held, next to the raw reference" as Held {
+        Claimed: device attached - transfers allowed
+        Gone: device detached - structures still valid
+        Claimed --> Gone: detach notification to the port
+    }
+    [*] --> Raw: USBFindInterface()
+    Raw --> Claimed: USBClaimInterface()
+    Held --> Raw: USBDeclaimInterface()
+    Raw --> [*]: USBUnlockInterface()
+    note right of Gone: transfers fail with USBERR_DETACHED, -11
+```
+
+*`USBDeclaimInterface()` ends only the claim: afterwards no driver owns the interface and no port is bound to it. The raw reference from `USBFindInterface()` is a second, separate one and still has to be unlocked, also when the device is gone. Not documented: whether it may be unlocked while the claim is held, and who unlocks the reference of a startup message.*[^claim]
 
 In a search the order matters. `USBFindInterface()` returns a locked reference, and it needs the previous one to find the next. So the previous one may be unlocked only *after* the next call.[^guide]
 
@@ -562,7 +597,8 @@ AmigaOS 3.x had no USB API of its own. A driver written for one of the third-par
 
 [^tasks]: Task list of the emulated X5000, usbsys.device 53.14.
 [^boot]: Steps and priorities from `Documentation/Developer Info/USB/FunctionDriverGuide.pdf` in the SDK, `usbsys.doc/USBIfcDriverRunning` and the boot log of the emulated X5000. The timeout is known only from its message in usbsys.device 53.14. The weak binding tag was read in bootkeyboard.usbfd 52.3 and bootmouse.usbfd 53.3, its meaning in `usb/system.h`. What a boot without startup sequence leaves is our conclusion.
-[^choice]: Rules from `usbfd.doc/--descriptor--`; the rule for HCDs from `usbresource.doc/USBResRegisterHCDA`. The stick, the late `.fdclass` file, the restart and the registration from a program were tried on the emulated X5000, and the installed files listed there.
+[^choice]: Rules from `usbfd.doc/--descriptor--`; the return values and the process from `usbfd.doc/USBFDRunFunction` and `USBFDRunInterface`; the rule for HCDs from `usbresource.doc/USBResRegisterHCDA`. The stick, the late `.fdclass` file, the restart and the registration from a program were tried on the emulated X5000, and the installed files listed there.
+[^claim]: `usbsys.doc/USBClaimInterface`, `USBDeclaimInterface`, `USBFindInterfaceA`, `USBLockInterface` and `USBUnlockInterface`. The claim returns a pointer of its own, which cannot be locked or unlocked; every reference from `USBFindInterface()` "must" be unlocked after use. Not tried on a running system.
 [^guide]: `FunctionDriverGuide.pdf`, also for `USBAllocRequest()` and the errors before a detach message. The alignment flag is described in `usb/system.h`, the byte order in `usbsys.doc/--overview--`.
 [^hcd]: Methods from `usbhcd.doc`. Drivers, units and the refused second open from the emulated X5000, Pegasos II, Sam460ex and Classic Amiga. Addresses and interrupts from x5000-emu, `docs/x5000-peripherals.md` §8.3.
 [^versions]: Interface sizes measured on the emulated X5000 and compared with `interfaces/usbsys.h`; the remarks on `ehci.usbhcd` come from the disassembly. The crash was seen on the emulated X5000 and traced in the code. The minimum versions of single features stand in the comments of `usb/system.h` and in `usbfd.doc`.

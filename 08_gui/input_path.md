@@ -305,6 +305,30 @@ The last two depend on the keyboard. We tested with that of QEMU, which stores e
 
 With input.device stalled, Ctrl-Amiga-Amiga did nothing for 11 s. The machine reset at the moment when the stall ended. Without a stall, the reset came after 0.05 s.[^reset]
 
+The exchange of that test, with the three keys pressed during the stall:
+
+```mermaid
+sequenceDiagram
+    participant U as USB keyboard
+    participant K as HID Keyboard process
+    participant I as input.device task
+    participant H as Handler or lock that stalls
+    I->>H: call the handler chain
+    Note over H: waits
+    U->>K: report with Ctrl, Left Amiga, Right Amiga
+    K->>I: DoIO(IND_ADDEVENT), first modifier
+    Note over K: sleeps in DoIO(), has not yet looked at the combination
+    Note over I,H: 11 s in the test
+    H-->>I: returns
+    I-->>K: ReplyMsg
+    K->>I: DoIO(IND_ADDEVENT) for each further modifier
+    I-->>K: ReplyMsg
+    K->>K: check the qualifiers: reset combination
+    K->>K: ColdReboot()
+```
+
+*The check for the combination is the last step, and it is behind a call that has no timeout.*
+
 The code explains it: each modifier is first sent as an event, and the driver waits for the reply before it looks at the combination. There is no path past input.device. **A dead Ctrl-Amiga-Amiga does not prove that the kernel is dead.** It proves only that some station between the USB controller and input.device does not work.
 
 ### Telling the Cases Apart

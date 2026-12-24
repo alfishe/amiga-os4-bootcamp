@@ -1,0 +1,108 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 470" font-family="'Menlo','Consolas','Courier New',monospace" font-size="12">
+<title>Releases of AmigaOS 4 on a time axis, with their kernels</title>
+<desc>Time axis from 2007 to 2026, to scale. 4.0 for Classic in November 2007 with kernel 52.15; five releases between May 2011 and November 2012 with kernels 53.16 to 53.34; the Final Edition in December 2014 with 53.70; the X5000 disc and FE Update 1 in late 2016 with 53.89; FE Update 2 in December 2020 with 54.28 and its Hotfix in January 2021 with 54.30; FE Update 3 in October 2025 with 54.57. The gaps between Update 6, the Final Edition, the X5000 disc, FE Update 2 and FE Update 3 are 2 years, 23 months, 4 years and 4 years 9 months long.</desc>
+<defs><marker id="acdd6f4" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#cdd6f4"/></marker><marker id="aa6adc8" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#a6adc8"/></marker><marker id="af9e2af" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#f9e2af"/></marker><marker id="aa6e3a1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#a6e3a1"/></marker><marker id="af38ba8" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#f38ba8"/></marker><marker id="a89b4fa" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#89b4fa"/></marker><marker id="a89dceb" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#89dceb"/></marker><marker id="acba6f7" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#cba6f7"/></marker><marker id="afab387" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#fab387"/></marker><marker id="a94e2d5" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#94e2d5"/></marker><marker id="a7f849c" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#7f849c"/></marker></defs>
+<rect x="0" y="0" width="1000" height="470" rx="6" fill="#1e1e2e"/>
+<text x="500" y="28" fill="#cdd6f4" text-anchor="middle" font-weight="bold" font-size="15">Twelve releases in eighteen years, and the gaps between them</text>
+<rect x="16" y="44" width="968" height="410" rx="5" fill="#313244"/>
+<line x1="50" y1="290" x2="950" y2="290" stroke="#a6adc8" stroke-width="1.5"/>
+<line x1="73.6842" y1="290" x2="73.6842" y2="296" stroke="#a6adc8" stroke-width="1.2"/>
+<text x="73.6842" y="310" fill="#a6adc8" text-anchor="middle">2008</text>
+<line x1="121.053" y1="290" x2="121.053" y2="296" stroke="#a6adc8" stroke-width="1.2"/>
+<line x1="168.421" y1="290" x2="168.421" y2="296" stroke="#a6adc8" stroke-width="1.2"/>
+<text x="168.421" y="310" fill="#a6adc8" text-anchor="middle">2010</text>
+<line x1="215.789" y1="290" x2="215.789" y2="296" stroke="#a6adc8" stroke-width="1.2"/>
+<line x1="263.158" y1="290" x2="263.158" y2="296" stroke="#a6adc8" stroke-width="1.2"/>
+<text x="263.158" y="310" fill="#a6adc8" text-anchor="middle">2012</text>
+<line x1="310.526" y1="290" x2="310.526" y2="296" stroke="#a6adc8" stroke-width="1.2"/>
+<line x1="357.895" y1="290" x2="357.895" y2="296" stroke="#a6adc8" stroke-width="1.2"/>
+<text x="357.895" y="310" fill="#a6adc8" text-anchor="middle">2014</text>
+<line x1="405.263" y1="290" x2="405.263" y2="296" stroke="#a6adc8" stroke-width="1.2"/>
+<line x1="452.632" y1="290" x2="452.632" y2="296" stroke="#a6adc8" stroke-width="1.2"/>
+<text x="452.632" y="310" fill="#a6adc8" text-anchor="middle">2016</text>
+<line x1="500" y1="290" x2="500" y2="296" stroke="#a6adc8" stroke-width="1.2"/>
+<line x1="547.368" y1="290" x2="547.368" y2="296" stroke="#a6adc8" stroke-width="1.2"/>
+<text x="547.368" y="310" fill="#a6adc8" text-anchor="middle">2018</text>
+<line x1="594.737" y1="290" x2="594.737" y2="296" stroke="#a6adc8" stroke-width="1.2"/>
+<line x1="642.105" y1="290" x2="642.105" y2="296" stroke="#a6adc8" stroke-width="1.2"/>
+<text x="642.105" y="310" fill="#a6adc8" text-anchor="middle">2020</text>
+<line x1="689.474" y1="290" x2="689.474" y2="296" stroke="#a6adc8" stroke-width="1.2"/>
+<line x1="736.842" y1="290" x2="736.842" y2="296" stroke="#a6adc8" stroke-width="1.2"/>
+<text x="736.842" y="310" fill="#a6adc8" text-anchor="middle">2022</text>
+<line x1="784.211" y1="290" x2="784.211" y2="296" stroke="#a6adc8" stroke-width="1.2"/>
+<line x1="831.579" y1="290" x2="831.579" y2="296" stroke="#a6adc8" stroke-width="1.2"/>
+<text x="831.579" y="310" fill="#a6adc8" text-anchor="middle">2024</text>
+<line x1="878.947" y1="290" x2="878.947" y2="296" stroke="#a6adc8" stroke-width="1.2"/>
+<line x1="926.316" y1="290" x2="926.316" y2="296" stroke="#a6adc8" stroke-width="1.2"/>
+<text x="926.316" y="310" fill="#a6adc8" text-anchor="middle">2026</text>
+<line x1="69.5314" y1="240" x2="69.5314" y2="290" stroke="#89b4fa" stroke-width="1.2"/>
+<circle cx="69.5314" cy="290" r="4" fill="#89b4fa"/>
+<text x="75.5314" y="240" fill="#89b4fa">4.0 Classic</text>
+<text x="164.995" y="240" fill="#cdd6f4" font-weight="bold">52.15</text>
+<line x1="233.569" y1="80" x2="233.569" y2="290" stroke="#89b4fa" stroke-width="1.2"/>
+<circle cx="233.569" cy="290" r="4" fill="#89b4fa"/>
+<text x="239.569" y="80" fill="#89b4fa">4.1 with Update 2, Classic disc</text>
+<text x="473.513" y="80" fill="#cdd6f4" font-weight="bold">53.16</text>
+<line x1="246.936" y1="102" x2="246.936" y2="290" stroke="#89b4fa" stroke-width="1.2"/>
+<circle cx="246.936" cy="290" r="4" fill="#89b4fa"/>
+<text x="252.936" y="102" fill="#89b4fa">4.1 Update 3</text>
+<text x="349.624" y="102" fill="#cdd6f4" font-weight="bold">53.22</text>
+<line x1="261.86" y1="124" x2="261.86" y2="290" stroke="#89b4fa" stroke-width="1.2"/>
+<circle cx="261.86" cy="290" r="4" fill="#89b4fa"/>
+<text x="267.86" y="124" fill="#89b4fa">4.1 Update 4</text>
+<text x="364.548" y="124" fill="#cdd6f4" font-weight="bold">53.25</text>
+<line x1="292.666" y1="146" x2="292.666" y2="290" stroke="#89b4fa" stroke-width="1.2"/>
+<circle cx="292.666" cy="290" r="4" fill="#89b4fa"/>
+<text x="298.666" y="146" fill="#89b4fa">4.1 Update 5</text>
+<text x="395.354" y="146" fill="#cdd6f4" font-weight="bold">53.34</text>
+<line x1="306.385" y1="168" x2="306.385" y2="290" stroke="#89b4fa" stroke-width="1.2"/>
+<circle cx="306.385" cy="290" r="4" fill="#89b4fa"/>
+<text x="312.385" y="168" fill="#89b4fa">4.1 Update 6</text>
+<text x="409.073" y="168" fill="#cdd6f4" font-weight="bold">no kernel</text>
+<line x1="403.446" y1="194" x2="403.446" y2="290" stroke="#a6e3a1" stroke-width="1.2"/>
+<circle cx="403.446" cy="290" r="4" fill="#a6e3a1"/>
+<text x="409.446" y="194" fill="#a6e3a1">Final Edition</text>
+<text x="513.358" y="194" fill="#cdd6f4" font-weight="bold">53.70</text>
+<line x1="495.858" y1="218" x2="495.858" y2="290" stroke="#a6e3a1" stroke-width="1.2"/>
+<circle cx="495.858" cy="290" r="4" fill="#a6e3a1"/>
+<text x="501.858" y="218" fill="#a6e3a1">Final Edition, X5000 disc</text>
+<text x="698" y="218" fill="#cdd6f4" font-weight="bold">53.89</text>
+<line x1="499.871" y1="242" x2="499.871" y2="290" stroke="#a6e3a1" stroke-width="1.2"/>
+<circle cx="499.871" cy="290" r="4" fill="#a6e3a1"/>
+<text x="505.871" y="242" fill="#a6e3a1">FE Update 1</text>
+<text x="595.335" y="242" fill="#cdd6f4" font-weight="bold">53.89</text>
+<line x1="688.309" y1="80" x2="688.309" y2="290" stroke="#fab387" stroke-width="1.2"/>
+<circle cx="688.309" cy="290" r="4" fill="#fab387"/>
+<text x="694.309" y="80" fill="#fab387">FE Update 2</text>
+<text x="783.773" y="80" fill="#cdd6f4" font-weight="bold">54.28</text>
+<line x1="690.901" y1="102" x2="690.901" y2="290" stroke="#fab387" stroke-width="1.2"/>
+<circle cx="690.901" cy="290" r="4" fill="#fab387"/>
+<text x="696.901" y="102" fill="#fab387">Hotfix</text>
+<text x="750.245" y="102" fill="#cdd6f4" font-weight="bold">54.30</text>
+<line x1="916.583" y1="124" x2="916.583" y2="290" stroke="#fab387" stroke-width="1.2"/>
+<circle cx="916.583" cy="290" r="4" fill="#fab387"/>
+<text x="910.583" y="124" fill="#cdd6f4" text-anchor="end" font-weight="bold">54.57</text>
+<text x="864.463" y="124" fill="#fab387" text-anchor="end">FE Update 3</text>
+<line x1="311.385" y1="340" x2="398.446" y2="340" stroke="#f9e2af" stroke-width="1.2"/>
+<line x1="311.385" y1="335" x2="311.385" y2="345" stroke="#f9e2af" stroke-width="1.2"/>
+<line x1="398.446" y1="335" x2="398.446" y2="345" stroke="#f9e2af" stroke-width="1.2"/>
+<text x="354.916" y="358" fill="#f9e2af" text-anchor="middle">2 years</text>
+<text x="311.385" y="376" fill="#a6adc8" font-size="11">2012 to 2014: single components by AmiUpdate</text>
+<line x1="504.871" y1="340" x2="683.309" y2="340" stroke="#f9e2af" stroke-width="1.2"/>
+<line x1="504.871" y1="335" x2="504.871" y2="345" stroke="#f9e2af" stroke-width="1.2"/>
+<line x1="683.309" y1="335" x2="683.309" y2="345" stroke="#f9e2af" stroke-width="1.2"/>
+<text x="594.09" y="358" fill="#f9e2af" text-anchor="middle">4 years</text>
+<line x1="695.901" y1="340" x2="911.583" y2="340" stroke="#f9e2af" stroke-width="1.2"/>
+<line x1="695.901" y1="335" x2="695.901" y2="345" stroke="#f9e2af" stroke-width="1.2"/>
+<line x1="911.583" y1="335" x2="911.583" y2="345" stroke="#f9e2af" stroke-width="1.2"/>
+<text x="803.742" y="358" fill="#f9e2af" text-anchor="middle">4 years 9 months</text>
+<rect x="73.6842" y="281" width="142.105" height="18" rx="0" fill="#7f849c" stroke="#7f849c" stroke-width="1.2" fill-opacity="0.25" stroke-dasharray="4 3"/>
+<text x="50" y="334" fill="#a6adc8" font-size="11">2008 to 2010: 4.1, two Quick Fixes,</text>
+<text x="50" y="349" fill="#a6adc8" font-size="11">Update 1: no files examined</text>
+<line x1="408.446" y1="340" x2="490.858" y2="340" stroke="#f9e2af" stroke-width="1.2"/>
+<line x1="408.446" y1="335" x2="408.446" y2="345" stroke="#f9e2af" stroke-width="1.2"/>
+<line x1="490.858" y1="335" x2="490.858" y2="345" stroke="#f9e2af" stroke-width="1.2"/>
+<text x="449.652" y="358" fill="#f9e2af" text-anchor="middle">23 months</text>
+<text x="50" y="412" fill="#a6adc8">Bold: version of the kernel in the package. Dates are the public dates of the table; to scale.</text>
+<text x="50" y="430" fill="#a6adc8">Blue: 4.0 and 4.1.  Green: Final Edition, exec 53.  Orange: Final Edition, exec 54.</text>
+</svg>

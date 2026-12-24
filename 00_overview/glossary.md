@@ -18,7 +18,7 @@ This glossary explains the terms and abbreviations that the articles of this kno
 | **A1222, A1222 Plus** | Small board with a P1022 processor. Its cores have no classic floating-point unit | [Hardware Platforms](hardware_platforms.md) |
 | **AHI** | The sound system: `ahi.device`, a mode database and one driver library per card type. `audio.device` is a client of it | [Sound](../09_devices/ahi_audio.md) |
 | **AltiVec** | Vector unit of the G4 and, in a compatible form, of the PA6T. The X5000 has none | [PowerPC](../01_hardware/powerpc_for_os4.md) |
-| **amigaboot** | Second-stage loader of the machines with U-Boot, `amigaboot.of` on the Pegasos II. It knows partitions and Amiga file systems and reads the Kickstart files | [Firmware and amigaboot](../02_boot/firmware_and_amigaboot.md) |
+| **amigaboot** | Boot program of AmigaOS on the X5000 and A1222, `amigaboot.of` on the Pegasos II and X1000. It knows partitions and Amiga file systems and reads the Kickstart files. The first AmigaOnes and the Sam boards use the Second-Level Booter (SLB) in the boot blocks of the disk instead | [Firmware and amigaboot](../02_boot/firmware_and_amigaboot.md), [Boot by Machine](../02_boot/boot_by_machine.md) |
 | **AmigaInput** | Library with drivers for joysticks and gamepads; the interface for game controllers on machines without a game port | [Driver Models](../14_driver_development/driver_models.md) |
 | **AmiUpdate** | Program that updates single components between releases | [Versions](os_versions.md) |
 | **Aperture** | The part of video memory that the CPU can reach through a window of the bus | [Framebuffers and VRAM](../06_graphics/framebuffers_and_vram.md) |

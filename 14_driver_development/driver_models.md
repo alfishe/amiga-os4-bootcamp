@@ -44,6 +44,18 @@ An Exec device is the right default when several tasks must share the hardware, 
 
 A module is not needed at all if one program uses the hardware alone. Start there: the code can move into a module later, and a restart of a program is faster than a reboot.
 
+```mermaid
+flowchart TB
+    S["New hardware"] --> Q1{"Does a framework of the system<br/>serve this class: storage, network,<br/>sound, USB, game input?"}
+    Q1 -->|"yes"| F["The module that the<br/>framework expects:<br/>see the table above"]
+    Q1 -->|"no"| Q2{"Does one program use<br/>the hardware alone?"}
+    Q2 -->|"yes"| P["No module: the code<br/>in the program"]
+    Q2 -->|"no"| Q3{"What do the callers want?"}
+    Q3 -->|"commands that queue,<br/>take time, can be aborted"| D["Exec device"]
+    Q3 -->|"functions with several<br/>arguments and results"| L["Library, or a device<br/>with a main interface"]
+    Q1 -->|"graphics"| G["Not possible from<br/>the SDK alone"]
+```
+
 ---
 
 ## Who Calls Whom
@@ -87,6 +99,12 @@ The arrows show who calls whom, unless their label says something else. USB is t
 | Library started as a program | `main` with `USBFDRunFunction()` or `USBFDRunInterface()` | USB stack | its own process | USB function |
 | Handler | DOS packets or a vector port | dos.library | its own process or the caller's | file systems, port handler |
 
+The kind decides in which task or interrupt the code of a driver runs, and with that what it may do there: wait, use DOS, take a semaphore. The picture collects what the class sections below report for the drivers of an X5000:
+
+<img src="assets/driver_contexts.svg" width="1000" alt="Matrix of nine driver classes and three contexts: block, network and serial devices take requests in the caller's task; SATA has a task per port at priority 12, Ethernet a task at priority 20, the USB host driver a task per controller at priority 15; a USB function driver is a process and has no interrupt; graphics, audio and AmigaInput drivers are called by their framework and work in interrupts">
+
+*Read a row from left to right: the left box is entered by others, the middle one belongs to the driver, the right one is entered by the hardware. Only the USB function driver and the file system have nothing on the right.*[^contexts]
+
 A fifth kind, the **resource**, is no driver interface but a lookup by name: `IExec->OpenResource()` returns a pointer and there is no open count, no close and no common structure behind it. Do not look for a library version in one, because most resources are not libraries.
 
 ### `__device`: A Library With Two More Methods
@@ -109,6 +127,10 @@ struct DeviceManagerInterface
 ```
 
 (The excerpt leaves out `Obtain`, `Release`, `Expunge`, `Clone`, `LibExpunge` and `GetInterface`, which a library has too.)
+
+<img src="assets/library_and_device_interface.svg" width="860" alt="Both manager interfaces begin with the 60 bytes of struct InterfaceData and have the same eight function pointers at offsets 60 to 88; the device interface adds BeginIO at 92 and AbortIO at 96 and is 100 bytes long instead of 92">
+
+*The first eight slots are in the same place in both, and exec creates both kinds of module with the same function; see [Exec Device Skeleton](exec_device_skeleton.md).*
 
 A device may add interfaces of its own next to `__device`, and whether it does tells you much about its character. Drivers for a piece of hardware are plain command devices and export nothing else: `p5020sata.device`, `p50x0_eth.device`, `rtl8139.device`, `serial.device`, `keyboard.device`. The devices that also have a `main` interface are system services: `timer.device`, `input.device`, `console.device`, `clipboard.device`, `ramdrive.device`, `ahi.device`, `usbsys.device`, `diskimage.device`, `printtofile.device`. The one exception is the USB host controller driver, `*.usbhcd`, whose `main` interface manages endpoints.
 
@@ -213,6 +235,28 @@ struct FileSystemVectorPort
 ```
 
 dos.library checks the port before each call. When it is a valid vector port and the entry for this function is not `NULL`, DOS calls the function directly in the context of the calling process; otherwise it falls back to a packet. A file system can thus move over function by function.
+
+```mermaid
+sequenceDiagram
+    participant P as Program
+    participant D as dos.library
+    participant F as File system process
+    participant B as Block device
+    P->>D: Read()
+    alt DOS packet
+        D->>F: packet to the message port
+        Note over P,D: the program sleeps:<br/>first task switch
+        F->>B: request, io_Data is the caller's buffer
+        B-->>F: reply
+        F-->>D: the packet returns
+        Note over P,D: the program wakes:<br/>second task switch
+    else vector port, entry for this function is not NULL
+        D->>D: calls the function of the file system,<br/>still in the process of the program
+        D->>B: request, io_Data is the caller's buffer
+        B-->>D: reply
+    end
+    D-->>P: result
+```
 
 The direct call saves two task switches per operation, but it costs the file system its implicit serialization. With packets one process handled one request at a time; with vectors any number of callers can be inside the code, so the autodoc requires a semaphore or mutex around shared data. A file system never touches interrupts or DMA. It passes the caller's buffer down to the block device in `io_Data`.
 
@@ -507,6 +551,7 @@ A driver author from Linux or Windows will look for these things:[^others]
 - [Audio drivers](audio_drivers.md): an AHI driver step by step
 
 [^common]: `exec/interfaces.h`, `expansion.doc`, `exec.doc/AddIntServer` and `exec.doc/OpenResource`. The fixed addresses are listed in x5000-emu, `docs/x5000-peripherals.md`. Interface names and sizes, the resource list and the second interfaces of devices come from the emulated X5000 (kernel 53.89), the 68k drivers from an emulated Classic Amiga.
+[^contexts]: The cells repeat the sections of [The Classes One by One](#the-classes-one-by-one) and their footnotes; the audio row also uses [Audio Drivers](audio_drivers.md#mix-in-a-software-interrupt-not-in-a-task). All of it was observed on the emulated X5000 with kernel 53.89.
 [^loading]: Boot log and module lists of the emulated X5000, kernel 53.89. The USB rows of the table follow `usbresource.doc` and `usbfd.doc`; the 3D files are described in the [3D overview](../07_3d/3d_overview.md).
 [^block]: Query, tasks and interrupt servers on the emulated X5000; the mounter commands are defined in `libraries/mounter.h`. Addresses from x5000-emu, `docs/x5000-peripherals.md` §9. The DMA calls were found as interface call offsets 672 and 680 in `p5020sata.device.kmod` 54.69 and looked for in the IDE drivers in the same way.
 [^fs]: `dos/filehandler.h` and `dos.dospackets.doc`.

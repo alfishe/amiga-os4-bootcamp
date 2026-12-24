@@ -138,6 +138,28 @@ Always give the size **and** `BIDTAG_MinDepth`. Without a depth the smallest one
 
 The size is not a minimum, either. `BestModeID()` compares the aspect ratio first and the size second: the nominal size sets the ratio, and the desired size, which defaults to the nominal one, decides between modes of the same ratio. If you need "at least this size" exactly, scan the database yourself, as the example below does.
 
+Put together, a robust choice looks like this:
+
+```mermaid
+flowchart TD
+    Q{"Is a certain size needed?"}
+    Q -- no --> LW["SA_LikeWorkbench, TRUE"]
+    Q -- "the user decides" --> RQ["Screen mode requester<br/>of asl.library"]
+    Q -- yes --> B24["BestModeID() with size<br/>and BIDTAG_MinDepth 24"]
+    B24 --> I1{"INVALID_ID?"}
+    I1 -- yes --> B15["BestModeID() with size<br/>and BIDTAG_MinDepth 15"]
+    B15 --> I2{"INVALID_ID?"}
+    I2 -- yes --> CL["CLUT mode, or no screen"]
+    I1 -- no --> OPEN["OpenScreenTags()<br/>with SA_DisplayID"]
+    I2 -- no --> OPEN
+    RQ --> OPEN
+    LW --> OPEN2["OpenScreenTags()"]
+    OPEN --> CHK["Check the result:<br/>Width and Height of the screen,<br/>BMA_PIXELFORMAT of its bitmap"]
+    OPEN2 --> CHK
+```
+
+*No branch asks for 32, and every branch ends in the check.*
+
 ---
 
 ## Opening a Screen: Which Tags Decide

@@ -21,6 +21,12 @@ Enhancer Software is a commercial package by A-EON Technology for AmigaOS 4.1, w
 | Replacements for system files | datatypes.library, preferences, ReAction classes; since release 2.0 also Shell commands such as `Copy` and `Version` | [Replacements for Files of AmigaOS](#replacements-for-files-of-amigaos) |
 | Programs | MultiViewer, MultiEdit, TuneNet, PartitionWizard and others | [New Components](#new-components) |
 
+Most of these files have no counterpart in AmigaOS. A small group in the middle has, and that group is the subject of half this article:
+
+<img src="assets/enhancer_and_amigaos_files.svg" width="1000" alt="Three panels: files that only AmigaOS and its FE updates contain, such as the kernel, dos.library and graphics.library; files that only Enhancer Software contains, such as RadeonHD.chip 2.x and 3.x, RadeonRX.chip, Warp3D Nova, ogles2.library and the X5000 network driver; and in the middle the paths that both install, with the version in Enhancer 2.2 and in the newest FE update that has the file">
+
+*No FE update contains a file of the right panel, and Enhancer contains none of the upper left, so neither package can damage the other there; the old driver builds on two AmigaOS discs are the only overlap. In the middle the package installed last decides, and for twelve of the files Enhancer 2.2 has the higher number.*[^panels]
+
 If WAV files no longer open after FE Update 2 was installed over Enhancer 2.2, go to [the repair](#wav-files-fail-after-fe-update-2-cause-and-repair): it is one file and a restart.
 
 ## Identifying the Publisher of a File
@@ -159,6 +165,10 @@ The `Copy` of this package lacks `FOLLOWLINKS`, and its `List` lacks `MULTI`. A 
 | 2.0 | – | 28.3.2021 | not examined; announced with Nova 1.83, ogles2 3.1, RadeonRX 2.4, datatypes.library 54.11, seven Shell commands and five AK- picture datatypes |
 | 2.1 | – | 17.10.2021 | not examined; its component list adds `AddBuffers`, AK-8SVX, AK-BMP, the tabbed gadget and the Datatypes preferences to that of 2.0 |
 | 2.2 | 9.8.2022 | 9.8.2022 | Nova 54.16, ogles2 3.3, RadeonRX 2.11, newer Shell commands and datatypes, dt2ico |
+
+<img src="assets/enhancer_and_fe_time_axis.svg" width="1000" alt="Time axis from 2016 to 2026 with two rows: AmigaOS with the X5000 disc and FE Update 1 at the end of 2016, FE Update 2 and its Hotfix around the turn of 2020 to 2021 and FE Update 3 in October 2025; Enhancer Software with 1.0 to 1.2 in 2016, 1.3 in 2017, 1.4 in 2018, 1.5 in 2019, betas of 2.0 from September 2019 to July 2020, 2.0 and 2.1 in 2021 and 2.2 in August 2022">
+
+*The two lines take turns. Enhancer 2.0 came three months after FE Update 2, and FE Update 3 three years after Enhancer 2.2. Whoever installs each package when it appears meets both orders of the [conflict](#conflicts-with-fe-updates).*[^axis]
 
 The finals of 2.0 and 2.1 and all releases before 1.3 were not available for this article, so a change listed for 2.2 may have come with one of the two missing releases. **Betas are easy to mistake for finals**: their own version file says only "Plus Edition 2.0".[^releases]
 
@@ -392,6 +402,8 @@ These paths also exist on an AmigaOS disc or in an FE update. So does RadeonHD.c
 [^archives]: Twelve archives were compared: 1.3, 1.4, Core 1.0, 1.5, seven betas of 2.0, and 2.2. That 2.0 replaces `Copy` and `Version` is from the [announcement](https://amiga-news.de/en/news/AN-2021-03-00076-EN.html). No installer was run. Many measurements in this base were made on a disk with parts of this package: RadeonHD.chip 2.22, SmartFilesystem 1.293, diskcache.library 3.31, `p50x0_eth.device` 52.6, `Format` 53.50, sound.datatype 54.6, wav.datatype 54.4 and others, with the same checksums. Results for these modules describe Enhancer Software, not a plain installation of FE Update 1.
 [^datatypes]: Copyright and code of the files. 2 of about 140 functions match; another compiler alone could cause that, so the count supports the other points and proves nothing by itself.
 [^twolines]: AmigaOS: 28.12.2016, 23.12.2020 (public date) and 17.10.2025, see [Release Matrix](release_matrix.md#releases). Enhancer Software: version files of 12.7.2020, 19.7.2020 and 9.8.2022, see [Releases](#releases); the announcement of 2.0 is of 28.3.2021. Versions from the strings of the files.
+[^panels]: Middle panel: the table under [Conflicts with FE Updates](#conflicts-with-fe-updates). Right panel: [What the Package Contains](#what-the-package-contains) and [New Components](#new-components). Older builds on AmigaOS discs: [File System and Cache](#file-system-and-cache), [Replacements for Files of AmigaOS](#replacements-for-files-of-amigaos) and [Final Edition and FE Update 1](final_edition_and_update1.md#newer-on-the-x5000-disc-not-in-the-archive). The left panel names examples from the module tables of [FE Update 3](update3.md#kickstart-modules-of-the-x5000), none of which occurs in an examined Enhancer archive.
+[^axis]: Dates of Enhancer Software from the table above, those of AmigaOS from the [Release Matrix](release_matrix.md#releases).
 [^collisions]: Compared by path, version and checksum. The change log of FE Update 3 calls its `AddDataTypes` 54.5; the file says 54.4.
 [^after]: The requester is a text in Installation Utility 53.15. The disk is that behind the emulated X5000 with FE Update 2, compared byte for byte with both packages. sound.datatype 54.6 was installed there earlier and the active file is 53.7, so an update did replace a higher number; for the other files it is also possible that parts of Enhancer 2.2 were not selected.
 [^wav]: Small valid files in `RAM:`, opened with `NewDTObject()` and `GID_SOUND` on the emulated X5000 with FE Update 2 (mixed) and FE Update 1 (matching). One run of the repair; no playback; MP3 not tested. Code of wav.datatype 54.14: test at 0x01003208 to 0x01003238, error set at 0x01003C60; method number from `datatypes/soundextens.h` in the SDK part of the package. For the repair, 53.7 was replaced before anything had opened it.

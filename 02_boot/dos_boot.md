@@ -32,15 +32,17 @@ AmigaOS 4 has two answers, one from each generation of its boot code. The older 
 Both generations fill the same list. Nothing after it knows how a node got there:
 
 ```mermaid
-flowchart LR
+flowchart TB
     subgraph PULL["Pull: Pegasos II, Sam460ex"]
-        CFG["diskboot.config"] -->|"driver names"| DB["diskboot, -45:<br/>opens drivers,<br/>tries units"]
+        direction TB
+        CFG["diskboot.config:<br/>driver names"] --> DB["diskboot, -45:<br/>opens drivers,<br/>tries units"]
+        CFG -.->|"only without<br/>diskboot"| MB["mediaboot, -46:<br/>opens drivers,<br/>tries units"]
     end
     subgraph PUSH["Push: X5000"]
+        direction TB
         SATA["p5020sata.device"] -->|"AnnounceDevice()"| MNT["mounter.library, -45:<br/>reads GPT, MBR, RDB"]
         USB["massstorage.usbfd"] -->|"AnnounceDevice()"| MNT
     end
-    CFG -.->|"only without<br/>diskboot"| MB["mediaboot, -46:<br/>opens drivers,<br/>tries units"]
     DB -->|"AddBootNode()"| ML["MountList of<br/>expansion.library"]
     MNT -->|"AddBootNode()"| ML
     ML --> BM["bootmenu, -50:<br/>preferred device"]
@@ -127,6 +129,28 @@ struct BootNode
 
 A PCI or on-chip controller has no `ConfigDev`. `strap` 53.4 contains the solution: it accepts the value 1 in place of the pointer. Such a node has no boot code of its own, and `strap` starts dos.library directly for it.[^node]
 
+### The Life of a Boot Node
+
+A node exists for a few moments only, between the driver that found the disk and dos.library, which consumes it. The state diagram shows the ways it can go; the sections below explain each transition:
+
+```mermaid
+stateDiagram-v2
+    [*] --> Announced: AnnounceDevice() by the driver, or diskboot opens the unit
+    Announced --> Listed: partition table read, AddBootNode() with the boot priority
+    Listed --> Preferred: bootmenu, named by BootDevice or chosen by the user
+    Listed --> Examined: strap walks the list from its head
+    Preferred --> Examined
+    Examined --> Skipped: invalid boot blocks, ConfigDev 0, or a board without boot code
+    Examined --> Head: accepted, moved to the head of the list
+    Head --> BootVolume: dos.library takes the first node
+    Listed --> OtherVolume: never examined, a node before it was accepted
+    Skipped --> [*]
+    BootVolume --> [*]
+    OtherVolume --> [*]
+```
+
+Only one node ever reaches `BootVolume`; it becomes `SYS:`. A node that loses is not lost: in the observed boot `ADH1`, with priority −128, was never examined, and its file system process appeared a few log lines after the one of `ADH0`. How `bootmenu` marks the preferred node is [not known](#what-is-not-known).[^life]
+
 ---
 
 ## The Boot Menu and the Preferred Boot Device
@@ -137,31 +161,51 @@ Without a key press the resident waits 5 ticks and continues. If your USB keyboa
 
 `bootmenu` also applies the **preferred boot device**. Two sources can name it: a kicklayout module `BootDevice`, or the firmware variable `os4_bootdevice`, which amigaboot turns into such a module. Without either the log says `No preferred BootDevice specified`, and the priority decides.
 
+The flowchart puts the two jobs of the resident in the order of its log lines: first the preferred device, then the wait for a key:
+
+```mermaid
+flowchart TD
+    A["bootmenu starts,<br/>priority -50"] --> P{"module BootDevice<br/>present?"}
+    P -->|"yes: line in the kicklayout, or made<br/>by amigaboot from os4_bootdevice"| P1["the named device<br/>is preferred"]
+    P -->|"no"| P2["No preferred BootDevice<br/>specified: priority decides"]
+    P1 --> W["wait for input: 5 ticks, or 25, 50, 100<br/>with bootmenu_waitticks"]
+    P2 --> W
+    W --> K{"input during<br/>the wait?"}
+    K -->|"both mouse buttons,<br/>or Help"| M["early startup menu:<br/>the user chooses"]
+    K -->|"Ctrl, or middle<br/>mouse button"| S["no menu; the Startup-Sequence<br/>will be skipped"]
+    K -->|"none"| N["Continuing normal<br/>boot sequence"]
+    M --> ST["strap, priority -60"]
+    S --> ST
+    N --> ST
+```
+
+All three exits end at `strap`. The resident changes what `strap` will find at the head of the list, and nothing else; it starts no volume itself.
+
 ---
 
 ## strap: Choosing the Boot Node
 
-For each node in the list, 53.4 does the following:
+For each node in the list, 53.4 does the following. The flowchart has two ends, the picture that asks for a disk and the start of dos.library; every rejection leads to the rounded box at the bottom, and from there back to the top:
 
 ```mermaid
 flowchart TD
-    A["next node in MountList"] -->|"no more nodes"| N["No boot device found:<br/>picture that asks for a disk"]
+    A["take the next node<br/>of MountList"] -->|"no more nodes"| N["No boot device found:<br/>picture that asks for a disk"]
     A --> B{"ln_Type is<br/>NT_BOOTNODE?"}
-    B -->|"no"| A
+    B -->|"no"| S
     B -->|"yes"| J{"boot blocks declared<br/>in the DosEnvec?"}
-    J -->|"no"| C{"ln_Name =<br/>ConfigDev?"}
     J -->|"yes"| K["read them; if valid,<br/>boot from their code"]
-    K -->|"invalid"| A
-    C -->|"0"| A
-    C -->|"1"| F["move the node to the head<br/>of the list"]
+    K -->|"invalid"| S
+    J -->|"no"| C{"ln_Name =<br/>ConfigDev?"}
+    C -->|"0"| S
     C -->|"pointer"| D{"board has a valid<br/>DiagArea with boot code?"}
-    D -->|"no"| A
+    D -->|"no"| S
     D -->|"yes"| F
-    F --> G{"ConfigDev is a<br/>pointer?"}
-    G -->|"yes"| E["call the BootPoint code<br/>of the board, native or 68k"]
-    E -->|"returns: node goes back<br/>to its old place"| A
-    G -->|"no"| H["FindResident dos.library.ppc,<br/>else dos.library"]
+    C -->|"1"| F["move the node to the<br/>head of the list"]
+    F -->|"ConfigDev is<br/>a pointer"| E["call the BootPoint code<br/>of the board, native or 68k"]
+    E -->|"returns: node goes back<br/>to its old place"| S
+    F -->|"ConfigDev is 1"| H["FindResident dos.library.ppc,<br/>else dos.library"]
     H --> I["InitResident:<br/>does not return on success"]
+    S(["skip: go on with<br/>the next node"]) -.-> A
 ```
 
 ### Partitions with Boot Blocks
@@ -188,27 +232,30 @@ If no node works, `strap` prints `No boot device found!` and shows the picture t
 6. It runs the residents of the AFTERDOS pass. One of them is `ramlib`; from then on, `OpenLibrary()` can load from `LIBS:`.
 7. It creates the basic assigns and runs the Startup-Sequence. Before the first line of the script, `ENVARC:` is `SYS:Prefs/Env-Archive`, and `LOCALE:` and `CLASSES:` exist.
 
+The same steps, sorted by the task or process that carries them out:
+
 ```mermaid
-flowchart TB
-    subgraph X["exec.task"]
-        A1["strap starts<br/>dos.library"] --> A2["add the service<br/>processes"] --> A3["add Initial CLI"] --> A4["remove itself"]
-    end
-    subgraph I["Initial CLI"]
-        B1["start the boot file<br/>system, CON:, RAW:"] --> B2["start the AFTERDOS<br/>residents"] --> B3["create the<br/>basic assigns"] --> B4["run the<br/>Startup-Sequence"]
-    end
-    subgraph F["File system process, here ADH0"]
-        C1["serves the boot volume"]
-    end
-    subgraph R["ramlib"]
-        D1["loads from LIBS: for<br/>OpenLibrary()"]
-    end
-    A3 ==>|"hand-over"| B1
-    B1 -->|"creates"| C1
-    B2 -->|"creates"| D1
-    C1 -.->|"script file"| B4
+sequenceDiagram
+    participant X as exec.task
+    participant I as Initial CLI
+    participant F as File system process, here ADH0
+    participant R as ramlib
+    Note over X: strap starts dos.library
+    Note over X: adds five service processes
+    X->>I: adds the process
+    Note over X: removes itself
+    I->>F: starts the file system of the boot partition
+    Note over I: starts the CON: and RAW: handlers
+    Note over I: AFTERDOS residents, 127 down to -10
+    I->>R: resident ramlib, -99
+    Note over R: from here OpenLibrary()<br/>can load from LIBS:
+    Note over I: AFTERDOS residents, -100 down to -127
+    Note over I: basic assigns
+    F-->>I: S:Startup-Sequence
+    Note over I: runs the script
 ```
 
-*Each box group is one task or process; the thick arrow is the hand-over.*[^dosstart]
+*Each lifeline is one task or process. The arrow from `exec.task` to `Initial CLI` is the hand-over: everything below it runs on a process of dos.library.*[^dosstart]
 
 Step 5 has a consequence for the choice of the boot volume. The file system of the boot partition must be in the Kickstart, because it is needed before anything can be read. `FFS`, `NGFS` and the CD file system are there. `SFS` is there on the examined volume because Enhancer Software was installed; the Kickstart of the X5000 disc does not have it, the ones for the Pegasos II, Sam460ex and Classic do. The FAT and NTFS file systems are installed in `L:`, so a partition of that type cannot be the boot volume of a stock system.
 
@@ -390,6 +437,18 @@ On Classic, `strap` first treated `DF0` as a boot block device and started the 6
 
 A boot log of the X5000 contains the line `Skipping non-boot node 0x6FFA83E2 (type = 111)`. No driver added such a node. The address is expansion.library's base plus 0x4A, which is the offset of `MountList` in `struct ExpansionBase` (74). So `strap` starts its walk **at the list header itself** and treats it as the first node. The "type" 111 is 0x6F, the first byte of the pointer in `lh_TailPred`, and the check for `NT_BOOTNODE` (16) rejects it.
 
+The two structures side by side, with the offsets of `exec/lists.h` and `exec/nodes.h`:
+
+```text
+offset   struct List (MountList)       the same bytes read as struct Node
+  +0     lh_Head      first node       ln_Succ   the first real node
+  +4     lh_Tail      0                ln_Pred
+  +8     lh_TailPred  0x6F......       ln_Type = 0x6F = 111, ln_Pri, ln_Name
+ +12     lh_Type, l_pad                (rest of ln_Name)
+```
+
+`ln_Succ` of this false node is `lh_Head`, the first real node, and the next line of the log is indeed `Device node "ADH0" is boot point device`. Both structures are packed to 2 bytes, so `ln_Name` begins at offset 10.
+
 The logs of other machines agree with this explanation. The Pegasos II and Sam460ex print the same address, and Classic, whose heap ends at 0x3FFFFFFF, prints `0x3FFA83E2 (type = 63)`, which is 0x3F. So the line is harmless, by our reading, and you can ignore it.[^header]
 
 ---
@@ -423,8 +482,9 @@ The logs of other machines agree with this explanation. The Pegasos II and Sam46
 [^announce]: The rules come from `mounter.doc/AnnounceDevice`. That the SATA driver follows them is our conclusion from the order of its log lines.
 [^finders]: Emulated machines; the calls of `massstorage.usbfd` 53.83 and `mediaboot` 53.19 from the disassembly.
 [^node]: Priorities from `expansion.doc/AddBootNode`; the value 1 and the order of the checks below from the disassembly of `strap.kmod` 53.4.
+[^life]: The transitions are those of the sections of this article and have their sources there. The two file system processes, `ADH0/SmartFilesystem 1.293` and `ADH1/SmartFilesystem 1.293`, follow `Initial CLI` in the log of the debug kernel 53.89; `strap` printed a line for `ADH0` only.
 [^wait]: Keys and variable from `bootmenu.doc`. The log shows 5 ticks on the emulated X5000 and Classic, 65 on the Sam460ex and 100 on the Pegasos II.
 [^header]: Conclusion from the disassembly, the address arithmetic and the values in the running system.
-[^dosstart]: Log of dos 53.158 on the emulated X5000. The AFTERDOS pass on this process is documented in `ramlib.doc`; the assigns are strings and code in `dos.library.kmod`.
+[^dosstart]: Log of dos 53.158 on the emulated X5000. The end of `exec.task` is two lines there: `[_impl_RemTask] Removing 0x6FFAA1E0 (self) = exec.task`, then `[_impl_SuspendTask] Suspending self (exec.task)`. The same pair follows each of the 79 tasks that remove themselves in that log, so the second line is a step of the removal and not a task that stays suspended; the task lists of the running systems contain no `exec.task`. The AFTERDOS pass on this process is documented in `ramlib.doc`; the assigns are strings and code in `dos.library.kmod`.
 [^race]: Order of the tasks in the log with 53.158: `IPrefs`, the USB stack process, `Mounter Companion Process`, `ConClip`, `RexxMaster`, `TCP/IP Log`, `Workbench`, then the other three TCP/IP processes. With 54.112 all four stand before `Workbench`. The use of the `WBStartup` list was read in workbench.library 53.53 and 53.62.
 [^others]: For 3.x: [boot process of 3.x](http://amigadev.elowar.com/read/ADCD_2.1/Devices_Manual_guide/node007C.html), [how a driver uses the partition table](http://amigadev.elowar.com/read/ADCD_2.1/Devices_Manual_guide/node007A.html), [changes of V44](https://www.codewiz.org/projects/amiga/V44_Changes/V44_Changes_guide/node0012.html) for `scsi.device` in the ROM, [AmigaOS 3.1 Command Reference](https://www.jaruzel.com/amiga/amiga-os-command-reference-help/) for `Mount`. For Linux: [initramfs](https://docs.kernel.org/filesystems/ramfs-rootfs-initramfs.html), [parameters of the kernel](https://docs.kernel.org/admin-guide/kernel-parameters.html), [partition code of the block layer](https://github.com/torvalds/linux/blob/master/block/partitions/core.c), [fstab(5)](https://man7.org/linux/man-pages/man5/fstab.5.html) and [systemd.mount(5)](https://man7.org/linux/man-pages/man5/systemd.mount.5.html).

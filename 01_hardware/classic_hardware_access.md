@@ -231,6 +231,21 @@ Three paths exist side by side:
 
 A PCI graphics card has a BIOS (Basic Input/Output System) written for x86 processors, and no PC firmware has executed it. The Kickstart contains `x86emu.resource`, and the kernel uses it to run the initialization of the card.[^graphics]
 
+```mermaid
+flowchart LR
+    P["Program"] --> G["graphics.library"]
+    G --> M["68k module for the chip functions,<br/>run in emulation"]
+    M --> CC["Custom chips:<br/>planar bitmaps in chip memory"]
+    G --> Z["68k drivers of Picasso96,<br/>or the Permedia 2 driver"]
+    Z --> ZC["Zorro and local bus cards"]
+    G --> N["Native drivers,<br/>the same as on an AmigaOne"]
+    N --> BB["PCI bus board"]
+    BB --> PC["PCI card;<br/>only a Radeon accelerates compositing"]
+    X["x86emu.resource:<br/>runs the BIOS of the card at start"] -.-> PC
+```
+
+*One library, three ways to a picture. The upper two pass through 68k code; the lowest is native but crosses the bus board, whose speed is the subject of [Bus Speeds and PCI Bus Boards](#bus-speeds-and-pci-bus-boards).*
+
 ### Sound
 
 Programs reach Paula in two ways: directly, or through AHI (Audio Hardware Interface). `audio.device` 53.2 accesses the registers at 0xDFF000 itself. On a machine without custom chips, a later version (53.3) first asks for the feature string and passes the sound to AHI; see [audio.device without Paula](../09_devices/ahi_audio.md#audiodevice-without-paula).
@@ -264,6 +279,24 @@ A 1024 × 768 picture with 32 bits has 3 MB. At 10 MB/s, sending it once takes 0
 ### The Sliding PCI Window of the Mediator
 
 Behind the Mediator of the A1200 only a part of the PCI space is visible at once. The kernel registers an area named "Mediator Window Slider" with a fault handler of its own. An access outside the current window raises a data exception; the handler writes the new window position to the bus board, changes the segment mapping, and reports the fault as handled, so that the instruction can repeat.
+
+```mermaid
+sequenceDiagram
+    participant D as Driver
+    participant C as CPU
+    participant H as Fault handler of the<br/>"Mediator Window Slider"
+    participant M as Mediator 1200
+    D->>C: access inside the current window
+    C->>M: reaches the PCI card
+    D->>C: access outside the current window
+    C->>H: data exception
+    H->>M: write the new window position
+    Note over H: change the segment mapping,<br/>report the fault as handled
+    H-->>C: return from the exception
+    C->>M: the same instruction repeats and reaches the card
+```
+
+*The driver never sees the detour; it only pays for it.*
 
 For drivers the whole PCI space seems present. The price is an exception each time an access changes to another window, so work on one region at a time and do not alternate between two distant ones.
 

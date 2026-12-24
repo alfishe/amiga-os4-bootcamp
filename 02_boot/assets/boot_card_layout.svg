@@ -1,0 +1,74 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 980 634" font-family="'Menlo','Consolas','Courier New',monospace" font-size="12">
+<title>Layout of the X5000 boot card</title>
+<desc>The microSD card has no partition table. Eight areas lie at fixed byte offsets; the environment with the variables lies inside the range that a firmware update overwrites.</desc>
+<rect x="0" y="0" width="980" height="634" rx="6" fill="#1e1e2e"/>
+<text x="490" y="28" text-anchor="middle" font-size="15" font-weight="bold" fill="#cdd6f4">The boot card: fixed byte offsets, no file system</text>
+<text x="490" y="48" text-anchor="middle" fill="#a6adc8">not to scale</text>
+<text x="150" y="76" text-anchor="end" fill="#a6adc8">byte offset</text>
+<text x="170" y="76" fill="#a6adc8">content</text>
+<text x="600" y="76" fill="#a6adc8">read by</text>
+<text x="150" y="93" text-anchor="end" fill="#a6adc8">0x00000000</text>
+<line x1="154" y1="88" x2="170" y2="88" stroke="#7f849c" stroke-width="1" stroke-dasharray="2,3"/>
+<rect x="170" y="88" width="410" height="34" rx="0" fill="#313244" stroke="#585b70" stroke-width="1"/>
+<text x="190" y="109" fill="#a6adc8">empty</text>
+<text x="150" y="127" text-anchor="end" fill="#a6adc8">0x00001000</text>
+<line x1="154" y1="122" x2="170" y2="122" stroke="#7f849c" stroke-width="1" stroke-dasharray="2,3"/>
+<rect x="170" y="122" width="410" height="62" rx="0" fill="#45475a" stroke="#89b4fa" stroke-width="2"/>
+<rect x="170" y="122" width="8" height="62" rx="0" fill="#89b4fa" stroke="#89b4fa" stroke-width="1"/>
+<text x="190" y="149" fill="#cdd6f4">reset configuration word, register writes,</text>
+<text x="190" y="165" fill="#cdd6f4">U-Boot image (512 KiB)</text>
+<text x="600" y="149" fill="#a6adc8">the P5020 itself:</text>
+<text x="600" y="165" fill="#a6adc8">pre-boot loader</text>
+<text x="150" y="189" text-anchor="end" fill="#a6adc8">0x00089200</text>
+<line x1="154" y1="184" x2="170" y2="184" stroke="#7f849c" stroke-width="1" stroke-dasharray="2,3"/>
+<rect x="170" y="184" width="410" height="62" rx="0" fill="#45475a" stroke="#f9e2af" stroke-width="2"/>
+<rect x="170" y="184" width="8" height="62" rx="0" fill="#f9e2af" stroke="#f9e2af" stroke-width="1"/>
+<text x="190" y="211" fill="#cdd6f4">U-Boot environment: all variables,</text>
+<text x="190" y="227" fill="#cdd6f4">8 KiB with CRC32</text>
+<text x="600" y="211" fill="#a6adc8">U-Boot; read and written by</text>
+<text x="600" y="227" fill="#a6adc8">nonvolatile.library</text>
+<text x="150" y="251" text-anchor="end" fill="#a6adc8">0x0008D400</text>
+<line x1="154" y1="246" x2="170" y2="246" stroke="#7f849c" stroke-width="1" stroke-dasharray="2,3"/>
+<rect x="170" y="246" width="410" height="40" rx="0" fill="#45475a" stroke="#585b70" stroke-width="1"/>
+<text x="190" y="270" fill="#cdd6f4">microcode of the network controller</text>
+<text x="600" y="270" fill="#a6adc8">U-Boot</text>
+<text x="150" y="291" text-anchor="end" fill="#a6adc8">0x000A0000</text>
+<line x1="154" y1="286" x2="170" y2="286" stroke="#7f849c" stroke-width="1" stroke-dasharray="2,3"/>
+<rect x="170" y="286" width="410" height="40" rx="0" fill="#45475a" stroke="#585b70" stroke-width="1"/>
+<text x="190" y="310" fill="#cdd6f4">pictures of the boot menu</text>
+<text x="600" y="310" fill="#a6adc8">U-Boot, variable loadbmps</text>
+<text x="150" y="331" text-anchor="end" fill="#a6adc8">0x00800000</text>
+<line x1="154" y1="326" x2="170" y2="326" stroke="#7f849c" stroke-width="1" stroke-dasharray="2,3"/>
+<rect x="170" y="326" width="410" height="62" rx="0" fill="#45475a" stroke="#a6e3a1" stroke-width="2"/>
+<rect x="170" y="326" width="8" height="62" rx="0" fill="#a6e3a1" stroke="#a6e3a1" stroke-width="1"/>
+<text x="190" y="353" fill="#cdd6f4">amigaboot 53.21: ELF, 66,120 bytes</text>
+<text x="190" y="369" fill="#cdd6f4">block 0x4000</text>
+<text x="600" y="353" fill="#a6adc8">U-Boot, command boota:</text>
+<text x="600" y="369" fill="#a6adc8">300 blocks</text>
+<text x="150" y="393" text-anchor="end" fill="#a6adc8">0x00900000</text>
+<line x1="154" y1="388" x2="170" y2="388" stroke="#7f849c" stroke-width="1" stroke-dasharray="2,3"/>
+<rect x="170" y="388" width="410" height="40" rx="0" fill="#45475a" stroke="#585b70" stroke-width="1"/>
+<text x="190" y="412" fill="#cdd6f4">loader for MorphOS</text>
+<text x="600" y="412" fill="#a6adc8">U-Boot, command bootmorphos</text>
+<text x="150" y="433" text-anchor="end" fill="#a6adc8">0x02000000</text>
+<line x1="154" y1="428" x2="170" y2="428" stroke="#7f849c" stroke-width="1" stroke-dasharray="2,3"/>
+<rect x="170" y="428" width="410" height="62" rx="0" fill="#45475a" stroke="#585b70" stroke-width="1"/>
+<text x="190" y="455" fill="#cdd6f4">boot animation:</text>
+<text x="190" y="471" fill="#cdd6f4">36 pictures of 1024 x 768</text>
+<text x="600" y="463" fill="#a6adc8">U-Boot, variable loadbmps</text>
+<rect x="170" y="490" width="410" height="58" rx="0" fill="#313244" stroke="#585b70" stroke-width="1" stroke-dasharray="4,3"/>
+<text x="190" y="537" fill="#a6adc8">rest of the card</text>
+<text x="150" y="521" text-anchor="end" fill="#f38ba8">0x05480000</text>
+<line x1="154" y1="516" x2="170" y2="516" stroke="#f38ba8" stroke-width="1"/>
+<path d="M 858 88 H 870 V 516 H 858" stroke="#f38ba8" stroke-width="2" fill="none"/>
+<line x1="580" y1="516" x2="858" y2="516" stroke="#f38ba8" stroke-width="1" stroke-dasharray="4,3"/>
+<text x="880" y="254" fill="#f38ba8">a firmware</text>
+<text x="880" y="270" fill="#f38ba8">update</text>
+<text x="880" y="286" fill="#f38ba8">writes</text>
+<text x="880" y="302" fill="#f38ba8">0x2A400</text>
+<text x="880" y="318" fill="#f38ba8">blocks</text>
+<text x="880" y="334" fill="#f38ba8">from</text>
+<text x="880" y="350" fill="#f38ba8">block 0</text>
+<text x="170" y="590" fill="#cdd6f4">Yellow: the only area that holds your settings. It is 8 KiB inside 84.5 MiB that an update replaces.</text>
+<text x="170" y="610" fill="#a6adc8">Blocks are 512 bytes: block 0x4000 is byte 0x00800000, block 0x2A400 is byte 0x05480000.</text>
+</svg>

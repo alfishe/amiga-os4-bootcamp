@@ -111,6 +111,21 @@ The bits in `Layer_Info.Flags` decide what the layer code asks for:
 
 A composited screen had the value 0x8C00: surfaces, and synchronous composition allowed but not forced; the remaining bit is `LIF_OPTIMIZE`, 0x8000. With this value, **ordinary drawing** sends `LCM_DAMAGE`, and the program pays for adding a rectangle to a list, no more. **A layer operation by a task that has locked the `Layer_Info` and all layers** sends `LCM_COMPOSE` instead. The composition then runs at once, in the task that moves or resizes the layer.[^flags]
 
+The decision of the layer code, without the two flags that switch the reporting off (`LIF_COLLECTONLY`, `LIF_IGNORE`):
+
+```mermaid
+flowchart TD
+    D["A drawing call or a layer operation<br/>has changed a layer"] --> O{"LIF_OFFSCREEN?"}
+    O -- no --> N["No hook call:<br/>no surfaces on this screen"]
+    O -- yes --> A{"LIF_SYNCCOMPOSE and<br/>LIF_SYNCALWAYS?"}
+    A -- yes --> C["LCM_COMPOSE: composition now,<br/>in the calling task"]
+    A -- no --> L{"LIF_SYNCCOMPOSE, and the task has locked<br/>the Layer_Info and all layers?"}
+    L -- yes --> C
+    L -- no --> M["LCM_DAMAGE: one rectangle more in the damage list;<br/>compose.task shows it in a later round"]
+```
+
+*A composited screen with the value 0x8C00 reaches the last question: ordinary drawing ends in `LCM_DAMAGE`, moving and resizing a layer in `LCM_COMPOSE`.*
+
 Intuition sets `LIF_SYNCALWAYS` while it opens a screen and clears it after `compose.task` has been created. If the task cannot be created, the bit stays, and every drawing call composes for itself. The system stays usable, but each small `RectFill()` should then cost a full composition.
 
 ### The Damage List
@@ -118,6 +133,12 @@ Intuition sets `LIF_SYNCALWAYS` while it opens a screen and clears it after `com
 Rectangles are merged while they are added. Two rectangles become one if the surrounding rectangle has at most 16,384 pixels, or at most 1.5 times the pixels of both together. Rectangles that still overlap are cut, so that no pixel is composed twice.[^damage]
 
 So many small changes close together cost one operation, while a clock at the left edge and a meter at the right edge stay two small ones.
+
+Three pairs of rectangles under this rule:
+
+<img src="assets/damage_merge_rule.svg" width="980" alt="Three pairs of damaged rectangles to scale. Two small rectangles whose surrounding rectangle of 120 by 100 pixels stays below 16,384 pixels are merged. Two large neighbors of 20,000 and 15,000 pixels are merged because their surrounding rectangle of 43,200 pixels is below 1.5 times their sum. Two rectangles of 2,400 pixels at a distance, with 25,200 pixels around them, stay two.">
+
+*In a) the first limit applies, in b) the second one. The dashed square in a) is the size of the first limit. The rectangles are examples computed from the rule, not observed lists.*[^mergepic]
 
 ---
 
@@ -503,3 +524,4 @@ A Wayland client commits a finished buffer, and the compositor shows only commit
 [^example]: The numbers of fills say something about the emulator only. The 12 updates were counted on emulated machines, too, and are no value for real boards. The advice in the table under "Choosing a Technique" is concluded from the measurements.
 [^nocomp]: Measured on 54.28 with special effects switched off. The order of wake-ups in the paragraph above is concluded from the priorities.
 [^others]: Wayland protocol, [`wl_surface`](https://wayland.app/protocols/wayland) (`commit`, `frame`), and [linux-dmabuf](https://wayland.app/protocols/linux-dmabuf-v1), where direct scan-out is a choice of the compositor; Microsoft, [Desktop Window Manager](https://learn.microsoft.com/en-us/windows/win32/dwm/dwm-overview), [`DwmFlush()`](https://learn.microsoft.com/en-us/windows/win32/api/dwmapi/nf-dwmapi-dwmflush), [flip model and independent flip](https://learn.microsoft.com/en-us/windows/win32/direct3ddxgi/for-best-performance--use-dxgi-flip-model), [waitable swap chains](https://learn.microsoft.com/en-us/windows/uwp/gaming/reduce-latency-with-dxgi-1-3-swap-chains).
+[^mergepic]: The two limits are those of `AddRectToDamageSet` in intuition.library 54.28, as in the paragraph above; sizes and positions of the six rectangles were chosen for the picture.

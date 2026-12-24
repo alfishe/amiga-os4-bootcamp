@@ -62,7 +62,7 @@ A complete module with such a header is built in [Writing a Library](../04_execu
 
 ## The Three Passes
 
-At boot, exec scans the Kickstart areas, collects the tags in the array `ExecBase->ResModules`, and walks through the array three times. A module without a pass flag waits until somebody asks for it.
+At boot, exec scans the Kickstart areas, collects the tags in the array `ExecBase->ResModules`, and walks through the array three times. A module without a pass flag waits until somebody asks for it. The first diagram shows the passes and their priority ranges:
 
 ```mermaid
 flowchart LR
@@ -83,6 +83,31 @@ What a module may do depends on the pass, because each pass has more of the syst
 | AFTERDOS | the initial CLI process | 9 | dos.library; disk-based libraries once `ramlib` runs |
 | none | the caller | 16 | depends on the caller |
 
+The passes differ most in the code that runs them. In the sequence diagram each lifeline is one context; follow the arrows downward to see where the walk through the array changes hands:
+
+```mermaid
+sequenceDiagram
+    participant C as Kernel start code, no task
+    participant X as exec.task
+    participant I as Initial CLI
+    participant P as Any caller
+    Note over C: scan: 87 RomTags in ResModules
+    C->>C: SINGLETASK: 120, 110, 106
+    C->>X: exec.library 105: StartExec adds the task
+    Note over C: ends here
+    X->>X: COLDSTART: 58 residents, 127 down to -60
+    X->>X: strap, -60: InitResident() of dos.library.ppc
+    X->>I: dos.library adds the process
+    Note over X: removes itself
+    I->>I: AFTERDOS: 127 down to -10, no LIBS: yet
+    I->>I: ramlib, -99: OpenLibrary() can load from disk
+    I->>I: AFTERDOS: -100 down to -127
+    Note over I: S:Startup-Sequence
+    P->>P: no pass flag: FindResident() and<br/>InitResident(), or OpenLibrary()
+```
+
+A resident therefore never chooses its context. The pass flag chooses it, and with it what the init code may call.
+
 <img src="assets/resident_priority_ladder.svg" width="980" alt="All 87 residents on a priority axis from 127 to -128, in four columns: SINGLETASK, COLDSTART, AFTERDOS and no pass flag. The COLDSTART column ends with strap at -60, after a cluster of nine disk and USB modules at -46; only the AFTERDOS residents below ramlib at -99 may use LIBS:.">
 
 *All 87 residents by priority. The green areas are the recommended priorities for own modules, see [Choosing Flags and Priority](#choosing-flags-and-priority-for-a-new-module).*
@@ -94,6 +119,29 @@ Within a pass, the **higher priority** starts first; the full range is −128 to
 If two tags have the **same name**, only one stays in the array: the one with the higher version, then the higher priority, then the later one.
 
 When the boot stops in an init function, the last `Initializing` line of the debug kernel's log names the culprit.
+
+### The Life of a RomTag
+
+A resident passes through a few states between the file and the running system, and not every tag reaches the end. The state diagram collects the rules of this article:
+
+```mermaid
+stateDiagram-v2
+    [*] --> InMemory: loader links the module, or wraps a data file
+    InMemory --> Listed: scan finds 0x4AFC and a matching rt_MatchTag
+    InMemory --> Invisible: match word is not 0x4AFC
+    Listed --> Dropped: another tag of the same name wins
+    Listed --> Waiting: has a pass flag
+    Listed --> OnDemand: no pass flag
+    Waiting --> Initialized: its pass reaches its priority
+    OnDemand --> Initialized: InitResident() by a caller, or OpenLibrary() after ramlib
+    OnDemand --> DataOnly: flags 0, found with FindResident()
+    Initialized --> [*]
+    DataOnly --> [*]
+    Dropped --> [*]
+    Invisible --> [*]
+```
+
+`Invisible` is not a theoretical state: the X5000 kernels contain three tags with the match word 0x0000, see [On Other Machines](#on-other-machines). `DataOnly` is the state of `diskboot.config` and of every file that the loader wrapped, see [Kicklayout and Loader](kicklayout_and_loader.md#module-types-elf-hunk-and-data-files).
 
 ---
 
@@ -221,6 +269,21 @@ The autodoc of `ramlib` describes it as the first module of this pass. In the ru
 Exec never starts these by itself. `Graphics Startup` asks for `PCIGraphics.card` and `ATIRadeon.chip`, `strap` for `dos.library.ppc`, and `diskboot` for `diskboot.config`. dos.library begins its life with three `FindResident()` calls, for `filesystem`, `con-handler` and `shell`. The file system process of the first partition, SFS here, brings in `diskcache.library`, and programs of the Startup-Sequence bring in `gadtools.library` and `Picasso96API.library`.[^asked]
 
 How a library in this table comes to life depends on the time. Once `ramlib` has patched `OpenLibrary()`, a failed search in memory is followed by a search among the residents, then on disk. The log shows `Library "gadtools.library" not found`, then `Found resident module gadtools.library`, then its init. Before that, `OpenLibrary()` finds only libraries that are already initialized: the log has `Library "elf.library" not found` while its resident was present but had not started. An early caller must use `FindResident()` and `InitResident()` itself, as `strap` and `Graphics Startup` do.
+
+The same search as a flowchart, with the two log lines at the places where they appear:
+
+```mermaid
+flowchart TD
+    A["OpenLibrary(name)"] --> B{"initialized library<br/>with this name<br/>in memory?"}
+    B -->|"yes"| OK["returns the base"]
+    B -->|"no: log says<br/>Library ... not found"| C{"ramlib started?<br/>AFTERDOS, -99"}
+    C -->|"no"| FAIL["fails, although a resident<br/>of this name may exist"]
+    C -->|"yes"| D{"resident with<br/>this name?"}
+    D -->|"yes: Found<br/>resident module"| E["init of the resident"]
+    E --> OK
+    D -->|"no"| F["search on disk"]
+    FAIL -.->|"early callers instead"| G["FindResident() and<br/>InitResident()"]
+```
 
 ---
 

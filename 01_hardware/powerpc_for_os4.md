@@ -242,6 +242,26 @@ The kernel emulates only a part of them:[^alignkernel]
 
 After a failure the exception goes to the trap handler of the task, and without one the program has crashed. For the emulated instructions a kernel message says: "Execution will continue, but may be slowed down due to emulation." The debug command `alignment` with `warn` or `nowarn` switches it.
 
+Together with the missing instructions of [Floating Point](#floating-point), this is what happens on an X5000 with kernel 53.89 when the core cannot do what the code asks:
+
+```mermaid
+flowchart TD
+    I["Instruction that the e5500<br/>does not execute as it stands"] --> K{"Which kind?"}
+    K -->|"misaligned integer<br/>load or store"| HW["Completed in hardware,<br/>no exception"]
+    K -->|"lswi, lswx, stswi, stswx"| E1["Program exception:<br/>the kernel completes it in software"]
+    K -->|"misaligned lfd, stfd<br/>and their forms"| E2["Alignment exception:<br/>the kernel completes it in software"]
+    K -->|"misaligned lfs, stfs,<br/>lmw, stmw, lwarx, stwcx."| F["Alignment exception:<br/>the kernel reports failure"]
+    K -->|"fsqrt, fre, frim and the like,<br/>any AltiVec instruction"| P["Illegal instruction:<br/>treated as a program error"]
+    E1 --> S["The program continues, slower"]
+    E2 --> S
+    F --> T{"Trap handler<br/>of the task?"}
+    P --> T
+    T -->|"yes"| H["The handler decides"]
+    T -->|"no"| C["Crash report"]
+```
+
+*Only the two boxes in the middle are help from the kernel. Everything to the right of them ends the program unless it has a trap handler, and on the X5000 such handlers have a [defect](../13_diagnostics/known_defects.md#k8-program-exceptions-jump-to-address-0) in exec 54.30 and 54.57.*
+
 ---
 
 ## Example: Ask Once, Then Choose

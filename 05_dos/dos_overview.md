@@ -337,6 +337,23 @@ It prints:[^example]
 15 bytes: second version
 ```
 
+The function has five ways out, and they leave three different states on the disk:
+
+```mermaid
+flowchart TD
+    W["FOpen(temp), FWrite(), FClose()"] --> WOK{"All succeeded?"}
+    WOK -->|"no"| CLEAN["Delete(temp) if it was created:<br/>the old file is untouched"]
+    WOK -->|"yes"| R1{"Rename(temp, name)"}
+    R1 -->|"success"| NEW["The new version has<br/>the final name"]
+    R1 -->|"another error"| CLEAN
+    R1 -->|"ERROR_OBJECT_EXISTS"| DEL{"Delete(name)"}
+    DEL -->|"fails: in use<br/>or protected"| CLEAN
+    DEL -->|"success"| GAP["No file has the final name"]
+    GAP --> R2{"Rename(temp, name)"}
+    R2 -->|"success"| NEW
+    R2 -->|"fails"| ONLY["The temporary file stays:<br/>it is the only copy"]
+```
+
 Between `Delete()` and the second `Rename()` there is a moment in which no file with the final name exists. If that second `Rename()` fails, the example keeps the temporary file, because it is then the only copy. If `Delete()` fails, the old file is intact and the temporary one is removed. If your program cannot live with the gap, rename the old file to a backup name first, and look for that name at the next start.
 
 Do not ignore the result of `FClose()`. The last bytes are written there, so a program that skips the check reports success on a full disk. Note also that `Rename()` works while the file is open elsewhere, but `Delete()` then fails with `ERROR_OBJECT_IN_USE` (202). And because `Read()` takes an `int32`, a single read cannot exceed 2 GiB − 1, whatever the file size says.

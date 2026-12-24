@@ -1,0 +1,106 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 980 330" font-family="'Menlo','Consolas','Courier New',monospace" font-size="12">
+<title>The 32 signal bits of a task</title>
+<desc>Bits 31 to 16 are free for the program and are handed out from 31 downwards. Bits 15 to 0 belong to the system: the four break signals at 12 to 15, SIGB_DOS at 8, SIGB_NET at 7, SIGB_INTUITION at 5, SIGB_SINGLE at 4, SIGB_CHILD at 1 and SIGB_ABORT at 0.</desc>
+<defs><marker id="aa6e3a1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9" markerUnits="userSpaceOnUse" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#a6e3a1"/></marker></defs>
+<rect x="0" y="0" width="980" height="330" rx="6" fill="#1e1e2e"/>
+<text x="490" y="28" text-anchor="middle" font-size="15" font-weight="bold" fill="#cdd6f4">Sixteen signal bits for the program, sixteen for the system</text>
+<rect x="42" y="92" width="28" height="34" rx="3" fill="#a6e3a1" fill-opacity="0.22" stroke="#a6e3a1" stroke-width="1.5"/>
+<text x="56" y="113" text-anchor="middle" fill="#cdd6f4">31</text>
+<rect x="70" y="92" width="28" height="34" rx="3" fill="#a6e3a1" fill-opacity="0.22" stroke="#a6e3a1" stroke-width="1.5"/>
+<text x="84" y="113" text-anchor="middle" fill="#cdd6f4">30</text>
+<rect x="98" y="92" width="28" height="34" rx="3" fill="#a6e3a1" fill-opacity="0.22" stroke="#a6e3a1" stroke-width="1.5"/>
+<text x="112" y="113" text-anchor="middle" fill="#cdd6f4">29</text>
+<rect x="126" y="92" width="28" height="34" rx="3" fill="#a6e3a1" fill-opacity="0.22" stroke="#a6e3a1" stroke-width="1.5"/>
+<text x="140" y="113" text-anchor="middle" fill="#cdd6f4">28</text>
+<rect x="154" y="92" width="28" height="34" rx="3" fill="#a6e3a1" fill-opacity="0.22" stroke="#a6e3a1" stroke-width="1.5"/>
+<text x="168" y="113" text-anchor="middle" fill="#cdd6f4">27</text>
+<rect x="182" y="92" width="28" height="34" rx="3" fill="#a6e3a1" fill-opacity="0.22" stroke="#a6e3a1" stroke-width="1.5"/>
+<text x="196" y="113" text-anchor="middle" fill="#cdd6f4">26</text>
+<rect x="210" y="92" width="28" height="34" rx="3" fill="#a6e3a1" fill-opacity="0.22" stroke="#a6e3a1" stroke-width="1.5"/>
+<text x="224" y="113" text-anchor="middle" fill="#cdd6f4">25</text>
+<rect x="238" y="92" width="28" height="34" rx="3" fill="#a6e3a1" fill-opacity="0.22" stroke="#a6e3a1" stroke-width="1.5"/>
+<text x="252" y="113" text-anchor="middle" fill="#cdd6f4">24</text>
+<rect x="266" y="92" width="28" height="34" rx="3" fill="#a6e3a1" fill-opacity="0.22" stroke="#a6e3a1" stroke-width="1.5"/>
+<text x="280" y="113" text-anchor="middle" fill="#cdd6f4">23</text>
+<rect x="294" y="92" width="28" height="34" rx="3" fill="#a6e3a1" fill-opacity="0.22" stroke="#a6e3a1" stroke-width="1.5"/>
+<text x="308" y="113" text-anchor="middle" fill="#cdd6f4">22</text>
+<rect x="322" y="92" width="28" height="34" rx="3" fill="#a6e3a1" fill-opacity="0.22" stroke="#a6e3a1" stroke-width="1.5"/>
+<text x="336" y="113" text-anchor="middle" fill="#cdd6f4">21</text>
+<rect x="350" y="92" width="28" height="34" rx="3" fill="#a6e3a1" fill-opacity="0.22" stroke="#a6e3a1" stroke-width="1.5"/>
+<text x="364" y="113" text-anchor="middle" fill="#cdd6f4">20</text>
+<rect x="378" y="92" width="28" height="34" rx="3" fill="#a6e3a1" fill-opacity="0.22" stroke="#a6e3a1" stroke-width="1.5"/>
+<text x="392" y="113" text-anchor="middle" fill="#cdd6f4">19</text>
+<rect x="406" y="92" width="28" height="34" rx="3" fill="#a6e3a1" fill-opacity="0.22" stroke="#a6e3a1" stroke-width="1.5"/>
+<text x="420" y="113" text-anchor="middle" fill="#cdd6f4">18</text>
+<rect x="434" y="92" width="28" height="34" rx="3" fill="#a6e3a1" fill-opacity="0.22" stroke="#a6e3a1" stroke-width="1.5"/>
+<text x="448" y="113" text-anchor="middle" fill="#cdd6f4">17</text>
+<rect x="462" y="92" width="28" height="34" rx="3" fill="#a6e3a1" fill-opacity="0.22" stroke="#a6e3a1" stroke-width="1.5"/>
+<text x="476" y="113" text-anchor="middle" fill="#cdd6f4">16</text>
+<rect x="490" y="92" width="28" height="34" rx="3" fill="#fab387" fill-opacity="0.22" stroke="#fab387" stroke-width="1.5"/>
+<text x="504" y="113" text-anchor="middle" fill="#cdd6f4">15</text>
+<rect x="518" y="92" width="28" height="34" rx="3" fill="#fab387" fill-opacity="0.22" stroke="#fab387" stroke-width="1.5"/>
+<text x="532" y="113" text-anchor="middle" fill="#cdd6f4">14</text>
+<rect x="546" y="92" width="28" height="34" rx="3" fill="#fab387" fill-opacity="0.22" stroke="#fab387" stroke-width="1.5"/>
+<text x="560" y="113" text-anchor="middle" fill="#cdd6f4">13</text>
+<rect x="574" y="92" width="28" height="34" rx="3" fill="#fab387" fill-opacity="0.22" stroke="#fab387" stroke-width="1.5"/>
+<text x="588" y="113" text-anchor="middle" fill="#cdd6f4">12</text>
+<rect x="602" y="92" width="28" height="34" rx="3" fill="#45475a" fill-opacity="0.5" stroke="#585b70" stroke-width="1.5"/>
+<text x="616" y="113" text-anchor="middle" fill="#cdd6f4">11</text>
+<rect x="630" y="92" width="28" height="34" rx="3" fill="#45475a" fill-opacity="0.5" stroke="#585b70" stroke-width="1.5"/>
+<text x="644" y="113" text-anchor="middle" fill="#cdd6f4">10</text>
+<rect x="658" y="92" width="28" height="34" rx="3" fill="#45475a" fill-opacity="0.5" stroke="#585b70" stroke-width="1.5"/>
+<text x="672" y="113" text-anchor="middle" fill="#cdd6f4">9</text>
+<rect x="686" y="92" width="28" height="34" rx="3" fill="#89b4fa" fill-opacity="0.22" stroke="#89b4fa" stroke-width="1.5"/>
+<text x="700" y="113" text-anchor="middle" fill="#cdd6f4">8</text>
+<rect x="714" y="92" width="28" height="34" rx="3" fill="#89dceb" fill-opacity="0.22" stroke="#89dceb" stroke-width="1.5"/>
+<text x="728" y="113" text-anchor="middle" fill="#cdd6f4">7</text>
+<rect x="742" y="92" width="28" height="34" rx="3" fill="#45475a" fill-opacity="0.5" stroke="#585b70" stroke-width="1.5"/>
+<text x="756" y="113" text-anchor="middle" fill="#cdd6f4">6</text>
+<rect x="770" y="92" width="28" height="34" rx="3" fill="#cba6f7" fill-opacity="0.22" stroke="#cba6f7" stroke-width="1.5"/>
+<text x="784" y="113" text-anchor="middle" fill="#cdd6f4">5</text>
+<rect x="798" y="92" width="28" height="34" rx="3" fill="#f9e2af" fill-opacity="0.22" stroke="#f9e2af" stroke-width="1.5"/>
+<text x="812" y="113" text-anchor="middle" fill="#cdd6f4">4</text>
+<rect x="826" y="92" width="28" height="34" rx="3" fill="#45475a" fill-opacity="0.5" stroke="#585b70" stroke-width="1.5"/>
+<text x="840" y="113" text-anchor="middle" fill="#cdd6f4">3</text>
+<rect x="854" y="92" width="28" height="34" rx="3" fill="#45475a" fill-opacity="0.5" stroke="#585b70" stroke-width="1.5"/>
+<text x="868" y="113" text-anchor="middle" fill="#cdd6f4">2</text>
+<rect x="882" y="92" width="28" height="34" rx="3" fill="#94e2d5" fill-opacity="0.22" stroke="#94e2d5" stroke-width="1.5"/>
+<text x="896" y="113" text-anchor="middle" fill="#cdd6f4">1</text>
+<rect x="910" y="92" width="28" height="34" rx="3" fill="#94e2d5" fill-opacity="0.22" stroke="#94e2d5" stroke-width="1.5"/>
+<text x="924" y="113" text-anchor="middle" fill="#cdd6f4">0</text>
+<text x="42" y="64" fill="#a6e3a1">for the program: tc_SigAlloc clear in a new process</text>
+<path d="M46,80 L482,80" fill="none" stroke="#a6e3a1" stroke-width="1.8" marker-end="url(#aa6e3a1)"/>
+<text x="482" y="148" text-anchor="end" fill="#a6e3a1">AllocSignal(-1) returns 31, then 30, 29 ... down to 16</text>
+<text x="490" y="64" fill="#a6adc8">for the system: 0x0000FFFF allocated from the start</text>
+<line x1="546" y1="126" x2="546" y2="166" stroke="#fab387" stroke-width="1"/>
+<line x1="546" y1="166" x2="536" y2="166" stroke="#fab387" stroke-width="1"/>
+<text x="532" y="170" text-anchor="end" fill="#fab387">SIGBREAKB_CTRL_F to CTRL_C</text>
+<text x="330.2" y="170" text-anchor="end" fill="#a6adc8">break signals of the shell</text>
+<line x1="700" y1="126" x2="700" y2="188" stroke="#89b4fa" stroke-width="1"/>
+<line x1="700" y1="188" x2="690" y2="188" stroke="#89b4fa" stroke-width="1"/>
+<text x="686" y="192" text-anchor="end" fill="#89b4fa">SIGB_DOS</text>
+<text x="615.6" y="192" text-anchor="end" fill="#a6adc8">pr_MsgPort</text>
+<line x1="728" y1="126" x2="728" y2="210" stroke="#89dceb" stroke-width="1"/>
+<line x1="728" y1="210" x2="718" y2="210" stroke="#89dceb" stroke-width="1"/>
+<text x="714" y="214" text-anchor="end" fill="#89dceb">SIGB_NET</text>
+<text x="643.6" y="214" text-anchor="end" fill="#a6adc8"></text>
+<line x1="784" y1="126" x2="784" y2="232" stroke="#cba6f7" stroke-width="1"/>
+<line x1="784" y1="232" x2="774" y2="232" stroke="#cba6f7" stroke-width="1"/>
+<text x="770" y="236" text-anchor="end" fill="#cba6f7">SIGB_INTUITION</text>
+<text x="655.8" y="236" text-anchor="end" fill="#a6adc8"></text>
+<line x1="812" y1="126" x2="812" y2="254" stroke="#f9e2af" stroke-width="1"/>
+<line x1="812" y1="254" x2="802" y2="254" stroke="#f9e2af" stroke-width="1"/>
+<text x="798" y="258" text-anchor="end" fill="#f9e2af">SIGB_SINGLE, SIGB_BLIT</text>
+<text x="625.4" y="258" text-anchor="end" fill="#a6adc8">semaphores, mutexes</text>
+<line x1="896" y1="126" x2="896" y2="276" stroke="#94e2d5" stroke-width="1"/>
+<line x1="896" y1="276" x2="886" y2="276" stroke="#94e2d5" stroke-width="1"/>
+<text x="882" y="280" text-anchor="end" fill="#94e2d5">SIGB_CHILD</text>
+<text x="797" y="280" text-anchor="end" fill="#a6adc8"></text>
+<line x1="924" y1="126" x2="924" y2="298" stroke="#94e2d5" stroke-width="1"/>
+<line x1="924" y1="298" x2="914" y2="298" stroke="#94e2d5" stroke-width="1"/>
+<text x="910" y="302" text-anchor="end" fill="#94e2d5">SIGB_ABORT</text>
+<text x="825" y="302" text-anchor="end" fill="#a6adc8"></text>
+<text x="42" y="192" fill="#a6adc8">bit n is 1 &lt;&lt; n:</text>
+<text x="42" y="210" fill="#a6adc8">the least significant</text>
+<text x="42" y="228" fill="#a6adc8">bit is at the right</text>
+</svg>

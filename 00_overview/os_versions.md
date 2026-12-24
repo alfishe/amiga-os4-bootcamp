@@ -141,6 +141,10 @@ The number of an SDK is not the number of the system on which its programs run, 
 
 The parts of an SDK have versions of their own, as the last rows show.[^sdk]
 
+<img src="assets/kernel_and_sdk_calendar.svg" width="1000" alt="Time axis from 2004 to 2026 with two lanes. Upper lane, the kernel of each release: exec 51.17 in 2004, 51.32, 52.15, 53.16, 53.34, 53.70 in 2014, 53.89 in 2016, 54.30 in 2021 and 54.57 in 2025. Lower lane, the SDKs: 51.15 in 2005 to 54.25 in June 2026, which documents an exec function of V54.48">
+
+*The two lanes do not move together. Between Update 1 of 2016 and Update 2 of 2020 the table has no kernel, and the SDKs of 2021 and later describe an exec that a system with Update 1 does not have. Kernel versions are those of the [table above](#kernel-and-system-libraries-by-release), dates those of [Releases and version.library](#releases-and-versionlibrary).*
+
 ## Features by Release
 
 | Release | Arrived, according to the announcement |

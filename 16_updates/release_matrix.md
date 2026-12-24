@@ -66,6 +66,10 @@ The release string is less precise than the number. It does not contain the word
 | FE Update 2, Hotfix | 12 Jan 2021 | hotfix 53.8 and full archive 53.14, both of 12.1.2021 | 54.30 (1.1.2021) | 53.18 | FE Update 2; for the full archive FE Update 1 | six replaced modules, a new debug kernel, and the two MUI libraries of the second December build |
 | FE Update 3 | 18 Oct 2025 | archive 53.34 (17.10.2025) | 54.57 | 53.21 (28.8.2024) | FE Update 2 with Hotfix | new kernels, dos 54.136, USB isochronous transfers, Roadshow 1.15 |
 
+<img src="assets/release_time_axis.svg" width="1000" alt="Time axis from 2007 to 2026 with twelve releases and the kernel of each: 4.0 Classic with 52.15 in 2007, five releases of 4.1 between May 2011 and November 2012 with 53.16 to 53.34, the Final Edition with 53.70 in December 2014, the X5000 disc and FE Update 1 with 53.89 at the end of 2016, FE Update 2 with 54.28 and its Hotfix with 54.30 around the turn of 2020 to 2021, FE Update 3 with 54.57 in October 2025">
+
+*The table makes the releases look evenly spaced. On the axis five of the twelve fall into the 18 months from May 2011 to November 2012; after that come gaps of two years, almost two, four and almost five years in which no package changed an installed system.*
+
 Public dates and package dates are different things, and in one case even the public date is disputed.[^releases] amigaos.net lists "April 2011" for the Classic edition with Update 2 and, as a second entry, 17 May 2011; dealers had it on 18 May. April fits the date of the disc. The version.library on this disc is 53.2 of 2.12.2009, which the autodoc assigns to Update 1 (Update 2 should have 53.3), although the start script of the disc says "AmigaOS 4.1 Update 2". A tool that maps this number to a release name gives the wrong answer on such a system.
 
 The X1000 got its system on discs of its own, which were not available for this comparison. No kernel for it is in Updates 3 to 6. Update 6, which has no kernel at all, is the first archive here that knows the machine; its folders are AmigaOne, AmigaOne X1000, Pegasos II, Sam440EP and Sam460ex, none for Classic Amigas. The first package here with an X1000 kernel is FE Update 1. An X5000, on the other hand, needs no FE Update 1: its disc has that level already, and the archive has no X5000 kernel.
@@ -228,6 +232,10 @@ A version check cannot see a file that was rebuilt under its old number, and the
 | Update 6 | 12 | 8 | 4 | 0 | 0 |
 | Final Edition, Sam460ex disc | 877 | 81 | 345 | 25 | 426 |
 | Final Edition, X5000 disc | 901 | 40 | 166 | 22 | 673 |
+
+<img src="assets/package_composition.svg" width="1000" alt="Stacked bars to one scale for eight packages: the discs hold 753, 859, 877 and 901 ELF files, the archives of Updates 3 to 6 hold 232, 160, 166 and 12; each bar is split into new names, other versions, same version with other bytes, and files identical to an earlier package">
+
+*Two things to see: how small an update archive is beside a disc, and the thin bright slice of files that changed under an unchanged version number. On the X5000 disc three quarters of the files are identical to an earlier package.*
 
 "New names" are paths that no earlier package in the table has, so a moved file counts as new. The Pegasos II disc has 873 ELF files by the same count. 859 of them are byte for byte the files of the Sam460ex disc, 7 have the same path and other bytes, and 7 exist only on the Pegasos II disc; 11 files of the Sam460ex disc are missing.
 

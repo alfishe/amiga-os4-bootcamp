@@ -252,6 +252,24 @@ None of these pages has the M bit, on any of the four machines. What that means 
 
 A page table entry (PTE) has 8 bytes. Its place follows from a hash of segment identifier and page number. A group holds 8 entries, and a second hash gives a second group, so there are 16 places where a translation may be.
 
+```mermaid
+flowchart TD
+    A["Effective address"] --> B{"Does a BAT register<br/>cover it?"}
+    B -->|"yes"| BA["Block translation,<br/>no table, no segment rule"]
+    B -->|"no"| S["Upper 4 bits: one of 16 segment registers<br/>gives the segment identifier<br/>and the no-execute bit"]
+    S --> T{"Translation<br/>in the TLB?"}
+    T -->|"yes"| OK["Access"]
+    T -->|"no"| H["Hash of segment identifier<br/>and page number"]
+    H --> P1{"Primary group:<br/>one of 8 entries fits?"}
+    P1 -->|"no"| P2{"Second hash, secondary group:<br/>one of 8 entries fits?"}
+    P1 -->|"yes"| L["Load the TLB"]
+    P2 -->|"yes"| L
+    L --> OK
+    P2 -->|"no"| X["Vector 0x300 or 0x400:<br/>memory area, pager,<br/>trap handler or crash report"]
+```
+
+*The search from the hash to the loaded TLB is done by the hardware of the 604e, the 750 and the 74xx. On the 603e, and on the Sam boards with their [software copy of this design](#sam440-and-sam460-a-hash-table-searched-by-software), an exception handler of the kernel walks the same path.*
+
 On A1 and Pegasos II the table starts at 0x01000000 and ends below the kernel. On Classic it occupies the 8 MiB directly below the kernel, enough for 1,048,576 entries. The 16 segment registers get different identifiers at a constant distance, 801 on the A1 and 291 on Classic, and are written once. There is one address space, so no task switch changes them.[^hash]
 
 The kernel inserts a page into the first free entry of the primary group, then of the secondary group. If all 16 are in use, the function fails, and the debug kernel reports `Out of page table entries`. It does **not** replace an old entry. Because the processor may search at the same moment, the entry is written in a fixed order: second word, `eieio`, first word with the valid bit, `sync`.
@@ -292,6 +310,25 @@ The X5000 divides the work. A small table, TLB1, holds large blocks that are map
 | Survives an invalidation | no | yes, with the IPROT bit |
 
 In front of them the core keeps two small first-level TLBs for each of instructions and data, with 64 entries for 4 KiB pages and 8 for other sizes. The hardware fills them from the two big ones, and software does not see them.
+
+```mermaid
+flowchart TD
+    K["Kernel at start"] -->|"writes once"| T1
+    subgraph CORE["e5500 core"]
+        L1["First-level TLBs for instructions and for data:<br/>64 entries for 4 KiB pages, 8 for other sizes"]
+        T1["TLB1: 64 entries,<br/>4 KiB to 4 GiB"]
+        T0["TLB0: 512 entries, 4 ways,<br/>4 KiB pages"]
+        L1 -->|"miss: hardware asks"| T1
+        L1 -->|"miss: hardware asks"| T0
+    end
+    T0 -->|"miss: exception"| MH["Miss handler of the kernel,<br/>33 instructions"]
+    MH -->|"tlbwe"| T0
+    MH -->|"reads one entry"| PT["Page table at 0x01000000:<br/>2^20 entries of 8 bytes"]
+    MF["Functions that map, change<br/>or unmap a page"] -->|"write the entry"| PT
+    MF -->|"tlbivax"| T0
+```
+
+*Software writes only at three places: the miss handler into TLB0, the start-up code into TLB1, and the mapping functions into the page table. The sections below take them in this order.*
 
 TLB0 covers 512 × 4 KiB = **2 MiB**. A program that jumps around in more memory than this causes an exception for many accesses, even if the data is in the cache. OS 4 offers no large pages to programs; `exec/exectags.h` has no tag for it. Data that is used together belongs together, on few pages.
 

@@ -213,6 +213,12 @@ The C library allows for older versions, too: by the change log, newlib.library 
 
 Whether a version between the two, published elsewhere, has the functions is not known. Eighteen slots of 4.370 still share one function, but none of the six above. More on versions: [bsdsocket.library](../10_networking/bsdsocket.md#functions-without-code).
 
+On a time axis the gap before 4.370 shows its size, and two more parts stood still in the same way, the encryption library and the core of the sound system:
+
+<img src="assets/network_audio_standstill.svg" width="1000" alt="Time axis from 2005 to 2026 with three rows: bsdsocket.library with versions in 2007, 2009, 2010 and 2012 and then none until 4.370 in September 2025; AmiSSL 3.7 of April 2006 and 5.25 of October 2025; ahi.device 6.6 of September 2005 on every disc; dashed lines mark the releases from 4.0 to FE Update 3">
+
+*Follow a dashed release line downward: FE, FE U1 and FE U2 cross all three rows without meeting a new file.*[^standstill]
+
 ### Roadshow
 
 | Release | bsdsocket.library | Stated |
@@ -258,7 +264,7 @@ The core of AHI is from 2005, and only the drivers around it changed. FE U3 has 
 
 | Module | Course | Stated |
 |---|---|---|
-| `ahi.device` | 6.6 (27.9.2005) in all packages | – |
+| `ahi.device` | 6.6 (27.9.2005) on every disc; no update archive contains the file | – |
 | AHI preferences | 6.2; FE: 6.5 | – |
 | `audio.device` | 52.1; 4.1 U2: 53.2; FE for Pegasos II, Sam460ex and X5000: 53.3 | – |
 | `sm502.audio` (Sam460ex) | U5: 6.3; FE: 6.5 | U5: new, for the AmigaOne 500. The read-me of U3 already names a sound driver for the Sam460ex, but its archive has none |
@@ -324,6 +330,7 @@ Quote the version of the file, not of the log, in a bug report. For the modules 
 [^icon]: Disassembly of both versions: 53.22 at 0x010017FC, 53.31 at 0x010013E0 to 0x01001454 (link addresses). Both results observed with the same icon on the emulated X5000. With the icon removed, one start went through: "...FD infos read", then "USB stack fullbooted". Which drivers are lost is our conclusion.
 [^iso]: Slot counts from the running systems and, for FE U3, from the file; the messages are strings in the drivers. That nothing carries the transfers in FE U2 is concluded from the missing messages.
 [^switches]: Change log of FE U2 for the first three switches and the value 1; names read in the file. `VALIDATEIO` from the disassembly of `usbsys.device` 53.31, 0x010060E8; what it cannot find follows from that code.
+[^standstill]: Dates from the version strings given in the tables under [Roadshow](#roadshow), [AmiSSL](#amissl) and [Audio](#audio); release dates from the [Release Matrix](release_matrix.md#releases).
 [^newlib]: Change log of FE Update 3, entry newlib.library 53.87; not tried.
 [^logeth]: Change logs, entries rtl8139.device and rtl8169.device 53.6 (FE Update 2, chapter Devices) and the four drivers in FE Update 3, chapter Networking. The log writes `S2_EVENT`; the command is `S2_ONEVENT` in SDK `devices/sana2.h`.
 [^versions]: Version strings of the files in each package, against the change log of the same archive.

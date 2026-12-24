@@ -1,0 +1,80 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 860 470" font-family="'Menlo','Consolas','Courier New',monospace" font-size="12">
+<title>The manager interfaces __library and __device side by side</title>
+<desc>Both interfaces begin with the 60 bytes of struct InterfaceData. __library has eight function pointers at the offsets 60 to 88 and ends at 92: Obtain, Release, Expunge, Clone, Open, Close, LibExpunge, GetInterface. __device has the same eight and two more, BeginIO at 92 and AbortIO at 96, and ends at 100.</desc>
+<rect x="0" y="0" width="860" height="470" rx="6" fill="#1e1e2e"/>
+<text x="430" y="28" fill="#cdd6f4" text-anchor="middle" font-size="15" font-weight="bold">A device is a library with two more slots</text>
+<text x="60" y="62" fill="#cdd6f4" font-size="13" font-weight="bold">__library</text>
+<text x="60" y="78" fill="#a6adc8" font-size="11">struct LibraryManagerInterface</text>
+<rect x="104" y="92" width="230" height="44" rx="0" fill="#585b70" fill-opacity="0.3" stroke="#585b70" stroke-width="1"/>
+<text x="96" y="104" fill="#a6adc8" text-anchor="end" font-size="11">0</text>
+<text x="219" y="111" fill="#cdd6f4" text-anchor="middle" font-size="11">struct InterfaceData</text>
+<text x="219" y="127" fill="#a6adc8" text-anchor="middle" font-size="11">60 bytes, not to scale</text>
+<rect x="104" y="136" width="230" height="24" rx="0" fill="#89b4fa" fill-opacity="0.18" stroke="#89b4fa" stroke-width="1"/>
+<text x="96" y="152" fill="#a6adc8" text-anchor="end" font-size="11">60</text>
+<text x="116" y="152" fill="#cdd6f4" font-size="11">Obtain</text>
+<rect x="104" y="160" width="230" height="24" rx="0" fill="#89b4fa" fill-opacity="0.18" stroke="#89b4fa" stroke-width="1"/>
+<text x="96" y="176" fill="#a6adc8" text-anchor="end" font-size="11">64</text>
+<text x="116" y="176" fill="#cdd6f4" font-size="11">Release</text>
+<rect x="104" y="184" width="230" height="24" rx="0" fill="#89b4fa" fill-opacity="0.18" stroke="#89b4fa" stroke-width="1"/>
+<text x="96" y="200" fill="#a6adc8" text-anchor="end" font-size="11">68</text>
+<text x="116" y="200" fill="#cdd6f4" font-size="11">Expunge</text>
+<rect x="104" y="208" width="230" height="24" rx="0" fill="#89b4fa" fill-opacity="0.18" stroke="#89b4fa" stroke-width="1"/>
+<text x="96" y="224" fill="#a6adc8" text-anchor="end" font-size="11">72</text>
+<text x="116" y="224" fill="#cdd6f4" font-size="11">Clone</text>
+<rect x="104" y="232" width="230" height="24" rx="0" fill="#89b4fa" fill-opacity="0.18" stroke="#89b4fa" stroke-width="1"/>
+<text x="96" y="248" fill="#a6adc8" text-anchor="end" font-size="11">76</text>
+<text x="116" y="248" fill="#cdd6f4" font-size="11">Open</text>
+<rect x="104" y="256" width="230" height="24" rx="0" fill="#89b4fa" fill-opacity="0.18" stroke="#89b4fa" stroke-width="1"/>
+<text x="96" y="272" fill="#a6adc8" text-anchor="end" font-size="11">80</text>
+<text x="116" y="272" fill="#cdd6f4" font-size="11">Close</text>
+<rect x="104" y="280" width="230" height="24" rx="0" fill="#89b4fa" fill-opacity="0.18" stroke="#89b4fa" stroke-width="1"/>
+<text x="96" y="296" fill="#a6adc8" text-anchor="end" font-size="11">84</text>
+<text x="116" y="296" fill="#cdd6f4" font-size="11">LibExpunge</text>
+<rect x="104" y="304" width="230" height="24" rx="0" fill="#89b4fa" fill-opacity="0.18" stroke="#89b4fa" stroke-width="1"/>
+<text x="96" y="320" fill="#a6adc8" text-anchor="end" font-size="11">88</text>
+<text x="116" y="320" fill="#cdd6f4" font-size="11">GetInterface</text>
+<text x="96" y="342" fill="#cdd6f4" text-anchor="end" font-size="11" font-weight="bold">92</text>
+<text x="116" y="342" fill="#cdd6f4" font-size="11">size of the interface: 92 bytes</text>
+<text x="470" y="62" fill="#cdd6f4" font-size="13" font-weight="bold">__device</text>
+<text x="470" y="78" fill="#a6adc8" font-size="11">struct DeviceManagerInterface</text>
+<rect x="514" y="92" width="230" height="44" rx="0" fill="#585b70" fill-opacity="0.3" stroke="#585b70" stroke-width="1"/>
+<text x="506" y="104" fill="#a6adc8" text-anchor="end" font-size="11">0</text>
+<text x="629" y="111" fill="#cdd6f4" text-anchor="middle" font-size="11">struct InterfaceData</text>
+<text x="629" y="127" fill="#a6adc8" text-anchor="middle" font-size="11">60 bytes, not to scale</text>
+<rect x="514" y="136" width="230" height="24" rx="0" fill="#89b4fa" fill-opacity="0.18" stroke="#89b4fa" stroke-width="1"/>
+<text x="506" y="152" fill="#a6adc8" text-anchor="end" font-size="11">60</text>
+<text x="526" y="152" fill="#cdd6f4" font-size="11">Obtain</text>
+<rect x="514" y="160" width="230" height="24" rx="0" fill="#89b4fa" fill-opacity="0.18" stroke="#89b4fa" stroke-width="1"/>
+<text x="506" y="176" fill="#a6adc8" text-anchor="end" font-size="11">64</text>
+<text x="526" y="176" fill="#cdd6f4" font-size="11">Release</text>
+<rect x="514" y="184" width="230" height="24" rx="0" fill="#89b4fa" fill-opacity="0.18" stroke="#89b4fa" stroke-width="1"/>
+<text x="506" y="200" fill="#a6adc8" text-anchor="end" font-size="11">68</text>
+<text x="526" y="200" fill="#cdd6f4" font-size="11">Expunge</text>
+<rect x="514" y="208" width="230" height="24" rx="0" fill="#89b4fa" fill-opacity="0.18" stroke="#89b4fa" stroke-width="1"/>
+<text x="506" y="224" fill="#a6adc8" text-anchor="end" font-size="11">72</text>
+<text x="526" y="224" fill="#cdd6f4" font-size="11">Clone</text>
+<rect x="514" y="232" width="230" height="24" rx="0" fill="#89b4fa" fill-opacity="0.18" stroke="#89b4fa" stroke-width="1"/>
+<text x="506" y="248" fill="#a6adc8" text-anchor="end" font-size="11">76</text>
+<text x="526" y="248" fill="#cdd6f4" font-size="11">Open</text>
+<rect x="514" y="256" width="230" height="24" rx="0" fill="#89b4fa" fill-opacity="0.18" stroke="#89b4fa" stroke-width="1"/>
+<text x="506" y="272" fill="#a6adc8" text-anchor="end" font-size="11">80</text>
+<text x="526" y="272" fill="#cdd6f4" font-size="11">Close</text>
+<rect x="514" y="280" width="230" height="24" rx="0" fill="#89b4fa" fill-opacity="0.18" stroke="#89b4fa" stroke-width="1"/>
+<text x="506" y="296" fill="#a6adc8" text-anchor="end" font-size="11">84</text>
+<text x="526" y="296" fill="#cdd6f4" font-size="11">LibExpunge</text>
+<rect x="514" y="304" width="230" height="24" rx="0" fill="#89b4fa" fill-opacity="0.18" stroke="#89b4fa" stroke-width="1"/>
+<text x="506" y="320" fill="#a6adc8" text-anchor="end" font-size="11">88</text>
+<text x="526" y="320" fill="#cdd6f4" font-size="11">GetInterface</text>
+<rect x="514" y="328" width="230" height="24" rx="0" fill="#a6e3a1" fill-opacity="0.35" stroke="#a6e3a1" stroke-width="1.5"/>
+<text x="506" y="344" fill="#a6adc8" text-anchor="end" font-size="11">92</text>
+<text x="526" y="344" fill="#cdd6f4" font-size="11" font-weight="bold">BeginIO</text>
+<rect x="514" y="352" width="230" height="24" rx="0" fill="#a6e3a1" fill-opacity="0.35" stroke="#a6e3a1" stroke-width="1.5"/>
+<text x="506" y="368" fill="#a6adc8" text-anchor="end" font-size="11">96</text>
+<text x="526" y="368" fill="#cdd6f4" font-size="11" font-weight="bold">AbortIO</text>
+<text x="506" y="390" fill="#cdd6f4" text-anchor="end" font-size="11" font-weight="bold">100</text>
+<text x="526" y="390" fill="#cdd6f4" font-size="11">size of the interface: 100 bytes</text>
+<text x="756" y="344" fill="#a6adc8" font-size="11">takes a request</text>
+<text x="756" y="368" fill="#a6adc8" font-size="11">ends one early</text>
+<text x="60" y="430" fill="#a6adc8" font-size="11">Open and Close have the same slots in both, but other arguments: a version for a library,</text>
+<text x="60" y="446" fill="#a6adc8" font-size="11">an IORequest with unit and flags for a device. Offsets and order: exec/interfaces.h.</text>
+</svg>

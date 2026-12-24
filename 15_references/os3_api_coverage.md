@@ -96,6 +96,12 @@ AmigaOS 3.2 (2021) was developed after the split. A function of 3.2 that OS 4 la
 | workbench | 7 | 7 | 0 | 0 | 0 | 8 of 8 | 1 of 1 | 0 |
 | **Sum** | **1013** | **870** | 22 | **36** | **107** | **44 of 44** | **17 of 28** | **413** |
 
+The same table as bars, for the eleven largest modules and the other 27 together:
+
+<img src="assets/coverage_by_module.svg" width="1000" alt="Bars to one scale: left of an axis the 3.1 functions of each module by same name, deprecated, renamed and missing, right of it the new methods; dos has 154 old and 117 new, exec 118 and 105, graphics 163 and 27, intuition 124 and 67, utility 38 and 37, and the six math libraries 87 missing">
+
+*Left of the axis is what a port finds again, right of it what OS 4 added. exec and utility nearly doubled and dos grew by three quarters; graphics kept every name and added only 27 methods to its 163; the red block of the math libraries is most of what is missing.*[^bars]
+
 "Deprecated" counts only functions that kept their name; most of the `OBSOLETE…` functions of dos carry the mark too.
 
 The ReAction gadget and image classes of 3.5/3.9 are present as well: 75 of their 77 functions; `ShowChooser()` and `HideChooser()` are missing. From 3.2, OS 4 lacks trackfile.device (8 functions), the listview class, and `HighlightSetFormat()` of texteditor.gadget.
@@ -290,6 +296,7 @@ Block devices have the largest practical difference. The X5000 has no `scsi.devi
 - [Petunia and 68k Code](../04_executables/petunia_68k.md)
 
 [^count]: Computed from the FD files of the NDK 3.1 and `interfaces/*.h` of the SDK, 43 libraries, devices and resources; shares are rounded.
+[^bars]: Drawn from the numbers of the table above; "27 smaller modules" are all rows that have no bar of their own, with 186 functions of 3.1 and 31 new methods.
 [^os32]: NDK 3.2 Release 4, `ReleaseNotes/intuition-RelNotes`.
 [^renamed]: `interfaces/asl.h`, `dos/obsolete.h`, `dos.doc` and `dos.obsolete.doc`.
 [^deprecated]: Marks in `interfaces/exec.h`; the three unmarked ones in `exec.doc`.

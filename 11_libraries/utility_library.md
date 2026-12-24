@@ -102,9 +102,13 @@ while ((tag = IUtility->NextTagItem(&state)) != NULL) {
 }
 ```
 
+<img src="assets/taglist_control_tags.svg" width="900" alt="Two arrays of tag items: the first with NOTE_Prio 5, TAG_IGNORE, TAG_SKIP 1, a skipped NOTE_Date and TAG_MORE pointing to the second with NOTE_Date 0, NOTE_Prio 0 and TAG_DONE; NextTagItem() returns NOTE_Prio 5, NOTE_Date 0 and NOTE_Prio 0">
+
+*A constructed list with all four control tags. Whoever builds the first array decides what is chained behind it; here these are defaults, which lose against every item before them.*[^tagpicture]
+
 `CloneTagItems()` gives a flat copy: control tags resolved, chained lists appended, duplicates kept. `CloneTagItems(NULL)` gives an empty list and not NULL.
 
-`GetTagData()` returns the **first** match. If a caller chains its defaults behind the tags of the user with `TAG_MORE`, the user wins. The lookup is a linear search, so for a method with many attributes walk the list once with `NextTagItem()` and a `switch` instead of calling `GetTagData()` for each attribute.
+`GetTagData()` returns the **first** match. If two arrays are chained with `TAG_MORE`, the items of the first array win, so a list of defaults belongs in the second. The lookup is a linear search, so for a method with many attributes walk the list once with `NextTagItem()` and a `switch` instead of calling `GetTagData()` for each attribute.
 
 Watch the sizes. `AllocateTagItems(n)` gives exactly `n` slots. The word behind them is foreign memory, so `n` must include the place for `TAG_DONE`. And `ti_Data` has 32 bits: a 64-bit value goes in by pointer, or as two tags.
 
@@ -222,6 +226,10 @@ Which one is faster depends on what you ask for. With 10,000 nodes, random 8-cha
 | skip list, `max_levels` 10 | 3.2 µs | 1.6 µs, 26 comparisons | — |
 | skip list, `max_levels` 16 | 3.1 µs | 1.6 µs, 25 comparisons | — |
 | splay tree | 3.5 µs | 2.7 µs, 44 comparisons | 0.4 µs, 7 comparisons |
+
+<img src="assets/skip_list_levels.svg" width="900" alt="Skip list with eight sorted nodes and four levels: every node is in the chain of level 1, fewer nodes reach each higher level; a search for the key p runs along level 4 to the node k, steps down one level and reaches p along level 3">
+
+*The principle, not the memory of the library: a linear list in which each node has a search table of random height. The search shown is the usual one for this structure; the order of steps inside utility.library was not read.*[^skippicture]
 
 **`max_levels` is a limit on the size of the list.** With 4 levels and 1000 nodes a search needs 29 to 49 comparisons, with 10,000 nodes 301 to 336: it degrades to a linear search. Use about log2 of the largest expected size. More costs little. The document allows 1 to 32 and calls values below 4 "practically useless".
 
@@ -496,3 +504,5 @@ All times are from an emulator, and none is known for real hardware. The four me
 [^key]: `utility.doc/InsertSkipNode`. The example was run on the emulated X5000.
 [^nodes]: Both pitfalls with nodes were seen on the emulated X5000.
 [^computil]: 3.x: `utility.doc`, `exec.doc`, `exec_lib.sfd` and the release notes of exec in the [NDK 3.2](https://aminet.net/dev/misc/NDK3.2.lha); hooks: [ROM Kernel Reference Manual: Libraries](https://archive.org/stream/1990-beats-steve-amiga-rom-kernel-ref-3rd/1990-beats-steve-amiga-rom-kernel-ref-3rd_djvu.txt). C and POSIX: [N1570](https://www.open-std.org/jtc1/sc22/wg14/www/docs/n1570.pdf) for the callback of `thrd_create()`, [`strlcpy()`](https://pubs.opengroup.org/onlinepubs/9799919799/functions/strlcpy.html) and [the Epoch](https://pubs.opengroup.org/onlinepubs/9799919799/basedefs/V1_chap04.html) in POSIX, [`strlcpy()` in OpenBSD](https://man.openbsd.org/strlcpy.3), [setsockopt(3p)](https://man7.org/linux/man-pages/man3/setsockopt.3p.html), [snprintf(3)](https://man7.org/linux/man-pages/man3/snprintf.3.html), [tsearch(3)](https://man7.org/linux/man-pages/man3/tsearch.3.html). Windows: [`STARTUPINFOEX`](https://learn.microsoft.com/en-us/windows/win32/api/winbase/ns-winbase-startupinfoexw), [`EnumWindows()`](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-enumwindows), [`StringCchCopy()`](https://learn.microsoft.com/en-us/windows/win32/api/strsafe/nf-strsafe-stringcchcopyw), [`StringCchPrintf()`](https://learn.microsoft.com/en-us/windows/win32/api/strsafe/nf-strsafe-stringcchprintfw), [generic tables](https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/ntddk/nf-ntddk-rtlinsertelementgenerictable), [`FILETIME`](https://learn.microsoft.com/en-us/windows/win32/api/minwinbase/ns-minwinbase-filetime).
+[^tagpicture]: The list is constructed from the meaning of the control tags in `utility/tagitem.h` and was not run in this form; that `GetTagData()` returns the first match was measured.
+[^skippicture]: `utility.doc/CreateSkipList` describes the structure as a linear list with a skip table for each node, whose size a probabilistic process decides.

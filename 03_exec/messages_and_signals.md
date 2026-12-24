@@ -76,6 +76,10 @@ The low 16 bits belong to the system, which leaves you sixteen: in a new process
 | 8 | `SIGB_DOS` | the process message port, `pr_MsgPort` |
 | 12–15 | `SIGBREAKB_CTRL_C` to `SIGBREAKB_CTRL_F` | break signals of the shell |
 
+<img src="assets/signal_bits.svg" width="980" alt="The 32 signal bits of a task from bit 31 at the left to bit 0 at the right. Bits 31 to 16 are free for the program and are handed out downwards from 31. Bits 15 to 0 belong to the system, with the break signals at 15 to 12, SIGB_DOS at 8, SIGB_NET at 7, SIGB_INTUITION at 5, SIGB_SINGLE at 4, SIGB_CHILD at 1 and SIGB_ABORT at 0">
+
+*The gray bits of the system half have no name in the headers, but they are allocated all the same: a new task starts with `tc_SigAlloc` = 0x0000FFFF, the value of `TaskSigAlloc` in [ExecBase](execbase_and_structures.md#execbase).*
+
 Bit numbers are those of `1 << n`; bit 0 is the least significant.
 
 ### Signal() Can Switch Tasks Before It Returns
@@ -98,6 +102,20 @@ So `Signal()` to a waiting task of higher priority does not return until that ta
 3. Save the `Forbid()` and `Disable()` counters of this task, set both to "enabled", put the task into the waiting list and switch to the next ready task.
 4. When the task runs again, restore the counters and test again.
 5. Clear the bits that are returned, and only those. Bits outside the mask stay pending.
+
+The same steps as a flow. The test is repeated after every wake-up, so `Wait()` returns only with a bit of the mask:
+
+```mermaid
+flowchart TD
+    W["Wait(mask):<br/>interrupts off, tc_SigWait = mask"] --> T{"tc_SigRecvd & mask<br/>not zero?"}
+    T -->|"yes"| R["Clear the returned bits in tc_SigRecvd,<br/>leave the others pending"]
+    R --> RET["Return the bits"]
+    T -->|"no"| S["Save the Forbid() and Disable() counters,<br/>set both to enabled"]
+    S --> Q["Task into the waiting list,<br/>switch to the next ready task"]
+    Q --> SIG["Another task or an interrupt calls Signal()<br/>with a bit of the mask: task is ready"]
+    SIG --> B["Task runs again:<br/>restore the counters"]
+    B --> T
+```
 
 Step 3 is why `Wait()` breaks a `Forbid()`. The protection is gone while the task sleeps and is back when `Wait()` returns.
 
@@ -203,6 +221,28 @@ A message costs little more than the `Disable()` and `Enable()` around its list 
 | reply taken with `GetMsg()` | sender | – |
 
 "After `PutMsg()` returned" is already too late to look. A receiver of higher priority has then finished: with a `PA_SOFTINT` port the message had been processed **and** replied before `PutMsg()` returned.[^softint] Set every field first, then send.
+
+The table as a life cycle, with the node type that `ln_Type` shows in each state and the two ways on which a message is lost:
+
+```mermaid
+stateDiagram-v2
+    state "With the sender: fill in every field" as Sender
+    state "In the server port: NT_MESSAGE, owner is the receiver" as Queued
+    state "With the receiver: still NT_MESSAGE" as Held
+    state "In the reply port: NT_REPLYMSG, owner is the sender" as Replied
+    state "NT_FREEMSG: nobody is informed, memory not freed" as Free
+    state "Still NT_MESSAGE: never comes back" as Lost
+    [*] --> Sender: AllocSysObjectTags(ASOT_MESSAGE)
+    Sender --> Queued: PutMsg()
+    Queued --> Held: GetMsg()
+    Held --> Replied: ReplyMsg()
+    Replied --> Sender: GetMsg() at the reply port
+    Sender --> [*]: FreeSysObject()
+    Held --> Free: ReplyMsg(), mn_ReplyPort is NULL
+    Queued --> Lost: port freed with messages queued
+```
+
+*In the two dead ends the memory is still allocated. No call reports them, so the sender needs a rule of its own to know when it may free the message.*
 
 `ln_Type` shows the state, but it is a debugging aid and not a lock. After `GetMsg()` the type is still `NT_MESSAGE`.
 

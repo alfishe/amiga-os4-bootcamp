@@ -205,6 +205,12 @@ V4 replaces structures by pointers with a byte stride, much like OpenGL 1.1. Thr
 
 `W3D_TexCoordPointer()` is unusual: it takes the address of `u` and two byte offsets, from `u` to `v` and from `u` to `w`. For `W3D_Vertex` these are 4 and -4, since `w` stands in front of `u`.
 
+With `W3D_Vertex` as the element of the array, the three pointers and the two offsets land here:
+
+<img src="assets/w3d_vertex_layout.svg" width="980" alt="The 64 bytes of W3D_Vertex: x at 0, y at 4, the double z at 8, w at 16, u at 20, v at 24, tex3d at 28, the color r, g, b, a from 32, the specular color from 48 and l at 60. W3D_VertexPointer points to x, W3D_ColorPointer to the color, W3D_TexCoordPointer to u, with v 4 bytes behind and w 4 bytes in front of it.">
+
+*`z` is the only double, which is why `w` begins at 16 and not at 12. For a structure of your own the same three calls apply, with your offsets and your stride.*[^vtxlayout]
+
 V5 adds `W3D_InterleavedArray()`: one pointer, one bit mask. The order of the fields in memory is fixed, whatever order you list the flags in: position, fog, color, secondary color, texture coordinate sets of three floats each. It is the recommended form, since the driver can optimize it. It also invalidates every pointer set before; the two styles must not be mixed for one draw.[^v5]
 
 The following unit draws indexed, textured triangles from an interleaved array:
@@ -300,6 +306,22 @@ Every draw call costs CPU time in Warp3D and in the driver, and it adds up quick
 ### Textures in Video Memory
 
 With `W3D_AUTOTEXMANAGEMENT`, Warp3D uploads on demand and evicts the least recently used texture. Without it, you call `W3D_UploadTexture()` and `W3D_ReleaseTexture()` yourself, and a draw call fails with `W3D_TEXNOTRESIDENT`. Allocate the depth buffer **before** textures go to the card; otherwise video memory can be too fragmented for it.
+
+A texture therefore changes between two states for as long as it exists, and in both of them Warp3D holds the pointer to your image:
+
+```mermaid
+stateDiagram-v2
+    Described: described, image in your memory
+    Resident: copy in video memory
+    [*] --> Described: W3D_AllocTexObj()
+    Described --> Resident: used in a draw call, or W3D_UploadTexture()
+    Resident --> Described: evicted as least recently used, or W3D_ReleaseTexture()
+    Described --> [*]: W3D_FreeTexObj()
+    Resident --> [*]: W3D_FreeTexObj()
+    note right of Resident: each upload reads your image again
+```
+
+*The transitions without a function name happen only with automatic texture management. [Pitfall 2](#2-the-vanished-image-freeing-it-after-creating-the-texture) is an image that was freed while its texture lived on.*
 
 ### Formats
 
@@ -631,3 +653,4 @@ Source for AmigaOS 3.x ports almost line by line. Add interface handling, check 
 [^program]: Values from a run on the emulated R200.
 [^blend]: Disassembly of W3D_R200.library 53.30, first store at .text offset 0x493C, second at 0x4A2C. The games: x5000-emu, `testdata/evidence/w3d-games/README.md`.
 [^others]: [OpenGL 1.3](https://registry.khronos.org/OpenGL/specs/gl/glspec13.pdf) and [Glide 3.0 Programming Guide](http://bitsavers.trailing-edge.com/components/3dfx/Glide_Programming_Guide_3.0_199806.pdf).
+[^vtxlayout]: Offsets and the size of 64 bytes calculated from `warp3d/warp3d.h`, where `W3D_Float` is a `float`, `W3D_Double` a `double`, and the structures are packed to 2 bytes.

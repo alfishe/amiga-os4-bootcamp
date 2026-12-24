@@ -182,6 +182,10 @@ After the load, each section has the access rights it asked for:[^protection]
 | `.shstrtab` | yes | | kept for the ELF handle |
 | `.rela.*`, `.symtab`, `.strtab` | no | | read when needed |
 
+<img src="assets/elf_file_to_memory.svg" width="980" alt="Left the parts of an ELF program file: header, program headers, .text, .rodata, the data sections, .bss without content, relocation sections, symbol tables and the section header table. Right the memory blocks after loading: .text executable and read-only, .rodata read-only, the data sections with .bss writable, .shstrtab kept for the handle. Relocation and symbol sections are not in memory">
+
+*Read it from left to right: only four kinds of content reach memory, each with its own rights, and the relocations are used up on the way. The file is linked for one fixed address, and the blocks on the right are wherever exec found room.*
+
 This is a real difference from 3.x. A string constant or a `const` table is in memory that nobody may write, not even the program itself.
 
 ## The Seglist in Memory
@@ -227,6 +231,24 @@ A small program produced eight segments, and only some of them hold program sect
 `RunCommand()` and `CreateNewProc()` call the entry point `_start` with three arguments: the argument string, its length, and the exec base. In registers these are `r3`, `r4`, and `r5`. The C startup code sets up its library and calls `main()`.[^run]
 
 The stack size is the largest of several requests: the caller's parameter, the `$STACK:` cookie in the file, `pr_StackSize`, the shell's default, and the minimum from the DOS preferences. The cookie is an ordinary string anywhere in an allocated section, such as `"$STACK: 65536"`. `FindSegmentStackSize()` reads it, but the answer can be stale, see [pitfall 5](#5-the-cookie-of-the-previous-program).
+
+From the call that starts a program to its return code:
+
+```mermaid
+sequenceDiagram
+    participant C as Caller
+    participant D as dos.library
+    participant S as _start,<br/>C startup code
+    participant M as main()
+    C->>D: RunCommand() or CreateNewProc()
+    D->>D: stack = largest of the parameter, the $STACK cookie,<br/>pr_StackSize, shell default, DOS preferences
+    D->>S: entry point with r3 = argument string,<br/>r4 = its length, r5 = exec base
+    S->>S: set up the C library
+    S->>M: main()
+    M-->>S: return value
+    S-->>D: return code
+    D-->>C: result, -1 becomes RETURN_FAIL
+```
 
 A program that returns -1 is reported as `RETURN_FAIL`, with `ERROR_NOT_EXECUTABLE` in `IoErr()` unless another error is already set. Libraries use the entry point for the opposite purpose: it must exist and return an error, in case somebody types the name of the library in a shell.
 

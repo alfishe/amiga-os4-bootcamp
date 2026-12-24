@@ -39,10 +39,35 @@ A Classic Amiga starts twice. The 68k comes up with Kickstart 3.x from its ROM a
 
 A native machine has no second operating system to lean on. Its firmware reads the boot disk with drivers of its own. That removes the detour and adds a dependency: a new disk controller needs a driver in up to three places, in the firmware, in the Kickstart and on the disk.
 
+The two chains side by side:
+
+```mermaid
+flowchart TB
+    subgraph NA["Native machine"]
+        direction TB
+        N1["Firmware on the PowerPC:<br/>U-Boot, Open Firmware or CFE"] --> N2["amigaboot, amigaboot.of or the SLB"]
+        N2 --> N3["Kickstart/loader or loader.of"]
+        N3 --> N4["PowerPC kernel"]
+        N4 --> N5["S:Startup-Sequence, once"]
+        N5 -.->|"warm reset"| N1
+    end
+    subgraph CL["Classic Amiga"]
+        direction TB
+        C1["68k: Kickstart 3.x from the ROM"] --> C2["S:Startup-Sequence,<br/>first run, on the 68k"]
+        C2 --> C3["C:BootLoader, a 68k program:<br/>loads the PowerPC kernel"]
+        C3 --> C4["Hand-over:<br/>the 68k is held in reset"]
+        C4 --> C5["PowerPC kernel"]
+        C5 --> C6["S:Startup-Sequence,<br/>second run, on the PowerPC"]
+        C6 -.->|"warm reset:<br/>image in memory"| C5
+    end
+```
+
+*On a Classic Amiga a complete 68k system runs before the first PowerPC instruction; a native machine reaches the kernel through its firmware alone. The dotted arrows show where a warm reset starts again.*
+
 | Aspect | Classic | Native |
 |---|---|---|
 | First program | Kickstart 3.x in ROM, on the 68k | the firmware |
-| Loader | `C:BootLoader` | `amigaboot` or `amigaboot.of`, then `Kickstart/loader` or `loader.of` |
+| Loader | `C:BootLoader` | `amigaboot`, `amigaboot.of` or, on the first AmigaOnes and the Sam boards, the Second-Level Booter (SLB) in the boot blocks; then `Kickstart/loader` or `loader.of`. Per machine: [Boot by Machine](../02_boot/boot_by_machine.md) |
 | Kernel options | argument of `BootLoader` | variable of the firmware |
 | `S:Startup-Sequence` | runs twice | runs once |
 | Warm reset | returns to AmigaOS 4 from the image in memory | starts at the firmware |

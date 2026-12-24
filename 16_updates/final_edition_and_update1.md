@@ -22,6 +22,10 @@ The Final Edition of 2014 was no uniform product either. The three discs compare
 
 The largest change is in graphics.library. It grew from 177 KB to 846 KB and took over rtg.library, Picasso96API and layers.library, which no longer exist as files. A tool that looks for these files, or replaces them, fails. A program that opens them by name does not notice, because `graphics.library.kmod` contains six libraries, these three among them ([The Graphics Stack](../06_graphics/graphics_stack.md)). The functions of Picasso96 continue in graphics.library under new names, see [Graphics Evolution](../06_graphics/graphics_evolution.md).
 
+<img src="assets/graphics_four_files_to_one.svg" width="1000" alt="Left, four separate files of 4.1 Update 5: graphics.library 53.4, rtg.library 53.28, layers.library 53.7 and Picasso96API.library 53.4; right, the single file graphics.library.kmod of the Final Edition, which contains graphics.library 54.148 and the libraries rtg, layers, Picasso96API, cybergraphics and cgxvideo">
+
+*Three files disappear from the disc, and their names live on inside the one that is left.*[^fourfiles]
+
 The console device nearly tripled in size, and the RAM disk was rewritten. In dos, slots that were empty in 53.112 work in 53.157, so test for V53.157 or the version in the autodoc.
 
 No change log of the Final Edition was found, so the table rests on the files alone. "Before" is the last version in any earlier package. Two years lie between, in which components were delivered one by one, so a change listed here can have reached users before December 2014.[^fe]
@@ -79,7 +83,7 @@ This machine starts from Open Firmware, so its disc brings a boot program, scrip
 
 | File | Purpose |
 |---|---|
-| `amigaboot.of` 53.3 (12.1.2009) | boot program for Open Firmware, in the root of the disc. The installer copies it to the root of the new system partition |
+| `amigaboot.of` 53.3 (12.1.2009) | boot program for Open Firmware, in the root of the disc. The installer copies it to the boot partition, which on the Pegasos II and X1000 is a separate one: [Boot by Machine](../02_boot/boot_by_machine.md) |
 | `bootloader_prepare`, `bootloader_setup` | Forth scripts for the firmware prompt. The first creates the variables `os4_commandline`, `boota_timeout` and `os4_bootdevice` and starts the disc; the second sets `boot-device`, `boot-file` and `boot-command` for the hard disk |
 | `loader.of` 53.5 (27.6.2011) | loader, the same file as in 4.1 Update 3 |
 | peg2ide.device 53.20 (24.9.2014) | on-board IDE. Its settings come from a small text module, `nvram.config`; a second file, `nvram_nodma.config`, sets all transfer modes to 0 and is commented out in the Kicklayout |
@@ -157,6 +161,21 @@ The archive has new USB drivers, but leaves usbsys.device and usbresource.librar
 | LhA | – | 2.15 | new in the distribution | – |
 | version.library | 53.14 | 53.15 | marks the update | code 1768 → 2484 bytes; can print on a console |
 
+Two rows of this table belong together. Mounting moved from the USB disk driver to a library of its own, and that library is only there if the Kicklayout loads it:
+
+```mermaid
+flowchart TD
+    M1["Final Edition, 2014:<br/>massstorage.usbfd 53.39, 76 KB,<br/>with its own window for mounting"]
+    M1 -->|"the driver keeps the USB protocol"| M2["FE Update 1:<br/>massstorage.usbfd 53.83, 37 KB"]
+    M1 -->|"mounting moves out"| L2["FE Update 1:<br/>mounter.library 53.19<br/>mounts, reads diskboot.config"]
+    M2 -->|"leaves mounting to"| L2
+    L2 --> K{"Boot configuration has a<br/>MODULE line for mounter.library?"}
+    K -->|"yes"| OK["USB sticks are mounted"]
+    K -->|"no"| NO["no mounting in<br/>this configuration"]
+```
+
+The installer adds the missing line once, at the end of the Kicklayout; see [Troubleshooting](#troubleshooting-installing-fe-update-1).
+
 The log also covers amigaguide.datatype, picture.datatype, text.datatype, AsyncWB, ClickToFront, ContextMenus, NotePad, WBStartup, Workbench preferences, Warp3D_Picasso96 53.12 and ten localizations, of which Czech, Dutch and Finnish are new. It removes `CatComp` 51.9, the old catalog compiler; translators find the current one in the SDK.
 
 ### locale.library 54.2: Catalogs from `CURRDIR:`
@@ -176,6 +195,10 @@ The installer of the update itself assigns `CURRDIR:` to `LOCALE:`, with the com
 ## The X5000 Disc Compared with the Archive
 
 The disc of 28 November 2016 is a complete Final Edition with the level of FE Update 1. Outside of MUI, 56 program files are byte for byte the same in both packages, among them dos, graphics, intuition, console, con-handler, elf, massstorage, ram-handler, datatypes, locale and Warp3D; so are 133 files of MUI. The rest differs in three ways.[^x5000]
+
+<img src="assets/fe_update1_two_systems.svg" width="1000" alt="Two columns with the same release name: a machine with the Final Edition of 2014 and the FE Update 1 archive, and the X5000 disc of November 2016; a band of 56 program files and 133 MUI files that are identical, version.library 53.15 in two builds, eleven modules that are newer on the X5000 disc, and the files that only one side has">
+
+*The green band is where a defect found on the X5000 is likely on other machines too. Everything below it is where the two systems part, although both answer "Final Edition Update 1".*
 
 ### Newer on the X5000 Disc, Not in the Archive
 
@@ -264,6 +287,7 @@ Defects that were found on this level are collected in [Known Defects](../13_dia
 - [Graphics Evolution](../06_graphics/graphics_evolution.md)
 
 [^fe]: Version strings, interface tables and code of the files on the discs, compared with the packages before. Many modules were rebuilt with another compiler between 2012 and 2016, so counts of changed functions are given only where they mean something.
+[^fourfiles]: Versions before the Final Edition from [Graphics and GUI History](graphics_gui_history.md#graphicslibrary); the six libraries in the file from [The Graphics Stack](../06_graphics/graphics_stack.md#graphicslibrarykmod-six-libraries-in-one-file). The versions that the embedded libraries report were read in FE Update 1.
 [^discs]: The discs for Pegasos II (53.54), Sam460ex (53.58) and Classic (53.71), compared file by file. The last two numbers come from the names of the images. Which versions the statements of FE Update 1 mean is our conclusion.
 [^pegasos]: Files and `install.py` of the disc. Its list of network hardware names the on-board 100 Mbit port with `via-rhine.device` and has no entry for the gigabit port. That the old Picasso96API file is never loaded is our conclusion.
 [^u1]: FE Update 1 archive, ChangeLog 1.10, entries under the names of the modules (the Shell commands under AmigaDOS, the 3D drivers under Warp3D), against the modules of the same archive and of the Final Edition discs. That the log is written for users of AmiUpdate is our conclusion.

@@ -78,6 +78,27 @@ Changing an attribute works while the menu is attached. For nearly all operation
 
 `MM_NEWMENU` builds a tree from one tag list. `NM_Menu` and `NM_Item` start an entry, and the `MA_` tags after it belong to that entry. `NM_SubItems` with `SI_BEGIN` and `SI_END` encloses a deeper level. The result is 0 after an error in the structure, for example an `SI_END` too many.
 
+The two tag lists of the [complete example](#example) give these two trees:
+
+```mermaid
+flowchart LR
+    R["T_ROOT: the menu strip"] --> P["T_MENU Project"]
+    R --> V["T_MENU View"]
+    P --> O["T_ITEM Open..., ID 1"]
+    P --> S["separator"]
+    P --> A["T_ITEM About..., ID 5"]
+    P --> Q["T_ITEM Quit, ID 6"]
+    V --> G["T_ITEM Grid, ID 2, MA_Toggle"]
+    V --> Z["T_ITEM Size, no ID"]
+    Z --> SM["T_ITEM Small, ID 3, MA_MX"]
+    Z --> LG["T_ITEM Large, ID 4, MA_MX"]
+    C["T_ROOT: the context menu"] --> CV["T_MENU Canvas"]
+    CV --> CC["T_ITEM Clear, ID 7"]
+    CV --> CF["T_ITEM Fill, ID 8"]
+```
+
+*An item with sub-items is an item like any other with children of its own. The IDs do not depend on the place in the tree, so one handler serves both trees.*
+
 | Attribute | Meaning |
 |---|---|
 | `MA_ID` | Your number. **0 is `NO_MENU_ID`**: an item without an ID is never reported |
@@ -369,6 +390,23 @@ Scaling at load time **replaces** the original image. If you change a tool type 
 
 If you set `ICONGETA_FailIfUnavailable` to FALSE, you get a default icon for a file without its own. `ICONGETA_IsDefaultIcon` tells the difference. Do not save such an icon back by accident. If the file itself does not exist, the result is still NULL, with error 205.
 
+With the two sections before, a call of `GetIconTagList()` can end in six ways:[^outcomes]
+
+```mermaid
+flowchart TD
+    G["GetIconTagList(name, tags)"] --> I{"name.info exists?"}
+    I -->|"yes"| P{"Format of the file"}
+    P -->|"PNG"| E212["NULL, IoErr() 212"]
+    P -->|"native"| S{"ICONGETA_Width or ICONGETA_Height<br/>with ICONGETA_ForceScaling?"}
+    S -->|"no"| OK["icon with its original image:<br/>may be changed and saved"]
+    S -->|"yes"| SC["icon with the scaled image only:<br/>do not save"]
+    I -->|"no"| F{"ICONGETA_FailIfUnavailable"}
+    F -->|"TRUE, the default"| NUL["NULL"]
+    F -->|"FALSE"| X{"File or drawer<br/>name exists?"}
+    X -->|"no"| E205["NULL, IoErr() 205"]
+    X -->|"yes"| DEF["default icon, ICONGETA_IsDefaultIcon<br/>reports TRUE: do not save"]
+```
+
 ---
 
 ## Best Practices
@@ -495,3 +533,4 @@ The closest relative of a menuclass item is a Windows menu command with its ID. 
 [^hook]: That input processing waits is our conclusion from the place of the call.
 [^planar]: Tested with icon.library 53.16.
 [^others]: AmigaOS 3.x: [NDK 3.2](https://aminet.net/package/dev/misc/NDK3.2), `intuition.doc`, `requester_cl.doc`, `icon.doc`; it marks the pop-up menu tags of window.class as "OS4ONLY". Windows: Microsoft, [menus](https://learn.microsoft.com/en-us/windows/win32/menurc/about-menus), [`WM_COMMAND`](https://learn.microsoft.com/en-us/windows/win32/menurc/wm-command), [`TrackPopupMenu()`](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-trackpopupmenu), [`MessageBox()`](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-messagebox), [`TaskDialog()`](https://learn.microsoft.com/en-us/windows/win32/api/commctrl/nf-commctrl-taskdialog), [icon of a file type](https://learn.microsoft.com/en-us/windows/win32/shell/how-to-assign-a-custom-icon-to-a-file-type). GTK: [actions](https://docs.gtk.org/gtk4/actions.html), [`GtkPopoverMenu`](https://docs.gtk.org/gtk4/class.PopoverMenu.html), [`GtkPopoverMenuBar`](https://docs.gtk.org/gtk4/class.PopoverMenuBar.html), [`GtkAlertDialog`](https://docs.gtk.org/gtk4/class.AlertDialog.html), [icon of a content type](https://docs.gtk.org/gio/func.content_type_get_icon.html). Qt: [`QAction`](https://doc.qt.io/qt-6/qaction.html), [`QMenu`](https://doc.qt.io/qt-6/qmenu.html), [`QMenuBar`](https://doc.qt.io/qt-6/qmenubar.html), [`QMessageBox`](https://doc.qt.io/qt-6/qmessagebox.html), [`QFileIconProvider`](https://doc.qt.io/qt-6/qfileiconprovider.html).
+[^outcomes]: The default of `ICONGETA_FailIfUnavailable` is in `icon.doc/GetIconTagList`, as is the rule that a requested size is ignored for such an icon without `ICONGETA_ForceScaling`; the other branches are the results described in the sections on PNG icons, size and default icons.

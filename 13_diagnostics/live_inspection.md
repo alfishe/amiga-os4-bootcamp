@@ -161,7 +161,13 @@ The script knows the X5000 only, because ExecBase at address 4 and the flat tabl
 
 ## Step 3: What Does a Task Wait For?
 
-The class `Guest` of the script is a small library for your own questions. This program prints the signals and the return addresses of a sleeping task:
+The class `Guest` of the script is a small library for your own questions. The picture shows the way that the program below takes through the memory of the guest, from the one fixed address to the return addresses on a stack:
+
+<img src="assets/execbase_to_stack.svg" width="980" alt="Physical address 4 holds ExecBase; offset 420 of ExecBase is the list TaskWait; a task node has ln_Succ at 0, tc_SigWait at 22 and tc_SPReg at 54; the stack pointer leads to a frame whose first word points to the caller's frame, where offset 4 holds a return address">
+
+*Four hops: address 4, a list head in ExecBase, the task, its stack. The numbers on the right are the two return addresses that the program prints for input.device.*[^hops]
+
+This program prints the signals and the return addresses of a sleeping task:
 
 ```python
 #!/usr/bin/env python3
@@ -311,6 +317,23 @@ If DOS still works, use the system itself. [os4run.py](../tools/os4run.py) compi
 
 ## A Procedure for a Hung Guest
 
+```mermaid
+flowchart TB
+    S["screendump"] --> Q1{"Requester or<br/>crash window?"}
+    Q1 -->|"yes"| A1["It waits for an answer:<br/>not a hang"]
+    Q1 -->|"no"| Q2{"Serial log ends with<br/>a crash report?"}
+    Q2 -->|"yes"| A2["Read the report"]
+    Q2 -->|"no"| Q3{"'info registers' five times:<br/>NIP in one loop<br/>outside idle?"}
+    Q3 -->|"yes"| A3["A program or driver<br/>runs without end"]
+    Q3 -->|"no"| Q4{"os4probe.py tasks:<br/>is a task missing?"}
+    Q4 -->|"yes"| A4["It crashed or was suspended:<br/>the serial log names it"]
+    Q4 -->|"no"| Q5{"taskstack.py: who<br/>waits for 0x10?"}
+    Q5 -->|"one or more tasks"| A5["Follow ss_Owner from semaphore<br/>to semaphore: a circle<br/>is a deadlock"]
+    Q5 -->|"nobody"| A6["The tasks wait for work:<br/>read their return addresses"]
+```
+
+The same as a list, with the commands:
+
 1. `screendump`. A requester or crash window may simply wait for an answer.
 2. The end of the serial log: a crash report? [Crash Logs](crash_logs.md).
 3. `info registers`, five times. Always the same loop outside idle: a program or driver runs without end.
@@ -370,6 +393,7 @@ If DOS still works, use the system itself. [os4run.py](../tools/os4run.py) compi
 - [Debugging Programs](../12_toolchain/debugging_programs.md)
 
 [^walk]: Numbers from the emulated X5000 with exec 53.89; the meaning of the bits comes from the TLB miss handler of the kernel, see [The Page Table](../03_exec/virtual_memory_pager.md#the-page-table).
+[^hops]: Offsets from `exec/execbase.h` and `exec/tasks.h` of the SDK, as `os4probe.py` uses them; the addresses are those of the outputs on this page, exec 53.89 on the emulated X5000.
 [^gdb]: GDB 18.1 as built by Homebrew, on the emulated X5000. A conditional breakpoint in a script failed on a guest with two processor cores in an earlier test (x5000-emu, `docs/debugging-boot.md` §8.1); here it worked with two cores.
 [^probe]: Emulated X5000 with exec 53.89; `os4probe.py` was also tried with 54.30 and 54.57.
 [^complive]: Linux: [fork(2)](https://man7.org/linux/man-pages/man2/fork.2.html) for the page tables, [ps(1)](https://man7.org/linux/man-pages/man1/ps.1.html), [GDB, threads](https://sourceware.org/gdb/current/onlinedocs/gdb.html/Threads.html), [mmap(2)](https://man7.org/linux/man-pages/man2/mmap.2.html) (`MAP_PRIVATE`) and a [note on breakpoints for all processes](https://lwn.net/Articles/469769/), which GDB does not have by itself.

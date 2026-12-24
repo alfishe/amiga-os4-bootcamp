@@ -16,6 +16,10 @@ These tables list version, date and size of the system files on one AmigaOS 4.1 
 
 "AmigaOS 4.1 FE" is not one version. On this volume the kernel is of November 2016, while Warp3D Nova and ogles2 are of late 2019. When an article says that something was observed on FE Update 1, the version of the module counts, not the name of the release. Compare it with yours before you rely on an offset or suspect a known defect; in the Shell, `Version FULL dos.library` prints it.
 
+<img src="assets/module_dates.svg" width="1000" alt="Histogram of the dates of 150 system files by year: one file of 1989, nine from 1999 to 2005, a rise from 2006 to 28 files in 2016, and 15 files of 2017 to 2019 that are younger than the kernel; the 15 files of Enhancer Software are drawn as the upper part of their bars">
+
+*The bars left of the dashed line are what the kernel of November 2016 came with or found in place; the 15 files right of it were added later. Eleven of those 15 belong to Enhancer Software; the other four are `expat.library`, `z.library`, `amisslmaster.library` and `codesets.library`.*[^dates]
+
 Newer modules exist: the SDK 54.25 autodocs describe functions from V54.48 of exec and V54.134 of dos. Offsets and defects do not carry over to them without a check.[^newer]
 
 ---
@@ -234,6 +238,7 @@ The RAM, CON, ENV and APPDIR handlers are in the Kickstart, not here.
 - [Kicklayout and Loader](../02_boot/kicklayout_and_loader.md)
 
 [^newer]: `exec.doc/SetTaskAffinity` and `dos.doc/HexToLongLong`.
+[^dates]: Counted from the date column of the four tables below, 151 files; `triton.library` is left out because its date string "19.11.9" has no readable year. The Enhancer files are the 15 named in the next section, with both builds of `RadeonHD.chip` and the two Nova drivers counted singly.
 [^enhancer]: Found by comparing versions with the FE discs and updates and with the packages of Enhancer Software.
 [^kicklayout]: Both kicklayout files read and compared. The emulated system itself was started with a changed copy that enables `kernel.debug` and `ATIRadeon.chip`, because the emulated board has an older Radeon card.
 [^method]: Version and date from the first `$VER:` string in each file. Version, date and size of all 151 files were compared with the files of the volume once more in December 2026; all agree. Where a module marked with a dagger was loaded in the running system, the version there is the same, for example 53.12 for `application.library`.

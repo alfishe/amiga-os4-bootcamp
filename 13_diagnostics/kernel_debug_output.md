@@ -60,6 +60,21 @@ The buffer is a ring of 1 MiB. When it is full, the oldest text is overwritten: 
 
 Do not wait for an answer in the Shell. It appears in the debug output:
 
+```mermaid
+sequenceDiagram
+    participant S as Shell
+    participant C as KDebug
+    participant K as Kernel
+    participant O as Debug output
+    S->>C: KDebug status
+    C->>K: the command line, as a message
+    Note over C,K: first call: the debug port does not exist yet,<br/>a resident of the kernel starts
+    K->>O: lines that begin with [cmd_status]
+    C-->>S: return code 0, whatever happened
+    S->>O: DumpDebugBuffer, or read the serial port
+    O-->>S: the answer
+```
+
 ```text
 [cmd_status] Kernel options:
 [cmd_status] DebugLevel=7
@@ -83,6 +98,10 @@ The debug level says how much the debug kernel tells about its own work:
 | 20 | entry and exit of functions |
 
 In practice, level 5 is right for a driver that does not come up, and at level 7 the debug kernel names each resident, library, task and interrupt server.
+
+<img src="assets/debug_level_and_volume.svg" width="980" alt="Scale of the debug level from 0 to 20 with the output named for 0, 5, 7, 10, 15 and 20; above it the messages that no level filters; below, to scale, the 1 MiB ring buffer, more than 700 KB for one boot of the debug kernel at level 7, and 7.7 KB for the stock kernel">
+
+*The level is a filter for one author only, the debug kernel. The lower part shows the price: one boot at level 7 fills more than two thirds of the buffer, and the stock kernel less than a hundredth.*
 
 The level filters only the kernel's own trace. **`DebugPrintF()` is not filtered**: a message printed at level 0 appears like all others, on both kernels. If your program should be silent, it must decide that itself, for instance with `IDebug->GetDebugLevel()`.[^level]
 

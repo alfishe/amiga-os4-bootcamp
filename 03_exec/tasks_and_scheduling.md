@@ -91,6 +91,26 @@ The rules, as the code of the kernel has them:[^dispatch]
 4. The old task is put into the ready list by priority, **behind** tasks of equal priority.
 5. The head of the list becomes the running task. The nesting counters are saved in and restored from `tc_IDNestCnt` and `tc_TDNestCnt`, so a `Forbid()` belongs to the task that called it.
 
+The same rules as a flow, from the request to the task that runs afterwards:
+
+```mermaid
+flowchart TD
+    TICK["Decrementer tick"] --> REQ["Reschedule requested"]
+    SIG["Signal() made a task ready<br/>that now heads the ready list"] --> REQ
+    REQ --> FD{"Forbid() or Disable()<br/>in force?"}
+    FD -->|"yes"| PEND["Request stays pending<br/>until the last Permit() or Enable()"]
+    PEND --> FD
+    FD -->|"no"| HP{"Head of the ready list has<br/>a higher priority?"}
+    HP -->|"no"| QE{"Quantum ended, and the head<br/>has the same priority?"}
+    QE -->|"no"| STAY["The running task continues"]
+    HP -->|"yes"| OLD["Old task into the ready list,<br/>behind tasks of equal priority"]
+    QE -->|"yes"| OLD
+    OLD --> SAVE["Its nesting counters go to<br/>tc_IDNestCnt and tc_TDNestCnt"]
+    SAVE --> NEW["Head of the list runs,<br/>with its own counters restored"]
+```
+
+*There are two ways to the switch and only one of them needs the quantum: a task of higher priority never waits for the tick.*
+
 If no task is ready, idle.task runs, an ordinary task with priority −128.
 
 Look also for what is not in the list. There is no aging, no boost for interactive tasks, and no fairness between priorities. A task at priority 1 with an endless loop stops everything at priority 0, including most applications.

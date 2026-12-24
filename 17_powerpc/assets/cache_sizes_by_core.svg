@@ -1,0 +1,79 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 614" font-family="'Menlo','Consolas','Courier New',monospace" font-size="12">
+<title>Data cache sizes of the cores that run AmigaOS 4, to scale</title>
+<desc>One row per core with bars for the level 1 data cache, level 2 and level 3 on a linear scale up to 2.6 MB, and the cache line size: 32 bytes everywhere except 64 bytes on the PA6T and the e5500.</desc>
+<rect x="0" y="0" width="1000" height="614" rx="6" fill="#1e1e2e"/>
+<text x="500" y="28" fill="#cdd6f4" font-size="15" text-anchor="middle" font-weight="bold">How much data fits before a loop leaves the caches</text>
+<text x="200" y="62" fill="#a6e3a1" font-size="11" font-weight="bold">L1 data</text>
+<text x="270" y="62" fill="#89b4fa" font-size="11" font-weight="bold">L2</text>
+<text x="300" y="62" fill="#cba6f7" font-size="11" font-weight="bold">L3</text>
+<text x="340" y="62" fill="#a6adc8" font-size="11">linear scale, 1 MB =</text>
+<line x1="490" y1="58" x2="733.81" y2="58" stroke="#a6adc8" stroke-width="2"/>
+<text x="900" y="62" fill="#a6adc8" font-size="11">line, bytes</text>
+<line x1="200" y1="74" x2="200" y2="544" stroke="#585b70" stroke-width="1" stroke-dasharray="2,4"/>
+<text x="203" y="84" fill="#a6adc8" font-size="11">0 MB</text>
+<line x1="443.81" y1="74" x2="443.81" y2="544" stroke="#585b70" stroke-width="1" stroke-dasharray="2,4"/>
+<text x="446.81" y="84" fill="#a6adc8" font-size="11">1 MB</text>
+<line x1="687.619" y1="74" x2="687.619" y2="544" stroke="#585b70" stroke-width="1" stroke-dasharray="2,4"/>
+<text x="690.619" y="84" fill="#a6adc8" font-size="11">2 MB</text>
+<text x="14" y="108" fill="#cdd6f4" font-size="12">603e</text>
+<rect x="200" y="96" width="3.80952" height="14" rx="1" fill="#a6e3a1" stroke="#a6e3a1" stroke-width="1"/>
+<text x="200" y="124" fill="#a6adc8" font-size="11">L1 16 KB, no L2 on the chip</text>
+<text x="930" y="108" fill="#a6adc8" font-size="12" text-anchor="middle">32</text>
+<text x="14" y="146" fill="#cdd6f4" font-size="12">604e</text>
+<rect x="200" y="134" width="7.61905" height="14" rx="1" fill="#a6e3a1" stroke="#a6e3a1" stroke-width="1"/>
+<text x="200" y="162" fill="#a6adc8" font-size="11">L1 32 KB, no L2 on the chip</text>
+<text x="930" y="146" fill="#a6adc8" font-size="12" text-anchor="middle">32</text>
+<text x="14" y="184" fill="#cdd6f4" font-size="12">750CXe</text>
+<rect x="200" y="172" width="7.61905" height="14" rx="1" fill="#a6e3a1" stroke="#a6e3a1" stroke-width="1"/>
+<rect x="207.619" y="172" width="60.9524" height="14" rx="1" fill="#89b4fa" stroke="#89b4fa" stroke-width="1"/>
+<text x="200" y="200" fill="#a6adc8" font-size="11">L1 32 KB, L2 256 KB</text>
+<text x="930" y="184" fill="#a6adc8" font-size="12" text-anchor="middle">32</text>
+<text x="14" y="222" fill="#cdd6f4" font-size="12">750FX</text>
+<rect x="200" y="210" width="7.61905" height="14" rx="1" fill="#a6e3a1" stroke="#a6e3a1" stroke-width="1"/>
+<rect x="207.619" y="210" width="121.905" height="14" rx="1" fill="#89b4fa" stroke="#89b4fa" stroke-width="1"/>
+<text x="200" y="238" fill="#a6adc8" font-size="11">L1 32 KB, L2 512 KB</text>
+<text x="930" y="222" fill="#a6adc8" font-size="12" text-anchor="middle">32</text>
+<text x="14" y="260" fill="#cdd6f4" font-size="12">750GX</text>
+<rect x="200" y="248" width="7.61905" height="14" rx="1" fill="#a6e3a1" stroke="#a6e3a1" stroke-width="1"/>
+<rect x="207.619" y="248" width="243.81" height="14" rx="1" fill="#89b4fa" stroke="#89b4fa" stroke-width="1"/>
+<text x="200" y="276" fill="#a6adc8" font-size="11">L1 32 KB, L2 1 MB</text>
+<text x="930" y="260" fill="#a6adc8" font-size="12" text-anchor="middle">32</text>
+<text x="14" y="298" fill="#cdd6f4" font-size="12">7441, 7445, 7451, 7455</text>
+<rect x="200" y="286" width="7.61905" height="14" rx="1" fill="#a6e3a1" stroke="#a6e3a1" stroke-width="1"/>
+<rect x="207.619" y="286" width="60.9524" height="14" rx="1" fill="#89b4fa" stroke="#89b4fa" stroke-width="1"/>
+<rect x="268.571" y="286" width="487.619" height="14" rx="1" fill="#1e1e2e" stroke="#cba6f7" stroke-width="1" stroke-dasharray="4,3"/>
+<text x="200" y="314" fill="#a6adc8" font-size="11">L1 32 KB, L2 256 KB; L3 1 or 2 MB outside, 7451 and 7455 only</text>
+<text x="930" y="298" fill="#a6adc8" font-size="12" text-anchor="middle">32</text>
+<text x="14" y="336" fill="#cdd6f4" font-size="12">7447, 7447A, 7457</text>
+<rect x="200" y="324" width="7.61905" height="14" rx="1" fill="#a6e3a1" stroke="#a6e3a1" stroke-width="1"/>
+<rect x="207.619" y="324" width="121.905" height="14" rx="1" fill="#89b4fa" stroke="#89b4fa" stroke-width="1"/>
+<text x="200" y="352" fill="#a6adc8" font-size="11">L1 32 KB, L2 512 KB; L3 outside on the 7457, size not given</text>
+<text x="930" y="336" fill="#a6adc8" font-size="12" text-anchor="middle">32</text>
+<text x="14" y="374" fill="#cdd6f4" font-size="12">440EP</text>
+<rect x="200" y="362" width="7.61905" height="14" rx="1" fill="#a6e3a1" stroke="#a6e3a1" stroke-width="1"/>
+<text x="200" y="390" fill="#a6adc8" font-size="11">L1 32 KB, no L2</text>
+<text x="930" y="374" fill="#a6adc8" font-size="12" text-anchor="middle">32</text>
+<text x="14" y="412" fill="#cdd6f4" font-size="12">460EX</text>
+<rect x="200" y="400" width="7.61905" height="14" rx="1" fill="#a6e3a1" stroke="#a6e3a1" stroke-width="1"/>
+<rect x="207.619" y="400" width="60.9524" height="14" rx="1" fill="#89b4fa" stroke="#89b4fa" stroke-width="1"/>
+<text x="200" y="428" fill="#a6adc8" font-size="11">L1 32 KB, L2 256 KB</text>
+<text x="930" y="412" fill="#a6adc8" font-size="12" text-anchor="middle">32</text>
+<text x="14" y="450" fill="#cdd6f4" font-size="12">PA6T-1682M</text>
+<rect x="200" y="438" width="15.2381" height="14" rx="1" fill="#a6e3a1" stroke="#a6e3a1" stroke-width="1"/>
+<rect x="215.238" y="438" width="487.619" height="14" rx="1" fill="#89b4fa" stroke="#89b4fa" stroke-width="1"/>
+<text x="200" y="466" fill="#a6adc8" font-size="11">L1 64 KB, L2 2 MB shared by both cores</text>
+<text x="930" y="450" fill="#f38ba8" font-size="12" text-anchor="middle" font-weight="bold">64</text>
+<text x="14" y="488" fill="#cdd6f4" font-size="12">e500v2 (P1022)</text>
+<rect x="200" y="476" width="7.61905" height="14" rx="1" fill="#a6e3a1" stroke="#a6e3a1" stroke-width="1"/>
+<rect x="207.619" y="476" width="60.9524" height="14" rx="1" fill="#89b4fa" stroke="#89b4fa" stroke-width="1"/>
+<text x="200" y="504" fill="#a6adc8" font-size="11">L1 32 KB, L2 256 KB</text>
+<text x="930" y="488" fill="#a6adc8" font-size="12" text-anchor="middle">32</text>
+<text x="14" y="526" fill="#cdd6f4" font-size="12">e5500 (P5020, P5040)</text>
+<rect x="200" y="514" width="7.61905" height="14" rx="1" fill="#a6e3a1" stroke="#a6e3a1" stroke-width="1"/>
+<rect x="207.619" y="514" width="121.905" height="14" rx="1" fill="#89b4fa" stroke="#89b4fa" stroke-width="1"/>
+<rect x="329.524" y="514" width="487.619" height="14" rx="1" fill="#cba6f7" stroke="#cba6f7" stroke-width="1"/>
+<text x="200" y="542" fill="#a6adc8" font-size="11">L1 32 KB, L2 512 KB per core, L3 2 MB platform cache, shared</text>
+<text x="930" y="526" fill="#f38ba8" font-size="12" text-anchor="middle" font-weight="bold">64</text>
+<text x="14" y="566" fill="#cdd6f4" font-size="12">Bars are to scale; a level 1 cache of 32 KB is 1/16 of a 512 KB level 2. Dashed: outside the chip, on some models.</text>
+<text x="14" y="583" fill="#cdd6f4" font-size="12">The instruction cache of each core has the size of its data cache and is not drawn.</text>
+</svg>

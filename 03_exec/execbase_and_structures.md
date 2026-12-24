@@ -12,6 +12,30 @@ ExecBase is the central data structure of the kernel: the base of exec.library, 
 
 ---
 
+## How the Structures Hang Together
+
+A dump is read by following pointers from one structure to the next. This is the way from `SysBase` to the objects that the tables below describe, with the field that leads there:
+
+```mermaid
+flowchart TB
+    SB["SysBase"] --> EB["ExecBase<br/>begins with a struct Library"]
+    EB -->|"MainInterface +632"| IEX["IExec"]
+    EB -->|"LibList +378,<br/>DeviceList +350"| LIB["struct Library<br/>or Device"]
+    EB -->|"TaskReady +406,<br/>TaskWait +420"| TASK["struct Task"]
+    EB -->|"PortList +392"| PORT["MsgPort<br/>public ports only"]
+    EB -->|"ResModules +300"| RES["array of pointers<br/>to struct Resident"]
+    LIB -->|"base + lib_PosSize"| EXT["struct ExtendedLibrary"]
+    EXT -->|"Interfaces +12,<br/>MainIFace +32"| IFD["InterfaceData,<br/>then the methods from +60"]
+    IFD -->|"LibBase +16"| LIB
+    TASK -->|"node type 13"| PROC["struct Process:<br/>the Task, then pr_MsgPort +92"]
+    TASK -->|"tc_ETask +34"| ET["private extension"]
+    RES -->|"rt_Init +22"| CODE["init code"]
+```
+
+*Every list in ExecBase is a `struct List`, and its nodes are the first field of the structures it leads to, so the address of a node is the address of the object. `IExec` is an `InterfaceData` like any other, and its `LibBase` is `SysBase`.*
+
+---
+
 ## Layout, Alignment and Sizes
 
 All values in memory are big-endian: the most significant byte comes first, so a dump can be read from left to right.
@@ -62,6 +86,10 @@ Sizes such as 34 and 46 are not multiples of 4. If you put your own data behind 
 ## ExecBase
 
 The global variable `SysBase` of a program points to it. In the examined system it was at `0x022E7CB2`; the address differs between kernels, and address 4 of the 68k is not the way to get it. The structure begins with a `struct Library`, so offsets 0 to 33 are in the [Library](#library-and-extendedlibrary) table.
+
+<img src="assets/execbase_map.svg" width="900" alt="The 678 public bytes of ExecBase as a column to scale: Library header, version and checksum fields, 16 interrupt vectors, scheduler state, task defaults, eight system lists, five soft interrupt queues, alert and semaphore list, Kick and ex_ fields, and the V50 part from offset 632, followed by private kernel data">
+
+*The interrupt vectors and the lists take most of the room; the fields that a crash analysis reads first, the scheduler state, are 24 bytes at offset 276. Everything from 632 on is new in OS 4.*
 
 "Obsolete" marks fields that the header wraps in `FieldIsObsolete()`.[^execbase]
 
@@ -272,6 +300,10 @@ The tag that announces a module. The kernel finds it by the word 0x4AFC followed
 
 An empty list is recognized by `lh_TailPred` pointing to the list itself. A free semaphore has `ss_QueueCount` −1 and `ss_Owner` 0.
 
+<img src="assets/list_head_and_nodes.svg" width="900" alt="A struct List with two nodes: lh_Head points to the first node, the successor of the last node points to lh_Tail inside the list header, which is 0, and lh_TailPred points to the last node. Below, an empty list whose lh_Head points to its own lh_Tail and whose lh_TailPred points to the list itself">
+
+*Follow the green pointers when you walk a list in a dump: the walk is over at the node whose `ln_Succ` is the address of the list plus 4, because the word there is 0. That address is not a node.*[^lists]
+
 Node types most often seen in dumps: 1 task, 2 68k interrupt server, 3 device, 4 port, 5 message pending, 6 message without reply port, 7 message replied, 8 resource, 9 library, 13 process, 15 semaphore, 20 native interrupt, 21 queued native soft interrupt, 25 interface, 28 vector port of a file system.[^nodes]
 
 ---
@@ -431,3 +463,4 @@ The private structures behind `tc_ETask`, the mutex object and everything behind
 [^resident]: `exec/resident.h`; the values are from the running system.
 [^nodes]: Numbers from `exec/nodes.h`.
 [^program]: The output is from the emulated X5000 with 53.89. Offsets and sizes are the same with 54.30 and 54.57.
+[^lists]: `exec/lists.h`: the macros `NewList()` and `IsListEmpty()` give the pointers of the empty list, and the list functions keep `lh_Tail` at 0.

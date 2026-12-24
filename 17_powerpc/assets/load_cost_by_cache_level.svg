@@ -1,0 +1,52 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 980 400" font-family="'Menlo','Consolas','Courier New',monospace" font-size="12">
+<title>Cycles until a loaded value can be used, by where the data is</title>
+<desc>e5500: 3 cycles from the L1 cache, 14 from the L2, main memory not documented. PA6T: 4 from L1, 24 from L2, 42 from the L1 cache of the other core, 100 from an open and 120 from a closed memory page. A mispredicted branch costs 5 and 13 cycles.</desc>
+<rect x="0" y="0" width="980" height="400" rx="6" fill="#1e1e2e"/>
+<text x="490" y="28" fill="#cdd6f4" font-size="15" text-anchor="middle" font-weight="bold">What a load costs, in cycles of the core</text>
+<line x1="250" y1="56" x2="250" y2="338" stroke="#585b70" stroke-width="1" stroke-dasharray="2,4"/>
+<text x="250" y="50" fill="#a6adc8" font-size="11" text-anchor="middle">0</text>
+<line x1="362" y1="56" x2="362" y2="338" stroke="#585b70" stroke-width="1" stroke-dasharray="2,4"/>
+<text x="362" y="50" fill="#a6adc8" font-size="11" text-anchor="middle">20</text>
+<line x1="474" y1="56" x2="474" y2="338" stroke="#585b70" stroke-width="1" stroke-dasharray="2,4"/>
+<text x="474" y="50" fill="#a6adc8" font-size="11" text-anchor="middle">40</text>
+<line x1="586" y1="56" x2="586" y2="338" stroke="#585b70" stroke-width="1" stroke-dasharray="2,4"/>
+<text x="586" y="50" fill="#a6adc8" font-size="11" text-anchor="middle">60</text>
+<line x1="698" y1="56" x2="698" y2="338" stroke="#585b70" stroke-width="1" stroke-dasharray="2,4"/>
+<text x="698" y="50" fill="#a6adc8" font-size="11" text-anchor="middle">80</text>
+<line x1="810" y1="56" x2="810" y2="338" stroke="#585b70" stroke-width="1" stroke-dasharray="2,4"/>
+<text x="810" y="50" fill="#a6adc8" font-size="11" text-anchor="middle">100</text>
+<line x1="922" y1="56" x2="922" y2="338" stroke="#585b70" stroke-width="1" stroke-dasharray="2,4"/>
+<text x="922" y="50" fill="#a6adc8" font-size="11" text-anchor="middle">120</text>
+<text x="24" y="50" fill="#a6adc8" font-size="11">cycles</text>
+<text x="24" y="80" fill="#89b4fa" font-size="13" font-weight="bold">e5500 (X5000)</text>
+<text x="24" y="104" fill="#cdd6f4" font-size="12">L1 data cache</text>
+<rect x="250" y="90" width="16.8" height="18" rx="1" fill="#a6e3a1" stroke="#a6e3a1" stroke-width="1"/>
+<text x="274.8" y="104" fill="#a6e3a1" font-size="12" font-weight="bold">3</text>
+<text x="24" y="128" fill="#cdd6f4" font-size="12">L2 cache</text>
+<rect x="250" y="114" width="78.4" height="18" rx="1" fill="#f9e2af" stroke="#f9e2af" stroke-width="1"/>
+<text x="336.4" y="128" fill="#f9e2af" font-size="12" font-weight="bold">14 = 3 + 11</text>
+<text x="24" y="152" fill="#cdd6f4" font-size="12">main memory</text>
+<rect x="250" y="138" width="200" height="18" rx="1" fill="#1e1e2e" stroke="#f38ba8" stroke-width="1" stroke-dasharray="4,3"/>
+<text x="458" y="152" fill="#f38ba8" font-size="12">no figure found in a document</text>
+<text x="24" y="176" fill="#cdd6f4" font-size="12">mispredicted branch</text>
+<rect x="250" y="162" width="28" height="18" rx="1" fill="#a6adc8" stroke="#a6adc8" stroke-width="1"/>
+<text x="286" y="176" fill="#a6adc8" font-size="12" font-weight="bold">5 for comparison</text>
+<text x="24" y="210" fill="#cba6f7" font-size="13" font-weight="bold">PA6T (X1000)</text>
+<text x="24" y="234" fill="#cdd6f4" font-size="12">L1 data cache</text>
+<rect x="250" y="220" width="22.4" height="18" rx="1" fill="#a6e3a1" stroke="#a6e3a1" stroke-width="1"/>
+<text x="280.4" y="234" fill="#a6e3a1" font-size="12" font-weight="bold">4</text>
+<text x="24" y="258" fill="#cdd6f4" font-size="12">L2 cache</text>
+<rect x="250" y="244" width="134.4" height="18" rx="1" fill="#f9e2af" stroke="#f9e2af" stroke-width="1"/>
+<text x="392.4" y="258" fill="#f9e2af" font-size="12" font-weight="bold">24</text>
+<text x="24" y="282" fill="#cdd6f4" font-size="12">L1 of the other core</text>
+<rect x="250" y="268" width="235.2" height="18" rx="1" fill="#fab387" stroke="#fab387" stroke-width="1"/>
+<text x="493.2" y="282" fill="#fab387" font-size="12" font-weight="bold">42</text>
+<text x="24" y="306" fill="#cdd6f4" font-size="12">memory, open page</text>
+<rect x="250" y="292" width="560" height="18" rx="1" fill="#f38ba8" stroke="#f38ba8" stroke-width="1"/>
+<text x="818" y="306" fill="#f38ba8" font-size="12" font-weight="bold">100</text>
+<text x="24" y="330" fill="#cdd6f4" font-size="12">memory, closed page</text>
+<rect x="250" y="316" width="672" height="18" rx="1" fill="#f38ba8" stroke="#f38ba8" stroke-width="1"/>
+<text x="930" y="330" fill="#f38ba8" font-size="12" font-weight="bold">120</text>
+<text x="24" y="362" fill="#cdd6f4" font-size="12">To scale. Figures from the manuals, not measured; a cycle is 0.5 ns on the X5000/20 and 0.56 ns on the X1000.</text>
+<text x="24" y="379" fill="#cdd6f4" font-size="12">The PA6T also pays 13 cycles for a mispredicted branch.</text>
+</svg>

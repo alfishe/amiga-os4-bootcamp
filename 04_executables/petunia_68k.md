@@ -58,6 +58,27 @@ AmigaOS 4 has two emulators, an interpreter and Petunia, because no single one i
 
 The two work together inside one program. Petunia translates the code segments of the program itself. When execution leaves them, for example for code that the program generated or copied somewhere, the interpreter takes over. When it returns, Petunia continues. A program that runs from a decruncher buffer therefore works, but slowly.
 
+At any moment one of three parties executes the instructions of a 68k program, and these are the events that pass control from one to the next:
+
+```mermaid
+stateDiagram-v2
+    state "Native PowerPC code" as NAT
+    state "68k emulation" as EMU {
+        state "Petunia, translated code of the program segments" as JIT
+        state "Interpreter, one instruction after the other" as INT
+        JIT --> INT: execution leaves the segments, e.g. into generated or copied code
+        INT --> JIT: execution returns into the segments
+    }
+    [*] --> EMU: LoadSeg() of a HUNK file, the process starts
+    EMU --> NAT: 68k code jumps to an EmuTrap record
+    NAT --> EMU: the native function returns to the emulator
+    NAT --> EMU: EmulateTags()
+    EMU --> NAT: the matching rts, EmulateTags() returns d0
+    EMU --> [*]: final rts, return code in d0
+```
+
+*The arrows between emulation and native code are the subject of [Calls Between 68k and Native Code](#calls-between-68k-and-native-code). A program that is listed without JIT in `DEVS:applications.dos`, or that runs on a system without Petunia, never enters the Petunia state.*
+
 Both emulate all user and supervisor instructions of the 68040 and the instructions of the 68881 and 68882 FPU. A program that asks for the processor nevertheless hears of a 68020 with 68881, because that is the safest level: in `AttnFlags`, 68010, 68020 and 68881 are set, 68030 and 68040 are not. Every machine we looked at has the same three 68k bits; the higher bits name the PowerPC.[^attnflags]
 
 ## How a 68k Program Runs

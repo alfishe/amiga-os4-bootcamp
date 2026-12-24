@@ -41,6 +41,29 @@ flowchart TB
 
 You cannot do it by halves within one executable. A program is an ELF file for the PowerPC or a HUNK file for the 68k, and the border between the two lies at library calls, hooks and `EmulateTags()`.
 
+The picture shows where the two kinds of code meet:
+
+```mermaid
+flowchart TB
+    MC["68k code:<br/>HUNK file, translated by Petunia"]
+    NC["Native program:<br/>ELF file, PowerPC code"]
+    SF["SetFunction() patch"]
+    subgraph LIB["Library"]
+        JT["Jump table,<br/>negative offsets"]
+        IF["Interface,<br/>IExec->..."]
+        FN["Library function"]
+        JT --> FN
+        IF --> FN
+    end
+    MC -->|"call through the library base"| JT
+    NC -->|"method call"| IF
+    SF -.->|"changes only"| JT
+    FN -->|"CallHookPkt()"| HK["Hook of either kind:<br/>68k or PowerPC code"]
+    NC -->|"EmulateTags()"| MC
+```
+
+*Both programs reach the same library function, through different tables. A `SetFunction()` patch changes the jump table only, which is why native programs do not see it.*
+
 ## What Changes
 
 The smallest visible change is the library call. This is the same call on both systems:

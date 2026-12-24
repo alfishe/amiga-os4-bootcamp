@@ -1,0 +1,48 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 400" font-family="'Menlo','Consolas','Courier New',monospace" font-size="12">
+<title>graphics.library before and after the Final Edition: four files become one</title>
+<desc>Left, 4.1 Update 5 of 2012: four separate files, graphics.library 53.4 with 188 slots, rtg.library 53.28, layers.library 53.7 and Picasso96API.library 53.4. Right, the Final Edition of 2014: one file graphics.library.kmod that contains graphics.library 54.148 with 211 slots and the libraries rtg, layers, Picasso96API, cybergraphics and cgxvideo. In FE Update 1 the embedded libraries report 54.90, 54.12, 54.18 and 43.0.</desc>
+<defs><marker id="acdd6f4" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#cdd6f4"/></marker><marker id="aa6adc8" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#a6adc8"/></marker><marker id="af9e2af" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#f9e2af"/></marker><marker id="aa6e3a1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#a6e3a1"/></marker><marker id="af38ba8" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#f38ba8"/></marker><marker id="a89b4fa" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#89b4fa"/></marker><marker id="a89dceb" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#89dceb"/></marker><marker id="acba6f7" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#cba6f7"/></marker><marker id="afab387" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#fab387"/></marker><marker id="a94e2d5" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#94e2d5"/></marker><marker id="a7f849c" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#7f849c"/></marker></defs>
+<rect x="0" y="0" width="1000" height="400" rx="6" fill="#1e1e2e"/>
+<text x="500" y="28" fill="#cdd6f4" text-anchor="middle" font-weight="bold" font-size="15">The Final Edition folds the driver system into graphics.library</text>
+<rect x="16" y="44" width="420" height="340" rx="5" fill="#313244"/>
+<rect x="564" y="44" width="420" height="340" rx="5" fill="#313244"/>
+<text x="226" y="70" fill="#cdd6f4" text-anchor="middle" font-weight="bold">4.1 Update 5 (2012): four files</text>
+<text x="774" y="70" fill="#cdd6f4" text-anchor="middle" font-weight="bold">Final Edition (2014): one file</text>
+<rect x="40" y="90" width="372" height="52" rx="4" fill="#89b4fa" stroke="#89b4fa" stroke-width="1.2" fill-opacity="0.18"/>
+<text x="226" y="112.32" fill="#89b4fa" text-anchor="middle">graphics.library 53.4</text>
+<text x="226" y="128.32" fill="#a6adc8" text-anchor="middle">188 slots, 177 KB</text>
+<line x1="416" y1="116" x2="584" y2="215" stroke="#89b4fa" stroke-width="1.2" marker-end="url(#a89b4fa)"/>
+<rect x="40" y="156" width="372" height="52" rx="4" fill="#fab387" stroke="#fab387" stroke-width="1.2" fill-opacity="0.18"/>
+<text x="226" y="178.32" fill="#fab387" text-anchor="middle">rtg.library 53.28</text>
+<text x="226" y="194.32" fill="#a6adc8" text-anchor="middle">a file of its own</text>
+<line x1="416" y1="182" x2="584" y2="215" stroke="#fab387" stroke-width="1.2" marker-end="url(#afab387)"/>
+<rect x="40" y="222" width="372" height="52" rx="4" fill="#94e2d5" stroke="#94e2d5" stroke-width="1.2" fill-opacity="0.18"/>
+<text x="226" y="244.32" fill="#94e2d5" text-anchor="middle">layers.library 53.7</text>
+<text x="226" y="260.32" fill="#a6adc8" text-anchor="middle">a file of its own</text>
+<line x1="416" y1="248" x2="584" y2="215" stroke="#94e2d5" stroke-width="1.2" marker-end="url(#a94e2d5)"/>
+<rect x="40" y="288" width="372" height="52" rx="4" fill="#cba6f7" stroke="#cba6f7" stroke-width="1.2" fill-opacity="0.18"/>
+<text x="226" y="310.32" fill="#cba6f7" text-anchor="middle">Picasso96API.library 53.4</text>
+<text x="226" y="326.32" fill="#a6adc8" text-anchor="middle">a file of its own</text>
+<line x1="416" y1="314" x2="584" y2="215" stroke="#cba6f7" stroke-width="1.2" marker-end="url(#acba6f7)"/>
+<rect x="588" y="86" width="372" height="262" rx="5" fill="#89b4fa" stroke="#89b4fa" stroke-width="1.2" fill-opacity="0.12"/>
+<text x="774" y="108" fill="#89b4fa" text-anchor="middle" font-weight="bold">graphics.library.kmod, 846 KB</text>
+<rect x="604" y="120" width="340" height="42" rx="4" fill="#89b4fa" stroke="#89b4fa" stroke-width="1.2" fill-opacity="0.18"/>
+<text x="774" y="137.32" fill="#89b4fa" text-anchor="middle">graphics.library 54.148</text>
+<text x="774" y="153.32" fill="#a6adc8" text-anchor="middle">211 slots</text>
+<rect x="604" y="170" width="340" height="28" rx="4" fill="#fab387" stroke="#fab387" stroke-width="1.2" fill-opacity="0.18"/>
+<text x="616" y="188" fill="#fab387">rtg.library</text>
+<text x="932" y="188" fill="#a6adc8" text-anchor="end" font-size="11">reports 54.90</text>
+<rect x="604" y="204" width="340" height="28" rx="4" fill="#94e2d5" stroke="#94e2d5" stroke-width="1.2" fill-opacity="0.18"/>
+<text x="616" y="222" fill="#94e2d5">layers.library</text>
+<text x="932" y="222" fill="#a6adc8" text-anchor="end" font-size="11">reports 54.12</text>
+<rect x="604" y="238" width="340" height="28" rx="4" fill="#cba6f7" stroke="#cba6f7" stroke-width="1.2" fill-opacity="0.18"/>
+<text x="616" y="256" fill="#cba6f7">Picasso96API.library</text>
+<text x="932" y="256" fill="#a6adc8" text-anchor="end" font-size="11">reports 54.18</text>
+<rect x="604" y="272" width="340" height="28" rx="4" fill="#f9e2af" stroke="#f9e2af" stroke-width="1.2" fill-opacity="0.18"/>
+<text x="616" y="290" fill="#f9e2af">cybergraphics.library</text>
+<text x="932" y="290" fill="#a6adc8" text-anchor="end" font-size="11">reports 43.0</text>
+<rect x="604" y="306" width="340" height="28" rx="4" fill="#f9e2af" stroke="#f9e2af" stroke-width="1.2" fill-opacity="0.18"/>
+<text x="616" y="324" fill="#f9e2af">cgxvideo.library</text>
+<text x="40" y="366" fill="#a6adc8" font-size="11">rtg, layers and Picasso96API are gone as files.</text>
+<text x="588" y="366" fill="#a6adc8" font-size="11">Versions on the right: as reported in FE Update 1.</text>
+</svg>

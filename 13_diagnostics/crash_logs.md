@@ -41,6 +41,22 @@ ppc-amigaos-addr2line -f -e program.debug 0x10007a8 # 0x010000b4 + offset 0x6F0 
 
 With a kernel 54.x and "section 0" in the line, the numbers are 0x24 instead of 4, and 0x20 instead of nothing; [Step 4](#step-4-where-module-section-offset) says why.
 
+The same rules as a decision, from the `ip :` line to the number that `addr2line` gets:
+
+```mermaid
+flowchart TB
+    L["Line 'ip :' of the saved log"] --> Q1{"Which module<br/>does it name?"}
+    Q1 -->|"your program"| Q2{"Kernel 54.x and<br/>'section 0'?"}
+    Q1 -->|"a library or a<br/>Kickstart module"| ST["First line of the stack trace<br/>that names your program"]
+    ST --> Q3{"Kernel 54.x and<br/>'section 0'?"}
+    Q2 -->|"no"| A1["start of .text<br/>+ offset + 4"]
+    Q2 -->|"yes"| A2["start of .text<br/>+ offset + 0x24"]
+    Q3 -->|"no"| B1["start of .text<br/>+ offset"]
+    Q3 -->|"yes"| B2["start of .text<br/>+ offset + 0x20"]
+    A1 & A2 --> I["addr2line: the line<br/>that failed"]
+    B1 & B2 --> C["addr2line: the line<br/>of the call"]
+```
+
 The steps below explain each part, and what to do when this does not work.
 
 ## Steps
@@ -64,6 +80,12 @@ flowchart TB
 In the window, "More..." opens the details, and "Write Crash Log" saves them as `Crashlog_<task>_<date>_<time>.txt`. Look at the directory before you rely on it. It is a setting, the tool type `LOGDIR` of the icon `SYS:System/GrimReaper`, and on the disk that we examined it was `RAM:`, which is gone after a reset.[^window] "Attach to GDB" needs GDB on the Amiga, which was not on that disk either.
 
 The kernel's report is the one to use when the desktop is dead. Read it with `C:DumpDebugBuffer` or record it from the serial port, as described in [Kernel debug output](kernel_debug_output.md).
+
+Both reports of one crash follow each other in the debug output. The picture shows their blocks in the order in which they are printed, and names the step of this guide that reads each one:
+
+<img src="assets/crash_report_anatomy.svg" width="980" alt="Blocks of a crash report in their order: the kernel's suspending line, trap type with DSISR and DAR, and temporary stack trace; then the full report with the process name, the verbose description, the registers, the disassembly of the crash site, the registers pointing to code with the ip and lr lines, the stack trace and the state of the stack">
+
+*Three blocks are marked in red: the description that can be wrong, and the two places where a report of a defective kernel ends early. If your log stops at one of them, go to [Troubleshooting](#troubleshooting).*[^anatomy]
 
 A crashed task is suspended, not removed. All its memory, locks and open files stay as they were. That is why the window can offer a debugger, and why the program cannot simply be started again if it held something exclusive.
 
@@ -411,6 +433,7 @@ Killing removes the task, not the damage. Memory, locks and messages of the prog
 - [Exec structures](../03_exec/execbase_and_structures.md): offsets for DAR values
 
 [^window]: Strings of `SYS:System/GrimReaper` 53.19 and its icon.
+[^anatomy]: Order of the blocks: reports of the debug kernel 53.89 on the emulated X5000. The lines are those of the crash of `C:ping` that the steps quote; lines that the steps do not quote are shortened to dots. The "Suspending" line and the temporary stack trace were missing in the serial logs of crashes with the stock kernel 54.30 on the same machine; those reports begin with "Dump of context" and the trap type.
 [^addresses]: Our interpretation of the logs of 14 data and 4 instruction storage exceptions on the emulated X5000, debug kernel 53.89. The values of `munge`: [wiki.amigaos.net](https://wiki.amigaos.net/wiki/Debug_Kernel). It contradicts itself about the release kernel, but the code of the release kernel 53.89 has the option too. 0xDEADBEEF after `FreeVec()` and 0xABADCAFE were confirmed on exec 53.89.
 [^esr]: The value 0x00800000 is the store bit of the Book E register ESR (e5500 Core Reference Manual Rev. 4, table 2-7); three of the 14 reports had it, and the same value stands in their line "Exception Syndrome Register (ESR)". Which bit the kernels test was read in the disassembly; 54.57 reported a store as a store.
 [^machines]: Seen on the emulated machines. The store on the Pegasos II had DSISR 42000000 and the text "Access was a store operation".

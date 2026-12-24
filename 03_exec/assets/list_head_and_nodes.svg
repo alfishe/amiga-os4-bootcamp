@@ -1,0 +1,71 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 470" font-family="'Menlo','Consolas','Courier New',monospace" font-size="12">
+<title>An exec list with two nodes and an empty list</title>
+<desc>A struct List of 14 bytes with lh_Head, lh_Tail and lh_TailPred and two nodes linked in both directions. The successor of the last node points to lh_Tail, which is always 0. In an empty list lh_Head points to lh_Tail and lh_TailPred to the list itself.</desc>
+<defs><marker id="aa6e3a1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9" markerUnits="userSpaceOnUse" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#a6e3a1"/></marker><marker id="af9e2af" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9" markerUnits="userSpaceOnUse" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#f9e2af"/></marker></defs>
+<rect x="0" y="0" width="960" height="470" rx="6" fill="#1e1e2e"/>
+<text x="480" y="28" text-anchor="middle" font-size="15" font-weight="bold" fill="#cdd6f4">A list ends where a successor pointer leads to the zero in lh_Tail</text>
+<text x="40" y="112" font-weight="bold" fill="#cdd6f4">struct List</text>
+<rect x="40" y="120" width="230" height="30" rx="3" fill="#94e2d5" fill-opacity="0.22" stroke="#94e2d5" stroke-width="1.5"/>
+<text x="48" y="139" fill="#a6adc8">+0</text>
+<text x="80" y="139" fill="#cdd6f4">lh_Head</text>
+<rect x="40" y="150" width="230" height="30" rx="3" fill="#f38ba8" fill-opacity="0.22" stroke="#f38ba8" stroke-width="1.5"/>
+<text x="48" y="169" fill="#a6adc8">+4</text>
+<text x="80" y="169" fill="#cdd6f4">lh_Tail</text>
+<text x="262" y="169" text-anchor="end" fill="#a6adc8">0</text>
+<rect x="40" y="180" width="230" height="30" rx="3" fill="#94e2d5" fill-opacity="0.22" stroke="#94e2d5" stroke-width="1.5"/>
+<text x="48" y="199" fill="#a6adc8">+8</text>
+<text x="80" y="199" fill="#cdd6f4">lh_TailPred</text>
+<rect x="40" y="210" width="230" height="30" rx="3" fill="#94e2d5" fill-opacity="0.22" stroke="#94e2d5" stroke-width="1.5"/>
+<text x="48" y="229" fill="#a6adc8">+12</text>
+<text x="80" y="229" fill="#cdd6f4">lh_Type</text>
+<text x="370" y="112" font-weight="bold" fill="#cdd6f4">first node</text>
+<rect x="370" y="120" width="230" height="30" rx="3" fill="#89b4fa" fill-opacity="0.22" stroke="#89b4fa" stroke-width="1.5"/>
+<text x="378" y="139" fill="#a6adc8">+0</text>
+<text x="410" y="139" fill="#cdd6f4">ln_Succ</text>
+<rect x="370" y="150" width="230" height="30" rx="3" fill="#89b4fa" fill-opacity="0.22" stroke="#89b4fa" stroke-width="1.5"/>
+<text x="378" y="169" fill="#a6adc8">+4</text>
+<text x="410" y="169" fill="#cdd6f4">ln_Pred</text>
+<rect x="370" y="180" width="230" height="30" rx="3" fill="#89b4fa" fill-opacity="0.22" stroke="#89b4fa" stroke-width="1.5"/>
+<text x="378" y="199" fill="#a6adc8">+8</text>
+<text x="410" y="199" fill="#cdd6f4">ln_Type, ln_Pri</text>
+<rect x="370" y="210" width="230" height="30" rx="3" fill="#89b4fa" fill-opacity="0.22" stroke="#89b4fa" stroke-width="1.5"/>
+<text x="378" y="229" fill="#a6adc8">+10</text>
+<text x="410" y="229" fill="#cdd6f4">ln_Name</text>
+<text x="680" y="112" font-weight="bold" fill="#cdd6f4">last node</text>
+<rect x="680" y="120" width="230" height="30" rx="3" fill="#89b4fa" fill-opacity="0.22" stroke="#89b4fa" stroke-width="1.5"/>
+<text x="688" y="139" fill="#a6adc8">+0</text>
+<text x="720" y="139" fill="#cdd6f4">ln_Succ</text>
+<rect x="680" y="150" width="230" height="30" rx="3" fill="#89b4fa" fill-opacity="0.22" stroke="#89b4fa" stroke-width="1.5"/>
+<text x="688" y="169" fill="#a6adc8">+4</text>
+<text x="720" y="169" fill="#cdd6f4">ln_Pred</text>
+<rect x="680" y="180" width="230" height="30" rx="3" fill="#89b4fa" fill-opacity="0.22" stroke="#89b4fa" stroke-width="1.5"/>
+<text x="688" y="199" fill="#a6adc8">+8</text>
+<text x="720" y="199" fill="#cdd6f4">ln_Type, ln_Pri</text>
+<rect x="680" y="210" width="230" height="30" rx="3" fill="#89b4fa" fill-opacity="0.22" stroke="#89b4fa" stroke-width="1.5"/>
+<text x="688" y="229" fill="#a6adc8">+10</text>
+<text x="720" y="229" fill="#cdd6f4">ln_Name</text>
+<path d="M270,132 L368,132" fill="none" stroke="#a6e3a1" stroke-width="1.8" marker-end="url(#aa6e3a1)"/>
+<path d="M600,132 L678,132" fill="none" stroke="#a6e3a1" stroke-width="1.8" marker-end="url(#aa6e3a1)"/>
+<path d="M910,138 L930,138 L930,80 L340,80 L340,170 L273,170" fill="none" stroke="#a6e3a1" stroke-width="1.8" marker-end="url(#aa6e3a1)"/>
+<path d="M370,165 L340,165 L340,144 L273,144" fill="none" stroke="#f9e2af" stroke-width="1.8" marker-end="url(#af9e2af)"/>
+<path d="M680,165 L603,144" fill="none" stroke="#f9e2af" stroke-width="1.8" marker-end="url(#af9e2af)"/>
+<path d="M270,195 L310,195 L310,270 L795,270 L795,243" fill="none" stroke="#f9e2af" stroke-width="1.8" marker-end="url(#af9e2af)"/>
+<text x="600" y="72" text-anchor="middle" fill="#a6e3a1">ln_Succ of the last node = address of lh_Tail, list + 4</text>
+<text x="600" y="288" text-anchor="middle" fill="#f9e2af">lh_TailPred = address of the last node</text>
+<text x="40" y="342" font-weight="bold" fill="#cdd6f4">empty list</text>
+<rect x="40" y="350" width="230" height="30" rx="3" fill="#a6e3a1" fill-opacity="0.22" stroke="#a6e3a1" stroke-width="1.5"/>
+<text x="48" y="369" fill="#a6adc8">+0</text>
+<text x="80" y="369" fill="#cdd6f4">lh_Head</text>
+<text x="262" y="369" text-anchor="end" fill="#a6adc8">= list + 4</text>
+<rect x="40" y="380" width="230" height="30" rx="3" fill="#f38ba8" fill-opacity="0.22" stroke="#f38ba8" stroke-width="1.5"/>
+<text x="48" y="399" fill="#a6adc8">+4</text>
+<text x="80" y="399" fill="#cdd6f4">lh_Tail</text>
+<text x="262" y="399" text-anchor="end" fill="#a6adc8">0</text>
+<rect x="40" y="410" width="230" height="30" rx="3" fill="#f9e2af" fill-opacity="0.22" stroke="#f9e2af" stroke-width="1.5"/>
+<text x="48" y="429" fill="#a6adc8">+8</text>
+<text x="80" y="429" fill="#cdd6f4">lh_TailPred</text>
+<text x="262" y="429" text-anchor="end" fill="#a6adc8">= list</text>
+<text x="330" y="369" fill="#a6e3a1">green: forward pointers, ln_Succ and lh_Head</text>
+<text x="330" y="399" fill="#f9e2af">yellow: backward pointers, ln_Pred and lh_TailPred</text>
+<text x="330" y="429" fill="#a6adc8">IsListEmpty(): lh_TailPred points to the list itself</text>
+</svg>

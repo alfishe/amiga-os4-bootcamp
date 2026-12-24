@@ -277,6 +277,30 @@ Two kinds exist, and they behave differently at every point:[^links]
 | `ed->Link` | the name of the target, no path | the stored path |
 | `FileSize` | size of the file; on `RAM:` −1 since ram-handler 54.24 | −1 |
 
+The second row of the table, who resolves the link, decides most of the others. A soft link costs a round trip back to DOS, and its target may be on another volume:
+
+```mermaid
+sequenceDiagram
+    participant P as Program
+    participant D as dos.library
+    participant F as File system<br/>of the link
+    participant T as File system<br/>of the target
+    Note over P,T: hard link
+    P->>D: Open() with the name of the link
+    D->>F: open
+    F->>F: resolves the link itself
+    F-->>D: file handle of the object
+    D-->>P: file handle
+    Note over P,T: soft link
+    P->>D: Open() with the name of the link
+    D->>F: open
+    F-->>D: ERROR_IS_SOFT_LINK
+    D->>D: take the stored path
+    D->>T: open the stored path
+    T-->>D: file handle, or an error if the link is broken
+    D-->>P: result
+```
+
 The [File System Catalog](filesystem_catalog.md) says which file systems support them. In a scan of a test directory on `RAM:` (ram-handler 53.172) they look like this:
 
 ```text
@@ -351,6 +375,25 @@ The first two rows look alike and are not. For the same lock the two families re
 ### Multi-Assigns Hide Entries
 
 On an installation with MUI, `LIBS:` can consist of two directories, `ADH0:Libs` and `ADH0:MUI/Libs`. `Open("LIBS:x")` and `Lock("LIBS:x")` look into both, in order, so a program finds `muimaster.library` in the second. But `Lock("LIBS:")`, or a scan of `"LIBS:"`, sees **only the first**: 79 entries, all from `ADH0:Libs`. `Rename()` and `MakeLink()` use only the first as well.
+
+Which call reaches which part of the assign:
+
+```mermaid
+flowchart LR
+    O["Open() and Lock()<br/>of a name inside LIBS:"] --> A1
+    O -->|"not found in the first"| A2
+    L["Lock() of LIBS: itself, a scan,<br/>Rename(), MakeLink()"] --> A1
+    M["MatchFirst() with<br/>APF_MultiAssigns"] --> A1
+    M --> A2
+    G["GetDeviceProcFlags()<br/>in a loop"] --> A1
+    G --> A2
+    subgraph ASSIGN["LIBS: as a multi-assign"]
+        A1["first part<br/>ADH0:Libs"]
+        A2["second part<br/>ADH0:MUI/Libs"]
+    end
+```
+
+*Count the arrows into the second part: three kinds of calls reach it, and the plain directory functions are not among them.*
 
 `MatchFirst("LIBS:mui#?")` finds nothing either, unless you pass `ADO_Flags, APF_MultiAssigns` to `AllocDosObjectTags()`; then it searches all parts, and three matches appear.[^multi]
 

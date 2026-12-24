@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 980 330" font-family="'Menlo','Consolas','Courier New',monospace" font-size="12">
+<title>When two damaged rectangles become one</title>
+<desc>Three pairs of rectangles to scale. A small pair is merged because its surrounding rectangle has no more than 16,384 pixels; a large pair because the surrounding rectangle has no more than 1.5 times the pixels of both; a pair at opposite edges stays two rectangles.</desc>
+<defs>
+<marker id="at2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#cdd6f4"/></marker>
+<marker id="at" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#a6adc8"/></marker>
+<marker id="ay" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#f9e2af"/></marker>
+<marker id="ag" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#a6e3a1"/></marker>
+<marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#f38ba8"/></marker>
+<marker id="ab" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#89b4fa"/></marker>
+<marker id="as" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#89dceb"/></marker>
+<marker id="am" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#cba6f7"/></marker>
+<marker id="ap" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#fab387"/></marker>
+<marker id="ak" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#94e2d5"/></marker>
+</defs>
+<rect x="0" y="0" width="980" height="330" rx="6" fill="#1e1e2e"/>
+<text x="490.0" y="30.0" font-size="15" font-weight="bold" text-anchor="middle" fill="#cdd6f4">Merging in the damage list: three pairs, to scale</text>
+<rect x="20.0" y="50.0" width="304.0" height="262.0" rx="4" fill="#313244" stroke="#585b70" stroke-width="1"/>
+<text x="34.0" y="74.0" font-size="12" font-weight="bold" fill="#cdd6f4">a) small and close</text>
+<rect x="42.0" y="96.0" width="74.4" height="62.0" rx="0" fill="none" stroke="#a6e3a1" stroke-width="1.5"/>
+<rect x="48.2" y="102.2" width="24.8" height="18.6" rx="0" fill="#f9e2af" fill-opacity="0.35" stroke="#f9e2af" stroke-width="1"/>
+<rect x="85.4" y="133.2" width="31.0" height="24.8" rx="0" fill="#f9e2af" fill-opacity="0.35" stroke="#f9e2af" stroke-width="1"/>
+<rect x="192.0" y="96.0" width="79.4" height="79.4" rx="0" fill="none" stroke="#a6adc8" stroke-width="1" stroke-dasharray="3,3"/>
+<text x="231.7" y="190.4" font-size="11" text-anchor="middle" fill="#a6adc8">128 × 128</text>
+<text x="231.7" y="205.4" font-size="11" text-anchor="middle" fill="#a6adc8">= 16,384</text>
+<text x="34.0" y="252.0" font-size="11" fill="#a6adc8">surrounding: 120 × 100 = 12,000</text>
+<text x="34.0" y="270.0" font-size="11" font-weight="bold" fill="#a6e3a1">at most 16,384: merged</text>
+<rect x="338.0" y="50.0" width="304.0" height="262.0" rx="4" fill="#313244" stroke="#585b70" stroke-width="1"/>
+<text x="352.0" y="74.0" font-size="12" font-weight="bold" fill="#cdd6f4">b) large neighbors</text>
+<rect x="360.0" y="96.0" width="223.2" height="74.4" rx="0" fill="none" stroke="#a6e3a1" stroke-width="1.5"/>
+<rect x="360.0" y="96.0" width="124.0" height="62.0" rx="0" fill="#f9e2af" fill-opacity="0.35" stroke="#f9e2af" stroke-width="1"/>
+<rect x="490.2" y="108.4" width="93.0" height="62.0" rx="0" fill="#f9e2af" fill-opacity="0.35" stroke="#f9e2af" stroke-width="1"/>
+<text x="352.0" y="252.0" font-size="11" fill="#a6adc8">surrounding: 360 × 120 = 43,200</text>
+<text x="352.0" y="270.0" font-size="11" fill="#a6adc8">both: 20,000 + 15,000 = 35,000</text>
+<text x="352.0" y="288.0" font-size="11" font-weight="bold" fill="#a6e3a1">at most 1.5 × 35,000: merged</text>
+<rect x="656.0" y="50.0" width="304.0" height="262.0" rx="4" fill="#313244" stroke="#585b70" stroke-width="1"/>
+<text x="670.0" y="74.0" font-size="12" font-weight="bold" fill="#cdd6f4">c) far apart</text>
+<rect x="678.0" y="96.0" width="260.4" height="37.2" rx="0" fill="none" stroke="#f38ba8" stroke-width="1.5" stroke-dasharray="5,4"/>
+<rect x="678.0" y="96.0" width="37.2" height="24.8" rx="0" fill="#f9e2af" fill-opacity="0.35" stroke="#f9e2af" stroke-width="1"/>
+<rect x="901.2" y="108.4" width="37.2" height="24.8" rx="0" fill="#f9e2af" fill-opacity="0.35" stroke="#f9e2af" stroke-width="1"/>
+<text x="670.0" y="252.0" font-size="11" fill="#a6adc8">surrounding: 420 × 60 = 25,200</text>
+<text x="670.0" y="270.0" font-size="11" fill="#a6adc8">both: 2,400 + 2,400 = 4,800</text>
+<text x="670.0" y="288.0" font-size="11" font-weight="bold" fill="#f38ba8">above both limits: two rectangles</text>
+</svg>

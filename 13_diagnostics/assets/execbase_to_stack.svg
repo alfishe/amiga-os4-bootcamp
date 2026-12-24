@@ -1,0 +1,103 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 980 470" font-family="'Menlo','Consolas','Courier New',monospace" font-size="12">
+<title>From physical address 4 to the return addresses of a sleeping task</title>
+<desc>The longword at physical address 4 is ExecBase. At offset 420 of ExecBase is the list TaskWait. Each task node begins with ln_Succ, which leads to the next task. The task holds tc_SigWait at offset 22 and the stack pointer tc_SPReg at offset 54. Each stack frame begins with a pointer to the frame of the caller, and the return address stands at offset 4 of that frame.</desc>
+<defs>
+<marker id="a89b4fa" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#89b4fa"/></marker>
+<marker id="aa6e3a1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#a6e3a1"/></marker>
+<marker id="af9e2af" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#f9e2af"/></marker>
+<marker id="afab387" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#fab387"/></marker>
+</defs>
+<rect x="0" y="0" width="980" height="470" rx="6" fill="#1e1e2e"/>
+<text x="490" y="28" fill="#cdd6f4" text-anchor="middle" font-size="15" font-weight="bold">Four hops from address 4 to "where does input.device sleep?"</text>
+<rect x="20" y="48" width="180" height="356" rx="5" fill="#313244" stroke="#585b70" stroke-width="1"/>
+<text x="32" y="68" fill="#cdd6f4" font-size="13" font-weight="bold">Physical memory</text>
+<rect x="32" y="78" width="156" height="26" rx="0" fill="#f9e2af" fill-opacity="0.3" stroke="#f9e2af" stroke-width="1.5"/>
+<text x="40" y="95" fill="#a6adc8" font-size="11">4</text>
+<text x="80" y="95" fill="#cdd6f4" font-size="11" font-weight="bold">ExecBase</text>
+<text x="32" y="124" fill="#cdd6f4" font-size="11">= 0x022E7CB2</text>
+<text x="32" y="148" fill="#a6adc8" font-size="11">read with xp</text>
+<rect x="220" y="48" width="220" height="356" rx="5" fill="#313244" stroke="#585b70" stroke-width="1"/>
+<text x="232" y="68" fill="#cdd6f4" font-size="13" font-weight="bold">ExecBase</text>
+<text x="232" y="88" fill="#a6adc8" font-size="11">at 0x022E7CB2</text>
+<rect x="232" y="104" width="196" height="26" rx="0" fill="#585b70" fill-opacity="0.12" stroke="#585b70" stroke-width="1"/>
+<text x="240" y="121" fill="#a6adc8" font-size="11">+276</text>
+<text x="280" y="121" fill="#cdd6f4" font-size="11">ThisTask</text>
+<rect x="232" y="130" width="196" height="26" rx="0" fill="#585b70" fill-opacity="0.12" stroke="#585b70" stroke-width="1"/>
+<text x="240" y="147" fill="#a6adc8" font-size="11">+406</text>
+<text x="280" y="147" fill="#cdd6f4" font-size="11">TaskReady</text>
+<text x="420" y="147" fill="#a6adc8" text-anchor="end" font-size="11">list</text>
+<rect x="232" y="156" width="196" height="26" rx="0" fill="#89b4fa" fill-opacity="0.3" stroke="#89b4fa" stroke-width="1.5"/>
+<text x="240" y="173" fill="#a6adc8" font-size="11">+420</text>
+<text x="280" y="173" fill="#cdd6f4" font-size="11" font-weight="bold">TaskWait</text>
+<text x="420" y="173" fill="#a6adc8" text-anchor="end" font-size="11">list</text>
+<text x="232" y="204" fill="#a6adc8" font-size="11">A crashed or suspended</text>
+<text x="232" y="219" fill="#a6adc8" font-size="11">task is in neither list.</text>
+<rect x="460" y="48" width="250" height="356" rx="5" fill="#313244" stroke="#585b70" stroke-width="1"/>
+<text x="472" y="68" fill="#cdd6f4" font-size="13" font-weight="bold">struct Task</text>
+<text x="472" y="88" fill="#a6adc8" font-size="11">at 0x6FF3A540, input.device</text>
+<rect x="472" y="104" width="226" height="26" rx="0" fill="#585b70" fill-opacity="0.12" stroke="#585b70" stroke-width="1"/>
+<text x="480" y="121" fill="#a6adc8" font-size="11">+0</text>
+<text x="520" y="121" fill="#cdd6f4" font-size="11">ln_Succ</text>
+<text x="690" y="121" fill="#a6adc8" text-anchor="end" font-size="11">next task</text>
+<rect x="472" y="130" width="226" height="26" rx="0" fill="#585b70" fill-opacity="0.12" stroke="#585b70" stroke-width="1"/>
+<text x="480" y="147" fill="#a6adc8" font-size="11">+10</text>
+<text x="520" y="147" fill="#cdd6f4" font-size="11">ln_Name</text>
+<rect x="472" y="156" width="226" height="26" rx="0" fill="#585b70" fill-opacity="0.12" stroke="#585b70" stroke-width="1"/>
+<text x="480" y="173" fill="#a6adc8" font-size="11">+15</text>
+<text x="520" y="173" fill="#cdd6f4" font-size="11">tc_State</text>
+<text x="690" y="173" fill="#a6adc8" text-anchor="end" font-size="11">4 = waiting</text>
+<rect x="472" y="182" width="226" height="26" rx="0" fill="#a6e3a1" fill-opacity="0.3" stroke="#a6e3a1" stroke-width="1.5"/>
+<text x="480" y="199" fill="#a6adc8" font-size="11">+22</text>
+<text x="520" y="199" fill="#cdd6f4" font-size="11" font-weight="bold">tc_SigWait</text>
+<text x="690" y="199" fill="#a6adc8" text-anchor="end" font-size="11">80000000</text>
+<rect x="472" y="208" width="226" height="26" rx="0" fill="#585b70" fill-opacity="0.12" stroke="#585b70" stroke-width="1"/>
+<text x="480" y="225" fill="#a6adc8" font-size="11">+26</text>
+<text x="520" y="225" fill="#cdd6f4" font-size="11">tc_SigRecvd</text>
+<text x="690" y="225" fill="#a6adc8" text-anchor="end" font-size="11">00000000</text>
+<rect x="472" y="234" width="226" height="26" rx="0" fill="#a6e3a1" fill-opacity="0.3" stroke="#a6e3a1" stroke-width="1.5"/>
+<text x="480" y="251" fill="#a6adc8" font-size="11">+54</text>
+<text x="520" y="251" fill="#cdd6f4" font-size="11" font-weight="bold">tc_SPReg</text>
+<rect x="472" y="260" width="226" height="26" rx="0" fill="#585b70" fill-opacity="0.12" stroke="#585b70" stroke-width="1"/>
+<text x="480" y="277" fill="#a6adc8" font-size="11">+58</text>
+<text x="520" y="277" fill="#cdd6f4" font-size="11">tc_SPLower</text>
+<rect x="472" y="286" width="226" height="26" rx="0" fill="#585b70" fill-opacity="0.12" stroke="#585b70" stroke-width="1"/>
+<text x="480" y="303" fill="#a6adc8" font-size="11">+62</text>
+<text x="520" y="303" fill="#cdd6f4" font-size="11">tc_SPUpper</text>
+<text x="472" y="334" fill="#a6adc8" font-size="11">ln_Succ = 0 ends the list.</text>
+<text x="472" y="354" fill="#a6adc8" font-size="11">tc_SigWait 00000010 alone:</text>
+<text x="472" y="369" fill="#a6adc8" font-size="11">the task waits for a</text>
+<text x="472" y="384" fill="#a6adc8" font-size="11">semaphore or mutex.</text>
+<rect x="730" y="48" width="230" height="356" rx="5" fill="#313244" stroke="#585b70" stroke-width="1"/>
+<text x="742" y="68" fill="#cdd6f4" font-size="13" font-weight="bold">Stack of the task</text>
+<text x="742" y="88" fill="#a6adc8" font-size="11">frames, lowest address first</text>
+<rect x="742" y="104" width="150" height="26" rx="0" fill="#fab387" fill-opacity="0.3" stroke="#fab387" stroke-width="1.5"/>
+<text x="750" y="121" fill="#a6adc8" font-size="11">+0</text>
+<text x="790" y="121" fill="#cdd6f4" font-size="11" font-weight="bold">back chain</text>
+<rect x="742" y="130" width="150" height="26" rx="0" fill="#585b70" fill-opacity="0.12" stroke="#585b70" stroke-width="1"/>
+<text x="750" y="147" fill="#a6adc8" font-size="11">+4</text>
+<text x="790" y="147" fill="#cdd6f4" font-size="11">(unused)</text>
+<rect x="742" y="188" width="150" height="26" rx="0" fill="#fab387" fill-opacity="0.3" stroke="#fab387" stroke-width="1.5"/>
+<text x="750" y="205" fill="#a6adc8" font-size="11">+0</text>
+<text x="790" y="205" fill="#cdd6f4" font-size="11" font-weight="bold">back chain</text>
+<rect x="742" y="214" width="150" height="26" rx="0" fill="#585b70" fill-opacity="0.12" stroke="#585b70" stroke-width="1"/>
+<text x="750" y="231" fill="#a6adc8" font-size="11">+4</text>
+<text x="790" y="231" fill="#cdd6f4" font-size="11">019CA508</text>
+<rect x="742" y="272" width="150" height="26" rx="0" fill="#fab387" fill-opacity="0.3" stroke="#fab387" stroke-width="1.5"/>
+<text x="750" y="289" fill="#a6adc8" font-size="11">+0</text>
+<text x="790" y="289" fill="#cdd6f4" font-size="11" font-weight="bold">back chain</text>
+<rect x="742" y="298" width="150" height="26" rx="0" fill="#585b70" fill-opacity="0.12" stroke="#585b70" stroke-width="1"/>
+<text x="750" y="315" fill="#a6adc8" font-size="11">+4</text>
+<text x="790" y="315" fill="#cdd6f4" font-size="11">01828FCC</text>
+<text x="742" y="176" fill="#a6adc8" font-size="11">frame of the caller</text>
+<text x="742" y="260" fill="#a6adc8" font-size="11">frame of its caller</text>
+<text x="742" y="346" fill="#a6adc8" font-size="11">The value at +4 of a frame</text>
+<text x="742" y="361" fill="#a6adc8" font-size="11">is the return address into</text>
+<text x="742" y="376" fill="#a6adc8" font-size="11">the function that owns it.</text>
+<polyline points="894,117 930,117 930,201 896,201" fill="none" stroke="#fab387" stroke-width="2" marker-end="url(#afab387)"/>
+<polyline points="894,201 930,201 930,285 896,285" fill="none" stroke="#fab387" stroke-width="2" marker-end="url(#afab387)"/>
+<polyline points="190,91 229,91" fill="none" stroke="#f9e2af" stroke-width="2" marker-end="url(#af9e2af)"/>
+<polyline points="430,169 446,169 446,117 469,117" fill="none" stroke="#89b4fa" stroke-width="2" marker-end="url(#a89b4fa)"/>
+<polyline points="700,247 718,247 718,117 739,117" fill="none" stroke="#a6e3a1" stroke-width="2" marker-end="url(#aa6e3a1)"/>
+<text x="20" y="430" fill="#a6adc8" font-size="11">All pointers after the first are virtual addresses: translate each through the page table, or let os4probe.py do it.</text>
+<text x="20" y="448" fill="#a6adc8" font-size="11">Values of the emulated X5000 with exec 53.89; offsets from exec/execbase.h and exec/tasks.h. Not to scale.</text>
+</svg>

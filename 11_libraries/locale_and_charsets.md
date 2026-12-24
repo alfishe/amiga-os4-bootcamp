@@ -76,6 +76,10 @@ The number is the *MIBenum* of the IANA registry, a copy of which is in `L:CharS
 | 111 | ISO-8859-15 | like 4 with the euro sign |
 | 2104 | Amiga-1251 | Russian |
 
+<img src="assets/charset_bytes.svg" width="860" alt="Matrix of four characters and three character sets: o with diaeresis is F6 in ISO-8859-1 and ISO-8859-15 and C3 B6 in UTF-8; the euro sign is missing in ISO-8859-1, A4 in ISO-8859-15 and E2 82 AC in UTF-8; the currency sign is A4 in ISO-8859-1, missing in ISO-8859-15 and C2 A4 in UTF-8; a CJK character exists only in UTF-8, as E6 97 A5">
+
+*Read it by columns for the cost of a conversion: a red cell is a character that gets lost, and a row with different bytes is a text that looks wrong when the set is assumed and not known.*[^bytes]
+
 `ObtainCharsetInfo()` of diskfont.library translates between number, name and Unicode table. It knows 258 sets by name, but `L:CharSets` contains only 34 tables, and without a table a set can neither be converted nor used for a font.
 
 Not every language can be served this way, as the developers themselves say. The default set must be an 8-bit set whose positions 0 to 160 are those of ISO-8859-1. Languages that need more than the remaining 95 characters, such as Chinese or Japanese, are excluded, and so are right-to-left writing and combining characters.[^sets]
@@ -93,6 +97,23 @@ A catalog is a file in the Interchange File Format (IFF, type `CTLG`) with numbe
 3. Otherwise search `PROGDIR:Catalogs/<language>/<name>`, then `LOCALE:Catalogs/<language>/<name>`, then the same with the additions for UTF-8 and ASCII variants, then under the old name of the language ("deutsch" for "german").
 4. Compare the version with `OC_Version`. It must be **equal**; 0, the default, accepts every version.
 5. Convert the strings to the wanted character set. What does not exist there becomes `?`.
+
+```mermaid
+flowchart TD
+    A["OpenCatalog(NULL, name, tags)"] --> L["Next language: OC_Language first,<br/>then the list of the user"]
+    L --> B{"Equal to OC_BuiltInLanguage,<br/>and no OC_PreferExternal?"}
+    B -->|"yes"| N1["NULL: the built-in<br/>strings are right"]
+    B -->|"no"| S{"File found? PROGDIR:Catalogs, LOCALE:Catalogs,<br/>UTF-8 and ASCII variants, old language name"}
+    S -->|"no"| M{"More languages?"}
+    M -->|"yes"| L
+    M -->|"no"| N2["NULL, IoErr() 205"]
+    S -->|"yes"| V{"OC_Version 0,<br/>or equal to the file?"}
+    V -->|"no"| N3["Not accepted:<br/>NULL in our test"]
+    V -->|"yes"| C["Convert the strings to the wanted set,<br/>missing characters become ?"]
+    C --> OK["Catalog, cat_CodeSet<br/>is the set of the strings"]
+```
+
+*Three of the four ends are NULL, and none of them is an error of your program.*
 
 NULL is a normal result. A user whose language is "english-british" gets it whenever there is no such catalog, with `IoErr()` 205. Pass the NULL on: `GetCatalogStr(NULL, id, default)` returns the default.
 
@@ -238,6 +259,19 @@ For Unicode text beyond one set there is no system function. A program would hav
 ## Complete Example: UTF-8 at the Border
 
 Everything that leaves the machine, by network, JSON or XML, should be UTF-8. The example opens a system catalog and converts a string to UTF-8. Then it converts incoming UTF-8 to the system set and counts what was lost. All library bases come from `-lauto`; the C compiler must not touch the bytes, so they are written as escapes.
+
+```mermaid
+flowchart LR
+    U1["UTF-8 from outside:<br/>network, JSON, XML"] --> DEC["UTF8Decode():<br/>one Unicode value<br/>for each character"]
+    DEC --> FIND["search the value in the table;<br/>not found: ? and count it"]
+    FIND --> T1["8-bit text for gadgets,<br/>Text(), file names"]
+    TAB["ObtainCharsetInfo(DFCS_NUMBER, n,<br/>DFCS_MAPTABLE):<br/>256 Unicode values"] --> FIND
+    TAB --> ENC
+    T2["8-bit text of the system:<br/>catalog strings, user input"] --> ENC["UTF8Encode(table[byte])"]
+    ENC --> U2["UTF-8 to outside"]
+```
+
+*The two directions of the example below. Outward nothing can be lost, inward everything that the table does not contain.*
 
 ```c
 #include <stdio.h>
@@ -475,3 +509,4 @@ The conversion of built-in strings to UTF-8, announced for V52.2, uses the same 
 [^example]: Run on the emulated X5000.
 [^pitfalls]: `locale.doc/GetCatalogStr`. The unchanged default string of the next paragraph was observed; the recommendation is in `Localization.doc`.
 [^complocale]: 3.x: `locale.doc`, `diskfont.doc`, `libraries/locale.h` and the release notes of locale.library in the [NDK 3.2](https://aminet.net/dev/misc/NDK3.2.lha). The autodoc there describes character set numbers since V46, but the release notes say that 46.8 has them switched off. Linux: [utf-8(7)](https://man7.org/linux/man-pages/man7/utf-8.7.html), [locale(7)](https://man7.org/linux/man-pages/man7/locale.7.html), [gettext(3)](https://man7.org/linux/man-pages/man3/gettext.3.html), [strcoll(3)](https://man7.org/linux/man-pages/man3/strcoll.3.html), [iconv(3)](https://man7.org/linux/man-pages/man3/iconv.3.html). Windows: [Unicode](https://learn.microsoft.com/en-us/windows/win32/intl/unicode), [string resources](https://learn.microsoft.com/en-us/windows/win32/menurc/stringtable-resource), [user interface languages](https://learn.microsoft.com/en-us/windows/win32/intl/user-interface-language-management), [`CompareStringEx()`](https://learn.microsoft.com/en-us/windows/win32/api/stringapiset/nf-stringapiset-comparestringex), [`MultiByteToWideChar()`](https://learn.microsoft.com/en-us/windows/win32/api/stringapiset/nf-stringapiset-multibytetowidechar).
+[^bytes]: Byte values computed from the published tables of ISO-8859-1, ISO-8859-15 and UTF-8. The euro sign as `A4` in set 111 and the `?` for missing characters were also seen in the catalog test under [What a Conversion Loses](#what-a-conversion-loses).

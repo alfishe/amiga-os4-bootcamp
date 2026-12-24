@@ -42,6 +42,35 @@ G3 and G4 are the usual names of the processor families 7xx and 74xx. The sectio
 
 The machine type is the number that `GetMachineInfoTags()` returns.[^table] The header has one more, type 8, `MACHINETYPE_CHUNYE`, with the comment "Code name, subject to change". Which board this was is not documented, and no product of this name was found.
 
+### Three Board Designs
+
+Seen from the processor, the rows of the table are three designs. They decide where a driver finds its hardware: behind the bus of a Classic Amiga, on PCI behind two bridge chips, or inside the processor chip itself.
+
+```mermaid
+flowchart TB
+    subgraph CL["Classic Amiga with a PowerPC card: Blizzard PPC, CyberStorm PPC"]
+        direction LR
+        K["68k CPU:<br/>starts the machine"] --- CB["Bus of the card"]
+        PP["603e or 604e:<br/>runs AmigaOS 4"] --- CB
+        CB --- CC["Amiga mainboard:<br/>custom chips, Zorro slots"]
+    end
+    subgraph BR["CPU with two bridge chips: AmigaOne SE, XE, Micro-A1, Pegasos II"]
+        direction LR
+        G["G3 or G4"] --- NB["North bridge:<br/>Articia S (AmigaOne),<br/>MV64361 (Pegasos II)"]
+        NB --- SB["South bridge:<br/>VIA 686B (AmigaOne),<br/>VIA VT8231 (Pegasos II)"]
+        NB --- SL["AGP and PCI slots;<br/>Micro-A1: Radeon 7000 on the board,<br/>one PCI slot"]
+    end
+    subgraph SO["System-on-chip: Sam440ep, Sam460ex, X5000, A1222"]
+        direction LR
+        S["SoC: 440EP, 460EX,<br/>P5020, P5040 or P1022<br/>cores and most controllers"] --- PS["PCI or PCI Express slots"]
+        S --- OB["On-board ports"]
+    end
+    CL ~~~ BR
+    BR ~~~ SO
+```
+
+*The X1000 is not in the picture: the sources used here name its processor and its slots, but not the chips between them. The X5000 is drawn in detail in [AmigaOne X5000](../01_hardware/amigaone_x5000.md#what-is-on-the-board), a Classic Amiga in [Classic PowerPC Cards](../01_hardware/classic_powerpc.md#what-is-in-the-machine).*
+
 ### Classic Amigas with PowerPC Cards
 
 The PowerPC came to the Amiga years before AmigaOS 4 did. The company phase5 sold accelerator boards with two CPUs, a 68040 or 68060 and a PowerPC. The CyberStorm PPC with a 604e, for the Amiga 3000 and 4000, was announced on 25 February 1997 and was shipping by the end of September. The Blizzard PPC with a 603e, for the Amiga 1200, followed; a hardware database dates it 1998. For both there were graphics boards from the same company, the BlizzardVision PPC and the CyberVision PPC, the latter advertised from April 1997 and dated 1998 as well.[^phase5]

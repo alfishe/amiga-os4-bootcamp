@@ -127,6 +127,32 @@ typedef struct IClass
 
 The BOOPSI structures use 2-byte packing, a heritage of the 68k: `sizeof(struct GadgetInfo)` is 58, `sizeof(Class)` is 52. Include the SDK headers. Copying the declarations without their `#pragma pack(2)` gives wrong offsets, without a warning.
 
+### Creation and Disposal
+
+Creation and disposal run through the same chain in opposite order. The superclass comes first when the object is made, because your data lie inside memory that only rootclass allocates, and last when it is disposed, because rootclass frees that memory:[^chain]
+
+```mermaid
+sequenceDiagram
+    participant P as Program
+    participant M as Your dispatcher
+    participant G as gadgetclass
+    participant R as rootclass
+    P->>M: NewObject(): OM_NEW
+    M->>G: IDoSuperMethodA(), first
+    G->>R: OM_NEW
+    R-->>G: memory for the whole object
+    G-->>M: object, or 0
+    M->>M: INST_DATA(): fill in own data
+    M-->>P: object
+    P->>M: DisposeObject(): OM_DISPOSE
+    M->>M: free what OM_NEW allocated
+    M->>G: IDoSuperMethodA(), last
+    G->>R: OM_DISPOSE
+    R-->>P: object memory is freed
+```
+
+*For a direct subclass of gadgetclass. The meter of the [example](#example-a-meter) allocates nothing in `OM_NEW`, so it has no `OM_DISPOSE` case at all.*
+
 ### Never Call h_Entry Yourself
 
 `h_Entry` may point to PowerPC or to 68k code; `CallHookPkt()` and the `IDoMethod()` family find out which. The classes built into Intuition still show a **68k-callable** address there, the same for all of them, and keep the native function in `h_SubEntry`. A disk class such as button.gadget has a native `h_Entry`.[^entry]
@@ -159,6 +185,34 @@ With a built-in superclass, a call through a C function pointer would make the p
 | `GM_GOACTIVE`, `GM_HANDLEINPUT`, `GM_GOINACTIVE` | the user can operate it | `GMR_MEACTIVE`, or `GMR_NOREUSE` with `GMR_VERIFY` |
 
 `GM_EXTENT` (V51) tells Intuition which pixels the gadget will certainly redraw. Intuition then skips erasing them, and resizing does not flicker. The rule is strict: answer only if the object is of exactly your class, or if `GPEF_ALLOWSUPER` is set. A subclass might draw less than you promise.[^methods]
+
+### From the Click to the Message
+
+The three input methods of the last row form a small state machine, and the return value of your method is what moves it:[^inputstates]
+
+```mermaid
+stateDiagram-v2
+    state "Not active" as Idle
+    state "Hit: GM_GOACTIVE is sent" as Hit
+    state "Active: each input event arrives as GM_HANDLEINPUT, and GMR_MEACTIVE keeps the gadget here" as Active
+    state "GM_GOINACTIVE is sent" as Leave
+    [*] --> Idle
+    Idle --> Hit: click, GM_HITTEST returns GMR_GADGETHIT
+    Hit --> Active: GMR_MEACTIVE
+    Hit --> Idle: GMR_NOREUSE
+    Active --> Leave: another return value, or Intuition aborts with gpgi_Abort 1
+    Leave --> Idle
+```
+
+The return value that ends the active state also says what happens to the event that caused it:
+
+| Return value | The event | Then |
+|---|---|---|
+| `GMR_NOREUSE` | is thrown away | — |
+| `GMR_REUSE` | is processed again by Intuition, for example as a click on another gadget | — |
+| `GMR_NEXTACTIVE`, `GMR_PREVACTIVE` | is thrown away | Intuition tries to activate the next or previous gadget with `GA_TabCycle` |
+
+Any of the return values that end the active state can be combined with `GMR_VERIFY`. Intuition then sends `IDCMP_GADGETUP` to the window, with the lower 16 bits of `*gpi_Termination` as its code. Intuition aborts an active gadget, for example, when the user clicks into another window or the program removes the gadget. All of these calls run in the task of input.device, as the next section shows.
 
 ---
 
@@ -536,3 +590,5 @@ The comparison helps with the ideas.[^others] The last line is where habits from
 [^disk]: `intuition/classes.h`; the rules for freeing are in `intuition.doc/FreeClass`.
 [^rastport]: Documented in `gadget_gc.doc`.
 [^others]: GObject: [concepts](https://docs.gtk.org/gobject/concepts.html), [tutorial](https://docs.gtk.org/gobject/tutorial.html), [`notify`](https://docs.gtk.org/gobject/signal.Object.notify.html), and [threads in GTK](https://docs.gtk.org/gtk4/question_index.html). Qt: [meta-object system](https://doc.qt.io/qt-6/metaobjects.html), [signals and slots](https://doc.qt.io/qt-6/signalsandslots.html), [properties](https://doc.qt.io/qt-6/properties.html), [event handlers](https://doc.qt.io/qt-6/eventsandfilters.html), [threads](https://doc.qt.io/qt-6/threads-qobject.html). Cocoa: Apple, [messaging](https://developer.apple.com/library/archive/documentation/Cocoa/Conceptual/ObjCRuntimeGuide/Articles/ocrtHowMessagingWorks.html), [`super`](https://developer.apple.com/library/archive/documentation/Cocoa/Conceptual/ProgrammingWithObjectiveC/WorkingwithObjects/WorkingwithObjects.html), [properties](https://developer.apple.com/library/archive/documentation/Cocoa/Conceptual/ProgrammingWithObjectiveC/EncapsulatingData/EncapsulatingData.html), [key-value observing](https://developer.apple.com/library/archive/documentation/Cocoa/Conceptual/KeyValueObserving/KeyValueObserving.html), [thread safety](https://developer.apple.com/library/archive/documentation/Cocoa/Conceptual/Multithreading/ThreadSafetySummary/ThreadSafetySummary.html).
+[^chain]: `root_cl.doc`, `OM_NEW` and `OM_DISPOSE`: a class frees what it allocated itself and passes the message up, and rootclass frees the instance data.
+[^inputstates]: `gadget_gc.doc`, sections `GM_GOACTIVE`, `GM_HANDLEINPUT` and `GM_GOINACTIVE`.

@@ -12,6 +12,22 @@ This guide turns a program that compiles into one that other people can install.
 
 AmigaOS has no manifest file and no package manager in which a developer declares such things. The declarations are small conventions: two strings inside the program, a second file with the ending `.info` for the icon, and an LhA archive with a certain directory layout.
 
+Each convention has another reader, and none of them is the compiler:
+
+```mermaid
+flowchart LR
+    subgraph F["What you ship"]
+        P["hello<br/>the program"]
+        I["hello.info<br/>the icon"]
+        A["hello-1.2.lha<br/>one directory at the top"]
+    end
+    P -->|"$VER: string"| V["Version command,<br/>installers"]
+    P -->|"$STACK: string"| D["DOS, when the<br/>program is started"]
+    P -->|"section .__newlib_version"| S["startup code: is the installed<br/>newlib.library new enough?"]
+    I -->|"image, tool types,<br/>stack size"| W["Workbench"]
+    A -->|"unpacked by the user"| L["LhA on the Amiga"]
+```
+
 Leave them out, and no compiler message tells you. The `Version` command finds nothing in the program. Started from Workbench it has no icon, and `main()` receives `argc` 0. It needs a newer `newlib.library` than the user has, and says so only after the download. The project below has a check that stops a release that would not start on 4.1 FE.
 
 You should be able to compile a single file, see [Cross Compiling](cross_compiling.md), and know the basics of makefiles.
@@ -158,6 +174,24 @@ Build in the container:
 os4 make            # program, with a .debug file beside it
 os4 make dist       # check and archive
 ```
+
+The targets form one chain of files. The dotted arrows are the parts that are easy to forget: the makefile as a prerequisite, and the file with symbols that stays with you:
+
+```mermaid
+flowchart TD
+    SRC["src/*.c"] -->|"gcc -c with -mcrt=newlib,<br/>-DVERSION, -DREVISION<br/>and -DDATE"| OBJ["build/*.o and<br/>build/*.d (dependencies)"]
+    MK["Makefile"] -.->|"prerequisite: a new number<br/>rebuilds the objects"| OBJ
+    OBJ -->|"gcc links, -mcrt=newlib"| DBG["build/hello.debug<br/>with symbols"]
+    RT["chosen by -mcrt:<br/>startup code and<br/>libc.a of newlib"] --> DBG
+    AUTO["-lauto: constructors<br/>that open libraries<br/>before main()"] --> DBG
+    DBG -->|"strip"| EXE["build/hello<br/>same addresses,<br/>no symbols"]
+    DBG -.->|"keep for every release"| KEEP["your store of .debug files"]
+    EXE -->|"make check: objdump and<br/>tools/newlib_version.py"| CHK{"needs a newlib.library<br/>above MAX_NEWLIB?"}
+    CHK -->|"yes"| STOP["make dist stops"]
+    CHK -->|"no"| LHA["build/hello-1.2.lha<br/>with hello/hello and<br/>hello/README"]
+```
+
+`make all` ends at `build/hello`; only `make dist` runs the check and packs the archive. What the startup code and the stubs of `libc.a` do is described in [C Runtimes](c_runtimes.md#start-up).
 
 Reasons for the less obvious lines:
 

@@ -1,0 +1,68 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 650" font-family="'Menlo','Consolas','Courier New',monospace" font-size="12">
+<title>Two systems with the release name Final Edition Update 1</title>
+<desc>Left, a machine with the Final Edition of 2014 and the archive of FE Update 1; right, the X5000 disc of November 2016. Both report version.library 53.15 and the same release string. 56 program files and 133 files of MUI are identical. Eleven modules are newer on the X5000 disc, among them newlib 53.36 against 53.30 and usbsys 53.14 against 53.12. Five files exist only on the X5000 disc, six kinds of file only in the archive.</desc>
+<defs><marker id="acdd6f4" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#cdd6f4"/></marker><marker id="aa6adc8" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#a6adc8"/></marker><marker id="af9e2af" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#f9e2af"/></marker><marker id="aa6e3a1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#a6e3a1"/></marker><marker id="af38ba8" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#f38ba8"/></marker><marker id="a89b4fa" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#89b4fa"/></marker><marker id="a89dceb" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#89dceb"/></marker><marker id="acba6f7" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#cba6f7"/></marker><marker id="afab387" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#fab387"/></marker><marker id="a94e2d5" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#94e2d5"/></marker><marker id="a7f849c" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#7f849c"/></marker></defs>
+<rect x="0" y="0" width="1000" height="650" rx="6" fill="#1e1e2e"/>
+<text x="500" y="28" fill="#cdd6f4" text-anchor="middle" font-weight="bold" font-size="15">One release name, two sets of files</text>
+<rect x="16" y="44" width="968" height="590" rx="5" fill="#313244"/>
+<text x="256" y="68" fill="#fab387" text-anchor="middle" font-weight="bold">Final Edition (2014) + archive of FE Update 1</text>
+<text x="744" y="68" fill="#94e2d5" text-anchor="middle" font-weight="bold">X5000 disc of 28.11.2016</text>
+<text x="256" y="86" fill="#a6adc8" text-anchor="middle" font-size="11">Pegasos II, Sam440, Sam460, A1, X1000, Classic</text>
+<text x="744" y="86" fill="#a6adc8" text-anchor="middle" font-size="11">X5000 only; the archive has no X5000 kernel</text>
+<rect x="60" y="100" width="880" height="62" rx="5" fill="#a6e3a1" stroke="#a6e3a1" stroke-width="1.2" fill-opacity="0.16"/>
+<text x="500" y="120" fill="#a6e3a1" text-anchor="middle" font-weight="bold">identical, byte for byte: 56 program files and 133 files of MUI</text>
+<text x="500" y="137" fill="#a6adc8" text-anchor="middle" font-size="11">dos 53.158, graphics 54.226, intuition 54.26, elf 53.27, console, con-handler,</text>
+<text x="500" y="152" fill="#a6adc8" text-anchor="middle" font-size="11">massstorage 53.83, ram-handler, datatypes, locale, Warp3D</text>
+<rect x="60" y="172" width="880" height="42" rx="5" fill="#f9e2af" stroke="#f9e2af" stroke-width="1.2" fill-opacity="0.16"/>
+<text x="500" y="190" fill="#f9e2af" text-anchor="middle" font-weight="bold">same name and number, other bytes: version.library 53.15</text>
+<text x="256" y="206" fill="#a6adc8" text-anchor="middle" font-size="11">dated 28.12.2016</text>
+<text x="744" y="206" fill="#a6adc8" text-anchor="middle" font-size="11">dated 7.5.2016</text>
+<text x="500" y="240" fill="#cdd6f4" text-anchor="middle" font-weight="bold">newer on the X5000 disc</text>
+<text x="500" y="262" fill="#cdd6f4" text-anchor="middle" font-size="11">newlib</text>
+<text x="410" y="262" fill="#fab387" text-anchor="end" font-size="11">53.30 (12.2.2014)</text>
+<text x="590" y="262" fill="#94e2d5" font-size="11">53.36 (17.9.2016)</text>
+<text x="500" y="282" fill="#cdd6f4" text-anchor="middle" font-size="11">usbsys, usbresource</text>
+<text x="410" y="282" fill="#fab387" text-anchor="end" font-size="11">53.12 (15.9.2011)</text>
+<text x="590" y="282" fill="#94e2d5" font-size="11">53.14 (15.8.2015)</text>
+<text x="500" y="302" fill="#cdd6f4" text-anchor="middle" font-size="11">nonvolatile</text>
+<text x="410" y="302" fill="#fab387" text-anchor="end" font-size="11">53.5 (11.1.2012)</text>
+<text x="590" y="302" fill="#94e2d5" font-size="11">54.2 (26.8.2015)</text>
+<text x="500" y="322" fill="#cdd6f4" text-anchor="middle" font-size="11">keyboard.device</text>
+<text x="410" y="322" fill="#fab387" text-anchor="end" font-size="11">53.11</text>
+<text x="590" y="322" fill="#94e2d5" font-size="11">53.12</text>
+<text x="500" y="342" fill="#cdd6f4" text-anchor="middle" font-size="11">loader</text>
+<text x="410" y="342" fill="#fab387" text-anchor="end" font-size="11">53.5</text>
+<text x="590" y="342" fill="#94e2d5" font-size="11">53.8</text>
+<text x="500" y="362" fill="#cdd6f4" text-anchor="middle" font-size="11">RadeonHD.chip</text>
+<text x="410" y="362" fill="#fab387" text-anchor="end" font-size="11">0.61, Sam460ex disc only</text>
+<text x="590" y="362" fill="#94e2d5" font-size="11">0.65 (12.8.2016)</text>
+<text x="500" y="382" fill="#cdd6f4" text-anchor="middle" font-size="11">IPrefs</text>
+<text x="410" y="382" fill="#fab387" text-anchor="end" font-size="11">53.24</text>
+<text x="590" y="382" fill="#94e2d5" font-size="11">53.26</text>
+<text x="500" y="402" fill="#cdd6f4" text-anchor="middle" font-size="11">rtl8139, rtl8169</text>
+<text x="410" y="402" fill="#fab387" text-anchor="end" font-size="11">53.4, 53.4</text>
+<text x="590" y="402" fill="#94e2d5" font-size="11">53.5, 53.5</text>
+<text x="500" y="422" fill="#cdd6f4" text-anchor="middle" font-size="11">via-rhine, rtl8029</text>
+<text x="410" y="422" fill="#fab387" text-anchor="end" font-size="11">53.5, 53.2</text>
+<text x="590" y="422" fill="#94e2d5" font-size="11">53.6, 53.5</text>
+<text x="500" y="442" fill="#cdd6f4" text-anchor="middle" font-size="11">usbhidgate.library</text>
+<text x="410" y="442" fill="#fab387" text-anchor="end" font-size="11">53.2</text>
+<text x="590" y="442" fill="#94e2d5" font-size="11">53.3</text>
+<text x="500" y="462" fill="#cdd6f4" text-anchor="middle" font-size="11">AmiUpdate, C:USBCtrl</text>
+<text x="410" y="462" fill="#fab387" text-anchor="end" font-size="11">2.35, 53.12</text>
+<text x="590" y="462" fill="#94e2d5" font-size="11">2.39, 53.14</text>
+<text x="256" y="496" fill="#fab387" text-anchor="middle" font-weight="bold">only in the archive</text>
+<text x="744" y="496" fill="#94e2d5" text-anchor="middle" font-weight="bold">only on the X5000 disc</text>
+<text x="256" y="516" fill="#a6adc8" text-anchor="middle" font-size="11">kernels for all machines except the X5000</text>
+<text x="256" y="533" fill="#a6adc8" text-anchor="middle" font-size="11">amigaboot.of 53.21 (Pegasos II, X1000)</text>
+<text x="256" y="550" fill="#a6adc8" text-anchor="middle" font-size="11">BootVGA, BootLoader for Classic</text>
+<text x="256" y="567" fill="#a6adc8" text-anchor="middle" font-size="11">xadmaster 13.2</text>
+<text x="256" y="584" fill="#a6adc8" text-anchor="middle" font-size="11">Installation Utility 53.18</text>
+<text x="744" y="516" fill="#a6adc8" text-anchor="middle" font-size="11">p5020sata.device 54.69</text>
+<text x="744" y="533" fill="#a6adc8" text-anchor="middle" font-size="11">bootsd.resource 54.5</text>
+<text x="744" y="550" fill="#a6adc8" text-anchor="middle" font-size="11">NGFileSystem 54.34, C:NGFCheck</text>
+<text x="744" y="567" fill="#a6adc8" text-anchor="middle" font-size="11">xena.resource 53.2</text>
+<text x="744" y="584" fill="#a6adc8" text-anchor="middle" font-size="11">amigaboot.ub, UpdateAmigaBoot</text>
+<text x="744" y="607" fill="#f38ba8" text-anchor="middle" font-size="11">not in its Kickstart: SmartFilesystem,</text>
+<text x="744" y="624" fill="#f38ba8" text-anchor="middle" font-size="11">JXFileSystem, diskcache.library</text>
+</svg>

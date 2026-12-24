@@ -53,6 +53,7 @@ Order of work. Priority is the machine from the inside: boot, kernel, drivers by
 | ✅ | `02_boot/resident_modules.md` | reference | Every resident of a running system in start order: priority, flags, role | Live probe; `exec/resident.h`; x5000-emu §7–8 |
 | ✅ | `02_boot/dos_boot.md` | concept | diskboot, mounter, strap, boot device choice, Startup-Sequence, Workbench | x5000-emu §7–8; `S:Startup-Sequence`; Live log |
 | ✅ | `02_boot/startup_to_workbench.md` | concept | From the first Shell to a usable desktop: startup scripts, assigns, SetPatch, IPrefs, network, Workbench, WBStartup; who starts what and in which order | startup scripts and serial log of Update 2; Live |
+| ✅ | `02_boot/boot_by_machine.md` | concept | How the boot differs between Classic with BlizzardPPC or CyberStormPPC, Sam440 and Sam460, AmigaOne X1000, X5000, A1222, the first AmigaOnes and Pegasos II: firmware, loader, Kickstart source, variables, console; where the paths join | Articles of 02 and 01; logs of the emulated Classic, Pegasos II and Sam460; firmware manuals of the makers; wiki.amigaos.net |
 
 ## 03 — Exec
 
@@ -232,6 +233,22 @@ Order of work. Priority is the machine from the inside: boot, kernel, drivers by
 | ✅ | `17_powerpc/floating_point_and_vectors.md` | concept | FPU formats, rounding, exceptions, fused operations; AltiVec; SPE and embedded floating point of the A1222; what the e5500 lacks; choosing code at run time | EREF 2.0; `exec/exectags.h`; compiled examples; Live |
 | ✅ | `17_powerpc/cores_compared.md` | reference | 603e, 604e, 750, 74xx, 440EP, 460EX, PA6T, e500v2, e5500: pipeline, units, latencies, caches, MMU type, vector unit, machines, kernel file | core manuals, web; kernel files of the releases |
 | ✅ | `17_powerpc/performance.md` | guide | Measuring with the time base and the performance monitor, compiler options per core, scheduling, branches, load-store effects, prefetch, what emulation cannot show | e5500 manual; GCC documentation; `performancemonitor.resource`; Live |
+
+## Diagram Coverage
+
+Third pass over all sections: every passage that describes order, parallelism, hand-over, layering, state or layout gets a diagram or an illustration, by the table "Diagrams" in AGENTS.md. Boot comes first. ✅ here means: drawn, then every diagram compared with its sources and looked at as a rendered picture by a second reviewer.
+
+Still open for lack of sourced data: block diagrams of the X1000, Sam440, Sam460 and Pegasos II at device level (bus topology); transitions of Intuition's state machine; a time line of the boot with durations on hardware.
+
+| Status | Sections | Expected at least |
+|---|---|---|
+| ✅ | 02 | Master map of the boot chain in the section index; swimlane of the stages; "where did it stop" decision tree; firmware and amigaboot sequence; boot card layout; resident passes as a sequence; boot node states; Startup-Sequence flow with what waits and what runs in parallel |
+| ✅ | 00, 01, 17 | Block diagram per machine; time line of machines and releases; interrupt and exception paths; address translation per core family; cache and DMA sequence |
+| ✅ | 03, 04, 05 | Task states; message round trip; library and interface life cycle; pager fault; ELF load; stack frame; packet round trip; process creation; notification |
+| ✅ | 06, 07, 09 | Driver stacks for 2D and 3D; mode set; path of a draw call; compositing; video memory states; Nova pipeline; device I/O sequence; storage and USB stacks |
+| ✅ | 08, 11, 10 | Input event path; BOOPSI dispatch; ReAction layout; datatype loading; socket and SANA-II packet paths |
+| ✅ | 13, 14 | Diagnosis decision trees; driver life cycles per device class |
+| ✅ | 12, 15, 16 | Build and cross-compile flow; where an update replaces which module |
 
 ## Later
 

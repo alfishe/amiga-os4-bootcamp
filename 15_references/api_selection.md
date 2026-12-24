@@ -22,6 +22,22 @@ These tables give, for each library of AmigaOS 4, the call that belongs in new c
 
 "Since" matters for programs that must run on older releases; [Versions](../00_overview/os_versions.md) maps library versions to releases. Outside "Do Not Use Yet", every interface method in a "Use" column exists on the system named above, and no dos method among them is a stub. That it exists does not prove that it works in each case.[^slots]
 
+For one old call, the columns are read in this order:
+
+```mermaid
+flowchart TD
+    A["old call in your source"] --> B{"Bold in the table: deprecated<br/>or obsolete?"}
+    B -->|"yes"| R["replace it"]
+    B -->|"no"| C{"Does it carry a limit you can hit,<br/>or lack a feature you need?"}
+    C -->|"no"| K["keep it"]
+    C -->|"yes"| R
+    R --> D{"Is the new call listed under<br/>Do Not Use Yet?"}
+    D -->|"yes"| W["use the interim call named there"]
+    D -->|"no"| E{"'Since' newer than the oldest<br/>system you support?"}
+    E -->|"yes"| V["test lib_Version and keep<br/>the old call as a fallback"]
+    E -->|"no"| U["use the new call"]
+```
+
 ---
 
 ## exec.library
@@ -223,6 +239,12 @@ These look like the modern answer in SDK 54.25. On FE Update 1 they are missing 
 | `IUtility->SortList()`, `SortMinList()` | beyond the end; V54.2 | U2, U3 | your own sort, or a skip list |
 | `IGraphics->SetRastColor()` | beyond the end | U2, U3 | `RectFillColor()` over the whole area |
 
+The three states behind the words of the second column, and how each row moves through the updates:
+
+<img src="assets/not_yet_matrix.svg" width="1000" alt="Matrix of twelve groups of SDK 54.25 methods on FE Update 1, 2 and 3: on FE Update 1 six are missing behind the end of the interface, five are stubs and one slot holds another function; FE Update 2 fills seven, leaves SetTaskAffinity and the two number functions missing, has a gap or a silent stub in two rows, and no longer has the slots of SubLock and RelativePath; FE Update 3 fills all; a last column names the test that tells, interface size or library version">
+
+*Read a row from left to right. FE Update 2 does not help in every row: `SetTaskAffinity()` and the number functions stay missing there, and `SubLock()` goes from a stub that raises an alert to a place behind the end of the interface. The last column says which run-time test tells the truth on all three systems.*[^matrix]
+
 The complete list is in [API Coverage](os3_api_coverage.md#declared-but-not-implemented).
 
 A program can test the first kind, "beyond the end", at run time. A stub passes this test, so it needs a version check:
@@ -297,4 +319,5 @@ On FE Update 2 the first line says `yes`, on FE Update 3 the first two.
 [^utility]: `utility.doc`, `interfaces/exec.h`, `interfaces/utility.h`.
 [^devices]: `console.doc`, `timer.doc`, `expansion.doc`, `keymap.doc`.
 [^notyet]: Slots read on the emulated X5000 with FE Update 1, 2 and 3; "exists" means a slot with a function of its own. Stubs identified in the disassembly of dos 53.158.
+[^matrix]: The states are those of the table above and of the [Interface Catalog](interface_catalog.md#methods-the-sdk-declares-but-the-system-lacks), read on the emulated X5000. "Size" is the test with `Data.PositiveSize` shown below; "version" is named where the autodoc gives one. `FindResidentTagList()` and `SetRastColor()` have no version in their autodocs.
 [^pitfalls]: `dos.doc/AAA-Compatibility-Notice`; for the first item `exec.doc/FreeVec` and `FreeMem`.

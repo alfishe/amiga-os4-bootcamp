@@ -98,6 +98,10 @@ struct IOSana2Req
 
 Normally `ios2_Data` is the payload without the Ethernet header. With `SANA2IOF_RAW` in `io_Flags` the header belongs to the data.[^spec]
 
+<img src="assets/sana2_frame_and_request.svg" width="900" alt="An Ethernet frame of destination address, source address, packet type and payload, with the request fields ios2_DstAddr, ios2_SrcAddr and ios2_PacketType below the 14-byte header; a normal request covers only the payload with ios2_Data, a request with SANA2IOF_RAW the whole frame">
+
+*The header of a normal request travels in fields of the request, the payload behind `ios2_Data`. The two address fields have room for more than the 6 bytes of Ethernet.*[^frame]
+
 ## Life Cycle
 
 ### What Roadshow Sends
@@ -201,6 +205,25 @@ Not every driver has caught up. `rtl8139.device` 53.5 lists `S2_SANA2HOOK` among
 
 The callback returns FALSE if it could not copy, for example because the stack has no buffer left. The driver then completes the request with `S2ERR_NO_RESOURCES` and `S2WERR_BUFF_ERROR`.
 
+For each packet a driver therefore goes through this decision, in both directions:
+
+```mermaid
+flowchart TD
+    A["Bytes must go into, or come out of, ios2_Data"] --> D{"Does the driver try<br/>the DMA callbacks?"}
+    D -->|"yes"| Q["S2_DMACopyToBuff32 or<br/>S2_DMACopyFromBuff32"]
+    Q -->|"an address"| M["the card reads or writes<br/>the buffer of the stack"]
+    Q -->|"NULL"| H
+    D -->|"no"| H{"Did this opener send<br/>S2_SANA2HOOK?"}
+    H -->|"yes"| N["CallHookPkt(hook, request, message)<br/>schm_Method selects the copy"]
+    H -->|"no"| E["EmulateTags(): 68k function<br/>with A0, A1, D0"]
+    N --> R{"Result"}
+    E --> R
+    R -->|"TRUE"| OK["complete the request"]
+    R -->|"FALSE"| ER["S2ERR_NO_RESOURCES,<br/>S2WERR_BUFF_ERROR"]
+```
+
+*The DMA branch always needs the copying branch behind it; see [DMA Callbacks](#dma-callbacks).*
+
 The specification requires the copy functions and the packet filter to be callable from an interrupt: no memory allocation, no waiting. A driver may therefore copy in its interrupt server. `p50x0_eth.device` does not. It copies received packets in its task, and packets to send in the context of the caller, because its `BeginIO()` handler calls the transmit function directly.
 
 ### DMA Callbacks
@@ -235,6 +258,30 @@ The [example driver](sana2_example_driver.md) has no hardware. With a card, the 
 | `CMD_WRITE` | unit task | copy into a free transmit buffer, start it. **No free descriptor: keep the request queued** |
 | Transmit done | server, then task | reply to the write, take the next one from the queue |
 | `S2_OFFLINE`, last close | unit task | stop the card first, then `EndDMA()`, `RemIntServer()`, free the rings |
+
+The way of one packet out of the machine, as the table prescribes it:
+
+```mermaid
+sequenceDiagram
+    participant S as Stack, in the process that sends
+    participant B as BeginIO() of the driver
+    participant U as Unit task
+    participant I as Interrupt server
+    participant N as Network card
+    S->>B: CMD_WRITE, one of its write requests
+    B->>U: queue the request
+    alt a transmit descriptor is free
+        U->>S: copy callback: data into the transmit buffer
+        U->>N: start the descriptor
+        N->>I: interrupt, transmit done
+        I->>U: Signal()
+        U-->>S: ReplyMsg() with the error fields
+        U->>U: take the next write from the queue
+    else all descriptors are busy
+        Note over U: the request stays queued
+        Note over S: no reply, so the stack runs out of write requests and waits
+    end
+```
 
 Two shortcuts of the on-chip driver should not be copied. It has no transmit interrupt, so a write whose descriptor is still busy fails at once with `S2ERR_TX_FAILURE` instead of waiting. And of the two interrupt servers that it installs, 112 for the network controller and 19 for its PHY, the chip that drives the cable, the second claims every interrupt, although the line is shared with PCI Express. By the autodoc of `AddIntServer()` this would starve the servers behind it; the kernel calls them anyway, see [Known Defects](../13_diagnostics/known_defects.md#k3-interrupt-chains-do-not-stop).[^p50x0]
 
@@ -374,3 +421,4 @@ A programmer from Linux should not look for a receive backlog in the driver inte
 [^p50x0]: `p50x0_eth.device` 52.6: task and interrupt numbers seen on the emulated X5000, the two shortcuts read in the disassembly. The other servers were called with exec 53.89.
 [^options]: Roadshow, `AddNetInterface.doc`. The path in `RAM:` was used for the example.
 [^compare]: AmigaOS 3.x: [SANA-II on the wiki](https://wiki.amigaos.net/wiki/SANA-II_Revision_7), which holds the older commands and tags as well as `S2_SANA2HOOK`; [`CachePreDMA()`](http://amigadev.elowar.com/read/ADCD_2.1/Includes_and_Autodocs_3._guide/node01F3.html). Linux: [`struct sk_buff`](https://docs.kernel.org/networking/skbuff.html), [network devices](https://docs.kernel.org/networking/netdevices.html) for `ndo_open()` and `ndo_stop()`, [networking API](https://docs.kernel.org/networking/kapi.html) for `netif_stop_queue()`, [operational states](https://docs.kernel.org/networking/operstates.html) for `netif_carrier_on()`, [e1000 driver](https://docs.kernel.org/networking/device_drivers/ethernet/intel/e1000.html) as an example of a receive ring, [DMA API](https://docs.kernel.org/core-api/dma-api-howto.html).
+[^frame]: Fields from `devices/sana2.h`, where the address arrays have `SANA2_MAX_ADDR_BYTES` entries. Who fills in which field, and the header of 14 bytes, are as in `transmit()` and `deliver()` of the [example driver](sana2_example_driver.md).

@@ -18,6 +18,29 @@ The way out is to make errors **stop at the place where they happen**. The syste
 - *traps*: instructions that GCC inserts and that stop the program when a check fails;
 - *munging*: a kernel option that fills new and freed memory with recognizable values.
 
+All three end in the same place, a crash report or a handler of your own, and from there one command leads to the line:
+
+```mermaid
+flowchart TD
+    subgraph P["Error in your program"]
+        W["write behind<br/>a heap block"]
+        UF["use after free"]
+        U["overflow, bad index,<br/>bad shift"]
+        O["write beyond an<br/>array on the stack"]
+    end
+    W -->|"guard page:<br/>no access rights"| DSI["DSI exception at<br/>the instruction"]
+    UF -->|"munge: 0xDEADBEEF<br/>is used as a pointer"| DSI
+    U -->|"trap instruction<br/>inserted by GCC"| PE["program exception,<br/>trap type 0x700"]
+    O -->|"__stack_chk_fail"| PE
+    DSI --> K{"Handler set with<br/>SetTaskTrap()?"}
+    PE --> K
+    K -->|"yes"| H["your handler: store<br/>the address, go on"]
+    K -->|"no"| R["crash report in the debug output:<br/>module, function, offset"]
+    H --> AL["addr2line on the<br/>unstripped file"]
+    R --> AL
+    AL --> SRC["source file and line"]
+```
+
 You should be able to build a program, see [Cross Compiling](cross_compiling.md). If you have a crash report in front of you already, start with [Crash Logs](../13_diagnostics/crash_logs.md).
 
 ---
@@ -40,6 +63,27 @@ You should be able to build a program, see [Cross Compiling](cross_compiling.md)
 | Buffer overflow on the stack | `-fstack-protector-all` | 6 |
 | Look at variables at one place | `gdb` | 7 |
 | Program or system hangs | from outside: [Inspecting a Live System](../13_diagnostics/live_inspection.md) | – |
+
+When you do not know yet which row is yours, the order of the questions matters: first what the system already tells you, then the memory, then the arithmetic.
+
+```mermaid
+flowchart TD
+    A{"What do you see?"}
+    A -->|"a crash with a report"| B["addr2line on the<br/>unstripped file: step 1"]
+    B --> C{"Is the crashing line<br/>also the cause?"}
+    C -->|"yes"| FIX["correct it"]
+    C -->|"no: the memory was<br/>damaged before"| D{"Which memory?"}
+    D -->|"a heap block<br/>you suspect"| G["guard page: step 3"]
+    D -->|"freed or never<br/>initialized"| M["boot with munge: step 4"]
+    D -->|"an array on<br/>the stack"| S["-fstack-protector-all:<br/>step 6"]
+    A -->|"a wrong result,<br/>the program runs on"| E["DebugPrintF(): step 2"]
+    E --> F{"Arithmetic, index<br/>or shift suspected?"}
+    F -->|"yes"| T["GCC traps: step 5"]
+    F -->|"no, one place<br/>to look at"| GDB["gdb, one stop: step 7"]
+    A -->|"a hang"| L["look from outside:<br/>Inspecting a Live System"]
+```
+
+Steps 5 and 6 end in a program exception, and the X5000 kernels 54.28, 54.30 and 54.57 do not handle that correctly; see the warning in [step 5](#step-5-undefined-behavior-as-a-trap).
 
 ---
 

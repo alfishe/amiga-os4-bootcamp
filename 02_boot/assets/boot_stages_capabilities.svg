@@ -1,0 +1,129 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 980 640" font-family="'Menlo','Consolas','Courier New',monospace" font-size="12">
+<title>What the machine can do in each boot stage</title>
+<desc>Stages 1 to 6 as seven columns, stage 6 split in two. Rows show where the code comes from, who set up the address translation, which tasks exist, how a file can be read and how a failure shows itself.</desc>
+<rect x="0" y="0" width="980" height="640" rx="6" fill="#1e1e2e"/>
+<text x="490" y="28" text-anchor="middle" font-size="15" font-weight="bold" fill="#cdd6f4">Stages 1 to 6: what each one can rely on</text>
+<rect x="129" y="44" width="114" height="44" rx="4" fill="#313244" stroke="#89b4fa" stroke-width="2"/>
+<text x="186" y="62" text-anchor="middle" font-weight="bold" fill="#cdd6f4">1 U-Boot</text>
+<text x="186" y="79" text-anchor="middle" font-size="11" fill="#a6adc8">firmware</text>
+<rect x="249" y="44" width="114" height="44" rx="4" fill="#313244" stroke="#89dceb" stroke-width="2"/>
+<text x="306" y="62" text-anchor="middle" font-weight="bold" fill="#cdd6f4">2 amigaboot</text>
+<text x="306" y="79" text-anchor="middle" font-size="11" fill="#a6adc8">on the card</text>
+<rect x="369" y="44" width="114" height="44" rx="4" fill="#313244" stroke="#94e2d5" stroke-width="2"/>
+<text x="426" y="62" text-anchor="middle" font-weight="bold" fill="#cdd6f4">3 loader</text>
+<text x="426" y="79" text-anchor="middle" font-size="11" fill="#a6adc8">Kickstart file</text>
+<rect x="489" y="44" width="114" height="44" rx="4" fill="#313244" stroke="#cba6f7" stroke-width="2"/>
+<text x="546" y="62" text-anchor="middle" font-weight="bold" fill="#cdd6f4">4 kernel</text>
+<text x="546" y="79" text-anchor="middle" font-size="11" fill="#a6adc8">cold start</text>
+<rect x="609" y="44" width="114" height="44" rx="4" fill="#313244" stroke="#fab387" stroke-width="2"/>
+<text x="666" y="62" text-anchor="middle" font-weight="bold" fill="#cdd6f4">5 residents</text>
+<text x="666" y="79" text-anchor="middle" font-size="11" fill="#a6adc8">COLDSTART pass</text>
+<rect x="729" y="44" width="114" height="44" rx="4" fill="#313244" stroke="#a6e3a1" stroke-width="2"/>
+<text x="786" y="62" text-anchor="middle" font-weight="bold" fill="#cdd6f4">6 dos.library</text>
+<text x="786" y="79" text-anchor="middle" font-size="11" fill="#a6adc8">Initial CLI</text>
+<rect x="849" y="44" width="114" height="44" rx="4" fill="#313244" stroke="#f9e2af" stroke-width="2"/>
+<text x="906" y="62" text-anchor="middle" font-weight="bold" fill="#cdd6f4">6 script</text>
+<text x="906" y="79" text-anchor="middle" font-size="11" fill="#a6adc8">Startup-Sequence</text>
+<text x="14" y="126" font-weight="bold" fill="#cdd6f4">Code is</text>
+<text x="14" y="142" font-size="11" fill="#a6adc8">stored on</text>
+<rect x="129" y="104" width="234" height="52" rx="4" fill="#45475a" stroke="#585b70" stroke-width="1"/>
+<text x="246" y="126.5" text-anchor="middle" font-size="11" fill="#cdd6f4">boot card,</text>
+<text x="246" y="141.5" text-anchor="middle" font-size="11" fill="#cdd6f4">fixed byte offsets</text>
+<rect x="369" y="104" width="474" height="52" rx="4" fill="#45475a" stroke="#585b70" stroke-width="1"/>
+<text x="606" y="126.5" text-anchor="middle" font-size="11" fill="#cdd6f4">boot partition: files in the drawer Kickstart,</text>
+<text x="606" y="141.5" text-anchor="middle" font-size="11" fill="#cdd6f4">linked into RAM at every start; dos.library is one of them</text>
+<rect x="849" y="104" width="114" height="52" rx="4" fill="#45475a" stroke="#585b70" stroke-width="1"/>
+<text x="906" y="126.5" text-anchor="middle" font-size="11" fill="#cdd6f4">boot volume:</text>
+<text x="906" y="141.5" text-anchor="middle" font-size="11" fill="#cdd6f4">S:, C:, LIBS:</text>
+<text x="14" y="194" font-weight="bold" fill="#cdd6f4">Addresses</text>
+<text x="14" y="210" font-size="11" fill="#a6adc8">translated by</text>
+<rect x="129" y="172" width="414" height="52" rx="4" fill="#45475a" stroke="#585b70" stroke-width="1"/>
+<text x="336" y="202" text-anchor="middle" font-size="11" fill="#cdd6f4">entries of U-Boot: RAM one to one</text>
+<rect x="549" y="172" width="414" height="52" rx="4" fill="#45475a" stroke="#cba6f7" stroke-width="2"/>
+<text x="756" y="202" text-anchor="middle" font-size="11" fill="#cdd6f4">the kernel's page table and fixed entries</text>
+<text x="546" y="240" text-anchor="middle" font-size="11" fill="#a6adc8">changes in phase 3 of the cold start</text>
+<text x="14" y="278" font-weight="bold" fill="#cdd6f4">Tasks</text>
+<text x="14" y="294" font-size="11" fill="#a6adc8">that run</text>
+<rect x="129" y="256" width="474" height="52" rx="4" fill="#313244" stroke="#585b70" stroke-width="1"/>
+<text x="366" y="286" text-anchor="middle" font-size="11" fill="#a6adc8">none: one program at a time, until StartExec adds exec.task</text>
+<rect x="609" y="256" width="114" height="52" rx="4" fill="#45475a" stroke="#fab387" stroke-width="2"/>
+<text x="666" y="278.5" text-anchor="middle" font-size="11" fill="#cdd6f4">exec.task</text>
+<text x="666" y="293.5" text-anchor="middle" font-size="11" fill="#cdd6f4">and driver tasks</text>
+<rect x="729" y="256" width="234" height="52" rx="4" fill="#45475a" stroke="#a6e3a1" stroke-width="2"/>
+<text x="846" y="278.5" text-anchor="middle" font-size="11" fill="#cdd6f4">Initial CLI, file system,</text>
+<text x="846" y="293.5" text-anchor="middle" font-size="11" fill="#cdd6f4">handlers, then all others</text>
+<text x="14" y="354" font-weight="bold" fill="#cdd6f4">A file is</text>
+<text x="14" y="370" font-size="11" fill="#a6adc8">read through</text>
+<rect x="129" y="324" width="234" height="68" rx="4" fill="#45475a" stroke="#89b4fa" stroke-width="2"/>
+<text x="246" y="347" text-anchor="middle" font-size="11" fill="#cdd6f4">drivers of U-Boot;</text>
+<text x="246" y="362" text-anchor="middle" font-size="11" fill="#cdd6f4">amigaboot calls them</text>
+<text x="246" y="377" text-anchor="middle" font-size="11" fill="#cdd6f4">through the UBootAPI table</text>
+<rect x="369" y="324" width="354" height="68" rx="4" fill="#313244" stroke="#f38ba8" stroke-width="2"/>
+<text x="546" y="347" text-anchor="middle" font-size="11" fill="#a6adc8">not at all: the Kickstart is in RAM,</text>
+<text x="546" y="362" text-anchor="middle" font-size="11" fill="#a6adc8">and a driver for the boot disk</text>
+<text x="546" y="377" text-anchor="middle" font-size="11" fill="#a6adc8">must be among its modules</text>
+<rect x="729" y="324" width="234" height="68" rx="4" fill="#45475a" stroke="#a6e3a1" stroke-width="2"/>
+<text x="846" y="347" text-anchor="middle" font-size="11" fill="#cdd6f4">dos.library and a file</text>
+<text x="846" y="362" text-anchor="middle" font-size="11" fill="#cdd6f4">system of the Kickstart;</text>
+<text x="846" y="377" text-anchor="middle" font-size="11" fill="#cdd6f4">LIBS: after ramlib</text>
+<text x="14" y="452" font-weight="bold" fill="#cdd6f4">A failure</text>
+<text x="14" y="468" font-size="11" fill="#a6adc8">shows as</text>
+<rect x="129" y="408" width="114" height="104" rx="4" fill="#45475a" stroke="#89b4fa" stroke-width="2"/>
+<text x="186" y="426.5" text-anchor="middle" font-size="11" fill="#cdd6f4">U-Boot</text>
+<text x="186" y="441.5" text-anchor="middle" font-size="11" fill="#cdd6f4">prompt;</text>
+<text x="186" y="456.5" text-anchor="middle" font-size="11" fill="#cdd6f4">without</text>
+<text x="186" y="471.5" text-anchor="middle" font-size="11" fill="#cdd6f4">variables:</text>
+<text x="186" y="486.5" text-anchor="middle" font-size="11" fill="#cdd6f4">network boot</text>
+<text x="186" y="501.5" text-anchor="middle" font-size="11" fill="#cdd6f4">of Linux</text>
+<rect x="249" y="408" width="114" height="104" rx="4" fill="#45475a" stroke="#89dceb" stroke-width="2"/>
+<text x="306" y="441.5" text-anchor="middle" font-size="11" fill="#cdd6f4">a return</text>
+<text x="306" y="456.5" text-anchor="middle" font-size="11" fill="#cdd6f4">to U-Boot</text>
+<text x="306" y="471.5" text-anchor="middle" font-size="11" fill="#cdd6f4">resets</text>
+<text x="306" y="486.5" text-anchor="middle" font-size="11" fill="#cdd6f4">the board</text>
+<rect x="369" y="408" width="114" height="104" rx="4" fill="#45475a" stroke="#94e2d5" stroke-width="2"/>
+<text x="426" y="441.5" text-anchor="middle" font-size="11" fill="#cdd6f4">message</text>
+<text x="426" y="456.5" text-anchor="middle" font-size="11" fill="#cdd6f4">Loader: ...</text>
+<text x="426" y="471.5" text-anchor="middle" font-size="11" fill="#cdd6f4">then an</text>
+<text x="426" y="486.5" text-anchor="middle" font-size="11" fill="#cdd6f4">endless loop</text>
+<rect x="489" y="408" width="114" height="104" rx="4" fill="#45475a" stroke="#cba6f7" stroke-width="2"/>
+<text x="546" y="434" text-anchor="middle" font-size="11" fill="#cdd6f4">serial log</text>
+<text x="546" y="449" text-anchor="middle" font-size="11" fill="#cdd6f4">stops; silent</text>
+<text x="546" y="464" text-anchor="middle" font-size="11" fill="#cdd6f4">without</text>
+<text x="546" y="479" text-anchor="middle" font-size="11" fill="#cdd6f4">the option</text>
+<text x="546" y="494" text-anchor="middle" font-size="11" fill="#cdd6f4">serial</text>
+<rect x="609" y="408" width="114" height="104" rx="4" fill="#45475a" stroke="#fab387" stroke-width="2"/>
+<text x="666" y="426.5" text-anchor="middle" font-size="11" fill="#cdd6f4">last line</text>
+<text x="666" y="441.5" text-anchor="middle" font-size="11" fill="#cdd6f4">Initializing</text>
+<text x="666" y="456.5" text-anchor="middle" font-size="11" fill="#cdd6f4">names the</text>
+<text x="666" y="471.5" text-anchor="middle" font-size="11" fill="#cdd6f4">resident; strap:</text>
+<text x="666" y="486.5" text-anchor="middle" font-size="11" fill="#cdd6f4">picture that</text>
+<text x="666" y="501.5" text-anchor="middle" font-size="11" fill="#cdd6f4">asks for a disk</text>
+<rect x="729" y="408" width="114" height="104" rx="4" fill="#45475a" stroke="#a6e3a1" stroke-width="2"/>
+<text x="786" y="449" text-anchor="middle" font-size="11" fill="#cdd6f4">the log has</text>
+<text x="786" y="464" text-anchor="middle" font-size="11" fill="#cdd6f4">no line with</text>
+<text x="786" y="479" text-anchor="middle" font-size="11" fill="#cdd6f4">Initial CLI</text>
+<rect x="849" y="408" width="114" height="104" rx="4" fill="#45475a" stroke="#f9e2af" stroke-width="2"/>
+<text x="906" y="441.5" text-anchor="middle" font-size="11" fill="#cdd6f4">boot picture</text>
+<text x="906" y="456.5" text-anchor="middle" font-size="11" fill="#cdd6f4">stays, or</text>
+<text x="906" y="471.5" text-anchor="middle" font-size="11" fill="#cdd6f4">the desktop</text>
+<text x="906" y="486.5" text-anchor="middle" font-size="11" fill="#cdd6f4">is incomplete</text>
+<text x="14" y="552" font-weight="bold" fill="#cdd6f4">Article</text>
+<rect x="129" y="530" width="234" height="40" rx="4" fill="#45475a" stroke="#585b70" stroke-width="1"/>
+<text x="246" y="554" text-anchor="middle" font-size="11" fill="#cdd6f4">firmware_and_amigaboot.md</text>
+<rect x="369" y="530" width="114" height="40" rx="4" fill="#45475a" stroke="#585b70" stroke-width="1"/>
+<text x="426" y="546.5" text-anchor="middle" font-size="11" fill="#cdd6f4">kicklayout_</text>
+<text x="426" y="561.5" text-anchor="middle" font-size="11" fill="#cdd6f4">and_loader.md</text>
+<rect x="489" y="530" width="114" height="40" rx="4" fill="#45475a" stroke="#585b70" stroke-width="1"/>
+<text x="546" y="546.5" text-anchor="middle" font-size="11" fill="#cdd6f4">kernel_</text>
+<text x="546" y="561.5" text-anchor="middle" font-size="11" fill="#cdd6f4">coldstart.md</text>
+<rect x="609" y="530" width="114" height="40" rx="4" fill="#45475a" stroke="#585b70" stroke-width="1"/>
+<text x="666" y="546.5" text-anchor="middle" font-size="11" fill="#cdd6f4">resident_</text>
+<text x="666" y="561.5" text-anchor="middle" font-size="11" fill="#cdd6f4">modules.md</text>
+<rect x="729" y="530" width="114" height="40" rx="4" fill="#45475a" stroke="#585b70" stroke-width="1"/>
+<text x="786" y="554" text-anchor="middle" font-size="11" fill="#cdd6f4">dos_boot.md</text>
+<rect x="849" y="530" width="114" height="40" rx="4" fill="#45475a" stroke="#585b70" stroke-width="1"/>
+<text x="906" y="546.5" text-anchor="middle" font-size="11" fill="#cdd6f4">startup_to_</text>
+<text x="906" y="561.5" text-anchor="middle" font-size="11" fill="#cdd6f4">workbench.md</text>
+<text x="14" y="600" font-size="11" fill="#a6adc8">Stage numbers as in the table of the seven stages; stage 0, the pre-boot loader of the P5020, is left out; stage 6 has two columns.</text>
+<text x="14" y="618" font-size="11" fill="#a6adc8">Stages 1 and 2 from the disassembly of a boot card, 3 to 6 from an emulated X5000 with exec 53.89.</text>
+</svg>

@@ -1,0 +1,127 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 980 560" font-family="'Menlo','Consolas','Courier New',monospace" font-size="12">
+<title>Card families with their 2D and 3D drivers</title>
+<desc>Matrix of nine card families against the 2D chip driver, the package it comes with, the Warp3D driver and the Warp3D Nova driver. Permedia 2, Voodoo and Radeon R100 and R200 have a system driver for 2D and Warp3D; Southern Islands and Polaris have drivers from Enhancer Software for 2D and Nova.</desc>
+<defs>
+<marker id="at2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#cdd6f4"/></marker>
+<marker id="at" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#a6adc8"/></marker>
+<marker id="ay" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#f9e2af"/></marker>
+<marker id="ag" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#a6e3a1"/></marker>
+<marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#f38ba8"/></marker>
+<marker id="ab" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#89b4fa"/></marker>
+<marker id="as" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#89dceb"/></marker>
+<marker id="am" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#cba6f7"/></marker>
+<marker id="ap" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#fab387"/></marker>
+<marker id="ak" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#94e2d5"/></marker>
+</defs>
+<rect x="0" y="0" width="980" height="560" rx="6" fill="#1e1e2e"/>
+<text x="490.0" y="30.0" font-size="15" font-weight="bold" text-anchor="middle" fill="#cdd6f4">From the card to its drivers: 2D, and the two generations of 3D</text>
+<rect x="30.0" y="52.0" width="250.0" height="30.0" rx="0" fill="#45475a" stroke="#585b70" stroke-width="1"/>
+<text x="155.0" y="72.0" font-size="11" font-weight="bold" text-anchor="middle" fill="#cdd6f4">Card family</text>
+<rect x="280.0" y="52.0" width="190.0" height="30.0" rx="0" fill="#45475a" stroke="#585b70" stroke-width="1"/>
+<text x="375.0" y="72.0" font-size="11" font-weight="bold" text-anchor="middle" fill="#cdd6f4">2D: chip driver</text>
+<rect x="470.0" y="52.0" width="150.0" height="30.0" rx="0" fill="#45475a" stroke="#585b70" stroke-width="1"/>
+<text x="545.0" y="72.0" font-size="11" font-weight="bold" text-anchor="middle" fill="#cdd6f4">Comes with</text>
+<rect x="620.0" y="52.0" width="180.0" height="30.0" rx="0" fill="#45475a" stroke="#585b70" stroke-width="1"/>
+<text x="710.0" y="72.0" font-size="11" font-weight="bold" text-anchor="middle" fill="#cdd6f4">3D: Warp3D, MiniGL</text>
+<rect x="800.0" y="52.0" width="150.0" height="30.0" rx="0" fill="#45475a" stroke="#585b70" stroke-width="1"/>
+<text x="875.0" y="72.0" font-size="11" font-weight="bold" text-anchor="middle" fill="#cdd6f4">3D: Nova, OpenGL ES 2</text>
+<rect x="30.0" y="82.0" width="250.0" height="44.0" rx="0" fill="#313244" stroke="#585b70" stroke-width="1"/>
+<text x="155.0" y="108.0" font-size="11" text-anchor="middle" fill="#cdd6f4">Permedia 2</text>
+<rect x="280.0" y="82.0" width="190.0" height="44.0" rx="0" fill="#313244" stroke="#585b70" stroke-width="1"/>
+<text x="375.0" y="108.0" font-size="11" text-anchor="middle" fill="#cdd6f4">3DLabsPermedia2.chip</text>
+<rect x="470.0" y="82.0" width="150.0" height="44.0" rx="0" fill="#313244" stroke="#585b70" stroke-width="1"/>
+<text x="545.0" y="108.0" font-size="11" text-anchor="middle" fill="#cdd6f4">AmigaOS</text>
+<rect x="620.0" y="82.0" width="180.0" height="44.0" rx="0" fill="#a6e3a1" fill-opacity="0.22" stroke="#a6e3a1" stroke-width="1"/>
+<text x="710.0" y="108.0" font-size="11" text-anchor="middle" fill="#cdd6f4">W3D_Permedia2</text>
+<rect x="800.0" y="82.0" width="150.0" height="44.0" rx="0" fill="#f38ba8" fill-opacity="0.22" stroke="#f38ba8" stroke-width="1"/>
+<text x="875.0" y="108.0" font-size="11" text-anchor="middle" fill="#cdd6f4">no</text>
+<rect x="30.0" y="126.0" width="250.0" height="44.0" rx="0" fill="#313244" stroke="#585b70" stroke-width="1"/>
+<text x="155.0" y="152.0" font-size="11" text-anchor="middle" fill="#cdd6f4">Voodoo 3, 4, 5</text>
+<rect x="280.0" y="126.0" width="190.0" height="44.0" rx="0" fill="#313244" stroke="#585b70" stroke-width="1"/>
+<text x="375.0" y="152.0" font-size="11" text-anchor="middle" fill="#cdd6f4">3dfxVoodoo.chip</text>
+<rect x="470.0" y="126.0" width="150.0" height="44.0" rx="0" fill="#313244" stroke="#585b70" stroke-width="1"/>
+<text x="545.0" y="152.0" font-size="11" text-anchor="middle" fill="#cdd6f4">AmigaOS</text>
+<rect x="620.0" y="126.0" width="180.0" height="44.0" rx="0" fill="#a6e3a1" fill-opacity="0.22" stroke="#a6e3a1" stroke-width="1"/>
+<text x="710.0" y="152.0" font-size="11" text-anchor="middle" fill="#cdd6f4">W3D_Avenger, W3D_Napalm</text>
+<rect x="800.0" y="126.0" width="150.0" height="44.0" rx="0" fill="#f38ba8" fill-opacity="0.22" stroke="#f38ba8" stroke-width="1"/>
+<text x="875.0" y="152.0" font-size="11" text-anchor="middle" fill="#cdd6f4">no</text>
+<rect x="30.0" y="170.0" width="250.0" height="44.0" rx="0" fill="#313244" stroke="#585b70" stroke-width="1"/>
+<text x="155.0" y="196.0" font-size="11" text-anchor="middle" fill="#cdd6f4">SM502 on the Sam460ex</text>
+<rect x="280.0" y="170.0" width="190.0" height="44.0" rx="0" fill="#313244" stroke="#585b70" stroke-width="1"/>
+<text x="375.0" y="196.0" font-size="11" text-anchor="middle" fill="#cdd6f4">SiliconMotion502.chip</text>
+<rect x="470.0" y="170.0" width="150.0" height="44.0" rx="0" fill="#313244" stroke="#585b70" stroke-width="1"/>
+<text x="545.0" y="196.0" font-size="11" text-anchor="middle" fill="#cdd6f4">AmigaOS</text>
+<rect x="620.0" y="170.0" width="180.0" height="44.0" rx="0" fill="#313244" stroke="#585b70" stroke-width="1"/>
+<text x="710.0" y="196.0" font-size="11" text-anchor="middle" fill="#cdd6f4">not examined</text>
+<rect x="800.0" y="170.0" width="150.0" height="44.0" rx="0" fill="#f38ba8" fill-opacity="0.22" stroke="#f38ba8" stroke-width="1"/>
+<text x="875.0" y="196.0" font-size="11" text-anchor="middle" fill="#cdd6f4">no</text>
+<rect x="30.0" y="214.0" width="250.0" height="44.0" rx="0" fill="#313244" stroke="#585b70" stroke-width="1"/>
+<text x="155.0" y="240.0" font-size="11" text-anchor="middle" fill="#cdd6f4">Radeon R100: 7000</text>
+<rect x="280.0" y="214.0" width="190.0" height="44.0" rx="0" fill="#313244" stroke="#585b70" stroke-width="1"/>
+<text x="375.0" y="240.0" font-size="11" text-anchor="middle" fill="#cdd6f4">ATIRadeon.chip</text>
+<rect x="470.0" y="214.0" width="150.0" height="44.0" rx="0" fill="#313244" stroke="#585b70" stroke-width="1"/>
+<text x="545.0" y="240.0" font-size="11" text-anchor="middle" fill="#cdd6f4">AmigaOS</text>
+<rect x="620.0" y="214.0" width="180.0" height="44.0" rx="0" fill="#a6e3a1" fill-opacity="0.22" stroke="#a6e3a1" stroke-width="1"/>
+<text x="710.0" y="240.0" font-size="11" text-anchor="middle" fill="#cdd6f4">W3D_Radeon</text>
+<rect x="800.0" y="214.0" width="150.0" height="44.0" rx="0" fill="#f38ba8" fill-opacity="0.22" stroke="#f38ba8" stroke-width="1"/>
+<text x="875.0" y="240.0" font-size="11" text-anchor="middle" fill="#cdd6f4">no</text>
+<rect x="30.0" y="258.0" width="250.0" height="44.0" rx="0" fill="#313244" stroke="#585b70" stroke-width="1"/>
+<text x="155.0" y="284.0" font-size="11" text-anchor="middle" fill="#cdd6f4">Radeon R200: 9000, 9250</text>
+<rect x="280.0" y="258.0" width="190.0" height="44.0" rx="0" fill="#313244" stroke="#585b70" stroke-width="1"/>
+<text x="375.0" y="284.0" font-size="11" text-anchor="middle" fill="#cdd6f4">ATIRadeon.chip</text>
+<rect x="470.0" y="258.0" width="150.0" height="44.0" rx="0" fill="#313244" stroke="#585b70" stroke-width="1"/>
+<text x="545.0" y="284.0" font-size="11" text-anchor="middle" fill="#cdd6f4">AmigaOS</text>
+<rect x="620.0" y="258.0" width="180.0" height="44.0" rx="0" fill="#a6e3a1" fill-opacity="0.22" stroke="#a6e3a1" stroke-width="1"/>
+<text x="710.0" y="284.0" font-size="11" text-anchor="middle" fill="#cdd6f4">W3D_R200</text>
+<rect x="800.0" y="258.0" width="150.0" height="44.0" rx="0" fill="#f38ba8" fill-opacity="0.22" stroke="#f38ba8" stroke-width="1"/>
+<text x="875.0" y="284.0" font-size="11" text-anchor="middle" fill="#cdd6f4">no</text>
+<rect x="30.0" y="302.0" width="250.0" height="44.0" rx="0" fill="#313244" stroke="#585b70" stroke-width="1"/>
+<text x="155.0" y="328.0" font-size="11" text-anchor="middle" fill="#cdd6f4">Radeon R300</text>
+<rect x="280.0" y="302.0" width="190.0" height="44.0" rx="0" fill="#313244" stroke="#585b70" stroke-width="1"/>
+<text x="375.0" y="328.0" font-size="11" text-anchor="middle" fill="#cdd6f4">ATIRadeon.chip</text>
+<rect x="470.0" y="302.0" width="150.0" height="44.0" rx="0" fill="#313244" stroke="#585b70" stroke-width="1"/>
+<text x="545.0" y="328.0" font-size="11" text-anchor="middle" fill="#cdd6f4">AmigaOS</text>
+<rect x="620.0" y="302.0" width="180.0" height="44.0" rx="0" fill="#f38ba8" fill-opacity="0.22" stroke="#f38ba8" stroke-width="1"/>
+<text x="710.0" y="328.0" font-size="11" text-anchor="middle" fill="#cdd6f4">no driver found</text>
+<rect x="800.0" y="302.0" width="150.0" height="44.0" rx="0" fill="#f38ba8" fill-opacity="0.22" stroke="#f38ba8" stroke-width="1"/>
+<text x="875.0" y="328.0" font-size="11" text-anchor="middle" fill="#cdd6f4">no</text>
+<rect x="30.0" y="346.0" width="250.0" height="44.0" rx="0" fill="#313244" stroke="#585b70" stroke-width="1"/>
+<text x="155.0" y="364.0" font-size="11" text-anchor="middle" fill="#cdd6f4">Radeon X1300 to X1950, and HD</text>
+<text x="155.0" y="380.0" font-size="11" text-anchor="middle" fill="#cdd6f4">before Southern Islands</text>
+<rect x="280.0" y="346.0" width="190.0" height="44.0" rx="0" fill="#313244" stroke="#585b70" stroke-width="1"/>
+<text x="375.0" y="372.0" font-size="11" text-anchor="middle" fill="#cdd6f4">RadeonHD.chip up to 3.x</text>
+<rect x="470.0" y="346.0" width="150.0" height="44.0" rx="0" fill="#313244" stroke="#585b70" stroke-width="1"/>
+<text x="545.0" y="364.0" font-size="11" text-anchor="middle" fill="#cdd6f4">Enhancer Software;</text>
+<text x="545.0" y="380.0" font-size="11" text-anchor="middle" fill="#cdd6f4">0.65 lite: X5000 disc</text>
+<rect x="620.0" y="346.0" width="180.0" height="44.0" rx="0" fill="#f38ba8" fill-opacity="0.22" stroke="#f38ba8" stroke-width="1"/>
+<text x="710.0" y="372.0" font-size="11" text-anchor="middle" fill="#cdd6f4">no driver found</text>
+<rect x="800.0" y="346.0" width="150.0" height="44.0" rx="0" fill="#f38ba8" fill-opacity="0.22" stroke="#f38ba8" stroke-width="1"/>
+<text x="875.0" y="372.0" font-size="11" text-anchor="middle" fill="#cdd6f4">no</text>
+<rect x="30.0" y="390.0" width="250.0" height="44.0" rx="0" fill="#313244" stroke="#585b70" stroke-width="1"/>
+<text x="155.0" y="408.0" font-size="11" text-anchor="middle" fill="#cdd6f4">Southern Islands: most of the</text>
+<text x="155.0" y="424.0" font-size="11" text-anchor="middle" fill="#cdd6f4">HD 7700 to 7900, some R7, R9</text>
+<rect x="280.0" y="390.0" width="190.0" height="44.0" rx="0" fill="#313244" stroke="#585b70" stroke-width="1"/>
+<text x="375.0" y="416.0" font-size="11" text-anchor="middle" fill="#cdd6f4">RadeonHD.chip</text>
+<rect x="470.0" y="390.0" width="150.0" height="44.0" rx="0" fill="#313244" stroke="#585b70" stroke-width="1"/>
+<text x="545.0" y="408.0" font-size="11" text-anchor="middle" fill="#cdd6f4">Enhancer Software;</text>
+<text x="545.0" y="424.0" font-size="11" text-anchor="middle" fill="#cdd6f4">0.65 lite: X5000 disc</text>
+<rect x="620.0" y="390.0" width="180.0" height="44.0" rx="0" fill="#f9e2af" fill-opacity="0.22" stroke="#f9e2af" stroke-width="1"/>
+<text x="710.0" y="408.0" font-size="11" text-anchor="middle" fill="#cdd6f4">W3D_SI or NovaBridge,</text>
+<text x="710.0" y="424.0" font-size="11" text-anchor="middle" fill="#cdd6f4">sold separately</text>
+<rect x="800.0" y="390.0" width="150.0" height="44.0" rx="0" fill="#a6e3a1" fill-opacity="0.22" stroke="#a6e3a1" stroke-width="1"/>
+<text x="875.0" y="416.0" font-size="11" text-anchor="middle" fill="#cdd6f4">W3DN_SI</text>
+<rect x="30.0" y="434.0" width="250.0" height="44.0" rx="0" fill="#313244" stroke="#585b70" stroke-width="1"/>
+<text x="155.0" y="460.0" font-size="11" text-anchor="middle" fill="#cdd6f4">Polaris: RX 460 to RX 580</text>
+<rect x="280.0" y="434.0" width="190.0" height="44.0" rx="0" fill="#313244" stroke="#585b70" stroke-width="1"/>
+<text x="375.0" y="460.0" font-size="11" text-anchor="middle" fill="#cdd6f4">RadeonRX.chip</text>
+<rect x="470.0" y="434.0" width="150.0" height="44.0" rx="0" fill="#313244" stroke="#585b70" stroke-width="1"/>
+<text x="545.0" y="460.0" font-size="11" text-anchor="middle" fill="#cdd6f4">Enhancer Software</text>
+<rect x="620.0" y="434.0" width="180.0" height="44.0" rx="0" fill="#f9e2af" fill-opacity="0.22" stroke="#f9e2af" stroke-width="1"/>
+<text x="710.0" y="452.0" font-size="11" text-anchor="middle" fill="#cdd6f4">NovaBridge,</text>
+<text x="710.0" y="468.0" font-size="11" text-anchor="middle" fill="#cdd6f4">sold separately</text>
+<rect x="800.0" y="434.0" width="150.0" height="44.0" rx="0" fill="#a6e3a1" fill-opacity="0.22" stroke="#a6e3a1" stroke-width="1"/>
+<text x="875.0" y="460.0" font-size="11" text-anchor="middle" fill="#cdd6f4">W3DN_GCN</text>
+<line x1="30.0" y1="346.0" x2="950.0" y2="346.0" stroke="#cdd6f4" stroke-width="2"/>
+<text x="30.0" y="504.0" font-size="11" fill="#a6adc8">Above the line: drivers that are parts of AmigaOS. Below it: 2D drivers, Warp3D Nova and ogles2.library from Enhancer Software.</text>
+<text x="30.0" y="522.0" font-size="11" fill="#a6adc8">Two red cells in a row: the desktop works, and no 3D library has a driver for the card.</text>
+</svg>

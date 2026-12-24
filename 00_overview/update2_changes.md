@@ -18,6 +18,22 @@ The last point is easy to overlook. Call `GetContext()` on Update 1, and the sys
 
 What to do for each case is under [Advice for Programs](#advice-for-programs).
 
+A call that the compiler accepts can end in five ways, and only the version number tells them apart beforehand:
+
+```mermaid
+flowchart TD
+    C["Call of a method that SDK 54.25 declares"] --> I{"Is its offset inside the interface<br/>of the installed library?"}
+    I -->|"no: SubLock() on dos 54.112"| W["Address taken from the memory<br/>behind the table: wild jump"]
+    I -->|"yes"| S{"Does the slot lead<br/>to real code?"}
+    S -->|"no, dos 53.158"| A["Alert 0x000C8007"]
+    S -->|"no, dos 54.112"| Z["Returns 0 without a message"]
+    S -->|"yes"| R{"Is the library as new as<br/>the autodoc demands?"}
+    R -->|"yes"| OK["Works"]
+    R -->|"no: WaitForChildExit() before 54.120"| H["Runs, but can hang"]
+```
+
+*The examples are those of the sections [exec](#exec) and [dos](#dos) below.*
+
 Two installed systems are not two release packages. Both disks had been in use, and what belongs to their configuration rather than to the update is marked below.[^method]
 
 ## Interfaces
@@ -68,6 +84,10 @@ The stub in the last two rows consists of `li r3,0; blr`. A call of an empty slo
 "Work" means that the slot leads to real code; `AsyncIO()` and the child functions were tested in [Inside dos.library](../05_dos/dos_internals.md). The stubs are of the kind of `GetContext()` above: in 53.158 they call `Alert()` with 0x000C8007 ([Interface Catalog](../15_references/interface_catalog.md#slots-that-exist-but-do-nothing)), in 54.112 they return 0.
 
 The last row is worse. The interface became *shorter*, because 53.158 has four more reserved slots at its end than 54.112. No function was lost, but SDK 54.25 gives the place of the last one the name `SubLock()`, where SDK 53.34 and 54.16 still say "Reserved". So your compiler accepts the call, and on Update 2 it takes the address from the memory behind the table. In the system that we examined the four words there were 0, and the program would jump to address 0. Nothing guarantees that value.[^dos]
+
+<img src="assets/dos_interface_tail.svg" width="960" alt="Slots at offsets 1280 to 1332 of the dos interface in three columns: the SDK 54.25 header names all of them, dos 53.158 ends at 1312 with alert stubs up to SubLock, dos 54.112 ends at 1296 and leaves GetCliEpilog to SubLock behind its table">
+
+*Read each row from left to right: the name that the compiler accepts, and what a call finds in the two systems. The heavy line is the end of the table.*[^tail]
 
 ### A Test at Run Time
 
@@ -267,3 +287,4 @@ Not examined were the internal changes of intuition.library, most of those of gr
 [^modules]: What is marked as stated: change log of FE Update 2 in the archive of January 2021, chapters Kickstart (with the loader), Devices, Libraries, Console, RAM Disk and USB; the new SATA driver under Devices and Kicklayout, `FixFonts` under Diskfont. The rest: version strings, file sizes and the sizes of the sections that are really loaded, read from the installed files.
 [^lists]: Lists in ExecBase of both running systems.
 [^kernel]: `GetMemoryAttrs()`: change log of the hotfix, under Exec, for the Sam440, Sam460 and X5000. The rest: disassembly of both kernels. The defect K8 and the crash output were also seen in the running system, the latter with the debug kernel.
+[^tail]: Offsets counted in `interfaces/dos.h` of SDK 54.25, which declares 319 slots, 1336 bytes with `InterfaceData`. The states of the slots are those of the table above.

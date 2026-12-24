@@ -1,0 +1,111 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 980 470" font-family="'Menlo','Consolas','Courier New',monospace" font-size="12">
+<title>Byte layout of struct IOStdReq</title>
+<desc>The 48 bytes of an IOStdReq: the message head with 20 bytes, the fields of struct IORequest up to byte 32, and the four fields that IOStdReq adds; each field is marked with who writes it.</desc>
+<defs>
+<marker id="at2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#cdd6f4"/></marker>
+<marker id="at" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#a6adc8"/></marker>
+<marker id="ay" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#f9e2af"/></marker>
+<marker id="ag" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#a6e3a1"/></marker>
+<marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#f38ba8"/></marker>
+<marker id="ab" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#89b4fa"/></marker>
+<marker id="as" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#89dceb"/></marker>
+<marker id="am" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#cba6f7"/></marker>
+<marker id="ap" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#fab387"/></marker>
+<marker id="ak" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#94e2d5"/></marker>
+</defs>
+<rect x="0" y="0" width="980" height="470" rx="6" fill="#1e1e2e"/>
+<text x="490.0" y="30.0" font-size="15" font-weight="bold" text-anchor="middle" fill="#cdd6f4">struct IOStdReq, 48 bytes: who writes which field</text>
+<line x1="42.0" y1="98.0" x2="602.0" y2="98.0" stroke="#a6adc8" stroke-width="1"/>
+<line x1="42.0" y1="98.0" x2="42.0" y2="106.0" stroke="#a6adc8" stroke-width="1"/>
+<line x1="602.0" y1="98.0" x2="602.0" y2="106.0" stroke="#a6adc8" stroke-width="1"/>
+<text x="322.0" y="90.0" font-size="12" text-anchor="middle" fill="#a6adc8">io_Message: struct Message, 20 bytes</text>
+<line x1="608.0" y1="98.0" x2="938.0" y2="98.0" stroke="#a6adc8" stroke-width="1"/>
+<line x1="608.0" y1="98.0" x2="608.0" y2="106.0" stroke="#a6adc8" stroke-width="1"/>
+<line x1="938.0" y1="98.0" x2="938.0" y2="106.0" stroke="#a6adc8" stroke-width="1"/>
+<text x="770.0" y="90.0" font-size="12" text-anchor="middle" fill="#a6adc8">struct IORequest ends at byte 32</text>
+<text x="42.0" y="62.0" font-size="11" fill="#a6adc8">bytes 0 to 31</text>
+<rect x="42.0" y="120.0" width="112.0" height="46.0" rx="0" fill="#89b4fa" fill-opacity="0.25" stroke="#89b4fa" stroke-width="1"/>
+<text x="98.0" y="140.0" font-size="12" text-anchor="middle" fill="#cdd6f4">ln_Succ</text>
+<text x="98.0" y="157.0" font-size="11" text-anchor="middle" fill="#89b4fa">exec</text>
+<rect x="154.0" y="120.0" width="112.0" height="46.0" rx="0" fill="#89b4fa" fill-opacity="0.25" stroke="#89b4fa" stroke-width="1"/>
+<text x="210.0" y="140.0" font-size="12" text-anchor="middle" fill="#cdd6f4">ln_Pred</text>
+<text x="210.0" y="157.0" font-size="11" text-anchor="middle" fill="#89b4fa">exec</text>
+<rect x="266.0" y="120.0" width="28.0" height="46.0" rx="0" fill="#fab387" fill-opacity="0.25" stroke="#fab387" stroke-width="1"/>
+<rect x="294.0" y="120.0" width="28.0" height="46.0" rx="0" fill="#585b70" fill-opacity="0.25" stroke="#585b70" stroke-width="1"/>
+<rect x="322.0" y="120.0" width="112.0" height="46.0" rx="0" fill="#585b70" fill-opacity="0.25" stroke="#585b70" stroke-width="1"/>
+<text x="378.0" y="140.0" font-size="12" text-anchor="middle" fill="#cdd6f4">ln_Name</text>
+<rect x="434.0" y="120.0" width="112.0" height="46.0" rx="0" fill="#f9e2af" fill-opacity="0.25" stroke="#f9e2af" stroke-width="1"/>
+<text x="490.0" y="140.0" font-size="12" text-anchor="middle" fill="#cdd6f4">mn_ReplyPort</text>
+<text x="490.0" y="157.0" font-size="11" text-anchor="middle" fill="#f9e2af">caller</text>
+<rect x="546.0" y="120.0" width="56.0" height="46.0" rx="0" fill="#f9e2af" fill-opacity="0.25" stroke="#f9e2af" stroke-width="1"/>
+<rect x="602.0" y="120.0" width="112.0" height="46.0" rx="0" fill="#cba6f7" fill-opacity="0.25" stroke="#cba6f7" stroke-width="1"/>
+<text x="658.0" y="140.0" font-size="12" text-anchor="middle" fill="#cdd6f4">io_Device</text>
+<text x="658.0" y="157.0" font-size="11" text-anchor="middle" fill="#cba6f7">Open()</text>
+<rect x="714.0" y="120.0" width="112.0" height="46.0" rx="0" fill="#cba6f7" fill-opacity="0.25" stroke="#cba6f7" stroke-width="1"/>
+<text x="770.0" y="140.0" font-size="12" text-anchor="middle" fill="#cdd6f4">io_Unit</text>
+<text x="770.0" y="157.0" font-size="11" text-anchor="middle" fill="#cba6f7">Open()</text>
+<rect x="826.0" y="120.0" width="56.0" height="46.0" rx="0" fill="#f9e2af" fill-opacity="0.25" stroke="#f9e2af" stroke-width="1"/>
+<rect x="882.0" y="120.0" width="28.0" height="46.0" rx="0" fill="#fab387" fill-opacity="0.25" stroke="#fab387" stroke-width="1"/>
+<rect x="910.0" y="120.0" width="28.0" height="46.0" rx="0" fill="#a6e3a1" fill-opacity="0.25" stroke="#a6e3a1" stroke-width="1"/>
+<text x="44.0" y="115.0" font-size="11" fill="#a6adc8">+0</text>
+<text x="156.0" y="115.0" font-size="11" fill="#a6adc8">+4</text>
+<text x="268.0" y="115.0" font-size="11" fill="#a6adc8">+8</text>
+<text x="324.0" y="115.0" font-size="11" fill="#a6adc8">+10</text>
+<text x="436.0" y="115.0" font-size="11" fill="#a6adc8">+14</text>
+<text x="548.0" y="115.0" font-size="11" fill="#a6adc8">+18</text>
+<text x="604.0" y="115.0" font-size="11" fill="#a6adc8">+20</text>
+<text x="716.0" y="115.0" font-size="11" fill="#a6adc8">+24</text>
+<text x="828.0" y="115.0" font-size="11" fill="#a6adc8">+28</text>
+<text x="884.0" y="115.0" font-size="11" fill="#a6adc8">+30</text>
+<line x1="280.0" y1="166.0" x2="280.0" y2="176.0" stroke="#fab387" stroke-width="1"/>
+<text x="292.0" y="186.0" font-size="12" text-anchor="end" fill="#fab387">ln_Type: exec, device</text>
+<line x1="308.0" y1="166.0" x2="308.0" y2="194.0" stroke="#a6adc8" stroke-width="1"/>
+<text x="300.0" y="204.0" font-size="12" fill="#a6adc8">ln_Pri</text>
+<line x1="574.0" y1="166.0" x2="574.0" y2="176.0" stroke="#f9e2af" stroke-width="1"/>
+<text x="574.0" y="186.0" font-size="12" text-anchor="middle" fill="#f9e2af">mn_Length: caller, or AllocSysObject()</text>
+<line x1="854.0" y1="166.0" x2="854.0" y2="176.0" stroke="#f9e2af" stroke-width="1"/>
+<text x="866.0" y="186.0" font-size="12" text-anchor="end" fill="#f9e2af">io_Command: caller</text>
+<line x1="896.0" y1="166.0" x2="896.0" y2="194.0" stroke="#fab387" stroke-width="1"/>
+<text x="908.0" y="204.0" font-size="12" text-anchor="end" fill="#fab387">io_Flags: both, bit 0 is IOF_QUICK</text>
+<line x1="924.0" y1="166.0" x2="924.0" y2="212.0" stroke="#a6e3a1" stroke-width="1"/>
+<text x="938.0" y="222.0" font-size="12" text-anchor="end" fill="#a6e3a1">io_Error: device</text>
+<text x="42.0" y="264.0" font-size="11" fill="#a6adc8">bytes 32 to 47, added by struct IOStdReq</text>
+<rect x="42.0" y="290.0" width="112.0" height="46.0" rx="0" fill="#a6e3a1" fill-opacity="0.25" stroke="#a6e3a1" stroke-width="1"/>
+<text x="98.0" y="310.0" font-size="12" text-anchor="middle" fill="#cdd6f4">io_Actual</text>
+<text x="98.0" y="327.0" font-size="11" text-anchor="middle" fill="#a6e3a1">device</text>
+<rect x="154.0" y="290.0" width="112.0" height="46.0" rx="0" fill="#f9e2af" fill-opacity="0.25" stroke="#f9e2af" stroke-width="1"/>
+<text x="210.0" y="310.0" font-size="12" text-anchor="middle" fill="#cdd6f4">io_Length</text>
+<text x="210.0" y="327.0" font-size="11" text-anchor="middle" fill="#f9e2af">caller</text>
+<rect x="266.0" y="290.0" width="112.0" height="46.0" rx="0" fill="#f9e2af" fill-opacity="0.25" stroke="#f9e2af" stroke-width="1"/>
+<text x="322.0" y="310.0" font-size="12" text-anchor="middle" fill="#cdd6f4">io_Data</text>
+<text x="322.0" y="327.0" font-size="11" text-anchor="middle" fill="#f9e2af">caller</text>
+<rect x="378.0" y="290.0" width="112.0" height="46.0" rx="0" fill="#f9e2af" fill-opacity="0.25" stroke="#f9e2af" stroke-width="1"/>
+<text x="434.0" y="310.0" font-size="12" text-anchor="middle" fill="#cdd6f4">io_Offset</text>
+<text x="434.0" y="327.0" font-size="11" text-anchor="middle" fill="#f9e2af">caller</text>
+<text x="44.0" y="285.0" font-size="11" fill="#a6adc8">+32</text>
+<text x="156.0" y="285.0" font-size="11" fill="#a6adc8">+36</text>
+<text x="268.0" y="285.0" font-size="11" fill="#a6adc8">+40</text>
+<text x="380.0" y="285.0" font-size="11" fill="#a6adc8">+44</text>
+<text x="492.0" y="285.0" font-size="11" fill="#a6adc8">+48</text>
+<path d="M98.0 336 V360 H434.0 V336" fill="none" stroke="#89dceb" stroke-width="1"/>
+<line x1="266.0" y1="360.0" x2="266.0" y2="374.0" stroke="#89dceb" stroke-width="1"/>
+<text x="266.0" y="390.0" font-size="12" text-anchor="middle" fill="#89dceb">64-bit commands: byte offset, upper half in io_Actual,</text>
+<text x="266.0" y="406.0" font-size="12" text-anchor="middle" fill="#89dceb">lower half in io_Offset. Set both before each command.</text>
+<rect x="540.0" y="278.0" width="400.0" height="70.0" rx="4" fill="#313244" stroke="#585b70" stroke-width="1"/>
+<text x="554.0" y="298.0" font-size="12" fill="#a6adc8">The device sees only mn_Length to tell an</text>
+<text x="554.0" y="316.0" font-size="12" fill="#a6adc8">IORequest from an IOStdReq or a larger</text>
+<text x="554.0" y="334.0" font-size="12" fill="#a6adc8">request such as TimeRequest or AHIRequest.</text>
+<rect x="42.0" y="429.0" width="14.0" height="14.0" rx="2" fill="#f9e2af" fill-opacity="0.35" stroke="#f9e2af" stroke-width="1"/>
+<text x="62.0" y="440.0" font-size="11" fill="#a6adc8">caller</text>
+<rect x="128.2" y="429.0" width="14.0" height="14.0" rx="2" fill="#a6e3a1" fill-opacity="0.35" stroke="#a6e3a1" stroke-width="1"/>
+<text x="148.2" y="440.0" font-size="11" fill="#a6adc8">device</text>
+<rect x="214.4" y="429.0" width="14.0" height="14.0" rx="2" fill="#cba6f7" fill-opacity="0.35" stroke="#cba6f7" stroke-width="1"/>
+<text x="234.4" y="440.0" font-size="11" fill="#a6adc8">Open() of the device</text>
+<rect x="394.4" y="429.0" width="14.0" height="14.0" rx="2" fill="#89b4fa" fill-opacity="0.35" stroke="#89b4fa" stroke-width="1"/>
+<text x="414.4" y="440.0" font-size="11" fill="#a6adc8">exec: list linkage</text>
+<rect x="561.0" y="429.0" width="14.0" height="14.0" rx="2" fill="#fab387" fill-opacity="0.35" stroke="#fab387" stroke-width="1"/>
+<text x="581.0" y="440.0" font-size="11" fill="#a6adc8">both sides</text>
+<rect x="674.0" y="429.0" width="14.0" height="14.0" rx="2" fill="#585b70" fill-opacity="0.35" stroke="#585b70" stroke-width="1"/>
+<text x="694.0" y="440.0" font-size="11" fill="#a6adc8">not used here</text>
+<text x="938.0" y="62.0" font-size="11" text-anchor="end" fill="#a6adc8">The narrowest cell is 1 byte. To scale.</text>
+</svg>

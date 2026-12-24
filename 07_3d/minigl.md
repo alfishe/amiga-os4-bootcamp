@@ -412,6 +412,32 @@ if (genBuffers == NULL)
     use_vertex_arrays();
 ```
 
+The pitfalls 2, 3 and 5 have one cause, the border between the static `libGL.a` in each module and the shared library:
+
+```mermaid
+flowchart TB
+    subgraph PROG["Program, linked with its libGL.a"]
+        T1["Task A: gl calls"]
+        T2["Task B: gl calls"]
+        MC["mini_CurrentContext:<br/>one global variable"]
+        GP["Table of mglGetProcAddress():<br/>as old as this libGL.a"]
+    end
+    subgraph PLUG["Plug-in, linked with its own libGL.a"]
+        T3["gl call"]
+        MC2["a second mini_CurrentContext:<br/>NULL"]
+    end
+    subgraph LIB["minigl.library, the installed version"]
+        CTX["Context: struct GLContextIFace"]
+        EXT["Extension string"]
+    end
+    T1 --> MC
+    T2 --> MC
+    MC --> CTX
+    T3 --> MC2
+    MC2 --> X["read through a null pointer"]
+    EXT -.->|"may name functions that<br/>the old table lacks"| GP
+```
+
 ---
 
 ## Compared With Other Systems

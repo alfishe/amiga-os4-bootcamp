@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 372" font-family="'Menlo','Consolas','Courier New',monospace" font-size="12">
+<title>Why lis and addi for 0x010A8020 use 0x010B as the upper half</title>
+<desc>The address 0x010A8020 is split into 0x010A and 0x8020. addi takes 0x8020 as the signed number -32736, so lis must load 0x010B: 0x010B0000 minus 32736 is 0x010A8020. With ori, which takes its immediate unsigned, lis loads 0x010A.</desc>
+<rect x="0" y="0" width="900" height="372" rx="6" fill="#1e1e2e"/>
+<text x="450" y="28" fill="#cdd6f4" font-size="15" text-anchor="middle" font-weight="bold">The adjusted upper half: one address, two pairs of instructions</text>
+<text x="24" y="82" fill="#cdd6f4" font-size="12">address wanted</text>
+<rect x="300" y="60" width="150" height="34" rx="4" fill="#45475a" stroke="#f9e2af" stroke-width="1"/>
+<text x="375" y="82.04" fill="#cdd6f4" font-size="14" text-anchor="middle">0x010A</text>
+<rect x="450" y="60" width="150" height="34" rx="4" fill="#45475a" stroke="#f9e2af" stroke-width="1"/>
+<text x="525" y="82.04" fill="#cdd6f4" font-size="14" text-anchor="middle">0x8020</text>
+<text x="616" y="82" fill="#a6adc8" font-size="11">upper and lower 16 bits</text>
+<text x="24" y="128" fill="#89b4fa" font-size="13" font-weight="bold">lis + addi</text>
+<text x="24" y="145" fill="#a6adc8" font-size="11">addi: signed immediate</text>
+<rect x="450" y="112" width="150" height="34" rx="4" fill="#45475a" stroke="#f38ba8" stroke-width="1"/>
+<text x="525" y="134.04" fill="#f38ba8" font-size="14" text-anchor="middle">-32736</text>
+<text x="616" y="127" fill="#a6adc8" font-size="11">0x8020 read as signed:</text>
+<text x="616" y="141" fill="#a6adc8" font-size="11">0x8020 - 0x10000</text>
+<rect x="300" y="156" width="150" height="34" rx="4" fill="#45475a" stroke="#a6e3a1" stroke-width="1"/>
+<text x="375" y="178.04" fill="#a6e3a1" font-size="14" text-anchor="middle">0x010B</text>
+<text x="616" y="171" fill="#a6adc8" font-size="11">one higher, to make up for it:</text>
+<text x="616" y="185" fill="#a6adc8" font-size="11">this is x@ha</text>
+<text x="24" y="178" fill="#cdd6f4" font-size="12">lis r9,0x010B</text>
+<text x="24" y="222" fill="#cdd6f4" font-size="12">addi r9,r9,-32736</text>
+<rect x="300" y="200" width="300" height="34" rx="4" fill="#45475a" stroke="#89b4fa" stroke-width="1"/>
+<text x="450" y="221.68" fill="#cdd6f4" font-size="13" text-anchor="middle">0x010B0000 - 32736 = 0x010A8020</text>
+<text x="24" y="268" fill="#94e2d5" font-size="13" font-weight="bold">lis + ori</text>
+<text x="24" y="285" fill="#a6adc8" font-size="11">ori: unsigned immediate</text>
+<rect x="300" y="256" width="150" height="34" rx="4" fill="#45475a" stroke="#94e2d5" stroke-width="1"/>
+<text x="375" y="278.04" fill="#cdd6f4" font-size="14" text-anchor="middle">0x010A</text>
+<rect x="450" y="256" width="150" height="34" rx="4" fill="#45475a" stroke="#94e2d5" stroke-width="1"/>
+<text x="525" y="278.04" fill="#cdd6f4" font-size="14" text-anchor="middle">0x8020</text>
+<text x="616" y="271" fill="#a6adc8" font-size="11">lis r9,0x010A</text>
+<text x="616" y="285" fill="#a6adc8" font-size="11">ori r9,r9,0x8020</text>
+<text x="24" y="326" fill="#cdd6f4" font-size="12">The adjustment is needed whenever the lower half is 0x8000 or more, because addi then takes it as negative.</text>
+<text x="24" y="343" fill="#cdd6f4" font-size="12">objdump prints the immediates in decimal: 0x010B is 267.</text>
+</svg>

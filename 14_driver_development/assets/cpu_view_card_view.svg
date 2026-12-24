@@ -1,0 +1,67 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 980 520" font-family="'Menlo','Consolas','Courier New',monospace" font-size="12">
+<title>One card, two views: addresses and byte order</title>
+<desc>Upper part: the CPU and the card name the same things by different addresses. The register window is at the pointer 0xA0000000 for the program and at the bus address 0xE0000000 for the card. The receive buffer is at 0x5877A000 for the program and at 0x19524000 for the card, the transmit buffer at 0x591B4000 and 0x19527000. Lower part: the register TCR holds the bytes 00 00 80 74 in ascending order. A plain load reads 0x00008074, a byte-reversed load reads the value 0x74800000.</desc>
+<defs>
+<marker id="acdd6f4" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#cdd6f4"/></marker>
+</defs>
+<rect x="0" y="0" width="980" height="520" rx="6" fill="#1e1e2e"/>
+<text x="490" y="28" fill="#cdd6f4" text-anchor="middle" font-size="15" font-weight="bold">The CPU and the card do not share addresses or byte order</text>
+<text x="40" y="62" fill="#cdd6f4" font-size="13" font-weight="bold">Addresses</text>
+<text x="355" y="62" fill="#89b4fa" text-anchor="middle" font-weight="bold">what the program uses</text>
+<text x="805" y="62" fill="#fab387" text-anchor="middle" font-weight="bold">what the card uses</text>
+<text x="40" y="104" fill="#cdd6f4">registers, BAR 1</text>
+<rect x="230" y="76" width="250" height="46" rx="3" fill="#89b4fa" fill-opacity="0.2" stroke="#89b4fa" stroke-width="1.5"/>
+<text x="355" y="95.2" fill="#cdd6f4" text-anchor="middle">0xA0000000</text>
+<text x="355" y="111.2" fill="#cdd6f4" text-anchor="middle">BaseAddress, a pointer</text>
+<rect x="680" y="76" width="250" height="46" rx="3" fill="#fab387" fill-opacity="0.2" stroke="#fab387" stroke-width="1.5"/>
+<text x="805" y="95.2" fill="#cdd6f4" text-anchor="middle">0xE0000000</text>
+<text x="805" y="111.2" fill="#cdd6f4" text-anchor="middle">bus address in the BAR</text>
+<polyline points="484,99 676,99" fill="none" stroke="#cdd6f4" stroke-width="2" marker-end="url(#acdd6f4)"/>
+<text x="580" y="92" fill="#a6adc8" text-anchor="middle" font-size="11">mapped by the system</text>
+<text x="40" y="162" fill="#cdd6f4">receive buffer</text>
+<rect x="230" y="134" width="250" height="46" rx="3" fill="#89b4fa" fill-opacity="0.2" stroke="#89b4fa" stroke-width="1.5"/>
+<text x="355" y="153.2" fill="#cdd6f4" text-anchor="middle">0x5877A000</text>
+<text x="355" y="169.2" fill="#cdd6f4" text-anchor="middle">result of AllocVecTags()</text>
+<rect x="680" y="134" width="250" height="46" rx="3" fill="#fab387" fill-opacity="0.2" stroke="#fab387" stroke-width="1.5"/>
+<text x="805" y="153.2" fill="#cdd6f4" text-anchor="middle">0x19524000</text>
+<text x="805" y="169.2" fill="#cdd6f4" text-anchor="middle">for the register RBSTART</text>
+<polyline points="484,157 676,157" fill="none" stroke="#cdd6f4" stroke-width="2" marker-end="url(#acdd6f4)"/>
+<text x="580" y="150" fill="#a6adc8" text-anchor="middle" font-size="11">GetDMAList()</text>
+<text x="40" y="220" fill="#cdd6f4">transmit buffer</text>
+<rect x="230" y="192" width="250" height="46" rx="3" fill="#89b4fa" fill-opacity="0.2" stroke="#89b4fa" stroke-width="1.5"/>
+<text x="355" y="211.2" fill="#cdd6f4" text-anchor="middle">0x591B4000</text>
+<text x="355" y="227.2" fill="#cdd6f4" text-anchor="middle">result of AllocVecTags()</text>
+<rect x="680" y="192" width="250" height="46" rx="3" fill="#fab387" fill-opacity="0.2" stroke="#fab387" stroke-width="1.5"/>
+<text x="805" y="211.2" fill="#cdd6f4" text-anchor="middle">0x19527000</text>
+<text x="805" y="227.2" fill="#cdd6f4" text-anchor="middle">for the register TSAD0</text>
+<polyline points="484,215 676,215" fill="none" stroke="#cdd6f4" stroke-width="2" marker-end="url(#acdd6f4)"/>
+<text x="580" y="208" fill="#a6adc8" text-anchor="middle" font-size="11">GetDMAList()</text>
+<text x="40" y="260" fill="#f38ba8" font-size="11">A pointer written into a card register makes the card read or write somewhere else in memory.</text>
+<polyline points="20,280 960,280" fill="none" stroke="#585b70" stroke-width="1"/>
+<text x="40" y="308" fill="#cdd6f4" font-size="13" font-weight="bold">Byte order</text>
+<text x="160" y="308" fill="#a6adc8" font-size="11">register TCR at offset 0x40 of the window; the card is little-endian</text>
+<rect x="230" y="324" width="62" height="34" rx="0" fill="#f9e2af" fill-opacity="0.25" stroke="#f9e2af" stroke-width="1.5"/>
+<text x="261" y="345.55" fill="#cdd6f4" text-anchor="middle" font-size="13">00</text>
+<text x="261" y="374" fill="#a6adc8" text-anchor="middle" font-size="11">0x40</text>
+<rect x="292" y="324" width="62" height="34" rx="0" fill="#f9e2af" fill-opacity="0.25" stroke="#f9e2af" stroke-width="1.5"/>
+<text x="323" y="345.55" fill="#cdd6f4" text-anchor="middle" font-size="13">00</text>
+<text x="323" y="374" fill="#a6adc8" text-anchor="middle" font-size="11">0x41</text>
+<rect x="354" y="324" width="62" height="34" rx="0" fill="#f9e2af" fill-opacity="0.25" stroke="#f9e2af" stroke-width="1.5"/>
+<text x="385" y="345.55" fill="#cdd6f4" text-anchor="middle" font-size="13">80</text>
+<text x="385" y="374" fill="#a6adc8" text-anchor="middle" font-size="11">0x42</text>
+<rect x="416" y="324" width="62" height="34" rx="0" fill="#f9e2af" fill-opacity="0.25" stroke="#f9e2af" stroke-width="1.5"/>
+<text x="447" y="345.55" fill="#cdd6f4" text-anchor="middle" font-size="13">74</text>
+<text x="447" y="374" fill="#a6adc8" text-anchor="middle" font-size="11">0x43</text>
+<text x="40" y="346" fill="#cdd6f4">bytes in the card</text>
+<text x="494" y="346" fill="#a6adc8" font-size="11">lowest address first</text>
+<rect x="230" y="394" width="248" height="40" rx="3" fill="#f38ba8" fill-opacity="0.2" stroke="#f38ba8" stroke-width="1.5"/>
+<text x="354" y="410.2" fill="#cdd6f4" text-anchor="middle">lwz: 0x00008074</text>
+<text x="354" y="426.2" fill="#cdd6f4" text-anchor="middle">plain load, wrong</text>
+<rect x="520" y="394" width="300" height="40" rx="3" fill="#a6e3a1" fill-opacity="0.2" stroke="#a6e3a1" stroke-width="1.5"/>
+<text x="670" y="410.2" fill="#cdd6f4" text-anchor="middle">lwbrx, or InLong() on BAR 0: 0x74800000</text>
+<text x="670" y="426.2" fill="#cdd6f4" text-anchor="middle">byte-reversed load, the value</text>
+<text x="40" y="418" fill="#cdd6f4">what the CPU gets</text>
+<text x="40" y="456" fill="#a6adc8" font-size="11">The same holds for data the card writes into RAM: the receive header 01 00 44 00 is the status 0x0001</text>
+<text x="40" y="472" fill="#a6adc8" font-size="11">and the length 68. Descriptors that the card reads must be stored little-endian, too.</text>
+<text x="40" y="504" fill="#a6adc8" font-size="11">Values of the example run on the emulated X5000, exec 53.89. The result of the plain load is calculated, not measured.</text>
+</svg>

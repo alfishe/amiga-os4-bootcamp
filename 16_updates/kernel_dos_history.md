@@ -14,6 +14,23 @@ This article lists what changed in the lower half of AmigaOS from 4.0 (2007) to 
 
 During the boot the loader copies the kernel file and the other Kickstart modules into memory. The kernel contains exec, on which everything else rests. dos.library starts programs with the help of elf.library, and most C programs use newlib. Each part has its own version number:
 
+```mermaid
+flowchart TD
+    LD["loader 54.3"] -->|"loads"| KF
+    subgraph KF["kernel file 54.57"]
+        direction TB
+        EX["exec.library<br/>tasks, memory, interrupts"]
+        RES["built in: utility.library,<br/>expansion.library, resources<br/>such as fsldma.resource"]
+    end
+    EX -->|"is the base of"| DOS["dos.library 54.136<br/>files, processes"]
+    DOS -->|"loads programs with"| ELF["elf.library 54.5<br/>programs, shared objects"]
+    ELF -->|"loads"| PRG["a C program, for example<br/>a command in the drawer C"]
+    PRG -->|"standard C functions"| NL["newlib.library 53.87"]
+    DOS -->|"reaches RAM: and ENV: through"| H["ram-handler 54.24,<br/>env-handler 54.18"]
+```
+
+The numbers are the newest versions in any package examined. The built-in parts of the kernel file have versions of their own, see [Built-In Resources](#built-in-resources).
+
 | Part | Job | In 4.0 | Newest | Section |
 |---|---|---|---|---|
 | kernel, exec.library | tasks, memory, interrupts | 52.15 | 54.57 | [The Kernel File](#the-kernel-file) |
@@ -469,6 +486,12 @@ The rest of this article is for programmers who need the function tables. Each v
 
 No slot of exec ever moved. A program built for 52.15 finds every method at its old offset, and for seven years nothing was added either.[^execslots]
 
+The two tables of this half as one picture, before the details:
+
+<img src="assets/interface_slots_by_release.svg" width="1000" alt="Step lines of the slot counts over nine releases: exec stays at 244 from 4.0 to the Final Edition and rises to 250, 262 and 268; dos rises from 282 over 293, 300, 307 and 310 to 313, falls to 309 in FE Update 2 and reaches 319 in FE Update 3">
+
+*exec is flat until 2016 and then grows with each FE update. dos grows with every release; the one step down, in FE Update 2, removes four reserved slots and no function.*[^slotpicture]
+
 | exec | Release | Slots | Size |
 |---|---|---|---|
 | 52.15 to 53.70 | 4.0 Classic to FE | 244 | 1036 |
@@ -637,6 +660,7 @@ You do not have to test newlib yourself: the version that each function needs is
 [^copymem]: ChangeLog of FE Update 3 under Exec. Disassembly of kernel 54.57 for the X5000, 0x0100389C, including the switch and the meaning of the letters. Commands from the FE Update 3 archive, `Documentation/Kernel/Tools/eccclient.readme`; purpose and "blocking" from `fsldmares.doc/CopyMemDMA`. That `S:User-Startup` keeps the setting is our conclusion.
 [^residents]: Version strings and code of the kernel files. X5000 values for FE Update 1 come from its disc of 28.11.2016. The Sam boards also use separate modules for I2C and other chips. The loss of DMA on the X1000 is our conclusion. `MODULE` line and warning: ChangeLog of FE Update 2, pasemi_dma.resource and Kicklayout.
 [^otherkernel]: ChangeLogs under Exec: 53.89 in that of FE Update 1, 54.28 in that of FE Update 2 (there as 54.30), 54.57 in that of FE Update 3.
+[^slotpicture]: Drawn from the two slot tables of this article, [exec](#interface-of-execlibrary) and [dos](#interface-of-doslibrary).
 [^execslots]: Read from the kernel files; names from `interfaces/exec.h` of the SDKs 53.24, 53.34, 54.16 and 54.25. SDK 53.30 declares the same 244 slots as 53.24.
 [^emptyslots]: Disassembly of the X5000 kernels; autodoc `exec.doc/SetTaskAffinity`. The missing commands were tried on the emulated X5000 with 54.57.
 [^cores]: Code of the slots: disassembly of the X5000 kernels. ChangeLog of FE Update 2 under Exec; it has `RWLockObtainRead()` in both lists, as a function and as a stub.

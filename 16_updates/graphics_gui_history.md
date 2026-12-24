@@ -12,7 +12,23 @@ This article lists what changed in the graphics and window system of AmigaOS fro
 
 ## The Modules at a Glance
 
-The system draws in layers. Workbench and the programs build their windows from ReAction classes, Intuition manages windows and screens, graphics.library draws into bitmaps, and a driver passes the work to the card. Each layer has its own version number and its own section here:
+The system draws in layers. Workbench and the programs build their windows from ReAction classes, Intuition manages windows and screens, graphics.library draws into bitmaps, and a driver passes the work to the card. From a program down to the card:
+
+```mermaid
+flowchart TD
+    APP["Workbench 53.67 and the programs"] --> RA["ReAction classes<br/>window.class 54.16, layout.gadget 54.10, ..."]
+    APP --> CON["console.device 53.130<br/>text windows, such as the Shell"]
+    RA --> INT["intuition.library 54.33<br/>screens, windows, gadgets, input events"]
+    CON -->|"draws into a window"| INT
+    INT --> GFX["graphics.library 54.256<br/>drawing, bitmaps, display modes"]
+    GFX --> CARD["PCIGraphics.card 53.18<br/>finds the PCI card, opens the chip driver"]
+    CARD --> CHIP["chip driver, one per family of chips:<br/>ATIRadeon.chip 53.29, SiliconMotion502.chip 53.12, ..."]
+    CHIP --> HW["graphics card"]
+```
+
+The versions in the diagram are the newest in any package examined, those of FE Update 3 or of the last update that replaced the file.
+
+Each layer has its own version number and its own section here:
 
 | Part | Job | In 4.0 | Newest | Section |
 |---|---|---|---|---|
@@ -93,6 +109,10 @@ Three more things can surprise you after the update to FE U3:
 ## graphics.library
 
 The Final Edition is the turning point. Until 4.1 U5, the driver system lived in files of its own, `rtg.library` and `Picasso96API.library`, with `layers.library` beside them, and the early updates changed these files and not graphics.library. The Final Edition moved them all into one module.[^gfx]
+
+<img src="assets/graphics_four_files_to_one.svg" width="1000" alt="Left, four separate files of 4.1 Update 5: graphics.library 53.4, rtg.library 53.28, layers.library 53.7 and Picasso96API.library 53.4; right, the single file graphics.library.kmod of the Final Edition, which contains graphics.library 54.148 and the libraries rtg, layers, Picasso96API, cybergraphics and cgxvideo">
+
+*Before 2014 an update could replace `rtg.library` and leave graphics.library alone, and the early updates did exactly that. Since the Final Edition there is one file and one version to ask for.*[^onefile]
 
 | Release | graphics.library | Slots of `main` | `rtg.library` | `layers.library` | `Picasso96API.library` |
 |---|---|---|---|---|---|
@@ -476,6 +496,7 @@ No speed was measured, because the emulated X5000 has no DMA controller.
 [^limits]: Conditions in the copy functions for the P50XX. The missing test of the flag is at 0x0107316C. The reason for the low limit is our conclusion.
 [^gfx]: Versions from the strings of the files, slots from the length of the function table; 218 and 219 were also read in running systems. The tag for free video memory is in SDK `graphics/board.h`. That a newer RadeonHD driver brings the modes back is our conclusion.
 [^tests]: FE U1 (graphics.library 54.226), FE U2 (54.248) and FE U3 (54.256). `GCTRL_GetUseDMA` can only be FALSE there, because the emulator has no controller.
+[^onefile]: Versions from the table below; that the file also holds cybergraphics.library and cgxvideo.library: [The Graphics Stack](../06_graphics/graphics_stack.md#graphicslibrarykmod-six-libraries-in-one-file). Sizes: [Final Edition and FE Update 1](final_edition_and_update1.md#final-edition-against-41-update-6).
 [^cgx]: Change log of FE Update 2, entries getcolor.gadget 53.11, gradientslider.gadget 53.7, listbrowser.gadget 53.74, penmap.image 53.6, scroller.gadget 53.16, printer.device 53.2, animation.datatype 53.3, popupmenu.library 53.14, screenblanker.library 53.7, workbench.library 53.62 and AmiDock 53.43.
 [^log248]: Change log of FE Update 2, entry graphics.library 54.248, for this section. The tag is in SDK `graphics/board.h`.
 [^log256]: Change log of FE Update 3, entry graphics.library 54.256, for this section.

@@ -1,0 +1,80 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 504" font-family="'Menlo','Consolas','Courier New',monospace" font-size="12">
+<title>When each regression of the Final Edition updates came and went</title>
+<desc>Time axis from FE Update 1 at the end of 2016 to FE Update 3 in October 2025, to scale. Nine bars: two errors that came with FE Update 1 and lasted four years until FE Update 2; two of FE Update 2 that the Hotfix repaired after 20 days; K8 from FE Update 2 to FE Update 3; F9 and K9 from FE Update 2, still open; U1 and U2, new in FE Update 3 and open.</desc>
+<defs><marker id="acdd6f4" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#cdd6f4"/></marker><marker id="aa6adc8" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#a6adc8"/></marker><marker id="af9e2af" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#f9e2af"/></marker><marker id="aa6e3a1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#a6e3a1"/></marker><marker id="af38ba8" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#f38ba8"/></marker><marker id="a89b4fa" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#89b4fa"/></marker><marker id="a89dceb" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#89dceb"/></marker><marker id="acba6f7" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#cba6f7"/></marker><marker id="afab387" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#fab387"/></marker><marker id="a94e2d5" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#94e2d5"/></marker><marker id="a7f849c" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#7f849c"/></marker></defs>
+<rect x="0" y="0" width="1000" height="504" rx="6" fill="#1e1e2e"/>
+<text x="500" y="28" fill="#cdd6f4" text-anchor="middle" font-weight="bold" font-size="15">Lifespans: an error lived 20 days, or four years, or is still open</text>
+<rect x="16" y="44" width="968" height="444" rx="5" fill="#313244"/>
+<line x1="440.286" y1="84" x2="440.286" y2="418" stroke="#585b70" stroke-width="1" stroke-dasharray="3 3"/>
+<text x="440.286" y="76" fill="#cdd6f4" text-anchor="middle" font-weight="bold">FE U1</text>
+<line x1="643.425" y1="84" x2="643.425" y2="418" stroke="#585b70" stroke-width="1" stroke-dasharray="3 3"/>
+<text x="640.425" y="76" fill="#cdd6f4" text-anchor="end" font-weight="bold">FE U2</text>
+<line x1="646.22" y1="84" x2="646.22" y2="418" stroke="#585b70" stroke-width="1" stroke-dasharray="3 3"/>
+<text x="649.22" y="76" fill="#cdd6f4" font-weight="bold">Hotfix</text>
+<line x1="889.507" y1="84" x2="889.507" y2="418" stroke="#585b70" stroke-width="1" stroke-dasharray="3 3"/>
+<text x="889.507" y="76" fill="#cdd6f4" text-anchor="middle" font-weight="bold">FE U3</text>
+<text x="440.426" y="100" fill="#a6adc8" font-size="11">2017</text>
+<line x1="440.426" y1="104" x2="440.426" y2="108" stroke="#a6adc8" stroke-width="1.2"/>
+<text x="491.489" y="100" fill="#a6adc8" font-size="11">2018</text>
+<line x1="491.489" y1="104" x2="491.489" y2="108" stroke="#a6adc8" stroke-width="1.2"/>
+<text x="542.553" y="100" fill="#a6adc8" font-size="11">2019</text>
+<line x1="542.553" y1="104" x2="542.553" y2="108" stroke="#a6adc8" stroke-width="1.2"/>
+<text x="593.617" y="100" fill="#a6adc8" font-size="11">2020</text>
+<line x1="593.617" y1="104" x2="593.617" y2="108" stroke="#a6adc8" stroke-width="1.2"/>
+<text x="644.681" y="100" fill="#a6adc8" font-size="11">2021</text>
+<line x1="644.681" y1="104" x2="644.681" y2="108" stroke="#a6adc8" stroke-width="1.2"/>
+<text x="695.745" y="100" fill="#a6adc8" font-size="11">2022</text>
+<line x1="695.745" y1="104" x2="695.745" y2="108" stroke="#a6adc8" stroke-width="1.2"/>
+<text x="746.809" y="100" fill="#a6adc8" font-size="11">2023</text>
+<line x1="746.809" y1="104" x2="746.809" y2="108" stroke="#a6adc8" stroke-width="1.2"/>
+<text x="797.872" y="100" fill="#a6adc8" font-size="11">2024</text>
+<line x1="797.872" y1="104" x2="797.872" y2="108" stroke="#a6adc8" stroke-width="1.2"/>
+<text x="848.936" y="100" fill="#a6adc8" font-size="11">2025</text>
+<line x1="848.936" y1="104" x2="848.936" y2="108" stroke="#a6adc8" stroke-width="1.2"/>
+<text x="900" y="100" fill="#a6adc8" font-size="11">2026</text>
+<line x1="900" y1="104" x2="900" y2="108" stroke="#a6adc8" stroke-width="1.2"/>
+<text x="30" y="76" fill="#cdd6f4" font-weight="bold">module</text>
+<text x="30" y="94" fill="#a6adc8">what got worse</text>
+<text x="30" y="124" fill="#cdd6f4" font-weight="bold">exec 53.80 to 53.89</text>
+<text x="30" y="139" fill="#a6adc8" font-size="11">memory allocator on BlizzardPPC</text>
+<rect x="440.286" y="118" width="203.139" height="16" rx="0" fill="#f9e2af" stroke="#f9e2af" stroke-width="1.2" fill-opacity="0.45" stroke-dasharray="4 3"/>
+<text x="541.856" y="130" fill="#cdd6f4" text-anchor="middle" font-size="11">4 years</text>
+<text x="30" y="158" fill="#cdd6f4" font-weight="bold">mounter.library 53.19</text>
+<text x="30" y="173" fill="#a6adc8" font-size="11">unit number of floppy-like media</text>
+<rect x="440.286" y="152" width="203.139" height="16" rx="0" fill="#f9e2af" stroke="#f9e2af" stroke-width="1.2" fill-opacity="0.45" stroke-dasharray="4 3"/>
+<text x="541.856" y="164" fill="#cdd6f4" text-anchor="middle" font-size="11">4 years</text>
+<text x="30" y="192" fill="#cdd6f4" font-weight="bold">exec 54.28</text>
+<text x="30" y="207" fill="#a6adc8" font-size="11">failed MutexAttempt() stops task switching</text>
+<rect x="643.425" y="186" width="5" height="16" rx="0" fill="#f38ba8" stroke="#f38ba8" stroke-width="1.2" fill-opacity="0.45"/>
+<text x="658.22" y="198" fill="#f38ba8" font-size="11">20 days</text>
+<text x="30" y="226" fill="#cdd6f4" font-weight="bold">application.library 53.29</text>
+<text x="30" y="241" fill="#a6adc8" font-size="11">unfinished code shipped</text>
+<rect x="643.425" y="220" width="5" height="16" rx="0" fill="#f9e2af" stroke="#f9e2af" stroke-width="1.2" fill-opacity="0.45" stroke-dasharray="4 3"/>
+<text x="658.22" y="232" fill="#f9e2af" font-size="11">20 days</text>
+<text x="30" y="260" fill="#cdd6f4" font-weight="bold">K8  exec 54.28, 54.30, X5000</text>
+<text x="30" y="275" fill="#a6adc8" font-size="11">program exceptions jump to address 0</text>
+<rect x="643.425" y="254" width="246.082" height="16" rx="0" fill="#f38ba8" stroke="#f38ba8" stroke-width="1.2" fill-opacity="0.45"/>
+<text x="766.466" y="266" fill="#cdd6f4" text-anchor="middle" font-size="11">4 years 10 months</text>
+<text x="30" y="294" fill="#cdd6f4" font-weight="bold">F9  ram-handler 54.24</text>
+<text x="30" y="309" fill="#a6adc8" font-size="11">hard link in the root of RAM: crashes</text>
+<rect x="643.425" y="288" width="286.575" height="16" rx="0" fill="#f38ba8" stroke="#f38ba8" stroke-width="1.2" fill-opacity="0.45"/>
+<text x="934" y="300" fill="#f38ba8" font-size="11">open</text>
+<text x="30" y="328" fill="#cdd6f4" font-weight="bold">K9  exec, X5000</text>
+<text x="30" y="343" fill="#a6adc8" font-size="11">return from a trap handler fails</text>
+<rect x="643.425" y="322" width="286.575" height="16" rx="0" fill="#f38ba8" stroke="#f38ba8" stroke-width="1.2" fill-opacity="0.45"/>
+<text x="934" y="334" fill="#f38ba8" font-size="11">open</text>
+<text x="651.425" y="334" fill="#cdd6f4" font-size="11">hidden by K8 until FE U3</text>
+<text x="30" y="362" fill="#cdd6f4" font-weight="bold">U1  usbsys.device 53.31</text>
+<text x="30" y="377" fill="#a6adc8" font-size="11">overflow on a long line</text>
+<rect x="889.507" y="356" width="40.4926" height="16" rx="0" fill="#f38ba8" stroke="#f38ba8" stroke-width="1.2" fill-opacity="0.45"/>
+<text x="934" y="368" fill="#f38ba8" font-size="11">open</text>
+<text x="30" y="396" fill="#cdd6f4" font-weight="bold">U2  hid.usbfd 53.23</text>
+<text x="30" y="411" fill="#a6adc8" font-size="11">crash without nonvolatile.library</text>
+<rect x="889.507" y="390" width="40.4926" height="16" rx="0" fill="#f38ba8" stroke="#f38ba8" stroke-width="1.2" fill-opacity="0.45"/>
+<text x="934" y="402" fill="#f38ba8" font-size="11">open</text>
+<rect x="30" y="432" width="14" height="12" rx="0" fill="#f38ba8" stroke="#f38ba8" stroke-width="1.2" fill-opacity="0.45"/>
+<text x="52" y="442" fill="#a6adc8">read in the code or seen in a test</text>
+<rect x="330" y="432" width="14" height="12" rx="0" fill="#f9e2af" stroke="#f9e2af" stroke-width="1.2" fill-opacity="0.45" stroke-dasharray="4 3"/>
+<text x="352" y="442" fill="#a6adc8">named in a change log, not checked (dashed)</text>
+<text x="30" y="464" fill="#a6adc8">To scale, by the public dates of the packages. A bar starts at the package that brought the error.</text>
+</svg>

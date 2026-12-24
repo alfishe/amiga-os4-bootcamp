@@ -27,6 +27,23 @@ This page lists the sources on AmigaOS 4: the SDK with its headers and autodocs 
 | Which version belongs to which update? | `version.library` autodoc, up to FE Update 2 with Hotfix | archive of the update | wiki "AmigaOS Versions": it lists only main numbers, such as 53 for 4.1 |
 | Does the board behave so? | a real board | Linux device tree, board manual | an emulator alone |
 
+For a question about one function, the first rows of the table form a path, and the rules under [When Sources Disagree](#when-sources-disagree) decide at its end:
+
+```mermaid
+flowchart TD
+    Q["question about a function"] --> H{"Declared in interfaces/*.h<br/>of the SDK?"}
+    H -->|"no"| X["for the compiler it does not exist;<br/>a web example is no proof"]
+    H -->|"yes"| A{"Autodoc entry?"}
+    A -->|"yes"| R["read behavior, version of<br/>introduction, return values"]
+    A -->|"no"| E["SDK examples, then a test"]
+    R --> T{"Live test on the<br/>installed version"}
+    E --> T
+    T -->|"agrees"| OK["cite header, autodoc and test"]
+    T -->|"disagrees with the autodoc"| C["report both, and the version tested"]
+    T -->|"disagrees with the header"| W["the running module wins<br/>for that version"]
+    T -->|"leaves the mechanism open"| D["disassembly: valid for<br/>that exact version only"]
+```
+
 ---
 
 ## Primary: the SDK

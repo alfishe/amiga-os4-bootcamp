@@ -138,6 +138,10 @@ A few entries need a comment.[^notes] `exec.library` exports three interfaces be
 
 An interface is a structure of function pointers, and nothing checks its length when you call through it. A program compiled against a newer header can read past the end of an older interface and jump to whatever lies there; there is no "missing function" error. These are the trailing methods in the SDK 54.25 headers that FE Update 1 does not have:[^missing]
 
+<img src="assets/interface_layout.svg" width="980" alt="An interface in memory: 60 bytes of InterfaceData, the four slots Obtain, Release, Expunge and Clone, then the method slots; the installed utility interface ends after slot 76 at offset 364, while the structure of the SDK goes on with SortList at offset 364 and SortMinList at 368">
+
+*The compiler takes the offset of a method from the lower structure, and the running system has the upper one. Everything right of the dashed line is memory that does not belong to the interface.*[^layout]
+
 | Interface | Installed module | Slots live / SDK | Missing public methods | Introduced |
 |---|---|---|---|---|
 | `ExecIFace` | exec 53.89 | 250 / 268 | `FindResidentTagList`, `FindResidentTags` | no version given |
@@ -191,7 +195,20 @@ For all these dos methods only the library version gives the right answer. In th
 
 ### Checking at Run Time
 
-The robust test is the version of the library, as given in the autodoc. Where no version is documented, `PositiveSize` shows whether the slot exists. That is a necessary condition, not a sufficient one, as the `SubLock` lines of this program show:
+The robust test is the version of the library, as given in the autodoc. Where no version is documented, `PositiveSize` shows whether the slot exists. As a decision:
+
+```mermaid
+flowchart TD
+    A["method you want to call"] --> B{"Does its autodoc<br/>name a version?"}
+    B -->|"yes"| C{"lib_Version and lib_Revision<br/>at least that version?"}
+    C -->|"yes"| OK["call it"]
+    C -->|"no"| NO["do not call it"]
+    B -->|"no"| D{"Is PositiveSize large enough<br/>for the slot?"}
+    D -->|"no"| NO
+    D -->|"yes"| E["the slot exists, which is necessary<br/>and not sufficient: call it only where<br/>no stubs are known, see above"]
+```
+
+The size test is a necessary condition, not a sufficient one, as the `SubLock` lines of this program show:
 
 ```c
 #include <stddef.h>
@@ -274,6 +291,7 @@ With FE Update 2 it reports `GetSystemInfo` as present and the slot of `SubLock`
 [^missing]: Slot counts read on the three systems and compared with the structures in the SDK headers, counted as described under "How to Read the Table". Versions in the last column from the autodocs of the functions; "no version given" refers to them, too.
 [^stubs]: Slot addresses compared on the running systems with dos 53.158, 54.112 and 54.136; versions from `dos.doc`. The alert was read in the disassembly of dos.library 53.158, its name is in `exec/alerts.h`. The effect of a call to `DupCmdPathList` is our conclusion.
 [^picture]: Slots of dos 53.158, 54.112 and 54.136 on the emulated X5000; names, numbers and reserved slots from `interfaces/dos.h`. A filled slot does not prove that the function works.
+[^layout]: `exec/interfaces.h` for `struct InterfaceData` and the four standard slots, `interfaces/utility.h` for the last two methods; the sizes 364 and 372 are the output of the program under [Checking at Run Time](#checking-at-run-time).
 [^program]: The program was run on the emulated X5000 with all three updates.
 [^reading]: `exec/libraries.h` for the ABI values, `exec/interfaces.h` for the structure from which the formula follows, `interfaces/button.h` for the example; the manager interface was read on the running system.
 [^notes]: Read on the running system and compared with `interfaces/exec.h`, `interfaces/expansion.h` and `interfaces/rexxsyslib.h`.

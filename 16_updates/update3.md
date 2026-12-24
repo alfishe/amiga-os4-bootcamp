@@ -20,6 +20,10 @@ FE Update 3 of October 2025 is the newest update of AmigaOS 4.1 Final Edition ex
 | USB | isochronous transfers, better handling of odd devices | [USB](#usb) |
 | Network | Roadshow 1.15 with a working `getaddrinfo()`, AmiSSL 5, fixes in four Ethernet drivers | [Network](#network) |
 
+<img src="assets/update3_what_moves.svg" width="1000" alt="Left, eighteen modules of the X5000 that FE Update 3 replaces, with the version before and after and a bar for the number of revisions in between: bsdsocket.library 63, the kernel 27, newlib and console.device 25, dos.library 24; right, the modules that the update does not contain, such as ram-handler 54.24, PCIGraphics.card, ATIRadeon.chip, locale.library and input.device, with the open defects that stay with them">
+
+*The update is deep in the kernel, DOS, the C library, USB and the network, and it does not touch the RAM disk, the graphics card drivers, the input devices or the disk drivers. A defect in the right column is still there after the installation.*[^moves]
+
 The change log is not a reliable list of the contents. It promises an IPrefs that lists the windows which prevent a screen reset, but the archive has only the help text of this version and not the program. And it does not mention that `getaddrinfo()`, for years an empty stub, works after this update. If something behaves differently and the log does not explain it, look at [Changes Missing from the Change Log](#changes-missing-from-the-change-log).
 
 ## Before You Install
@@ -359,6 +363,7 @@ These files stay at an older level, and with them their defects:
 - [What Update 2 Changed](../00_overview/update2_changes.md)
 - [Known Defects](../13_diagnostics/known_defects.md)
 
+[^moves]: Versions from the tables under [Kickstart Modules of the X5000](#kickstart-modules-of-the-x5000), [Libraries](#libraries) and [Network](#network); the right column from [Modules That Were Not Updated](#modules-that-were-not-updated). bsdsocket.library is not in FE Update 2, so its bar starts at the 4.307 of 2012: [Drivers and Network History](drivers_network_history.md#roadshow).
 [^icons]: Three starts of the emulated X5000 with the icon, one complete start after it was removed.
 [^levels]: Installer, SDK and graphics.library: read in the code. ADDR24 (under elf.library, for kernels from 54.48 on) and `__cxa_atexit()`: stated in the change log. No mixed system was run.
 [^installer]: Read from `install.py` 53.11 and the two scripts in the archive; the installer was not run. That MUI stays is concluded from the script.

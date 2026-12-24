@@ -16,6 +16,24 @@ It asks for an **interface**, a table of function pointers, and calls through a 
 
 We find that out first in a small program written for this purpose, then in a library, then for an address from a running system.
 
+```mermaid
+flowchart TB
+    F["Stripped ELF file"] --> S1["Step 1: strings, relocations,<br/>version, C runtime"]
+    S1 --> Q{"Resident structure,<br/>magic word 0x4AFC?"}
+    Q -->|"no: a program"| S2["Step 2: find the call with a<br/>library name and a version:<br/>OpenLibrary(), so its<br/>variable is IExec"]
+    Q -->|"yes: a library<br/>or device"| S4["Step 4: rt_Init, interface<br/>tags, vector tables: where<br/>each method begins"]
+    R["Address from a<br/>running system"] --> S5["Step 5: range, module,<br/>place in the file"]
+    S2 --> S3["Step 3: ifnames.py puts<br/>candidates at every call<br/>through an interface"]
+    S4 --> S3
+    S5 --> S3
+    S3 --> Q2{"One candidate?"}
+    Q2 -->|"yes"| N["The call has its name"]
+    Q2 -->|"no"| TR["Follow the register back to<br/>GetInterface(), compare<br/>the arguments"]
+    TR --> N
+```
+
+*Every path ends at the same point: an offset in a known interface. The steps differ only in how you learn which interface a register holds.*
+
 ---
 
 ## When to Use It

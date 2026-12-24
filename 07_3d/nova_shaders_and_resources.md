@@ -148,6 +148,25 @@ This also explains a limit of older drivers: up to 1.58, arrays with elements of
 
 `VBOLock(&err, vbo, readOffset, readSize)` returns a `W3DN_BufferLock`. The two numbers name the part you want to **read**. Pass 0 and 0 when you overwrite the data: the driver then skips a slow copy from video memory. The buffer pointer always points to the start of the VBO, whatever offset you give, and it is valid only until the unlock. `BufferUnlock(lock, writeOffset, writeSize)` names the part you **wrote**, and only that part is guaranteed to reach the GPU.[^vbo]
 
+The order of the calls, and where the bytes change their order:
+
+```mermaid
+sequenceDiagram
+    participant A as Program, big-endian
+    participant D as Nova driver
+    participant G as VBO, little-endian
+    A->>D: CreateVertexBufferObjectTags(size, usage, number of arrays)
+    A->>D: VBOSetArray() for each array
+    Note over D: knows the element size of each array
+    A->>D: VBOLock(0, 0)
+    Note over D,G: nothing to read: no copy back from video memory
+    D-->>A: W3DN_BufferLock with the buffer pointer
+    A->>A: write vertices and indices in CPU byte order
+    A->>D: BufferUnlock(lock, writeOffset, writeSize)
+    D->>G: swap each element by its size, transfer the written part
+    Note over A: the buffer pointer is no longer valid
+```
+
 The usage hint tells the driver how often the contents change:
 
 | Usage hint | Meaning |
@@ -410,6 +429,32 @@ void quad_destroy(W3DN_Context *ctx, struct quad *q)
 **The unit has one DBO, so it allows one quad for each submission.** A second `quad_draw()` before `Submit()` would overwrite the constants of the first, because the draw is only queued; a call in the next frame without a wait would overwrite data that the GPU may still read. For several objects or for parallel frames, create one DBO for each, or one DBO with several buffers, and rotate them. The autodoc recommends two or three copies for data that changes often.
 
 The attribute numbers do double duty here: array 0 in the VBO feeds location 0, array 1 feeds location 1. They are different number spaces, and `BindVertexAttribArray(rso, attribute, vbo, array)` connects them. If you mix them up, you are in good company: the SDK's own HelloTriangle had both swapped until version 1.33.[^unit]
+
+All the numbers that tie the C code of the unit to the two shaders, in one picture:
+
+```mermaid
+flowchart LR
+    subgraph C["C code"]
+        A0["VBO array 0: pos"]
+        A1["VBO array 1: uv"]
+        A2["VBO array 2: indices"]
+        U0["struct uniforms: mvp, tint"]
+        TX["Texture and sampler"]
+    end
+    subgraph S["tex.vert and tex.frag"]
+        L0["in, location 0: vertPosition"]
+        L1["in, location 1: vertTexCoord"]
+        M0["uniform, location 0: mvp<br/>uniform, location 1: tint"]
+        B0["sampler2D, binding 0: image"]
+    end
+    A0 -->|"BindVertexAttribArray(rso, 0, vbo, 0)"| L0
+    A1 -->|"BindVertexAttribArray(rso, 1, vbo, 1)"| L1
+    A2 -->|"argument of DrawElements()"| IX["index fetch"]
+    U0 -->|"BindShaderDataBuffer(): fields<br/>in the order of the locations"| M0
+    TX -->|"BindTexture(rso, 0, ...)"| B0
+```
+
+*In `BindVertexAttribArray(rso, attribute, vbo, array)` the first number is the location in the shader and the second the array in the VBO. Here they are equal by choice, not by rule.*
 
 ---
 

@@ -225,6 +225,27 @@ The price is a stricter protocol. Look at the third row, observed over the loopb
 
 Nobody reminds you of the 3 bytes. So read until `EWOULDBLOCK`. Since `FD_READ` can also arrive without data, the socket must be non-blocking. And an accepted socket does not inherit the event mask of the listener; set it again.
 
+```mermaid
+sequenceDiagram
+    participant R as Peer
+    participant S as Stack
+    participant P as Program
+    P->>S: SocketBaseTags(SBTC_SIGEVENTMASK), setsockopt(SO_EVENTMASK)
+    R->>S: 5 bytes
+    S-->>P: Signal()
+    P->>S: GetSocketEvents()
+    S-->>P: this socket, FD_READ
+    P->>S: GetSocketEvents()
+    S-->>P: -1, no more events
+    loop until recv() fails with EWOULDBLOCK
+        P->>S: recv()
+        S-->>P: data
+    end
+    Note over P,S: a program that stops after 2 bytes gets no second FD_READ for the other 3
+    R->>S: closes
+    S-->>P: Signal(), then FD_CLOSE and FD_READ
+```
+
 ### Choosing a Way to Wait
 
 | Program | Use |
@@ -269,11 +290,51 @@ The descriptor becomes invalid in the sender (`EBADF`), and data sent in between
 
 A released socket that nobody picks up is owned by nobody, so handle the case that the worker does not start. Both calls return −1 on failure. `ReleaseSocket()` fails with `ENOMEM`, `EBADF`, or `EINVAL` if you chose a number yourself that must be unique and is already in use; `ObtainSocket()` for example with `EBADF` if no socket has this number, or `EMFILE` if the table of the worker is full.
 
+Seen from the socket, the hand-over is one of several changes of owner:
+
+```mermaid
+stateDiagram-v2
+    state "Descriptor in base A" as A
+    state "Released: a number, no owner" as N
+    state "Descriptor in base B" as B
+    state "Closed" as X
+    state "Open without a program" as O
+    [*] --> A: socket() or accept()
+    A --> N: ReleaseSocket(fd, UNIQUE_ID)
+    N --> B: ObtainSocket(number, ...) in the worker
+    N --> N: nobody obtains it
+    A --> X: CloseSocket(), or CloseLibrary() of base A
+    B --> X: CloseSocket(), or CloseLibrary() of base B
+    A --> O: program ends without CloseLibrary()
+    X --> [*]
+```
+
+*Two states have no exit by themselves: the released socket that nobody obtains, and the socket of a base that was never closed, which can be base B as well ([pitfall 1](#1-the-orphaned-base-ending-without-closelibrary)).*
+
 The third way is a shared base. `SBTC_CAN_SHARE_LIBRARY_BASES` allows calls from any process, but there is still one error number for all, and signals go only to the process that configured them. `SBTC_ERROR_HOOK` is called in the context of the caller and can deliver errors per process.
 
 ### Servers on Demand
 
 A server need not run all the time. The superserver runs the program named in `DEVS:Internet/servers`; the program tests `ProcessIsServer(NULL)` and takes its connection with `ObtainServerSocket()`.
+
+```mermaid
+sequenceDiagram
+    participant R as Peer
+    participant S as TCP/IP Superserver
+    participant P as Server program
+    participant L as bsdsocket.library, base of the program
+    R->>S: connect() to a port from DEVS:Internet/servers
+    S->>P: starts the program named for this port
+    P->>L: OpenLibrary()
+    P->>L: ProcessIsServer(NULL)
+    L-->>P: TRUE, started by the superserver
+    P->>L: ObtainServerSocket()
+    L-->>P: descriptor of the connection, or -1 if there is none or it was already claimed
+    P->>R: recv(), send()
+    P->>L: CloseSocket(), CloseLibrary()
+```
+
+Both functions are extensions; `SBTC_HAVE_SERVER_API` tells whether a library has them.[^server]
 
 ---
 
@@ -321,6 +382,18 @@ if (ISocket->SocketBaseTags(SBTM_GETREF(SBTC_HAVE_GETHOSTADDR_R_API), &have, TAG
 | "80" or a service, socket type 0 or no hints | −8, `EAI_SERVICE`; for a number the autodoc says so |
 
 So set the socket type and pass the port as a number, or take it from `getservbyname()`. See [N3](../13_diagnostics/known_defects.md#n3-service-names-in-getaddrinfo). On older systems use `gethostbyname()`, and copy the result before the next call, because it points to static storage.
+
+A program that shall run on every release can decide like this:
+
+```mermaid
+flowchart TD
+    Q["SocketBaseTags(SBTM_GETREF(<br/>SBTC_HAVE_GETHOSTADDR_R_API), &have)"] --> R{"Returns 0, and<br/>have is TRUE?"}
+    R -->|"no: 4.307, up to FE Update 2"| H["gethostbyname(), copy the result;<br/>port from getservbyname()"]
+    R -->|"yes: 4.370, FE Update 3"| G["getaddrinfo() with ai_socktype SOCK_STREAM<br/>and the port as a number"]
+    G --> C{"Result 0 and<br/>a list that is not NULL?"}
+    C -->|"yes"| OK["use the list, then freeaddrinfo()"]
+    C -->|"no"| H
+```
 
 The other groups have tags too: routing, interface, monitoring, DNS, server and kernel memory functions all answer "supported" in 4.307.
 
@@ -689,3 +762,4 @@ A programmer from Linux should drop these habits:
 [^example]: It was run on the emulated X5000, Pegasos II and Sam460ex.
 [^leak]: Seen in a test on the emulated X5000 with two unrelated programs; the case of the shell is our conclusion. The destructor is in `libauto.a` of the SDK.
 [^compare]: Linux: [socket(7)](https://man7.org/linux/man-pages/man7/socket.7.html), [socket(2)](https://man7.org/linux/man-pages/man2/socket.2.html), [pthreads(7)](https://man7.org/linux/man-pages/man7/pthreads.7.html), [errno(3)](https://man7.org/linux/man-pages/man3/errno.3.html), [epoll(7)](https://man7.org/linux/man-pages/man7/epoll.7.html), [eventfd(2)](https://man7.org/linux/man-pages/man2/eventfd.2.html), [signalfd(2)](https://man7.org/linux/man-pages/man2/signalfd.2.html), [unix(7)](https://man7.org/linux/man-pages/man7/unix.7.html) for `SCM_RIGHTS`, [_exit(2)](https://man7.org/linux/man-pages/man2/_exit.2.html) for the closing of descriptors, [ipv6(7)](https://man7.org/linux/man-pages/man7/ipv6.7.html). Windows: [`WSAStartup()`](https://learn.microsoft.com/en-us/windows/win32/api/winsock2/nf-winsock2-wsastartup), [`WSAGetLastError()`](https://learn.microsoft.com/en-us/windows/win32/api/winsock2/nf-winsock2-wsagetlasterror), [`closesocket()`](https://learn.microsoft.com/en-us/windows/win32/api/winsock2/nf-winsock2-closesocket), [`WSAEventSelect()`](https://learn.microsoft.com/en-us/windows/win32/api/winsock2/nf-winsock2-wsaeventselect), [`WSADuplicateSocket()`](https://learn.microsoft.com/en-us/windows/win32/api/winsock2/nf-winsock2-wsaduplicatesocketw), [terminating a process](https://learn.microsoft.com/en-us/windows/win32/procthread/terminating-a-process), [threads](https://learn.microsoft.com/en-us/windows/win32/procthread/about-processes-and-threads), [filtering platform](https://learn.microsoft.com/en-us/windows/win32/fwp/windows-filtering-platform-architecture-overview) for the TCP/IP stack in the kernel. The history: [readme of AmiTCP 3.0](https://aminet.net/package/comm/net/AmiTCP-bin-30b2).
+[^server]: `bsdsocket.doc/ProcessIsServer` and `bsdsocket.doc/ObtainServerSocket`. Not tried here.

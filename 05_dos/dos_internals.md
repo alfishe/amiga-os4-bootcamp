@@ -111,6 +111,26 @@ A file system that waits for the list can stop the machine: the holder of the li
 2. **Lower** the priority of the caller to −30 and try ten times more, with a pause of 5 ticks (0.1 s) after each attempt. Then restore the priority.
 3. Give up on the lock and go on under `Forbid()`. To *add or remove* a node, look for a name conflict, or for the node, in the list as it is now. If this check fails, return `FALSE`; otherwise send a message to `dos_nbmd_process` and return success. That process waits for the lock, works through **all** waiting messages under one lock, and frees them. To *rename*, change the name directly, **without the lock**. A reader that sleeps while it holds the list can find a different name afterward.
 
+The three steps with their ways out:
+
+```mermaid
+flowchart TD
+    A["NonBlockingModifyDosEntry()"] --> B{"AttemptLockDosList()<br/>succeeds?"}
+    B -->|"yes"| C["Change the list, return"]
+    B -->|"no"| D["Own priority down to -30"]
+    D --> E{"Up to ten more attempts,<br/>0.1 s pause after each"}
+    E -->|"lock obtained"| C2["Priority restored,<br/>change the list, return"]
+    E -->|"ten failures"| F["Priority restored, go on<br/>under Forbid(), without the lock"]
+    F --> G{"Kind of change"}
+    G -->|"rename"| L["Change the name directly"]
+    G -->|"add or remove"| H{"Check against the list<br/>as it is now"}
+    H -->|"fails"| I["Return FALSE"]
+    H -->|"passes"| J["Message to dos_nbmd_process,<br/>return success"]
+    J --> K["Later: that process waits for the lock<br/>and works through all waiting messages"]
+```
+
+*The caller itself changes the list under its lock only on the two ways that end in "change the list, return". The last box runs after the caller has its answer, so a failure there reaches nobody.*
+
 So "non-blocking" means "does not wait forever". With a reader that held the list for 1.5 seconds, the call returned (all times here are emulated) after 1002 ms, and the entry appeared later. In 53.158 the same call took 1.6 s, until the reader had gone.
 
 A handler that calls the function from its own process answers no packets during this second. At priority −30 it also gets the processor only when nothing else wants to run, so beside a program that calculates at priority 0 the second can become as long as the calculation. We conclude this from the code and have not seen it happen, but a volume that appears late, or a handler that is dead for a while on a busy system, would fit.

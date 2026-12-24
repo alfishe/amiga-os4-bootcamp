@@ -1,0 +1,98 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 980 480" font-family="'Menlo','Consolas','Courier New',monospace" font-size="12">
+<title>A Rigid Disk Block and the partitions it describes</title>
+<desc>Blocks 0 to 15 of a disk with the RDSK block in block 0 and its three lists of BOOT, FSHD and PART blocks; below, an 8 GB disk to scale with the partitions ADH0 and ADH1 that the two PART blocks describe.</desc>
+<defs>
+<marker id="at2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#cdd6f4"/></marker>
+<marker id="at" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#a6adc8"/></marker>
+<marker id="ay" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#f9e2af"/></marker>
+<marker id="ag" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#a6e3a1"/></marker>
+<marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#f38ba8"/></marker>
+<marker id="ab" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#89b4fa"/></marker>
+<marker id="as" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#89dceb"/></marker>
+<marker id="am" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#cba6f7"/></marker>
+<marker id="ap" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#fab387"/></marker>
+<marker id="ak" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#94e2d5"/></marker>
+</defs>
+<rect x="0" y="0" width="980" height="480" rx="6" fill="#1e1e2e"/>
+<text x="490.0" y="30.0" font-size="15" font-weight="bold" text-anchor="middle" fill="#cdd6f4">The RDB of an 8 GB system disk: lists at the start, partitions behind</text>
+<text x="42.0" y="62.0" font-size="12" fill="#a6adc8">Blocks 0 to 15, enlarged: the mounter reads them one by one until it finds RDSK</text>
+<rect x="42.0" y="74.0" width="36.0" height="36.0" rx="0" fill="#f9e2af" fill-opacity="0.3" stroke="#f9e2af" stroke-width="1"/>
+<text x="60.0" y="97.0" font-size="11" text-anchor="middle" fill="#cdd6f4">RDSK</text>
+<rect x="78.0" y="74.0" width="36.0" height="36.0" rx="0" fill="#313244" stroke="#585b70" stroke-width="1"/>
+<text x="96.0" y="97.0" font-size="11" text-anchor="middle" fill="#a6adc8">1</text>
+<rect x="114.0" y="74.0" width="36.0" height="36.0" rx="0" fill="#313244" stroke="#585b70" stroke-width="1"/>
+<text x="132.0" y="97.0" font-size="11" text-anchor="middle" fill="#a6adc8">2</text>
+<rect x="150.0" y="74.0" width="36.0" height="36.0" rx="0" fill="#313244" stroke="#585b70" stroke-width="1"/>
+<text x="168.0" y="97.0" font-size="11" text-anchor="middle" fill="#a6adc8">3</text>
+<rect x="186.0" y="74.0" width="36.0" height="36.0" rx="0" fill="#313244" stroke="#585b70" stroke-width="1"/>
+<text x="204.0" y="97.0" font-size="11" text-anchor="middle" fill="#a6adc8">4</text>
+<rect x="222.0" y="74.0" width="36.0" height="36.0" rx="0" fill="#313244" stroke="#585b70" stroke-width="1"/>
+<text x="240.0" y="97.0" font-size="11" text-anchor="middle" fill="#a6adc8">5</text>
+<rect x="258.0" y="74.0" width="36.0" height="36.0" rx="0" fill="#313244" stroke="#585b70" stroke-width="1"/>
+<text x="276.0" y="97.0" font-size="11" text-anchor="middle" fill="#a6adc8">6</text>
+<rect x="294.0" y="74.0" width="36.0" height="36.0" rx="0" fill="#313244" stroke="#585b70" stroke-width="1"/>
+<text x="312.0" y="97.0" font-size="11" text-anchor="middle" fill="#a6adc8">7</text>
+<rect x="330.0" y="74.0" width="36.0" height="36.0" rx="0" fill="#313244" stroke="#585b70" stroke-width="1"/>
+<text x="348.0" y="97.0" font-size="11" text-anchor="middle" fill="#a6adc8">8</text>
+<rect x="366.0" y="74.0" width="36.0" height="36.0" rx="0" fill="#313244" stroke="#585b70" stroke-width="1"/>
+<text x="384.0" y="97.0" font-size="11" text-anchor="middle" fill="#a6adc8">9</text>
+<rect x="402.0" y="74.0" width="36.0" height="36.0" rx="0" fill="#313244" stroke="#585b70" stroke-width="1"/>
+<text x="420.0" y="97.0" font-size="11" text-anchor="middle" fill="#a6adc8">10</text>
+<rect x="438.0" y="74.0" width="36.0" height="36.0" rx="0" fill="#313244" stroke="#585b70" stroke-width="1"/>
+<text x="456.0" y="97.0" font-size="11" text-anchor="middle" fill="#a6adc8">11</text>
+<rect x="474.0" y="74.0" width="36.0" height="36.0" rx="0" fill="#313244" stroke="#585b70" stroke-width="1"/>
+<text x="492.0" y="97.0" font-size="11" text-anchor="middle" fill="#a6adc8">12</text>
+<rect x="510.0" y="74.0" width="36.0" height="36.0" rx="0" fill="#313244" stroke="#585b70" stroke-width="1"/>
+<text x="528.0" y="97.0" font-size="11" text-anchor="middle" fill="#a6adc8">13</text>
+<rect x="546.0" y="74.0" width="36.0" height="36.0" rx="0" fill="#313244" stroke="#585b70" stroke-width="1"/>
+<text x="564.0" y="97.0" font-size="11" text-anchor="middle" fill="#a6adc8">14</text>
+<rect x="582.0" y="74.0" width="36.0" height="36.0" rx="0" fill="#313244" stroke="#585b70" stroke-width="1"/>
+<text x="600.0" y="97.0" font-size="11" text-anchor="middle" fill="#a6adc8">15</text>
+<text x="632.0" y="97.0" font-size="11" fill="#a6adc8">block 16 and later are not searched</text>
+<line x1="60.0" y1="110.0" x2="60.0" y2="232.0" stroke="#f9e2af" stroke-width="1"/>
+<line x1="60.0" y1="150.0" x2="78.0" y2="150.0" stroke="#f9e2af" stroke-width="1" marker-end="url(#ay)"/>
+<text x="84.0" y="154.0" font-size="12" fill="#f9e2af">rdb_BootStrapCode</text>
+<line x1="217.2" y1="150.0" x2="239.2" y2="150.0" stroke="#cba6f7" stroke-width="1" marker-end="url(#am)"/>
+<rect x="241.2" y="136.0" width="49.0" height="28.0" rx="4" fill="#cba6f7" fill-opacity="0.25" stroke="#cba6f7" stroke-width="1" stroke-dasharray="4,3"/>
+<text x="265.8" y="154.0" font-size="12" text-anchor="middle" fill="#cdd6f4">BOOT</text>
+<line x1="290.2" y1="150.0" x2="312.2" y2="150.0" stroke="#cba6f7" stroke-width="1" marker-end="url(#am)"/>
+<text x="318.2" y="154.0" font-size="11" fill="#a6adc8">second-level boot loader, V50; not needed on the X5000</text>
+<line x1="60.0" y1="191.0" x2="78.0" y2="191.0" stroke="#f9e2af" stroke-width="1" marker-end="url(#ay)"/>
+<text x="84.0" y="195.0" font-size="12" fill="#f9e2af">rdb_FileSysHeaderList</text>
+<line x1="246.2" y1="191.0" x2="268.2" y2="191.0" stroke="#f38ba8" stroke-width="1" marker-end="url(#ar)"/>
+<rect x="270.2" y="177.0" width="49.0" height="28.0" rx="4" fill="#f38ba8" fill-opacity="0.25" stroke="#f38ba8" stroke-width="1" stroke-dasharray="4,3"/>
+<text x="294.8" y="195.0" font-size="12" text-anchor="middle" fill="#cdd6f4">FSHD</text>
+<line x1="319.2" y1="191.0" x2="341.2" y2="191.0" stroke="#f38ba8" stroke-width="1" marker-end="url(#ar)"/>
+<rect x="343.2" y="177.0" width="49.0" height="28.0" rx="4" fill="#f38ba8" fill-opacity="0.25" stroke="#f38ba8" stroke-width="1" stroke-dasharray="4,3"/>
+<text x="367.8" y="195.0" font-size="12" text-anchor="middle" fill="#cdd6f4">LSEG</text>
+<line x1="392.2" y1="191.0" x2="414.2" y2="191.0" stroke="#f38ba8" stroke-width="1" marker-end="url(#ar)"/>
+<text x="420.2" y="195.0" font-size="11" fill="#f38ba8">file system code: the mounter does not read it</text>
+<line x1="60.0" y1="232.0" x2="78.0" y2="232.0" stroke="#f9e2af" stroke-width="1" marker-end="url(#ay)"/>
+<text x="84.0" y="236.0" font-size="12" fill="#f9e2af">rdb_PartitionList</text>
+<line x1="217.2" y1="232.0" x2="239.2" y2="232.0" stroke="#a6e3a1" stroke-width="1" marker-end="url(#ag)"/>
+<rect x="241.2" y="218.0" width="92.5" height="28.0" rx="4" fill="#a6e3a1" fill-opacity="0.25" stroke="#a6e3a1" stroke-width="1"/>
+<text x="287.5" y="236.0" font-size="12" text-anchor="middle" fill="#cdd6f4">PART: ADH0</text>
+<line x1="333.8" y1="232.0" x2="355.8" y2="232.0" stroke="#a6e3a1" stroke-width="1" marker-end="url(#ag)"/>
+<rect x="357.8" y="218.0" width="92.5" height="28.0" rx="4" fill="#a6e3a1" fill-opacity="0.25" stroke="#a6e3a1" stroke-width="1"/>
+<text x="404.0" y="236.0" font-size="12" text-anchor="middle" fill="#cdd6f4">PART: ADH1</text>
+<line x1="450.2" y1="232.0" x2="472.2" y2="232.0" stroke="#a6e3a1" stroke-width="1" marker-end="url(#ag)"/>
+<text x="478.2" y="236.0" font-size="11" fill="#a6adc8">0xFFFFFFFF ends a list</text>
+<text x="938.0" y="137.0" font-size="11" text-anchor="end" fill="#a6adc8">dashed: part of the format,</text>
+<text x="938.0" y="152.0" font-size="11" text-anchor="end" fill="#a6adc8">not taken from this disk</text>
+<rect x="42.0" y="296.0" width="880.0" height="44.0" rx="0" fill="#313244" stroke="#585b70" stroke-width="1"/>
+<rect x="42.1" y="296.0" width="242.5" height="44.0" rx="0" fill="#a6e3a1" fill-opacity="0.3" stroke="#a6e3a1" stroke-width="1"/>
+<text x="163.4" y="315.0" font-size="12" font-weight="bold" text-anchor="middle" fill="#cdd6f4">ADH0</text>
+<text x="163.4" y="332.0" font-size="11" text-anchor="middle" fill="#a6adc8">2052 MiB, bootable</text>
+<text x="163.4" y="358.0" font-size="11" text-anchor="middle" fill="#a6e3a1">blocks 2,048 to 4,206,527</text>
+<line x1="287.5" y1="248.0" x2="203.4" y2="292.0" stroke="#a6e3a1" stroke-width="1" stroke-dasharray="4,3" marker-end="url(#ag)"/>
+<rect x="284.6" y="296.0" width="244.2" height="44.0" rx="0" fill="#94e2d5" fill-opacity="0.3" stroke="#94e2d5" stroke-width="1"/>
+<text x="406.7" y="315.0" font-size="12" font-weight="bold" text-anchor="middle" fill="#cdd6f4">ADH1</text>
+<text x="406.7" y="332.0" font-size="11" text-anchor="middle" fill="#a6adc8">2067 MiB</text>
+<text x="406.7" y="358.0" font-size="11" text-anchor="middle" fill="#94e2d5">blocks 4,206,528 to 8,440,063</text>
+<line x1="404.0" y1="248.0" x2="406.7" y2="292.0" stroke="#94e2d5" stroke-width="1" stroke-dasharray="4,3" marker-end="url(#ak)"/>
+<text x="725.4" y="322.0" font-size="11" text-anchor="middle" fill="#a6adc8">in no partition of this table</text>
+<line x1="42.0" y1="340.0" x2="42.0" y2="386.0" stroke="#f9e2af" stroke-width="1"/>
+<text x="50.0" y="386.0" font-size="11" fill="#f9e2af">blocks 0 to 2047, with the RDB: 1 MiB, too narrow to draw at this scale</text>
+<text x="42.0" y="428.0" font-size="11" fill="#a6adc8">The whole disk, to scale: 238400 cylinders x 4 heads x 16 sectors = 15,257,600 blocks of 512 bytes</text>
+<text x="42.0" y="456.0" font-size="11" fill="#a6adc8">Start of a partition in bytes = de_LowCyl x de_Surfaces x de_SectorPerTrack x de_SectorSize x 4</text>
+</svg>

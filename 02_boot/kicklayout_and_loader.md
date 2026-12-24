@@ -51,6 +51,40 @@ The last rule is the one to remember. The file looks like a list with free forma
 
 The comment at the top of the real file explains `EXEC` as "the main kernel", which contains exec.library. That is history. On the X5000 the line names the loader, and the kernel is an ordinary `MODULE`. Keep it the first one: the loader fills its areas in list order, and the kernel's code then lands at the start of the code area.
 
+### From a Line of Text to a Resident
+
+A `MODULE` line passes through three programs before exec can start what it names. The diagram follows one line; the labels on the arrows say in which form it is passed on:
+
+```mermaid
+flowchart TD
+    subgraph F["Kickstart/kicklayout"]
+        L1["LABEL: a configuration<br/>begins"] --> X1["EXEC: exactly one"]
+        L1 --> M1["MODULE: one line<br/>per file"]
+        M1 -.->|"empty line ends<br/>the configuration"| L2["LABEL: the next<br/>configuration"]
+    end
+    subgraph AB["amigaboot"]
+        N["list node per raw file:<br/>name, type 1 or 2,<br/>address, size"]
+        EX["extra nodes:<br/>BootDevice, dtb"]
+    end
+    subgraph LD["loader"]
+        T["module table at 0x3200:<br/>0xE6 bytes per type 2 node"] --> K{"first word<br/>of the file"}
+        K -->|"0x7F454C46"| ELF["ELF: sections go to<br/>the code, read-only<br/>and data areas"]
+        K -->|"0x000003F3"| HUNK["HUNK with PowerPC<br/>code: data area"]
+        K -->|"anything else"| DATA["data file: data area,<br/>RomTag built in front"]
+    end
+    subgraph KE["kernel"]
+        R["scan for RomTags:<br/>ExecBase->ResModules"]
+    end
+    X1 -->|"type 1"| N
+    M1 -->|"type 2"| N
+    N -->|"r4"| T
+    EX -->|"added to<br/>the list"| N
+    ELF -->|"RomTag of the module"| R
+    DATA -->|"RomTag with flags 0"| R
+```
+
+Only the frame `Kickstart/kicklayout` is a file that you edit. Everything else is rebuilt at every start, which is why a change in the kicklayout needs nothing but a reset. The details of each step are in [What the Loader Does](#what-the-loader-does) and [Module Types](#module-types-elf-hunk-and-data-files).
+
 ### Adding a Second Configuration
 
 Never edit the only configuration. Append a copy, separated by an empty line:
@@ -90,6 +124,8 @@ On Classic there is no loader between `BootLoader` and the kernel, and there is 
 ---
 
 ## What the Loader Does
+
+The loader works in seven steps, and four of them can end in an error message and an endless loop:
 
 ```mermaid
 flowchart TD
@@ -357,11 +393,31 @@ If a crash log gives you an address inside the kernel, this is the section you n
 
 To translate a crash address into a place in the file, subtract the distance of the right section, not a single base address. The table belongs to the kernel 53.89 (not the debug kernel) at the first position. For any other module or list, the distances are different.
 
+For another module, the log of the debug kernel helps: the resident `modules` prints for each file the lines `Code:`, `ROData:` and `Data:` with the addresses at which its sections begin. The decision is always the same:
+
+```mermaid
+flowchart TD
+    A["address from<br/>the crash log"] --> B{"in which area?"}
+    B -->|"0x01800000 to<br/>0x01FFFFFF"| C["code area: .text"]
+    B -->|"0x02000000 to the<br/>start of the data area"| D["read-only area: .rodata"]
+    B -->|"data area to<br/>0x023FFFFF"| E["data area: .data,<br/>.sdata, .sbss, .bss"]
+    B -->|"other"| X["not in the Kickstart:<br/>see the Address Map"]
+    C --> F["find the module whose<br/>section contains the address"]
+    D --> F
+    E --> F
+    F --> G["offset = address minus the<br/>start of that section in memory"]
+    G --> H["address in the file = link address<br/>of that section plus the offset"]
+```
+
+Three subtractions with three different numbers, one per area: that is the whole difference to a system with one load address. In the log of 53.89 only the start addresses of the `ROData:` and `Data:` lines are usable. Their end addresses lie beyond the start of the next module.[^modlog]
+
 The four data sections of a module move by a common distance, because small-data addressing uses 16-bit offsets from one base register. The code of all modules is within 8 MiB, so a relative branch (24-bit field, ±32 MiB) between modules would fit; modules nevertheless call each other through interfaces only.
 
 ---
 
 ## The Hand-Over to the Kernel
+
+The loader passes almost nothing in registers. It writes what the kernel needs into a structure inside the kernel's own data, and then jumps:
 
 ```mermaid
 sequenceDiagram
@@ -420,6 +476,7 @@ The two registers with the text `FDTVALID` look like a guard: a kernel started b
 [^loader]: What this article says about the loader comes from the disassembly of loader 53.8 and a simulation that executed it, both in x5000-emu, `docs/os4-boot-chain.md` §5.
 [^lists]: The file on a system volume used in the emulated X5000, compared with `System/Kickstart/kicklayout` of the X5000 disc. The tables of other machines come from the Final Edition discs.
 [^sections]: Kernel 53.89, not the debug kernel. Sections and order from the files, distances from the simulated loader.
+[^modlog]: Log of the debug kernel 53.89 on the emulated X5000, `debuglevel=7`: the kernel has `Code: 0x01800000 - 0x0189F220`, the next module starts its code at 0x0189F220. For `FastFileSystem` the log prints `ROData: 0x02018400 - 0x02382E00`, although the next module's read-only section starts at 0x02018900. The ranges of the areas are those of the [memory layout](#memory-layout).
 [^data]: `BootDevice` from `bootmenu.doc`, `BootRAD.adf` from `ramdrive_dev.doc` of AmigaOS 4.1 FE; the limit of 1 MiB from the disassembly of loader 53.8, where `dtb` was found too.
 [^moments]: First column: amigaboot 53.21, disassembly. Second: simulated loader 53.8 with 47 modules. Third, and the addresses in the running system: emulated X5000, debug kernel 53.89 with 48 modules.
 [^others]: For 3.x: [memory map of the A3000](http://amigadev.elowar.com/read/ADCD_2.1/Hardware_Manual_guide/node00D4.html), [drivers in the ROM of a board](http://amigadev.elowar.com/read/ADCD_2.1/Libraries_Manual_guide/node041B.html), [changes of V44](https://www.codewiz.org/projects/amiga/V44_Changes/V44_Changes_guide/node0012.html) for modules loaded into RAM, and [`FindResident()`](http://amigadev.elowar.com/read/ADCD_2.1/Includes_and_Autodocs_3._guide/node0209.html). For Linux: [building modules](https://docs.kernel.org/kbuild/modules.html), [initramfs](https://docs.kernel.org/filesystems/ramfs-rootfs-initramfs.html), [initrd](https://docs.kernel.org/admin-guide/initrd.html), [modprobe(8)](https://man7.org/linux/man-pages/man8/modprobe.8.html) and [depmod(8)](https://man7.org/linux/man-pages/man8/depmod.8.html).

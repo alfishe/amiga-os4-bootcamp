@@ -71,6 +71,12 @@ The three newest native machines divide here: the X1000 has vectors, the X5000 h
 
 What an operation costs on each core is in [Cores Compared](cores_compared.md).
 
+The registers of the three units differ as much as their instructions:
+
+<img src="assets/fpu_altivec_spe_registers.svg" width="1000" alt="Register widths to scale: an FPU register of 64 bits that always holds a double; an AltiVec register of 128 bits divided into 4 float, 4 longwords, 8 halfwords or 16 bytes; VRSAVE with one bit per vector register; a general register of the e500v2 with 64 bits for SPE instructions, holding one double or two float, of which normal instructions see the lower 32 bits">
+
+*An FPU register holds one number, an AltiVec register up to sixteen, and SPE has no registers of its own: it widens the general ones. The sections [The FPU](#the-fpu), [AltiVec](#altivec) and [SPE](#spe-the-a1222) explain each row.*
+
 ### What a Program Can Ask
 
 For AltiVec there is a proper question, `GCIT_VectorUnit` = `VECTORTYPE_ALTIVEC`. Ask for the unit and never for the family 74xx, because the X1000 is of another family; its kernel appears to report the unit too.

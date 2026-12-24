@@ -64,6 +64,27 @@ The card list survives a warm start. It is kept as named memory (`RHDCards`, `RX
 
 After power-on a GPU can do little. The driver needs three steps until it can draw: read the tables of the video BIOS, bring up the blocks of the chip and load their microcode, and test whether commands arrive.
 
+The steps with their exits. The names of the messages are those of the drivers; the blocks and the ring test were watched with RadeonRX.chip 2.11:
+
+```mermaid
+flowchart TD
+    A["Patch module has claimed the card"] --> B{"AtomBIOS image<br/>in named memory?"}
+    B -- no --> C["Copy it from the<br/>ROM of the card"]
+    C --> E{"Readable?"}
+    E -- no --> F["Stop: Could not obtain<br/>the AtomBIOS (HD),<br/>Couldn't get AtomBIOS (RX)"]
+    B -- yes --> G{"Does the card look<br/>initialized?"}
+    E -- yes --> G
+    G -- no --> H["Run the initialization<br/>table: GPU post"]
+    G -- yes --> I["Bring up the blocks,<br/>memory controller first,<br/>and load their microcode"]
+    H --> I
+    I --> K{"Ring test: did the<br/>packet change the<br/>scratch register?"}
+    K -- yes --> L["The GPU fetches<br/>and runs commands"]
+    K -- no --> M["The debug build logs no<br/>ring test ... succeeded"]
+    L -.-> N["Later, RadeonRX only:<br/>video decoder microcode<br/>from SYS:Firmware"]
+```
+
+*What the driver does after a failed ring test was not examined; only the missing log line is known.*
+
 ### 1. AtomBIOS: Tables of the Video BIOS
 
 The option ROM of a PC graphics card is made for x86, and an X5000 cannot run it. It does not have to. The video BIOS of these cards also contains tables of commands in *AtomBIOS*, a byte code, and the driver has an interpreter for it. It uses the tables to set modes and clocks and to find out which connectors exist.

@@ -159,6 +159,28 @@ In an ordinary window you will not see the difference. The system compositor ign
 
 For reading there is one function per system, too. `ReadPixelColor()` returns a color. `ReadPixel()` returns a pen number, and −1 when the color belongs to none.[^colors]
 
+The two systems side by side, and what each does on the three kinds of bitmap measured above:
+
+```mermaid
+flowchart TD
+    subgraph PEN["Pen system"]
+        SP["SetAPen(), RPTAG_APen"]
+        RD["ReadPixel(): pen number,<br/>-1 if the color belongs to none"]
+    end
+    subgraph COL["Color system"]
+        SC["RPTAG_APenColor,<br/>RectFillColor()"]
+        RC["ReadPixelColor(): 0xAARRGGBB"]
+    end
+    SP --> ST["One state in the RastPort:<br/>the last call wins"]
+    SC --> ST
+    ST --> T{"Bitmap"}
+    T -- "ARGB, friend of the screen" --> A["Pen: color of that pen on the screen<br/>Color: stored as given, alpha included"]
+    T -- "ARGB, private, no friend" --> B["Pen: 0x00000000, except pen 0<br/>Color: stored as given, alpha included"]
+    T -- "CLUT" --> C["Pen: stored as the pen number<br/>Color: no effect, or its lowest byte as a pen"]
+```
+
+*A private bitmap has no palette, so pens fail there. A CLUT bitmap stores no colors, so colors fail there.*
+
 ### Text Writes Alpha
 
 `Text()` with an anti-aliased font on a fully transparent bitmap, color 0xFFFF8000, leaves pixels like these:

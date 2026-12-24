@@ -59,6 +59,12 @@ On an Amiga the root is the assign `SDK:`. The lower part of the table is only i
 | `vbcc/` | installer only | the vbcc compiler, with its own C library |
 | `C/`, `S/`, `Data/` | installer only | 34 native commands, start-up scripts, data of `FDTrans` and abc-shell |
 
+The same tree as a picture, with two things that the table cannot show at a glance: who brought a directory, and in which order the compiler searches the ones that hold headers.
+
+<img src="assets/sdk_tree.svg" width="1000" alt="Directory tree of SDK 54.25: include with include_h, interfaces and netinclude, the runtimes newlib, clib2 and clib4, local with the ported libraries, Documentation, Examples and Tools; clib4 and most of local are marked as additions of the image, gcc, vbcc, C, S and Data as parts of the installer only; numbers 3 to 7 give the header search order">
+
+*Green names exist only because the image added them, orange ones only in Hyperion's archive. The search numbers explain why a header in `local/common/include` loses against one of the same name in `include_h`: [Which File Wins](#which-file-wins).*[^tree]
+
 Which of the native compilers should you take? The manual contradicts itself: chapter 4 calls both 8.4.0 and 11.5.0 experimental, and two paragraphs later recommends 8.4.0 as the default because it is well tested. It says of 11.5.0 that it generates faster code. GCC 6.4.0 is included for the SPE unit of the A1222; see [PowerPC for AmigaOS 4](../01_hardware/powerpc_for_os4.md#floating-point).
 
 ### Native Commands
@@ -116,6 +122,21 @@ The other directories hold structures and constants, sorted by subsystem as in 3
 <method name="AllocateTagItems" result="struct TagItem *" m68kslot="6">
   <arg name="numTags" type="ULONG" m68kreg="D0"/>
 </method>
+```
+
+One description becomes four kinds of header, and your source needs only one of them:
+
+```mermaid
+flowchart TD
+    XML["include/interfaces/exec.xml<br/>methods, 68k slots and registers"] --> IDL["idltool generates"]
+    IDL --> PR["proto/exec.h"]
+    IDL --> IF["interfaces/exec.h<br/>struct ExecIFace"]
+    IDL --> I4["inline4/exec.h<br/>macros without IExec->"]
+    IDL --> CL["clib/exec_protos.h<br/>3.x prototypes"]
+    PR -->|"__amigaos4__<br/>defined"| IF
+    PR -.->|"only with<br/>__USE_INLINE__"| I4
+    PR -.->|"68k branch"| CL
+    SRC["your source:<br/>#include &lt;proto/exec.h&gt;"] --> PR
 ```
 
 `m68kslot` counts from 0 at the first public function, which lies at −30 from the library base; every jump takes 6 bytes. The offset is therefore −30 − 6 × slot, or −66 for slot 6.[^slots] A disassembler script for 68k programs can take its names from here.
@@ -289,6 +310,23 @@ Between 2013 and 2026 the API grew slowly. The big jump in the number of headers
 | 54.16 | 22.8.2022 | 1,043 | 108 | 170 | GCC 6.4.0, 8.4.0, 10.3.0, 11.2.0 |
 | 54.25 | 12.6.2026 | 1,201 | 110 | 171 | GCC 6.4.0, 8.4.0, 11.5.0 |
 
+An SDK has so far followed its system release by eight to twelve months, and the update archives carried interim SDK files of their own:
+
+```mermaid
+timeline
+    title System releases and the SDK that describes them
+    2014 to 2015 : Final Edition, December 2014
+                 : SDK 53.30 for it, September 2015
+    2016 : FE Update 1, December, with SDK files 53.31 in its archive
+    2020 to 2022 : FE Update 2, December 2020, with SDK files 53.32 in its archive
+                 : SDK 53.34 for it, December 2021
+                 : SDK 54.16, August 2022
+    2025 to 2026 : FE Update 3, October 2025, with SDK files 54.17 in its archive
+                 : SDK 54.25 for it, June 2026
+```
+
+A program written right after an update therefore has no complete header for the new functions; [Release Matrix](../16_updates/release_matrix.md#releases) has the dates of the systems.[^sdkdates]
+
 ### What SDK 53.30 Changed
 
 This is the SDK for the Final Edition, and the first one that describes its new functions. Its release notes list six steps from 53.25 to 53.30 within two months of 2015. Compared with 53.24:
@@ -354,6 +392,8 @@ Among the tools, `DOSList`, `StackUse`, `usbiotrace` and `usblogtrace` came, `Li
 - [How Complete Is OS 4](../15_references/os3_api_coverage.md)
 
 [^counts]: Counted in the files of one installation, the image named here.
+[^tree]: File counts and marks as in the tables of this article; search order from `ppc-amigaos-gcc -dumpspecs`. The contents of `newlib/lib` were listed in the image.
+[^sdkdates]: SDK dates from the version files named in the table above and from the `install.py` of the update archives; 54.17 (1.10.2025) is what the installer of FE Update 3 writes, see [Final Edition Update 3](../16_updates/update3.md#steps-and-conditions-of-the-installer). System dates: [Release Matrix](../16_updates/release_matrix.md#releases).
 [^commands]: `base.lha` of the installer archives, compared file by file. We did not run `DOSList` and `StackUse`. The two makes: `Documentation/Tools/Make/README.AmigaOS`.
 [^proto]: All of this can be read in `proto/exec.h`.
 [^slots]: The formula is our conclusion from the first offset and the size of a jump; −66 is also the offset that follows from the 3.x function list `utility_lib.fd`.

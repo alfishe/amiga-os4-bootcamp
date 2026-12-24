@@ -159,6 +159,23 @@ Allocate the node with `ASOT_INTERRUPT`. exec distinguishes native from 68k hand
 
 When the handler runs depends on the caller. Called from a task, it runs **before `Cause()` returns**. Called from an interrupt server, it runs when the last hardware server has finished. Within `Disable()` it waits for the `Enable()`; within `Forbid()` it runs at once.[^soft]
 
+One call of `Cause()`, with the places where it ends without a new run of the handler or with a delayed one:
+
+```mermaid
+flowchart TD
+    C["Cause(node)"] --> R{"Priority within<br/>-32 to +32?"}
+    R -->|"no"| IGN["Ignored, no message"]
+    R -->|"yes"| RD["Rounded down to<br/>-32, -16, 0, +16 or +32"]
+    RD --> QD{"Node already queued?<br/>type NT_EXTSOFTINT, 21"}
+    QD -->|"yes"| ONE["Nothing more: one run<br/>for both calls"]
+    QD -->|"no"| Q["Into the queue of its priority,<br/>type becomes 21"]
+    Q --> W{"Who called?"}
+    W -->|"a task, also within Forbid()"| NOW["Handler runs before<br/>Cause() returns"]
+    W -->|"code within Disable()"| EN["Handler runs at Enable()"]
+    W -->|"an interrupt server"| AFT["Handler runs after the last<br/>hardware server"]
+    W -->|"another soft interrupt handler"| RET["Handler runs after that one<br/>has returned, whatever the priority"]
+```
+
 A node that is already queued is not queued again, so two `Cause()` calls within `Disable()` lead to one run. **Count your work in your own data**, not in the number of calls. And the queues have an order, but the handlers do not preempt each other: one of priority +32 that is caused by a running handler of priority 0 starts only after that one has returned.
 
 The node type tells the state: `NT_EXTSOFTINT` (21) while queued, `NT_EXTINTERRUPT` (20) from the start of the handler on.
@@ -283,6 +300,23 @@ The order at the end matters. After `RemIntServer()` nobody can call `Cause()` a
 ## Traps
 
 When an instruction fails, the CPU enters the kernel on another vector. If the task has a handler for this class, exec calls it. Without one, or if it returns 0, the kernel logs a fatal exception and calls its own handler, which suspends the task; then the Grim Reaper reports it ([ExecSG Overview](execsg_overview.md#when-a-task-crashes)).
+
+The way of a failing instruction, to the two possible ends:
+
+```mermaid
+flowchart TD
+    F["An instruction of the task fails"] --> V["CPU enters the kernel on the vector of the class,<br/>0x300 for a data access, 0x700 for a program exception"]
+    V --> H{"Handler of this task<br/>for this class?"}
+    H -->|"yes"| TH["Trap handler: supervisor mode,<br/>interrupts off, may change the context"]
+    TH --> RV{"Return value"}
+    RV -->|"1"| CONT["Task continues<br/>at Context->ip"]
+    RV -->|"0: not mine"| LOG
+    H -->|"no"| LOG["Kernel logs a fatal exception<br/>and calls its default handler"]
+    LOG --> SUS["Task is suspended, with all<br/>its memory, locks and files"]
+    SUS --> GR["reaper.task reports: registers,<br/>stack trace, disassembly"]
+```
+
+*Only one end lets the task go on. The task reaches it again and again if the handler returns 1 and has changed neither `ip` nor the reason of the fault.*
 
 On 3.x there was one `tc_TrapCode` for everything, with 68k exception frames. The field still exists but `SetTaskTrap()` replaces it: one handler per class, in C.[^traps]
 

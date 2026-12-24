@@ -98,6 +98,26 @@ From this follow two rules, both valid since 1.x and still the cause of most fre
 
 The division of work also means that requests are asynchronous. `SizeWindow()`, `ActivateWindow()` and similar calls ask for a change, and the confirmation comes as a message. One call `SizeWindow(w, 20, 20)` produces, in this order: `IDCMP_NEWSIZE` with code 0 (`NSCODE_FINAL`), `IDCMP_CHANGEWINDOW`, `IDCMP_REFRESHWINDOW`.
 
+The call only leaves a request. Intuition carries it out when it receives the next input event, and it gets one at least ten times per second, with the tick of input.device:[^sizewindow]
+
+```mermaid
+sequenceDiagram
+    participant P as Program
+    participant L as Intuition library code
+    participant H as Intuition handler in input.device
+    participant U as UserPort of the window
+    P->>L: SizeWindow(w, 20, 20)
+    L-->>P: returns, the window has its old size
+    Note over H: next input event, or the tick
+    H->>H: changes the size of the window
+    H->>U: IDCMP_NEWSIZE, code NSCODE_FINAL
+    H->>U: IDCMP_CHANGEWINDOW
+    H->>U: IDCMP_REFRESHWINDOW
+    P->>U: GetMsg(): the three messages, in this order
+```
+
+So do not read `win->Width` in the line after `SizeWindow()`. Wait for `IDCMP_NEWSIZE` or `IDCMP_CHANGEWINDOW`.
+
 ---
 
 ## Window Attributes
@@ -305,6 +325,28 @@ When another process opens and closes a window on Workbench, three messages arri
 
 Compare `snm_Object`, but do not follow the pointer: the window can be gone. It can also be NULL, usually after a failed attempt to open something. Two events are safe, `SNOTIFY_LOCKPUBSCREEN` and `SNOTIFY_UNLOCKPUBSCREEN`: there the pointer is a string that stays valid until you reply. For all others only `SNOTIFY_WAIT_REPLY` keeps the object alive, by stopping Intuition until you reply. If your program crashes in that moment, Intuition is blocked for good.[^notify]
 
+The three messages for a window of another process, and what `SNOTIFY_WAIT_REPLY` changes:
+
+```mermaid
+sequenceDiagram
+    participant O as Other process
+    participant I as Intuition
+    participant W as Your program, port from SNA_MsgPort
+    W->>I: StartScreenNotifyTags(SNA_PubName, SNA_MsgPort, SNA_Notify)
+    O->>I: OpenWindow()
+    I->>W: SNOTIFY_AFTER_OPENWINDOW with snm_Object
+    O->>I: CloseWindow()
+    I->>W: SNOTIFY_BEFORE_CLOSEWINDOW, the same snm_Object
+    alt SNOTIFY_WAIT_REPLY is set
+        Note over I: waits, the window still exists
+        W-->>I: ReplyMsg()
+    else not set
+        Note over I: goes on at once, snm_Object may already be invalid
+    end
+    I->>W: SNOTIFY_AFTER_CLOSEWINDOW, the same snm_Object
+    W->>I: EndScreenNotify()
+```
+
 The most useful case is `SNOTIFY_BEFORE_CLOSEWB`: close or iconify the windows, so that the user can change the screen mode without a "please close all windows" requester.
 
 ---
@@ -383,7 +425,25 @@ if (close) IIntuition->CloseWindow(win);
 file = IDOS->Open(name, MODE_OLDFILE);
 ```
 
-With `IDCMP_MENUVERIFY`, `IDCMP_SIZEVERIFY` or `IDCMP_REQVERIFY`, Intuition waits for your reply. If your task is inside a DOS call that opened a requester, both wait for each other. A timeout limits the damage since V36, but the user sees a frozen system. Clear these flags before file access:[^verify]
+With `IDCMP_MENUVERIFY`, `IDCMP_SIZEVERIFY` or `IDCMP_REQVERIFY`, Intuition waits for your reply. If your task is inside a DOS call that opened a requester, both wait for each other. A timeout limits the damage since V36, but the user sees a frozen system.[^verify]
+
+```mermaid
+sequenceDiagram
+    participant P as Program
+    participant D as DOS call
+    participant I as Intuition
+    P->>D: Open()
+    D->>I: requester for the user
+    Note over P: sleeps inside Open() until the requester is answered
+    I->>P: VERIFY message at the UserPort
+    Note over I: waits for the reply
+    Note over P,I: nobody replies, the user sees a frozen system
+    I->>I: timeout: stops waiting for the reply
+```
+
+*The program can only reply after `Open()` has returned, and `Open()` returns only after the user has answered. Intuition's handler [gives up after 30 ticks](input_path.md#station-3-intuitions-handler), about 3 s. The autodoc of `ModifyIDCMP()` calls the duration "user specified"; where a user would set it is not documented, and the handler examined counts a fixed 30.*
+
+Clear these flags before file access:
 
 ```c fragment
 /* Fragment: right. */
@@ -454,3 +514,4 @@ AmigaOS has no window manager process to restart and no protocol between client 
 [^lockscreen]: Intuition 54.26: all three runs, with time limits of 1,000 and 200,000 µs for the second call. 54.28 (FE Update 2): the same in one run. Emulated X5000.
 [^verify]: Documented in `intuition.doc/ModifyIDCMP`.
 [^others]: AmigaOS 3.x: [NDK 3.2](https://aminet.net/package/dev/misc/NDK3.2), `intuition.doc` and `intuition/intuition.h`. Linux: [X11 protocol](https://www.x.org/releases/current/doc/xproto/x11protocol.html) for connection and event mask, [ICCCM](https://www.x.org/releases/current/doc/xorg-docs/icccm/icccm.html) for window properties, [Wayland architecture](https://wayland.freedesktop.org/architecture.html), [client library](https://wayland.freedesktop.org/docs/html/apb.html) for listeners, [xdg-shell](https://wayland.app/protocols/xdg-shell) for requests such as the title. Windows: Microsoft, [windows](https://learn.microsoft.com/en-us/windows/win32/winmsg/about-windows), [messages and message queues](https://learn.microsoft.com/en-us/windows/win32/winmsg/about-messages-and-message-queues), [`DefWindowProc()`](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-defwindowprocw), [`SetWindowLongPtr()`](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-setwindowlongptrw), [layered windows](https://learn.microsoft.com/en-us/windows/win32/winmsg/window-features), [Desktop Window Manager](https://learn.microsoft.com/en-us/windows/win32/dwm/dwm-overview).
+[^sizewindow]: `intuition.doc/SizeWindow`: the window is sized "the next time Intuition receives an input event", at least ten times per second. That this work is done in the task of input.device is our conclusion from the methods that a gadget receives there after `SizeWindow()`, see [BOOPSI on PowerPC](boopsi_on_ppc.md#which-task-runs-your-method).

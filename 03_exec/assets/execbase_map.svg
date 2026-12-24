@@ -1,0 +1,64 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 690" font-family="'Menlo','Consolas','Courier New',monospace" font-size="12">
+<title>Map of the public part of ExecBase</title>
+<desc>The 678 public bytes of ExecBase as a column to scale, in ten regions from the Library header at offset 0 to the V50 part at 632, with the fields of each region.</desc>
+<rect x="0" y="0" width="960" height="690" rx="6" fill="#1e1e2e"/>
+<text x="480" y="28" text-anchor="middle" font-size="15" font-weight="bold" fill="#cdd6f4">The 678 public bytes of ExecBase, to scale</text>
+<rect x="190" y="56" width="210" height="27.2" rx="3" fill="#89b4fa" fill-opacity="0.22" stroke="#89b4fa" stroke-width="1.5"/>
+<text x="295" y="73.6" text-anchor="middle" fill="#cdd6f4">struct Library</text>
+<text x="180" y="68" text-anchor="end" fill="#a6adc8">0  0x000</text>
+<line x1="400" y1="69.6" x2="418" y2="69.6" stroke="#585b70" stroke-width="1"/>
+<text x="424" y="73.6" fill="#a6adc8">type, lib_PosSize, version, lib_OpenCnt</text>
+<rect x="190" y="83.2" width="210" height="40" rx="3" fill="#585b70" fill-opacity="0.22" stroke="#585b70" stroke-width="1.5"/>
+<text x="295" y="107.2" text-anchor="middle" fill="#cdd6f4">SoftVer to ChkSum</text>
+<text x="180" y="95.2" text-anchor="end" fill="#a6adc8">34  0x022</text>
+<line x1="400" y1="103.2" x2="418" y2="103.2" stroke="#585b70" stroke-width="1"/>
+<text x="424" y="107.2" fill="#a6adc8">SoftVer, ChkBase +38, MaxLocMem +62, ChkSum +82</text>
+<rect x="190" y="123.2" width="210" height="153.6" rx="3" fill="#fab387" fill-opacity="0.22" stroke="#fab387" stroke-width="1.5"/>
+<text x="295" y="204" text-anchor="middle" fill="#cdd6f4">IntVects[16]</text>
+<text x="180" y="135.2" text-anchor="end" fill="#a6adc8">84  0x054</text>
+<line x1="400" y1="200" x2="418" y2="200" stroke="#585b70" stroke-width="1"/>
+<text x="424" y="204" fill="#a6adc8">16 vectors of 12 bytes; few are used</text>
+<rect x="190" y="276.8" width="210" height="19.2" rx="3" fill="#cba6f7" fill-opacity="0.22" stroke="#cba6f7" stroke-width="1.5"/>
+<text x="295" y="290.4" text-anchor="middle" fill="#cdd6f4">scheduler state</text>
+<text x="180" y="288.8" text-anchor="end" fill="#a6adc8">276  0x114</text>
+<line x1="400" y1="286.4" x2="418" y2="286.4" stroke="#585b70" stroke-width="1"/>
+<text x="424" y="290.4" fill="#a6adc8">ThisTask, DispCount, Quantum, SysFlags, nest counters, AttnFlags</text>
+<rect x="190" y="296" width="210" height="17.6" rx="3" fill="#585b70" fill-opacity="0.22" stroke="#585b70" stroke-width="1.5"/>
+<text x="295" y="308.8" text-anchor="middle" fill="#cdd6f4">task defaults</text>
+<text x="180" y="308" text-anchor="end" fill="#a6adc8">300  0x12C</text>
+<line x1="400" y1="304.8" x2="418" y2="304.8" stroke="#585b70" stroke-width="1"/>
+<text x="424" y="308.8" fill="#a6adc8">ResModules, TaskTrapCode, TaskExitCode, TaskSigAlloc</text>
+<rect x="190" y="313.6" width="210" height="89.6" rx="3" fill="#94e2d5" fill-opacity="0.22" stroke="#94e2d5" stroke-width="1.5"/>
+<text x="295" y="362.4" text-anchor="middle" fill="#cdd6f4">eight lists</text>
+<text x="180" y="325.6" text-anchor="end" fill="#a6adc8">322  0x142</text>
+<line x1="400" y1="358.4" x2="418" y2="358.4" stroke="#585b70" stroke-width="1"/>
+<text x="424" y="354.4" fill="#a6adc8">MemList +322, ResourceList, DeviceList, IntrList,</text>
+<text x="424" y="370.4" fill="#a6adc8">LibList +378, PortList, TaskReady, TaskWait</text>
+<rect x="190" y="403.2" width="210" height="64" rx="3" fill="#fab387" fill-opacity="0.22" stroke="#fab387" stroke-width="1.5"/>
+<text x="295" y="439.2" text-anchor="middle" fill="#cdd6f4">SoftInts[5]</text>
+<text x="180" y="415.2" text-anchor="end" fill="#a6adc8">434  0x1B2</text>
+<line x1="400" y1="435.2" x2="418" y2="435.2" stroke="#585b70" stroke-width="1"/>
+<text x="424" y="439.2" fill="#a6adc8">five queues of 16 bytes, priorities -32 to +32</text>
+<rect x="190" y="467.2" width="210" height="25.6" rx="3" fill="#585b70" fill-opacity="0.22" stroke="#585b70" stroke-width="1.5"/>
+<text x="295" y="484" text-anchor="middle" fill="#cdd6f4">alert, lists</text>
+<text x="180" y="479.2" text-anchor="end" fill="#a6adc8">514  0x202</text>
+<line x1="400" y1="480" x2="418" y2="480" stroke="#585b70" stroke-width="1"/>
+<text x="424" y="484" fill="#a6adc8">LastAlert, VBlankFrequency, SemaphoreList +532</text>
+<rect x="190" y="492.8" width="210" height="68.8" rx="3" fill="#585b70" fill-opacity="0.22" stroke="#585b70" stroke-width="1.5"/>
+<text x="295" y="531.2" text-anchor="middle" fill="#cdd6f4">Kick and ex_ fields</text>
+<text x="180" y="504.8" text-anchor="end" fill="#a6adc8">546  0x222</text>
+<line x1="400" y1="527.2" x2="418" y2="527.2" stroke="#585b70" stroke-width="1"/>
+<text x="424" y="531.2" fill="#a6adc8">KickMemPtr, ex_EClockFrequency +568, ex_MemHandlers +616</text>
+<rect x="190" y="561.6" width="210" height="36.8" rx="3" fill="#a6e3a1" fill-opacity="0.22" stroke="#a6e3a1" stroke-width="1.5"/>
+<text x="295" y="584" text-anchor="middle" fill="#cdd6f4">V50 part</text>
+<text x="180" y="573.6" text-anchor="end" fill="#a6adc8">632  0x278</text>
+<line x1="400" y1="580" x2="418" y2="580" stroke="#585b70" stroke-width="1"/>
+<text x="424" y="584" fill="#a6adc8">MainInterface +632, Private01 to 07, EmuWS +674</text>
+<text x="180" y="610.4" text-anchor="end" fill="#a6adc8">678  0x2A6</text>
+<line x1="40" y1="561.6" x2="190" y2="561.6" stroke="#f9e2af" stroke-width="1.5" stroke-dasharray="6,4"/>
+<text x="40" y="555.6" fill="#f9e2af">end in AmigaOS 3.2</text>
+<rect x="190" y="602.4" width="210" height="46" rx="3" fill="#f38ba8" fill-opacity="0.1" stroke="#f38ba8" stroke-width="1.5" stroke-dasharray="5,4"/>
+<text x="295" y="622.4" text-anchor="middle" fill="#cdd6f4">private kernel data</text>
+<text x="295" y="638.4" text-anchor="middle" fill="#a6adc8">not to scale</text>
+<text x="424" y="622.4" fill="#a6adc8">up to lib_PosSize = 2456 in exec 53.89; no header</text>
+</svg>

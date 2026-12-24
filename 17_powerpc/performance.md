@@ -14,6 +14,28 @@ Waiting is the main subject. A modern core works on several instructions at the 
 
 So the order of work is: measure, choose the compiler options, then change loops and memory access, and measure again. This needs the real machine. All statements about cycles here come from manuals; **no timing was measured**, because our test systems are emulated, and an emulator has no pipeline ([below](#what-emulation-cannot-show)). The numbers for the single cores are in [Cores Compared](cores_compared.md).
 
+```mermaid
+flowchart TD
+    M["Step 1: measure with the time base,<br/>find the part that takes the time"] --> S{"Large share of the run time,<br/>and the CPU is busy in it?"}
+    S -->|"no: small share, or waiting<br/>for disk, network, user"| STOP["Leave the code as it is"]
+    S -->|"yes"| P["Step 2: ask the performance monitor,<br/>if the kernel has the resource"]
+    P --> O["Step 3: compiler options,<br/>special ones only for hot files"]
+    O --> Q{"Instructions per cycle<br/>in step 2, on the e5500?"}
+    Q -->|"near 2"| L["Limited by the number of<br/>instructions: do less work"]
+    Q -->|"clearly below 1"| W["The code waits,<br/>or may wait"]
+    Q -->|"no resource:<br/>go by the symptom"| W
+    W --> W4["Step 4: dependency chains<br/>in sums, filters, matrices"]
+    W --> W5["Step 5: branches<br/>that depend on data"]
+    W --> W6["Step 6: memory,<br/>if slow only with much data"]
+    L --> A["Measure again, on the same machine"]
+    W4 --> A
+    W5 --> A
+    W6 --> A
+    A --> M
+```
+
+*Every path ends at a new measurement. Without the real machine the loop stops after step 3.*
+
 ### Where to Start
 
 | What you see | Go to |
@@ -228,6 +250,10 @@ Calls through pointers use `bctrl`, and every OS call is of this kind, because i
 ## Step 6: Memory
 
 For most programs this step matters more than the last two. On the e5500 a load takes 3 cycles from the L1 cache and 11 more from the L2. For the PA6T its maker gives 24 cycles for the L2 and 100 to 120 for memory. The latency of main memory on the X5000 was not found in a document.[^memory]
+
+<img src="assets/load_cost_by_cache_level.svg" width="980" alt="Bars to scale for the cycles of one load: on the e5500 3 from the level 1 cache and 14 from the level 2, main memory unknown; on the PA6T 4, 24, 42 from the cache of the other core, 100 and 120 from memory; a mispredicted branch costs 5 cycles on the e5500">
+
+*A load from memory costs the PA6T as much as about 25 to 30 loads from its first cache. For the X5000 only the first two bars are documented. The 4 cycles of an L1 load on the PA6T and the 42 cycles for a line in the cache of its other core are from [Cores Compared](cores_compared.md#caches); the length of a cycle is 1 divided by the clock of 2.0 and 1.8 GHz.*
 
 ### Layout
 

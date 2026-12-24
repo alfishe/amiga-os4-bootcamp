@@ -116,6 +116,30 @@ Small writes only mark sectors dirty. The library writes them when the file syst
 
 **Nothing tells the disk to empty its own write cache.** A FLUSH CACHE command never appeared in the trace. `FlushVolume()` ends with ordinary writes on SFS, with none at all on NGFS, and `CMD_UPDATE` on the SATA driver returns success without doing anything. We conclude that a disk with a volatile write cache may lose sectors that the file system considers safe, if the power fails in that moment. The USB driver behaves better: it was seen sending SYNCHRONIZE CACHE after writes.[^flush]
 
+The way of a write on SFS and the SATA driver, with the step that is missing at its end:
+
+```mermaid
+sequenceDiagram
+    participant P as Program
+    participant F as SFS and diskcache code
+    participant D as p5020sata.device
+    participant K as Disk with its own write cache
+    P->>F: Write(), small
+    Note over F: sectors marked dirty in a cache line
+    P->>F: Write(), large
+    F->>D: data writes, at once
+    D->>K: write commands
+    P->>F: FlushVolume()
+    F->>D: dirty sectors, as ordinary writes
+    D->>K: write commands
+    D-->>F: error 0
+    F-->>P: done
+    Note over D,K: never seen: FLUSH CACHE
+    Note over K: sectors may still be in volatile memory
+```
+
+*`CMD_UPDATE`, which would be the request for the missing step, returns success and sends nothing.*
+
 ---
 
 ## Disk Commands and Which Driver Knows Them

@@ -1,0 +1,75 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 486" font-family="'Menlo','Consolas','Courier New',monospace" font-size="12">
+<title>ELF files of each package, by what became of them since the package before</title>
+<desc>Stacked bars to one scale. The four discs hold 753 to 901 ELF files, the update archives 12 to 232. Each bar is split into files with a new name, files with another version, files with the same version and other bytes, and files identical to an earlier package. Updates 3 and 4 each contain 23 files that were rebuilt under an unchanged version number.</desc>
+<defs><marker id="acdd6f4" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#cdd6f4"/></marker><marker id="aa6adc8" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#a6adc8"/></marker><marker id="af9e2af" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#f9e2af"/></marker><marker id="aa6e3a1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#a6e3a1"/></marker><marker id="af38ba8" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#f38ba8"/></marker><marker id="a89b4fa" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#89b4fa"/></marker><marker id="a89dceb" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#89dceb"/></marker><marker id="acba6f7" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#cba6f7"/></marker><marker id="afab387" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#fab387"/></marker><marker id="a94e2d5" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#94e2d5"/></marker><marker id="a7f849c" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#7f849c"/></marker></defs>
+<rect x="0" y="0" width="1000" height="486" rx="6" fill="#1e1e2e"/>
+<text x="500" y="28" fill="#cdd6f4" text-anchor="middle" font-weight="bold" font-size="15">How large each package is, and what in it is really new</text>
+<rect x="16" y="44" width="968" height="426" rx="5" fill="#313244"/>
+<text x="30" y="72" fill="#cdd6f4" font-weight="bold">package</text>
+<text x="270" y="72" fill="#cdd6f4" font-weight="bold">ELF files</text>
+<text x="30" y="109" fill="#cdd6f4">4.0 Classic disc</text>
+<rect x="270" y="92" width="542.16" height="24" rx="0" fill="#a6e3a1" stroke="#a6e3a1" stroke-width="1.2" fill-opacity="0.4"/>
+<text x="541.08" y="108" fill="#cdd6f4" text-anchor="middle" font-size="11">753</text>
+<text x="820.16" y="109" fill="#a6adc8">753</text>
+<text x="30" y="147" fill="#cdd6f4">4.1 Update 2 Classic disc</text>
+<rect x="270" y="130" width="87.12" height="24" rx="0" fill="#a6e3a1" stroke="#a6e3a1" stroke-width="1.2" fill-opacity="0.4"/>
+<text x="313.56" y="146" fill="#cdd6f4" text-anchor="middle" font-size="11">121</text>
+<rect x="357.12" y="130" width="273.6" height="24" rx="0" fill="#89b4fa" stroke="#89b4fa" stroke-width="1.2" fill-opacity="0.4"/>
+<text x="493.92" y="146" fill="#cdd6f4" text-anchor="middle" font-size="11">380</text>
+<rect x="630.72" y="130" width="2.88" height="24" rx="0" fill="#f38ba8" stroke="#f38ba8" stroke-width="1.2" fill-opacity="0.8"/>
+<rect x="633.6" y="130" width="254.88" height="24" rx="0" fill="#7f849c" stroke="#7f849c" stroke-width="1.2" fill-opacity="0.4"/>
+<text x="761.04" y="146" fill="#cdd6f4" text-anchor="middle" font-size="11">354</text>
+<text x="896.48" y="147" fill="#a6adc8">859</text>
+<text x="30" y="185" fill="#cdd6f4">Update 3</text>
+<rect x="270" y="168" width="28.8" height="24" rx="0" fill="#a6e3a1" stroke="#a6e3a1" stroke-width="1.2" fill-opacity="0.4"/>
+<rect x="298.8" y="168" width="120.24" height="24" rx="0" fill="#89b4fa" stroke="#89b4fa" stroke-width="1.2" fill-opacity="0.4"/>
+<text x="358.92" y="184" fill="#cdd6f4" text-anchor="middle" font-size="11">167</text>
+<rect x="419.04" y="168" width="16.56" height="24" rx="0" fill="#f38ba8" stroke="#f38ba8" stroke-width="1.2" fill-opacity="0.8"/>
+<rect x="435.6" y="168" width="1.44" height="24" rx="0" fill="#7f849c" stroke="#7f849c" stroke-width="1.2" fill-opacity="0.4"/>
+<text x="445.04" y="185" fill="#a6adc8">232, 23 of them same version, other bytes</text>
+<text x="30" y="223" fill="#cdd6f4">Update 4</text>
+<rect x="270" y="206" width="3.6" height="24" rx="0" fill="#a6e3a1" stroke="#a6e3a1" stroke-width="1.2" fill-opacity="0.4"/>
+<rect x="273.6" y="206" width="94.32" height="24" rx="0" fill="#89b4fa" stroke="#89b4fa" stroke-width="1.2" fill-opacity="0.4"/>
+<text x="320.76" y="222" fill="#cdd6f4" text-anchor="middle" font-size="11">131</text>
+<rect x="367.92" y="206" width="16.56" height="24" rx="0" fill="#f38ba8" stroke="#f38ba8" stroke-width="1.2" fill-opacity="0.8"/>
+<rect x="384.48" y="206" width="0.72" height="24" rx="0" fill="#7f849c" stroke="#7f849c" stroke-width="1.2" fill-opacity="0.4"/>
+<text x="393.2" y="223" fill="#a6adc8">160, 23 of them same version, other bytes</text>
+<text x="30" y="261" fill="#cdd6f4">Update 5</text>
+<rect x="270" y="244" width="4.32" height="24" rx="0" fill="#a6e3a1" stroke="#a6e3a1" stroke-width="1.2" fill-opacity="0.4"/>
+<rect x="274.32" y="244" width="97.2" height="24" rx="0" fill="#89b4fa" stroke="#89b4fa" stroke-width="1.2" fill-opacity="0.4"/>
+<text x="322.92" y="260" fill="#cdd6f4" text-anchor="middle" font-size="11">135</text>
+<rect x="371.52" y="244" width="7.2" height="24" rx="0" fill="#f38ba8" stroke="#f38ba8" stroke-width="1.2" fill-opacity="0.8"/>
+<rect x="378.72" y="244" width="10.8" height="24" rx="0" fill="#7f849c" stroke="#7f849c" stroke-width="1.2" fill-opacity="0.4"/>
+<text x="397.52" y="261" fill="#a6adc8">166, 10 of them same version, other bytes</text>
+<text x="30" y="299" fill="#cdd6f4">Update 6</text>
+<rect x="270" y="282" width="5.76" height="24" rx="0" fill="#a6e3a1" stroke="#a6e3a1" stroke-width="1.2" fill-opacity="0.4"/>
+<rect x="275.76" y="282" width="2.88" height="24" rx="0" fill="#89b4fa" stroke="#89b4fa" stroke-width="1.2" fill-opacity="0.4"/>
+<text x="286.64" y="299" fill="#a6adc8">12</text>
+<text x="30" y="337" fill="#cdd6f4">Final Edition, Sam460ex disc</text>
+<rect x="270" y="320" width="58.32" height="24" rx="0" fill="#a6e3a1" stroke="#a6e3a1" stroke-width="1.2" fill-opacity="0.4"/>
+<text x="299.16" y="336" fill="#cdd6f4" text-anchor="middle" font-size="11">81</text>
+<rect x="328.32" y="320" width="248.4" height="24" rx="0" fill="#89b4fa" stroke="#89b4fa" stroke-width="1.2" fill-opacity="0.4"/>
+<text x="452.52" y="336" fill="#cdd6f4" text-anchor="middle" font-size="11">345</text>
+<rect x="576.72" y="320" width="18" height="24" rx="0" fill="#f38ba8" stroke="#f38ba8" stroke-width="1.2" fill-opacity="0.8"/>
+<rect x="594.72" y="320" width="306.72" height="24" rx="0" fill="#7f849c" stroke="#7f849c" stroke-width="1.2" fill-opacity="0.4"/>
+<text x="748.08" y="336" fill="#cdd6f4" text-anchor="middle" font-size="11">426</text>
+<text x="909.44" y="337" fill="#a6adc8">877</text>
+<text x="30" y="375" fill="#cdd6f4">Final Edition, X5000 disc</text>
+<rect x="270" y="358" width="28.8" height="24" rx="0" fill="#a6e3a1" stroke="#a6e3a1" stroke-width="1.2" fill-opacity="0.4"/>
+<rect x="298.8" y="358" width="119.52" height="24" rx="0" fill="#89b4fa" stroke="#89b4fa" stroke-width="1.2" fill-opacity="0.4"/>
+<text x="358.56" y="374" fill="#cdd6f4" text-anchor="middle" font-size="11">166</text>
+<rect x="418.32" y="358" width="15.84" height="24" rx="0" fill="#f38ba8" stroke="#f38ba8" stroke-width="1.2" fill-opacity="0.8"/>
+<rect x="434.16" y="358" width="484.56" height="24" rx="0" fill="#7f849c" stroke="#7f849c" stroke-width="1.2" fill-opacity="0.4"/>
+<text x="676.44" y="374" fill="#cdd6f4" text-anchor="middle" font-size="11">673</text>
+<text x="926.72" y="375" fill="#a6adc8">901</text>
+<rect x="30" y="408" width="12" height="12" rx="0" fill="#a6e3a1" stroke="#a6e3a1" stroke-width="1.2" fill-opacity="0.4"/>
+<text x="48" y="418" fill="#a6adc8">new name</text>
+<rect x="129.792" y="408" width="12" height="12" rx="0" fill="#89b4fa" stroke="#89b4fa" stroke-width="1.2" fill-opacity="0.4"/>
+<text x="147.792" y="418" fill="#a6adc8">other version</text>
+<rect x="265.704" y="408" width="12" height="12" rx="0" fill="#f38ba8" stroke="#f38ba8" stroke-width="1.2" fill-opacity="0.8"/>
+<text x="283.704" y="418" fill="#a6adc8">same version, other bytes</text>
+<rect x="488.304" y="408" width="12" height="12" rx="0" fill="#7f849c" stroke="#7f849c" stroke-width="1.2" fill-opacity="0.4"/>
+<text x="506.304" y="418" fill="#a6adc8">identical to an earlier package</text>
+<text x="30" y="442" fill="#a6adc8">The red slice is what a version check cannot see: 4, 23, 23, 10, 0, 25 and 22 files.</text>
+<text x="30" y="460" fill="#a6adc8">One scale. A disc is a whole system, an update archive only what changed.</text>
+</svg>

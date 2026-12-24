@@ -107,6 +107,21 @@ Vertex arrays came with V4 of April 2001, before AmigaOS 4, for 68k programs and
 
 Later cards removed the fixed-function path from the chip. A Southern Islands or Polaris GPU (Graphics Processing Unit) executes vertex and fragment programs and reads vertices from buffers in its own memory. Presenting such a chip through the Warp3D model costs performance and hides what the chip can do, so A-EON Technology commissioned a second API, first released in 2016. Warp3D Nova shares the name with Warp3D, but neither the interface nor the concepts: it has no fixed pipeline, takes SPIR-V shaders as input, keeps state in objects and leaves submission to the program.[^nova]
 
+The dates of both generations and of the bridges between them (described [below](#bridges-and-newer-paths)) on one line:
+
+```mermaid
+timeline
+    1998 to 2005 : 1998, Warp3D 1.0 for Classic Amigas with a 3D board
+                 : 2001, Warp3D V4, vertex arrays
+                 : 2005, paper on Warp3D V5, multitexturing
+    2015 to 2018 : 2015, W3D_SI, Warp3D for Southern Islands
+                 : 2016, Warp3D Nova, shaders only
+                 : 2018, W3DN_GCN, Nova for Polaris
+    2021 to 2022 : 2021, NovaBridge in the Nova change log
+                 : 2022, NovaBridge on sale
+    2026 : Mesa port, past Nova and ogles2
+```
+
 ---
 
 ## What Each API Leaves to Your Program

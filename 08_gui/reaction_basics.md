@@ -108,6 +108,26 @@ Object *root = IIntuition->NewObject(layout_class, NULL,
 3. window.class sets the limits of the window from the result.
 4. At each resize, space above the minimum goes to the children by weight.
 
+The questions go down the tree and the answers come back up; at a resize only sizes go down:
+
+```mermaid
+sequenceDiagram
+    participant W as window.class
+    participant R as Root layout
+    participant C as Each child, gadget or layout
+    Note over W,C: before the window opens
+    W->>R: asks for the limits of the form
+    R->>C: GM_DOMAIN: minimum and maximum?
+    C-->>R: its limits, a nested layout asks its own children first
+    R->>R: add along the direction, largest across, plus spacing and labels
+    R-->>W: limits of the whole form
+    W->>W: set the limits of the window
+    Note over W,C: the user resizes the window
+    W->>R: new size
+    R->>R: share the space above the minimum by weight
+    R->>C: new position and size
+```
+
 Two buttons in a column show the effect. The second has weight 0. The window opens at its minimum, both buttons 22 lines high. Make it 100 lines higher, and the first button takes all of them:
 
 <img src="assets/layout_weights_extra_space.svg" width="860" alt="Two windows with two buttons each: at the minimum size both buttons are 22 lines high; with 100 more lines the button with weight 100 is 122 lines high and the button with weight 0 is still 22">
@@ -144,6 +164,20 @@ Two traps in the names. `WA_Width` means the inner width here, as `WA_InnerWidth
 ## Step 4: The Event Loop
 
 `WM_HANDLEINPUT` reads the port, lets the layout work and returns one event as a number: the class in the upper 16 bits, the gadget ID or key in the lower. Call it until it returns `WMHI_LASTMSG`.
+
+```mermaid
+flowchart TD
+    M["GetAttr(WINDOW_SigMask):<br/>ask again in every round"] --> W["Wait(mask | SIGBREAKF_CTRL_C)"]
+    W --> H["WM_HANDLEINPUT"]
+    H --> Q{"Result"}
+    Q -->|"an event"| S["by result & WMHI_CLASSMASK:<br/>GADGETUP: act on the GA_ID<br/>ICONIFY: WM_ICONIFY<br/>UNICONIFY: WM_OPEN<br/>CLOSEWINDOW: done = TRUE"]
+    S --> H
+    Q -->|"WMHI_LASTMSG"| D{"Close noted?"}
+    D -->|"no"| M
+    D -->|"yes"| X["leave the loop"]
+```
+
+*The loop of the [complete program](#step-6-the-complete-program). The inner loop empties the port, the outer one sleeps.*
 
 | Event | Program does |
 |---|---|
@@ -529,6 +563,25 @@ IIntuition->DisposeObject(root);
 ```
 
 The window object owns the layout, the layout owns its children. `DisposeObject(win_obj)` frees them all. Only when `NewObject()` for the window itself fails do you still own the root layout: window.class gives up before it reads `WINDOW_Layout`.[^dispose] Lists, column information and icons stay with the program unless the autodoc says otherwise. The listbrowser example frees its rows **after** the object, because the gadget refers to them.
+
+```mermaid
+flowchart TB
+    subgraph D["Freed by DisposeObject(win_obj)"]
+        W["window object<br/>and its open window"] --> R["root layout"]
+        R --> C["child layouts, gadgets,<br/>label images"]
+    end
+    subgraph P["Freed by the program, afterwards"]
+        L["rows of the list:<br/>FreeListBrowserList()"]
+        K["column information:<br/>FreeLBColumnInfo()"]
+        A["AppPort: FreeSysObject()"]
+        X["classes: CloseClass()"]
+    end
+    C -.->|"listbrowser refers to"| L
+    C -.->|"listbrowser refers to"| K
+    W -.->|"WINDOW_AppPort"| A
+```
+
+*Who frees what in the complete program. The dotted arrows are references without ownership, and they give the order: the object first, then what it referred to.*
 
 ### No GADGETUP After the Tab Key
 

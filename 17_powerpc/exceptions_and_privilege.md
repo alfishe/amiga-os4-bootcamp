@@ -96,6 +96,10 @@ The other machines start their tasks with other bits:[^modes]
 
 Everywhere but on Classic, the FPU bit appears with the first floating-point instruction, which is explained [below](#fpu-and-altivec-off-until-used). On the Classic system the FPU is on from the start, and bit `0x40` (IP) is set, which selects the high vectors.
 
+<img src="assets/msr_bits_by_mode.svg" width="1000" alt="The 32 bits of the machine state register with the named bits VEC, CE, EE, PR, FP, ME, IP, IR or IS, DR or DS and RI, and below them five values with their set bits: supervisor mode, a new task and a task after its first floating-point instruction on the X5000, supervisor mode on the Pegasos II, a new task on Classic">
+
+*Compare the second and third row: one bit, FP, is the whole difference between a task that has used the FPU and one that has not. The first row lacks PR, which is all that supervisor mode means. The bit numbers follow from the masks of the table above: `0x00004000` is bit 17 when bit 0 is the most significant.*
+
 ---
 
 ## The Path of an Exception
@@ -205,6 +209,25 @@ IVOR9 (auxiliary processor unavailable) is never written, and IVOR11 and IVOR12 
 ## The Program Exception
 
 One vector, `0x700`, covers four different reasons. The kernel must sort them before it can choose a trap number:[^reasons]
+
+```mermaid
+flowchart TD
+    E["Exception at vector 0x700"] --> D{"SRR0 = address of the<br/>mode-switch routine?"}
+    D -->|"yes"| SW["Change the mode in SRR1 and return:<br/>SuperState(), UserState(), Supervisor()"]
+    D -->|"no"| Q{"An instruction that<br/>the kernel emulates?"}
+    Q -->|"yes"| EM["Emulate or skip it,<br/>the program continues"]
+    Q -->|"no"| R{"Reason: bits in SRR1,<br/>on Book E in the ESR"}
+    R -->|"illegal instruction"| T1["TRAPNUM_ILLEGAL_INSTRUCTION"]
+    R -->|"privileged instruction"| T2["TRAPNUM_PRIVILEGE_VIOLATION"]
+    R -->|"enabled floating-point<br/>exception"| T3["TRAPNUM_FPU;<br/>Sam kernels: TRAPNUM_TRAP"]
+    R -->|"tw, twi"| T4["TRAPNUM_TRAP"]
+    T1 --> H["Debugger hook of the task,<br/>then its trap handler,<br/>then the crash report"]
+    T2 --> H
+    T3 --> H
+    T4 --> H
+```
+
+*The first two questions are answered without any report; they are described under [Instructions That the Kernel Emulates](#instructions-that-the-kernel-emulates) and [How a Program Enters Supervisor Mode](#how-a-program-enters-supervisor-mode). The table gives the bits behind the third.*
 
 | Reason | Older design: SRR1 | Book E: ESR | Trap number |
 |---|---|---|---|

@@ -50,6 +50,39 @@ The core of the class is the method `OM_NEW`, which creates an object. All other
 5. Send the pixels.
 6. On an error dispose of the object, set `IoErr()`, return NULL.
 
+The same six steps with the parties involved. The numbers are those of the list:
+
+```mermaid
+sequenceDiagram
+    participant P as Program
+    participant D as datatypes.library
+    participant C as Your class
+    participant S as picture.datatype and above
+    participant F as Source
+    P->>D: NewDTObject()
+    D->>C: OM_NEW
+    C->>S: 1. IDoSuperMethodA()
+    S->>F: opens the source
+    S-->>C: object, handle in DTA_Handle
+    C->>S: 2. GetDTAttrs(DTA_SourceType, DTA_Handle)
+    C->>F: reads and checks the header of the file
+    C->>S: 3. fill in the BitMapHeader
+    C->>S: 4. SetDTAttrs(): nominal size, name, PDTA_SourceMode
+    loop 5. each line
+        C->>F: Read()
+        C->>S: PDTM_WRITEPIXELARRAY
+    end
+    alt all lines sent
+        C-->>D: object
+    else 6. error
+        C->>S: ICoerceMethod(OM_DISPOSE), IoErr() saved before and set again
+        C-->>D: 0
+    end
+    D-->>P: object, or NULL with IoErr()
+```
+
+*Your class talks to the source only to read. Opening it, keeping the pixels and everything after `OM_NEW` belong to the superclass.*
+
 ---
 
 ## Complete Example: A Decoder Inside a Program
@@ -247,6 +280,22 @@ struct DTClassIFace
 [Writing a Library](../04_executables/writing_a_library.md) has the complete frame. The library must refuse to be removed while `FreeClass()` fails, because objects still exist.
 
 The descriptor `DEVS:DataTypes/RAWA` has the group `pict`, the base name `rawa`, and the mask `R`, `A`, `W`, `A`. The mask is an array of 16-bit words, one per byte of the file; −1 stands for any value. `AddDataTypes REFRESH` or a restart makes it known.
+
+```mermaid
+flowchart TB
+    subgraph I["Installed by you"]
+        DESC["DEVS:DataTypes/RAWA<br/>descriptor: group pict,<br/>base name rawa, mask R A W A"]
+        LIB["Classes:DataTypes/rawa.datatype<br/>library with ObtainEngine()"]
+    end
+    DESC -->|"AddDataTypes REFRESH,<br/>or a restart"| LIST["List of descriptors<br/>in datatypes.library"]
+    PRG["Any program:<br/>NewDTObject(file)"] --> LIST
+    LIST -->|"the mask matches:<br/>base name rawa"| OPEN["OpenLibrary() of<br/>datatypes/rawa.datatype"]
+    OPEN --> LIB
+    LIB -->|"when it is loaded"| SUP["opens datatypes/picture.datatype,<br/>MakeClass(), AddClass()"]
+    LIB -->|"ObtainEngine()"| CL["Class: OM_NEW<br/>of your dispatcher"]
+```
+
+*The descriptor and the library never refer to each other by a path. The base name in the descriptor is the only link.*
 
 ---
 

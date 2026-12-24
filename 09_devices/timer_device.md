@@ -319,6 +319,28 @@ if (answer == NULL)
     puts("no answer within 2 s");
 ```
 
+Both outcomes of the excerpt, side by side:
+
+```mermaid
+sequenceDiagram
+    participant O as Other side
+    participant P as Program
+    participant T as timer.device
+    P->>T: SendIO(), TR_ADDREQUEST, 2 s
+    P->>P: Wait() for both ports
+    alt the answer comes first
+        O-->>P: message at the port
+        P->>T: CheckIO(): still running
+        P->>T: AbortIO()
+        P->>T: WaitIO(): io_Error -2
+    else the time is over first
+        T-->>P: ReplyMsg() of the request
+        P->>T: CheckIO(): finished, so no AbortIO()
+        P->>T: WaitIO(): takes the request from the port
+        Note over O,P: a late answer still<br/>belongs to the other side
+    end
+```
+
 The order in the second half is always the same: `CheckIO()`, `AbortIO()`, `WaitIO()`. After the abort of a waiting request `io_Error` is −2 (`IOERR_ABORTED`), and `WaitIO()` returns the same value. If the other side can still answer later, its message is still owned by it: see [Messages and Signals](../03_exec/messages_and_signals.md#ownership).
 
 ---

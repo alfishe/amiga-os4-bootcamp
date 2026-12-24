@@ -56,6 +56,21 @@ graph TD
 
 The library file is 2.5 MB long, and most of that is the Khronos GLSL compiler. It has been integrated since version 1.15; before, the library started an external tool and passed files through `T:`. The way of a shader is therefore GLSL text, then SPIR-V, then GPU code in the Nova driver. Two compilers run one after the other, so compile shaders while loading, never within a frame.
 
+A shader can enter this chain at two places:
+
+```mermaid
+flowchart TD
+    SRC["glShaderSource():<br/>GLSL text"] --> PATCH["Patch for old GLSL,<br/>on by default"]
+    PATCH --> GC["glCompileShader():<br/>GLSL compiler of ogles2.library"]
+    GC --> SPV["SPIR-V"]
+    BIN["glShaderBinary():<br/>SPIR-V file"] --> SPV
+    PB["Saved program binary,<br/>GL_OES_get_program_binary"] --> SPV
+    SPV --> NC["Shader compiler in<br/>W3DN_SI or W3DN_GCN"]
+    NC --> GPU["GPU code"]
+```
+
+*Binary shaders and saved programs skip the first compiler. Nothing skips the second: GPU code is never stored. [Extensions](#extensions) and [Performance](#performance) describe both shortcuts.*
+
 ### What the Wrapper Adds to Nova
 
 Nova is stricter and more primitive than OpenGL ES 2, and the library fills the gap. Several rows of this table are hidden work that you pay for:[^adds]
@@ -68,6 +83,23 @@ Nova is stricter and more primitive than OpenGL ES 2, and the library fills the 
 | RGB textures with 3 bytes | not on Southern Islands | converts to RGBA |
 | origin bottom left | top left | flips viewport and scissor, also for texture targets |
 | binding points for textures | read-only sampler units in the shader | rebinds textures from logical to physical units |
+
+For one draw call the first rows of the table mean this; the order of the three preparations is not documented:
+
+```mermaid
+flowchart TD
+    DR["glDrawArrays() or glDrawElements()"] --> V{"Vertex data from a<br/>pointer into RAM?"}
+    V -- "no: buffer object" --> Q
+    V -- yes --> H{"Same hash as at<br/>the last upload?"}
+    H -- yes --> Q
+    H -- no --> UP["Copy into an internal VBO"]
+    UP --> Q
+    DR --> U["Write the collected glUniform values<br/>into data buffers"]
+    DR --> T["Rebind textures to the<br/>sampler units of the shader"]
+    U --> Q["Draw call in the queue of Nova"]
+    T --> Q
+    Q --> S["aglSwapBuffers(): Submit()"]
+```
 
 The change log in `OpenGLES2.doc` is the best documentation of the behavior and worth reading as a whole. The copy in Enhancer Software 2.2 covers all versions up to 3.3; the main corrections of 2.0 to 3.3 are listed in [Enhancer Software](../16_updates/enhancer_software.md#ogles2library).
 

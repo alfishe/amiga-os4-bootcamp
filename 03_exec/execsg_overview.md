@@ -115,6 +115,27 @@ A normal exec call does not change the level. Stop the machine in the middle of 
 
 Supervisor mode is entered in two ways. One is an exception: an interrupt, a decrementer tick, a TLB miss, a page fault. The other is to ask. `SuperState()` switches the caller to supervisor mode and returns a value for `UserState()`; since V50 both modes share one stack, so the 3.x swap of stack pointers is gone. `Supervisor()` calls a single function in supervisor mode and passes it an `IExec` pointer.[^super]
 
+The three cases side by side. Only in the second does the program not choose the moment:
+
+```mermaid
+sequenceDiagram
+    participant P as Program, user mode
+    participant X as exec function
+    participant H as HAL, supervisor mode
+    Note over P,X: 1. A normal call
+    P->>X: IExec->AllocVecTags()
+    Note over X: user mode, stack and priority of the caller
+    X-->>P: result
+    Note over P,H: 2. An exception: interrupt, decrementer tick, TLB miss, page fault
+    P->>H: the processor switches to supervisor mode
+    H-->>P: return from the exception, user mode again
+    Note over P,X: 3. On request
+    P->>X: SuperState()
+    Note over P: supervisor mode, same stack
+    P->>X: UserState(old)
+    Note over P: user mode
+```
+
 `SuperState()` asks for no permission, and any program can call it, as the example below does. User mode on OS 4 is a guard against accidents, not a security border.
 
 ### Who Runs My Code

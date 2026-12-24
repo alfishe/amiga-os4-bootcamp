@@ -286,6 +286,23 @@ The record is a *page descriptor* of 48 bytes. Every page of virtual memory that
 
 **There is no header in front of a block, so `FreeVec()` cannot check that your pointer is the start of one.** An address without a descriptor ends in alert 0x0100000F, `AN_BadFreeAddr`. The alert comes while the VM area semaphore is held and can stop the whole system, see [Hang 2](kernel_locks_and_deadlocks.md#hang-2-an-alert-under-a-lock).
 
+`FreeVec()` has only the address to go by, and these are its decisions:
+
+```mermaid
+flowchart TD
+    F["FreeVec(address)"] --> A["Find the VM area<br/>that contains the address"]
+    A --> H{"Page descriptor<br/>in the page hash?"}
+    H -->|"no"| AL["Alert 0x0100000F, AN_BadFreeAddr,<br/>with the VM area semaphore held"]
+    H -->|"yes"| ST{"Marked as the start<br/>of an allocation?"}
+    ST -->|"yes"| WP["Block of whole pages:<br/>every page is unmapped"]
+    ST -->|"no"| SC["The descriptor names the slab cache:<br/>the slot goes back to it"]
+    SC --> SM{"Slot size"}
+    SM -->|"up to 512 bytes"| P4["First 16 bytes become<br/>four pointers"]
+    SM -->|"624 bytes and more"| UN["Content stays as it was"]
+```
+
+*No branch compares the address with the start of a block: only a missing descriptor is noticed.*
+
 Each descriptor is in one of four lists. They say whether a page has memory and whether it may be paged out, that is, written to disk to free its memory. The numbers are from an X5000 with exec 54.30:
 
 | List | Pages | Meaning |

@@ -132,6 +132,20 @@ The query `AINQ_CONNECTED` tells whether a joystick is really there. Not every d
 
 There are three answers: yes, no and "this driver does not know the question". `AINQ_SUBCLASS` and `AINQ_LAYOUT_CLASS` are weaker hints; all four PCI drivers call themselves a flight stick.
 
+From the context to a device that is really there:
+
+```mermaid
+flowchart TD
+    C["AIN_CreateContext()"] --> F{"AmigaInput.prefs<br/>names drivers?"}
+    F -- no --> E["Empty list: AIN_GetError() gives 21,<br/>AINERR_NO_DEVICES"]
+    F -- yes --> L["List: every unit of every loaded driver,<br/>plugged in or not"]
+    L --> Q{"AINQ_CONNECTED<br/>for each device"}
+    Q -- "1" --> Y["Connected: use it"]
+    Q -- "0" --> N["Not connected: skip it"]
+    Q -- "query fails" --> U["The driver does not know the question:<br/>the mouse driver answers so"]
+    E --> K["Point the user to the preferences<br/>program, go on with the keyboard"]
+```
+
 The numbers in `AIN_Device` can also be provisional: `PCI_sblive_hornet` reported 0 axes in the list and 2 in the query. Query after obtaining the device. And do not read too much into the result of `AIN_EnumDevices()`. It is TRUE only if your function returned TRUE for a device, so FALSE does not mean that there were none.
 
 ### Where the Values Are
@@ -157,6 +171,32 @@ Axes and hats go from −32768 to 32767, digital buttons are 0 or 1, analog butt
 | Get data | `AIN_ReadDevice()` | wait for the port, then `AIN_GetEvent()` until NULL |
 | Value of a mouse axis | sum | **movement since the last event** |
 | Right for | games with a frame loop | programs that sleep |
+
+The calls of both modes in order:
+
+```mermaid
+sequenceDiagram
+    participant P as Program
+    participant L as AmigaInput.library
+    participant D as Driver
+    P->>L: AIN_CreateContext(1, tags)
+    L->>D: load the drivers named in AmigaInput.prefs
+    P->>L: AIN_EnumDevices(), AIN_Query()
+    P->>L: AIN_ObtainDevice(ctx, id)
+    L->>D: start the driver for this unit
+    alt polling, once per frame
+        P->>L: AIN_ReadDevice()
+        L-->>P: pointer to the int32 array of the driver
+    else events
+        P->>L: AIN_SetDeviceParameter(AINDP_EVENT, TRUE)
+        Note over P,L: needs AINCC_Port in the context
+        L-->>P: signal of the port
+        loop until NULL
+            P->>L: AIN_GetEvent(), then AIN_FreeEvent()
+        end
+    end
+    P->>L: AIN_ReleaseDevice(), AIN_DeleteContext()
+```
 
 Switching to events without a port fails with error 14, `AINERR_NO_PORT`. The port only gives you the signal. Do not use `GetMsg()` on it; `AIN_GetEvent()` returns the event, and `AIN_FreeEvent()` releases it. One movement in both directions gives two events, one per axis, with the same time stamp.[^events]
 

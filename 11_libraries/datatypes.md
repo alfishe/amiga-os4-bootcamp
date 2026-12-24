@@ -101,6 +101,21 @@ struct DataTypeHeader
 2. It tries the descriptors in this order: with a function and nothing else, with a function and a mask or pattern, without a function. Within a group the higher priority and then the longer mask come first. The mask covers the first 64 bytes at most.
 3. If nothing matches, one of the built-in types is the answer: `ascii`, `binary`, `iff` or `directory`.
 
+```mermaid
+flowchart TD
+    F["File, clipboard or memory block"] --> B["Basic type: binary, ASCII, IFF or other"]
+    B --> G1["Group 1: descriptors with a function and nothing else"]
+    G1 -->|"none matches"| G2["Group 2: descriptors with a function and a mask or pattern"]
+    G2 -->|"none matches"| G3["Group 3: descriptors without a function"]
+    G3 -->|"none matches"| BI["Built-in type:<br/>ascii, binary, iff or directory"]
+    G1 -->|"match"| T["Type, for example PNG:<br/>group pict, base name png"]
+    G2 -->|"match"| T
+    G3 -->|"match"| T
+    T --> C["Class datatypes/png.datatype"]
+```
+
+*Inside each of the three groups the descriptor with the higher priority is asked first, then the one with the longer mask.*
+
 A system has around twenty types, for example these:[^recognition]
 
 | Type | Group | Pattern | Mask | Own code |
@@ -325,6 +340,24 @@ One thing you do not get is a check of the file. A PNG cut in half gave a valid 
 | 4 | `DTA_Data`, positions and totals for scrollers, `DTA_Sync` 1, `DTA_Busy` 0 | finished |
 
 At `DTA_Sync` call `RefreshDTObject()`. Without that call nothing appears. Remove the object with `RemoveDTObject()`, which waits for a running layout, before `DisposeDTObject()`.
+
+```mermaid
+sequenceDiagram
+    participant P as Program
+    participant D as datatypes.library
+    participant O as Object, layout outside your process
+    participant W as UserPort of the window
+    P->>D: AddDTObject(window, ...), object has ICA_TARGET ICTARGET_IDCMP
+    D->>O: layout starts
+    O->>W: message 1: DTA_Busy 1
+    O->>W: message 2: DTA_Data 0
+    O->>W: message 3: size, error level and number, title
+    O->>W: message 4: DTA_Data, DTA_Sync 1, DTA_Busy 0
+    P->>W: GetMsg(): sees DTA_Sync
+    P->>D: RefreshDTObject(): now the picture appears
+    P->>D: RemoveDTObject(): waits for a running layout
+    P->>D: DisposeDTObject()
+```
 
 ---
 

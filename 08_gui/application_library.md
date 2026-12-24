@@ -232,6 +232,27 @@ message 100
 
 The second registration returned 0. Message 105 is `APPLIBMT_Unique`, 100 is `APPLIBMT_Quit`. Afterwards the file `KbDemo.example.org.xml` with the value 2 was in `ENV:` **and** in `ENVARC:`: `REGAPP_SavePrefs` stores permanently.
 
+The first two messages of that run:
+
+```mermaid
+sequenceDiagram
+    participant A as KbDemo, running
+    participant L as application.library
+    participant B as Second process
+    A->>L: RegisterApplication("KbDemo", REGAPP_UniqueApplication)
+    L-->>A: application ID
+    B->>L: RegisterApplication("KbDemo", REGAPP_UniqueApplication)
+    L->>A: APPLIBMT_Unique (105) at the port
+    L-->>B: 0, not registered
+    A->>A: Notify() with the text Already running, ReplyMsg()
+    B->>L: FindApplication(), SendApplicationMsg(APPLIBMT_Quit)
+    L->>A: copy of APPLIBMT_Quit (100)
+    A->>A: ReplyMsg(), leaves the loop
+    A->>L: UnregisterApplication(): the dictionary is saved
+```
+
+*The library does the work of the named port of 3.x: the second start learns that it is the second, and the first learns that somebody tried.*
+
 A program with windows waits for both signals: the window's and the port's. With window.class, add the port bit to the mask of `WINDOW_SigMask` in the [event loop](reaction_basics.md#step-4-the-event-loop).
 
 ---
@@ -263,6 +284,26 @@ Objects are counted, and most mistakes happen at the moment when an object chang
 4. `DictGetObjectForKey()` and the other getters return a **borrowed** object. It is valid as long as the container keeps it.
 5. Setting a key again releases the old value and stores the new one.
 
+The same rules as the life of one object:
+
+```mermaid
+stateDiagram-v2
+    state "Yours, count 1" as Yours
+    state "Owned by a container" as Held
+    state "Container and you, count 2" as Both
+    state "Freed" as Freed
+    [*] --> Yours: allocating call
+    Yours --> Held: add to an array, or set for a key
+    Yours --> Freed: ALPO_Release
+    Held --> Both: ALPO_Retain
+    Both --> Held: ALPO_Release
+    Held --> Freed: key set again, or the container is freed
+    Both --> Yours: key set again, or the container is freed
+    Freed --> [*]
+```
+
+*A getter returns a borrowed pointer and changes no state. Such a pointer is safe only while a container holds the object, and in the state "owned by a container" nothing else keeps it alive. If you need the object longer than the container keeps it, retain it.*
+
 The exceptions are the arrays returned by `GetAppLibAttrs()`, such as `APPLIBATTR_LastUsedDocsArray`. They are copies that you must release.[^owner]
 
 ### Without Registration
@@ -289,6 +330,32 @@ Default values belong in the getters: `DictGetIntegerForKey(dict, "Width", 640)`
 | `APPNOTIFY_LogOnly` | Log entry without a window (V53.12) |
 
 Check the result. A normal call returns 0 (`APPNOTIFY_OK_MSGQUEUED`), an unknown ID gives 60 (`APPNOTIFY_ERROR_APPNOTREGISTERED`), and while game mode is on you get 70 (`APPNOTIFY_ERROR_GAMEMODEACTIVE`). In game mode the message is refused, not delayed, so important information needs a second way.
+
+```mermaid
+sequenceDiagram
+    participant A as Your program
+    participant L as application.library
+    participant R as Notification server, RINGHIO
+    participant U as User
+    A->>L: Notify(app, APPNOTIFY_Title, APPNOTIFY_Text, ...)
+    alt game mode is on
+        L-->>A: 70, refused and not kept for later
+    else application ID unknown
+        L-->>A: 60
+    else normal
+        L-->>A: 0, the message is queued
+        R->>U: small window, disappears by itself
+        opt APPNOTIFY_BackMsg was given
+            U->>R: double click
+            R->>A: APPLIBMT_CustomMsg with the text, at the application port
+        end
+        opt APPNOTIFY_ConfirmClose was given
+            R->>A: APPLIBMT_ConfirmClose when the window goes away
+        end
+    end
+```
+
+*`Notify()` returns before anything is shown. What the user does comes back later as ordinary application messages, so a program that asked for them must keep reading its port.*
 
 Scripts reach the same server through the ARexx port `RINGHIO` with the commands `REGISTERAPP`, `NOTIFY` and `UNREGISTERAPP`.
 

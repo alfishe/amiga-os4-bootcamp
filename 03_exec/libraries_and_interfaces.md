@@ -159,6 +159,33 @@ Give an interface back with the partner of the call that got it: `DropInterface(
 | `lib_OpenCnt` | `OpenLibrary()` | `CloseLibrary()` | the library and its code |
 | `Data.RefCount` | `GetInterface()`, `Obtain()` | `DropInterface()`, `Release()` | the interface object |
 
+The whole life of a library in one program, with the counter that each call moves. The library file is loaded only if no program has it in memory yet:
+
+```mermaid
+sequenceDiagram
+    participant P as Program
+    participant E as exec and ramlib
+    participant L as Library base and<br/>manager interface
+    participant M as Interface main
+    P->>E: OpenLibrary(name, lowest version)
+    opt library not in memory
+        Note over E: ramlib loads the file from disk
+        Note over L,M: init code creates base and interfaces
+    end
+    E->>L: Open(): lib_OpenCnt + 1
+    E-->>P: library base
+    P->>E: GetInterface(base, "main", 1, NULL)
+    E->>M: Obtain(): RefCount + 1
+    E-->>P: interface pointer
+    P->>M: method calls, directly, without exec
+    P->>E: DropInterface(): RefCount - 1
+    P->>E: CloseLibrary()
+    E->>L: Close(): lib_OpenCnt - 1
+    Note over L,M: count 0: the library stays in memory<br/>until it is expunged
+```
+
+*The two halves mirror each other: what was obtained last is given back first. Between `GetInterface()` and `DropInterface()` exec takes no part in the calls.* How a library reacts to `Open`, `Close` and an expunge is in [Writing a Library](../04_executables/writing_a_library.md#what-happens-in-each-function).
+
 If an interface is passed to another task, that task calls `Obtain()` on it and `Release()` when it is finished; the interface survives until the last user releases it. The library base needs its own guarantee: keep it open until every task is done, or let each task open it.
 
 ---

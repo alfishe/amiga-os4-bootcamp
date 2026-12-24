@@ -62,6 +62,26 @@ For data that only your own tasks share, the first line of the next table is all
 | A few fields shared with an interrupt handler | `Disable()`, a few instructions | an interrupt cannot wait for a lock, and does not respect `Forbid()` |
 | Hand over data and responsibility | [a message](messages_and_signals.md) | no shared state, no lock |
 
+The same choice as a series of questions. Ask them in this order, and take the first tool whose question you answer with yes:
+
+```mermaid
+flowchart TD
+    S["Data that more than one<br/>context touches"] --> I{"Shared with an<br/>interrupt handler?"}
+    I -->|"yes"| DIS["Disable() and Enable(),<br/>a few instructions"]
+    I -->|"no"| SY{"A system structure whose<br/>documentation asks for Forbid()?"}
+    SY -->|"yes"| FOR["Forbid() and Permit()"]
+    SY -->|"no"| HO{"Can the data change hands<br/>instead of being shared?"}
+    HO -->|"yes"| MSG["A message"]
+    HO -->|"no"| RD{"Many readers, few writers,<br/>or other programs find it by name?"}
+    RD -->|"yes"| SEM["SignalSemaphore"]
+    RD -->|"no"| SV{"Must the wait cover several<br/>locks and messages at once?"}
+    SV -->|"yes"| PRO["SignalSemaphore with Procure()"]
+    SV -->|"no"| MUT["Mutex"]
+    MUT --> BR{"Must a break signal<br/>end the wait?"}
+    BR -->|"yes"| ATT["MutexAttemptWithSignal()"]
+    BR -->|"no"| OB["MutexObtain()"]
+```
+
 ---
 
 ## Forbid() and Disable()
@@ -339,6 +359,30 @@ The first wait in `main()` is necessary. Without it, two of four runs ended with
 ## Lock Order
 
 Two tasks, two locks, opposite order: each holds what the other needs, and both wait forever. exec has no detection for that, and `ObtainSemaphore()` has no time limit. The kernel itself fell into this trap, see [The Known Deadlock](virtual_memory_pager.md#the-known-deadlock) in the page layer.
+
+```mermaid
+sequenceDiagram
+    participant T1 as Task 1
+    participant A as Mutex A
+    participant B as Mutex B
+    participant T2 as Task 2
+    alt Wrong: opposite order, both wait
+        T1->>A: MutexObtain(): owner
+        T2->>B: MutexObtain(): owner
+        T1->>B: MutexObtain(): waits for task 2
+        T2->>A: MutexObtain(): waits for task 1
+        Note over T1,T2: neither can release, both sleep forever
+    else Right: the order cannot be kept, so task 2 does not wait
+        T1->>A: MutexObtain(): owner
+        T2->>B: MutexObtain(): owner
+        T1->>B: MutexObtain(): waits for task 2
+        T2->>A: MutexAttempt(): fails
+        T2->>B: MutexRelease(): handed over to task 1
+        Note over T2: starts again, later
+    end
+```
+
+*The first three arrows are the same in both halves. The difference is the fourth: task 2 asks without waiting, and gives up what it holds when the answer is no.* The rules that follow from it:
 
 1. **Fix one order** for all locks of a program and write it down next to the declaration.
 2. **Do not call foreign code with a lock held**: no hooks, no `DoMethod()`, no DOS functions that may open a requester. You do not know which locks they take.

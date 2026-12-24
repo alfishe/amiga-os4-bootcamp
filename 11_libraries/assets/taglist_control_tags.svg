@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 420" font-family="'Menlo','Consolas','Courier New',monospace" font-size="12">
+<title>A tag list with control tags, and what NextTagItem() returns</title>
+<desc>Two arrays of tag items. The first holds NOTE_Prio 5, TAG_IGNORE, TAG_SKIP with data 1, one skipped item and TAG_MORE, which points to the second array with NOTE_Date, NOTE_Prio 0 and TAG_DONE. NextTagItem() returns NOTE_Prio 5, NOTE_Date and NOTE_Prio 0. GetTagData() for NOTE_Prio returns 5, the first match.</desc>
+<defs><marker id="a" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="#a6adc8"/></marker><marker id="y" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="#f9e2af"/></marker></defs>
+<rect x="0" y="0" width="900" height="420" rx="6" fill="#1e1e2e"/>
+<text x="450" y="28" text-anchor="middle" font-size="15" font-weight="bold" fill="#cdd6f4">What the control tags do to a walk through the list</text>
+<text x="30" y="66" text-anchor="start" font-size="12" fill="#a6adc8">first array: these items win</text>
+<rect x="30" y="78" width="150" height="40" rx="4" fill="#a6e3a1" fill-opacity="0.28" stroke="#a6e3a1" stroke-width="1.5"/>
+<text x="105" y="95" text-anchor="middle" font-size="12" font-weight="bold" fill="#cdd6f4">NOTE_Prio</text>
+<text x="105" y="111" text-anchor="middle" font-size="11" fill="#a6adc8">5</text>
+<text x="105" y="136" text-anchor="middle" font-size="11" fill="#a6adc8">returned</text>
+<rect x="200" y="78" width="150" height="40" rx="4" fill="#585b70" fill-opacity="0.28" stroke="#585b70" stroke-width="1.5" stroke-dasharray="5,4"/>
+<text x="275" y="95" text-anchor="middle" font-size="12" font-weight="bold" fill="#cdd6f4">TAG_IGNORE</text>
+<text x="275" y="111" text-anchor="middle" font-size="11" fill="#a6adc8">any</text>
+<text x="275" y="136" text-anchor="middle" font-size="11" fill="#a6adc8">skipped</text>
+<rect x="370" y="78" width="150" height="40" rx="4" fill="#585b70" fill-opacity="0.28" stroke="#585b70" stroke-width="1.5" stroke-dasharray="5,4"/>
+<text x="445" y="95" text-anchor="middle" font-size="12" font-weight="bold" fill="#cdd6f4">TAG_SKIP</text>
+<text x="445" y="111" text-anchor="middle" font-size="11" fill="#a6adc8">1</text>
+<text x="445" y="136" text-anchor="middle" font-size="11" fill="#a6adc8">skipped, and</text>
+<rect x="540" y="78" width="150" height="40" rx="4" fill="#f38ba8" fill-opacity="0.28" stroke="#f38ba8" stroke-width="1.5" stroke-dasharray="5,4"/>
+<text x="615" y="95" text-anchor="middle" font-size="12" font-weight="bold" fill="#cdd6f4">NOTE_Date</text>
+<text x="615" y="111" text-anchor="middle" font-size="11" fill="#a6adc8">123</text>
+<text x="615" y="136" text-anchor="middle" font-size="11" fill="#a6adc8">the next 1 item</text>
+<rect x="710" y="78" width="150" height="40" rx="4" fill="#89b4fa" fill-opacity="0.28" stroke="#89b4fa" stroke-width="1.5"/>
+<text x="785" y="95" text-anchor="middle" font-size="12" font-weight="bold" fill="#cdd6f4">TAG_MORE</text>
+<text x="785" y="111" text-anchor="middle" font-size="11" fill="#a6adc8">pointer</text>
+<text x="785" y="136" text-anchor="middle" font-size="11" fill="#a6adc8">go on below</text>
+<text x="785" y="151" text-anchor="middle" font-size="11" fill="#a6adc8">this array ends here</text>
+<path d="M860,98 L884,98 L884,200 L105,200 L105,236" fill="none" stroke="#a6adc8" stroke-width="1.5" marker-end="url(#a)"/>
+<text x="125" y="226" text-anchor="start" font-size="12" fill="#a6adc8">second array, chained by TAG_MORE: defaults</text>
+<rect x="30" y="240" width="150" height="40" rx="4" fill="#a6e3a1" fill-opacity="0.28" stroke="#a6e3a1" stroke-width="1.5"/>
+<text x="105" y="257" text-anchor="middle" font-size="12" font-weight="bold" fill="#cdd6f4">NOTE_Date</text>
+<text x="105" y="273" text-anchor="middle" font-size="11" fill="#a6adc8">0</text>
+<text x="105" y="298" text-anchor="middle" font-size="11" fill="#a6adc8">returned</text>
+<rect x="200" y="240" width="150" height="40" rx="4" fill="#a6e3a1" fill-opacity="0.28" stroke="#a6e3a1" stroke-width="1.5"/>
+<text x="275" y="257" text-anchor="middle" font-size="12" font-weight="bold" fill="#cdd6f4">NOTE_Prio</text>
+<text x="275" y="273" text-anchor="middle" font-size="11" fill="#a6adc8">0</text>
+<text x="275" y="298" text-anchor="middle" font-size="11" fill="#a6adc8">returned</text>
+<rect x="370" y="240" width="150" height="40" rx="4" fill="#585b70" fill-opacity="0.28" stroke="#585b70" stroke-width="1.5" stroke-dasharray="5,4"/>
+<text x="445" y="257" text-anchor="middle" font-size="12" font-weight="bold" fill="#cdd6f4">TAG_DONE</text>
+<text x="445" y="273" text-anchor="middle" font-size="11" fill="#a6adc8"></text>
+<text x="445" y="298" text-anchor="middle" font-size="11" fill="#a6adc8">end: NULL</text>
+<rect x="30" y="330" width="840" height="70" rx="4" fill="#313244" fill-opacity="0.9" stroke="#585b70" stroke-width="1.5"/>
+<text x="44" y="352" text-anchor="start" font-size="12" font-weight="bold" fill="#cdd6f4">NextTagItem() returns:  NOTE_Prio 5,  NOTE_Date 0,  NOTE_Prio 0,  then NULL</text>
+<text x="44" y="372" text-anchor="start" font-size="12" fill="#cdd6f4">GetTagData(NOTE_Prio, ...) returns 5: the first match wins, so the first array beats the chained one.</text>
+<text x="44" y="390" text-anchor="start" font-size="12" fill="#cdd6f4">GetTagData(NOTE_Date, ...) returns 0: NOTE_Date 123 was skipped by TAG_SKIP.</text>
+</svg>

@@ -91,6 +91,12 @@ A driver is chosen by the chip on the card, not by the computer:
 
 Which card has which 3D driver is in [3D Overview](../07_3d/3d_overview.md).[^applies]
 
+Both answers in one matrix, the 2D driver from this article and the 3D drivers from there:
+
+<img src="assets/card_driver_matrix.svg" width="980" alt="Nine card families in rows: Permedia 2, Voodoo 3 to 5, SM502, Radeon R100, R200 and R300 with chip drivers that are part of AmigaOS, and Radeon X1300 to HD, Southern Islands and Polaris with RadeonHD.chip or RadeonRX.chip from Enhancer Software. Columns give the Warp3D driver, present for Permedia 2, Voodoo, R100 and R200, and the Nova driver, present only for Southern Islands and Polaris.">
+
+*Read a row from left to right to see what a card gets. The gap in the middle is real: for the Radeon R300 and for the HD cards before Southern Islands there is a desktop and no 3D driver.*[^matrix]
+
 ---
 
 ## Start-Up
@@ -353,3 +359,4 @@ AmigaOS has no kernel module for graphics and no privilege border.[^others] The 
 [^fifo]: Disassembly, x5000-emu, `docs/graphics-drivers.md` §7.1.
 [^classic]: Files of the FE Classic disc; boot log of an emulated Classic (UAE) with exec 53.70; test for native code in graphics.library 54.248, 0x0109D5F0.
 [^others]: Linux: [PCI drivers](https://docs.kernel.org/PCI/pci.html), [`struct drm_driver`](https://docs.kernel.org/gpu/drm-internals.html), [KMS helpers](https://docs.kernel.org/gpu/drm-kms-helpers.html), [GEM and TTM](https://docs.kernel.org/gpu/drm-mm.html), [software rendering in Mesa](https://docs.mesa3d.org/drivers/llvmpipe.html), [display settings of GNOME](https://help.gnome.org/users/gnome-help/stable/look-resolution.html.en). Windows: Microsoft, [bus drivers and Plug and Play](https://learn.microsoft.com/en-us/windows-hardware/drivers/kernel/adding-a-pnp-device-to-a-running-system), [WDDM architecture](https://learn.microsoft.com/en-us/windows-hardware/drivers/display/windows-vista-and-later-display-driver-model-architecture), [table of driver functions](https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/dispmprt/ns-dispmprt-_driver_initialization_data), [GDI as fallback](https://learn.microsoft.com/en-us/windows-hardware/drivers/display/hooking-versus-punting), [settings in the registry](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-changedisplaysettingsexw).
+[^matrix]: The 2D columns repeat the table under [Chip Drivers](#chip-drivers). The 3D columns are those of [Which Card Runs What](../07_3d/3d_overview.md#which-card-runs-what) and of the file list in the same article; the sources are named there. No Warp3D driver was looked for on a Sam460ex.

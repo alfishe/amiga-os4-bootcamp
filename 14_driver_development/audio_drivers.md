@@ -69,6 +69,83 @@ When you read the table, notice the two clean-up methods, `AHIsub_Stop()` and `A
 | `AHIsub_HardwareControl()` | volume, input, output | set or query; may come from an interrupt |
 | `AHIsub_SetVol()` and five more | a channel changes | return `AHIS_UNKNOWN` so that AHI mixes |
 
+### Who Calls Whom
+
+The methods are one half of the contract. The other half runs in the opposite direction: once playback has started, it is the driver that calls AHI and the client, through hooks, from a context that the driver provides.
+
+```mermaid
+flowchart TB
+    subgraph APP["Client"]
+        P["Program that plays<br/>through AHI"]
+    end
+    subgraph SYS["ahi.device"]
+        A["Units, mode database,<br/>mixer, timing"]
+    end
+    subgraph DRV["Driver library in DEVS:AHI"]
+        M["main interface:<br/>AHIsub_ methods"]
+        IS["Interrupt server:<br/>acknowledge, Cause()"]
+        SI["Software interrupt:<br/>the playback loop"]
+        BUF["Buffer with two halves,<br/>which the card reads by DMA"]
+    end
+    CARD["Sound card"]
+    P -->|"allocates a mode,<br/>plays, stops"| A
+    A -->|"AllocAudio, Start, Update,<br/>Stop, FreeAudio, GetAttr"| M
+    M -->|"starts and stops"| CARD
+    CARD -->|"interrupt at the<br/>end of a half"| IS
+    IS --> SI
+    SI -->|"ahiac_PlayerFunc"| P
+    SI -->|"ahiac_PreTimerFunc, ahiac_MixerFunc,<br/>ahiac_PostTimerFunc"| A
+    SI -->|"converted samples"| BUF
+```
+
+*The upper arrows are calls into the driver, in the task of whoever uses AHI. The arrows that leave the software interrupt are calls out of the driver: code of AHI and of the client then runs in the driver's interrupt.*
+
+For one client the calls come in this order:
+
+```mermaid
+sequenceDiagram
+    participant P as Client
+    participant A as ahi.device
+    participant D as Driver
+    participant C as Card
+    Note over A,D: a mode file names the driver
+    A->>D: opens the library: the init function looks for the card
+    P->>A: allocates a mode
+    A->>D: AHIsub_AllocAudio()
+    D-->>A: capability flags, ahiac_MixFreq rounded
+    P->>A: play
+    A->>D: AHIsub_Start(AHISF_PLAY)
+    D->>C: silence in both halves, DMA on
+    loop once per period
+        C->>D: interrupt at the end of a half
+        D->>P: player hook
+        D->>A: mixer hook
+        D->>C: the other half is filled
+    end
+    P->>A: stop, free the mode
+    A->>D: AHIsub_Stop(AHISF_PLAY)
+    D->>C: DMA off
+    A->>D: AHIsub_FreeAudio()
+```
+
+What the table says about the two clean-up methods gives one audio mode more states than "free" and "playing". The driver has to survive every arrow:
+
+```mermaid
+stateDiagram-v2
+    direction LR
+    [*] --> Free
+    Free --> Owned: AllocAudio succeeds
+    Free --> Refused: AllocAudio returns AHISF_ERROR
+    Refused --> Free: FreeAudio, although nothing was allocated
+    Owned --> Playing: Start succeeds
+    Owned --> HalfBuilt: Start fails in the middle
+    HalfBuilt --> Owned: Stop
+    Playing --> Owned: Stop
+    Owned --> Free: FreeAudio
+```
+
+*Two more calls change no state and must do no harm: a `Stop` in "Owned", without a `Start` before it, and a second `Start` in "Playing". "Refused" is the client that came while another one had the card.*
+
 ### Capability Flags: Who Mixes, Who Keeps Time
 
 The flags returned by `AHIsub_AllocAudio()` choose the division of labor:
@@ -644,6 +721,12 @@ int main(int argc, char **argv)
 }
 ```
 
+The file that the program writes, byte by byte:
+
+<img src="assets/mode_file_layout.svg" width="980" alt="A file of 120 bytes: the IFF header FORM AHIM in bytes 0 to 11, the chunk AUDN with the name kbnull from byte 12, the chunk AUDM from byte 28 with six tag items, an end tag at 84 and the name of the mode at 88; the value 52 of the tag AHIDB_Name is the distance from the chunk data at 36 to the name">
+
+*The lower row enlarges the `AUDM` chunk. The arrow is the relative tag at work: 52 is not an address but a distance inside the chunk.*[^layout]
+
 The upper 16 bits of an AudioID are assigned by the author of AHI. `0x7FFF` is a private choice for a test on your own machine; do not distribute it. We do not know how a new number is assigned today.
 
 ---
@@ -840,5 +923,6 @@ AHI drivers for AmigaOS 3.x have the same functions, but they receive their argu
 [^shipped]: Disassembly of CMI8738.audio 5.18, sb128.audio 5.23 and oxygenhd.audio 4.1, in x5000-emu, `research/ahi-drivers`. The defect of `sb128.audio` when recording and playing is from the same source.
 [^loop]: `ahi_sub.doc/AHIsub_Start` and `utility.doc/CallHookPkt`; the order in the shipped drivers from their disassembly. How long a fill takes was not measured.
 [^mode]: Chunks from `libraries/ahi_sub.h`, compared with a dump of `DEVS:AudioModes/SB128`.
+[^layout]: Calculated from the program above for the SDK compiler: a `struct TagItem` has 8 bytes, so `sizeof(struct Mode)` is 84 and the name begins at offset 52. The file itself was not dumped; AHI showed the mode with its name, see step 3.
 [^try]: Observed on the emulated X5000 with exec 53.89 and ahi.device 6.6, the block count in the serial log. The advice to open without hardware, which step 4 mentions, is in `ahi_sub.doc`, `--background--`; the crackling without a cache flush is our conclusion from the write-back cache.
 [^compare]: Linux: [Writing an ALSA Driver](https://docs.kernel.org/sound/kernel-api/writing-an-alsa-driver.html) for `probe()`, `hw_params`, `pointer()` and cards with several playback substreams; [ALSA PCM interface](https://www.alsa-project.org/alsa-doc/alsa-lib/pcm.html) for the underrun; [`dmix`](https://www.alsa-project.org/alsa-doc/alsa-lib/pcm_plugins.html) for mixing in user space. AmigaOS 3.x: [autodoc of the AHI drivers](https://www.lysator.liu.se/ahi/v4-site/files/ahi/doc/ahi_sub.html).

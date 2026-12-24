@@ -1,0 +1,289 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 666" font-family="'Menlo','Consolas','Courier New',monospace" font-size="11">
+<title>Boot stages of AmigaOS 4 by machine</title>
+<desc>Matrix with seven machine families as columns and eight boot stages as rows: firmware, where it is stored, where settings are kept, the program that finds the Kickstart, where that program is stored, the EXEC line of the Kicklayout, menus before the kernel, and output before the kernel. Cells that could not be documented say so.</desc>
+<rect x="0" y="0" width="1000" height="666" rx="6" fill="#1e1e2e"/>
+<text x="500" y="26" text-anchor="middle" font-size="15" font-weight="bold" fill="#cdd6f4">Before the kernel: seven machine families, eight questions</text>
+<rect x="124" y="44" width="121" height="40" rx="3" fill="#313244" stroke="#585b70"/>
+<rect x="124" y="44" width="4" height="40" fill="#f9e2af"/>
+<text x="133" y="61" fill="#f9e2af" font-weight="bold">Classic with</text>
+<text x="133" y="75" fill="#f9e2af" font-weight="bold">PowerPC card</text>
+<rect x="249" y="44" width="121" height="40" rx="3" fill="#313244" stroke="#585b70"/>
+<rect x="249" y="44" width="4" height="40" fill="#89b4fa"/>
+<text x="258" y="61" fill="#89b4fa" font-weight="bold">AmigaOne SE,</text>
+<text x="258" y="75" fill="#89b4fa" font-weight="bold">XE, Micro-A1</text>
+<rect x="374" y="44" width="121" height="40" rx="3" fill="#313244" stroke="#585b70"/>
+<rect x="374" y="44" width="4" height="40" fill="#cba6f7"/>
+<text x="383" y="68" fill="#cba6f7" font-weight="bold">Pegasos II</text>
+<rect x="499" y="44" width="121" height="40" rx="3" fill="#313244" stroke="#585b70"/>
+<rect x="499" y="44" width="4" height="40" fill="#89b4fa"/>
+<text x="508" y="61" fill="#89b4fa" font-weight="bold">Sam440,</text>
+<text x="508" y="75" fill="#89b4fa" font-weight="bold">Sam460</text>
+<rect x="624" y="44" width="121" height="40" rx="3" fill="#313244" stroke="#585b70"/>
+<rect x="624" y="44" width="4" height="40" fill="#fab387"/>
+<text x="633" y="68" fill="#fab387" font-weight="bold">X1000</text>
+<rect x="749" y="44" width="121" height="40" rx="3" fill="#313244" stroke="#585b70"/>
+<rect x="749" y="44" width="4" height="40" fill="#94e2d5"/>
+<text x="758" y="68" fill="#94e2d5" font-weight="bold">X5000</text>
+<rect x="874" y="44" width="121" height="40" rx="3" fill="#313244" stroke="#585b70"/>
+<rect x="874" y="44" width="4" height="40" fill="#94e2d5"/>
+<text x="883" y="68" fill="#94e2d5" font-weight="bold">A1222</text>
+<rect x="8" y="90" width="112" height="56" rx="3" fill="#1e1e2e" stroke="#585b70"/>
+<text x="17" y="122" fill="#a6adc8">Firmware</text>
+<rect x="124" y="90" width="121" height="56" rx="3" fill="#45475a" stroke="#585b70"/>
+<rect x="124" y="90" width="4" height="56" fill="#f9e2af"/>
+<text x="133" y="108" fill="#cdd6f4">Kickstart 3.x</text>
+<text x="133" y="122" fill="#cdd6f4">ROM, runs on</text>
+<text x="133" y="136" fill="#cdd6f4">the 68k</text>
+<rect x="249" y="90" width="121" height="56" rx="3" fill="#45475a" stroke="#585b70"/>
+<rect x="249" y="90" width="4" height="56" fill="#89b4fa"/>
+<text x="258" y="122" fill="#cdd6f4">U-Boot 1.1.1</text>
+<rect x="374" y="90" width="121" height="56" rx="3" fill="#45475a" stroke="#585b70"/>
+<rect x="374" y="90" width="4" height="56" fill="#cba6f7"/>
+<text x="383" y="115" fill="#cdd6f4">Open Firmware</text>
+<text x="383" y="129" fill="#cdd6f4">(SmartFirmware)</text>
+<rect x="499" y="90" width="121" height="56" rx="3" fill="#45475a" stroke="#585b70"/>
+<rect x="499" y="90" width="4" height="56" fill="#89b4fa"/>
+<text x="508" y="115" fill="#cdd6f4">U-Boot,</text>
+<text x="508" y="129" fill="#cdd6f4">ACube build</text>
+<rect x="624" y="90" width="121" height="56" rx="3" fill="#45475a" stroke="#585b70"/>
+<rect x="624" y="90" width="4" height="56" fill="#fab387"/>
+<text x="633" y="122" fill="#cdd6f4">CFE</text>
+<rect x="749" y="90" width="121" height="56" rx="3" fill="#45475a" stroke="#585b70"/>
+<rect x="749" y="90" width="4" height="56" fill="#94e2d5"/>
+<text x="758" y="122" fill="#cdd6f4">U-Boot 2014.04</text>
+<rect x="874" y="90" width="121" height="56" rx="3" fill="#45475a" stroke="#585b70"/>
+<rect x="874" y="90" width="4" height="56" fill="#94e2d5"/>
+<text x="883" y="122" fill="#cdd6f4">U-Boot</text>
+<rect x="8" y="150" width="112" height="56" rx="3" fill="#1e1e2e" stroke="#585b70"/>
+<text x="17" y="175" fill="#a6adc8">Firmware is</text>
+<text x="17" y="189" fill="#a6adc8">stored in</text>
+<rect x="124" y="150" width="121" height="56" rx="3" fill="#45475a" stroke="#585b70"/>
+<rect x="124" y="150" width="4" height="56" fill="#f9e2af"/>
+<text x="133" y="182" fill="#cdd6f4">ROM chips</text>
+<rect x="249" y="150" width="121" height="56" rx="3" fill="#45475a" stroke="#585b70"/>
+<rect x="249" y="150" width="4" height="56" fill="#89b4fa"/>
+<text x="258" y="175" fill="#cdd6f4">flash ROM,</text>
+<text x="258" y="189" fill="#cdd6f4">512 KiB</text>
+<rect x="374" y="150" width="121" height="56" rx="3" fill="#45475a" stroke="#585b70"/>
+<rect x="374" y="150" width="4" height="56" fill="#cba6f7"/>
+<text x="383" y="182" fill="#cdd6f4">ROM, 512 KiB</text>
+<rect x="499" y="150" width="121" height="56" rx="3" fill="#45475a" stroke="#585b70"/>
+<rect x="499" y="150" width="4" height="56" fill="#89b4fa"/>
+<text x="508" y="175" fill="#cdd6f4">flash on the</text>
+<text x="508" y="189" fill="#cdd6f4">board</text>
+<rect x="624" y="150" width="121" height="56" rx="3" fill="#45475a" stroke="#585b70"/>
+<rect x="624" y="150" width="4" height="56" fill="#fab387"/>
+<text x="633" y="175" fill="#cdd6f4">flash on the</text>
+<text x="633" y="189" fill="#cdd6f4">board</text>
+<rect x="749" y="150" width="121" height="56" rx="3" fill="#45475a" stroke="#585b70"/>
+<rect x="749" y="150" width="4" height="56" fill="#94e2d5"/>
+<text x="758" y="175" fill="#cdd6f4">microSD card,</text>
+<text x="758" y="189" fill="#cdd6f4">no file system</text>
+<rect x="874" y="150" width="121" height="56" rx="3" fill="#45475a" stroke="#585b70"/>
+<rect x="874" y="150" width="4" height="56" fill="#94e2d5"/>
+<text x="883" y="182" fill="#cdd6f4">microSD card</text>
+<rect x="8" y="210" width="112" height="56" rx="3" fill="#1e1e2e" stroke="#585b70"/>
+<text x="17" y="235" fill="#a6adc8">Settings</text>
+<text x="17" y="249" fill="#a6adc8">are kept in</text>
+<rect x="124" y="210" width="121" height="56" rx="3" fill="#45475a" stroke="#585b70"/>
+<rect x="124" y="210" width="4" height="56" fill="#f9e2af"/>
+<text x="133" y="228" fill="#cdd6f4">nowhere: they</text>
+<text x="133" y="242" fill="#cdd6f4">are arguments</text>
+<text x="133" y="256" fill="#cdd6f4">of BootLoader</text>
+<rect x="249" y="210" width="121" height="56" rx="3" fill="#45475a" stroke="#585b70"/>
+<rect x="249" y="210" width="4" height="56" fill="#89b4fa"/>
+<text x="258" y="235" fill="#cdd6f4">U-Boot variables</text>
+<text x="258" y="249" fill="#cdd6f4">in NVRAM</text>
+<rect x="374" y="210" width="121" height="56" rx="3" fill="#45475a" stroke="#585b70"/>
+<rect x="374" y="210" width="4" height="56" fill="#cba6f7"/>
+<text x="383" y="228" fill="#cdd6f4">firmware</text>
+<text x="383" y="242" fill="#cdd6f4">variables in</text>
+<text x="383" y="256" fill="#cdd6f4">NVRAM</text>
+<rect x="499" y="210" width="121" height="56" rx="3" fill="#45475a" stroke="#585b70"/>
+<rect x="499" y="210" width="4" height="56" fill="#89b4fa"/>
+<text x="508" y="235" fill="#cdd6f4">U-Boot variables</text>
+<text x="508" y="249" fill="#cdd6f4">in an EEPROM *</text>
+<rect x="624" y="210" width="121" height="56" rx="3" fill="#45475a" stroke="#585b70"/>
+<rect x="624" y="210" width="4" height="56" fill="#fab387"/>
+<text x="633" y="228" fill="#cdd6f4">CFE variables,</text>
+<text x="633" y="242" fill="#cdd6f4">kept with</text>
+<text x="633" y="256" fill="#cdd6f4">setenv -p</text>
+<rect x="749" y="210" width="121" height="56" rx="3" fill="#45475a" stroke="#585b70"/>
+<rect x="749" y="210" width="4" height="56" fill="#94e2d5"/>
+<text x="758" y="235" fill="#cdd6f4">U-Boot variables</text>
+<text x="758" y="249" fill="#cdd6f4">on the card</text>
+<rect x="874" y="210" width="121" height="56" rx="3" fill="#45475a" stroke="#585b70"/>
+<rect x="874" y="210" width="4" height="56" fill="#94e2d5"/>
+<text x="883" y="228" fill="#cdd6f4">U-Boot</text>
+<text x="883" y="242" fill="#cdd6f4">variables; place</text>
+<text x="883" y="256" fill="#cdd6f4">not documented</text>
+<rect x="8" y="270" width="112" height="56" rx="3" fill="#1e1e2e" stroke="#585b70"/>
+<text x="17" y="288" fill="#a6adc8">Program that</text>
+<text x="17" y="302" fill="#a6adc8">finds the</text>
+<text x="17" y="316" fill="#a6adc8">Kickstart</text>
+<rect x="124" y="270" width="121" height="56" rx="3" fill="#45475a" stroke="#585b70"/>
+<rect x="124" y="270" width="4" height="56" fill="#f9e2af"/>
+<text x="133" y="295" fill="#cdd6f4">C:BootLoader,</text>
+<text x="133" y="309" fill="#cdd6f4">a 68k program</text>
+<rect x="249" y="270" width="121" height="56" rx="3" fill="#45475a" stroke="#585b70"/>
+<rect x="249" y="270" width="4" height="56" fill="#89b4fa"/>
+<text x="258" y="302" fill="#cdd6f4">SLB (slb_v2)</text>
+<rect x="374" y="270" width="121" height="56" rx="3" fill="#45475a" stroke="#585b70"/>
+<rect x="374" y="270" width="4" height="56" fill="#cba6f7"/>
+<text x="383" y="302" fill="#cdd6f4">amigaboot.of</text>
+<rect x="499" y="270" width="121" height="56" rx="3" fill="#45475a" stroke="#585b70"/>
+<rect x="499" y="270" width="4" height="56" fill="#89b4fa"/>
+<text x="508" y="302" fill="#cdd6f4">SLB (slb_v2)</text>
+<rect x="624" y="270" width="121" height="56" rx="3" fill="#45475a" stroke="#585b70"/>
+<rect x="624" y="270" width="4" height="56" fill="#fab387"/>
+<text x="633" y="302" fill="#cdd6f4">amigaboot.of</text>
+<rect x="749" y="270" width="121" height="56" rx="3" fill="#45475a" stroke="#585b70"/>
+<rect x="749" y="270" width="4" height="56" fill="#94e2d5"/>
+<text x="758" y="295" fill="#cdd6f4">amigaboot</text>
+<text x="758" y="309" fill="#cdd6f4">(amigaboot.ub)</text>
+<rect x="874" y="270" width="121" height="56" rx="3" fill="#313244" stroke="#f38ba8"/>
+<rect x="874" y="270" width="4" height="56" fill="#94e2d5"/>
+<text x="883" y="295" fill="#f38ba8">amigaboot, by</text>
+<text x="883" y="309" fill="#f38ba8">the wiki only</text>
+<rect x="8" y="330" width="112" height="56" rx="3" fill="#1e1e2e" stroke="#585b70"/>
+<text x="17" y="355" fill="#a6adc8">This program</text>
+<text x="17" y="369" fill="#a6adc8">is stored in</text>
+<rect x="124" y="330" width="121" height="56" rx="3" fill="#45475a" stroke="#585b70"/>
+<rect x="124" y="330" width="4" height="56" fill="#f9e2af"/>
+<text x="133" y="355" fill="#cdd6f4">boot partition,</text>
+<text x="133" y="369" fill="#cdd6f4">drawer C:</text>
+<rect x="249" y="330" width="121" height="56" rx="3" fill="#45475a" stroke="#585b70"/>
+<rect x="249" y="330" width="4" height="56" fill="#89b4fa"/>
+<text x="258" y="348" fill="#cdd6f4">BOOT blocks</text>
+<text x="258" y="362" fill="#cdd6f4">beside the RDB</text>
+<text x="258" y="376" fill="#cdd6f4">of the disk</text>
+<rect x="374" y="330" width="121" height="56" rx="3" fill="#45475a" stroke="#585b70"/>
+<rect x="374" y="330" width="4" height="56" fill="#cba6f7"/>
+<text x="383" y="348" fill="#cdd6f4">a partition</text>
+<text x="383" y="362" fill="#cdd6f4">that the</text>
+<text x="383" y="376" fill="#cdd6f4">firmware reads</text>
+<rect x="499" y="330" width="121" height="56" rx="3" fill="#45475a" stroke="#585b70"/>
+<rect x="499" y="330" width="4" height="56" fill="#89b4fa"/>
+<text x="508" y="348" fill="#cdd6f4">BOOT blocks</text>
+<text x="508" y="362" fill="#cdd6f4">beside the RDB</text>
+<text x="508" y="376" fill="#cdd6f4">of the disk</text>
+<rect x="624" y="330" width="121" height="56" rx="3" fill="#45475a" stroke="#585b70"/>
+<rect x="624" y="330" width="4" height="56" fill="#fab387"/>
+<text x="633" y="355" fill="#cdd6f4">a partition</text>
+<text x="633" y="369" fill="#cdd6f4">that CFE reads</text>
+<rect x="749" y="330" width="121" height="56" rx="3" fill="#45475a" stroke="#585b70"/>
+<rect x="749" y="330" width="4" height="56" fill="#94e2d5"/>
+<text x="758" y="355" fill="#cdd6f4">the card, at</text>
+<text x="758" y="369" fill="#cdd6f4">byte 0x800000</text>
+<rect x="874" y="330" width="121" height="56" rx="3" fill="#313244" stroke="#f38ba8"/>
+<rect x="874" y="330" width="4" height="56" fill="#94e2d5"/>
+<text x="883" y="355" fill="#f38ba8">the card, by</text>
+<text x="883" y="369" fill="#f38ba8">the wiki only</text>
+<rect x="8" y="390" width="112" height="56" rx="3" fill="#1e1e2e" stroke="#585b70"/>
+<text x="17" y="408" fill="#a6adc8">EXEC line</text>
+<text x="17" y="422" fill="#a6adc8">of the</text>
+<text x="17" y="436" fill="#a6adc8">Kicklayout</text>
+<rect x="124" y="390" width="121" height="56" rx="3" fill="#45475a" stroke="#585b70"/>
+<rect x="124" y="390" width="4" height="56" fill="#f9e2af"/>
+<text x="133" y="415" fill="#cdd6f4">Kickstart/kernel</text>
+<text x="133" y="429" fill="#cdd6f4">(no loader)</text>
+<rect x="249" y="390" width="121" height="56" rx="3" fill="#45475a" stroke="#585b70"/>
+<rect x="249" y="390" width="4" height="56" fill="#89b4fa"/>
+<text x="258" y="422" fill="#cdd6f4">Kickstart/loader</text>
+<rect x="374" y="390" width="121" height="56" rx="3" fill="#45475a" stroke="#585b70"/>
+<rect x="374" y="390" width="4" height="56" fill="#cba6f7"/>
+<text x="383" y="415" fill="#cdd6f4">Kickstart/</text>
+<text x="383" y="429" fill="#cdd6f4">loader.of</text>
+<rect x="499" y="390" width="121" height="56" rx="3" fill="#45475a" stroke="#585b70"/>
+<rect x="499" y="390" width="4" height="56" fill="#89b4fa"/>
+<text x="508" y="422" fill="#cdd6f4">Kickstart/loader</text>
+<rect x="624" y="390" width="121" height="56" rx="3" fill="#45475a" stroke="#585b70"/>
+<rect x="624" y="390" width="4" height="56" fill="#fab387"/>
+<text x="633" y="422" fill="#cdd6f4">loader.of **</text>
+<rect x="749" y="390" width="121" height="56" rx="3" fill="#45475a" stroke="#585b70"/>
+<rect x="749" y="390" width="4" height="56" fill="#94e2d5"/>
+<text x="758" y="422" fill="#cdd6f4">Kickstart/loader</text>
+<rect x="874" y="390" width="121" height="56" rx="3" fill="#45475a" stroke="#585b70"/>
+<rect x="874" y="390" width="4" height="56" fill="#94e2d5"/>
+<text x="883" y="422" fill="#cdd6f4">loader **</text>
+<rect x="8" y="450" width="112" height="56" rx="3" fill="#1e1e2e" stroke="#585b70"/>
+<text x="17" y="475" fill="#a6adc8">Menus before</text>
+<text x="17" y="489" fill="#a6adc8">the kernel</text>
+<rect x="124" y="450" width="121" height="56" rx="3" fill="#45475a" stroke="#585b70"/>
+<rect x="124" y="450" width="4" height="56" fill="#f9e2af"/>
+<text x="133" y="475" fill="#cdd6f4">Early Startup</text>
+<text x="133" y="489" fill="#cdd6f4">of the ROM</text>
+<rect x="249" y="450" width="121" height="56" rx="3" fill="#45475a" stroke="#585b70"/>
+<rect x="249" y="450" width="4" height="56" fill="#89b4fa"/>
+<text x="258" y="468" fill="#cdd6f4">U-Boot menu,</text>
+<text x="258" y="482" fill="#cdd6f4">then list of</text>
+<text x="258" y="496" fill="#cdd6f4">the SLB</text>
+<rect x="374" y="450" width="121" height="56" rx="3" fill="#45475a" stroke="#585b70"/>
+<rect x="374" y="450" width="4" height="56" fill="#cba6f7"/>
+<text x="383" y="475" fill="#cdd6f4">list of</text>
+<text x="383" y="489" fill="#cdd6f4">amigaboot.of</text>
+<rect x="499" y="450" width="121" height="56" rx="3" fill="#45475a" stroke="#585b70"/>
+<rect x="499" y="450" width="4" height="56" fill="#89b4fa"/>
+<text x="508" y="468" fill="#cdd6f4">U-Boot menu,</text>
+<text x="508" y="482" fill="#cdd6f4">then list of</text>
+<text x="508" y="496" fill="#cdd6f4">the SLB</text>
+<rect x="624" y="450" width="121" height="56" rx="3" fill="#45475a" stroke="#585b70"/>
+<rect x="624" y="450" width="4" height="56" fill="#fab387"/>
+<text x="633" y="468" fill="#cdd6f4">CFE menu, then</text>
+<text x="633" y="482" fill="#cdd6f4">list of</text>
+<text x="633" y="496" fill="#cdd6f4">amigaboot.of</text>
+<rect x="749" y="450" width="121" height="56" rx="3" fill="#45475a" stroke="#585b70"/>
+<rect x="749" y="450" width="4" height="56" fill="#94e2d5"/>
+<text x="758" y="468" fill="#cdd6f4">U-Boot menu,</text>
+<text x="758" y="482" fill="#cdd6f4">then list of</text>
+<text x="758" y="496" fill="#cdd6f4">amigaboot</text>
+<rect x="874" y="450" width="121" height="56" rx="3" fill="#45475a" stroke="#585b70"/>
+<rect x="874" y="450" width="4" height="56" fill="#94e2d5"/>
+<text x="883" y="482" fill="#cdd6f4">U-Boot menu</text>
+<rect x="8" y="510" width="112" height="56" rx="3" fill="#1e1e2e" stroke="#585b70"/>
+<text x="17" y="535" fill="#a6adc8">Output before</text>
+<text x="17" y="549" fill="#a6adc8">the kernel</text>
+<rect x="124" y="510" width="121" height="56" rx="3" fill="#45475a" stroke="#585b70"/>
+<rect x="124" y="510" width="4" height="56" fill="#f9e2af"/>
+<text x="133" y="535" fill="#cdd6f4">screen color</text>
+<text x="133" y="549" fill="#cdd6f4">per step</text>
+<rect x="249" y="510" width="121" height="56" rx="3" fill="#45475a" stroke="#585b70"/>
+<rect x="249" y="510" width="4" height="56" fill="#89b4fa"/>
+<text x="258" y="528" fill="#cdd6f4">screen or</text>
+<text x="258" y="542" fill="#cdd6f4">serial port</text>
+<text x="258" y="556" fill="#cdd6f4">(stdout)</text>
+<rect x="374" y="510" width="121" height="56" rx="3" fill="#45475a" stroke="#585b70"/>
+<rect x="374" y="510" width="4" height="56" fill="#cba6f7"/>
+<text x="383" y="535" fill="#cdd6f4">firmware</text>
+<text x="383" y="549" fill="#cdd6f4">console</text>
+<rect x="499" y="510" width="121" height="56" rx="3" fill="#45475a" stroke="#585b70"/>
+<rect x="499" y="510" width="4" height="56" fill="#89b4fa"/>
+<text x="508" y="535" fill="#cdd6f4">screen; serial</text>
+<text x="508" y="549" fill="#cdd6f4">at 115200 *</text>
+<rect x="624" y="510" width="121" height="56" rx="3" fill="#45475a" stroke="#585b70"/>
+<rect x="624" y="510" width="4" height="56" fill="#fab387"/>
+<text x="633" y="535" fill="#cdd6f4">screen; serial</text>
+<text x="633" y="549" fill="#cdd6f4">at 115200</text>
+<rect x="749" y="510" width="121" height="56" rx="3" fill="#45475a" stroke="#585b70"/>
+<rect x="749" y="510" width="4" height="56" fill="#94e2d5"/>
+<text x="758" y="528" fill="#cdd6f4">serial at</text>
+<text x="758" y="542" fill="#cdd6f4">115200; screen</text>
+<text x="758" y="556" fill="#cdd6f4">if not quiet</text>
+<rect x="874" y="510" width="121" height="56" rx="3" fill="#313244" stroke="#f38ba8"/>
+<rect x="874" y="510" width="4" height="56" fill="#94e2d5"/>
+<text x="883" y="535" fill="#f38ba8">not documented;</text>
+<text x="883" y="549" fill="#f38ba8">not tested here</text>
+<rect x="8" y="574" width="12" height="12" fill="#f9e2af"/>
+<text x="26" y="584" fill="#cdd6f4">68k ROM and a 68k loader</text>
+<rect x="212" y="574" width="12" height="12" fill="#89b4fa"/>
+<text x="230" y="584" fill="#cdd6f4">U-Boot, loader in boot blocks</text>
+<rect x="450" y="574" width="12" height="12" fill="#cba6f7"/>
+<text x="468" y="584" fill="#cdd6f4">Open Firmware, loader as a file</text>
+<rect x="8" y="594" width="12" height="12" fill="#fab387"/>
+<text x="26" y="604" fill="#cdd6f4">CFE, loader as a file</text>
+<rect x="193" y="594" width="12" height="12" fill="#94e2d5"/>
+<text x="211" y="604" fill="#cdd6f4">U-Boot on a memory card</text>
+<text x="8" y="626" fill="#a6adc8">*  read in the published U-Boot source for the emulated Sam460ex; a real board may differ</text>
+<text x="8" y="642" fill="#a6adc8">** concluded from loader files and change logs of the updates; no Kicklayout of this machine was examined</text>
+<text x="8" y="658" fill="#f38ba8">Red frame: one weak source or none, and nothing was tested</text>
+</svg>

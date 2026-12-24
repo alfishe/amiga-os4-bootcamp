@@ -86,6 +86,33 @@ An ATAPI drive does not interrupt when the tray closes, so the driver has to ask
 | 8.7 to 18 ms | READ(10), sectors 0, 16, 256, READ TOC | mounter, then CDFileSystem | ISO 9660, HFS, UDF signatures |
 | 18 to 27 ms | READ(10), sectors 16 to 19, 21, 22 | CDFileSystem | volume descriptors, path table, root directory |
 
+The same commands by sender. All of them pass through the block driver; the arrows show who asked:
+
+```mermaid
+sequenceDiagram
+    participant C as Drive
+    participant D as p5020sata.device
+    participant M as Mounter
+    participant F as CDFileSystem
+    loop every 2 s, drive empty
+        D->>C: TEST UNIT READY, REQUEST SENSE
+        C-->>D: 2/3A, no medium
+    end
+    Note over C: disc goes in
+    D->>C: TEST UNIT READY
+    D->>C: READ CAPACITY(10)
+    D->>M: AnnounceDevice()
+    M->>C: READ CAPACITY(10)
+    M->>C: READ(10), sectors 0 to 15: an RDB?
+    M->>C: READ(10), sector 0: GPT or MBR?
+    M->>C: READ TOC: sessions and tracks
+    Note over M,F: mounter first, then CDFileSystem:<br/>READ(10) of sectors 0, 16, 256, READ TOC.<br/>ISO 9660, HFS or UDF?
+    F->>C: READ(10), sectors 16 to 19, 21, 22
+    Note over F: volume descriptors,<br/>path table, root directory
+```
+
+*The mounter does to a disc what it does to every medium: it looks for partition tables first, although a disc has none.*
+
 A real drive needs time to spin up before the first of them succeeds; the mounter allows for that with repeated TEST UNIT READY commands, up to 15 of them.
 
 ### Why the Disc Changes Its Name
@@ -215,6 +242,24 @@ Two programs decide, at two different times.
 **The firmware** must first load the Kickstart. `amigaboot` recognizes a disc without an RDB if sector 16 contains `CD001` and the system identifier `AMIGA BOOT`. It then reads `Kickstart/Kicklayout` from ISO 9660. A Rigid Disk Block is not required.
 
 **The mounter** comes when the kernel runs, and the same system identifier decides about the boot priority. A disc with `AMIGA BOOT` gets 10, any other −128, which means that it is never booted. The usual hard disk partition has 0, so an AmigaOS disc wins: with such a disc in the drive at power-on, the log reads `Name: CD1`, `bootPri = 10`, and `Handover to dos for "CD1"`, and the `Startup-Sequence` of the disc is read instead of that of the hard disk.[^bootcd]
+
+The two decisions are independent, and both read the same field of the disc:
+
+```mermaid
+flowchart TD
+    subgraph FW["1. Firmware: amigaboot loads the Kickstart"]
+        A{"No RDB; sector 16 has CD001 and<br/>the system identifier AMIGA BOOT?"}
+        A -- yes --> B["Read Kickstart/Kicklayout<br/>from ISO 9660"]
+        A -- no --> C["Not a boot disc"]
+    end
+    subgraph MT["2. Mounter: the kernel runs"]
+        D{"System identifier<br/>AMIGA BOOT?"}
+        D -- yes --> E["Boot priority 10"]
+        D -- no --> F["Boot priority -128:<br/>never booted"]
+        E --> G["Wins over a hard disk partition with 0:<br/>the Startup-Sequence of the disc runs"]
+    end
+    FW ~~~ MT
+```
 
 All this concerns discs that are present at power-on. A disc inserted later becomes a DOS device without a boot node; its environment shows the priority 0, which has no effect.
 

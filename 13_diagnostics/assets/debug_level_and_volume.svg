@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 980 516" font-family="'Menlo','Consolas','Courier New',monospace" font-size="12">
+<title>Debug level and size of the log</title>
+<desc>Upper part: the scale of the debug level from 0 to 20. The level filters only the trace of the debug kernel: 0 none, 5 moderate with all warnings, 7 names every resident, library, task and interrupt server, 10 a lot, 15 faults inside kernel functions, 20 entry and exit of functions. DebugPrintF, driver messages and crash reports pass at every level on both kernels. Lower part, to scale: the ring buffer holds 1 MiB; a boot of the stock kernel wrote 7.7 KB, a boot of the debug kernel at level 7 more than 700 KB.</desc>
+<rect x="0" y="0" width="980" height="516" rx="6" fill="#1e1e2e"/>
+<text x="490" y="28" fill="#cdd6f4" text-anchor="middle" font-size="15" font-weight="bold">What the level filters, and how fast the buffer fills</text>
+<text x="40" y="62" fill="#cdd6f4" font-size="13" font-weight="bold">Not filtered, stock and debug kernel alike</text>
+<rect x="60" y="72" width="860" height="30" rx="3" fill="#a6e3a1" fill-opacity="0.2" stroke="#a6e3a1" stroke-width="1.5"/>
+<text x="490" y="91.2" fill="#cdd6f4" text-anchor="middle">DebugPrintF() of programs and drivers, crash reports</text>
+<text x="40" y="136" fill="#cdd6f4" font-size="13" font-weight="bold">Filtered by debuglevel: the trace of the debug kernel</text>
+<rect x="60" y="166" width="215" height="34" rx="0" fill="#f9e2af" fill-opacity="0.1" stroke="#f9e2af" stroke-width="1"/>
+<rect x="275" y="166" width="215" height="34" rx="0" fill="#f9e2af" fill-opacity="0.22" stroke="#f9e2af" stroke-width="1"/>
+<rect x="490" y="166" width="215" height="34" rx="0" fill="#f9e2af" fill-opacity="0.34" stroke="#f9e2af" stroke-width="1"/>
+<rect x="705" y="166" width="215" height="34" rx="0" fill="#f9e2af" fill-opacity="0.46" stroke="#f9e2af" stroke-width="1"/>
+<polyline points="60,200 60,212" fill="none" stroke="#cdd6f4" stroke-width="1.5"/>
+<text x="60" y="228" fill="#cdd6f4" text-anchor="middle" font-size="13" font-weight="bold">0</text>
+<polyline points="275,200 275,212" fill="none" stroke="#cdd6f4" stroke-width="1.5"/>
+<text x="275" y="228" fill="#cdd6f4" text-anchor="middle" font-size="13" font-weight="bold">5</text>
+<polyline points="490,200 490,212" fill="none" stroke="#cdd6f4" stroke-width="1.5"/>
+<text x="490" y="228" fill="#cdd6f4" text-anchor="middle" font-size="13" font-weight="bold">10</text>
+<polyline points="705,200 705,212" fill="none" stroke="#cdd6f4" stroke-width="1.5"/>
+<text x="705" y="228" fill="#cdd6f4" text-anchor="middle" font-size="13" font-weight="bold">15</text>
+<polyline points="920,200 920,212" fill="none" stroke="#cdd6f4" stroke-width="1.5"/>
+<text x="920" y="228" fill="#cdd6f4" text-anchor="middle" font-size="13" font-weight="bold">20</text>
+<text x="50" y="246" fill="#a6adc8" font-size="11">none</text>
+<text x="275" y="246" fill="#a6adc8" text-anchor="middle" font-size="11">moderate; all</text>
+<text x="275" y="261" fill="#a6adc8" text-anchor="middle" font-size="11">warnings are at</text>
+<text x="275" y="276" fill="#a6adc8" text-anchor="middle" font-size="11">5 or below</text>
+<text x="490" y="246" fill="#a6adc8" text-anchor="middle" font-size="11">a lot</text>
+<text x="705" y="246" fill="#a6adc8" text-anchor="middle" font-size="11">faults detected</text>
+<text x="705" y="261" fill="#a6adc8" text-anchor="middle" font-size="11">inside kernel</text>
+<text x="705" y="276" fill="#a6adc8" text-anchor="middle" font-size="11">functions</text>
+<text x="930" y="246" fill="#a6adc8" text-anchor="end" font-size="11">entry and exit</text>
+<text x="930" y="261" fill="#a6adc8" text-anchor="end" font-size="11">of functions</text>
+<polyline points="361,148 361,200" fill="none" stroke="#fab387" stroke-width="2"/>
+<text x="369" y="159" fill="#cdd6f4" font-size="11">7: names each resident, library, task and interrupt server</text>
+<polyline points="20,300 960,300" fill="none" stroke="#585b70" stroke-width="1"/>
+<text x="40" y="328" fill="#cdd6f4" font-size="13" font-weight="bold">Size, to scale</text>
+<text x="228" y="363" fill="#cdd6f4" text-anchor="end">ring buffer in memory</text>
+<rect x="240" y="346" width="680" height="26" rx="0" fill="#89b4fa" fill-opacity="0.35" stroke="#89b4fa" stroke-width="1.5"/>
+<text x="250" y="363" fill="#cdd6f4" font-size="11">1 MiB; when full, the oldest text is overwritten</text>
+<text x="228" y="403" fill="#cdd6f4" text-anchor="end">debug kernel, level 7</text>
+<rect x="240" y="386" width="464.844" height="26" rx="0" fill="#f9e2af" fill-opacity="0.35" stroke="#f9e2af" stroke-width="1.5"/>
+<text x="250" y="403" fill="#cdd6f4" font-size="11">more than 700 KB for one boot to the desktop</text>
+<text x="228" y="443" fill="#cdd6f4" text-anchor="end">stock kernel</text>
+<rect x="240" y="426" width="5.11328" height="26" rx="0" fill="#a6e3a1" fill-opacity="0.35" stroke="#a6e3a1" stroke-width="1.5"/>
+<text x="257.113" y="443" fill="#cdd6f4" font-size="11">7.7 KB for the same boot</text>
+<text x="40" y="482" fill="#a6adc8" font-size="11">Kernel 53.89 on the emulated X5000. The level bar is a scale, not a measurement:</text>
+<text x="40" y="498" fill="#a6adc8" font-size="11">only the two boots were measured.</text>
+</svg>

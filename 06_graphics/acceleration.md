@@ -50,6 +50,30 @@ A graphics call can end up with four different workers. The GPU has a 2D engine 
 
 The second column decides most cases. Neither engine of the GPU gets at your bitmap in system RAM, and the CPU gets at VRAM only slowly.[^workers]
 
+Drawn as a map, the table shows who reaches which memory:
+
+```mermaid
+flowchart TD
+    subgraph HOST["Computer"]
+        CPU["CPU"]
+        DMA["DMA engine of the SoC,<br/>some machines"]
+    end
+    RAM["System RAM"]
+    VRAM["VRAM"]
+    subgraph CARD["Graphics card"]
+        E2["2D engine:<br/>fill, copy, line"]
+        E3["3D engine:<br/>scale, blend"]
+    end
+    CPU <-->|"fast"| RAM
+    CPU <-->|"slowly, through<br/>the aperture"| VRAM
+    DMA <--> RAM
+    DMA <-->|"PCI"| VRAM
+    VRAM <--> E2
+    VRAM <--> E3
+```
+
+*No arrow leads from an engine of the card to system RAM. A bitmap that lies there is either moved to VRAM first, or the CPU does the call.*
+
 On chips without a 2D engine the driver stands in for it. RadeonRX.chip does the work of the first row with nine small shaders, and a program sees no difference.[^rx]
 
 ---
@@ -305,6 +329,22 @@ At start-up graphics.library looks at the processor and picks code made for it. 
 On some cards the DMA path works in one direction only: copies from VRAM to RAM are disabled behind the PEX8112 bridge and for the Radeon 7000.[^dma]
 
 On the X5000, DMA came late. The processor has DMA channels, and the SDK documents `fsldma.resource` for the P5020, P5040 and P1022 with a function `CopyMemDMA()`. But graphics.library 54.226 does not know the resource. The X5000 kernel of FE Update 2 contains it, and graphics.library 54.248 still asks only for the PA6T engine. The two came together in FE Update 3. Since then, copies from RAM to video memory use DMA from 4096 bytes on and copies back from 256 bytes on; smaller ones and every failure go to the CPU. The log message asks for kernel 54.41, while the code requires 54.46.[^fsldma] Whether this is faster on a board is not known here, because the emulator has no such DMA engine. [Graphics and GUI History](../16_updates/graphics_gui_history.md#how-graphicslibrary-54256-copies-with-dma) describes the mechanism.
+
+For a copy between system RAM and video memory on an X5000, graphics.library 54.256 therefore decides like this:
+
+```mermaid
+flowchart TD
+    C["Copy between system RAM<br/>and video memory"] --> K{"exec 54.46 or later and<br/>fsldma.resource present?"}
+    K -- no --> CPU["CPU loop over the aperture"]
+    K -- yes --> D{"Direction?"}
+    D -- "RAM to video memory" --> U{"4096 bytes<br/>or more?"}
+    D -- "video memory to RAM" --> B{"256 bytes<br/>or more?"}
+    U -- no --> CPU
+    B -- no --> CPU
+    U -- yes --> DMA["DMA controller copies"]
+    B -- yes --> DMA
+    DMA -- "failure" --> CPU
+```
 
 The other way to relieve the CPU would be to let the card fetch the data. For that the GPU needs an address table for system memory, the GART. RadeonHD.chip has carried the message that GART is "not supported by memory manager yet" from 2.22 to 3.7, and 3.7 adds "GART based copies not implemented". RadeonRX.chip 2.11 does have GART code, but disables it when the "platform doesn't have full memory coherence"; which machines that excludes was not tested.[^gart] So unless one of the platform paths above applies, an upload is a CPU loop over the window through which the card shows its memory, the aperture.
 

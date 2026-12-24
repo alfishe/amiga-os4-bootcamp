@@ -163,6 +163,25 @@ With one card in the machine, only two of six combinations work:[^share]
 
 The driver claims its card in `AHIsub_AllocAudio()` and refuses the next caller. ahi.device allocates a mode once **per unit** and shares it among all openers of the unit. Different units mean different allocations, and hence need different cards.
 
+The table as a picture: one allocation reaches the card, and everybody who wants to be heard has to go through it.
+
+```mermaid
+flowchart TB
+    P3["Low-level program with a<br/>device.audio mode of unit 0"] --> U0
+    P1["Player: unit 0"] --> U0
+    P2["audio.device: unit 0"] --> U0
+    subgraph AHI["ahi.device"]
+        U0["Unit 0: one allocated mode,<br/>shared by all openers, mixed"]
+        U1["Unit 1, same card:<br/>a second allocation"]
+        LL["Allocation of a low-level<br/>client with a hardware mode"]
+    end
+    U0 -->|"AHIsub_AllocAudio():<br/>card claimed"| CARD["The one sound card"]
+    U1 -.->|"refused: OpenDevice() fails, -1"| CARD
+    LL -.->|"refused: AHI_AllocAudio()<br/>returns NULL"| CARD
+```
+
+*Unit 0 holds the card here. If the low-level client had come first, unit 0 would be the one refused.*
+
 So open unit 0 unless the user chose another one, close it when idle, and treat a failed open as a normal state. AHI does not free the card of a crashed program; the card stays claimed until the reboot.
 
 ### Volume and the Number of Channels
@@ -231,6 +250,23 @@ struct AHIUnitPrefs
 Units 0 to 3 are for the device interface. The fifth entry, unit 255 (`AHI_NO_UNIT`), is the "music" unit: its mode is the answer to `AHI_DEFAULT_ID` in the low-level interface. On the examined system all five name the same card at 48000 Hz, the units with 16 channels and the music unit with 1.
 
 AHI reads the file again when a unit is opened, so a changed file in `ENV:` works without a reboot. If the entry names a card that is not installed, the open fails and the system is silent, although the card and its driver are fine. **This is the first thing to check after changing a card.**[^prefs]
+
+From the unit number to the card, with the two places where an open ends in silence:
+
+```mermaid
+flowchart TD
+    SC["First open of ahi.device: for each file in DEVS:AudioModes<br/>open its driver, add the modes if the driver opens"] -.-> DB
+    O["OpenDevice() of ahi.device, unit n"] --> PF["ENV:Sys/ahi.prefs, AHIU chunk of unit n:<br/>AudioID, rate, channels"]
+    PF --> DB{"AudioID in the<br/>mode database?"}
+    DB -- "no: card of the prefs<br/>is not installed" --> F1["Open fails"]
+    DB -- yes --> AL{"Unit open<br/>already?"}
+    AL -- yes --> SH["Share its mode:<br/>mixed with the others"]
+    AL -- no --> CL{"Card claimed by another<br/>unit or a low-level client?"}
+    CL -- yes --> F2["Open fails, -1"]
+    CL -- no --> OKK["Driver claims the card,<br/>the unit plays"]
+```
+
+*The order of the first two questions is drawn as the text gives it. Whether AHI still looks into the file when the unit is open already was not examined.*
 
 ---
 

@@ -1,0 +1,90 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 520" font-family="'Menlo','Consolas','Courier New',monospace" font-size="12">
+<title>Slots of the main interfaces of exec.library and dos.library, release by release</title>
+<desc>Two step lines over nine releases from 4.0 to FE Update 3. exec stays at 244 slots from 4.0 to the Final Edition, then rises to 250, 262 and 268. dos rises from 282 over 293, 300, 307, 310 to 313, falls to 309 in FE Update 2 and reaches 319 in FE Update 3. The vertical axis starts at 240 slots.</desc>
+<defs><marker id="acdd6f4" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#cdd6f4"/></marker><marker id="aa6adc8" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#a6adc8"/></marker><marker id="af9e2af" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#f9e2af"/></marker><marker id="aa6e3a1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#a6e3a1"/></marker><marker id="af38ba8" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#f38ba8"/></marker><marker id="a89b4fa" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#89b4fa"/></marker><marker id="a89dceb" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#89dceb"/></marker><marker id="acba6f7" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#cba6f7"/></marker><marker id="afab387" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#fab387"/></marker><marker id="a94e2d5" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#94e2d5"/></marker><marker id="a7f849c" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#7f849c"/></marker></defs>
+<rect x="0" y="0" width="1000" height="520" rx="6" fill="#1e1e2e"/>
+<text x="500" y="28" fill="#cdd6f4" text-anchor="middle" font-weight="bold" font-size="15">exec stood still for seven years; dos grew every time, and once shrank</text>
+<rect x="16" y="44" width="968" height="460" rx="5" fill="#313244"/>
+<line x1="80" y1="400" x2="910" y2="400" stroke="#585b70" stroke-width="0.7"/>
+<text x="74" y="404" fill="#a6adc8" text-anchor="end">240</text>
+<line x1="80" y1="328" x2="910" y2="328" stroke="#585b70" stroke-width="0.7"/>
+<text x="74" y="332" fill="#a6adc8" text-anchor="end">260</text>
+<line x1="80" y1="256" x2="910" y2="256" stroke="#585b70" stroke-width="0.7"/>
+<text x="74" y="260" fill="#a6adc8" text-anchor="end">280</text>
+<line x1="80" y1="184" x2="910" y2="184" stroke="#585b70" stroke-width="0.7"/>
+<text x="74" y="188" fill="#a6adc8" text-anchor="end">300</text>
+<line x1="80" y1="112" x2="910" y2="112" stroke="#585b70" stroke-width="0.7"/>
+<text x="74" y="116" fill="#a6adc8" text-anchor="end">320</text>
+<text x="30" y="76" fill="#a6adc8">slots</text>
+<text x="110" y="422" fill="#cdd6f4" text-anchor="middle" font-weight="bold">4.0</text>
+<text x="110" y="440" fill="#89b4fa" text-anchor="middle" font-size="11">exec 52.15</text>
+<text x="110" y="455" fill="#fab387" text-anchor="middle" font-size="11">dos 52.22</text>
+<text x="205" y="422" fill="#cdd6f4" text-anchor="middle" font-weight="bold">4.1 U2</text>
+<text x="205" y="440" fill="#89b4fa" text-anchor="middle" font-size="11">exec 53.16</text>
+<text x="205" y="455" fill="#fab387" text-anchor="middle" font-size="11">dos 53.58</text>
+<text x="300" y="422" fill="#cdd6f4" text-anchor="middle" font-weight="bold">U3</text>
+<text x="300" y="440" fill="#89b4fa" text-anchor="middle" font-size="11">exec 53.22</text>
+<text x="300" y="455" fill="#fab387" text-anchor="middle" font-size="11">dos 53.76</text>
+<text x="395" y="422" fill="#cdd6f4" text-anchor="middle" font-weight="bold">U4</text>
+<text x="395" y="440" fill="#89b4fa" text-anchor="middle" font-size="11">exec 53.25</text>
+<text x="395" y="455" fill="#fab387" text-anchor="middle" font-size="11">dos 53.90</text>
+<text x="490" y="422" fill="#cdd6f4" text-anchor="middle" font-weight="bold">U5</text>
+<text x="490" y="440" fill="#89b4fa" text-anchor="middle" font-size="11">exec 53.34</text>
+<text x="490" y="455" fill="#fab387" text-anchor="middle" font-size="11">dos 53.112</text>
+<text x="585" y="422" fill="#cdd6f4" text-anchor="middle" font-weight="bold">FE</text>
+<text x="585" y="440" fill="#89b4fa" text-anchor="middle" font-size="11">exec 53.70</text>
+<text x="585" y="455" fill="#fab387" text-anchor="middle" font-size="11">dos 53.157</text>
+<text x="680" y="422" fill="#cdd6f4" text-anchor="middle" font-weight="bold">FE U1</text>
+<text x="680" y="440" fill="#89b4fa" text-anchor="middle" font-size="11">exec 53.89</text>
+<text x="680" y="455" fill="#fab387" text-anchor="middle" font-size="11">dos 53.158</text>
+<text x="775" y="422" fill="#cdd6f4" text-anchor="middle" font-weight="bold">FE U2</text>
+<text x="775" y="440" fill="#89b4fa" text-anchor="middle" font-size="11">exec 54.30</text>
+<text x="775" y="455" fill="#fab387" text-anchor="middle" font-size="11">dos 54.112</text>
+<text x="870" y="422" fill="#cdd6f4" text-anchor="middle" font-weight="bold">FE U3</text>
+<text x="870" y="440" fill="#89b4fa" text-anchor="middle" font-size="11">exec 54.57</text>
+<text x="870" y="455" fill="#fab387" text-anchor="middle" font-size="11">dos 54.136</text>
+<polyline points="110,385.6 205,385.6 205,385.6 300,385.6 300,385.6 395,385.6 395,385.6 490,385.6 490,385.6 585,385.6 585,385.6 680,385.6 680,364 775,364 775,320.8 870,320.8 870,299.2" fill="none" stroke="#89b4fa" stroke-width="2"/>
+<circle cx="110" cy="385.6" r="4" fill="#89b4fa"/>
+<text x="102" y="376.6" fill="#89b4fa" text-anchor="end" font-weight="bold">244</text>
+<circle cx="205" cy="385.6" r="4" fill="#89b4fa"/>
+<text x="197" y="376.6" fill="#89b4fa" text-anchor="end" font-weight="bold">244</text>
+<circle cx="300" cy="385.6" r="4" fill="#89b4fa"/>
+<text x="292" y="376.6" fill="#89b4fa" text-anchor="end" font-weight="bold">244</text>
+<circle cx="395" cy="385.6" r="4" fill="#89b4fa"/>
+<text x="387" y="376.6" fill="#89b4fa" text-anchor="end" font-weight="bold">244</text>
+<circle cx="490" cy="385.6" r="4" fill="#89b4fa"/>
+<text x="482" y="376.6" fill="#89b4fa" text-anchor="end" font-weight="bold">244</text>
+<circle cx="585" cy="385.6" r="4" fill="#89b4fa"/>
+<text x="577" y="376.6" fill="#89b4fa" text-anchor="end" font-weight="bold">244</text>
+<circle cx="680" cy="364" r="4" fill="#89b4fa"/>
+<text x="672" y="355" fill="#89b4fa" text-anchor="end" font-weight="bold">250</text>
+<circle cx="775" cy="320.8" r="4" fill="#89b4fa"/>
+<text x="767" y="311.8" fill="#89b4fa" text-anchor="end" font-weight="bold">262</text>
+<circle cx="870" cy="299.2" r="4" fill="#89b4fa"/>
+<text x="862" y="290.2" fill="#89b4fa" text-anchor="end" font-weight="bold">268</text>
+<polyline points="110,248.8 205,248.8 205,209.2 300,209.2 300,184 395,184 395,158.8 490,158.8 490,148 585,148 585,137.2 680,137.2 680,137.2 775,137.2 775,151.6 870,151.6 870,115.6" fill="none" stroke="#fab387" stroke-width="2"/>
+<circle cx="110" cy="248.8" r="4" fill="#fab387"/>
+<text x="102" y="239.8" fill="#fab387" text-anchor="end" font-weight="bold">282</text>
+<circle cx="205" cy="209.2" r="4" fill="#fab387"/>
+<text x="197" y="200.2" fill="#fab387" text-anchor="end" font-weight="bold">293</text>
+<circle cx="300" cy="184" r="4" fill="#fab387"/>
+<text x="292" y="175" fill="#fab387" text-anchor="end" font-weight="bold">300</text>
+<circle cx="395" cy="158.8" r="4" fill="#fab387"/>
+<text x="387" y="149.8" fill="#fab387" text-anchor="end" font-weight="bold">307</text>
+<circle cx="490" cy="148" r="4" fill="#fab387"/>
+<text x="482" y="139" fill="#fab387" text-anchor="end" font-weight="bold">310</text>
+<circle cx="585" cy="137.2" r="4" fill="#fab387"/>
+<text x="577" y="128.2" fill="#fab387" text-anchor="end" font-weight="bold">313</text>
+<circle cx="680" cy="137.2" r="4" fill="#fab387"/>
+<text x="672" y="128.2" fill="#fab387" text-anchor="end" font-weight="bold">313</text>
+<circle cx="775" cy="151.6" r="4" fill="#fab387"/>
+<text x="767" y="171.6" fill="#fab387" text-anchor="end" font-weight="bold">309</text>
+<circle cx="870" cy="115.6" r="4" fill="#fab387"/>
+<text x="862" y="106.6" fill="#fab387" text-anchor="end" font-weight="bold">319</text>
+<text x="347" y="351.6" fill="#89b4fa" text-anchor="middle">exec: 244 slots from 2007 to 2014</text>
+<line x1="785" y1="157.6" x2="805" y2="185.6" stroke="#f38ba8" stroke-width="1.2"/>
+<text x="809" y="197.6" fill="#f38ba8" font-size="11">four reserved</text>
+<text x="809" y="211.6" fill="#f38ba8" font-size="11">slots fewer</text>
+<text x="30" y="478" fill="#a6adc8" font-size="11">Slots include Obtain, Release, Expunge and Clone. FE U2 is the level with the Hotfix; 4.1 U2 is the installed system</text>
+<text x="30" y="493" fill="#a6adc8" font-size="11">(the Kickstart drawer of its disc has dos 53.48 with 289 slots). Releases are evenly spaced, not a time scale.</text>
+</svg>

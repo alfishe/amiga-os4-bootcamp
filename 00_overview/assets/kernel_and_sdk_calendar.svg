@@ -1,0 +1,87 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 392" font-family="'Menlo','Consolas','Courier New',monospace" font-size="12">
+<title>Kernel versions of the releases and SDK versions on one time axis, 2004 to 2026</title>
+<desc>Upper lane: exec 51.17 in October 2004, 51.32 in 2006, 52.15 in 2007, 53.16 in 2011, 53.34 in 2012, 53.70 in 2014, 53.89 in 2016, 54.30 in 2021, 54.57 in 2025. Lower lane: SDK 51.15, 51.22, 53.13, 53.15, 53.20, 53.24, 53.30, 53.34, 54.16 and 54.25 of June 2026.</desc>
+<rect x="0" y="0" width="1000" height="392" rx="6" fill="#1e1e2e"/>
+<text x="500" y="28" fill="#cdd6f4" font-size="15" text-anchor="middle" font-weight="bold">Two calendars: the kernel of each release and the SDKs</text>
+<line x1="70" y1="58" x2="70" y2="316" stroke="#585b70" stroke-width="1" stroke-dasharray="2,4"/>
+<text x="70" y="52" fill="#a6adc8" font-size="11" text-anchor="middle">2004</text>
+<line x1="148" y1="58" x2="148" y2="316" stroke="#585b70" stroke-width="1" stroke-dasharray="2,4"/>
+<text x="148" y="52" fill="#a6adc8" font-size="11" text-anchor="middle">2006</text>
+<line x1="226" y1="58" x2="226" y2="316" stroke="#585b70" stroke-width="1" stroke-dasharray="2,4"/>
+<text x="226" y="52" fill="#a6adc8" font-size="11" text-anchor="middle">2008</text>
+<line x1="304" y1="58" x2="304" y2="316" stroke="#585b70" stroke-width="1" stroke-dasharray="2,4"/>
+<text x="304" y="52" fill="#a6adc8" font-size="11" text-anchor="middle">2010</text>
+<line x1="382" y1="58" x2="382" y2="316" stroke="#585b70" stroke-width="1" stroke-dasharray="2,4"/>
+<text x="382" y="52" fill="#a6adc8" font-size="11" text-anchor="middle">2012</text>
+<line x1="460" y1="58" x2="460" y2="316" stroke="#585b70" stroke-width="1" stroke-dasharray="2,4"/>
+<text x="460" y="52" fill="#a6adc8" font-size="11" text-anchor="middle">2014</text>
+<line x1="538" y1="58" x2="538" y2="316" stroke="#585b70" stroke-width="1" stroke-dasharray="2,4"/>
+<text x="538" y="52" fill="#a6adc8" font-size="11" text-anchor="middle">2016</text>
+<line x1="616" y1="58" x2="616" y2="316" stroke="#585b70" stroke-width="1" stroke-dasharray="2,4"/>
+<text x="616" y="52" fill="#a6adc8" font-size="11" text-anchor="middle">2018</text>
+<line x1="694" y1="58" x2="694" y2="316" stroke="#585b70" stroke-width="1" stroke-dasharray="2,4"/>
+<text x="694" y="52" fill="#a6adc8" font-size="11" text-anchor="middle">2020</text>
+<line x1="772" y1="58" x2="772" y2="316" stroke="#585b70" stroke-width="1" stroke-dasharray="2,4"/>
+<text x="772" y="52" fill="#a6adc8" font-size="11" text-anchor="middle">2022</text>
+<line x1="850" y1="58" x2="850" y2="316" stroke="#585b70" stroke-width="1" stroke-dasharray="2,4"/>
+<text x="850" y="52" fill="#a6adc8" font-size="11" text-anchor="middle">2024</text>
+<line x1="928" y1="58" x2="928" y2="316" stroke="#585b70" stroke-width="1" stroke-dasharray="2,4"/>
+<text x="928" y="52" fill="#a6adc8" font-size="11" text-anchor="middle">2026</text>
+<text x="14" y="84" fill="#a6e3a1" font-size="12" font-weight="bold">exec of a release</text>
+<line x1="70" y1="130" x2="967" y2="130" stroke="#a6e3a1" stroke-width="2"/>
+<circle cx="100.875" cy="130" r="5" fill="#a6e3a1"/>
+<text x="100.875" y="118" fill="#a6e3a1" font-size="12" text-anchor="middle" font-weight="bold">51.17</text>
+<text x="100.875" y="150" fill="#a6adc8" font-size="11" text-anchor="middle">4.0 Update 1</text>
+<circle cx="152.875" cy="130" r="5" fill="#a6e3a1"/>
+<text x="152.875" y="118" fill="#a6e3a1" font-size="12" text-anchor="middle" font-weight="bold">51.32</text>
+<text x="152.875" y="165" fill="#a6adc8" font-size="11" text-anchor="middle">4.0 Update 4</text>
+<circle cx="221.125" cy="130" r="5" fill="#a6e3a1"/>
+<text x="221.125" y="118" fill="#a6e3a1" font-size="12" text-anchor="middle" font-weight="bold">52.15</text>
+<text x="221.125" y="150" fill="#a6adc8" font-size="11" text-anchor="middle">4.0 Classic</text>
+<circle cx="357.625" cy="130" r="5" fill="#a6e3a1"/>
+<text x="357.625" y="118" fill="#a6e3a1" font-size="12" text-anchor="middle" font-weight="bold">53.16</text>
+<text x="357.625" y="165" fill="#a6adc8" font-size="11" text-anchor="middle">4.1 Upd. 2</text>
+<circle cx="406.375" cy="130" r="5" fill="#a6e3a1"/>
+<text x="406.375" y="118" fill="#a6e3a1" font-size="12" text-anchor="middle" font-weight="bold">53.34</text>
+<text x="406.375" y="150" fill="#a6adc8" font-size="11" text-anchor="middle">4.1 Upd. 5</text>
+<circle cx="497.375" cy="130" r="5" fill="#a6e3a1"/>
+<text x="497.375" y="118" fill="#a6e3a1" font-size="12" text-anchor="middle" font-weight="bold">53.70</text>
+<text x="497.375" y="165" fill="#a6adc8" font-size="11" text-anchor="middle">Final Edition</text>
+<circle cx="575.375" cy="130" r="5" fill="#a6e3a1"/>
+<text x="575.375" y="118" fill="#a6e3a1" font-size="12" text-anchor="middle" font-weight="bold">53.89</text>
+<text x="575.375" y="150" fill="#a6adc8" font-size="11" text-anchor="middle">FE Update 1</text>
+<circle cx="734.625" cy="130" r="5" fill="#a6e3a1"/>
+<text x="734.625" y="118" fill="#a6e3a1" font-size="12" text-anchor="middle" font-weight="bold">54.30</text>
+<text x="734.625" y="165" fill="#a6adc8" font-size="11" text-anchor="middle">FE Update 2</text>
+<circle cx="919.875" cy="130" r="5" fill="#a6e3a1"/>
+<text x="919.875" y="118" fill="#a6e3a1" font-size="12" text-anchor="middle" font-weight="bold">54.57</text>
+<text x="919.875" y="150" fill="#a6adc8" font-size="11" text-anchor="middle">FE Update 3</text>
+<text x="14" y="204" fill="#89b4fa" font-size="12" font-weight="bold">SDK</text>
+<line x1="70" y1="250" x2="967" y2="250" stroke="#89b4fa" stroke-width="2"/>
+<circle cx="133.375" cy="250" r="5" fill="#89b4fa"/>
+<text x="133.375" y="238" fill="#89b4fa" font-size="12" text-anchor="middle" font-weight="bold">51.15</text>
+<circle cx="159.375" cy="250" r="5" fill="#89b4fa"/>
+<text x="159.375" y="272" fill="#89b4fa" font-size="12" text-anchor="middle" font-weight="bold">51.22</text>
+<circle cx="266.625" cy="250" r="5" fill="#89b4fa"/>
+<text x="266.625" y="238" fill="#89b4fa" font-size="12" text-anchor="middle" font-weight="bold">53.13</text>
+<circle cx="289.375" cy="250" r="5" fill="#89b4fa"/>
+<text x="289.375" y="272" fill="#89b4fa" font-size="12" text-anchor="middle" font-weight="bold">53.15</text>
+<circle cx="312.125" cy="250" r="5" fill="#89b4fa"/>
+<text x="312.125" y="238" fill="#89b4fa" font-size="12" text-anchor="middle" font-weight="bold">53.20</text>
+<circle cx="451.875" cy="250" r="5" fill="#89b4fa"/>
+<text x="451.875" y="272" fill="#89b4fa" font-size="12" text-anchor="middle" font-weight="bold">53.24</text>
+<circle cx="526.625" cy="250" r="5" fill="#89b4fa"/>
+<text x="526.625" y="238" fill="#89b4fa" font-size="12" text-anchor="middle" font-weight="bold">53.30</text>
+<circle cx="770.375" cy="250" r="5" fill="#89b4fa"/>
+<text x="770.375" y="272" fill="#89b4fa" font-size="12" text-anchor="middle" font-weight="bold">53.34</text>
+<circle cx="802.875" cy="250" r="5" fill="#89b4fa"/>
+<text x="802.875" y="238" fill="#89b4fa" font-size="12" text-anchor="middle" font-weight="bold">54.16</text>
+<circle cx="945.875" cy="250" r="5" fill="#89b4fa"/>
+<text x="945.875" y="272" fill="#89b4fa" font-size="12" text-anchor="middle" font-weight="bold">54.25</text>
+<text x="766.375" y="294" fill="#a6adc8" font-size="11" text-anchor="end">53.34: exec part 54.26</text>
+<text x="804.875" y="310" fill="#a6adc8" font-size="11" text-anchor="end">54.16: exec part 54.31</text>
+<text x="965.875" y="294" fill="#a6adc8" font-size="11" text-anchor="end">54.25: documents</text>
+<text x="965.875" y="308" fill="#f38ba8" font-size="11" text-anchor="end">exec V54.48</text>
+<text x="14" y="350" fill="#cdd6f4" font-size="12">A program built with the SDK of any year meets installed systems from every point to the left in the upper lane.</text>
+<text x="14" y="367" fill="#cdd6f4" font-size="12">SDK 54.25 documents an exec function of V54.48; exec 54.30 and all older kernels do not have it.</text>
+</svg>

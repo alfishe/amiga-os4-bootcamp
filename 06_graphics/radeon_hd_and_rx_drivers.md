@@ -40,6 +40,26 @@ None of the versions in the table came with AmigaOS itself. They are part of [En
 
 **Later versions** exist, and nothing here has been checked against them. RadeonRX 2.12 is of January 2023. RadeonHD 5 is a separate product for *Southern Islands* cards only, the chip family of most cards from the HD 7700 to the HD 7900, with a new code base, its own access to system RAM (GART) and dynamic power management; 5.14 appeared in September 2022, 5.20 for the Sam460 in April 2024.[^versions]
 
+The versions named in this section and in [Graphics Evolution](graphics_evolution.md#2012-and-later-video-memory-the-cpu-cannot-reach), in order:
+
+```mermaid
+timeline
+    2012 to 2015 : 2012, RadeonHD 0.53, own VRAM manager and resource for 3D drivers
+                 : 2014, RadeonHD 2.4, MSI
+                 : 2015, RadeonHD 2.9, least recently used paging
+    2016 to 2017 : 2016, RadeonHD 0.65 lite, on the X5000 disc
+                 : 2017, RadeonHD 2.22
+                 : 2017, RadeonHD 3.1, VRAM that only the GPU reaches
+    2018 to 2019 : 2018, RadeonRX 1.11, sold with RadeonHD 3.6
+                 : 2019, RadeonHD 3.7
+    2022 to 2024 : 2022, RadeonRX 2.11
+                 : 2022, RadeonHD 5.14, Southern Islands only
+                 : 2023, RadeonRX 2.12
+                 : 2024, RadeonHD 5.20 for the Sam460
+```
+
+*Version numbers do not follow the calendar: 0.65, the lite build on the X5000 disc, is younger than 2.9.*
+
 ---
 
 ## Choosing Card and Driver
@@ -237,6 +257,23 @@ A single line "timed out. GPU busy" is no reason to worry. It also appears when 
 For a frozen system the debug build is worth the effort. It writes to the serial port, not to the screen; see [Kernel Debug Output](../13_diagnostics/kernel_debug_output.md).
 
 **The best single line to look for is "ring test on 0 succeeded".** It proves that the GPU fetched a command from memory and ran it. You need the debug build for it, because the release build does not contain the message. The [ring test](radeon_driver_internals.md#3-ring-test) belongs to the start of RadeonRX.
+
+The tables below as a path through the log, from the start of the driver to a freeze:
+
+```mermaid
+flowchart TD
+    A{"Any line of the driver<br/>in the serial log?"}
+    A -- no --> A1["Module missing in the kicklayout,<br/>or release build"]
+    A -- yes --> B{"Could not obtain the AtomBIOS,<br/>or Couldn't get AtomBIOS?"}
+    B -- yes --> B1["ROM of the card not readable"]
+    B -- no --> C{"Did the system start<br/>and freeze later?"}
+    C -- "no; RadeonRX debug build: block messages,<br/>no ring test ... succeeded" --> C1["Memory controller,<br/>microcode or bus access"]
+    C -- yes --> D{"What are<br/>the last lines?"}
+    D -- "Wait done ... timed out,<br/>no hung after it" --> D1["A slow job"]
+    D -- "Ring ... hung" --> D2["GPU stopped in a command buffer:<br/>note which program ran"]
+    D -- "wait idle failed. Status:" --> D3["RadeonHD: GPU still busy<br/>after about 2 s"]
+    D -- "nothing, RadeonHD" --> D4["Possibly the endless wait"]
+```
 
 If the line is missing, the trouble is in the start:[^log]
 

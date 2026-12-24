@@ -34,6 +34,8 @@ The first three stages belong to the board, the other four to the installation o
 | 5 | Kickstart modules (46 other files in the examined list, 54 on the X5000 disc) | boot partition | exec, by priority | `strap` hands over to dos.library |
 | 6 | dos.library, `S:Startup-Sequence`, Workbench | boot partition | `strap` | the user stops it |
 
+The first diagram sorts the programs by the place where they are stored:
+
 ```mermaid
 flowchart TB
     ROM["P5020 pre-boot loader"] -->|"copies U-Boot to SRAM"| CARD
@@ -53,9 +55,61 @@ flowchart TB
 
 Look at the arrow from the card to the boot partition. amigaboot loads **all** Kickstart files and understands none of them: it copies them into RAM as raw bytes, builds a list, and jumps to byte 0 of the file that the `EXEC` line names. Only the loader knows what an ELF file is. Thanks to this split, a new loader or a new file format can ship with the operating system, without a firmware update.
 
+### Who Does Which Job
+
+The second diagram sorts the same chain by responsibility. Each lane is one program, and the boxes in it are the jobs that no other stage repeats:
+
+```mermaid
+flowchart TB
+    subgraph L1["U-Boot"]
+        direction LR
+        a1["train the DDR memory,<br/>enumerate PCI Express"] --> a2["start SATA and USB,<br/>run the menu, boota"]
+    end
+    subgraph L2["amigaboot"]
+        direction LR
+        b1["read the partition tables,<br/>find Kickstart/Kicklayout"] --> b2["choose a configuration,<br/>read its files raw into RAM"]
+    end
+    subgraph L3["loader"]
+        direction LR
+        c1["sort the sections of all<br/>modules into three areas"] --> c2["relocate, fill HAL_BootArea"]
+    end
+    subgraph L4["kernel"]
+        direction LR
+        d1["page table, memory<br/>systems, ExecBase"] --> d2["scan for RomTags,<br/>StartExec: first task"]
+    end
+    subgraph L5["residents on exec.task"]
+        direction LR
+        e1["graphics, input,<br/>USB and SATA drivers"] --> e2["boot nodes, boot menu,<br/>strap picks a node"]
+    end
+    subgraph L6["dos.library and Initial CLI"]
+        direction LR
+        f1["start the file system<br/>of the boot partition"] --> f2["AFTERDOS residents,<br/>basic assigns"]
+    end
+    subgraph L7["S:Startup-Sequence"]
+        direction LR
+        g1["assigns, screen modes,<br/>preferences, full USB"] --> g2["network in the<br/>background, LoadWB"]
+    end
+    L1 -->|"r3"| L2
+    L2 -->|"r4, r5, r6"| L3
+    L3 -->|"HAL_start"| L4
+    L4 -->|"multitasking on"| L5
+    L5 -->|"InitResident()<br/>of dos.library"| L6
+    L6 -->|"Initial CLI opens<br/>the script"| L7
+```
+
+Hardware set-up is the firmware's job alone, reading files before AmigaOS exists is amigaboot's, and linking is the loader's. If a job fails, you know from the lane which program to look at and which article to open.
+
+The lanes also differ in what the machine can do while they run, and that decides how a failure shows itself:
+
+<img src="assets/boot_stages_capabilities.svg" width="980" alt="Stages 1 to 6 from U-Boot to the Startup-Sequence as seven columns; rows show who translates addresses, whether tasks exist, how a file is read, and how a failure shows: U-Boot prompt, reset, loader message and endless loop, a serial log that stops, the last Initializing line or the picture that asks for a disk, a log without Initial CLI, a boot picture that stays">
+
+*Read a column to see what one stage can rely on, and a row to see where a capability appears. Files are readable twice with a gap between: through U-Boot until amigaboot jumps, and through dos.library after `strap`.*[^caps]
+
 ---
 
 ## What Each Stage Leaves Behind
+
+No stage calls the previous one back. All that passes between them are a few registers and structures in memory:
 
 ```mermaid
 sequenceDiagram
@@ -65,16 +119,16 @@ sequenceDiagram
     participant K as kernel
     participant M as modules
     participant D as dos.library
-    UB->>AB: r3 = memory and clock block
-    AB->>LD: r4 = files, r5 = boot info, r6 = command line
-    LD->>K: HAL_start, r5 and r6 = "FDTVALID", r7 = FDT or 0
-    K->>K: MMU, memory, ExecBase
+    UB->>AB: r3 = memory<br/>and clock block
+    AB->>LD: r4 = files, r5 = boot info,<br/>r6 = command line
+    LD->>K: HAL_start, r5 and r6 =<br/>FDTVALID, r7 = FDT or 0
+    Note over K: MMU, memory, ExecBase
     K->>M: SINGLETASK residents
-    M->>K: exec.library: StartExec, multitasking on
-    K->>M: COLDSTART residents, priority 127 down to -60
-    M->>D: strap picks the boot node, starts dos
+    Note over K,M: exec.library is the fourth of them:<br/>StartExec, multitasking on
+    K->>M: COLDSTART residents,<br/>priority 127 down to -60
+    M->>D: strap picks the boot<br/>node, starts dos.library
     D->>M: AFTERDOS residents
-    D->>D: Initial CLI runs S:Startup-Sequence
+    Note over D: Initial CLI runs<br/>S:Startup-Sequence
 ```
 
 1. **Firmware.** RAM works, the MMU maps it one to one, PCI Express is enumerated and the cards have their addresses. AmigaOS relies on all of that and never repeats it. See [Firmware and amigaboot](firmware_and_amigaboot.md).
@@ -103,6 +157,27 @@ The debug kernel reports every step on the serial port. These lines mark the tra
 | `BootCli process started, initial doslib create task now ending` | the cold start task removes itself. With dos 54.x: `"Initial CLI" process started, doslib creation task now ending.` |
 
 If the last line on the port comes from the loader, no kernel ran. If there is no output at all, look at the command line before you suspect the kernel. Without the word `serial` in the firmware variable `os4_commandline`, the kernel sends nothing to the port. It writes its debug output to a memory buffer instead, which `C:DumpDebugBuffer` shows after the boot.[^serial]
+
+The flowchart turns the table into questions. Start at the top with the captured log; every exit names the article that covers the stage that was running:
+
+```mermaid
+flowchart TD
+    A{"Line with<br/>[ColdStart]?"} -->|"no"| L{"Last line starts<br/>with Loader:?"}
+    L -->|"yes"| B2["Loader stopped: Kicklayout<br/>and Loader, Loader Messages"]
+    L -->|"no, the last text is from<br/>U-Boot or amigaboot"| B{"serial in<br/>os4_commandline?"}
+    B -->|"no"| B1["The kernel is silent by design:<br/>add serial, boot again"]
+    B -->|"yes"| B3["No Kickstart started:<br/>Firmware and amigaboot"]
+    A -->|"yes"| C{"Multitasking<br/>enabled?"}
+    C -->|"no"| C1["Stopped in phases 1 to 7:<br/>Kernel Cold Start"]
+    C -->|"yes"| D{"[strap] Handover<br/>to dos?"}
+    D -->|"no, strap printed<br/>No boot device found!"| D1["No usable boot node:<br/>The DOS Boot"]
+    D -->|"no, strap never ran"| D2["The last Initializing rom tag<br/>line names the resident:<br/>Resident Modules"]
+    D -->|"yes"| E{"Adding Task ...,<br/>Initial CLI?"}
+    E -->|"no"| E1["dos.library did not start:<br/>The DOS Boot"]
+    E -->|"yes"| F["The script runs: From<br/>Startup to Workbench"]
+```
+
+The exits lead to [Loader Messages](kicklayout_and_loader.md#loader-messages), [Firmware and amigaboot](firmware_and_amigaboot.md), [Kernel Cold Start](kernel_coldstart.md#the-seven-phases), [Resident Modules](resident_modules.md#order-within-a-pass), [The DOS Boot](dos_boot.md#strap-choosing-the-boot-node) and [Finding the Step That Stops the Boot](startup_to_workbench.md#finding-the-step-that-stops-the-boot). A normal start prints no loader message at all, so a log that ends with firmware text while `serial` is set can also mean that the loader or the first instructions of the kernel stopped without a word.
 
 ---
 
@@ -137,12 +212,12 @@ From the kernel on, the story is the same everywhere: the emulated Pegasos II, S
 | | X5000 | Sam460ex | Pegasos II | Classic A4000 |
 |---|---|---|---|---|
 | Firmware | U-Boot | U-Boot | Open Firmware | Kickstart 3.x ROM on the 68k |
-| Reads the Kicklayout | amigaboot | amigaboot | `amigaboot.of` | `C:BootLoader`, a 68k program |
+| Reads the Kicklayout | amigaboot | the Second-Level Booter (SLB) in the boot blocks of the disk | `amigaboot.of` | `C:BootLoader`, a 68k program |
 | `EXEC` line | `Kickstart/loader` | `Kickstart/loader` | `Kickstart/loader.of` | `Kickstart/kernel` |
 | `MODULE` lines on the FE disc | 55 | 59 | 55 | 82 |
 | Residents in the system examined | 87 (53.89), 97 (54.30) | 96 (54.30) | 95 (54.30) | 119 (53.70) |
 
-The addresses are compared in [Kernel Cold Start](kernel_coldstart.md#on-other-machines), and [Classic PowerPC Cards](../01_hardware/classic_powerpc.md) follows the hand-over from the 68k.
+[Boot by Machine](boot_by_machine.md) follows each path from reset to the kernel. The addresses are compared in [Kernel Cold Start](kernel_coldstart.md#on-other-machines), and [Classic PowerPC Cards](../01_hardware/classic_powerpc.md) follows the hand-over from the 68k.
 
 ---
 
@@ -312,6 +387,7 @@ The emulated X5000 used here jumps straight to the loader and skips stages 0 to 
 [^chain]: The stages were read from the disassembly of a real boot card (U-Boot 2014.04, amigaboot 53.21) and of loader 53.8, both described in x5000-emu, `docs/os4-boot-chain.md` and `docs/x5000-boot-sd.md`.
 [^card]: Dump of one card of 2016: no partition table, no file system.
 [^leaves]: Items 1 to 3 from the disassembly. The numbers of residents were counted on an emulated X5000 with the debug kernel 53.89, which enters the chain at the loader.
+[^caps]: Collected from the articles of this section, which give the sources: address translation and tasks from [Kernel Cold Start](kernel_coldstart.md), file access from [Firmware and amigaboot](firmware_and_amigaboot.md) and [The DOS Boot](dos_boot.md), the signs of a failure from [Kicklayout and Loader](kicklayout_and_loader.md#loader-messages), [Resident Modules](resident_modules.md#order-within-a-pass) and [The DOS Boot](dos_boot.md#the-hand-over-to-doslibrary). Stages 1 and 2 from the disassembly of a real boot card, the others from the emulated X5000 with exec 53.89.
 [^log]: Log of the debug kernel 53.89 on the emulated X5000, `debuglevel=7`. Lines are shortened.
 [^serial]: The role of `serial` was read in the disassembly; the memory buffer and `C:DumpDebugBuffer` are described on the [Debug Kernel](https://wiki.amigaos.net/wiki/Debug_Kernel) page.
 [^machines]: Logs of the three emulated machines, and the Kicklayouts of the Final Edition discs. The emulated Pegasos II starts with substitutes for its firmware and for `amigaboot.of`, so its first two stages are known only from the disc and the documentation.

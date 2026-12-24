@@ -194,6 +194,12 @@ These are not errors of the new version. A program that relied on the old behavi
 
 `HexToLong()` was the only difference that a comparison of the everyday functions of dos.library brought to light, although FE Update 3 restructured that library. Strings, patterns, dates, paths, files, links and arguments behave in 54.136 as in 54.112. Notifications, asynchronous I/O and packets were not compared.
 
+How long each of these lasted, together with three rows of the [next section](#regressions-named-in-the-change-logs) whose beginning and end both lie between FE U1 and the hotfix:
+
+<img src="assets/regression_lifespans.svg" width="1000" alt="Time axis from the end of 2016 to 2026 with nine bars: two errors of FE Update 1 that lasted four years until FE Update 2, two errors of FE Update 2 that the Hotfix repaired after 20 days, K8 from FE Update 2 to FE Update 3, F9 and K9 from FE Update 2 and still open, and U1 and U2, which are new in FE Update 3 and open">
+
+*The length of a bar is set by the release calendar, not by the error: what the Hotfix caught lived 20 days, what it missed lived almost five years or still lives. Solid bars were read in the code or seen in a test, dashed bars rest on a change log.*[^lifespans]
+
 ## Regressions Named in the Change Logs
 
 A line such as "broken since" in a change log tells which release had an error, even when the author wrote it for another reason. These are claims of the authors, not checked by us:[^logs]
@@ -269,6 +275,7 @@ In elf, intuition, console, ehci and hub no proven new error was found. That is 
 [^second]: The repair of F5 is probably the entry of dos.library in the log of FE Update 2 about soft-linked files in the root of a vector-port file system. Tested on the emulated X5000: L1 (two test programs with 54.5, no control run with the old library), F1, F2, F5 to F9, N1, N3, U1 and U2. Also read in the code: F2, F9 (53.172 and 54.24), F10 and U1. The repair of F10 is stated in the autodoc, `dos.doc`; the links of L2 were read in the installer.
 [^third]: Tested on the emulated X5000. I1 with 54.28 and 54.33 in one run each. That G2 has no effect with exec 54.30 is our conclusion.
 [^proven]: All but the last were seen on emulated machines, K8 with 54.30 and K9 with 54.57; all but the HID driver were also read in the code. `MutexAttempt()` is stated in the change log of the hotfix and was read in the code.
+[^lifespans]: Rows from the tables of this article: [Proven Regressions](#proven-regressions), [Regressions Named in the Change Logs](#regressions-named-in-the-change-logs). The two errors of FE U1 are drawn from that package on, because exec 53.80 is in no package examined and mounter.library first does the mounting in FE U1 ([Final Edition and FE Update 1](final_edition_and_update1.md)). Dates: [Release Matrix](release_matrix.md#releases).
 [^usbsys]: Read in the disassembly of both versions, twice and independently. The boot log is from one start of the emulated X5000 with exec 54.57. The motive of the author is our conclusion.
 [^hid]: One start of the emulated X5000 with the icon of U1 removed; the driver crashed twice, and the log line before says that the library could not be opened. The new driver crashed on kernel 54.30 as well, so the kernel is not the reason.
 [^behavior]: `ReleaseSemaphore()` by the code; the change log of the hotfix says only that the check for a corrupt semaphore was fixed; the empty slots by the code; the dos interface and `HexToLong()` tried with dos 53.158, 54.112 and 54.136; `RS_ERRSTR` from SDK `libraries/timesync.h`; the rest from the change logs. The comparison of dos.library had 72 result lines.

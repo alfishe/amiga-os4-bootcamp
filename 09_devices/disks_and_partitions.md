@@ -104,6 +104,29 @@ Probing means one test function per known file system, in a fixed order, each lo
 
 A partition whose handler is missing does not appear, and neither does an unknown one. There is no message. A stick with FAT, an empty partition of type 0x83 and a second FAT simply showed two volumes, and only a gap in the names gave the third partition away.
 
+The decision for one partition, with its two silent exits:
+
+```mermaid
+flowchart TD
+    P["Partition found"] --> T{"Which table?"}
+    T -- RDB --> R["DOS type of the<br/>partition block"]
+    T -- MBR --> M{"Partition type?"}
+    T -- "GPT, or no table" --> PR
+    M -- "0x01, 0x04, 0x06,<br/>0x0B, 0x0C, 0x0E" --> FAT["FAT, without looking"]
+    M -- "0x07" --> X{"exFAT signature?"}
+    X -- yes --> EX["exFAT"]
+    X -- no --> NT["NTFS"]
+    M -- other --> PR["Probe: one test per known<br/>file system, in a fixed order"]
+    R --> H{"Handler present?"}
+    FAT --> H
+    EX --> H
+    NT --> H
+    PR -- recognized --> H
+    PR -- "not recognized" --> GONE["No DOS device, no message"]
+    H -- no --> GONE
+    H -- yes --> OK["DOS device, or boot node"]
+```
+
 The choice can be overridden with the environment variables `USB/FD/MassStorage/<type>FILESYSTEM`, `...DOSTYPE` and `...CONTROL`. The prefix is historic and applies to all disks. The same readme promises a type `DEFAULT` that sets parameters for unsupported file systems, with the values of FAT. Do not count on it: mounter.library 53.19 does not contain that string, and gives up an unidentified partition.
 
 ---
@@ -345,6 +368,12 @@ RHIGH: blocks 6442450944-6484393983, 20480 MiB, type 0x53465302, pri 0, ABOVE BL
 
 `ADH1` has the priority 0 in the table and no bootable flag; the mounter turned that into −128.
 
+The first disk of this output as a picture, with the lists from the section before:
+
+<img src="assets/rdb_on_disk.svg" width="980" alt="Blocks 0 to 15 of a disk with RDSK in block 0; from it three lists lead to a BOOT block, to FSHD and LSEG blocks, and to two PART blocks. Below, the disk of 15,257,600 blocks to scale: ADH0 from block 2,048 to 4,206,527, ADH1 from 4,206,528 to 8,440,063, and the rest in no partition.">
+
+*Two things to see: the table itself needs almost no room, and nearly half of this disk belongs to no partition. A `PART` block names its partition by cylinders, not by a pointer; the dashed arrows stand for that description.*[^rdbpic]
+
 ---
 
 ## Large Disks
@@ -482,3 +511,4 @@ What this means for habits from the other systems:[^assign]
 [^unplug]: Emulated X5000 with usbdisk.device 53.83; the comparison of partition lists from the disassembly of mounter.library 53.19. The duty to give a new number is in `mounter.doc/DenounceDevice`. The confusion of two like sticks is our conclusion.
 [^rdb]: `devices/hardblocks.h` and `dos/filehandler.h`; the missing loader for `FSHD` and `LSEG` from the disassembly of mounter.library 53.19 and `diskboot` 53.11. The rule of pitfall 4 is in `mounter.doc`, the gadget class in `partition_gc.doc`.
 [^assign]: AmigaOS 3.x: *Amiga ROM Kernel Reference Manual: Devices*, [how a driver uses the RDB](http://amigadev.elowar.com/read/ADCD_2.1/Devices_Manual_guide/node007A.html) and [file systems from the RDB](http://amigadev.elowar.com/read/ADCD_2.1/Devices_Manual_guide/node007B.html); mount files in the [AmigaDOS manual](https://wiki.amigaos.net/wiki/AmigaOS_Manual:_AmigaDOS_Additional_Amiga_Directories); a copy of the 3.1 command reference for [`Assign`](https://www.jaruzel.com/amiga/amiga-os-command-reference-help/assign.html): the option `DISMOUNT` frees no resources and is meant for software development. Linux: [partition formats of the block layer](https://github.com/torvalds/linux/blob/master/block/partitions/Kconfig), [FUSE](https://docs.kernel.org/filesystems/fuse/fuse.html), [sd(4)](https://man7.org/linux/man-pages/man4/sd.4.html), [mount(8)](https://man7.org/linux/man-pages/man8/mount.8.html) for UUID and label, [fstab(5)](https://man7.org/linux/man-pages/man5/fstab.5.html), [umount(8)](https://man7.org/linux/man-pages/man8/umount.8.html), [udisks](https://storaged.org/doc/udisks2-api/latest/udisks.8.html).
+[^rdbpic]: Geometry and partitions from the output of the example on the emulated X5000; the number of blocks is the product of the three geometry values. Where the two `PART` blocks lie on this disk was not printed.

@@ -99,6 +99,12 @@ The letter names the area: K kernel, L loader and libraries, F files and DOS, N 
 | [G3](#g3-negative-offsets-in-compositing) | ATIRadeon.chip | `CompositeTags()` succeeds and draws nothing | open |
 | [G4](#g4-forced-software-composition) | graphics.library | crash with `COMPFLAG_ForceSoftware` | 54.256 passed a simple test |
 
+The picture sorts the same 38 entries by what they do to the machine, so that the dangerous ones stand out from the merely annoying:
+
+<img src="assets/defects_by_effect.svg" width="1000" alt="Grid of seven areas and four effects: K1, K2, K7, K10, L1, L2, F7, F9, U1, I1, I2 and G2 stop the system or a shared part; F3, F6 and F8 lose data; K4, K8, K9, K13, F2, F10, N2, U2 and G4 crash one program or driver or make it wait; the other 14 give wrong results or reports">
+
+*The left column is the one that costs a session: 12 entries, and only three of them are repaired or stated as repaired. Data loss occurs only in the row of files and DOS. Which release brought or removed an entry is drawn in [Regressions](../16_updates/regressions.md).*[^map]
+
 ## Kernel
 
 ### K1: Deadlock in the Pager
@@ -139,6 +145,28 @@ Registers pointing to code:
 What to do: find the bad free. Set pointers to NULL after freeing, see [Memory](../03_exec/memory.md).
 
 **Cause.** `FreeVec()` answers such an address with `Alert(AN_BadFreeAddr)`, number 0x0100000F. Two kernel functions raise this alert while they hold the semaphore of the memory areas. The alert suspends the task, the semaphore stays taken, and the next task that allocates memory waits forever. The report stops because the reporter needs the same semaphore. More on the locks: [An Alert Under a Lock](../03_exec/kernel_locks_and_deadlocks.md#hang-2-an-alert-under-a-lock).
+
+The sequence shows why one bad free is enough, and why the report that would explain it never arrives:
+
+```mermaid
+sequenceDiagram
+    participant P as Program
+    participant K as Kernel
+    participant M as Semaphore of<br/>the memory areas
+    participant R as Crash reporter
+    participant O as Other tasks
+    P->>K: FreeVec(address without a page)
+    K->>M: obtain
+    activate M
+    K->>K: Alert(AN_BadFreeAddr)
+    Note over P,K: the alert suspends the task,<br/>the semaphore stays taken
+    K->>R: report the alert
+    R->>M: obtain
+    Note over M,R: never granted: the report<br/>breaks off in the middle
+    O->>M: obtain, for their next allocation
+    Note over M,O: never granted: the system freezes<br/>task by task
+    deactivate M
+```
 
 In a test with 54.57, Workbench, a file system and five other tasks soon waited, directly or in a chain, for the memory lock of the suspended program. The observed cases are frees of a garbage address. A second `FreeVec()` of one block should take this path too if its page is already gone; that was not tested.[^k2]
 
@@ -643,6 +671,7 @@ A useful entry has: module and version (`Version FULL FILE ...`), the smallest p
 - [Module versions](../15_references/module_versions.md): what the examined disk contains
 - [Virtual memory and pager](../03_exec/virtual_memory_pager.md)
 
+[^map]: The placement is our reading of the symptom and cause of each entry; an entry with several effects stands at the worst one that it describes, so K13 stands at the crash of `CounterGet()`. A crash that follows only when the caller uses a wrong result, as in N1 and I4, does not count. The states are those of the table above.
 [^systems]: Tests ran on the emulated X5000 unless the entry names another emulated machine: Pegasos II and Sam460ex with 54.30, Classic with 53.70. The kernels were debug kernels; for K11, K12 and `SetBreakpoint()` of K13 the code of the stock kernels was read too. The kernels 53.89 and 54.30 were patched against K1 and K2 for most measurements in this knowledge base, 54.57 was not.
 [^k1]: x5000-emu, `docs/os4-pager-deadlock.md` §7 and §10; lock orders from the disassembly of the three kernels. For the hang with 54.57 (debug kernel) the lock owners were read from the memory of the hung system.
 [^k2]: x5000-emu, `docs/os4-defects.md` §2, and disassembly. In 54.57 both functions are the same as in 54.30, instruction for instruction (0x010569F4 and 0x01056ED0 in the stock kernel). The test program there called `FreeVec()` with 0x74652031, the address of L1. With a patched kernel the same program gave a normal Grim Reaper window, and the system went on after "Kill".

@@ -1,0 +1,263 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 844" font-family="'Menlo','Consolas','Courier New',monospace" font-size="12">
+<title>Module versions from 4.0 to 4.1 Update 6, and whether the read-me stated the change</title>
+<desc>Matrix of eighteen modules against six packages. A cell holds the version that the package contains; an empty cell means that the package has no newer file. Cells of Updates 3 to 6 are marked as stated in the read-me, not stated, stated in part, or new file. dos 53.90 and 53.112, ramlib 53.19, the shell and bsdsocket 4.307 changed without a word; Update 6 touches only workbench and version.library among these modules.</desc>
+<defs><marker id="acdd6f4" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#cdd6f4"/></marker><marker id="aa6adc8" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#a6adc8"/></marker><marker id="af9e2af" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#f9e2af"/></marker><marker id="aa6e3a1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#a6e3a1"/></marker><marker id="af38ba8" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#f38ba8"/></marker><marker id="a89b4fa" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#89b4fa"/></marker><marker id="a89dceb" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#89dceb"/></marker><marker id="acba6f7" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#cba6f7"/></marker><marker id="afab387" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#fab387"/></marker><marker id="a94e2d5" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#94e2d5"/></marker><marker id="a7f849c" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#7f849c"/></marker></defs>
+<rect x="0" y="0" width="1000" height="844" rx="6" fill="#1e1e2e"/>
+<text x="500" y="28" fill="#cdd6f4" text-anchor="middle" font-weight="bold" font-size="15">What each package replaced, and whether its read-me said so</text>
+<rect x="16" y="44" width="968" height="784" rx="5" fill="#313244"/>
+<text x="270" y="70" fill="#cdd6f4" text-anchor="middle" font-weight="bold">4.0</text>
+<text x="270" y="86" fill="#a6adc8" text-anchor="middle" font-size="11">Nov 2007</text>
+<text x="398" y="70" fill="#cdd6f4" text-anchor="middle" font-weight="bold">4.1 U2</text>
+<text x="398" y="86" fill="#a6adc8" text-anchor="middle" font-size="11">May 2011</text>
+<text x="526" y="70" fill="#cdd6f4" text-anchor="middle" font-weight="bold">Update 3</text>
+<text x="526" y="86" fill="#a6adc8" text-anchor="middle" font-size="11">Aug 2011</text>
+<text x="654" y="70" fill="#cdd6f4" text-anchor="middle" font-weight="bold">Update 4</text>
+<text x="654" y="86" fill="#a6adc8" text-anchor="middle" font-size="11">Dec 2011</text>
+<text x="782" y="70" fill="#cdd6f4" text-anchor="middle" font-weight="bold">Update 5</text>
+<text x="782" y="86" fill="#a6adc8" text-anchor="middle" font-size="11">Aug 2012</text>
+<text x="910" y="70" fill="#cdd6f4" text-anchor="middle" font-weight="bold">Update 6</text>
+<text x="910" y="86" fill="#a6adc8" text-anchor="middle" font-size="11">Nov 2012</text>
+<text x="30" y="121" fill="#cdd6f4">kernel (exec)</text>
+<rect x="210" y="103" width="120" height="30" rx="3" fill="#45475a" stroke="#585b70" stroke-width="1.2"/>
+<text x="270" y="121" fill="#cdd6f4" text-anchor="middle">52.15</text>
+<rect x="338" y="103" width="120" height="30" rx="3" fill="#45475a" stroke="#585b70" stroke-width="1.2"/>
+<text x="398" y="121" fill="#cdd6f4" text-anchor="middle">53.16</text>
+<rect x="466" y="103" width="120" height="30" rx="3" fill="#89b4fa" stroke="#89b4fa" stroke-width="1.2" fill-opacity="0.2"/>
+<text x="474" y="121" fill="#cdd6f4" font-weight="bold">53.22</text>
+<text x="580" y="121" fill="#89b4fa" text-anchor="end" font-size="11">stated</text>
+<rect x="594" y="103" width="120" height="30" rx="3" fill="#89b4fa" stroke="#89b4fa" stroke-width="1.2" fill-opacity="0.2"/>
+<text x="602" y="121" fill="#cdd6f4" font-weight="bold">53.25</text>
+<text x="708" y="121" fill="#89b4fa" text-anchor="end" font-size="11">stated</text>
+<rect x="722" y="103" width="120" height="30" rx="3" fill="#fab387" stroke="#fab387" stroke-width="1.2" fill-opacity="0.2" stroke-dasharray="4 3"/>
+<text x="730" y="121" fill="#cdd6f4" font-weight="bold">53.34</text>
+<text x="836" y="121" fill="#fab387" text-anchor="end" font-size="11">in part</text>
+<text x="910" y="121" fill="#7f849c" text-anchor="middle">·</text>
+<text x="30" y="157" fill="#cdd6f4">dos</text>
+<rect x="210" y="139" width="120" height="30" rx="3" fill="#45475a" stroke="#585b70" stroke-width="1.2"/>
+<text x="270" y="157" fill="#cdd6f4" text-anchor="middle">52.22</text>
+<rect x="338" y="139" width="120" height="30" rx="3" fill="#45475a" stroke="#585b70" stroke-width="1.2"/>
+<text x="398" y="157" fill="#cdd6f4" text-anchor="middle">53.58</text>
+<rect x="466" y="139" width="120" height="30" rx="3" fill="#89b4fa" stroke="#89b4fa" stroke-width="1.2" fill-opacity="0.2"/>
+<text x="474" y="157" fill="#cdd6f4" font-weight="bold">53.76</text>
+<text x="580" y="157" fill="#89b4fa" text-anchor="end" font-size="11">stated</text>
+<rect x="594" y="139" width="120" height="30" rx="3" fill="#f9e2af" stroke="#f9e2af" stroke-width="1.2" fill-opacity="0.2" stroke-dasharray="4 3"/>
+<text x="602" y="157" fill="#cdd6f4" font-weight="bold">53.90</text>
+<text x="708" y="157" fill="#f9e2af" text-anchor="end" font-size="11">silent</text>
+<rect x="722" y="139" width="120" height="30" rx="3" fill="#f9e2af" stroke="#f9e2af" stroke-width="1.2" fill-opacity="0.2" stroke-dasharray="4 3"/>
+<text x="730" y="157" fill="#cdd6f4" font-weight="bold">53.112</text>
+<text x="836" y="157" fill="#f9e2af" text-anchor="end" font-size="11">silent</text>
+<text x="910" y="157" fill="#7f849c" text-anchor="middle">·</text>
+<text x="30" y="193" fill="#cdd6f4">elf</text>
+<rect x="210" y="175" width="120" height="30" rx="3" fill="#45475a" stroke="#585b70" stroke-width="1.2"/>
+<text x="270" y="193" fill="#cdd6f4" text-anchor="middle">52.4</text>
+<rect x="338" y="175" width="120" height="30" rx="3" fill="#45475a" stroke="#585b70" stroke-width="1.2"/>
+<text x="398" y="193" fill="#cdd6f4" text-anchor="middle">53.12</text>
+<rect x="466" y="175" width="120" height="30" rx="3" fill="#89b4fa" stroke="#89b4fa" stroke-width="1.2" fill-opacity="0.2"/>
+<text x="474" y="193" fill="#cdd6f4" font-weight="bold">53.14</text>
+<text x="580" y="193" fill="#89b4fa" text-anchor="end" font-size="11">stated</text>
+<rect x="594" y="175" width="120" height="30" rx="3" fill="#89b4fa" stroke="#89b4fa" stroke-width="1.2" fill-opacity="0.2"/>
+<text x="602" y="193" fill="#cdd6f4" font-weight="bold">53.17</text>
+<text x="708" y="193" fill="#89b4fa" text-anchor="end" font-size="11">stated</text>
+<rect x="722" y="175" width="120" height="30" rx="3" fill="#89b4fa" stroke="#89b4fa" stroke-width="1.2" fill-opacity="0.2"/>
+<text x="730" y="193" fill="#cdd6f4" font-weight="bold">53.18</text>
+<text x="836" y="193" fill="#89b4fa" text-anchor="end" font-size="11">stated</text>
+<text x="910" y="193" fill="#7f849c" text-anchor="middle">·</text>
+<text x="30" y="229" fill="#cdd6f4">ramlib</text>
+<rect x="210" y="211" width="120" height="30" rx="3" fill="#45475a" stroke="#585b70" stroke-width="1.2"/>
+<text x="270" y="229" fill="#cdd6f4" text-anchor="middle">52.1</text>
+<rect x="338" y="211" width="120" height="30" rx="3" fill="#45475a" stroke="#585b70" stroke-width="1.2"/>
+<text x="398" y="229" fill="#cdd6f4" text-anchor="middle">53.10</text>
+<rect x="466" y="211" width="120" height="30" rx="3" fill="#f9e2af" stroke="#f9e2af" stroke-width="1.2" fill-opacity="0.2" stroke-dasharray="4 3"/>
+<text x="474" y="229" fill="#cdd6f4" font-weight="bold">53.19</text>
+<text x="580" y="229" fill="#f9e2af" text-anchor="end" font-size="11">silent</text>
+<text x="654" y="229" fill="#7f849c" text-anchor="middle">·</text>
+<text x="782" y="229" fill="#7f849c" text-anchor="middle">·</text>
+<text x="910" y="229" fill="#7f849c" text-anchor="middle">·</text>
+<text x="30" y="265" fill="#cdd6f4">layers</text>
+<rect x="210" y="247" width="120" height="30" rx="3" fill="#45475a" stroke="#585b70" stroke-width="1.2"/>
+<text x="270" y="265" fill="#cdd6f4" text-anchor="middle">52.1</text>
+<rect x="338" y="247" width="120" height="30" rx="3" fill="#45475a" stroke="#585b70" stroke-width="1.2"/>
+<text x="398" y="265" fill="#cdd6f4" text-anchor="middle">53.5</text>
+<rect x="466" y="247" width="120" height="30" rx="3" fill="#89b4fa" stroke="#89b4fa" stroke-width="1.2" fill-opacity="0.2"/>
+<text x="474" y="265" fill="#cdd6f4" font-weight="bold">53.6</text>
+<text x="580" y="265" fill="#89b4fa" text-anchor="end" font-size="11">stated</text>
+<rect x="594" y="247" width="120" height="30" rx="3" fill="#f9e2af" stroke="#f9e2af" stroke-width="1.2" fill-opacity="0.2" stroke-dasharray="4 3"/>
+<text x="602" y="265" fill="#cdd6f4" font-weight="bold">53.7</text>
+<text x="708" y="265" fill="#f9e2af" text-anchor="end" font-size="11">silent</text>
+<text x="782" y="265" fill="#7f849c" text-anchor="middle">·</text>
+<text x="910" y="265" fill="#7f849c" text-anchor="middle">·</text>
+<text x="30" y="301" fill="#cdd6f4">intuition</text>
+<rect x="210" y="283" width="120" height="30" rx="3" fill="#45475a" stroke="#585b70" stroke-width="1.2"/>
+<text x="270" y="301" fill="#cdd6f4" text-anchor="middle">52.4</text>
+<rect x="338" y="283" width="120" height="30" rx="3" fill="#45475a" stroke="#585b70" stroke-width="1.2"/>
+<text x="398" y="301" fill="#cdd6f4" text-anchor="middle">53.30</text>
+<rect x="466" y="283" width="120" height="30" rx="3" fill="#89b4fa" stroke="#89b4fa" stroke-width="1.2" fill-opacity="0.2"/>
+<text x="474" y="301" fill="#cdd6f4" font-weight="bold">53.32</text>
+<text x="580" y="301" fill="#89b4fa" text-anchor="end" font-size="11">stated</text>
+<rect x="594" y="283" width="120" height="30" rx="3" fill="#89b4fa" stroke="#89b4fa" stroke-width="1.2" fill-opacity="0.2"/>
+<text x="602" y="301" fill="#cdd6f4" font-weight="bold">53.35</text>
+<text x="708" y="301" fill="#89b4fa" text-anchor="end" font-size="11">stated</text>
+<text x="782" y="301" fill="#7f849c" text-anchor="middle">·</text>
+<text x="910" y="301" fill="#7f849c" text-anchor="middle">·</text>
+<text x="30" y="337" fill="#cdd6f4">rtg</text>
+<rect x="210" y="319" width="120" height="30" rx="3" fill="#45475a" stroke="#585b70" stroke-width="1.2"/>
+<text x="270" y="337" fill="#cdd6f4" text-anchor="middle">41.4301</text>
+<rect x="338" y="319" width="120" height="30" rx="3" fill="#45475a" stroke="#585b70" stroke-width="1.2"/>
+<text x="398" y="337" fill="#cdd6f4" text-anchor="middle">41.4340</text>
+<rect x="466" y="319" width="120" height="30" rx="3" fill="#89b4fa" stroke="#89b4fa" stroke-width="1.2" fill-opacity="0.2"/>
+<text x="474" y="337" fill="#cdd6f4" font-weight="bold">41.4355</text>
+<text x="580" y="337" fill="#89b4fa" text-anchor="end" font-size="11">stated</text>
+<text x="654" y="337" fill="#7f849c" text-anchor="middle">·</text>
+<rect x="722" y="319" width="120" height="30" rx="3" fill="#89b4fa" stroke="#89b4fa" stroke-width="1.2" fill-opacity="0.2"/>
+<text x="730" y="337" fill="#cdd6f4" font-weight="bold">53.28</text>
+<text x="836" y="337" fill="#89b4fa" text-anchor="end" font-size="11">stated</text>
+<text x="910" y="337" fill="#7f849c" text-anchor="middle">·</text>
+<text x="30" y="373" fill="#cdd6f4">PCIGraphics.card</text>
+<rect x="210" y="355" width="120" height="30" rx="3" fill="#45475a" stroke="#585b70" stroke-width="1.2"/>
+<text x="270" y="373" fill="#cdd6f4" text-anchor="middle">52.4</text>
+<rect x="338" y="355" width="120" height="30" rx="3" fill="#45475a" stroke="#585b70" stroke-width="1.2"/>
+<text x="398" y="373" fill="#cdd6f4" text-anchor="middle">53.2</text>
+<text x="526" y="373" fill="#7f849c" text-anchor="middle">·</text>
+<text x="654" y="373" fill="#7f849c" text-anchor="middle">·</text>
+<rect x="722" y="355" width="120" height="30" rx="3" fill="#f9e2af" stroke="#f9e2af" stroke-width="1.2" fill-opacity="0.2" stroke-dasharray="4 3"/>
+<text x="730" y="373" fill="#cdd6f4" font-weight="bold">53.4</text>
+<text x="836" y="373" fill="#f9e2af" text-anchor="end" font-size="11">silent</text>
+<text x="910" y="373" fill="#7f849c" text-anchor="middle">·</text>
+<text x="30" y="409" fill="#cdd6f4">usbsys</text>
+<rect x="210" y="391" width="120" height="30" rx="3" fill="#45475a" stroke="#585b70" stroke-width="1.2"/>
+<text x="270" y="409" fill="#cdd6f4" text-anchor="middle">52.8</text>
+<rect x="338" y="391" width="120" height="30" rx="3" fill="#45475a" stroke="#585b70" stroke-width="1.2"/>
+<text x="398" y="409" fill="#cdd6f4" text-anchor="middle">53.6</text>
+<rect x="466" y="391" width="120" height="30" rx="3" fill="#89b4fa" stroke="#89b4fa" stroke-width="1.2" fill-opacity="0.2"/>
+<text x="474" y="409" fill="#cdd6f4" font-weight="bold">53.11</text>
+<text x="580" y="409" fill="#89b4fa" text-anchor="end" font-size="11">stated</text>
+<rect x="594" y="391" width="120" height="30" rx="3" fill="#89b4fa" stroke="#89b4fa" stroke-width="1.2" fill-opacity="0.2"/>
+<text x="602" y="409" fill="#cdd6f4" font-weight="bold">53.12</text>
+<text x="708" y="409" fill="#89b4fa" text-anchor="end" font-size="11">stated</text>
+<text x="782" y="409" fill="#7f849c" text-anchor="middle">·</text>
+<text x="910" y="409" fill="#7f849c" text-anchor="middle">·</text>
+<text x="30" y="445" fill="#cdd6f4">ehci.usbhcd</text>
+<text x="270" y="445" fill="#7f849c" text-anchor="middle">·</text>
+<text x="398" y="445" fill="#7f849c" text-anchor="middle">·</text>
+<rect x="466" y="427" width="120" height="30" rx="3" fill="#a6e3a1" stroke="#a6e3a1" stroke-width="1.2" fill-opacity="0.2"/>
+<text x="474" y="445" fill="#cdd6f4" font-weight="bold">53.15</text>
+<text x="580" y="445" fill="#a6e3a1" text-anchor="end" font-size="11">new</text>
+<rect x="594" y="427" width="120" height="30" rx="3" fill="#89b4fa" stroke="#89b4fa" stroke-width="1.2" fill-opacity="0.2"/>
+<text x="602" y="445" fill="#cdd6f4" font-weight="bold">53.17</text>
+<text x="708" y="445" fill="#89b4fa" text-anchor="end" font-size="11">stated</text>
+<text x="782" y="445" fill="#7f849c" text-anchor="middle">·</text>
+<text x="910" y="445" fill="#7f849c" text-anchor="middle">·</text>
+<text x="30" y="481" fill="#cdd6f4">massstorage</text>
+<rect x="210" y="463" width="120" height="30" rx="3" fill="#45475a" stroke="#585b70" stroke-width="1.2"/>
+<text x="270" y="481" fill="#cdd6f4" text-anchor="middle">52.9</text>
+<rect x="338" y="463" width="120" height="30" rx="3" fill="#45475a" stroke="#585b70" stroke-width="1.2"/>
+<text x="398" y="481" fill="#cdd6f4" text-anchor="middle">53.6</text>
+<rect x="466" y="463" width="120" height="30" rx="3" fill="#f9e2af" stroke="#f9e2af" stroke-width="1.2" fill-opacity="0.2" stroke-dasharray="4 3"/>
+<text x="474" y="481" fill="#cdd6f4" font-weight="bold">53.13</text>
+<text x="580" y="481" fill="#f9e2af" text-anchor="end" font-size="11">silent</text>
+<text x="654" y="481" fill="#7f849c" text-anchor="middle">·</text>
+<text x="782" y="481" fill="#7f849c" text-anchor="middle">·</text>
+<text x="910" y="481" fill="#7f849c" text-anchor="middle">·</text>
+<text x="30" y="517" fill="#cdd6f4">sii IDE and SATA drivers</text>
+<text x="270" y="517" fill="#7f849c" text-anchor="middle">·</text>
+<rect x="338" y="499" width="120" height="30" rx="3" fill="#a6e3a1" stroke="#a6e3a1" stroke-width="1.2" fill-opacity="0.2"/>
+<text x="346" y="517" fill="#cdd6f4" font-weight="bold">53.3</text>
+<text x="452" y="517" fill="#a6e3a1" text-anchor="end" font-size="11">new</text>
+<rect x="466" y="499" width="120" height="30" rx="3" fill="#89b4fa" stroke="#89b4fa" stroke-width="1.2" fill-opacity="0.2"/>
+<text x="474" y="517" fill="#cdd6f4" font-weight="bold">53.8</text>
+<text x="580" y="517" fill="#89b4fa" text-anchor="end" font-size="11">stated</text>
+<text x="654" y="517" fill="#7f849c" text-anchor="middle">·</text>
+<rect x="722" y="499" width="120" height="30" rx="3" fill="#89b4fa" stroke="#89b4fa" stroke-width="1.2" fill-opacity="0.2"/>
+<text x="730" y="517" fill="#cdd6f4" font-weight="bold">53.15</text>
+<text x="836" y="517" fill="#89b4fa" text-anchor="end" font-size="11">stated</text>
+<text x="910" y="517" fill="#7f849c" text-anchor="middle">·</text>
+<text x="30" y="553" fill="#cdd6f4">keyboard.device</text>
+<rect x="210" y="535" width="120" height="30" rx="3" fill="#45475a" stroke="#585b70" stroke-width="1.2"/>
+<text x="270" y="553" fill="#cdd6f4" text-anchor="middle">52.1</text>
+<text x="398" y="553" fill="#7f849c" text-anchor="middle">·</text>
+<rect x="466" y="535" width="120" height="30" rx="3" fill="#89b4fa" stroke="#89b4fa" stroke-width="1.2" fill-opacity="0.2"/>
+<text x="474" y="553" fill="#cdd6f4" font-weight="bold">53.5</text>
+<text x="580" y="553" fill="#89b4fa" text-anchor="end" font-size="11">stated</text>
+<text x="654" y="553" fill="#7f849c" text-anchor="middle">·</text>
+<rect x="722" y="535" width="120" height="30" rx="3" fill="#f9e2af" stroke="#f9e2af" stroke-width="1.2" fill-opacity="0.2" stroke-dasharray="4 3"/>
+<text x="730" y="553" fill="#cdd6f4" font-weight="bold">53.10</text>
+<text x="836" y="553" fill="#f9e2af" text-anchor="end" font-size="11">silent</text>
+<text x="910" y="553" fill="#7f849c" text-anchor="middle">·</text>
+<text x="30" y="589" fill="#cdd6f4">shell</text>
+<rect x="210" y="571" width="120" height="30" rx="3" fill="#45475a" stroke="#585b70" stroke-width="1.2"/>
+<text x="270" y="589" fill="#cdd6f4" text-anchor="middle">52.5</text>
+<rect x="338" y="571" width="120" height="30" rx="3" fill="#45475a" stroke="#585b70" stroke-width="1.2"/>
+<text x="398" y="589" fill="#cdd6f4" text-anchor="middle">53.7</text>
+<text x="526" y="589" fill="#7f849c" text-anchor="middle">·</text>
+<rect x="594" y="571" width="120" height="30" rx="3" fill="#f9e2af" stroke="#f9e2af" stroke-width="1.2" fill-opacity="0.2" stroke-dasharray="4 3"/>
+<text x="602" y="589" fill="#cdd6f4" font-weight="bold">53.9</text>
+<text x="708" y="589" fill="#f9e2af" text-anchor="end" font-size="11">silent</text>
+<rect x="722" y="571" width="120" height="30" rx="3" fill="#f9e2af" stroke="#f9e2af" stroke-width="1.2" fill-opacity="0.2" stroke-dasharray="4 3"/>
+<text x="730" y="589" fill="#cdd6f4" font-weight="bold">53.12</text>
+<text x="836" y="589" fill="#f9e2af" text-anchor="end" font-size="11">silent</text>
+<text x="910" y="589" fill="#7f849c" text-anchor="middle">·</text>
+<text x="30" y="625" fill="#cdd6f4">bsdsocket</text>
+<rect x="210" y="607" width="120" height="30" rx="3" fill="#45475a" stroke="#585b70" stroke-width="1.2"/>
+<text x="270" y="625" fill="#cdd6f4" text-anchor="middle">4.289</text>
+<rect x="338" y="607" width="120" height="30" rx="3" fill="#45475a" stroke="#585b70" stroke-width="1.2"/>
+<text x="398" y="625" fill="#cdd6f4" text-anchor="middle">4.292</text>
+<text x="526" y="625" fill="#7f849c" text-anchor="middle">·</text>
+<rect x="594" y="607" width="120" height="30" rx="3" fill="#89b4fa" stroke="#89b4fa" stroke-width="1.2" fill-opacity="0.2"/>
+<text x="602" y="625" fill="#cdd6f4" font-weight="bold">4.302</text>
+<text x="708" y="625" fill="#89b4fa" text-anchor="end" font-size="11">stated</text>
+<rect x="722" y="607" width="120" height="30" rx="3" fill="#f9e2af" stroke="#f9e2af" stroke-width="1.2" fill-opacity="0.2" stroke-dasharray="4 3"/>
+<text x="730" y="625" fill="#cdd6f4" font-weight="bold">4.307</text>
+<text x="836" y="625" fill="#f9e2af" text-anchor="end" font-size="11">silent</text>
+<text x="910" y="625" fill="#7f849c" text-anchor="middle">·</text>
+<text x="30" y="661" fill="#cdd6f4">Warp3D</text>
+<rect x="210" y="643" width="120" height="30" rx="3" fill="#45475a" stroke="#585b70" stroke-width="1.2"/>
+<text x="270" y="661" fill="#cdd6f4" text-anchor="middle">52.1</text>
+<rect x="338" y="643" width="120" height="30" rx="3" fill="#45475a" stroke="#585b70" stroke-width="1.2"/>
+<text x="398" y="661" fill="#cdd6f4" text-anchor="middle">53.1</text>
+<rect x="466" y="643" width="120" height="30" rx="3" fill="#89b4fa" stroke="#89b4fa" stroke-width="1.2" fill-opacity="0.2"/>
+<text x="474" y="661" fill="#cdd6f4" font-weight="bold">53.7</text>
+<text x="580" y="661" fill="#89b4fa" text-anchor="end" font-size="11">stated</text>
+<text x="654" y="661" fill="#7f849c" text-anchor="middle">·</text>
+<rect x="722" y="643" width="120" height="30" rx="3" fill="#89b4fa" stroke="#89b4fa" stroke-width="1.2" fill-opacity="0.2"/>
+<text x="730" y="661" fill="#cdd6f4" font-weight="bold">53.13</text>
+<text x="836" y="661" fill="#89b4fa" text-anchor="end" font-size="11">stated</text>
+<text x="910" y="661" fill="#7f849c" text-anchor="middle">·</text>
+<text x="30" y="697" fill="#cdd6f4">workbench</text>
+<rect x="210" y="679" width="120" height="30" rx="3" fill="#45475a" stroke="#585b70" stroke-width="1.2"/>
+<text x="270" y="697" fill="#cdd6f4" text-anchor="middle">52.8</text>
+<rect x="338" y="679" width="120" height="30" rx="3" fill="#45475a" stroke="#585b70" stroke-width="1.2"/>
+<text x="398" y="697" fill="#cdd6f4" text-anchor="middle">53.25</text>
+<rect x="466" y="679" width="120" height="30" rx="3" fill="#f9e2af" stroke="#f9e2af" stroke-width="1.2" fill-opacity="0.2" stroke-dasharray="4 3"/>
+<text x="474" y="697" fill="#cdd6f4" font-weight="bold">53.37</text>
+<text x="580" y="697" fill="#f9e2af" text-anchor="end" font-size="11">silent</text>
+<rect x="594" y="679" width="120" height="30" rx="3" fill="#89b4fa" stroke="#89b4fa" stroke-width="1.2" fill-opacity="0.2"/>
+<text x="602" y="697" fill="#cdd6f4" font-weight="bold">53.42</text>
+<text x="708" y="697" fill="#89b4fa" text-anchor="end" font-size="11">stated</text>
+<rect x="722" y="679" width="120" height="30" rx="3" fill="#45475a" stroke="#585b70" stroke-width="1.2"/>
+<text x="782" y="697" fill="#cdd6f4" text-anchor="middle">53.45</text>
+<rect x="850" y="679" width="120" height="30" rx="3" fill="#45475a" stroke="#585b70" stroke-width="1.2"/>
+<text x="910" y="697" fill="#cdd6f4" text-anchor="middle">53.49</text>
+<text x="30" y="733" fill="#cdd6f4">version.library</text>
+<rect x="210" y="715" width="120" height="30" rx="3" fill="#45475a" stroke="#585b70" stroke-width="1.2"/>
+<text x="270" y="733" fill="#cdd6f4" text-anchor="middle">52.2</text>
+<rect x="338" y="715" width="120" height="30" rx="3" fill="#45475a" stroke="#585b70" stroke-width="1.2"/>
+<text x="398" y="733" fill="#cdd6f4" text-anchor="middle">53.2</text>
+<rect x="466" y="715" width="120" height="30" rx="3" fill="#89b4fa" stroke="#89b4fa" stroke-width="1.2" fill-opacity="0.2"/>
+<text x="474" y="733" fill="#cdd6f4" font-weight="bold">53.7</text>
+<text x="580" y="733" fill="#89b4fa" text-anchor="end" font-size="11">stated</text>
+<rect x="594" y="715" width="120" height="30" rx="3" fill="#45475a" stroke="#585b70" stroke-width="1.2"/>
+<text x="654" y="733" fill="#cdd6f4" text-anchor="middle">53.8</text>
+<rect x="722" y="715" width="120" height="30" rx="3" fill="#45475a" stroke="#585b70" stroke-width="1.2"/>
+<text x="782" y="733" fill="#cdd6f4" text-anchor="middle">53.10</text>
+<rect x="850" y="715" width="120" height="30" rx="3" fill="#45475a" stroke="#585b70" stroke-width="1.2"/>
+<text x="910" y="733" fill="#cdd6f4" text-anchor="middle">53.11</text>
+<rect x="30" y="762" width="14" height="12" rx="2" fill="#89b4fa" stroke="#89b4fa" stroke-width="1.2" fill-opacity="0.2"/>
+<text x="52" y="772" fill="#a6adc8" font-size="11">stated: the read-me names the change</text>
+<rect x="500" y="762" width="14" height="12" rx="2" fill="#f9e2af" stroke="#f9e2af" stroke-width="1.2" fill-opacity="0.2" stroke-dasharray="4 3"/>
+<text x="522" y="772" fill="#a6adc8" font-size="11">silent: the read-me says nothing about this module</text>
+<rect x="30" y="782" width="14" height="12" rx="2" fill="#fab387" stroke="#fab387" stroke-width="1.2" fill-opacity="0.2" stroke-dasharray="4 3"/>
+<text x="52" y="792" fill="#a6adc8" font-size="11">in part: stated, with further changes that are not</text>
+<rect x="500" y="782" width="14" height="12" rx="2" fill="#a6e3a1" stroke="#a6e3a1" stroke-width="1.2" fill-opacity="0.2"/>
+<text x="522" y="792" fill="#a6adc8" font-size="11">new: first file of this name</text>
+<text x="30" y="818" fill="#a6adc8" font-size="11">Gray: version only; 4.0 and 4.1 Update 2 are discs without a change log. A dot: no newer file in the package.</text>
+</svg>

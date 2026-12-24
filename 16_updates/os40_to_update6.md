@@ -29,6 +29,12 @@ The packages came with a few lines of text, Update 6 with no list of fixes at al
 
 The following tables put two things next to each other. "Stated" paraphrases the read-me and is a claim of the publisher. The read-me files list features and almost never name a module or a version, and each calls its list "not necessarily complete"; which module an entry belongs to is therefore often our assignment, for example for "Faster 2D graphics support". "In the code" is a difference found by comparing the two files; a dash there means that nothing was identified, not that nothing changed. "Rebuilt" marks a module made with another compiler: nearly all its functions differ, and the count says nothing about real changes.[^method]
 
+The matrix shows all packages at once, for the modules that a programmer meets most often:
+
+<img src="assets/updates_3_to_6_matrix.svg" width="1000" alt="Matrix of eighteen modules against the packages 4.0, 4.1 Update 2 and Updates 3 to 6 with the version in each package; cells of the updates are marked as stated in the read-me, silent, stated in part or new file; dos 53.90 and 53.112, ramlib 53.19, the shell and bsdsocket 4.307 are silent, and Update 6 touches only workbench and version.library">
+
+*Look for the dashed cells: these versions arrived without a word in the read-me, and two of them, dos 53.90 and kernel 53.34, changed behavior that programs can see. The matrix is a selection; the tables below have every module.*[^matrix]
+
 None of the systems before the Final Edition was run for this article.
 
 ### 4.0 Classic to 4.1 Update 2
@@ -200,6 +206,20 @@ A vector port lets dos call functions of a file system directly instead of sendi
 
 The new function in that dos is called `Get_FSVP`. It tests whether a message port has the node type 28, which the SDK calls `NT_FILESYSTEM`, and whether the table of vectors has the wanted version. More than 40 public functions ask it before they do their work, from `Open`, `Read` and `Write` over `ExamineDir`, `Rename` and `SetComment` to `GetDiskInfo` and `StartNotify`. When it finds nothing, the function apparently sends a packet as before. The same version implements `IsFileSystemPort`, `InhibitPort`, `FormatPort`, `SerializePort` and `FlushVolumePort`, and gives the record locks 64-bit offsets.[^fsvp]
 
+Both ways through dos 53.90, as the code suggests them:
+
+```mermaid
+flowchart TD
+    A["program calls Open(), Read(),<br/>ExamineDir(), Rename(), ..."] --> B["dos 53.90: Get_FSVP looks at the<br/>message port of the file system"]
+    B --> C{"Node type 28, NT_FILESYSTEM, and a<br/>vector table of the wanted version?"}
+    C -->|"yes"| D["dos calls the function of the<br/>file system directly"]
+    C -->|"no"| E["dos sends a packet to the port,<br/>as before"]
+    D --> F["file system does the work"]
+    E --> F
+```
+
+An old file system without a vector port takes the right branch and notices nothing. Whether a new one is called directly depends on its port alone, not on the program.
+
 ### Interface Slots Added Before Their Code
 
 From release to release, dos follows the same habit: a new slot of the interface first points to a common empty function, and a later release fills it.[^slots]
@@ -217,6 +237,17 @@ A method pointer that is not `NULL` therefore proves nothing. Test the version t
 ## DMA Copy in `CopyMem()` on the Sam Boards (Update 5)
 
 On the Sam440EP and Sam460ex, `CopyMem()` and `CopyMemQuick()` got a helper in Update 5: `Internal_MemCpy4xx`, which gives large copies to the DMA controller of the chip. It does so only if the size is even and larger than 65,535 bytes, source and destination are aligned to 4 bytes, and the destination does not begin inside the source block. In every other case the CPU copies.[^dma]
+
+```mermaid
+flowchart TD
+    A["CopyMem() or CopyMemQuick(), kernel 53.34<br/>on a Sam440EP or Sam460ex"] --> B{"Size even and larger<br/>than 65,535 bytes?"}
+    B -->|"no"| CPU["the CPU copies"]
+    B -->|"yes"| C{"Source and destination<br/>aligned to 4 bytes?"}
+    C -->|"no"| CPU
+    C -->|"yes"| D{"Destination begins inside<br/>the source block?"}
+    D -->|"yes"| CPU
+    D -->|"no"| DMA["Internal_MemCpy4xx: DMA controller,<br/>pieces of 2 MB, the caller waits"]
+```
 
 Larger blocks are cut into pieces of 2 MB. The function runs in the context of the caller, so a big copy still blocks the calling task. How much time it saves was not measured.
 
@@ -263,6 +294,7 @@ When a program behaves differently after one of these updates, look here before 
 - [Block Storage](../09_devices/block_storage.md)
 
 [^glance]: Public dates and versions from the [Release Matrix](release_matrix.md#releases), which names the sources. The public date of the 4.1 disc is disputed there.
+[^matrix]: Versions and marks are those of the tables in this article; the 4.0 versions of rtg, PCIGraphics.card, massstorage, shell and bsdsocket and the versions 53.8, 53.10 and 53.45 come from the [Release Matrix](release_matrix.md#modules-by-release), [Graphics and GUI History](graphics_gui_history.md) and [Drivers and Network History](drivers_network_history.md). "Stated" follows the column of that name, and a dash or "nothing" there counts as silent. For gray cells the read-me was not compared.
 [^readme]: `ReadMe.txt` of Update 3 (chapters 4 and 5) and `ReadMe.guide` of Updates 4, 5 and 6 (chapters "Known Limitations", "What's New in This Update" and, in Update 6, "Software Updates"), compared with the file lists of the archives.
 [^unlock]: Disassembly of `vmarea_unlockmemory`, the name in the symbol table, in the kernels of the table; the page counts are calculated from the loop bounds, not observed. That the read-me of Update 4 means this edit is our conclusion. The kernels of the Final Edition have no symbols, and the function was not followed there.
 [^silent]: Disassembly of kernels 53.25 and 53.34. Checked on running systems with exec 53.89, 54.30 and 54.57: `Obtain()` returned 32 when the count went from 31 to 32, and in 200 hooks of 256 bytes no byte behind `struct Hook` was set, while `AllocVecTags()` without a clear tag returned old contents 200 times out of 200.

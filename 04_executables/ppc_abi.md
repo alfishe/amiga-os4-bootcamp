@@ -42,6 +42,10 @@ An ABI (application binary interface) is the contract between separately compile
 
 Only the use of `r2` departs from System V. The interface pointer has no fixed register: it is an ordinary first argument in `r3`. On 68k AmigaOS, `a6` always holds the library base during a call.
 
+<img src="assets/register_roles.svg" width="980" alt="The registers r0 to r31, f0 to f31 and the condition fields CR0 to CR7 as rows of cells: r3 to r10 and f1 to f8 carry arguments, r14 to r31, f14 to f31 and CR2 to CR4 are preserved by a called function, r1 is the stack pointer, r2 and r13 are data bases, the others are scratch">
+
+*The table as a map. In a crash log, the right half of the `r` and `f` rows still belongs to the function or to one of its callers; the left half is only reliable at the first instruction.*
+
 | Registers in a crash log | What to expect |
 |---|---|
 | `r1` | must lie inside the stack of the task |
@@ -100,6 +104,28 @@ Integer and floating-point registers are counted separately, so `f(int a, double
 | everything beyond the registers | stack, from `8(r1)` | |
 
 A 64-bit argument that would start in an even register skips it: in `ll(int a, long long b)` the value `b` is in `r5` and `r6`, and `r4` is unused. A `double` or a 64-bit integer on the stack is aligned to 8 bytes.
+
+The rules of this section and of the next one, applied to one argument after the other, from left to right:
+
+```mermaid
+flowchart TD
+    A["Next argument"] --> L{"Variable argument of a<br/>linear function?"}
+    L -->|"yes"| LS["Stack, from 8(r1), in the order written"]
+    L -->|"no"| T{"Type"}
+    T -->|"float, double"| F{"One of f1 to f8<br/>still free?"}
+    F -->|"yes"| FR["Next of f1 to f8"]
+    T -->|"struct, union"| CP["The caller makes a copy,<br/>its address is the argument"]
+    CP --> G
+    T -->|"integer up to 32 bits,<br/>pointer"| G{"One of r3 to r10<br/>still free?"}
+    G -->|"yes"| GR["Next of r3 to r10"]
+    T -->|"64-bit integer"| P{"A pair r3/r4, r5/r6,<br/>r7/r8 or r9/r10 still free?"}
+    P -->|"yes"| PR["Next pair, high word first;<br/>a register in front of the pair stays unused"]
+    F -->|"no"| SK["Stack, from 8(r1);<br/>a double or a 64-bit integer<br/>is aligned to 8 bytes"]
+    G -->|"no"| SK
+    P -->|"no"| SK
+```
+
+*Two hidden arguments take `r3` before the first visible one: the interface pointer of a [method](#interface-calls), and the pointer to the result of a function that returns a larger `struct`.*
 
 ## Variable Arguments
 

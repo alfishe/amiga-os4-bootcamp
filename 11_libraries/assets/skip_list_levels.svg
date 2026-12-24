@@ -1,0 +1,65 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 370" font-family="'Menlo','Consolas','Courier New',monospace" font-size="12">
+<title>A skip list with four levels, and the way of one search</title>
+<desc>Schematic. Eight nodes sorted by key lie in a chain on level 1. Every node also has a random number of higher levels, and a level links only the nodes that reach it. A search for the key p starts at the top level of the head, moves right while the next key is not larger, and steps down otherwise: along level 4 to k, one level down, along level 3 to p.</desc>
+<defs><marker id="a" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="#a6adc8"/></marker><marker id="y" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="#f9e2af"/></marker></defs>
+<rect x="0" y="0" width="900" height="370" rx="6" fill="#1e1e2e"/>
+<text x="450" y="28" text-anchor="middle" font-size="15" font-weight="bold" fill="#cdd6f4">Skip list: a sorted chain with shortcuts (schematic)</text>
+<rect x="40" y="232" width="50" height="30" rx="4" fill="#89b4fa" fill-opacity="0.28" stroke="#89b4fa" stroke-width="1.5"/>
+<text x="20" y="251" text-anchor="middle" font-size="11" fill="#a6adc8">1</text>
+<rect x="40" y="186" width="50" height="30" rx="4" fill="#89b4fa" fill-opacity="0.28" stroke="#89b4fa" stroke-width="1.5"/>
+<text x="20" y="205" text-anchor="middle" font-size="11" fill="#a6adc8">2</text>
+<rect x="40" y="140" width="50" height="30" rx="4" fill="#89b4fa" fill-opacity="0.28" stroke="#89b4fa" stroke-width="1.5"/>
+<text x="20" y="159" text-anchor="middle" font-size="11" fill="#a6adc8">3</text>
+<rect x="40" y="94" width="50" height="30" rx="4" fill="#89b4fa" fill-opacity="0.28" stroke="#89b4fa" stroke-width="1.5"/>
+<text x="20" y="113" text-anchor="middle" font-size="11" fill="#a6adc8">4</text>
+<text x="65" y="284" text-anchor="middle" font-size="12" font-weight="bold" fill="#cdd6f4">head</text>
+<text x="12" y="84" text-anchor="start" font-size="11" fill="#a6adc8">level</text>
+<rect x="130" y="232" width="50" height="30" rx="4" fill="#94e2d5" fill-opacity="0.28" stroke="#94e2d5" stroke-width="1.5"/>
+<text x="155" y="284" text-anchor="middle" font-size="13" font-weight="bold" fill="#cdd6f4">b</text>
+<rect x="222" y="232" width="50" height="30" rx="4" fill="#94e2d5" fill-opacity="0.28" stroke="#94e2d5" stroke-width="1.5"/>
+<rect x="222" y="186" width="50" height="30" rx="4" fill="#94e2d5" fill-opacity="0.28" stroke="#94e2d5" stroke-width="1.5"/>
+<text x="247" y="284" text-anchor="middle" font-size="13" font-weight="bold" fill="#cdd6f4">d</text>
+<rect x="314" y="232" width="50" height="30" rx="4" fill="#94e2d5" fill-opacity="0.28" stroke="#94e2d5" stroke-width="1.5"/>
+<text x="339" y="284" text-anchor="middle" font-size="13" font-weight="bold" fill="#cdd6f4">g</text>
+<rect x="406" y="232" width="50" height="30" rx="4" fill="#94e2d5" fill-opacity="0.28" stroke="#94e2d5" stroke-width="1.5"/>
+<rect x="406" y="186" width="50" height="30" rx="4" fill="#94e2d5" fill-opacity="0.28" stroke="#94e2d5" stroke-width="1.5"/>
+<rect x="406" y="140" width="50" height="30" rx="4" fill="#94e2d5" fill-opacity="0.28" stroke="#94e2d5" stroke-width="1.5"/>
+<rect x="406" y="94" width="50" height="30" rx="4" fill="#94e2d5" fill-opacity="0.28" stroke="#94e2d5" stroke-width="1.5"/>
+<text x="431" y="284" text-anchor="middle" font-size="13" font-weight="bold" fill="#cdd6f4">k</text>
+<rect x="498" y="232" width="50" height="30" rx="4" fill="#94e2d5" fill-opacity="0.28" stroke="#94e2d5" stroke-width="1.5"/>
+<text x="523" y="284" text-anchor="middle" font-size="13" font-weight="bold" fill="#cdd6f4">m</text>
+<rect x="590" y="232" width="50" height="30" rx="4" fill="#a6e3a1" fill-opacity="0.28" stroke="#a6e3a1" stroke-width="1.5"/>
+<rect x="590" y="186" width="50" height="30" rx="4" fill="#a6e3a1" fill-opacity="0.28" stroke="#a6e3a1" stroke-width="1.5"/>
+<rect x="590" y="140" width="50" height="30" rx="4" fill="#a6e3a1" fill-opacity="0.28" stroke="#a6e3a1" stroke-width="1.5"/>
+<text x="615" y="284" text-anchor="middle" font-size="13" font-weight="bold" fill="#cdd6f4">p</text>
+<rect x="682" y="232" width="50" height="30" rx="4" fill="#94e2d5" fill-opacity="0.28" stroke="#94e2d5" stroke-width="1.5"/>
+<rect x="682" y="186" width="50" height="30" rx="4" fill="#94e2d5" fill-opacity="0.28" stroke="#94e2d5" stroke-width="1.5"/>
+<text x="707" y="284" text-anchor="middle" font-size="13" font-weight="bold" fill="#cdd6f4">r</text>
+<rect x="774" y="232" width="50" height="30" rx="4" fill="#94e2d5" fill-opacity="0.28" stroke="#94e2d5" stroke-width="1.5"/>
+<text x="799" y="284" text-anchor="middle" font-size="13" font-weight="bold" fill="#cdd6f4">w</text>
+<line x1="90" y1="247" x2="127" y2="247" stroke="#585b70" stroke-width="1.5"/>
+<line x1="180" y1="247" x2="219" y2="247" stroke="#585b70" stroke-width="1.5"/>
+<line x1="272" y1="247" x2="311" y2="247" stroke="#585b70" stroke-width="1.5"/>
+<line x1="364" y1="247" x2="403" y2="247" stroke="#585b70" stroke-width="1.5"/>
+<line x1="456" y1="247" x2="495" y2="247" stroke="#585b70" stroke-width="1.5"/>
+<line x1="548" y1="247" x2="587" y2="247" stroke="#585b70" stroke-width="1.5"/>
+<line x1="640" y1="247" x2="679" y2="247" stroke="#585b70" stroke-width="1.5"/>
+<line x1="732" y1="247" x2="771" y2="247" stroke="#585b70" stroke-width="1.5"/>
+<line x1="824" y1="247" x2="850" y2="247" stroke="#585b70" stroke-width="1.5" stroke-dasharray="5,4"/>
+<line x1="90" y1="201" x2="219" y2="201" stroke="#585b70" stroke-width="1.5"/>
+<line x1="272" y1="201" x2="403" y2="201" stroke="#585b70" stroke-width="1.5"/>
+<line x1="456" y1="201" x2="587" y2="201" stroke="#585b70" stroke-width="1.5"/>
+<line x1="640" y1="201" x2="679" y2="201" stroke="#585b70" stroke-width="1.5"/>
+<line x1="732" y1="201" x2="850" y2="201" stroke="#585b70" stroke-width="1.5" stroke-dasharray="5,4"/>
+<line x1="90" y1="155" x2="403" y2="155" stroke="#585b70" stroke-width="1.5"/>
+<line x1="456" y1="155" x2="587" y2="155" stroke="#585b70" stroke-width="1.5"/>
+<line x1="640" y1="155" x2="850" y2="155" stroke="#585b70" stroke-width="1.5" stroke-dasharray="5,4"/>
+<line x1="90" y1="109" x2="403" y2="109" stroke="#585b70" stroke-width="1.5"/>
+<line x1="456" y1="109" x2="850" y2="109" stroke="#585b70" stroke-width="1.5" stroke-dasharray="5,4"/>
+<text x="856" y="251" text-anchor="start" font-size="11" fill="#a6adc8">end</text>
+<path d="M92,103 L402,103" fill="none" stroke="#f9e2af" stroke-width="2" marker-end="url(#y)"/>
+<path d="M431,126 L431,138" fill="none" stroke="#f9e2af" stroke-width="2" marker-end="url(#y)"/>
+<path d="M458,149 L586,149" fill="none" stroke="#f9e2af" stroke-width="2" marker-end="url(#y)"/>
+<text x="450" y="320" text-anchor="middle" font-size="11" fill="#f9e2af">Search for p: along level 4 from the head to k; the next stop there is the end, so one level down; along level 3 to p.</text>
+<text x="450" y="342" text-anchor="middle" font-size="11" fill="#a6adc8">With too few levels for the number of nodes the top level is itself a long chain, and the search becomes linear.</text>
+</svg>

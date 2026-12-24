@@ -241,6 +241,28 @@ Whether any of this runs depends on the machine:
 
 How fast paging is, and whether paging to disk works on a machine designed for PowerPC, we do not know.
 
+On a machine whose pager runs, an access to a page that was written out goes this way:
+
+```mermaid
+sequenceDiagram
+    participant T as Task
+    participant F as Page fault handler
+    participant P as Process pager
+    participant S as Backing store:<br/>RAM pager or partition
+    T->>F: access to a page whose entry is invalid
+    Note over F: the page is swapped out
+    F->>P: message: page-in request on page ... on behalf of ...
+    activate P
+    Note over T: waits, other tasks run
+    P->>S: fetch the content of the page
+    S-->>P: content
+    P-->>F: reply
+    deactivate P
+    F-->>T: the page is in RAM again, the task continues
+```
+
+*Between the fault and the reply the task sleeps like any task that waits for a message.*
+
 A page fault is resolved by waiting for a message. Code that must not wait must therefore not touch pageable memory. That is why interrupt data has to be locked, and why `MEMF_SHARED` is locked by default.
 
 ### Keeping a Page in RAM

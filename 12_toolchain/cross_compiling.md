@@ -45,6 +45,35 @@ You need basic knowledge of C and of a command line. What the SDK contains is in
 | Working directory | `/opt/code` |
 | Preset variables | `CC`, `CXX`, `AS`, `LD`, `AR` point to the cross tools |
 
+The parts and their connections, for the set-up that this guide builds up to [Step 3](#step-3-run-it-in-a-guest):
+
+```mermaid
+flowchart TB
+    subgraph H["Host: macOS, Linux or Windows"]
+        SRC["project directory:<br/>sources, makefile, results"]
+        subgraph C["Container walkero/amigagccondocker:os4-gcc11"]
+            GCC["ppc-amigaos-gcc 11.5.0,<br/>binutils 2.40"]
+            SDK["SDK in SDK_PATH: headers,<br/>C runtimes, ported libraries"]
+            T["make, cmake,<br/>pkg-config, lha"]
+        end
+        RUN["tools/os4run.py serve<br/>HTTP, port 8767, local only"]
+    end
+    subgraph G["Target: AmigaOS 4 machine, or a guest under QEMU"]
+        AG["agent: a Python loop<br/>in a shell"]
+        P["your program"]
+        NL["newlib.library of<br/>the installed system"]
+    end
+    SDK -->|"headers and libraries"| GCC
+    T -->|"call"| GCC
+    GCC <-->|"mounted with -v"| SRC
+    SRC -->|"finished program"| RUN
+    RUN -->|"next job, when the agent<br/>asks 10.0.2.2 for one"| AG
+    AG -->|"starts"| P
+    P -->|"opens at start"| NL
+```
+
+Nothing of the target is inside the container: the compiler sees the SDK, not the system the program will run on. The last arrow is where the two meet, at the first start.
+
 The shortest way to a program, once Docker is installed:
 
 ```sh
@@ -138,6 +167,42 @@ After that, each run is one command on the host:
 python3 tools/os4run.py run queue sysinfo.c      # compile and run
 python3 tools/os4run.py run queue sysinfo        # run a finished binary
 ```
+
+Who talks to whom during one run. The two halves of the tool never talk to each other; they meet in the queue directory:
+
+```mermaid
+sequenceDiagram
+    participant R as os4run.py run,<br/>started by you
+    participant Q as queue<br/>directory
+    participant S as os4run.py<br/>serve
+    participant A as agent in<br/>the guest
+    participant P as program
+    A->>S: GET /agent, once, from the<br/>line typed in the shell
+    S-->>A: the code of the agent
+    loop every second while idle
+        A->>S: GET /next
+        S-->>A: empty
+    end
+    Note over R: compiles sysinfo.c in the<br/>container, with -lauto
+    R->>Q: program and<br/>job file
+    A->>S: GET /next
+    Q-->>S: oldest job file
+    S-->>A: job number and arguments
+    A->>S: GET /exe/number
+    S-->>A: the program
+    Note over A: writes it to RAM:,<br/>Protect rwed
+    A->>P: start in the background,<br/>output to a file
+    alt the program ends
+        P-->>A: output file and<br/>an end marker
+    else 20 seconds pass
+        Note over A: takes what was<br/>written so far
+    end
+    A->>S: POST /out/number
+    S->>Q: output file
+    Q-->>R: found by polling,<br/>printed
+```
+
+The guest always asks and the host only answers, which is why user-mode networking is enough: no port of the guest has to be reachable.
 
 And the program answers:[^run]
 

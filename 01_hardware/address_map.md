@@ -143,6 +143,10 @@ U-Boot leaves this map to the boot loader and the kernel:[^handoff]
 
 The kernel does not keep the map as it is. In its own map, EA 0xE0000000 belongs to the kernel heap, and nothing maps the local bus, DCSR or the portals.
 
+<img src="assets/x5000_map_boot_and_run_time.svg" width="960" alt="Two columns of effective addresses. U-Boot hands over main memory one to one below 0x80000000 and windows for three PCIe controllers, local bus, DCSR, portals, I/O and CCSR. The kernel divides low memory into page table, Kickstart, heap and executable memory, uses 0xE0000000 as kernel heap, and maps nothing for PCIe 3, DCSR and the portals">
+
+*Follow a row from left to right to see what became of a range. The right column is the subject of [The Map at Run Time](#the-map-at-run-time-effective-addresses).*
+
 ### Low Memory During the Boot
 
 The Kickstart is built in low memory, where the effective address equals the physical one. Two of these areas are used for something else later; see [Kicklayout and Loader](../02_boot/kicklayout_and_loader.md).
@@ -203,6 +207,21 @@ Where both exist, TLB1 decides, and that changes the rights in both directions:[
 
 - The page table allows user programs to read the page table itself (0x07), but its TLB1 entry is supervisor only. In 53.89 and 54.30, a program that reads there gets a data storage exception, vector 0x300. The code of 54.57 gives the TLB1 entry the right to read for programs too; we did not try a read there. See [MMU](../17_powerpc/mmu.md#tlb1-what-is-mapped-for-good).
 - The page table marks the Kickstart constants from 0x02000000 on as read-only (0x03), but the TLB1 entries allow writing, and a program can store there.
+
+The order in which the CPU asks explains both cases:
+
+```mermaid
+flowchart TD
+    A["Access to effective address A"] --> T{"Does a TLB1 entry cover A?"}
+    T -->|"yes: SoC registers, page table,<br/>Kickstart code and data"| R1["The rights of the TLB1 entry decide.<br/>The page table is not asked"]
+    T -->|"no"| P{"Valid entry for A<br/>in the page table?"}
+    P -->|"yes"| R2["The rights of the<br/>page table entry decide"]
+    P -->|"no"| X["Storage exception:<br/>pager, trap handler or crash report"]
+    R1 --> E1["Read of the page table at 0x01000000:<br/>table 0x07 allows it, TLB1 refuses:<br/>vector 0x300 in 53.89 and 54.30"]
+    R1 --> E2["Store to Kickstart constants from 0x02000000:<br/>table 0x03 forbids it, TLB1 allows it:<br/>the store succeeds"]
+```
+
+*TLB1 is asked first and has the last word. The way through the page table is drawn in full in [MMU](../17_powerpc/mmu.md#from-a-load-instruction-to-the-pager).*
 
 The last entry of the table, at 0xFE114000, is a mistake of the system. The kernel log contains `Trying to map 0xFE114000 to 0xFE114000, length 0x1000000`, at the time when bootsd.resource starts. The physical address lacks its upper four bits, and the length is 16 MiB for a block of 4 KiB. As far as we can tell, the error has no effect as long as the large TLB1 entry covers the block. A driver that copies this call for a block outside CCSR gets a mapping to nowhere. See [PCI Express](pcie.md) for the 36-bit problem.
 

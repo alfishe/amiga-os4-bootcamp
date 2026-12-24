@@ -187,6 +187,29 @@ Lazy binding shortens the start of a large program and moves the errors from the
 
 elf.library exports three functions for run-time loading: `DLOpen()`, `DLSym()`, and `DLClose()`. They take the ELF handle of the calling program as the first argument, because the list of objects belongs to it. That handle must be open; the copy that dos.library keeps is closed, so a program reopens it first.
 
+The calls of the [complete example](#complete-example-a-plug-in-without-the-posix-layer) in their order. The first three only reopen the handle:
+
+```mermaid
+sequenceDiagram
+    participant H as Host program
+    participant D as dos.library
+    participant E as elf.library
+    participant P as Copy of the object
+    H->>D: GetProcSegList(), GetSegListInfoTags(GSLI_ElfHandle)
+    D-->>H: the closed ELF handle of the program
+    H->>E: OpenElfTags(OET_ElfHandle)
+    E-->>H: the handle, open
+    H->>E: DLOpen(handle, name, flags)
+    E->>E: search the file, see The Search Path
+    E->>P: load a copy for this program, list it at the handle
+    E-->>H: object handle, or NULL
+    H->>E: DLSym(handle, object, name, &address)
+    E-->>H: ELF32_NO_ERROR and the address
+    H->>P: call through the address, elf.library takes no part
+    H->>E: DLClose(handle, object)
+    H->>E: CloseElfTags(handle, CET_ReClose, TRUE)
+```
+
 The POSIX functions `dlopen()`, `dlsym()`, `dlclose()`, and `dlerror()` are a thin layer on top, in `libdl.so`, with the header `dlfcn.h`. Do not be surprised if your cross compiler lacks the link library: ours did, but a program linked against the `libdl.so` of a system disk worked. They behave as you would expect, up to the point where a second process comes in:[^dl]
 
 | Action | Result |

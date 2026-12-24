@@ -1,0 +1,137 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 732" font-family="'Menlo','Consolas','Courier New',monospace" font-size="12">
+<title>Modules of the X5000 that FE Update 3 replaces, and modules it leaves alone</title>
+<desc>Left: eighteen Kickstart and network modules with the version before and after FE Update 3 and a bar for the number of revisions between them, grouped as kernel, DOS and C library; graphics and windows; USB; network. bsdsocket.library moved by 63 revisions, the kernel by 27, newlib and console.device by 25, dos by 24. Right: the modules that the update does not contain, with the known defects that stay with them.</desc>
+<defs><marker id="acdd6f4" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#cdd6f4"/></marker><marker id="aa6adc8" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#a6adc8"/></marker><marker id="af9e2af" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#f9e2af"/></marker><marker id="aa6e3a1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#a6e3a1"/></marker><marker id="af38ba8" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#f38ba8"/></marker><marker id="a89b4fa" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#89b4fa"/></marker><marker id="a89dceb" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#89dceb"/></marker><marker id="acba6f7" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#cba6f7"/></marker><marker id="afab387" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#fab387"/></marker><marker id="a94e2d5" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#94e2d5"/></marker><marker id="a7f849c" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#7f849c"/></marker></defs>
+<rect x="0" y="0" width="1000" height="732" rx="6" fill="#1e1e2e"/>
+<text x="500" y="28" fill="#cdd6f4" text-anchor="middle" font-weight="bold" font-size="15">FE Update 3 on the X5000: what moves, and what stays where it was</text>
+<rect x="16" y="44" width="600" height="672" rx="5" fill="#313244"/>
+<rect x="628" y="44" width="356" height="672" rx="5" fill="#313244"/>
+<text x="30" y="70" fill="#cdd6f4" font-weight="bold" font-size="13">replaced</text>
+<text x="196" y="70" fill="#a6adc8">before</text>
+<text x="262" y="70" fill="#a6adc8">after</text>
+<text x="330" y="70" fill="#a6adc8">revisions in between</text>
+<text x="30" y="102" fill="#89b4fa" font-weight="bold">Kernel, DOS, C library</text>
+<text x="40" y="126" fill="#cdd6f4">kernel (exec)</text>
+<text x="196" y="126" fill="#a6adc8">54.30</text>
+<text x="262" y="126" fill="#cdd6f4" font-weight="bold">54.57</text>
+<rect x="330" y="115" width="108" height="14" rx="0" fill="#89b4fa" stroke="#89b4fa" stroke-width="1.2" fill-opacity="0.45"/>
+<text x="444" y="126" fill="#89b4fa" font-size="11">27</text>
+<text x="40" y="150" fill="#cdd6f4">loader</text>
+<text x="196" y="150" fill="#a6adc8">54.2</text>
+<text x="262" y="150" fill="#cdd6f4" font-weight="bold">54.3</text>
+<rect x="330" y="139" width="4" height="14" rx="0" fill="#89b4fa" stroke="#89b4fa" stroke-width="1.2" fill-opacity="0.45"/>
+<text x="340" y="150" fill="#89b4fa" font-size="11">1</text>
+<text x="40" y="174" fill="#cdd6f4">dos.library</text>
+<text x="196" y="174" fill="#a6adc8">54.112</text>
+<text x="262" y="174" fill="#cdd6f4" font-weight="bold">54.136</text>
+<rect x="330" y="163" width="96" height="14" rx="0" fill="#89b4fa" stroke="#89b4fa" stroke-width="1.2" fill-opacity="0.45"/>
+<text x="432" y="174" fill="#89b4fa" font-size="11">24</text>
+<text x="40" y="198" fill="#cdd6f4">elf.library</text>
+<text x="196" y="198" fill="#a6adc8">53.30</text>
+<text x="262" y="198" fill="#cdd6f4" font-weight="bold">54.5</text>
+<text x="330" y="198" fill="#89b4fa" font-size="11">new major number</text>
+<text x="40" y="222" fill="#cdd6f4">newlib.library</text>
+<text x="196" y="222" fill="#a6adc8">53.62</text>
+<text x="262" y="222" fill="#cdd6f4" font-weight="bold">53.87</text>
+<rect x="330" y="211" width="100" height="14" rx="0" fill="#89b4fa" stroke="#89b4fa" stroke-width="1.2" fill-opacity="0.45"/>
+<text x="436" y="222" fill="#89b4fa" font-size="11">25</text>
+<text x="30" y="252" fill="#cba6f7" font-weight="bold">Graphics and windows</text>
+<text x="40" y="276" fill="#cdd6f4">graphics.library</text>
+<text x="196" y="276" fill="#a6adc8">54.248</text>
+<text x="262" y="276" fill="#cdd6f4" font-weight="bold">54.256</text>
+<rect x="330" y="265" width="32" height="14" rx="0" fill="#cba6f7" stroke="#cba6f7" stroke-width="1.2" fill-opacity="0.45"/>
+<text x="368" y="276" fill="#cba6f7" font-size="11">8</text>
+<text x="40" y="300" fill="#cdd6f4">intuition.library</text>
+<text x="196" y="300" fill="#a6adc8">54.28</text>
+<text x="262" y="300" fill="#cdd6f4" font-weight="bold">54.33</text>
+<rect x="330" y="289" width="20" height="14" rx="0" fill="#cba6f7" stroke="#cba6f7" stroke-width="1.2" fill-opacity="0.45"/>
+<text x="356" y="300" fill="#cba6f7" font-size="11">5</text>
+<text x="40" y="324" fill="#cdd6f4">console.device</text>
+<text x="196" y="324" fill="#a6adc8">53.105</text>
+<text x="262" y="324" fill="#cdd6f4" font-weight="bold">53.130</text>
+<rect x="330" y="313" width="100" height="14" rx="0" fill="#cba6f7" stroke="#cba6f7" stroke-width="1.2" fill-opacity="0.45"/>
+<text x="436" y="324" fill="#cba6f7" font-size="11">25</text>
+<text x="30" y="354" fill="#94e2d5" font-weight="bold">USB</text>
+<text x="40" y="378" fill="#cdd6f4">usbsys.device</text>
+<text x="196" y="378" fill="#a6adc8">53.22</text>
+<text x="262" y="378" fill="#cdd6f4" font-weight="bold">53.31</text>
+<rect x="330" y="367" width="36" height="14" rx="0" fill="#94e2d5" stroke="#94e2d5" stroke-width="1.2" fill-opacity="0.45"/>
+<text x="372" y="378" fill="#94e2d5" font-size="11">9</text>
+<text x="40" y="402" fill="#cdd6f4">ehci.usbhcd</text>
+<text x="196" y="402" fill="#a6adc8">53.26</text>
+<text x="262" y="402" fill="#cdd6f4" font-weight="bold">53.42</text>
+<rect x="330" y="391" width="64" height="14" rx="0" fill="#94e2d5" stroke="#94e2d5" stroke-width="1.2" fill-opacity="0.45"/>
+<text x="400" y="402" fill="#94e2d5" font-size="11">16</text>
+<text x="40" y="426" fill="#cdd6f4">ohci.usbhcd</text>
+<text x="196" y="426" fill="#a6adc8">53.22</text>
+<text x="262" y="426" fill="#cdd6f4" font-weight="bold">53.24</text>
+<rect x="330" y="415" width="8" height="14" rx="0" fill="#94e2d5" stroke="#94e2d5" stroke-width="1.2" fill-opacity="0.45"/>
+<text x="344" y="426" fill="#94e2d5" font-size="11">2</text>
+<text x="40" y="450" fill="#cdd6f4">uhci.usbhcd</text>
+<text x="196" y="450" fill="#a6adc8">53.15</text>
+<text x="262" y="450" fill="#cdd6f4" font-weight="bold">53.16</text>
+<rect x="330" y="439" width="4" height="14" rx="0" fill="#94e2d5" stroke="#94e2d5" stroke-width="1.2" fill-opacity="0.45"/>
+<text x="340" y="450" fill="#94e2d5" font-size="11">1</text>
+<text x="40" y="474" fill="#cdd6f4">hub.usbfd</text>
+<text x="196" y="474" fill="#a6adc8">53.11</text>
+<text x="262" y="474" fill="#cdd6f4" font-weight="bold">53.20</text>
+<rect x="330" y="463" width="36" height="14" rx="0" fill="#94e2d5" stroke="#94e2d5" stroke-width="1.2" fill-opacity="0.45"/>
+<text x="372" y="474" fill="#94e2d5" font-size="11">9</text>
+<text x="40" y="498" fill="#cdd6f4">hid.usbfd</text>
+<text x="196" y="498" fill="#a6adc8">53.14</text>
+<text x="262" y="498" fill="#cdd6f4" font-weight="bold">53.23</text>
+<rect x="330" y="487" width="36" height="14" rx="0" fill="#94e2d5" stroke="#94e2d5" stroke-width="1.2" fill-opacity="0.45"/>
+<text x="372" y="498" fill="#94e2d5" font-size="11">9</text>
+<text x="40" y="522" fill="#cdd6f4">massstorage.usbfd</text>
+<text x="196" y="522" fill="#a6adc8">53.84</text>
+<text x="262" y="522" fill="#cdd6f4" font-weight="bold">53.86</text>
+<rect x="330" y="511" width="8" height="14" rx="0" fill="#94e2d5" stroke="#94e2d5" stroke-width="1.2" fill-opacity="0.45"/>
+<text x="344" y="522" fill="#94e2d5" font-size="11">2</text>
+<text x="30" y="552" fill="#fab387" font-weight="bold">Network</text>
+<text x="40" y="576" fill="#cdd6f4">bsdsocket.library</text>
+<text x="196" y="576" fill="#a6adc8">4.307</text>
+<text x="262" y="576" fill="#cdd6f4" font-weight="bold">4.370</text>
+<rect x="330" y="565" width="252" height="14" rx="0" fill="#fab387" stroke="#fab387" stroke-width="1.2" fill-opacity="0.45"/>
+<text x="588" y="576" fill="#fab387" font-size="11">63</text>
+<text x="40" y="600" fill="#cdd6f4">rtl8139.device</text>
+<text x="196" y="600" fill="#a6adc8">53.6</text>
+<text x="262" y="600" fill="#cdd6f4" font-weight="bold">53.11</text>
+<rect x="330" y="589" width="20" height="14" rx="0" fill="#fab387" stroke="#fab387" stroke-width="1.2" fill-opacity="0.45"/>
+<text x="356" y="600" fill="#fab387" font-size="11">5</text>
+<text x="40" y="624" fill="#cdd6f4">rtl8169.device</text>
+<text x="196" y="624" fill="#a6adc8">53.6</text>
+<text x="262" y="624" fill="#cdd6f4" font-weight="bold">53.9</text>
+<rect x="330" y="613" width="12" height="14" rx="0" fill="#fab387" stroke="#fab387" stroke-width="1.2" fill-opacity="0.45"/>
+<text x="348" y="624" fill="#fab387" font-size="11">3</text>
+<text x="642" y="70" fill="#cdd6f4" font-weight="bold" font-size="13">not in the update</text>
+<text x="882" y="70" fill="#a6adc8">stays at</text>
+<text x="642" y="110" fill="#cdd6f4" font-size="11">ram-handler</text>
+<text x="882" y="110" fill="#a6adc8" font-size="11">54.24</text>
+<text x="654" y="126" fill="#f38ba8" font-size="11">open defects: F1, F9</text>
+<text x="642" y="152" fill="#cdd6f4" font-size="11">con-handler</text>
+<text x="882" y="152" fill="#a6adc8" font-size="11">53.82</text>
+<text x="642" y="178" fill="#cdd6f4" font-size="11">PCIGraphics.card, ATIRadeon.chip</text>
+<text x="882" y="178" fill="#a6adc8" font-size="11">53.18, 53.29</text>
+<text x="654" y="194" fill="#f38ba8" font-size="11">open defects: G1 to G3</text>
+<text x="642" y="220" fill="#cdd6f4" font-size="11">locale.library</text>
+<text x="882" y="220" fill="#a6adc8" font-size="11">54.2</text>
+<text x="654" y="236" fill="#f38ba8" font-size="11">open defects: I2</text>
+<text x="642" y="262" fill="#cdd6f4" font-size="11">input.device, keyboard.device</text>
+<text x="882" y="262" fill="#a6adc8" font-size="11">53.6, 53.12</text>
+<text x="654" y="278" fill="#f38ba8" font-size="11">open defects: I1, I4</text>
+<text x="642" y="304" fill="#cdd6f4" font-size="11">Generic_Mouse.driver</text>
+<text x="882" y="304" fill="#a6adc8" font-size="11">52.1</text>
+<text x="654" y="320" fill="#f38ba8" font-size="11">open defects: I3</text>
+<text x="642" y="346" fill="#cdd6f4" font-size="11">mounter.library, diskio.library,</text>
+<text x="882" y="346" fill="#a6adc8" font-size="11">FE U2</text>
+<text x="642" y="362" fill="#cdd6f4" font-size="11">SATA and IDE drivers,</text>
+<text x="882" y="362" fill="#a6adc8" font-size="11">or older</text>
+<text x="642" y="378" fill="#cdd6f4" font-size="11">all disk file systems</text>
+<text x="882" y="378" fill="#a6adc8" font-size="11"></text>
+<text x="654" y="394" fill="#f38ba8" font-size="11">open defects: F3, F4</text>
+<text x="642" y="420" fill="#cdd6f4" font-size="11">Warp3D, MiniGL</text>
+<text x="882" y="420" fill="#a6adc8" font-size="11">FE U1, FE U2</text>
+<text x="30" y="674" fill="#a6adc8" font-size="11">A bar counts revision numbers, for example 54.30 to 54.57 = 27. It says how often</text>
+<text x="30" y="689" fill="#a6adc8" font-size="11">a module was built, not how much code changed. Before: full archive of FE Update 2</text>
+<text x="30" y="704" fill="#a6adc8" font-size="11">with Hotfix; bsdsocket.library: the 4.307 of 2012.</text>
+</svg>

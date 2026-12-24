@@ -1,0 +1,87 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 980 751" font-family="'Menlo','Consolas','Courier New',monospace" font-size="12">
+<title>Anatomy of a crash report in the debug output</title>
+<desc>The blocks of a crash report in the order in which they appear. The kernel prints a short dump at once: the suspending line, the trap type with DSISR and DAR, and a temporary stack trace. The reaper task then prints the full report: name of the process, a verbose description that can be wrong, the registers, the disassembly of the crash site, the registers pointing to code with the ip and lr lines, the stack trace, and the state of the stack. Each block is linked to the step of the guide that reads it.</desc>
+<defs>
+<marker id="a7f849c" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#7f849c"/></marker>
+<marker id="af38ba8" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#f38ba8"/></marker>
+</defs>
+<rect x="0" y="0" width="980" height="751" rx="6" fill="#1e1e2e"/>
+<text x="490" y="28" fill="#cdd6f4" text-anchor="middle" font-size="15" font-weight="bold">One crash, two reports: which block answers which question</text>
+<rect x="30" y="58" width="6" height="16" rx="0" fill="#f9e2af" fill-opacity="1" stroke="#f9e2af" stroke-width="1.5"/>
+<text x="44" y="71" fill="#cdd6f4" font-size="13" font-weight="bold">Kernel, at the moment of the exception: short dump</text>
+<rect x="30" y="82" width="440" height="42" rx="3" fill="#f9e2af" fill-opacity="0.12" stroke="#f9e2af" stroke-width="1.5"/>
+<text x="40" y="100" fill="#cdd6f4" font-size="11">[HAL_SuspendTaskWithUpdate] Suspending 0x5999F940 with</text>
+<text x="40" y="115" fill="#cdd6f4" font-size="11">  state=2, DAR=0x0000000E, at IP=0x7FC1BB78, LR=0x7FC1BBA4</text>
+<polyline points="472,103 502,103" fill="none" stroke="#7f849c" stroke-width="1.5" marker-end="url(#a7f849c)"/>
+<text x="510" y="100" fill="#cdd6f4" font-weight="bold">Step 2: DAR, IP and LR in one line</text>
+<text x="510" y="115" fill="#a6adc8" font-size="11">printed by the debug kernel only</text>
+<rect x="30" y="132" width="440" height="57" rx="3" fill="#f9e2af" fill-opacity="0.12" stroke="#f9e2af" stroke-width="1.5"/>
+<text x="40" y="150" fill="#cdd6f4" font-size="11">Trap type: DSI exception</text>
+<text x="40" y="165" fill="#cdd6f4" font-size="11">Machine State (verbose): [Critical Ints on] [ExtInt on] ...</text>
+<text x="40" y="180" fill="#cdd6f4" font-size="11">DSISR: 00000000  DAR: 0000000E</text>
+<polyline points="472,160.5 502,160.5" fill="none" stroke="#7f849c" stroke-width="1.5" marker-end="url(#a7f849c)"/>
+<text x="510" y="150" fill="#cdd6f4" font-weight="bold">Step 2: what happened</text>
+<text x="510" y="165" fill="#a6adc8" font-size="11">DSI: DAR is the address that was accessed</text>
+<text x="510" y="180" fill="#a6adc8" font-size="11">ISI: IP is the wrong jump target</text>
+<rect x="30" y="197" width="440" height="57" rx="3" fill="#f9e2af" fill-opacity="0.12" stroke="#f9e2af" stroke-width="1.5"/>
+<text x="40" y="215" fill="#cdd6f4" font-size="11">Temporary stack trace:</text>
+<text x="40" y="230" fill="#cdd6f4" font-size="11">#0: 0x7FC1BB78</text>
+<text x="40" y="245" fill="#cdd6f4" font-size="11">#1: 0x7FBEF818</text>
+<polyline points="472,225.5 502,225.5" fill="none" stroke="#7f849c" stroke-width="1.5" marker-end="url(#a7f849c)"/>
+<text x="510" y="215" fill="#cdd6f4" font-weight="bold">Step 5: the callers, as raw addresses</text>
+<text x="510" y="230" fill="#a6adc8" font-size="11">debug kernel; can hold the caller</text>
+<text x="510" y="245" fill="#a6adc8" font-size="11">that the full stack trace leaves out</text>
+<rect x="30" y="268" width="6" height="16" rx="0" fill="#89b4fa" fill-opacity="1" stroke="#89b4fa" stroke-width="1.5"/>
+<text x="44" y="281" fill="#cdd6f4" font-size="13" font-weight="bold">Kernel process reaper.task, afterwards: full report</text>
+<rect x="30" y="292" width="440" height="42" rx="3" fill="#89b4fa" fill-opacity="0.12" stroke="#89b4fa" stroke-width="1.5"/>
+<text x="40" y="310" fill="#cdd6f4" font-size="11">Crashed process: C:ping</text>
+<polyline points="472,313 502,313" fill="none" stroke="#7f849c" stroke-width="1.5" marker-end="url(#a7f849c)"/>
+<text x="510" y="310" fill="#cdd6f4" font-weight="bold">Name of the command</text>
+<text x="510" y="325" fill="#a6adc8" font-size="11">the kernel lines above say "Background CLI"</text>
+<rect x="30" y="342" width="440" height="57" rx="3" fill="#89b4fa" fill-opacity="0.12" stroke="#89b4fa" stroke-width="1.5"/>
+<text x="40" y="360" fill="#cdd6f4" font-size="11">DSI verbose error description: Page not found ...</text>
+<text x="40" y="375" fill="#cdd6f4" font-size="11">Access was a load operation</text>
+<polyline points="472,370.5 502,370.5" fill="none" stroke="#f38ba8" stroke-width="1.5" marker-end="url(#af38ba8)"/>
+<text x="510" y="360" fill="#f38ba8" font-weight="bold">Step 3: do not trust this text</text>
+<text x="510" y="375" fill="#f38ba8" font-size="11">53.89 calls every store a load;</text>
+<text x="510" y="390" fill="#f38ba8" font-size="11">two reasons can be printed at once (K5)</text>
+<rect x="30" y="407" width="440" height="57" rx="3" fill="#89b4fa" fill-opacity="0.12" stroke="#89b4fa" stroke-width="1.5"/>
+<text x="40" y="425" fill="#cdd6f4" font-size="11"> 0: ........ ........ ........ ........  (r0 to r7)</text>
+<text x="40" y="440" fill="#cdd6f4" font-size="11"> 8: ........ 00000012 ........ ........  (r8 to r15)</text>
+<text x="40" y="455" fill="#cdd6f4" font-size="11">CR: ...  XER: ...  CTR: ...  LR: 7FC1BBA4</text>
+<polyline points="472,435.5 502,435.5" fill="none" stroke="#7f849c" stroke-width="1.5" marker-end="url(#a7f849c)"/>
+<text x="510" y="425" fill="#cdd6f4" font-weight="bold">Step 3: registers, rows of eight</text>
+<text x="510" y="440" fill="#a6adc8" font-size="11">r1 stack pointer, r3 to r10 arguments,</text>
+<text x="510" y="455" fill="#a6adc8" font-size="11">r14 to r31 often variables of a caller</text>
+<rect x="30" y="472" width="440" height="57" rx="3" fill="#89b4fa" fill-opacity="0.12" stroke="#89b4fa" stroke-width="1.5"/>
+<text x="40" y="490" fill="#cdd6f4" font-size="11">Disassembly of crash site:</text>
+<text x="40" y="505" fill="#cdd6f4" font-size="11"> 7FC1BB74: 813F001C   lwz   r9,28(r31)</text>
+<text x="40" y="520" fill="#cdd6f4" font-size="11">&gt;7FC1BB78: 8169FFFC   lwz   r11,-4(r9)</text>
+<polyline points="472,500.5 502,500.5" fill="none" stroke="#f38ba8" stroke-width="1.5" marker-end="url(#af38ba8)"/>
+<text x="510" y="490" fill="#cdd6f4" font-weight="bold">Step 3: the instruction that failed</text>
+<text x="510" y="505" fill="#a6adc8" font-size="11">the line with "&gt;"; decide load or store here</text>
+<text x="510" y="520" fill="#f38ba8" font-size="11">53.89 ends here if ip is unreadable (K6)</text>
+<rect x="30" y="537" width="440" height="57" rx="3" fill="#89b4fa" fill-opacity="0.12" stroke="#89b4fa" stroke-width="1.5"/>
+<text x="40" y="555" fill="#cdd6f4" font-size="11">Registers pointing to code:</text>
+<text x="40" y="570" fill="#cdd6f4" font-size="11">ip : module LIBS:bsdsocket.library at 0x7FC1BB78</text>
+<text x="40" y="585" fill="#cdd6f4" font-size="11">     (section 5 @ 0x40B54)</text>
+<polyline points="472,565.5 502,565.5" fill="none" stroke="#f38ba8" stroke-width="1.5" marker-end="url(#af38ba8)"/>
+<text x="510" y="555" fill="#cdd6f4" font-weight="bold">Step 4: module, section, offset</text>
+<text x="510" y="570" fill="#a6adc8" font-size="11">the offset is too small by 4 or 0x24</text>
+<text x="510" y="585" fill="#f38ba8" font-size="11">the report ends here after a bad free (K2)</text>
+<rect x="30" y="602" width="440" height="57" rx="3" fill="#89b4fa" fill-opacity="0.12" stroke="#89b4fa" stroke-width="1.5"/>
+<text x="40" y="620" fill="#cdd6f4" font-size="11">Stack trace:</text>
+<text x="40" y="635" fill="#cdd6f4" font-size="11">(0x55C3F930) module LIBS:bsdsocket.library at 0x7FC1BB78</text>
+<text x="40" y="650" fill="#cdd6f4" font-size="11">(0x55C3FBC0) module C:ping at 0x7F6FA0BC (section 5 @ ...</text>
+<polyline points="472,630.5 502,630.5" fill="none" stroke="#7f849c" stroke-width="1.5" marker-end="url(#a7f849c)"/>
+<text x="510" y="620" fill="#cdd6f4" font-weight="bold">Step 5: how it got there</text>
+<text x="510" y="635" fill="#a6adc8" font-size="11">line 1 is ip, line 2 is LR; start with</text>
+<text x="510" y="650" fill="#a6adc8" font-size="11">the first line that names your program</text>
+<rect x="30" y="667" width="440" height="42" rx="3" fill="#89b4fa" fill-opacity="0.12" stroke="#89b4fa" stroke-width="1.5"/>
+<text x="40" y="685" fill="#cdd6f4" font-size="11">Stack pointer (0x55C3F930) is inside bounds</text>
+<text x="40" y="700" fill="#cdd6f4" font-size="11">Redzone is OK (4)</text>
+<polyline points="472,688 502,688" fill="none" stroke="#7f849c" stroke-width="1.5" marker-end="url(#a7f849c)"/>
+<text x="510" y="685" fill="#cdd6f4" font-weight="bold">Step 6: the stack</text>
+<text x="510" y="700" fill="#a6adc8" font-size="11">true for the moment of the crash only</text>
+<text x="30" y="737" fill="#a6adc8" font-size="11">Lines shortened. Order as printed by the debug kernel 53.89; the register and stack lines come from the crash of C:ping.</text>
+</svg>

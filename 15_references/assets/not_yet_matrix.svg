@@ -1,0 +1,133 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 586" font-family="'Menlo','Consolas','Courier New',monospace" font-size="12">
+<title>State of twelve SDK 54.25 methods on FE Update 1, 2 and 3</title>
+<desc>Matrix: rows are methods that SDK 54.25 declares, columns the systems FE Update 1 (exec 53.89, dos 53.158), FE Update 2 with Hotfix (exec 54.30, dos 54.112) and FE Update 3 (exec 54.57, dos 54.136). Six groups are missing behind the end of the interface on FE Update 1, five are stubs and one slot holds another function; FE Update 2 fills most, but SubLock and RelativePath are missing there; FE Update 3 fills all. The last column names the test that tells: interface size or library version.</desc>
+<defs><marker id="acdd6f4" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#cdd6f4"/></marker><marker id="aa6adc8" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#a6adc8"/></marker><marker id="af9e2af" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#f9e2af"/></marker><marker id="aa6e3a1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#a6e3a1"/></marker><marker id="af38ba8" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#f38ba8"/></marker><marker id="a89b4fa" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#89b4fa"/></marker><marker id="a89dceb" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#89dceb"/></marker><marker id="acba6f7" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#cba6f7"/></marker><marker id="afab387" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#fab387"/></marker><marker id="a94e2d5" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#94e2d5"/></marker><marker id="a7f849c" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#7f849c"/></marker></defs>
+<rect x="0" y="0" width="1000" height="586" rx="6" fill="#1e1e2e"/>
+<text x="500" y="28" fill="#cdd6f4" text-anchor="middle" font-weight="bold" font-size="15">The same call on three systems</text>
+<rect x="16" y="44" width="968" height="526" rx="5" fill="#313244"/>
+<text x="496" y="66" fill="#cdd6f4" text-anchor="middle" font-weight="bold">FE Update 1</text>
+<text x="496" y="82" fill="#a6adc8" text-anchor="middle" font-size="11">exec 53.89</text>
+<text x="496" y="96" fill="#a6adc8" text-anchor="middle" font-size="11">dos 53.158</text>
+<text x="632" y="66" fill="#cdd6f4" text-anchor="middle" font-weight="bold">FE Update 2</text>
+<text x="632" y="82" fill="#a6adc8" text-anchor="middle" font-size="11">exec 54.30</text>
+<text x="632" y="96" fill="#a6adc8" text-anchor="middle" font-size="11">dos 54.112</text>
+<text x="768" y="66" fill="#cdd6f4" text-anchor="middle" font-weight="bold">FE Update 3</text>
+<text x="768" y="82" fill="#a6adc8" text-anchor="middle" font-size="11">exec 54.57</text>
+<text x="768" y="96" fill="#a6adc8" text-anchor="middle" font-size="11">dos 54.136</text>
+<text x="30" y="74" fill="#cdd6f4" font-weight="bold">method of SDK 54.25</text>
+<text x="852" y="74" fill="#cdd6f4" font-weight="bold">test that tells</text>
+<text x="30" y="129" fill="#a6adc8">IExec</text>
+<text x="112" y="129" fill="#cdd6f4">GetSystemInfo()</text>
+<rect x="432" y="113" width="128" height="26" rx="4" fill="#f38ba8" stroke="#f38ba8" stroke-width="1.2" fill-opacity="0.18"/>
+<text x="496" y="129.96" fill="#f38ba8" text-anchor="middle" font-size="11">missing</text>
+<rect x="568" y="113" width="128" height="26" rx="4" fill="#a6e3a1" stroke="#a6e3a1" stroke-width="1.2" fill-opacity="0.18"/>
+<text x="632" y="129.96" fill="#a6e3a1" text-anchor="middle" font-size="11">slot filled</text>
+<rect x="704" y="113" width="128" height="26" rx="4" fill="#a6e3a1" stroke="#a6e3a1" stroke-width="1.2" fill-opacity="0.18"/>
+<text x="768" y="129.96" fill="#a6e3a1" text-anchor="middle" font-size="11">slot filled</text>
+<text x="852" y="129" fill="#89b4fa">size or version</text>
+<text x="30" y="161" fill="#a6adc8">IExec</text>
+<text x="112" y="161" fill="#cdd6f4">FindResidentTagList()</text>
+<rect x="432" y="145" width="128" height="26" rx="4" fill="#f38ba8" stroke="#f38ba8" stroke-width="1.2" fill-opacity="0.18"/>
+<text x="496" y="161.96" fill="#f38ba8" text-anchor="middle" font-size="11">missing</text>
+<rect x="568" y="145" width="128" height="26" rx="4" fill="#a6e3a1" stroke="#a6e3a1" stroke-width="1.2" fill-opacity="0.18"/>
+<text x="632" y="161.96" fill="#a6e3a1" text-anchor="middle" font-size="11">slot filled</text>
+<rect x="704" y="145" width="128" height="26" rx="4" fill="#a6e3a1" stroke="#a6e3a1" stroke-width="1.2" fill-opacity="0.18"/>
+<text x="768" y="161.96" fill="#a6e3a1" text-anchor="middle" font-size="11">slot filled</text>
+<text x="852" y="161" fill="#89b4fa">size</text>
+<text x="30" y="193" fill="#a6adc8">IExec</text>
+<text x="112" y="193" fill="#cdd6f4">SetTaskAffinity()</text>
+<rect x="432" y="177" width="128" height="26" rx="4" fill="#f38ba8" stroke="#f38ba8" stroke-width="1.2" fill-opacity="0.18"/>
+<text x="496" y="193.96" fill="#f38ba8" text-anchor="middle" font-size="11">missing</text>
+<rect x="568" y="177" width="128" height="26" rx="4" fill="#f38ba8" stroke="#f38ba8" stroke-width="1.2" fill-opacity="0.18"/>
+<text x="632" y="193.96" fill="#f38ba8" text-anchor="middle" font-size="11">missing</text>
+<rect x="704" y="177" width="128" height="26" rx="4" fill="#a6e3a1" stroke="#a6e3a1" stroke-width="1.2" fill-opacity="0.18"/>
+<text x="768" y="193.96" fill="#a6e3a1" text-anchor="middle" font-size="11">slot filled</text>
+<text x="852" y="193" fill="#89b4fa">size or version</text>
+<text x="30" y="225" fill="#a6adc8">IUtility</text>
+<text x="112" y="225" fill="#cdd6f4">SortList(), SortMinList()</text>
+<rect x="432" y="209" width="128" height="26" rx="4" fill="#f38ba8" stroke="#f38ba8" stroke-width="1.2" fill-opacity="0.18"/>
+<text x="496" y="225.96" fill="#f38ba8" text-anchor="middle" font-size="11">missing</text>
+<rect x="568" y="209" width="128" height="26" rx="4" fill="#a6e3a1" stroke="#a6e3a1" stroke-width="1.2" fill-opacity="0.18"/>
+<text x="632" y="225.96" fill="#a6e3a1" text-anchor="middle" font-size="11">slot filled</text>
+<rect x="704" y="209" width="128" height="26" rx="4" fill="#a6e3a1" stroke="#a6e3a1" stroke-width="1.2" fill-opacity="0.18"/>
+<text x="768" y="225.96" fill="#a6e3a1" text-anchor="middle" font-size="11">slot filled</text>
+<text x="852" y="225" fill="#89b4fa">size or version</text>
+<text x="30" y="257" fill="#a6adc8">IGraphics</text>
+<text x="112" y="257" fill="#cdd6f4">SetRastColor()</text>
+<rect x="432" y="241" width="128" height="26" rx="4" fill="#f38ba8" stroke="#f38ba8" stroke-width="1.2" fill-opacity="0.18"/>
+<text x="496" y="257.96" fill="#f38ba8" text-anchor="middle" font-size="11">missing</text>
+<rect x="568" y="241" width="128" height="26" rx="4" fill="#a6e3a1" stroke="#a6e3a1" stroke-width="1.2" fill-opacity="0.18"/>
+<text x="632" y="257.96" fill="#a6e3a1" text-anchor="middle" font-size="11">slot filled</text>
+<rect x="704" y="241" width="128" height="26" rx="4" fill="#a6e3a1" stroke="#a6e3a1" stroke-width="1.2" fill-opacity="0.18"/>
+<text x="768" y="257.96" fill="#a6e3a1" text-anchor="middle" font-size="11">slot filled</text>
+<text x="852" y="257" fill="#89b4fa">size</text>
+<text x="30" y="289" fill="#a6adc8">IDOS</text>
+<text x="112" y="289" fill="#cdd6f4">HexToLongLong(), StrToLongLong()</text>
+<rect x="432" y="273" width="128" height="26" rx="4" fill="#f38ba8" stroke="#f38ba8" stroke-width="1.2" fill-opacity="0.18"/>
+<text x="496" y="289.96" fill="#f38ba8" text-anchor="middle" font-size="11">missing</text>
+<rect x="568" y="273" width="128" height="26" rx="4" fill="#f38ba8" stroke="#f38ba8" stroke-width="1.2" fill-opacity="0.18"/>
+<text x="632" y="289.96" fill="#f38ba8" text-anchor="middle" font-size="11">missing</text>
+<rect x="704" y="273" width="128" height="26" rx="4" fill="#a6e3a1" stroke="#a6e3a1" stroke-width="1.2" fill-opacity="0.18"/>
+<text x="768" y="289.96" fill="#a6e3a1" text-anchor="middle" font-size="11">slot filled</text>
+<text x="852" y="289" fill="#89b4fa">size or version</text>
+<text x="30" y="321" fill="#a6adc8">IDOS</text>
+<text x="112" y="321" fill="#cdd6f4">DoPkt64()</text>
+<rect x="432" y="305" width="128" height="26" rx="4" fill="#f9e2af" stroke="#f9e2af" stroke-width="1.2" fill-opacity="0.18"/>
+<text x="496" y="321.96" fill="#f9e2af" text-anchor="middle" font-size="11">stub: alert</text>
+<rect x="568" y="305" width="128" height="26" rx="4" fill="#a6e3a1" stroke="#a6e3a1" stroke-width="1.2" fill-opacity="0.18"/>
+<text x="632" y="321.96" fill="#a6e3a1" text-anchor="middle" font-size="11">slot filled</text>
+<rect x="704" y="305" width="128" height="26" rx="4" fill="#a6e3a1" stroke="#a6e3a1" stroke-width="1.2" fill-opacity="0.18"/>
+<text x="768" y="321.96" fill="#a6e3a1" text-anchor="middle" font-size="11">slot filled</text>
+<text x="852" y="321" fill="#cba6f7">version</text>
+<text x="30" y="353" fill="#a6adc8">IDOS</text>
+<text x="112" y="353" fill="#cdd6f4">AsyncIO()</text>
+<rect x="432" y="337" width="128" height="26" rx="4" fill="#f9e2af" stroke="#f9e2af" stroke-width="1.2" fill-opacity="0.18"/>
+<text x="496" y="353.96" fill="#f9e2af" text-anchor="middle" font-size="11">stub: alert</text>
+<rect x="568" y="337" width="128" height="26" rx="4" fill="#a6e3a1" stroke="#a6e3a1" stroke-width="1.2" fill-opacity="0.18"/>
+<text x="632" y="353.96" fill="#a6e3a1" text-anchor="middle" font-size="11">slot filled</text>
+<rect x="704" y="337" width="128" height="26" rx="4" fill="#a6e3a1" stroke="#a6e3a1" stroke-width="1.2" fill-opacity="0.18"/>
+<text x="768" y="353.96" fill="#a6e3a1" text-anchor="middle" font-size="11">slot filled</text>
+<text x="852" y="353" fill="#cba6f7">version</text>
+<text x="30" y="385" fill="#a6adc8">IDOS</text>
+<text x="112" y="385" fill="#cdd6f4">WaitForChildExit(), CheckForChildExit()</text>
+<rect x="432" y="369" width="128" height="26" rx="4" fill="#f9e2af" stroke="#f9e2af" stroke-width="1.2" fill-opacity="0.18"/>
+<text x="496" y="385.96" fill="#f9e2af" text-anchor="middle" font-size="11">stub: alert</text>
+<rect x="568" y="369" width="128" height="26" rx="4" fill="#94e2d5" stroke="#94e2d5" stroke-width="1.2" fill-opacity="0.18"/>
+<text x="632" y="385.96" fill="#94e2d5" text-anchor="middle" font-size="11">filled, with a gap</text>
+<rect x="704" y="369" width="128" height="26" rx="4" fill="#a6e3a1" stroke="#a6e3a1" stroke-width="1.2" fill-opacity="0.18"/>
+<text x="768" y="385.96" fill="#a6e3a1" text-anchor="middle" font-size="11">slot filled</text>
+<text x="852" y="385" fill="#cba6f7">version</text>
+<text x="30" y="417" fill="#a6adc8">IDOS</text>
+<text x="112" y="417" fill="#cdd6f4">GetContext() to SetChildPID()</text>
+<rect x="432" y="401" width="128" height="26" rx="4" fill="#f9e2af" stroke="#f9e2af" stroke-width="1.2" fill-opacity="0.18"/>
+<text x="496" y="417.96" fill="#f9e2af" text-anchor="middle" font-size="11">stub: alert</text>
+<rect x="568" y="401" width="128" height="26" rx="4" fill="#f9e2af" stroke="#f9e2af" stroke-width="1.2" fill-opacity="0.18"/>
+<text x="632" y="417.96" fill="#f9e2af" text-anchor="middle" font-size="11">stub: returns 0</text>
+<rect x="704" y="401" width="128" height="26" rx="4" fill="#a6e3a1" stroke="#a6e3a1" stroke-width="1.2" fill-opacity="0.18"/>
+<text x="768" y="417.96" fill="#a6e3a1" text-anchor="middle" font-size="11">slot filled</text>
+<text x="852" y="417" fill="#cba6f7">version</text>
+<text x="30" y="449" fill="#a6adc8">IDOS</text>
+<text x="112" y="449" fill="#cdd6f4">SubLock(), RelativePath()</text>
+<rect x="432" y="433" width="128" height="26" rx="4" fill="#f9e2af" stroke="#f9e2af" stroke-width="1.2" fill-opacity="0.18"/>
+<text x="496" y="449.96" fill="#f9e2af" text-anchor="middle" font-size="11">stub: alert</text>
+<rect x="568" y="433" width="128" height="26" rx="4" fill="#f38ba8" stroke="#f38ba8" stroke-width="1.2" fill-opacity="0.18"/>
+<text x="632" y="449.96" fill="#f38ba8" text-anchor="middle" font-size="11">missing</text>
+<rect x="704" y="433" width="128" height="26" rx="4" fill="#a6e3a1" stroke="#a6e3a1" stroke-width="1.2" fill-opacity="0.18"/>
+<text x="768" y="449.96" fill="#a6e3a1" text-anchor="middle" font-size="11">slot filled</text>
+<text x="852" y="449" fill="#cba6f7">version</text>
+<text x="30" y="481" fill="#a6adc8">IDOS</text>
+<text x="112" y="481" fill="#cdd6f4">DupCmdPathList()</text>
+<rect x="432" y="465" width="128" height="26" rx="4" fill="#f38ba8" stroke="#f38ba8" stroke-width="1.2" fill-opacity="0.18"/>
+<text x="496" y="481.96" fill="#f38ba8" text-anchor="middle" font-size="11">other function</text>
+<rect x="568" y="465" width="128" height="26" rx="4" fill="#a6e3a1" stroke="#a6e3a1" stroke-width="1.2" fill-opacity="0.18"/>
+<text x="632" y="481.96" fill="#a6e3a1" text-anchor="middle" font-size="11">slot filled</text>
+<rect x="704" y="465" width="128" height="26" rx="4" fill="#a6e3a1" stroke="#a6e3a1" stroke-width="1.2" fill-opacity="0.18"/>
+<text x="768" y="481.96" fill="#a6e3a1" text-anchor="middle" font-size="11">slot filled</text>
+<text x="852" y="481" fill="#cba6f7">version</text>
+<rect x="30" y="506" width="12" height="12" rx="2" fill="#f38ba8" stroke="#f38ba8" stroke-width="1.2" fill-opacity="0.3"/>
+<text x="50" y="516" fill="#a6adc8">missing: behind the end of the interface, a call jumps to whatever lies there</text>
+<rect x="30" y="524" width="12" height="12" rx="2" fill="#f9e2af" stroke="#f9e2af" stroke-width="1.2" fill-opacity="0.3"/>
+<text x="50" y="534" fill="#a6adc8">stub: the slot exists and does nothing; a size test says "yes" and is wrong</text>
+<rect x="30" y="542" width="12" height="12" rx="2" fill="#a6e3a1" stroke="#a6e3a1" stroke-width="1.2" fill-opacity="0.3"/>
+<text x="50" y="552" fill="#a6adc8">slot filled: a function of its own; that does not prove that it works</text>
+</svg>

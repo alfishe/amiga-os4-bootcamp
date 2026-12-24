@@ -1,0 +1,85 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 636" font-family="'Menlo','Consolas','Courier New',monospace" font-size="12">
+<title>Effective addresses of the X5000 as U-Boot hands them over and as the kernel uses them</title>
+<desc>Left: the map of U-Boot with main memory one to one below 0x80000000 and windows for three PCIe controllers, local bus, DCSR, portals, I/O space and CCSR. Right: the kernel divides low memory into page table, Kickstart, heap and executable memory, reuses 0xE0000000 as kernel heap and maps nothing for PCIe 3, DCSR and the portals.</desc>
+<defs><marker id="m0" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="#a6adc8"/></marker></defs>
+<rect x="0" y="0" width="960" height="636" rx="6" fill="#1e1e2e"/>
+<text x="480" y="28" fill="#cdd6f4" font-size="15" text-anchor="middle" font-weight="bold">One address space, two owners: the map before and after the kernel starts</text>
+<text x="315" y="62" fill="#f9e2af" font-size="13" text-anchor="middle" font-weight="bold">U-Boot hands over</text>
+<text x="315" y="79" fill="#a6adc8" font-size="11" text-anchor="middle">to amigaboot and the kernel</text>
+<text x="730" y="62" fill="#a6e3a1" font-size="13" text-anchor="middle" font-weight="bold">Kernel at run time</text>
+<text x="730" y="79" fill="#a6adc8" font-size="11" text-anchor="middle">exec 53.89, emulated board</text>
+<text x="20" y="79" fill="#a6adc8" font-size="11">EA from</text>
+<text x="20" y="114" fill="#a6adc8" font-size="12">0x00000000</text>
+<rect x="520" y="92" width="420" height="34" rx="4" fill="#1e1e2e" stroke="#f38ba8" stroke-width="1" stroke-dasharray="4,3"/>
+<text x="730" y="113.32" fill="#f38ba8" font-size="12" text-anchor="middle">page 0 to 2: not mapped</text>
+<line x1="484" y1="109" x2="514" y2="109" stroke="#a6adc8" stroke-width="1.2" marker-end="url(#m0)"/>
+<text x="20" y="152" fill="#a6adc8" font-size="12">0x01000000</text>
+<rect x="520" y="130" width="420" height="34" rx="4" fill="#45475a" stroke="#a6e3a1" stroke-width="1"/>
+<text x="730" y="151.32" fill="#cdd6f4" font-size="12" text-anchor="middle">page table, 8 MiB</text>
+<line x1="484" y1="147" x2="514" y2="147" stroke="#a6adc8" stroke-width="1.2" marker-end="url(#m0)"/>
+<text x="20" y="190" fill="#a6adc8" font-size="12">0x01800000</text>
+<rect x="520" y="168" width="420" height="34" rx="4" fill="#45475a" stroke="#a6e3a1" stroke-width="1"/>
+<text x="730" y="189.32" fill="#cdd6f4" font-size="12" text-anchor="middle">Kickstart code, constants, data</text>
+<line x1="484" y1="185" x2="514" y2="185" stroke="#a6adc8" stroke-width="1.2" marker-end="url(#m0)"/>
+<text x="20" y="228" fill="#a6adc8" font-size="12">0x10000000</text>
+<rect x="520" y="206" width="420" height="34" rx="4" fill="#45475a" stroke="#a6e3a1" stroke-width="1"/>
+<text x="730" y="227.32" fill="#cdd6f4" font-size="12" text-anchor="middle">heap: pages scattered over RAM</text>
+<line x1="484" y1="223" x2="514" y2="223" stroke="#a6adc8" stroke-width="1.2" marker-end="url(#m0)"/>
+<text x="20" y="266" fill="#a6adc8" font-size="12">0x70000000</text>
+<rect x="520" y="244" width="420" height="34" rx="4" fill="#45475a" stroke="#a6e3a1" stroke-width="1"/>
+<text x="730" y="265.32" fill="#cdd6f4" font-size="12" text-anchor="middle">executable memory: code from disk</text>
+<line x1="484" y1="261" x2="514" y2="261" stroke="#a6adc8" stroke-width="1.2" marker-end="url(#m0)"/>
+<text x="20" y="304" fill="#a6adc8" font-size="12">0x80000000</text>
+<rect x="150" y="282" width="330" height="34" rx="4" fill="#45475a" stroke="#89b4fa" stroke-width="1"/>
+<text x="315" y="303.32" fill="#cdd6f4" font-size="12" text-anchor="middle">PCIe 1 memory, 512 MiB</text>
+<rect x="520" y="282" width="420" height="34" rx="4" fill="#45475a" stroke="#89b4fa" stroke-width="1"/>
+<text x="730" y="303.32" fill="#cdd6f4" font-size="12" text-anchor="middle">PCIe 1 memory window</text>
+<line x1="484" y1="299" x2="514" y2="299" stroke="#a6adc8" stroke-width="1.2" marker-end="url(#m0)"/>
+<text x="20" y="342" fill="#a6adc8" font-size="12">0xA0000000</text>
+<rect x="150" y="320" width="330" height="34" rx="4" fill="#45475a" stroke="#89b4fa" stroke-width="1"/>
+<text x="315" y="341.32" fill="#cdd6f4" font-size="12" text-anchor="middle">PCIe 2 memory, 512 MiB</text>
+<rect x="520" y="320" width="420" height="34" rx="4" fill="#45475a" stroke="#89b4fa" stroke-width="1"/>
+<text x="730" y="341.32" fill="#cdd6f4" font-size="12" text-anchor="middle">PCIe 2 memory window</text>
+<line x1="484" y1="337" x2="514" y2="337" stroke="#a6adc8" stroke-width="1.2" marker-end="url(#m0)"/>
+<text x="20" y="380" fill="#a6adc8" font-size="12">0xC0000000</text>
+<rect x="150" y="358" width="330" height="34" rx="4" fill="#45475a" stroke="#f9e2af" stroke-width="1"/>
+<text x="315" y="379.32" fill="#cdd6f4" font-size="12" text-anchor="middle">PCIe 3 memory, 512 MiB</text>
+<rect x="520" y="358" width="420" height="34" rx="4" fill="#1e1e2e" stroke="#f38ba8" stroke-width="1" stroke-dasharray="4,3"/>
+<text x="730" y="379.32" fill="#f38ba8" font-size="12" text-anchor="middle">nothing mapped</text>
+<line x1="484" y1="375" x2="514" y2="375" stroke="#a6adc8" stroke-width="1.2" marker-end="url(#m0)"/>
+<text x="20" y="418" fill="#a6adc8" font-size="12">0xE0000000</text>
+<rect x="150" y="396" width="330" height="34" rx="4" fill="#45475a" stroke="#f9e2af" stroke-width="1"/>
+<text x="315" y="417.32" fill="#cdd6f4" font-size="12" text-anchor="middle">local bus, chip select 0, 64 KiB</text>
+<rect x="520" y="396" width="420" height="34" rx="4" fill="#45475a" stroke="#a6e3a1" stroke-width="1"/>
+<text x="730" y="417.32" fill="#cdd6f4" font-size="12" text-anchor="middle">kernel heap</text>
+<line x1="484" y1="413" x2="514" y2="413" stroke="#a6adc8" stroke-width="1.2" marker-end="url(#m0)"/>
+<text x="20" y="456" fill="#a6adc8" font-size="12">0xF0000000</text>
+<rect x="150" y="434" width="330" height="34" rx="4" fill="#45475a" stroke="#f9e2af" stroke-width="1"/>
+<text x="315" y="455.32" fill="#cdd6f4" font-size="12" text-anchor="middle">DCSR, 4 MiB</text>
+<rect x="520" y="434" width="420" height="34" rx="4" fill="#1e1e2e" stroke="#f38ba8" stroke-width="1" stroke-dasharray="4,3"/>
+<text x="730" y="455.32" fill="#f38ba8" font-size="12" text-anchor="middle">nothing mapped</text>
+<line x1="484" y1="451" x2="514" y2="451" stroke="#a6adc8" stroke-width="1.2" marker-end="url(#m0)"/>
+<text x="20" y="494" fill="#a6adc8" font-size="12">0xF4000000</text>
+<rect x="150" y="472" width="330" height="34" rx="4" fill="#45475a" stroke="#f9e2af" stroke-width="1"/>
+<text x="315" y="493.32" fill="#cdd6f4" font-size="12" text-anchor="middle">Buffer and Queue Manager portals</text>
+<rect x="520" y="472" width="420" height="34" rx="4" fill="#1e1e2e" stroke="#f38ba8" stroke-width="1" stroke-dasharray="4,3"/>
+<text x="730" y="493.32" fill="#f38ba8" font-size="12" text-anchor="middle">nothing mapped</text>
+<line x1="484" y1="489" x2="514" y2="489" stroke="#a6adc8" stroke-width="1.2" marker-end="url(#m0)"/>
+<text x="20" y="532" fill="#a6adc8" font-size="12">0xF8000000</text>
+<rect x="150" y="510" width="330" height="34" rx="4" fill="#45475a" stroke="#89b4fa" stroke-width="1"/>
+<text x="315" y="531.32" fill="#cdd6f4" font-size="12" text-anchor="middle">PCIe 1, 2, 3 I/O, 3 x 64 KiB</text>
+<rect x="520" y="510" width="420" height="34" rx="4" fill="#45475a" stroke="#89b4fa" stroke-width="1"/>
+<text x="730" y="531.32" fill="#cdd6f4" font-size="12" text-anchor="middle">PCIe 1 and 2 I/O, 2 x 64 KiB</text>
+<line x1="484" y1="527" x2="514" y2="527" stroke="#a6adc8" stroke-width="1.2" marker-end="url(#m0)"/>
+<text x="20" y="570" fill="#a6adc8" font-size="12">0xFE000000</text>
+<rect x="150" y="548" width="330" height="34" rx="4" fill="#45475a" stroke="#89b4fa" stroke-width="1"/>
+<text x="315" y="569.32" fill="#cdd6f4" font-size="12" text-anchor="middle">SoC registers (CCSR), 16 MiB</text>
+<rect x="520" y="548" width="420" height="34" rx="4" fill="#45475a" stroke="#89b4fa" stroke-width="1"/>
+<text x="730" y="569.32" fill="#cdd6f4" font-size="12" text-anchor="middle">SoC registers (CCSR), one TLB1 entry</text>
+<line x1="484" y1="565" x2="514" y2="565" stroke="#a6adc8" stroke-width="1.2" marker-end="url(#m0)"/>
+<rect x="150" y="92" width="330" height="186" rx="4" fill="#45475a" stroke="#f9e2af" stroke-width="1"/>
+<text x="315" y="181.32" fill="#cdd6f4" font-size="12" text-anchor="middle">main memory</text>
+<text x="315" y="197.32" fill="#a6adc8" font-size="12" text-anchor="middle">EA = PA, up to the installed size</text>
+<text x="20" y="602" fill="#cdd6f4" font-size="12">Not to scale: every row has the same height, whatever its size. Low addresses at the top.</text>
+<text x="20" y="619" fill="#cdd6f4" font-size="12">Solid blue: same use on both sides. Yellow to green: the kernel puts the range to a new use.</text>
+</svg>

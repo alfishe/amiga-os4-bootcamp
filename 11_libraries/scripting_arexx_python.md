@@ -100,6 +100,21 @@ A script requests results only after `options results`. Without this line `RESUL
 
 The script waits until you reply. A program that does not look at its port, because it is computing or because a requester is open, stops every script that talks to it.
 
+Four kinds of programs meet at these ports, and all of them exchange the same message:
+
+```mermaid
+flowchart TB
+    PY["Python script:<br/>arexx.dorexx(port, command)"] -->|"dorexx('REXX', line)"| RM["RexxMast: port REXX,<br/>68k interpreter"]
+    C["Program without the class:<br/>LaunchRexxScript()"] --> RM
+    HOST["Your program:<br/>arexx.class, port KBCOUNT"] -->|"AM_EXECUTE:<br/>name of a macro"| RM
+    RM -->|"runs"| AR["ARexx script:<br/>address 'KBCOUNT'"]
+    AR -->|"command as text"| HOST
+    AR -->|"command as text"| PH["Python host:<br/>arexx.Port('KBPY')"]
+    PY -->|"command as text"| HOST
+```
+
+*Only scripts pass through RexxMast. A command goes straight from the sender to the port of the host, which is why a slow interpreter does not slow your commands.*
+
 ---
 
 ## Step 1: Choose Names
@@ -135,6 +150,20 @@ The second argument of your function, the `struct RexxMsg *`, may be NULL. Test 
 ## Step 3: The Event Loop
 
 `AREXX_SigMask` gives a signal mask. Add it to your `Wait()` and call `AM_HANDLEEVENT` when it arrives. In a ReAction program it is one more bit next to `WINDOW_SigMask`; see [window.class and events](../08_gui/reaction_class_catalog.md).
+
+What the class does with one message inside that call:[^dispatch]
+
+```mermaid
+flowchart TD
+    M["AM_HANDLEEVENT: a RexxMsg waits"] --> T{"First word in the<br/>command table?"}
+    T -->|"yes"| A{"ReadArgs() accepts the rest<br/>with ac_ArgTemplate?"}
+    A -->|"yes"| F["ac_Func(): sets ac_RC,<br/>ac_RC2, ac_Result"]
+    F --> R["Reply with these values"]
+    A -->|"no"| E10["Reply with 10,<br/>your function is not called"]
+    T -->|"no"| E20["Reply with 20"]
+    E20 --> X["The word also goes to the ARexx server,<br/>which looks for a script of that name"]
+    X --> H["Its answer arrives<br/>in AREXX_ReplyHook"]
+```
 
 ---
 
@@ -561,3 +590,4 @@ The requesters of the module `asl` need a user and were not tried. Whether nativ
 [^open]: `DisposeObject()` was tried with arexx.class 53.5. The jump table entry: `locale.doc`.
 [^first]: Built from the command that was tried with `dorexx()` from Python, see [Python as a Client](#python-as-a-client); there the answer was `Workbench`. The script in this form was not run.
 [^compscript]: 3.x: `arexx_cl.doc` of the [NDK 3.2](https://aminet.net/dev/misc/NDK3.2.lha). Linux: [D-Bus specification](https://dbus.freedesktop.org/doc/dbus-specification.html) and [dbus-daemon](https://dbus.freedesktop.org/doc/dbus-daemon.1.html). Windows: [ProgID](https://learn.microsoft.com/en-us/windows/win32/com/-progid--key), [Automation](https://learn.microsoft.com/en-us/previous-versions/windows/desktop/automat/overview-of-automation), [`CoInitializeSecurity()`](https://learn.microsoft.com/en-us/windows/win32/api/combaseapi/nf-combaseapi-coinitializesecurity), [COM objects in PowerShell](https://learn.microsoft.com/en-us/powershell/scripting/samples/creating-.net-and-com-objects--new-object-), [deprecated features](https://learn.microsoft.com/en-us/windows/whats-new/deprecated-features). macOS: [How Mac Scripting Works](https://developer.apple.com/library/archive/documentation/LanguagesUtilities/Conceptual/MacAutomationScriptingGuide/HowMacScriptingWorks.html) and [the permission to control other apps](https://support.apple.com/guide/mac-help/allow-apps-to-automate-and-control-other-apps-mchl108e1718/mac).
+[^dispatch]: The three ends were seen in the run of the complete example below: `ADD much` came back with 10, `NOSUCH` with 20 and then, in the hook, with 5 and error 1.

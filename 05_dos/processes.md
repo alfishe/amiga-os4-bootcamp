@@ -150,6 +150,30 @@ A child with all hooks set goes through these stations:
 
 `NP_FinalCode` belongs to the parent and is restored if the child changes it; `NP_ExitCode` may be overwritten by foreign code. In the emulator the message arrived 1.6 to 2.9 ms after the child's function had returned, once after 19 ms.
 
+The same stations with the parent beside them, for a child started with `NP_NotifyOnDeathMessage`:
+
+```mermaid
+sequenceDiagram
+    participant P as Parent
+    participant D as dos.library
+    participant C as Child
+    P->>D: CreateNewProcTags()
+    D-->>P: process pointer, IoErr() is the process ID
+    Note over P: goes on, the function of the child has not begun yet
+    D->>C: NP_EntryCode, on a temporary stack
+    activate C
+    C->>C: start function, on the user stack
+    C->>C: returns 5 after SetIoErr(205)
+    C->>D: NP_ExitCode, then NP_FinalCode, both see 5
+    deactivate C
+    D->>D: cleanup: process list, streams, variables, code
+    D--)P: death message, dm_ReturnCode 5 and dm_Result2 205
+    D--)P: death signal SIGF_CHILD
+    P->>P: GetMsg(): the child is gone
+```
+
+*The parent learns nothing between the second arrow and the death message. Whatever it wants to know earlier, the child must send itself.*
+
 ### Six Ways to Learn of the End
 
 The parent has six ways to learn of the end, and they differ in what happens when the child crashes:[^ways]
@@ -335,6 +359,33 @@ Do not load a foreign program with `LoadSeg()` and start it with `CreateNewProcT
 | Streams you pass | stay open, you close them | **closed** by DOS, input and output; an error stream from `SYS_Error` only with `SYS_CloseError, TRUE` |
 | Input or output you do not pass | the parent's are used | the parent's are used **and closed** |
 | Error stream you do not pass | the parent's is used | none (`ZERO`); it is not inherited |
+
+Who owns the file handles `in` and `out` that a program passes with `SYS_Input` and `SYS_Output`:
+
+```mermaid
+sequenceDiagram
+    participant P as Program
+    participant D as dos.library
+    participant S as Shell process
+    Note over P,S: synchronous
+    P->>D: SystemTags(command, in, out)
+    D->>S: run the command
+    S-->>D: ended
+    D-->>P: return code of the command
+    P->>P: Close(in), Close(out)
+    Note over P,S: with SYS_Asynch, TRUE
+    P->>D: SystemTags(command, in, out)
+    alt no shell could be started
+        D-->>P: -1
+        P->>P: Close(in), Close(out)
+    else the shell has started
+        D-->>P: 0, IoErr() is the process ID
+        Note over P: in and out are no longer yours
+        S->>S: runs the command
+        S-->>D: ended
+        D->>D: closes in and out
+    end
+```
 
 The rows about streams are the ones that hurt. If the asynchronous call returns −1, all file handles that you passed still belong to you. If it returns 0, they no longer do.[^system]
 

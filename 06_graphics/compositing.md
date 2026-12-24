@@ -176,6 +176,19 @@ Two operators are missing from the table on purpose. **Avoid `COMPOSITE_Maximum`
 2. **Output is premultiplied** when the destination has alpha. `COMPOSITE_Src` of 0x80FF0000 stored 0x80800000. The software path does the same: `COMPOSITE_Src_Over_Dest` onto transparent black stored 0x807F0000.
 3. **With `COMPFLAG_IgnoreDestAlpha`** the destination counts as opaque, and its alpha byte stays unchanged. The result is an ordinary picture. This is the normal case for a window or a screen.
 
+The rules as a path of one pixel, the half-transparent red 0x80FF0000 from the Overview:
+
+```mermaid
+flowchart TD
+    S["Source 0x80FF0000,<br/>straight alpha"] --> C1["CompositeTags()<br/>multiplies color by alpha"]
+    C1 -- "COMPFLAG_IgnoreDestAlpha,<br/>opaque destination" --> O["Ordinary picture,<br/>destination alpha unchanged"]
+    C1 -- "destination with alpha" --> P["Stored 0x80800000,<br/>premultiplied"]
+    P -- "used as a source" --> C2["CompositeTags()<br/>multiplies by alpha again"]
+    C2 --> D["Too dark"]
+```
+
+*The left path is rule 3 and ends well. The right path is rules 2 and 1 in a row: the output of the first call is not a legal input of the second.*
+
 Use rule 3 whenever possible. If you need layers with alpha as an intermediate result, you are stuck: no flag marks a source as premultiplied. Either compose directly onto the final opaque target, or do the multi-layer work with a 3D API.
 
 ### Return Values

@@ -55,6 +55,32 @@ flowchart LR
 
 The unit task owns all lists. The mutex exists only because `OpenDevice()` and `CloseDevice()` change the list of openers in the caller's context.
 
+One `ping`, followed through these functions:
+
+```mermaid
+sequenceDiagram
+    participant P as ping
+    participant S as Stack in bsdsocket.library
+    participant B as begin_io(), in the task of the caller
+    participant U as Unit task
+    participant H as softpeer_answer()
+    Note over S,U: the IP and ARP reads of the stack wait in the lists
+    P->>S: echo request to x.y.z.2
+    S->>B: CMD_WRITE, type 0x0800
+    B->>U: PutMsg()
+    U->>S: transmit(), copy(): S2_CopyFromBuff, payload behind the 14-byte header
+    U-->>S: finish(): the write is answered
+    U->>H: the frame
+    H-->>U: TRUE, the reply stands in the same buffer
+    U->>U: receive(), deliver(): a read for 0x0800 waits
+    U->>S: copy(): S2_CopyToBuff, payload into the buffer of the stack
+    U-->>S: finish(): the read is answered
+    S->>B: the same CMD_READ again
+    S-->>P: echo reply
+```
+
+*The write is answered before the virtual host replies. Before the first ping the same round runs with type 0x0806, for ARP.*
+
 ## Step 1: Start from the Device Skeleton
 
 Not shown in the listing, because it is the same as in the [skeleton](../14_driver_development/exec_device_skeleton.md): the resident tag, open and close with their checks, start and end of the task, `AbortIO()` (sets `io_Error` to `IOERR_ABORTED` and `abort` to TRUE, signals the task) and `NSCMD_DEVICEQUERY` with `NSDEVTYPE_SANA2`.

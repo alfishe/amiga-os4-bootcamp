@@ -50,6 +50,20 @@ The most common deadlock prints nothing, so a silent log says nothing by itself.
 - **input**: whether Intuition's clock still advances. input.device drives it, so it stops when input.device is blocked.
 - **memory**: whether the lock that every allocation needs is free. See [Kernel Locks and Deadlocks](../03_exec/kernel_locks_and_deadlocks.md).
 
+Each of the three statements in a line rests on its own chain of parts. If one chain breaks, only its statement changes, and that is what tells the classes apart:
+
+```mermaid
+flowchart LR
+    CPU["Processor and<br/>timer interrupt"] --> TD["timer.device answers<br/>the request after 5 s"]
+    TD --> SCH["Scheduler switches<br/>to the heartbeat"]
+    SCH --> L["A line arrives<br/>on the debug output"]
+    ID["input.device runs"] -->|"advances"| IC["Intuition's clock:<br/>Seconds, Micros"]
+    IC --> IA["'input alive'"]
+    ML["Lock of the memory<br/>system is free"] -->|"AllocVecTags() with<br/>AVT_Wait FALSE succeeds"| MF["'memory free'"]
+```
+
+*No line at all: the upper chain is broken, classes D and E. A line with `input STOPPED` or `memory BUSY`: the upper chain works, and one of the lower two does not.*
+
 The program reads two public counters and allocates 64 bytes per beat. `IExec` and `IIntuition` come from the startup code (`-lauto`).
 
 ```c
@@ -216,6 +230,26 @@ flowchart TB
 ### Class A: Nothing, and Memory BUSY
 
 The log has no error at all. The heartbeat goes on, `memory BUSY` counts up, and `input STOPPED` follows sooner or later. Keyboard and mouse seem dead, which looks like a USB fault.
+
+```mermaid
+sequenceDiagram
+    participant A as Task 1
+    participant B as Task 2
+    participant PL as Two locks of<br/>the page layer
+    participant O as Other tasks
+    participant I as input.device
+    participant H as Heartbeat
+    A->>PL: holds the first, asks for the second
+    B->>PL: holds the second, asks for the first
+    Note over A,PL: deadlock: no code notices,<br/>no line in the log
+    O->>PL: need memory, wait behind the two
+    H->>H: memory BUSY (1), (2), (3) ...
+    I->>PL: waits, too
+    H->>H: input STOPPED
+    Note over I,H: pointer and keyboard are dead,<br/>the USB tasks sleep as usual
+```
+
+*The dead mouse comes last. In the log, `memory BUSY` appears before `input STOPPED`, which tells this class from class F.*
 
 This matches the deadlock in the page layer of the kernel, [K1](known_defects.md#k1-deadlock-in-the-pager), which is in the code of 53.89, 54.30 and 54.57. It needs two tasks that map and unmap memory at the same time. In the emulator that was typically the start of the desktop, the first command in a new Shell, or a program that starts several processes.
 

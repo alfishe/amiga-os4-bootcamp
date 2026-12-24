@@ -1,0 +1,87 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 548" font-family="'Menlo','Consolas','Courier New',monospace" font-size="12">
+<title>Functions of AmigaOS 3.1 and new methods of OS 4, module by module</title>
+<desc>Bars to one scale for the eleven largest modules and the rest together. To the left of the axis the functions of 3.1: same name, deprecated, renamed, missing. To the right the methods that are new in OS 4. dos and exec almost doubled, graphics kept all 163 names and added 27, the six math libraries with 87 functions are missing completely.</desc>
+<defs><marker id="acdd6f4" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#cdd6f4"/></marker><marker id="aa6adc8" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#a6adc8"/></marker><marker id="af9e2af" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#f9e2af"/></marker><marker id="aa6e3a1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#a6e3a1"/></marker><marker id="af38ba8" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#f38ba8"/></marker><marker id="a89b4fa" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#89b4fa"/></marker><marker id="a89dceb" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#89dceb"/></marker><marker id="acba6f7" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#cba6f7"/></marker><marker id="afab387" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#fab387"/></marker><marker id="a94e2d5" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#94e2d5"/></marker><marker id="a7f849c" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#7f849c"/></marker></defs>
+<rect x="0" y="0" width="1000" height="548" rx="6" fill="#1e1e2e"/>
+<text x="500" y="28" fill="#cdd6f4" text-anchor="middle" font-weight="bold" font-size="15">Where OS 4 kept the 3.1 API, and where it grew</text>
+<rect x="16" y="44" width="968" height="488" rx="5" fill="#313244"/>
+<text x="632" y="70" fill="#cdd6f4" text-anchor="end" font-weight="bold">functions of 3.1</text>
+<text x="648" y="70" fill="#cdd6f4" font-weight="bold">new methods in OS 4</text>
+<line x1="640" y1="80" x2="640" y2="464" stroke="#a6adc8" stroke-width="1.2"/>
+<text x="30" y="119" fill="#cdd6f4">graphics</text>
+<rect x="281.4" y="104" width="358.6" height="20" rx="0" fill="#a6e3a1" stroke="#a6e3a1" stroke-width="1.2" fill-opacity="0.4"/>
+<text x="634" y="118" fill="#cdd6f4" text-anchor="end" font-size="11">163 same</text>
+<rect x="640" y="104" width="59.4" height="20" rx="0" fill="#cba6f7" stroke="#cba6f7" stroke-width="1.2" fill-opacity="0.4"/>
+<text x="705.4" y="119" fill="#cba6f7">+27</text>
+<text x="30" y="149" fill="#cdd6f4">dos</text>
+<rect x="376" y="134" width="264" height="20" rx="0" fill="#a6e3a1" stroke="#a6e3a1" stroke-width="1.2" fill-opacity="0.4"/>
+<rect x="303.4" y="134" width="72.6" height="20" rx="0" fill="#89b4fa" stroke="#89b4fa" stroke-width="1.2" fill-opacity="0.4"/>
+<rect x="301.2" y="134" width="2.2" height="20" rx="0" fill="#f38ba8" stroke="#f38ba8" stroke-width="1.2" fill-opacity="0.4"/>
+<text x="634" y="148" fill="#cdd6f4" text-anchor="end" font-size="11">120 same, 33 renamed, 1 missing</text>
+<rect x="640" y="134" width="257.4" height="20" rx="0" fill="#cba6f7" stroke="#cba6f7" stroke-width="1.2" fill-opacity="0.4"/>
+<text x="903.4" y="149" fill="#cba6f7">+117</text>
+<text x="30" y="179" fill="#cdd6f4">intuition</text>
+<rect x="367.2" y="164" width="272.8" height="20" rx="0" fill="#a6e3a1" stroke="#a6e3a1" stroke-width="1.2" fill-opacity="0.4"/>
+<text x="634" y="178" fill="#cdd6f4" text-anchor="end" font-size="11">124 same</text>
+<rect x="640" y="164" width="147.4" height="20" rx="0" fill="#cba6f7" stroke="#cba6f7" stroke-width="1.2" fill-opacity="0.4"/>
+<text x="793.4" y="179" fill="#cba6f7">+67</text>
+<text x="30" y="209" fill="#cdd6f4">exec</text>
+<rect x="442" y="194" width="198" height="20" rx="0" fill="#a6e3a1" stroke="#a6e3a1" stroke-width="1.2" fill-opacity="0.4"/>
+<rect x="393.6" y="194" width="48.4" height="20" rx="0" fill="#f9e2af" stroke="#f9e2af" stroke-width="1.2" fill-opacity="0.4"/>
+<rect x="380.4" y="194" width="13.2" height="20" rx="0" fill="#f38ba8" stroke="#f38ba8" stroke-width="1.2" fill-opacity="0.4"/>
+<text x="374.4" y="208" fill="#a6adc8" text-anchor="end" font-size="11">112 same, 22 of them deprecated, 6 missing</text>
+<rect x="640" y="194" width="231" height="20" rx="0" fill="#cba6f7" stroke="#cba6f7" stroke-width="1.2" fill-opacity="0.4"/>
+<text x="877" y="209" fill="#cba6f7">+105</text>
+<text x="30" y="239" fill="#cdd6f4">six math libraries</text>
+<rect x="448.6" y="224" width="191.4" height="20" rx="0" fill="#f38ba8" stroke="#f38ba8" stroke-width="1.2" fill-opacity="0.4"/>
+<text x="442.6" y="238" fill="#a6adc8" text-anchor="end" font-size="11">87 missing</text>
+<text x="646" y="239" fill="#cba6f7">0</text>
+<text x="30" y="269" fill="#cdd6f4">iffparse</text>
+<rect x="552" y="254" width="88" height="20" rx="0" fill="#a6e3a1" stroke="#a6e3a1" stroke-width="1.2" fill-opacity="0.4"/>
+<text x="634" y="268" fill="#cdd6f4" text-anchor="end" font-size="11">40 same</text>
+<text x="646" y="269" fill="#cba6f7">0</text>
+<text x="30" y="299" fill="#cdd6f4">utility</text>
+<rect x="569.6" y="284" width="70.4" height="20" rx="0" fill="#a6e3a1" stroke="#a6e3a1" stroke-width="1.2" fill-opacity="0.4"/>
+<rect x="556.4" y="284" width="13.2" height="20" rx="0" fill="#f38ba8" stroke="#f38ba8" stroke-width="1.2" fill-opacity="0.4"/>
+<text x="550.4" y="298" fill="#a6adc8" text-anchor="end" font-size="11">32 same, 6 missing</text>
+<rect x="640" y="284" width="81.4" height="20" rx="0" fill="#cba6f7" stroke="#cba6f7" stroke-width="1.2" fill-opacity="0.4"/>
+<text x="727.4" y="299" fill="#cba6f7">+37</text>
+<text x="30" y="329" fill="#cdd6f4">layers</text>
+<rect x="569.6" y="314" width="70.4" height="20" rx="0" fill="#a6e3a1" stroke="#a6e3a1" stroke-width="1.2" fill-opacity="0.4"/>
+<text x="634" y="328" fill="#cdd6f4" text-anchor="end" font-size="11">32 same</text>
+<rect x="640" y="314" width="35.2" height="20" rx="0" fill="#cba6f7" stroke="#cba6f7" stroke-width="1.2" fill-opacity="0.4"/>
+<text x="681.2" y="329" fill="#cba6f7">+16</text>
+<text x="30" y="359" fill="#cdd6f4">commodities</text>
+<rect x="582.8" y="344" width="57.2" height="20" rx="0" fill="#a6e3a1" stroke="#a6e3a1" stroke-width="1.2" fill-opacity="0.4"/>
+<text x="576.8" y="358" fill="#a6adc8" text-anchor="end" font-size="11">26 same</text>
+<rect x="640" y="344" width="6.6" height="20" rx="0" fill="#cba6f7" stroke="#cba6f7" stroke-width="1.2" fill-opacity="0.4"/>
+<text x="652.6" y="359" fill="#cba6f7">+3</text>
+<text x="30" y="389" fill="#cdd6f4">locale</text>
+<rect x="587.2" y="374" width="52.8" height="20" rx="0" fill="#a6e3a1" stroke="#a6e3a1" stroke-width="1.2" fill-opacity="0.4"/>
+<text x="581.2" y="388" fill="#a6adc8" text-anchor="end" font-size="11">24 same</text>
+<rect x="640" y="374" width="8.8" height="20" rx="0" fill="#cba6f7" stroke="#cba6f7" stroke-width="1.2" fill-opacity="0.4"/>
+<text x="654.8" y="389" fill="#cba6f7">+4</text>
+<text x="30" y="419" fill="#cdd6f4">expansion</text>
+<rect x="593.8" y="404" width="46.2" height="20" rx="0" fill="#a6e3a1" stroke="#a6e3a1" stroke-width="1.2" fill-opacity="0.4"/>
+<text x="587.8" y="418" fill="#a6adc8" text-anchor="end" font-size="11">21 same</text>
+<rect x="640" y="404" width="13.2" height="20" rx="0" fill="#cba6f7" stroke="#cba6f7" stroke-width="1.2" fill-opacity="0.4"/>
+<text x="659.2" y="419" fill="#cba6f7">+6</text>
+<text x="30" y="449" fill="#cdd6f4">27 smaller modules</text>
+<rect x="252.8" y="434" width="387.2" height="20" rx="0" fill="#a6e3a1" stroke="#a6e3a1" stroke-width="1.2" fill-opacity="0.4"/>
+<rect x="246.2" y="434" width="6.6" height="20" rx="0" fill="#89b4fa" stroke="#89b4fa" stroke-width="1.2" fill-opacity="0.4"/>
+<rect x="230.8" y="434" width="15.4" height="20" rx="0" fill="#f38ba8" stroke="#f38ba8" stroke-width="1.2" fill-opacity="0.4"/>
+<text x="634" y="448" fill="#cdd6f4" text-anchor="end" font-size="11">176 same, 3 renamed, 7 missing</text>
+<rect x="640" y="434" width="68.2" height="20" rx="0" fill="#cba6f7" stroke="#cba6f7" stroke-width="1.2" fill-opacity="0.4"/>
+<text x="714.2" y="449" fill="#cba6f7">+31</text>
+<rect x="30" y="478" width="12" height="12" rx="0" fill="#a6e3a1" stroke="#a6e3a1" stroke-width="1.2" fill-opacity="0.4"/>
+<text x="48" y="488" fill="#a6adc8">same name</text>
+<rect x="139.016" y="478" width="12" height="12" rx="0" fill="#f9e2af" stroke="#f9e2af" stroke-width="1.2" fill-opacity="0.4"/>
+<text x="157.016" y="488" fill="#a6adc8">same name, deprecated</text>
+<rect x="334.72" y="478" width="12" height="12" rx="0" fill="#89b4fa" stroke="#89b4fa" stroke-width="1.2" fill-opacity="0.4"/>
+<text x="352.72" y="488" fill="#a6adc8">renamed</text>
+<rect x="429.288" y="478" width="12" height="12" rx="0" fill="#f38ba8" stroke="#f38ba8" stroke-width="1.2" fill-opacity="0.4"/>
+<text x="447.288" y="488" fill="#a6adc8">missing</text>
+<rect x="523.856" y="478" width="12" height="12" rx="0" fill="#cba6f7" stroke="#cba6f7" stroke-width="1.2" fill-opacity="0.4"/>
+<text x="541.856" y="488" fill="#a6adc8">new in OS 4</text>
+<text x="30" y="510" fill="#a6adc8">One scale for all bars. Sums: 1013 functions of 3.1, 413 new methods.</text>
+</svg>

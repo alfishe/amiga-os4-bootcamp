@@ -1,0 +1,89 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 500" font-family="'Menlo','Consolas','Courier New',monospace" font-size="12">
+<title>Required and installed versions of newlib.library on one axis</title>
+<desc>Axis of newlib.library revisions 53.20 to 53.90. Installed: 53.30 in the Final Edition, 53.36 on the X5000 disc, 53.62 in FE Update 2 with Hotfix, 53.87 in FE Update 3. Below, the revision that groups of C functions need: from statvfs at 53.23 to wcsdup and __cxa_atexit at 53.85. C++ streams need 53.68, which only FE Update 3 has.</desc>
+<defs><marker id="acdd6f4" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#cdd6f4"/></marker><marker id="aa6adc8" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#a6adc8"/></marker><marker id="af9e2af" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#f9e2af"/></marker><marker id="aa6e3a1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#a6e3a1"/></marker><marker id="af38ba8" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#f38ba8"/></marker><marker id="a89b4fa" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#89b4fa"/></marker><marker id="a89dceb" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#89dceb"/></marker><marker id="acba6f7" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#cba6f7"/></marker><marker id="afab387" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#fab387"/></marker><marker id="a94e2d5" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#94e2d5"/></marker><marker id="a7f849c" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#7f849c"/></marker></defs>
+<rect x="0" y="0" width="1000" height="500" rx="6" fill="#1e1e2e"/>
+<text x="500" y="28" fill="#cdd6f4" text-anchor="middle" font-weight="bold" font-size="15">One young function decides where a newlib program starts</text>
+<rect x="50" y="176" width="121.429" height="28" rx="0" fill="#a6e3a1" stroke="#a6e3a1" stroke-width="1.2" fill-opacity="0.25"/>
+<rect x="171.429" y="176" width="72.8571" height="28" rx="0" fill="#94e2d5" stroke="#94e2d5" stroke-width="1.2" fill-opacity="0.25"/>
+<rect x="244.286" y="176" width="315.714" height="28" rx="0" fill="#f9e2af" stroke="#f9e2af" stroke-width="1.2" fill-opacity="0.25"/>
+<rect x="560" y="176" width="303.571" height="28" rx="0" fill="#f38ba8" stroke="#f38ba8" stroke-width="1.2" fill-opacity="0.25"/>
+<rect x="863.571" y="176" width="36.4286" height="28" rx="0" fill="#7f849c" stroke="#7f849c" stroke-width="1.2" fill-opacity="0.25"/>
+<text x="110.714" y="168" fill="#a6e3a1" text-anchor="middle">every FE</text>
+<text x="402.143" y="168" fill="#f9e2af" text-anchor="middle">needs FE Update 2</text>
+<text x="711.786" y="168" fill="#f38ba8" text-anchor="middle">needs FE Update 3</text>
+<text x="207.857" y="168" fill="#94e2d5" text-anchor="middle">X5000</text>
+<line x1="50" y1="204" x2="50" y2="210" stroke="#a6adc8" stroke-width="1.2"/>
+<text x="50" y="223" fill="#a6adc8" text-anchor="middle">53.20</text>
+<line x1="171.429" y1="204" x2="171.429" y2="210" stroke="#a6adc8" stroke-width="1.2"/>
+<text x="171.429" y="223" fill="#a6adc8" text-anchor="middle">53.30</text>
+<line x1="292.857" y1="204" x2="292.857" y2="210" stroke="#a6adc8" stroke-width="1.2"/>
+<text x="292.857" y="223" fill="#a6adc8" text-anchor="middle">53.40</text>
+<line x1="414.286" y1="204" x2="414.286" y2="210" stroke="#a6adc8" stroke-width="1.2"/>
+<text x="414.286" y="223" fill="#a6adc8" text-anchor="middle">53.50</text>
+<line x1="535.714" y1="204" x2="535.714" y2="210" stroke="#a6adc8" stroke-width="1.2"/>
+<text x="535.714" y="223" fill="#a6adc8" text-anchor="middle">53.60</text>
+<line x1="657.143" y1="204" x2="657.143" y2="210" stroke="#a6adc8" stroke-width="1.2"/>
+<text x="657.143" y="223" fill="#a6adc8" text-anchor="middle">53.70</text>
+<line x1="778.571" y1="204" x2="778.571" y2="210" stroke="#a6adc8" stroke-width="1.2"/>
+<text x="778.571" y="223" fill="#a6adc8" text-anchor="middle">53.80</text>
+<line x1="900" y1="204" x2="900" y2="210" stroke="#a6adc8" stroke-width="1.2"/>
+<text x="900" y="223" fill="#a6adc8" text-anchor="middle">53.90</text>
+<text x="50" y="58" fill="#cdd6f4" font-weight="bold">installed systems</text>
+<line x1="171.429" y1="102" x2="171.429" y2="176" stroke="#cdd6f4" stroke-width="1.5"/>
+<circle cx="171.429" cy="190" r="4" fill="#cdd6f4"/>
+<text x="165.429" y="96" fill="#cdd6f4" text-anchor="end" font-weight="bold">53.30</text>
+<text x="165.429" y="111" fill="#a6adc8" text-anchor="end">Final Edition</text>
+<line x1="244.286" y1="132" x2="244.286" y2="176" stroke="#cdd6f4" stroke-width="1.5"/>
+<circle cx="244.286" cy="190" r="4" fill="#cdd6f4"/>
+<text x="250.286" y="126" fill="#cdd6f4" font-weight="bold">53.36</text>
+<text x="250.286" y="141" fill="#a6adc8">X5000 disc (FE Update 1)</text>
+<line x1="560" y1="102" x2="560" y2="176" stroke="#cdd6f4" stroke-width="1.5"/>
+<circle cx="560" cy="190" r="4" fill="#cdd6f4"/>
+<text x="566" y="96" fill="#cdd6f4" font-weight="bold">53.62</text>
+<text x="566" y="111" fill="#a6adc8">FE Update 2 with Hotfix</text>
+<line x1="863.571" y1="102" x2="863.571" y2="176" stroke="#cdd6f4" stroke-width="1.5"/>
+<circle cx="863.571" cy="190" r="4" fill="#cdd6f4"/>
+<text x="857.571" y="96" fill="#cdd6f4" text-anchor="end" font-weight="bold">53.87</text>
+<text x="857.571" y="111" fill="#a6adc8" text-anchor="end">FE Update 3</text>
+<line x1="86.4286" y1="204" x2="86.4286" y2="334" stroke="#a6e3a1" stroke-width="1"/>
+<circle cx="86.4286" cy="204" r="3" fill="#a6e3a1"/>
+<text x="92.4286" y="338" fill="#a6e3a1">53.23 statvfs(), truncate64()</text>
+<line x1="110.714" y1="204" x2="110.714" y2="312" stroke="#a6e3a1" stroke-width="1"/>
+<circle cx="110.714" cy="204" r="3" fill="#a6e3a1"/>
+<text x="116.714" y="316" fill="#a6e3a1">53.25 termios, random()</text>
+<line x1="122.857" y1="204" x2="122.857" y2="290" stroke="#a6e3a1" stroke-width="1"/>
+<circle cx="122.857" cy="204" r="3" fill="#a6e3a1"/>
+<text x="128.857" y="294" fill="#a6e3a1">53.26 glob()</text>
+<line x1="171.429" y1="204" x2="171.429" y2="268" stroke="#a6e3a1" stroke-width="1"/>
+<circle cx="171.429" cy="204" r="3" fill="#a6e3a1"/>
+<text x="177.429" y="272" fill="#a6e3a1">53.30 getppid()</text>
+<line x1="341.429" y1="204" x2="341.429" y2="422" stroke="#f9e2af" stroke-width="1"/>
+<circle cx="341.429" cy="204" r="3" fill="#f9e2af"/>
+<text x="347.429" y="426" fill="#f9e2af">53.44 clock_gettime(), sysconf()</text>
+<line x1="402.143" y1="204" x2="402.143" y2="400" stroke="#f9e2af" stroke-width="1"/>
+<circle cx="402.143" cy="204" r="3" fill="#f9e2af"/>
+<text x="408.143" y="404" fill="#f9e2af">53.49 getaddrinfo(), getnameinfo()</text>
+<line x1="547.857" y1="204" x2="547.857" y2="378" stroke="#f9e2af" stroke-width="1"/>
+<circle cx="547.857" cy="204" r="3" fill="#f9e2af"/>
+<text x="553.857" y="382" fill="#f9e2af">53.61 posix_memalign()</text>
+<line x1="572.143" y1="204" x2="572.143" y2="356" stroke="#f38ba8" stroke-width="1"/>
+<circle cx="572.143" cy="204" r="3" fill="#f38ba8"/>
+<text x="578.143" y="360" fill="#f38ba8">53.63 llround(), complex numbers</text>
+<line x1="632.857" y1="204" x2="632.857" y2="334" stroke="#f38ba8" stroke-width="1"/>
+<circle cx="632.857" cy="204" r="3" fill="#f38ba8"/>
+<text x="638.857" y="338" fill="#f38ba8">53.68 C++ streams (wide characters)</text>
+<line x1="693.571" y1="204" x2="693.571" y2="312" stroke="#f38ba8" stroke-width="1"/>
+<circle cx="693.571" cy="204" r="3" fill="#f38ba8"/>
+<text x="699.571" y="316" fill="#f38ba8">53.73 strtoimax()</text>
+<line x1="717.857" y1="204" x2="717.857" y2="290" stroke="#f38ba8" stroke-width="1"/>
+<circle cx="717.857" cy="204" r="3" fill="#f38ba8"/>
+<text x="723.857" y="294" fill="#f38ba8">53.75 asnprintf()</text>
+<line x1="839.286" y1="204" x2="839.286" y2="268" stroke="#f38ba8" stroke-width="1"/>
+<circle cx="839.286" cy="204" r="3" fill="#f38ba8"/>
+<text x="845.286" y="256" fill="#f38ba8">53.85 wcsdup(),</text>
+<text x="845.286" y="272" fill="#f38ba8">      __cxa_atexit()</text>
+<text x="50" y="440" fill="#cdd6f4" font-weight="bold">functions, and the revision they need</text>
+<text x="50" y="462" fill="#a6adc8">Base requirement of every newlib program: 52.20, left of this axis.</text>
+<text x="50" y="480" fill="#a6adc8">Other machines than the X5000 stay at 53.30 after FE Update 1.</text>
+</svg>

@@ -20,25 +20,28 @@ The [Boot Overview](boot_overview.md) shows where these two programs stand in th
 
 ## From Reset to amigaboot
 
+The flowchart follows the board from power-on to the call of amigaboot; the numbered steps below explain its boxes:
+
 ```mermaid
 flowchart TD
-    A["Power-on"] --> B["Pre-boot loader reads the card:<br/>configuration word, register writes"]
-    B --> C["1 MiB of platform cache<br/>becomes SRAM, U-Boot copied in"]
-    C --> D["U-Boot: DDR, address windows,<br/>PCI Express, UART, SATA, USB"]
+    A["Power-on: the pre-boot<br/>loader reads the card:<br/>configuration word,<br/>register writes"] --> C["1 MiB of platform cache<br/>becomes SRAM, U-Boot copied in"]
+    C --> D["U-Boot: DDR training,<br/>moves itself to the<br/>top of RAM"]
     D --> E{"Environment<br/>CRC valid?"}
-    E -->|"no"| F["Built-in defaults:<br/>network boot of a Linux kernel"]
-    E -->|"yes"| G["preboot: pictures to RAM,<br/>animation, amigabootmenu"]
-    G -->|"no key"| H["entry amigabootmenu_default"]
-    G -->|"key"| I["user selects an entry"]
-    I --> J["choice saved to the card"]
-    J --> H
-    H -->|"0: AmigaOS"| K["boota: amigaboot at 0x200000"]
-    H -->|"1: MorphOS, 2: Linux"| L["other systems"]
+    E -->|"no"| F["Built-in defaults:<br/>no menu, network boot<br/>of a Linux kernel"]
+    E -->|"yes"| P["Address windows,<br/>PCI Express, graphics<br/>card, console"]
+    P --> G["preboot: pictures to<br/>RAM, first picture,<br/>amigabootmenu"]
+    G --> M["Menu, first call: USB,<br/>USB keyboard, SATA,<br/>then the animation"]
+    M -->|"no key"| H["entry named by<br/>amigabootmenu_default"]
+    M -->|"key"| I["user selects an entry;<br/>another system is saved<br/>as the default"]
+    H --> R{"Which entry?"}
+    I --> R
+    R -->|"0: AmigaOS"| K["boota: amigaboot<br/>at 0x200000"]
+    R -->|"1: MorphOS,<br/>2: Linux"| L["other systems"]
 ```
 
 1. **Pre-boot loader (PBL).** This part of the processor reads a fixed place on the card. It applies the reset configuration word (clock ratios, serial lanes) and a list of register writes. No DDR memory works yet, so the writes turn 1 MiB of the platform cache into static RAM, and U-Boot is copied there.
-2. **U-Boot, part 1.** It reads the memory modules' descriptions over I²C, trains the DDR controller and moves itself to the top of RAM. Then it sets the local access windows and the fixed entries of the MMU, enumerates PCI Express and assigns the addresses of all cards.
-3. **U-Boot, part 2.** The main loop runs the variable `preboot`. On the dumped card its value is `run loadbmps;bmp d 0x20000000;ami`. U-Boot accepts unique command prefixes, so `ami` means `amigabootmenu`.
+ The environment is read from the card between these two halves, so the decision about its checksum falls before the first PCI Express card is seen. With the built-in defaults the same set-up follows, but no `preboot` and therefore no menu.
+3. **U-Boot, part 2.** The main loop runs the variable `preboot`. On the dumped card its value is `run loadbmps;bmp d 0x20000000;ami`. U-Boot accepts unique command prefixes, so `ami` means `amigabootmenu`. At its first call the menu starts USB, the USB keyboard and the SATA ports, and then plays the animation.
 4. **Menu.** Without a key press, the menu runs its default entry after the animation. If you select another system, the menu writes the number back to the card, so **choosing Linux once makes Linux the default**.
 5. **boota.** It loads amigaboot, copies its sections to 0x200000 and calls it with register r3 pointing to a small block: memory base, memory size, bus clock, CPU clock, and T, the top of the RAM that a loader may use.
 
@@ -96,6 +99,31 @@ NVSetVar os4_bootdevice auto
 
 They use nonvolatile.library, which reads and writes the environment sector through `bootsd.resource`. The change goes to the card at once, so here there is no trial run.
 
+### Where a Change Lands
+
+The two ways differ in where the new value is stored, and the diagram shows why only one of them allows a trial run:
+
+```mermaid
+flowchart LR
+    subgraph UB["U-Boot"]
+        SE["setenv"] --> RAM["environment<br/>in RAM"]
+        MENU["menu: another<br/>system selected"]
+    end
+    subgraph OS["AmigaOS"]
+        NV["NVSetVar,<br/>SetUBootVar()"] --> NVL["nonvolatile.library"] --> BSD["bootsd.resource"]
+    end
+    ENV["boot card: environment,<br/>8 KiB with CRC32"]
+    RAM -->|"saveenv"| ENV
+    MENU -->|"saves the choice"| ENV
+    BSD -->|"at once"| ENV
+    UPD["update image,<br/>written from block 0"] -->|"replaces all variables"| ENV
+    ENV -->|"at reset, if<br/>the CRC is valid"| RAM
+    RAM -->|"environment read<br/>of the U-Boot API"| AB["amigaboot"]
+    AB -->|"os4_commandline<br/>in r6"| LK["loader, then kernel"]
+```
+
+Everything that starts AmigaOS reads the copy in RAM. `setenv` changes only that copy, so a reset undoes it. The three arrows into the card are permanent, and the one from the update image replaces every variable at once.
+
 ---
 
 ## amigaboot: Finding and Loading the Kickstart
@@ -109,6 +137,38 @@ amigaboot is a 66 KiB program that reads disks, prints menus and counts seconds 
 | environment read | the variables above |
 | timer | countdown |
 | reset | the only way back: when amigaboot returns, the board restarts |
+
+The sequence diagram shows one start with the menu. Every arrow from amigaboot to U-Boot is a call through that table, and only U-Boot touches the hardware:
+
+```mermaid
+sequenceDiagram
+    participant C as Boot card
+    participant U as U-Boot
+    participant A as amigaboot
+    participant D as Disks
+    participant L as loader
+    U->>C: boota: read 300 blocks from block 0x4000
+    U->>A: copy to 0x200000, call with r3
+    A->>U: find the UBootAPI table, read the variables
+    loop every disk that U-Boot initialized
+        A->>U: enumerate, open, read
+        U->>D: read blocks
+        Note over A: RDB, partitions,<br/>Kickstart/Kicklayout
+    end
+    alt amigaboot_quiet is set
+        Note over A: default configuration at once
+    else
+        A->>U: print the menu, test for keys, timer
+        Note over A: choice, or default<br/>after the countdown
+    end
+    A->>U: read the EXEC file and all MODULE files
+    U->>D: read blocks
+    Note over A: add the nodes BootDevice and dtb
+    A->>L: call byte 0 of the EXEC file with r4, r5, r6
+    Note over U,A: nothing returns: a return of<br/>amigaboot resets the board
+```
+
+After the last arrow nothing calls U-Boot again. From here on a disk is reachable only through a driver in the Kickstart.
 
 This decides what is bootable. amigaboot sees a disk only if U-Boot has a driver for its controller. A PCI SATA card with an AmigaOS driver works fine from Workbench and should still be invisible here; that is our conclusion, since amigaboot has no other way to a disk.
 
@@ -286,28 +346,20 @@ If you know U-Boot from Linux boards or the Early Startup menu from 3.x, note th
 
 The card has no partition table and no file system. The P5020 has no classic boot ROM with a monitor. Its pre-boot loader (PBL) reads a fixed place on a memory card, and the place is wired into the chip: byte 0x1000.
 
-```text
- byte offset on the microSD card (no partition table, no file system)
- 0x00000000  +--------------------------------------------+
-             | empty                                      |
- 0x00001000  +--------------------------------------------+
-             | reset configuration word, register writes, |  read by the P5020
-             | U-Boot image (512 KiB)                     |
- 0x00089200  +--------------------------------------------+
-             | U-Boot environment, 8 KiB with CRC32       |  read and written by U-Boot
-             |                                            |  and by nonvolatile.library
- 0x0008D400  +--------------------------------------------+
-             | microcode of the network controller        |
- 0x000A0000  +--------------------------------------------+
-             | pictures of the boot menu                  |
- 0x00800000  +--------------------------------------------+
-             | amigaboot 53.21 (ELF, 66,120 bytes)        |  loaded by "boota"
- 0x00900000  +--------------------------------------------+
-             | loader for MorphOS                         |
- 0x02000000  +--------------------------------------------+
-             | boot animation, 36 pictures of 1024 x 768  |
-             +--------------------------------------------+
-```
+<img src="assets/boot_card_layout.svg" width="980" alt="The boot card from byte 0 to 0x02000000 and beyond, not to scale: empty start, reset configuration word with U-Boot at 0x1000, environment at 0x89200, network microcode at 0x8D400, menu pictures at 0xA0000, amigaboot at 0x800000, MorphOS loader at 0x900000, animation at 0x02000000; a bracket marks the 84.5 MiB that a firmware update overwrites, which includes the environment">
+
+*Find the yellow block: the variables lie in the middle of the range that an update writes. The column on the right names the program that reads each area.*[^cardpic]
+
+| Byte offset | Content | Read by |
+|---|---|---|
+| 0x00000000 | empty | |
+| 0x00001000 | reset configuration word, register writes, U-Boot image (512 KiB) | the P5020 |
+| 0x00089200 | U-Boot environment, 8 KiB with CRC32 | U-Boot; read and written by nonvolatile.library |
+| 0x0008D400 | microcode of the network controller | U-Boot |
+| 0x000A0000 | pictures of the boot menu | U-Boot, `loadbmps` |
+| 0x00800000 | amigaboot 53.21 (ELF, 66,120 bytes) | U-Boot, `boota` |
+| 0x00900000 | loader for MorphOS | U-Boot, `bootmorphos` |
+| 0x02000000 | boot animation, 36 pictures of 1024 x 768 | U-Boot, `loadbmps` |
 
 Every program finds its parts by absolute block number. U-Boot does not know a file called amigaboot; it reads 300 blocks from block 0x4000 and checks that they start with an ELF header. A firmware update is therefore a copy of the whole card area. The update instructions on the web write 0x2A400 blocks (88,604,672 bytes) from block 0, and that range includes your variables.[^update]
 
@@ -369,6 +421,7 @@ The device tree is easy to get wrong when you compare machines. With the real am
 - [The DOS Boot](dos_boot.md)
 
 [^card]: Unless another source is named, the statements about the card, U-Boot and its menu come from the dump of one card of 2016 and its disassembly (x5000-emu, `docs/x5000-boot-sd.md`). The emulated system skips the firmware.
+[^cardpic]: Offsets from the dump of one card of 2016 (x5000-emu, `docs/x5000-boot-sd.md`). The end of the update range is 0x2A400 blocks of 512 bytes, which is byte 0x05480000 or 84.5 MiB; the block count is from the update instructions cited below.
 [^update]: [AmigaOne X5000 Update U-Boot](https://web.archive.org/web/20230603182633/http://wiki.amiga.org/index.php/AmigaOne_X5000_Update_Uboot). That the image covers the variables follows from the block range and the layout of the dumped card.
 [^variables]: Meanings read in the disassembly of U-Boot and amigaboot 53.21; `bootmenu_waitticks` from `bootmenu.doc`.
 [^options]: `serial` and its effect from the disassembly, the other two from the [Debug Kernel](https://wiki.amigaos.net/wiki/Debug_Kernel) page.

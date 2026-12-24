@@ -46,6 +46,23 @@ Give the option when compiling and when linking. In a makefile it belongs into `
 | Library, device, driver | none, or newlib opened by hand | [Writing a Library](../04_executables/writing_a_library.md) |
 | A ported library you need exists for only one runtime | that runtime | parts cannot be mixed |
 
+The rows are not equal in weight. A constraint that leaves no choice comes first, and newlib is what remains when none applies:
+
+```mermaid
+flowchart TD
+    A{"What do you build?"}
+    A -->|"library, device, driver"| N0["no C runtime, or<br/>newlib opened by hand"]
+    A -->|"program"| B{"A ported library you need<br/>exists for one runtime only?"}
+    B -->|"yes"| R["that runtime: parts<br/>cannot be mixed"]
+    B -->|"no"| C{"POSIX threads, 64-bit off_t<br/>or shared memory needed?"}
+    C -->|"yes"| C4["clib4: the user must<br/>install clib4.library"]
+    C -->|"no"| D{"One source for<br/>3.x and OS 4?"}
+    D -->|"yes"| C2["clib2"]
+    D -->|"no"| E{"C++ streams, and it must<br/>start before FE Update 3?"}
+    E -->|"yes"| C2
+    E -->|"no"| NL["newlib; check .__newlib_version<br/>before each release"]
+```
+
 **Do not** switch the runtime to cure a crash. The most frequent causes, stack overflow and wrong `printf()` formats, exist in all of them.
 
 ---
@@ -97,6 +114,28 @@ Much happens before `main()`. In a newlib program:[^startup]
 6. It creates the C context, sets `IDOS`, opens standard input and output (a console window if started from Workbench), splits the arguments, runs the constructors, calls `main()`.
 7. After `main()` or `exit()`: destructors, closing of streams, release of memory.
 
+The same steps as a conversation. The point to see is who decides about the version: the program only reports what it needs, and the library refuses.
+
+```mermaid
+sequenceDiagram
+    participant L as Loader
+    participant S as _start, the startup<br/>code in the program
+    participant N as newlib.library
+    participant M as main()
+    L->>S: argument string,<br/>its length, SysBase
+    Note over S: stores SysBase, takes IExec from it,<br/>opens utility.library 50 and newlib.library 52,<br/>reads .__newlib_version, takes the highest entry
+    S->>N: that version, arguments,<br/>main, constructor and<br/>destructor lists
+    alt newlib.library is older than that version
+        N-->>L: message, return code 20
+    else it is new enough
+        Note over N: C context, IDOS, standard<br/>input and output, arguments
+        N->>M: constructors,<br/>then main()
+        M-->>N: return, or exit()
+        Note over N: destructors, closes<br/>streams, releases memory
+        N-->>L: return code
+    end
+```
+
 Constructors are also how `-lauto` opens libraries before `main()`.
 
 The last step has a limit that matters. A program allocates 50 MB with `malloc()` and ends without `free()`: the next program finds the memory free again, with newlib and with clib2. Do the same with `AllocVecTags()`, and 50 MB are gone until the next restart. The C library cleans up its own objects, the operating system cleans up nothing.[^cleanup]
@@ -121,7 +160,7 @@ These are the requirements, with the systems between them:[^versions]
 | 53.25 | `tcgetattr()` and the other `termios` functions, `random()`, `srandom()` |
 | 53.26 | `glob()` |
 | 53.30 | `getppid()` |
-| **FE has 53.30, FE Update 1 has 53.36** | |
+| **FE has 53.30; the X5000 disc, at the level of FE Update 1, has 53.36** | |
 | 53.44 | `clock_gettime()`, `clock_getres()`, `sysconf()` |
 | 53.49 | `getaddrinfo()`, `getnameinfo()`, `gethostbyname_r()` |
 | 53.61 | `posix_memalign()` |
@@ -132,6 +171,12 @@ These are the requirements, with the systems between them:[^versions]
 | 53.75 | `asnprintf()` |
 | 53.85 | `wcsdup()`, `__cxa_atexit()` |
 | **FE Update 3 has 53.87** | |
+
+The archive of FE Update 1 contains no newlib, so machines other than the X5000 stay at 53.30 after it.[^fe1newlib] On one axis:
+
+<img src="assets/newlib_version_axis.svg" width="1000" alt="Axis of newlib.library revisions from 53.20 to 53.90 with the installed versions 53.30, 53.36, 53.62 and 53.87 above it and the revisions that groups of C functions require below it; C++ streams at 53.68 lie in the range that only FE Update 3 covers">
+
+*Find the right-most mark of your program below the axis; every system whose mark above the axis lies left of it refuses to start the program.*
 
 C++ streams use the wide-character functions, so every program with `<iostream>` needs 53.68, which means FE Update 3: [Cross Compiling](cross_compiling.md#the-library-version-trap).
 
@@ -474,6 +519,7 @@ What a programmer from 3.x or Linux may expect, and what happens:
 [^startup]: Disassembly of `newlib/lib/crtbegin.o`.
 [^cleanup]: Tried on the emulated X5000.
 [^versions]: Read from the stubs in the `libc.a` of SDK 54.25; the versions of the systems are those of the module in the packages. The message was printed on the emulated X5000.
+[^fe1newlib]: Files of the FE Update 1 archive and of the X5000 disc, compared in [Final Edition and FE Update 1](../16_updates/final_edition_and_update1.md#newer-on-the-x5000-disc-not-in-the-archive).
 [^context]: `dos/dosextens.h`, and `Documentation/Libs/newlib/releasenotes` in the SDK.
 [^clib2]: `clib2/include/dos.h`; the missing number was seen on the emulated X5000.
 [^clib4]: To collect the data, the revision number of the loaded library was changed in memory. The release date comes from the project page; the content of Hyperion's SDK from its installer archive.

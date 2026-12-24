@@ -382,6 +382,27 @@ So if Ethernet or a PCI card stops working under AmigaOS after an update of the 
 
 `ColdReboot()` ends in the kernel function that sets GPIO 2 to its active level; board logic then resets the machine. Power off works the same way with GPIO 3. The kernel's "Shutdown Handler", an interrupt server on virtual IRQ 20, does this when the interrupt arrives. A program must never write to the GPIO registers: the word that holds the disk LED also holds the reset line.
 
+```mermaid
+flowchart TB
+    CR["ColdReboot()"] --> KR["Kernel function"]
+    PB["Power button"] --> EI["External interrupt 4,<br/>virtual IRQ 20"]
+    EI --> SH["Kernel: Shutdown Handler"]
+    SD["p5020sata.device"]
+    subgraph GP["One GPIO word, registers at CCSR offset 0x130000"]
+        G2["GPIO 2: reset"]
+        G3["GPIO 3: power off"]
+        G5["GPIO 5: disk LED"]
+    end
+    KR --> G2
+    SH --> G3
+    SD --> G5
+    G2 --> BL["Board logic"]
+    G3 --> BL
+    BL --> RS["Machine resets<br/>or switches off"]
+```
+
+*Three writers, one register word. A program that writes a whole word there to change one line also sets the other two.*
+
 ### The SD Card
 
 The card is the ROM of the machine and has no file system. Firmware, its variables and the first boot stage lie at fixed block numbers. AmigaOS uses it only for variables: `nonvolatile.library` accesses the U-Boot environment through `bootsd.resource`. The card does not appear as a disk.

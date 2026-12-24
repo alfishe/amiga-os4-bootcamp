@@ -61,6 +61,32 @@ The first argument is the size in bytes. After it comes a list of tags, pairs of
 
 The middle column is the promise of the documentation. What the kernel does is simpler. Shared and private blocks come from the same heap with the same access rights; free a shared block, ask for a private one, and you may get the same address back. Only executable memory lives in an area of its own, where pages may be read, written and executed.[^heaps]
 
+Every name that a request can carry, old or new, leads to one of two heaps:
+
+```mermaid
+flowchart TB
+    subgraph OLD["AllocMem(), AllocVec(): old flags"]
+        CH["MEMF_CHIP"]
+        OF["MEMF_ANY, MEMF_PUBLIC,<br/>MEMF_FAST, MEMF_VIRTUAL"]
+    end
+    subgraph NEW["AllocVecTags(): AVT_Type"]
+        PR["MEMF_PRIVATE"]
+        SH["MEMF_SHARED"]
+        EX["MEMF_EXECUTABLE"]
+    end
+    CH -->|"Classic"| CM["Memory of the custom chips"]
+    CH -->|"except on Classic"| PH
+    OF --> PH["Primary heap:<br/>read, write"]
+    PR -->|"not locked by default"| PH
+    SH -->|"locked by default"| PH
+    EX -->|"locked by default,<br/>starts on a page boundary"| EH["Executable heap:<br/>read, write, execute"]
+    PH --> SL["Up to 8192 bytes:<br/>slot of a slab cache"]
+    PH --> WP["Larger: whole pages"]
+    EH --> WP
+```
+
+*The default lock is all that tells shared from private memory.* The old flags are the subject of [The Old Calls](#the-old-calls), slots and pages of [From Request to Address](#from-request-to-address).
+
 You might try to check this with `TypeOfMem()`, and it would mislead you. For any ordinary block it returns 0x180F, which reads as public, chip, fast, virtual, private and shared all at once. The function does not look at your block. It returns the attributes of the whole *area* around the address, a list of everything that area may serve.[^typeofmem] So `if (TypeOfMem(p) & MEMF_CHIP)` is true for memory that no custom chip will ever see. Two answers are still useful: zero means "not in a heap", and `MEMF_EXECUTABLE` tells the two heaps apart. Even that works in one direction only, because the code of the kernel returns 0x0010.
 
 Always write the type. The autodoc says that the default is `MEMF_PRIVATE`, the code of the kernel starts with `MEMF_SHARED`, and because both behave alike today, no test on a running system can tell you who is right.[^default]

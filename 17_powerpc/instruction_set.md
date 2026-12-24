@@ -83,6 +83,10 @@ These forms explain most of what looks odd in a listing. A constant has at most 
 
 The first row needs care when you read it back. The immediate of `addi`, `lwz` and `stw` is signed, that of `ori` is not. A pair `lis` + `addi` for the address 0x010A8020 is therefore `lis r9,0x010B` and `addi r9,r9,-32736`: the lower half counts as negative, and the upper half is one higher. The assembler writes `@ha` ("high adjusted") for this and the relocation is called `R_PPC_ADDR16_HA`. With `ori` no adjustment is needed. objdump prints immediates in decimal: `lis r3,4660` is 0x1234.
 
+<img src="assets/lis_addi_high_adjusted.svg" width="900" alt="The address 0x010A8020 split into 0x010A and 0x8020. For addi the lower half counts as minus 32736, so lis loads 0x010B, and 0x010B0000 minus 32736 gives the address. For ori the lower half is unsigned and lis loads 0x010A">
+
+*The same address, built twice. When you read a `lis` followed by `addi`, `lwz` or `stw` with a negative offset, subtract before you conclude where the pointer goes.*
+
 ---
 
 ## Registers and the Condition Register

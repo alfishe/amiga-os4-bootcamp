@@ -92,6 +92,22 @@ While `Open()` waits, other tasks run, and one of them may open the same unit. S
 
 A gap of a few instructions remains. If the last `Close()` returns `NULL` because no expunge was requested yet, a `RemDevice()` of another task may run after the final `Permit()` and before the function has returned. A device cannot close this gap alone, because the return instruction is part of its own code.
 
+Seen from exec, the module passes through four states. Two counters and one flag decide between them: the open count of the device, the open count of each unit, and `LIBF_DELEXP`, the note that an expunge was asked for while somebody had the device open.
+
+```mermaid
+stateDiagram-v2
+    direction LR
+    [*] --> Loaded: first OpenDevice()
+    Loaded --> Open: Open()
+    Open --> Loaded: last Close()
+    Open --> Marked: Expunge() is refused
+    Marked --> Open: new Open()
+    Marked --> [*]: last Close() expunges
+    Loaded --> [*]: Expunge()
+```
+
+*"Loaded": the open count is 0, and the device stays in memory until somebody asks for an expunge; in the test below `RemDevice()` does. "Marked": the open count is above 0 and `LIBF_DELEXP` is set. A new `Open()` clears the flag again.*
+
 `Close()` clears `io_Device` and `io_Unit`. A request that is used after its close then stops with a null pointer instead of corrupting a unit that belongs to others. The last closer ends the task and waits for its end.
 
 ### Step 4: End a Task Safely
@@ -106,6 +122,39 @@ IExec->Signal(u->waiter, SIGF_SINGLE);
 ```
 
 The waiting side loops on `state`, because `SIGF_SINGLE` is also used by the system for short waits and may arrive for another reason.
+
+The whole life of a unit task, from the first open to the last close, with the two handshakes:
+
+```mermaid
+sequenceDiagram
+    participant O as Opener
+    participant D as Open() and Close()
+    participant U as Unit task
+    O->>D: OpenDevice(), the first for this unit
+    D->>D: Forbid, lib_OpenCnt + 1, Permit
+    D->>D: MutexObtain
+    D->>U: CreateTaskTags(), state STARTING
+    activate U
+    Note over D: Wait(SIGF_SINGLE) while<br/>the state is STARTING
+    U->>U: opens timer.device, sets up its port
+    U-->>D: state RUNNING, Signal
+    D->>D: unit_OpenCnt + 1, MutexRelease
+    D-->>O: io_Error 0
+    Note over O,U: requests
+    O->>D: CloseDevice(), the last for this unit
+    D->>D: MutexObtain, clear io_Device and io_Unit
+    D->>U: quit, Signal
+    Note over D: Wait(SIGF_SINGLE) while<br/>the state is RUNNING
+    U->>U: closes the timer, frees port and request
+    U-->>D: Forbid, state GONE, Signal
+    Note over D,U: the task returns: exec removes it,<br/>and only then the Forbid ends
+    deactivate U
+    D->>D: MutexRelease
+    D->>D: Forbid, lib_OpenCnt - 1, Expunge if asked for, Permit
+    D-->>O: segment list or NULL
+```
+
+*The open count goes up before the first wait and down after the last one. In between, the closer cannot run before the task has left the code, because the task's `Forbid()` ends only with the task.*
 
 ### Step 5: BeginIO
 
@@ -133,6 +182,33 @@ Set `io_Error` and `io_Actual` for every command, including those that fail. A c
 `AbortIO()` must first find out if the request is still under way. Its `ln_Type` tells: `PutMsg()` sets `NT_MESSAGE`, `ReplyMsg()` sets `NT_REPLYMSG`. The skeleton then stores `IOERR_ABORTED` in `io_Error` and signals the unit task. The task finds the mark wherever the request is, in its list or in the hardware.
 
 Between the check and the mark the request could complete. `Forbid()` around both, and around the completion in the unit task, closes this gap. It lasts a few instructions on each side.
+
+```mermaid
+sequenceDiagram
+    participant C as Caller
+    participant B as BeginIO() and AbortIO()
+    participant U as Unit task
+    participant H as Hardware,<br/>here the timer
+    C->>B: SendIO(CMD_READ)
+    B->>U: clear IOF_QUICK, PutMsg(): ln_Type is NT_MESSAGE
+    B-->>C: returns at once
+    U->>U: GetMsg(), private list
+    U->>H: start: 100 ms
+    alt the hardware finishes
+        H-->>U: signal
+        U->>U: Forbid, fill the buffer, ReplyMsg(), Permit
+    else the caller aborts first
+        C->>B: AbortIO()
+        B->>U: Forbid, NT_MESSAGE? then io_Error = IOERR_ABORTED, Signal, Permit
+        U->>H: stop
+        U->>U: Forbid, ReplyMsg(), Permit
+    end
+    U-->>C: request in the reply port: ln_Type is NT_REPLYMSG
+    C->>C: WaitIO()
+    Note over C,B: an AbortIO() from here on finds<br/>NT_REPLYMSG and does nothing
+```
+
+*Both functions of the left lifeline run in the caller's task and never wait. Only the unit task replies, so a request is replied exactly once whichever side is faster.*
 
 `AbortIO()` does not wait, and the caller must still call `WaitIO()`. A device that ignores `AbortIO()` is legal, but then the `WaitIO()` that a program needs before `CloseDevice()` takes as long as the hardware likes, also after Ctrl-C.
 
@@ -702,6 +778,34 @@ Races do not show up in a single run, so two more programs tried to break it. On
 | no time limit | keep the timer request as a watchdog beside the interrupt signal |
 | `dev_Init()` allocates a mutex | find and lock the card; return `NULL` if there is none |
 | one request at a time | as many as the hardware has slots |
+
+With a card in place of the timer, a third party enters: the interrupt server. It does as little as the autodoc allows, and the unit task remains the only owner of the request:
+
+```mermaid
+sequenceDiagram
+    participant C as Caller
+    participant U as Unit task
+    participant X as exec
+    participant K as Card
+    participant I as Interrupt server
+    C->>U: request, through BeginIO() and the unit port
+    U->>X: StartDMA(), GetDMAList()
+    U->>K: write the descriptor, ring the doorbell register
+    U->>X: SendIO() of the timer request: the watchdog
+    Note over U,X: Wait(): interrupt signal,<br/>timer signal, port signal
+    alt the card finishes
+        K->>I: interrupt
+        I->>K: read the status, remove the reason
+        I->>U: Signal()
+    else the watchdog fires, or AbortIO() has marked the request
+        U->>K: stop the DMA engine, wait until it is idle
+    end
+    U->>X: EndDMA()
+    U->>K: read the status register
+    U-->>C: ReplyMsg()
+```
+
+*Every arrow of the table above has its place here. [PCI Drivers](pci_drivers.md) has the code for the three lifelines on the right.*
 
 **Hardware search at init or at open?** Returning `NULL` from init when there is no card keeps the module out of memory, and `OpenDevice()` fails with `IOERR_OPENFAIL`. The AHI drivers work this way. The alternative is to load always and refuse in `Open()`; this fits a device with several cards, one unit each.
 

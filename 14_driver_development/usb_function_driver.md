@@ -132,6 +132,18 @@ What you return is a decision about the next driver, not a success code:
 
 The function returns when the device is gone, not before. If it returns early, the stack may close and expunge the library while a task of yours still runs in its code. `massstorage.usbfd` does return early after it has started a task; that is allowed only with locking of your own.
 
+For the stick of the example and the two drivers that want it, the decision runs like this:
+
+```mermaid
+flowchart TB
+    A["Stick 46F4:0001<br/>is plugged in"] --> B["The stack reads the descriptors:<br/>function class 00,<br/>interface 08/06/50"]
+    B --> C["Drivers whose entry matches<br/>the interface, by priority"]
+    C --> D["kbinquiry.usbfd, PRI 10:<br/>new process,<br/>USBFDRunInterface()"]
+    D --> Q{"What does<br/>it return?"}
+    Q -->|"USBERR_NOERROR,<br/>when the stick is gone"| E["The interface was taken:<br/>no other driver is asked"]
+    Q -->|"USBERR_UNSUPPORTED"| F["massstorage.usbfd, PRI 5:<br/>the next driver<br/>gets its turn"]
+```
+
 ### Step 4: Claim and Look
 
 `USBClaimInterface()` takes the raw reference, a value of your choice that comes back in notifications, and a message port. The value must not be `NULL`. In the auto-starting driver you did not lock the raw interface, so do not unlock it: each unlock pairs with a lock of your own.[^claim]
@@ -149,6 +161,20 @@ One `struct USBIOReq` from `USBAllocRequest()` can serve all transfers of a sequ
 - Allocate buffers with `MEMF_SHARED` and cache line alignment. The controller reads them by DMA.
 
 After `USBERR_STALL` (−32) an endpoint refuses further work until it is cleared with `USBEPDestall()`. A stall is a normal answer of many devices to a command they do not know.
+
+What to do with the result of a transfer:
+
+```mermaid
+flowchart TB
+    T["DoIO() returns"] --> Q{"Error?"}
+    Q -->|"USBERR_NOERROR"| A{"io_Actual less<br/>than io_Length?"}
+    A -->|"no"| OK["Complete"]
+    A -->|"yes"| SH["A short packet ended<br/>the transfer: no error"]
+    Q -->|"USBERR_STALL, -32"| ST["USBEPDestall(), then go on:<br/>the device did not know<br/>the command"]
+    Q -->|"USBERR_TIMEOUT, -35"| TO["No answer: wrong endpoint<br/>direction, wrong byte order,<br/>or the device was pulled out"]
+    Q -->|"USBERR_BUFFEROVERFLOW, -36"| BO["The device sent more: the rest<br/>is lost. Ask for a multiple of<br/>the maximum packet size"]
+    TO --> N["A detach notification<br/>may follow"]
+```
 
 ### Step 6: Leave When the Device Leaves
 
@@ -564,6 +590,12 @@ waiting for detach
 detached
 ```
 
+Behind the second and third line of the log are three transfers. The picture shows what travels in each:
+
+<img src="assets/inquiry_three_transfers.svg" width="980" alt="First transfer: 31 bytes to the OUT endpoint with the signature USBC, the tag 1, the length 36 with its low byte first, the flag 0x80, the command length 6 and a command block that begins with 0x12; second transfer: 36 bytes from the IN endpoint with the name of the stick; third transfer: 13 bytes from the IN endpoint, the last one is the status 0">
+
+*The two longwords after the signature are little-endian: the example sets byte 4 and byte 8, the first byte of each. On a big-endian CPU a plain store of a `uint32` would put the value into the last byte.*[^bytes]
+
 While the stick is plugged in, the stack names `kbinquiry.usbfd` as the owner of the interface, and the library has an open count of 1. When the stick is removed the count goes back to 0.
 
 ---
@@ -697,4 +729,5 @@ AmigaOS 3.x had no USB in the system, so there is no older system API to port fr
 [^claim]: `usbsys.doc/USBClaimInterface` and `usbsys.doc/USBUnlockInterface`. The example does not unlock the raw interface, and it works.
 [^install]: The long line was found in the disassembly of usbsys.device 53.31 and the crash seen on the emulated X5000. The stack restart and the registration in memory were tried there with 53.14. That the stack tracks replies is shown by a stage named "Handling FD notify replies" in 53.14; the ban on closing its request is in `usb/system.h`.
 [^run]: Emulated X5000 with an emulated stick (46F4:0001). Registration in memory and by descriptor file gave the same result.
+[^bytes]: Bytes as the example sets them, answer as logged on the emulated X5000. The names of the fields are those of the Bulk-Only Transport specification in the References.
 [^compare]: Linux: [Writing USB Device Drivers](https://docs.kernel.org/driver-api/usb/writing_usb_driver.html) and [USB Request Block](https://docs.kernel.org/driver-api/usb/URB.html). `libusb`: [device handling](https://libusb.sourceforge.io/api-1.0/group__libusb__dev.html), [synchronous transfers](https://libusb.sourceforge.io/api-1.0/group__libusb__syncio.html) with their error codes, [hotplug callbacks](https://libusb.sourceforge.io/api-1.0/libusb_hotplug.html).
