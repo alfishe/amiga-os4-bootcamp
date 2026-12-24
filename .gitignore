@@ -24,3 +24,6 @@ __pycache__/
 *.chip
 *.raw
 *.qcow2
+
+# Everything temporary: tests, logs, downloads, builds
+/scratch/

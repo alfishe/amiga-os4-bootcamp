@@ -1,29 +1,24 @@
 [← Home](../README.md) · [Toolchain](README.md)
 
-# C Runtimes — newlib, clib2, clib4
+# C Runtimes — newlib, clib2 or clib4?
 
-> **Type**: concept
+<!-- type: concept -->
+
 > **Applies to**: SDK 54.25 with GCC 11.5.0; run on AmigaOS 4.1 FE with newlib.library 53.36 (emulated X5000)
-
-## Overview
 
 Compile the same `hello.c` with three values of one compiler option, and you get three programs that differ in more than size. One refuses to start on an older system. One prints nothing for `%f`. One accepts `/tmp/file` only if a library was added at link time. All three are called "the C library".
 
-AmigaOS itself has no C library in the Unix sense. The system interface is `exec.library` and `dos.library`; `printf()` and `malloc()` are a layer on top, and three projects have written that layer:
+AmigaOS itself has no C library in the Unix sense. The system interface is `exec.library` and `dos.library`; `printf()` and `malloc()` are a layer on top, and three projects have written that layer. **newlib** is the standard, with its code in `newlib.library`, a part of the operating system. **clib2** is linked into the program. **clib4** is a descendant of clib2 with its code in `clib4.library`, which the user has to install.
 
-- **newlib** is the standard. Its code is in `newlib.library`, a part of the operating system.
-- **clib2** is linked into the program.
-- **clib4** is a descendant of clib2 with its code in `clib4.library`, which the user has to install.
-
-The choice decides which systems the program starts on, how it treats file names, whether threads may use the library, and which ported libraries you can link. It cannot be changed file by file: all parts of a program must use the same one.
+The choice decides which systems the program starts on, how it treats file names, whether threads may use the library, and which ported libraries you can link. It cannot be changed file by file: all parts of a program must use the same one. If you have no special reason, take newlib; the [table further down](#when-to-use-which) lists the reasons.
 
 ---
 
 ## Why There Are Three
 
-A compiler for 68k AmigaOS linked its own C library into every program. OS 4 made one library a system component: a fix in `newlib.library` reaches every program without a new link. The price is a tie between program and system version, which is the main subject of the newlib section below.
+A compiler for 68k AmigaOS linked its own C library into every program. OS 4 made one library a system component, so a fix in `newlib.library` reaches every program without a new link. The price is a tie between program and system version, which can keep a program from starting.
 
-clib2 came from the 3.x world and works on both. clib4 took its code and added what modern ported software expects: 64-bit file offsets, POSIX threads, semaphores, shared memory `[SDK]` (`clib4/LICENSE`, `clib4/include`).
+clib2 came from the 3.x world and works on both. clib4 took its code and added what modern ported software expects: 64-bit file offsets, POSIX threads, semaphores, shared memory.[^clib4origin]
 
 ```mermaid
 flowchart TD
@@ -43,20 +38,20 @@ flowchart TD
     L3 --> D
 ```
 
-The stubs are two instructions long `[RE]` (`newlib/lib/libc.a`, `clib4/lib/libc.a`). For `fopen()` of newlib:
+The stubs are two instructions long. For `fopen()` of newlib:
 
 ```asm
 li  r12,1312          # offset of the function in the INewlib interface
 b   __NewlibCall      # loads the interface, calls the function
 ```
 
-Size of a "Hello, World", `-O2` and stripped: code and constants together have 1,245 bytes with newlib, 1,777 with clib4, 25,836 with clib2 `[RE]` (column `text` of `ppc-amigaos-size`).
+This shows in the size of a "Hello, World": code and constants together have 1,245 bytes with newlib, 1,777 with clib4, 25,836 with clib2.[^size]
 
 ---
 
 ## Start-up
 
-What happens before `main()` in a newlib program `[RE]` (`newlib/lib/crtbegin.o`):
+Much happens before `main()`. In a newlib program:[^startup]
 
 1. The loader calls `_start` with the argument string, its length and `SysBase`. The code stores `SysBase` and takes `IExec` from it.
 2. It opens `utility.library` 50 and `newlib.library` 52, each with its interface.
@@ -68,7 +63,7 @@ What happens before `main()` in a newlib program `[RE]` (`newlib/lib/crtbegin.o`
 
 Constructors are also how `-lauto` opens libraries before `main()`.
 
-**What the end gives back.** A program allocated 50 MB with `malloc()` and ended without `free()`. The next program saw the memory free again, with newlib and with clib2. The same with `AllocVecTags()`: 50 MB were gone until the next restart `[Live]`. The C library cleans up its own objects, the operating system cleans up nothing.
+The last step has a limit that matters. A program allocates 50 MB with `malloc()` and ends without `free()`: the next program finds the memory free again, with newlib and with clib2. Do the same with `AllocVecTags()`, and 50 MB are gone until the next restart. The C library cleans up its own objects, the operating system cleans up nothing.[^cleanup]
 
 ---
 
@@ -76,13 +71,13 @@ Constructors are also how `-lauto` opens libraries before `main()`.
 
 ### A Version for Every Function
 
-Each stub in `libc.a` contributes one longword to `.__newlib_version`: the version of newlib.library in which the function appeared. A program that uses only old functions starts everywhere. **One call** to a young function makes the program depend on that version, and neither the compiler nor the linker reports it:
+Each stub in `libc.a` contributes one longword to `.__newlib_version`: the version of newlib.library in which the function appeared. A program that uses only old functions starts everywhere. **One call** to a young function makes the program depend on that version, and neither the compiler nor the linker reports it. A program that calls `strtoimax()` ends like this on a system with newlib.library 53.36:
 
 ```text
 RAM:test requires newlib.library 53.73 or newer!
 ```
 
-This was printed on the reference system with newlib.library 53.36 for a program that calls `strtoimax()` `[Live]`. The requirements, read from the stubs in SDK 54.25 `[RE]`:
+These are the requirements, with the systems between them:[^versions]
 
 | Needs newlib.library | Functions |
 |---|---|
@@ -102,8 +97,6 @@ This was printed on the reference system with newlib.library 53.36 for a program
 | 53.85 | `wcsdup()`, `__cxa_atexit()` |
 | **FE Update 3 has 53.87** | |
 
-The versions of the systems are those of the module in the packages `[RE: version strings]`.
-
 C++ streams use the wide-character functions, so every program with `<iostream>` needs 53.68, which means FE Update 3: [Cross Compiling](cross_compiling.md#the-library-version-trap).
 
 Check a finished program before you publish it. The section is a list of big-endian longwords, upper half version, lower half revision:
@@ -118,44 +111,39 @@ The highest value counts. To find the guilty function, link with `-Wl,-Map=map.t
 
 ### Context
 
-newlib stores the state of the program (streams, `errno`, memory pools) in a context, and the process has a pointer to it in `pr_CLibData`. The header calls the field private to newlib `[SDK]` `dos/dosextens.h`. `CreateNewProc()` copies the pointer to a child, which is why a child can use `printf()`. A process that has none uses a global fallback context; its `errno` can change at any time `[SDK]` (`Documentation/Libs/newlib/releasenotes`). Never store your own data in `pr_CLibData`.
+newlib stores the state of the program (streams, `errno`, memory pools) in a context, and the process has a pointer to it in `pr_CLibData`. `CreateNewProc()` copies the pointer to a child, which is why a child can use `printf()`. A process that has none uses a global fallback context; its `errno` can change at any time. The field is private to newlib, so never store your own data in it.
 
-Exec tasks may use newlib, but not its file functions, because they have no DOS part `[SDK]` (release notes).
+Exec tasks may use newlib, but not its file functions, because they have no DOS part.[^context]
 
 ---
 
 ## clib2
 
-clib2 needs no particular system version, because it brings its code along. `__attribute__((constructor))`, `-lauto` and Workbench start work as with newlib.
+clib2 needs no particular system version, because it brings its code along. `__attribute__((constructor))`, `-lauto` and Workbench start work as with newlib. Program-wide settings are variables that you define in your program: `__stack_size`, `__priority`, `__stdio_window_specification`, `__expand_wildcard_args` and more, all described in `clib2/include/dos.h`.
 
-Two peculiarities cost time:
-
-- **`printf("%5.2f")` prints nothing for the number** unless the program is linked with `-lm` `[Live]`. The floating-point version of the formatting code is in `libm.a`. No message appears.
-- **It is not safe for several processes.** The header describes a thread-safe variant `[SDK]` `clib2/include/dos.h`, and the driver has an option `-mcrt=clib2-ts` for it, but the SDK lacks the files: linking fails.
-
-Program-wide settings are variables that you define in your program: `__stack_size`, `__priority`, `__stdio_window_specification`, `__expand_wildcard_args` and more, all described in `clib2/include/dos.h` `[SDK]`.
+Two peculiarities cost time. **`printf("%5.2f")` prints nothing for the number** unless the program is linked with `-lm`, because the floating-point version of the formatting code is in `libm.a`. No message appears. And clib2 **is not safe for several processes**. The header describes a thread-safe variant, and the driver has an option `-mcrt=clib2-ts` for it, but the SDK lacks the files, and linking fails.[^clib2]
 
 ---
 
 ## clib4
 
-clib4 needs the file `clib4.library`. It is not part of AmigaOS 4.1 FE; the reference system does not have it. Hyperion's SDK 54.25 does not contain clib4 `[SDK]` (installer archive); the cross-compiler image adds it, with a copy of the library in `clib4/`. See [SDK Layout](sdk_layout.md#image-and-installer). A program finds a copy in its own directory `[Live]`; the normal place is `LIBS:`.
+clib4 needs the file `clib4.library`, which is not part of AmigaOS 4.1 FE. Its normal place is `LIBS:`, but a program also finds a copy in its own directory. Hyperion's SDK 54.25 does not contain clib4 either; the cross-compiler image adds it, with a copy of the library in `clib4/`. See [the article on the SDK](sdk_layout.md#image-and-installer).
 
-**The tested files do not fit together.** The library in the image identifies itself as version 2.4, and the startup code demands 2.5 `[Live]`:
+**The files in the image do not fit together.** The library identifies itself as version 2.4, and the startup code demands 2.5:
 
 ```text
 This program requires clib4.library version 2.5
 ```
 
-Get the library that belongs to the startup code from the [clib4 project](https://github.com/AmigaLabs/clib4), which published release 2.5 on 20 October 2026 `[Web]`; it was not tested here. To collect the data below, the revision number of the loaded library was changed in memory, which is a trick for a test and not a solution.
+Get the library that belongs to the startup code from the [clib4 project](https://github.com/AmigaLabs/clib4), which published release 2.5 on 20 October 2026. We have not tested that release. What this article says about the behavior of clib4 comes from the 2.4 library, made to run by a trick that is no solution for a user.[^clib4]
 
-clib4 has headers that the others lack: `pthread.h`, `semaphore.h`, `sys/shm.h`, `sys/sem.h`, `sys/msg.h`, `poll.h`, `execinfo.h`, `aio.h` `[SDK]`. The header `ogles2/` for OpenGL ES is also only in its tree; see [OpenGL ES 2](../07_3d/opengl_es2.md).
+clib4 has headers that the others lack: `pthread.h`, `semaphore.h`, `sys/shm.h`, `sys/sem.h`, `sys/msg.h`, `poll.h`, `execinfo.h`, `aio.h`. The header `ogles2/` for OpenGL ES is also only in its tree; see [OpenGL ES 2](../07_3d/opengl_es2.md).
 
 ---
 
 ## Differences in Numbers
 
-One test program, compiled three times and run in the same guest `[Live]`; for clib4 with the reservation above:
+One test program, compiled three times:[^numbers]
 
 | | newlib 53.36 | clib2 | clib4 2.4 |
 |---|---|---|---|
@@ -170,17 +158,17 @@ One test program, compiled three times and run in the same guest `[Live]`; for c
 | `malloc(0)` | pointer | `NULL`; pointer with `-lunix` | pointer |
 | `sizeof(long double)`, `sizeof(wchar_t)` | 8, 4 | 8, 4 | 8, 4 |
 
-What follows:
+The first line decides about large files. **Files above 2 GB** need `fopen64()`, `fseeko64()`, `stat64()` and `off64_t` with newlib, and nothing special with clib4. Or use DOS: `GetFileSize()` and `ChangeFilePosition()` are 64-bit; see [DOS Overview](../05_dos/dos_overview.md).
 
-- **Files above 2 GB** need `fopen64()`, `fseeko64()`, `stat64()` and `off64_t` with newlib, and nothing special with clib4. Or use DOS: `GetFileSize()` and `ChangeFilePosition()` are 64-bit; see [DOS Overview](../05_dos/dos_overview.md).
-- **AltiVec data** needs 16-byte alignment. `malloc()` of newlib and clib2 does not promise it. Use `AllocVecTags()` with `AVT_Alignment`.
-- **A structure with `off_t`, `clock_t` or `struct stat` in the interface of a library** has another size with another runtime. This is what breaks when runtimes are mixed.
+A structure with `off_t`, `clock_t` or `struct stat` has another size with another runtime. If it is part of the interface of a library, this is what breaks when runtimes are mixed.
+
+AltiVec data needs 16-byte alignment, and `malloc()` of newlib and clib2 does not promise it. Use `AllocVecTags()` with `AVT_Alignment`.
 
 ---
 
 ## File Names
 
-By default all three take **Amiga paths**. `RAM:x` works, `./x` does not, and the parent directory is `/`, not `..`.
+By default all three take **Amiga paths**. `RAM:x` works, `./x` does not, and the parent directory is `/`, not `..`. For newlib and clib2, the option `-lunix` switches to Unix names, where the first part of an absolute path is the name of a volume or assign:[^names]
 
 | `fopen()` with current directory `RAM Disk:` | default | with `-lunix` (newlib, clib2) |
 |---|---|---|
@@ -191,13 +179,11 @@ By default all three take **Amiga paths**. `RAM:x` works, `./x` does not, and th
 | `readdir()` returns `.` and `..` | no | yes |
 | `rename()` to an existing name | error 17, `EEXIST` | replaces the file |
 
-`[Live]` with newlib and clib2. In Unix mode the first part of an absolute path is the name of a volume or assign.
+How you switch it on differs a little. With newlib, `libunix.a` contains one object that defines a variable, so `int __unix_path_semantics = 1;` in your program has the same effect. With clib2, `-lunix` is necessary, and defining the variable alone changes nothing; clib2 then also expands wildcards such as `#?` in the arguments of the program, which newlib does not.
 
-- **newlib**: `libunix.a` contains one object that defines a variable. `int __unix_path_semantics = 1;` in your program has the same effect `[Live]`.
-- **clib2**: `-lunix` is necessary. Defining the variable alone changed nothing `[Live]`. With `-lunix`, clib2 also expands wildcards such as `#?` in the arguments of the program; newlib does not `[Live]`.
-- **clib4**: has no `libunix.a`. `unistd.h` declares `enableUnixPaths()` and `disableUnixPaths()` `[SDK]`, and the library looks for a file `.unix` beside the program `[RE]` (string in `clib4.library`). The test of that file crashed with the mismatched library; the behavior is therefore not confirmed here.
+clib4 has no `libunix.a`. Its `unistd.h` declares `enableUnixPaths()` and `disableUnixPaths()`, and the library seems to look for a file `.unix` beside the program. We could not confirm that: the test crashed with the mismatched library.
 
-A trap in the default mode: `/T/x` worked in the test although Unix paths were off. The slash means "parent directory", the parent of the root is the root, and the RAM disk has a directory `T`. A program tested only there looks correct.
+The default mode has a trap for testers. `/T/x` works although Unix paths are off, at least on the RAM disk. The slash means "parent directory", the parent of the root is the root, and the RAM disk has a directory `T`. A program tested only there looks correct.
 
 Pass Amiga paths to DOS functions in every mode. The translation happens inside the C library, so `IDOS->Open("/RAM/x", ...)` does not know it.
 
@@ -205,7 +191,7 @@ Pass Amiga paths to DOS functions in every mode. The translation happens inside 
 
 ## Threads
 
-A thread on OS 4 is a process that runs a function of your program: [Processes](../05_dos/processes.md). For the C library four questions matter:
+A thread on OS 4 is a process that runs a function of your program: [Processes](../05_dos/processes.md). How far the C library supports it depends on the runtime:[^threads]
 
 | Question | newlib | clib2 | clib4 |
 |---|---|---|---|
@@ -214,14 +200,14 @@ A thread on OS 4 is a process that runs a function of your program: [Processes](
 | Is `errno` separate for each thread? | **no** | **no** | **no** |
 | Is `pthread.h` included? | in `local/newlib`, stub for `pthreads.library` | in `local/clib2`, the same | yes |
 
-`[Live]`. The `errno` line is a surprise for every POSIX programmer: main program, child process and pthreads all reported the **same address** for `errno`. A failed `fopen()` in one thread overwrites the error of another. "No error found" is a test result, not a guarantee; no document in the SDK promises thread safety for newlib.
+The `errno` line surprises every POSIX programmer: main program, child process and pthreads all reported the **same address** for `errno`. A failed `fopen()` in one thread overwrites the error of another. And "no error found" is a test result, not a guarantee; no document in the SDK promises thread safety for newlib.
 
 Rules that work with all runtimes:
 
 1. In worker processes prefer DOS and exec functions. `IDOS->IoErr()` is per process.
 2. Copy an error code immediately, or do not use it.
 3. Protect shared streams with a semaphore.
-4. Never call `exit()` in a child. newlib checks the caller and ends only that process with `RemTask()` `[SDK]` (release notes); the others are undocumented.
+4. Never call `exit()` in a child. newlib checks the caller and ends only that process with `RemTask()`; the others are undocumented.
 5. The parent ends last.
 
 ### Example
@@ -300,7 +286,7 @@ int main(void)
 }
 ```
 
-Output with newlib, and the same with clib2 `[Live]`:
+The output is the same with newlib and with clib2:
 
 ```text
 worker: C:Version done
@@ -317,7 +303,7 @@ RAM:does-not-exist   size 0, DOS error 205
 |---|---|---|
 | New program for OS 4 | newlib | nothing to install, small, default of the SDK, most ported libraries |
 | New program that must start on an unpatched 4.1 FE | newlib, and check `.__newlib_version` | |
-| C++ with streams on older systems | clib2 | no version requirement `[Live]` |
+| C++ with streams on older systems | clib2 | no version requirement |
 | One source for 3.x and OS 4 | clib2 | exists for both |
 | Port of Unix software with POSIX threads, 64-bit `off_t`, shared memory | clib4 | the functions exist; the user must install the library |
 | Library, device, driver | none, or newlib opened by hand | [Writing a Library](../04_executables/writing_a_library.md) |
@@ -329,18 +315,16 @@ RAM:does-not-exist   size 0, DOS error 205
 
 ## Pitfalls
 
-### 1. Two runtimes in one program
+### 1. Two Runtimes in One Program
 
 ```sh
 ppc-amigaos-gcc -mcrt=clib2 -c part.c
 ppc-amigaos-gcc -mcrt=clib4 main.c part.o -o prog      # no error message
 ```
 
-**Why it fails**: `part.o` was compiled with the structures of clib2 and is linked with functions of clib4. `struct stat` has another size, so `stat()` writes behind the variable. The linker accepts it `[RE]`.
+`part.o` was compiled with the structures of clib2 and is linked with functions of clib4. `struct stat` has another size, so `stat()` writes behind the variable. The linker accepts it. Use one `-mcrt` in `CFLAGS` *and* `LDFLAGS`, and only libraries from the matching `local/` directory.
 
-**Right**: one `-mcrt` in `CFLAGS` *and* `LDFLAGS`, and only libraries from the matching `local/` directory.
-
-### 2. errno after another thread ran
+### 2. errno After Another Thread Ran
 
 ```c fragment
 /* WRONG in a program with several processes */
@@ -348,24 +332,24 @@ if (fopen(name, "r") == NULL)
     report(errno);
 ```
 
-**Why it fails**: `errno` is one variable for the whole program. **Right**: `IDOS->Open()` and `IDOS->IoErr()` as in the example, or a semaphore around call and test.
+`errno` is one variable for the whole program. Use `IDOS->Open()` and `IDOS->IoErr()` as in the example, or a semaphore around call and test.
 
-### 3. Buffered output and system()
+### 3. Buffered Output and system()
 
 ```c fragment
 printf("starting\n");
 system("list");          /* the output of list can appear first */
 ```
 
-**Why it fails**: `printf()` fills a buffer in the program, the command writes directly. With output into a file, the order was wrong with newlib `[Live]`. **Right**: `fflush(stdout)` before `system()` and before `CreateNewProc()`.
+`printf()` fills a buffer in the program, the command writes directly. With newlib and output into a file, the order was indeed wrong. Call `fflush(stdout)` before `system()` and before `CreateNewProc()`.
 
-### 4. "Works here" with a young function
+### 4. "Works Here" With a Young Function
 
-The developer's machine has a newer newlib than the user's. **Right**: inspect `.__newlib_version` in the release makefile, as shown in [Building Projects](building_projects.md).
+The developer's machine has a newer newlib than the user's. Inspect `.__newlib_version` in the release makefile, as shown in [Building Projects](building_projects.md).
 
-### 5. Ctrl-C ends the program inside printf()
+### 5. Ctrl-C Ends the Program Inside printf()
 
-newlib tests for Ctrl-C in its output functions and ends the program `[Live]`. Libraries and memory allocated from exec stay behind. **Right**: `signal(SIGINT, SIG_IGN)` and your own test of `SIGBREAKF_CTRL_C`; a complete case is in [Sockets](../10_networking/bsdsocket.md).
+newlib tests for Ctrl-C in its output functions and ends the program. Libraries and memory allocated from exec stay behind. Use `signal(SIGINT, SIG_IGN)` and your own test of `SIGBREAKF_CTRL_C`; a complete case is in [Sockets](../10_networking/bsdsocket.md).[^pitfalls]
 
 ---
 
@@ -382,7 +366,7 @@ newlib tests for Ctrl-C in its output functions and ends the program `[Live]`. L
 
 ## What Is Not Known
 
-- The behavior of clib4 with a matching library: all clib4 data come from the 2.4 library with a changed revision number.
+- How clib4 behaves with a matching library.
 - Whether newlib is thread-safe by design. The tests found no error in `malloc()` and `printf()`; other functions were not examined.
 
 ## References
@@ -398,3 +382,16 @@ newlib tests for Ctrl-C in its output functions and ends the program `[Live]`. L
 - [ELF Executables](../04_executables/elf_executables.md): loader, stack, entry point
 - [Memory](../03_exec/memory.md): what is behind `malloc()`
 - [Writing a Library](../04_executables/writing_a_library.md)
+
+[^clib4origin]: `clib4/LICENSE` and `clib4/include` in the cross-compiler image.
+[^size]: Built with `-O2` and stripped; column `text` of `ppc-amigaos-size`. The stubs were read from `newlib/lib/libc.a` and `clib4/lib/libc.a`.
+[^startup]: Disassembly of `newlib/lib/crtbegin.o`.
+[^cleanup]: Tried on the emulated X5000.
+[^versions]: Read from the stubs in the `libc.a` of SDK 54.25; the versions of the systems are those of the module in the packages. The message was printed on the emulated X5000.
+[^context]: `dos/dosextens.h`, and `Documentation/Libs/newlib/releasenotes` in the SDK.
+[^clib2]: `clib2/include/dos.h`; the missing number was seen on the emulated X5000.
+[^clib4]: To collect the data, the revision number of the loaded library was changed in memory. The release date comes from the project page; the content of Hyperion's SDK from its installer archive.
+[^numbers]: Run on the emulated X5000 with newlib.library 53.36; the column for clib4 comes from the patched 2.4 library, see above.
+[^names]: Tried with newlib and clib2 on the emulated X5000, with the RAM disk as current directory. For clib4: `clib4/include/unistd.h`, and a string in `clib4.library`.
+[^threads]: Tried on the emulated X5000. The rule about `exit()`: release notes of newlib.
+[^pitfalls]: The accepted link was tried with the tools of the image, the order of the output and Ctrl-C on the emulated X5000 with newlib.

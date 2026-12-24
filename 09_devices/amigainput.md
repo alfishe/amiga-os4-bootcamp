@@ -1,21 +1,16 @@
 [← Home](../README.md) · [Devices](README.md)
 
-# AmigaInput — Joysticks, Gamepads and Their Drivers
+# AmigaInput — Finding a Joystick That Is Really There
 
-> **Type**: concept
-> **Applies to**: AmigaOS 4.1 FE; AmigaInput.library 53.3, hid.usbfd 53.12, usbhidgate.library 53.3, lowlevel.library 52.3, measured on the emulated X5000 without a joystick; the empty list also with 53.4 (FE Update 2)
+<!-- type: concept -->
 
-## Overview
+> **Applies to**: AmigaOS 4.1 FE; AmigaInput.library 53.3 on an emulated X5000, the empty list with 53.4 (FE Update 2). The path of a USB gamepad was read from the files, not tried with a device
 
-Ask AmigaInput.library on the test system which joysticks it knows, and it names four. The machine has none. The list contains every unit of every *configured* driver, among them two drivers for the game port of a Sound Blaster Live that is not installed. A game that takes the first joystick of the list has chosen a device that never moves. On three other systems the same question gives an empty list, without even the mouse, because no drivers were configured there.
+Ask AmigaInput.library which joysticks it knows, and it may name four on a machine that has none. The list contains every unit of every *configured* driver, among them two drivers for the game port of a Sound Blaster Live that is not installed. A game that takes the first joystick of the list has chosen a device that never moves. On another system the same question gives an empty list, without even the mouse, because no drivers were ever configured there.[^list]
 
-AmigaOS 3.x had two joystick ports at fixed addresses, `gameport.device` above them and `lowlevel.library` for games. On an X5000 `gameport.device` does not exist `[Live]`. A gamepad now has any number of axes and buttons and may be plugged in at any time. AmigaInput.library answers this with three ideas:
+AmigaOS 3.x had it easier: two joystick ports at fixed addresses, `gameport.device` above them and `lowlevel.library` for games. On an X5000 `gameport.device` does not exist. A gamepad now has any number of axes and buttons and may be plugged in at any time. So AmigaInput.library makes drivers into files, in `LIBS:AmigaInput/`, each of which describes its units, and a program has to ask what an axis or a button is and where its value lies. It asks within a context, which belongs to one program and optionally to one window; while that window is inactive, the program gets nothing.
 
-1. **Drivers are files** in `LIBS:AmigaInput/`. Each one describes its units.
-2. **A program asks** what an axis or a button is and where its value is.
-3. **A context** belongs to one program and optionally to one window. If the window is inactive, the program gets nothing.
-
-The library is small and mostly unchanged since 2011. The parts of it that need no hardware can be tested with the mouse, which is also an AmigaInput device.
+The library is small and mostly unchanged since 2011. You can try much of it without a joystick, because the mouse is an AmigaInput device too.
 
 ---
 
@@ -40,18 +35,15 @@ flowchart TB
 
 ### The USB Path
 
-`hid.usbfd` is the function driver for all HID devices. The [USB stack](usb_stack.md) starts it when a device is attached. It reads the report descriptor and creates a handler for each application that the device declares: mouse, keyboard, joystick or consumer control. Its strings show the split `[RE]` `hid.usbfd 53.12`:
+`hid.usbfd` is the function driver for all HID devices. The [USB stack](usb_stack.md) starts it when a device is attached. It reads the report descriptor and creates a handler for each application that the device declares: mouse, keyboard, joystick or consumer control.[^usb]
 
-- Mouse and keyboard events go to `input.device`, as ever. Two processes with the names "HID Mouse" and "HID Keyboard" do it.
-- A joystick or gamepad goes to `usbhidgate.library`. If this library is missing, the driver writes `No usbhidgate.library` to the log.
+Mouse and keyboard events go to `input.device`, as ever, through two processes with the names "HID Mouse" and "HID Keyboard". A joystick or gamepad goes to `usbhidgate.library` instead. If this library is missing, the driver writes `No usbhidgate.library` to the log. The library is only an exchange point; at its other end sits `Generic_usb.driver`, which has a process with a port of its own.
 
-`usbhidgate.library` is only an exchange point. The other user on the disk is `Generic_usb.driver`, which opens it and has a process with a port of its own `[RE]`. So a gamepad needs three modules that were made at three different times, and an input handler of `input.device` should not see a gamepad `[Inferred]`.
+So a gamepad needs three modules that were made at three different times, and an input handler of `input.device` should not see it at all.
 
-The chain for gamepads was read from the files. It was not seen working, because no gamepad was attached.
+### Why Copying a Driver Is Not Enough
 
-### Which Drivers Are Loaded
-
-`AIN_CreateContext()` loads the drivers, not the opening of the library. After it these modules were in memory `[Live]`:
+`AIN_CreateContext()` loads the drivers, not the opening of the library, and it loads only those named in `ENV:Sys/AmigaInput/AmigaInput.prefs`. On the first machine these were:[^loaded]
 
 | Module | Version | In the list of devices |
 |---|---|---|
@@ -62,32 +54,30 @@ The chain for gamepads was read from the files. It was not seen working, because
 | `PCI_Soundcard.driver` | 52.2 | `PCI_sblive` |
 | `PCI_SoundCardHornet.driver` | 52.2 | `PCI_sblive_hornet` |
 
-These are exactly the drivers named in `ENV:Sys/AmigaInput/AmigaInput.prefs`. `Generic_Keyboard.driver` and `PCI_CatweaselJoystick.driver` are in the directory but not in the file, and were not loaded. So **copying a driver to the directory is not enough**: the user must open the AmigaInput preferences program, which writes the list `[Inferred]`. The drivers stayed in memory after the program had ended `[Live]`.
+`Generic_Keyboard.driver` and `PCI_CatweaselJoystick.driver` are in the directory but not in the file, and were not loaded. As far as we can tell, the user must open the AmigaInput preferences program, which writes the list. Once loaded, the drivers stay in memory after your program has ended.
 
-**Without the file the list is empty.** Three FE Update 2 systems with AmigaInput.library 53.4 (emulated X5000, Pegasos II and Sam460ex) have the drivers in `LIBS:AmigaInput` but no `AmigaInput.prefs`. There `AIN_CreateContext()` succeeds, `AIN_EnumDevices()` returns FALSE without calling your function, and `AIN_GetError()` gives 21, `AINERR_NO_DEVICES` `[Live]`. Tell the user to open the preferences program instead of ending silently.
+**Without the file the list is empty.** `AIN_CreateContext()` succeeds, `AIN_EnumDevices()` returns FALSE without calling your function, and `AIN_GetError()` gives 21, `AINERR_NO_DEVICES`. Tell the user to open the preferences program instead of ending silently.
 
-Calibration and dead zones are in further files such as `Generic_usb_0.prefs`. The drivers apply them, and a program receives corrected values `[AutoDoc]` `AmigaInput.doc/AIN_ReadDevice`.
+Calibration and dead zones are in further files such as `Generic_usb_0.prefs`. The drivers apply them, and a program receives corrected values.
 
 ---
 
 ## Using the Library
 
-The interface has the name `main` and the type `struct AIN_IFace`.
+The interface has the name `main` and the type `struct AIN_IFace`. A program goes through these steps:[^api]
 
 | Step | Call | Note |
 |---|---|---|
-| 1 | `AIN_CreateContext(1, tags)` | 1 is the API version; 99 returned NULL `[Live]` |
+| 1 | `AIN_CreateContext(1, tags)` | 1 is the API version; 99 returned NULL |
 | 2 | `AIN_EnumDevices(ctx, function, data)` | your function gets each device; return TRUE to stop |
 | 3 | `AIN_Query(ctx, id, what, arg, &value, size)` | offsets, names, classes |
 | 4 | `AIN_ObtainDevice(ctx, id)` | starts the driver for this unit |
 | 5 | `AIN_ReadDevice()` or `AIN_GetEvent()` | two modes, see below |
 | 6 | `AIN_ReleaseDevice()`, `AIN_DeleteContext()` | |
 
-### Choosing a Device
+### Is It Really There?
 
-`AIN_EnumDevices()` returns TRUE only if your function returned TRUE for a device. If it returned FALSE for all of them, the result is FALSE, although there were devices `[Live]`.
-
-The question for a real joystick is `AINQ_CONNECTED`. Measured answers `[Live]`:
+The question for a real joystick is `AINQ_CONNECTED`. Look at the first row before you use it:
 
 | Device | Type | Axes, buttons, hats | `AINQ_CONNECTED` |
 |---|---|---|---|
@@ -97,13 +87,13 @@ The question for a real joystick is `AINQ_CONNECTED`. Measured answers `[Live]`:
 | `PCI_sblive` | joystick | 0, 4, 1 | 0 |
 | `PCI_sblive_hornet` | joystick | 0, 8, 0 | 0 |
 
-So distinguish three answers: yes, no and "this driver does not know the question". `AINQ_SUBCLASS` and `AINQ_LAYOUT_CLASS` are weaker hints; all four PCI drivers call themselves a flight stick.
+There are three answers: yes, no and "this driver does not know the question". `AINQ_SUBCLASS` and `AINQ_LAYOUT_CLASS` are weaker hints; all four PCI drivers call themselves a flight stick.
 
-The numbers in `AIN_Device` can also be provisional: `PCI_sblive_hornet` reported 0 axes in the list and 2 in the query `[Live]`. Query after obtaining the device.
+The numbers in `AIN_Device` can also be provisional: `PCI_sblive_hornet` reported 0 axes in the list and 2 in the query. Query after obtaining the device. And do not read too much into the result of `AIN_EnumDevices()`. It is TRUE only if your function returned TRUE for a device, so FALSE does not mean that there were none.
 
 ### Where the Values Are
 
-`AIN_ReadDevice()` returns a pointer to an array of `int32`. Its layout is different for each device. The offsets come from the library:
+`AIN_ReadDevice()` returns a pointer to an array of `int32`. Its layout is different for each device, and the offsets come from the library:
 
 | Query | Mouse | `PCI_GamePort` |
 |---|---|---|
@@ -112,11 +102,11 @@ The numbers in `AIN_Device` can also be provisional: `PCI_sblive_hornet` reporte
 | `AINQ_AXIS_OFFSET`, 1 | 4 | query fails |
 | `AINQ_HAT_OFFSET`, 0 | query fails | 8 |
 
-Axes and hats go from −32768 to 32767, digital buttons are 0 or 1, analog buttons 0 to 32767 `[AutoDoc]`. The array belongs to the driver: read only, and copy what you want to keep. The pointer was the same for each call `[Live]`.
+Axes and hats go from −32768 to 32767, digital buttons are 0 or 1, analog buttons 0 to 32767. The array belongs to the driver: read only, and copy what you want to keep. Each call returned the same pointer.
 
-**The mouse does not follow the rule for axes.** It adds up the movement: after a step of +7 and two of +5 the X axis was 17, and a second read without movement gave 17 again `[Live]`. For a mouse take the difference between two reads.
+**The mouse does not follow the rule for axes.** It adds up the movement: after a step of +7 and two of +5 the X axis was 17, and a second read without movement gave 17 again. For a mouse take the difference between two reads.
 
-### Two Modes
+### Polling or Events, but Not Both
 
 | | Polling | Events |
 |---|---|---|
@@ -125,17 +115,15 @@ Axes and hats go from −32768 to 32767, digital buttons are 0 or 1, analog butt
 | Value of a mouse axis | sum | **movement since the last event** |
 | Right for | games with a frame loop | programs that sleep |
 
-Measured `[Live]`:
+Switching to events without a port fails with error 14, `AINERR_NO_PORT`. The port only gives you the signal. Do not use `GetMsg()` on it; `AIN_GetEvent()` returns the event, and `AIN_FreeEvent()` releases it. One movement in both directions gives two events, one per axis, with the same time stamp.[^events]
 
-- Without a port, switching to events fails with error 14, `AINERR_NO_PORT`.
-- One movement in both directions gives two events, one per axis, with the same time stamp.
-- **`AIN_ReadDevice()` gives wrong mouse values in event mode.** The call succeeds. But after a movement of (9, 4) the array contained x = 13, y = 0, in three of three runs; the events themselves were correct. The driver apparently adds both movements to the X axis. The error stays in the sums after switching back to polling. Do not mix the modes.
-- Events are not taken from the port with `GetMsg()`. The port gives you the signal, `AIN_GetEvent()` the event, `AIN_FreeEvent()` releases it.
-- `TimeStamp` grew by 65,537 to 65,557 for one second of waiting. It is a fixed-point number, seconds in the upper 16 bits and fractions in the lower ones `[Inferred]`. It wraps after 18 hours.
+The reason not to mix the modes is a defect. **In event mode `AIN_ReadDevice()` gives wrong mouse values**, although the call succeeds. After a movement of (9, 4) the array contained x = 13, y = 0, three times out of three, while the events themselves were correct. The driver apparently adds both movements to the X axis, and the error stays in the sums after switching back to polling.
+
+`TimeStamp` grew by 65,537 to 65,557 for one second of waiting. That looks like a fixed-point number, seconds in the upper 16 bits and fractions in the lower ones, and would wrap after 18 hours.
 
 ---
 
-## Complete Example
+## A Complete Example: Find a Device and Watch It
 
 The program lists all devices, takes a connected joystick or else the mouse, and shows changes for two seconds. The interface is obtained by hand; exec and dos come from the startup code.
 
@@ -255,7 +243,7 @@ int main(void)
 }
 ```
 
-Output `[Live]`. For the test, a changed version sent two artificial mouse movements to `input.device`, (12, −4) and back:
+In this output a changed version of the program sent two artificial mouse movements to `input.device`, (12, −4) and back:
 
 ```text
 Generic_Mouse        type 1, 2 axes, 3 buttons, 0 hats, connected: no answer
@@ -272,22 +260,24 @@ x 0, y 0, fire 0
 
 ## Testing Without a Joystick
 
-| What you want to test | How | Result here |
-|---|---|---|
-| Listing, queries, errors | any system | works |
-| Polling and events | the mouse, moved by hand or by `IND_WRITEEVENT` to `input.device` | works |
-| "No joystick" in your program | a system whose preferences list the game port drivers | four absent joysticks: a good test |
-| No devices at all | a system without `AmigaInput.prefs` | empty list, error 21 |
-| Axes with a center, hats, dead zones | a real gamepad | not possible here |
-| Plugging in while the program runs | a real gamepad | not possible here |
+Most of a game's input code can be tested without one:
 
-Keep the code that interprets values in a function of your own that takes numbers. It can then be tested with a table. An emulator can only help if it can pass a USB gamepad to the guest; this was not tried.
+| What you want to test | What you need |
+|---|---|
+| Listing, queries, errors | any system |
+| Polling and events | the mouse, moved by hand or by `IND_WRITEEVENT` to `input.device` |
+| Joysticks that are listed but absent | a system whose preferences list the game port drivers |
+| No devices at all, error 21 | a system without `AmigaInput.prefs` |
+| Axes with a center, hats, dead zones | a real gamepad |
+| Plugging in while the program runs | a real gamepad |
+
+For the last two rows, keep the code that interprets values in a function of your own that takes numbers. It can then be tested with a table. An emulator helps only if it can pass a USB gamepad to the guest, which we have not tried.
 
 ---
 
-## Writing a Driver
+## Can You Write a Driver?
 
-A driver is an AmigaOS library with the name `*.driver` whose interface contains the functions of `AI_Driver.doc` `[AutoDoc]`:
+A driver is an AmigaOS library with the name `*.driver` whose interface contains the functions of `AI_Driver.doc`:[^driver]
 
 | Function | Task |
 |---|---|
@@ -298,19 +288,19 @@ A driver is an AmigaOS library with the name `*.driver` whose interface contains
 | `AINS_SetEventMode(id, mode)` | remember the mode for this unit |
 | `AINS_CleanUp(id)` | free the unit |
 
-The order of the values must be: axes, buttons, hats, says the document. The mouse driver has the buttons first (0 to 2) and the axes behind them `[Live]`. For programs this makes no difference if they use the offsets.
+The order of the values must be axes, buttons, hats, says the document. The mouse driver has the buttons first (0 to 2) and the axes behind them. For programs this makes no difference if they use the offsets.
 
-**The SDK is not sufficient.** The document refers to a structure `AIN_ModInfo` that describes axes, buttons and names. No header of SDK 54.25 contains it, nor the interface of a driver `[SDK]`. The interface of `Generic_Mouse.driver` has 19 methods `[Live]`, four of them the usual ones of every interface. Of the other 15 only six are documented. Without the old driver kit or disassembly, a new driver is not possible.
+**The SDK is not sufficient.** The document refers to a structure `AIN_ModInfo` that describes axes, buttons and names, but no header of SDK 54.25 contains it, nor the interface of a driver. The interface of `Generic_Mouse.driver` has 19 methods, four of them the usual ones of every interface. Of the other 15 only six are documented. Without the old driver kit or disassembly, a new driver is not possible.
 
-For **USB** you rarely need one: a gamepad that follows the HID standard is a matter for `hid.usbfd` and `Generic_usb.driver`. A gamepad with its own protocol needs a USB function driver, and for that there is documentation; see [The USB stack](usb_stack.md). How it would hand its data to `usbhidgate.library` is not documented. [Driver Models](../14_driver_development/driver_models.md) compares the driver classes.
+For **USB** you rarely need one: a gamepad that follows the HID standard is a matter for `hid.usbfd` and `Generic_usb.driver`. A gamepad with its own protocol needs a USB function driver, and for that there is documentation; see [The USB Stack](usb_stack.md). How it would hand its data to `usbhidgate.library` is not documented. [Driver Models](../14_driver_development/driver_models.md) compares the driver classes.
 
 ---
 
-## `lowlevel.library`
+## Old Games and `lowlevel.library`
 
-All 15 functions of 3.x exist ([API Coverage](../15_references/os3_api_coverage.md)), and the library uses AmigaInput internally `[RE]`. The user assigns AmigaInput units to ports in the preferences (`LowLevel.prefs`).
+All 15 functions of 3.x exist ([API Coverage](../15_references/os3_api_coverage.md)), and the library uses AmigaInput internally. The user assigns AmigaInput units to ports in the preferences (`LowLevel.prefs`).[^lowlevel]
 
-Without assignment `ReadJoyPort()` returned 0, `JP_TYPE_NOTAVAIL`, for the ports 0 to 3 `[Live]`. On 3.x port 0 was the mouse. A ported game that waits there for a mouse button waits forever.
+Without assignment `ReadJoyPort()` returned 0, `JP_TYPE_NOTAVAIL`, for the ports 0 to 3. On 3.x port 0 was the mouse. A ported game that waits there for a mouse button waits forever.
 
 ---
 
@@ -340,15 +330,15 @@ Query `AINQ_AXIS_OFFSET` once after you have obtained the device. If it fails, t
 
 ### 2. Obtaining a Device Twice
 
-In one context the second `AIN_ObtainDevice()` for the same device returns NULL with error 11, `AINERR_DOUBLEOBTAIN`. Two contexts could both obtain the mouse `[Live]`, although the document speaks of different devices for different contexts.
+In one context the second `AIN_ObtainDevice()` for the same device returns NULL with error 11, `AINERR_DOUBLEOBTAIN`. Two contexts could both obtain the mouse, although the document speaks of different devices for different contexts.
 
 ### 3. Reading `AIN_GetError()` After Success
 
-A successful call does not reset the error. After an error 14 a correct `AIN_Set()` still showed 14 `[Live]`. Look at the return value first.
+A successful call does not reset the error. After an error 14 a correct `AIN_Set()` still showed 14. Look at the return value first.
 
 ### 4. Ignoring the Result of `AIN_ReadDevice()`
 
-If the device is inactive the call returns FALSE, error 1, and the data pointer is NULL `[Live]`. With `AINCC_Window` this happens each time the user clicks on another window `[AutoDoc]`. Treat it as "all buttons released"; otherwise the ship keeps firing.
+If the device is inactive the call returns FALSE, error 1, and the data pointer is NULL. With `AINCC_Window` this happens each time the user clicks on another window. Treat it as "all buttons released"; otherwise the ship keeps firing.
 
 ### 5. No Alternative
 
@@ -358,23 +348,19 @@ Many users have no joystick. A game must be playable with the keyboard, and must
 
 ## What Programmers From Other Systems Get Wrong
 
-- **3.x:** there are no ports 0 and 1. A device has an ID, and it can change when drivers or devices change. Store the name, not the ID `[Inferred]`.
-- **3.x:** do not count on the hardware registers and `gameport.device`. The device is missing on the X5000 and the Sam460ex. It opens (52.1) on a Pegasos II and on a Classic Amiga `[Live, emulated]`.
+- **3.x:** there are no ports 0 and 1. A device has an ID, and it can probably change when drivers or devices change. Store the name, not the ID.
+- **3.x:** do not count on the hardware registers and `gameport.device`. The device is missing on the X5000 and the Sam460ex. It opens (52.1) on a Pegasos II and on a Classic Amiga.
 - **SDL, XInput:** there is no standard layout. Button 0 is the first one that the device reports, so let the user assign buttons.
 - **Linux:** there is no event file for each device. `input.device` is not the place to look for gamepads.
 
-## Unknown or Not Tested
+## What We Do Not Know
 
-- Everything that needs a gamepad: the USB chain in operation, hats, dead zones, plugging and unplugging, force feedback (the header has nothing for it).
-- `AIN_RequestDevice()` and `AIN_FreeRequest()`, a requester for choosing a device. They are in the interface and have tags in the header (`AIREQ_…`), but no autodoc. They need a user.
-- Obtaining a PCI game port that is not there.
-- `Generic_Keyboard.driver`.
+Everything that needs a gamepad is open: the USB chain in operation, hats, dead zones, plugging and unplugging. For force feedback the header has nothing. `AIN_RequestDevice()` and `AIN_FreeRequest()`, a requester for choosing a device, are in the interface and have tags in the header (`AIREQ_…`), but no autodoc. We also did not try `Generic_Keyboard.driver`, or to obtain a PCI game port that is not there.
 
 ## References
 
 - SDK 54.25: `amigainput/amigainput.h`, `interfaces/amigainput.h`, `libraries/lowlevel.h`
 - SDK 54.25 autodocs: `AmigaInput.doc`, `AI_Driver.doc`, `Gameport_pci.doc`, `lowlevel.doc`
-- System disk: `LIBS:AmigaInput/`, `ENVARC:Sys/AmigaInput/`, strings of the modules named
 
 ## See Also
 
@@ -382,3 +368,11 @@ Many users have no joystick. A game must be playable with the keyboard, and must
 - [Driver Models](../14_driver_development/driver_models.md)
 - [Device Model](device_model.md)
 - [API Coverage](../15_references/os3_api_coverage.md)
+
+[^list]: Four joysticks on the emulated X5000 with FE Update 1; an empty list on three systems with FE Update 2, the emulated X5000, Pegasos II and Sam460ex. All three have the drivers in `LIBS:AmigaInput` but no `AmigaInput.prefs`. The presence of `gameport.device` was checked on the emulated machines, also a Classic Amiga.
+[^usb]: Strings and imports of hid.usbfd 53.12, usbhidgate.library 53.3 and `Generic_usb.driver` 53.3. That input handlers do not see a gamepad is our conclusion.
+[^loaded]: Modules in memory on the emulated X5000, compared with the files in `LIBS:AmigaInput/` and `ENVARC:Sys/AmigaInput/`. Calibration is described in `AmigaInput.doc/AIN_ReadDevice`. That the preferences program writes the list is our conclusion.
+[^api]: `AmigaInput.doc`, `amigainput/amigainput.h` and `interfaces/amigainput.h`; value ranges and the inactive window are from the autodoc. All measured answers in this section and in the pitfalls come from AmigaInput.library 53.3 on the emulated X5000. An API version of 99 returned NULL.
+[^events]: Emulated X5000 with artificial mouse movements. The meaning of `TimeStamp` is inferred from its growth.
+[^driver]: `AI_Driver.doc`, compared with the headers of SDK 54.25 and the interface of `Generic_Mouse.driver` 52.1 in memory.
+[^lowlevel]: The use of AmigaInput was read in lowlevel.library 52.3; `ReadJoyPort()` was called on the emulated X5000.

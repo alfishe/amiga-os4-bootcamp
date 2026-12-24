@@ -1,19 +1,18 @@
 [← Home](../README.md) · [Driver Development](README.md)
 
-# Writing an AHI Audio Driver
+# Writing an AHI Audio Driver — First Without a Sound Card
 
-> **Type**: guide
-> **Applies to**: AmigaOS 4.1 Final Edition, ahi.device 6.6; the example was built with GCC 11.5.0 and run on the emulated X5000
+<!-- type: guide -->
 
-## Overview
+> **Applies to**: AmigaOS 4.1 Final Edition, ahi.device 6.6; the example was built with GCC 11.5.0 and run on an emulated X5000
 
-A sound driver for AmigaOS 4 is not a device. It is a small library, `DEVS:AHI/<name>.audio`, that [ahi.device](../09_devices/ahi_audio.md) opens. AHI already does the hard parts: units, queues, format conversion, mixing. The driver has one job, repeated some 50 to 100 times per second: let AHI fill a buffer, and play it without a gap.
+An error in a sound driver is audible and rarely visible. A loop that is one period late clicks. One that runs in the wrong context deadlocks with the player, and a lost interrupt stops the sound forever. And if you do not have the card yet, you hear nothing at all.
 
-The difficulty is that a mistake is audible and rarely visible. A loop that is one period late clicks; one that runs in the wrong context deadlocks with the player; a lost interrupt stops the sound forever. A second difficulty is testing without the card.
+So begin with a driver that needs no card. `kbnull.audio`, the example of this guide, has everything a real one has, but a task that sleeps for the length of each half buffer stands in for the chip. It can be loaded on every machine, and it proves the library, the mode file and the playback loop before the first register is touched. The last sections show what to replace.
 
-This guide therefore builds a complete driver with **no hardware**. `kbnull.audio` has everything a real one has, but a task that sleeps for the length of each half buffer stands in for the chip. It can be loaded on every machine, and it proves the library, the mode file and the playback loop before the first register is touched. The last sections show what to replace.
+The job itself is small. A sound driver for AmigaOS 4 is not a device but a library, `DEVS:AHI/<name>.audio`, that [ahi.device](../09_devices/ahi_audio.md) opens. AHI already does the hard parts: units, queues, format conversion, mixing. The driver repeats one step some 50 to 100 times per second. It lets AHI fill a buffer, and plays it without a gap.
 
-### Prerequisites
+## Prerequisites
 
 - [Writing a Library](../04_executables/writing_a_library.md): resident tag, `CreateLibrary()` tags, the `__library` interface
 - [PCI Drivers](pci_drivers.md): finding a card, interrupts, DMA (direct memory access)
@@ -21,7 +20,7 @@ This guide therefore builds a complete driver with **no hardware**. `kbnull.audi
 
 ## The Contract
 
-The library's `main` interface is a `struct AHIsubIFace` `[SDK interfaces/ahi_sub.h]`. Every method gets a `struct AHIAudioCtrlDrv`, the state of one allocated audio mode:
+The library's `main` interface is a `struct AHIsubIFace`. Every method gets a `struct AHIAudioCtrlDrv`, the state of one allocated audio mode. These are the fields that a mixing driver needs:
 
 ```c sdk=libraries/ahi_sub.h
 struct AHIAudioCtrlDrv
@@ -39,7 +38,7 @@ struct AHIAudioCtrlDrv
 	struct Hook *ahiac_PostTimerFunc;       /* A Hook wrapper for ahiac_PostTimer (V6) */
 ```
 
-(The fields a mixing driver needs; the others are omitted.)
+When you read the table, notice the two clean-up methods, `AHIsub_Stop()` and `AHIsub_FreeAudio()`. AHI calls them also after a failure, so they must cope with a driver that has never really started.[^contract]
 
 | Method | Called when | Duty |
 |---|---|---|
@@ -53,9 +52,7 @@ struct AHIAudioCtrlDrv
 | `AHIsub_HardwareControl()` | volume, input, output | set or query; may come from an interrupt |
 | `AHIsub_SetVol()` and five more | a channel changes | return `AHIS_UNKNOWN` so that AHI mixes |
 
-*`[AutoDoc ahi_sub.doc]`*
-
-### Which Kind of Driver
+### Who Mixes, and Who Keeps Time?
 
 The flags returned by `AHIsub_AllocAudio()` choose the division of labor:
 
@@ -65,7 +62,7 @@ The flags returned by `AHIsub_AllocAudio()` choose the division of labor:
 | `AHISF_MIXING` | AHI | the driver, from its own timer | cards with a fixed block length |
 | neither | the card | the driver | cards with hardware channels |
 
-Add `AHISF_KNOWSTEREO` and `AHISF_KNOWHIFI` if the loop can read stereo and 32-bit buffers, `AHISF_CANRECORD` for an input, and `AHISF_KNOWMULTICHANNEL` for 7.1. The CMI8738 and SB128 drivers shipped with the system return 62: both mixing flags, stereo, HiFi and record. If the mixing rate is not in their rate table they return 30, without record `[RE: x5000-emu, research/ahi-drivers]`.
+Add `AHISF_KNOWSTEREO` and `AHISF_KNOWHIFI` if the loop can read stereo and 32-bit buffers, `AHISF_CANRECORD` for an input, and `AHISF_KNOWMULTICHANNEL` for 7.1. The CMI8738 and SB128 drivers shipped with the system return 62: both mixing flags, stereo, HiFi and record. If the mixing rate is not in their rate table they return 30, without record.[^shipped]
 
 With `AHISF_TIMING`, the block length *is* the clock. For a 100 Hz player at 44100 Hz, AHI sets `ahiac_BuffSamples` to 441 and expects the driver to play exactly 441 frames per pass. A driver that rounds this number changes the tempo of the music.
 
@@ -75,7 +72,7 @@ The buffer has two halves. `AHIsub_Start()` begins with silence in both and swit
 
 <img src="assets/playback_halves.svg" width="980" alt="In each period of 10 ms the card plays one half while a software interrupt fills the other; the fill has to end before the next card interrupt, or the card plays old samples and the listener hears a click">
 
-*The example of a 100 Hz player at 44100 Hz from above, with the hook order of `ahi_sub.doc/AHIsub_Start` [AutoDoc]. How long a fill takes was not measured.*
+*A 100 Hz player at 44100 Hz. Each fill has one period of 10 ms, and what is not ready by then is heard as a click. The length of the fills is not to scale.*
 
 The software interrupt runs once per period:
 
@@ -85,11 +82,15 @@ The software interrupt runs once per period:
 4. Convert to the format of the card, flush the data cache.
 5. Call `ahiac_PostTimerFunc`.
 
-This is the order of `ahi_sub.doc/AHIsub_Start`, where steps 2 and 5 are optional. The shipped CMI8738 and SB128 drivers call the pre-timer hook before the player hook `[RE: x5000-emu, research/ahi-drivers]`.
+Steps 2 and 5 are optional. The order is that of the autodoc; the shipped CMI8738 and SB128 drivers call the pre-timer hook before the player hook.[^loop]
 
-Call the hooks with `IUtility->CallHookPkt()`, never through `h_Entry`: a hook may belong to a 68k program, and only `CallHookPkt()` finds out and starts the emulator `[AutoDoc utility.doc/CallHookPkt]`.
+Call the hooks with `IUtility->CallHookPkt()`, never through `h_Entry`: a hook may belong to a 68k program, and only `CallHookPkt()` finds out and starts the emulator.
 
-**Context.** Mix in a software interrupt, as the CMI8738 and SB128 drivers do, or in a task with a priority above every player. The second way has a trap: the hooks of the application then run in a task that can be interrupted by the application itself. `oxygenhd.audio` 4.1 mixes in a task with priority 20. A player whose own task has the same priority got the processor in the middle of its own `SoundFunc`, between a `Signal()` and the store after it, and playback stalled after 1 to 7 seconds. One step more priority for the driver task cured it `[RE: x5000-emu, research/ahi-drivers/oxygenhd]`. A software interrupt always runs above tasks, and `Disable()` is enough to exclude it.
+### Mix in a Software Interrupt
+
+The alternative is a task with a priority above every player, and it has a trap: the hooks of the application then run in a task that can be interrupted by the application itself. `oxygenhd.audio` 4.1 mixes in a task with priority 20. A player whose own task has the same priority got the processor in the middle of its own `SoundFunc`, between a `Signal()` and the store after it, and playback stalled after 1 to 7 seconds. One step more priority for the driver task cured it.
+
+A software interrupt always runs above tasks, and `Disable()` is enough to exclude it. The CMI8738 and SB128 drivers work this way.[^shipped]
 
 ## Step 1: The Driver
 
@@ -544,24 +545,21 @@ static const struct Resident drv_res USED =
 };
 ```
 
-Points that are easy to miss:
+Failure needs no cleanup of its own. `drv_Start()` returns `AHIE_NOMEM` in the middle, because `AHIsub_Stop()` always follows. In return, `drv_Stop()` and `drv_FreeAudio()` must accept every half-built state. `Start` can also come twice without a `Stop` between, hence its first line.
 
-- **Failure needs no cleanup of its own.** `drv_Start()` returns `AHIE_NOMEM` in the middle, because `AHIsub_Stop()` always follows. In return, `drv_Stop()` and `drv_FreeAudio()` must accept every half-built state.
-- **`Start` can come twice** without a `Stop` between. Hence the first line.
-- **`AHIsub_FreeAudio()` compares the owner.** It is also called for the client that was refused. Without the test, the loser would release the winner's card.
-- **`MaxBuffSamples` for the allocation, `BuffSamples` for the pass.** The second changes when the player changes its rate.
+`AHIsub_FreeAudio()` compares the owner, because it is also called for the client that was refused. Without the test, the loser would release the winner's card.
+
+And note the two lengths: `MaxBuffSamples` is for the allocation, `BuffSamples` for the pass. The second changes when the player changes its rate.
 
 ## Step 2: The Mode File
 
-AHI finds a driver only through a mode file, an IFF `FORM` of type `AHIM`:
+AHI finds a driver only through a mode file, an IFF `FORM` of type `AHIM`:[^mode]
 
 | Chunk | Content |
 |---|---|
 | `AUDN` | driver name without `.audio`, zero-terminated |
 | `AUDD` | driver-specific data, optional |
 | `AUDM` | a tag list for one mode, followed by its strings; one chunk per mode |
-
-*`[SDK libraries/ahi_sub.h]`, contents from a dump of `DEVS:AudioModes/SB128` `[RE]`.*
 
 The tags are the `AHIDB_` tags that `AHI_GetAudioAttrs()` returns. Tags built on `AHI_TagBaseR` have bit 15 set, which means *relative*: `AHIDB_Name` holds the offset of the name from the start of the chunk. This program writes the file:
 
@@ -623,7 +621,7 @@ int main(int argc, char **argv)
 }
 ```
 
-The upper 16 bits of an AudioID are assigned by the author of AHI. `0x7FFF` is a private choice for a test on your own machine; do not distribute it. How a new number is assigned today is not known here.
+The upper 16 bits of an AudioID are assigned by the author of AHI. `0x7FFF` is a private choice for a test on your own machine; do not distribute it. We do not know how a new number is assigned today.
 
 ## Step 3: Build and Try
 
@@ -646,7 +644,7 @@ AddAudioModes RAM:kbd/KBNULL
 
 A permanent driver goes to `DEVS:AHI/`, its mode file to `DEVS:AudioModes/`.
 
-What the test program saw `[Live, emulated X5000, ahi.device 6.6]`:
+A client that allocates the mode with a 100 Hz player and plays for two seconds should see this:[^try]
 
 | Check | Result |
 |---|---|
@@ -658,15 +656,15 @@ What the test program saw `[Live, emulated X5000, ahi.device 6.6]`:
 | Blocks and peak in the serial log | `[kbnull] 201 blocks, peak 1500` |
 | Memory flush after use | driver expunged and loaded again at the next open |
 
-The peak checks the data path. The test sound was a square wave of 12000. Half volume, center position and two allocated channels each halve it, which leaves 1500.
+The peak checks the data path. The sound was a square wave of 12000. Half volume, center position and two allocated channels each halve it, which leaves 1500.
 
 ## Step 4: Put a Card Behind It
 
 Four places change.
 
-**Find the card** in `lib_Init()`: open expansion.library, call `FindDeviceTags()`, `Lock()` the card and switch on bus mastering. If there is no card, clean up and return `NULL`; AHI then leaves out the modes. This is what the shipped drivers do. The guidelines ask for the opposite: a driver should open even if its hardware is missing, and a failing init is only tolerated when a needed library cannot be opened `[AutoDoc]` `ahi_sub.doc`, `--background--`.
+**Find the card** in `lib_Init()`: open expansion.library, call `FindDeviceTags()`, `Lock()` the card and switch on bus mastering. If there is no card, clean up and return `NULL`; AHI then leaves out the modes. This is what the shipped drivers do. The guidelines of the autodoc ask for the opposite: a driver should open even if its hardware is missing, and a failing init is only tolerated when a needed library cannot be opened.
 
-**Replace the task** by an interrupt server. Sound cards share interrupt lines, so the server must recognize its own card and return 0 otherwise. The register names are placeholders, hence a fragment:
+**Replace the task** by an interrupt server. Sound cards share interrupt lines, so the server must recognize its own card and return 0 otherwise. The register names here are placeholders:
 
 ```c fragment
 static uint32 card_irq(struct ExceptionContext *ctx, struct ExecBase *sys, APTR data)
@@ -687,11 +685,13 @@ Reading the position from the card is better than toggling a variable: after one
 
 **Give the card physical addresses.** The skeleton already allocates one locked, contiguous block, aligned to the 64-byte cache line of the X5000. Use `StartDMA()` and `GetDMAList()` for its physical address, and `EndDMA()` in `AHIsub_Stop()`. The registers take the address in little-endian byte order.
 
-**Flush the cache** for the half that was just filled, before the card reaches it: `IExec->CacheClearE(p->dma[half], n * 4, CACRF_ClearD)`. Without it a card whose DMA does not snoop the data cache plays crackling remains of older buffers `[Inferred]` from the write-back cache. Whether PCI DMA snoops on a real X5000 was not tested, and the emulator models no data cache, so a clean run there proves nothing.
+**Flush the cache** for the half that was just filled, before the card reaches it: `IExec->CacheClearE(p->dma[half], n * 4, CACRF_ClearD)`. Without it a card whose DMA does not snoop the data cache would play crackling remains of older buffers. Whether PCI DMA snoops on a real X5000 is unknown to us, and an emulator models no data cache, so a clean run there proves nothing.
 
 ### Recording
 
-Allocate a second pair of halves for `AHISF_RECORD`. After each interrupt, convert the finished half to big-endian `AHIST_S16S`, whatever the card delivers, and call `ahiac_SamplerFunc` with a `struct AHIRecordMessage`. The buffer must stay untouched until the next call. Return `AHISF_CANRECORD` and answer `AHIDB_Record`, `AHIDB_FullDuplex` and `AHIDB_MaxRecordSamples`. Start and stop both directions independently: `sb128.audio` 5.23 switches off all interrupts when one direction stops, which kills the other `[RE: x5000-emu, research/ahi-drivers/sb128]`.
+Allocate a second pair of halves for `AHISF_RECORD`. After each interrupt, convert the finished half to big-endian `AHIST_S16S`, whatever the card delivers, and call `ahiac_SamplerFunc` with a `struct AHIRecordMessage`. The buffer must stay untouched until the next call. Return `AHISF_CANRECORD` and answer `AHIDB_Record`, `AHIDB_FullDuplex` and `AHIDB_MaxRecordSamples`.
+
+Start and stop both directions independently. `sb128.audio` 5.23 switches off all interrupts when one direction stops, which kills the other.
 
 ### The Last Things
 
@@ -741,11 +741,16 @@ There is no ALSA core that tracks the hardware pointer and detects underruns. If
 - SDK 54.25: `libraries/ahi_sub.h`, `interfaces/ahi_sub.h`, `devices/ahi.h`; `Examples/AHI/Extras/CloneAudioModes`
 - AutoDocs: `ahi_sub.doc`, `utility.doc/CallHookPkt`, `exec.doc/Cause`, `exec.doc/AddIntServer`, `exec.doc/StartDMA`
 - x5000-emu, `research/ahi-drivers` (CMI8738 5.18, sb128 5.23, oxygenhd 4.1), `docs/audio.md`
-- Live run of the example: AmigaOS 4.1 FE on the emulated X5000, exec 53.89, ahi.device 6.6
 
 ## See Also
 
-- [Sound: AHI, audio.device and the Path to the Card](../09_devices/ahi_audio.md)
+- [Sound — How AHI Plays, Mixes and Shares the Card](../09_devices/ahi_audio.md)
 - [PCI Drivers](pci_drivers.md)
-- [Driver Models by Device Class](driver_models.md)
+- [Driver Models](driver_models.md)
 - [Writing a Library](../04_executables/writing_a_library.md)
+
+[^contract]: `ahi_sub.doc`, with the structure from `libraries/ahi_sub.h` and the interface from `interfaces/ahi_sub.h`.
+[^shipped]: Disassembly of CMI8738.audio 5.18, sb128.audio 5.23 and oxygenhd.audio 4.1, in x5000-emu, `research/ahi-drivers`. The defect of `sb128.audio` when recording and playing is from the same source.
+[^loop]: `ahi_sub.doc/AHIsub_Start` and `utility.doc/CallHookPkt`; the order in the shipped drivers from their disassembly. How long a fill takes was not measured.
+[^mode]: Chunks from `libraries/ahi_sub.h`, compared with a dump of `DEVS:AudioModes/SB128`.
+[^try]: Observed on the emulated X5000 with exec 53.89 and ahi.device 6.6, the block count in the serial log. The advice to open without hardware, which step 4 mentions, is in `ahi_sub.doc`, `--background--`; the crackling without a cache flush is our conclusion from the write-back cache.

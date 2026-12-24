@@ -1,30 +1,31 @@
 [← Home](../README.md) · [Overview](README.md)
 
-# Versions of AmigaOS 4 — Releases, Module Versions, SDKs, and How to Ask
+# Versions of AmigaOS 4 — Why "4.1" Tells You Almost Nothing
 
-> **Type**: reference
-> **Applies to**: AmigaOS 4.0 to 4.1 Final Edition Update 3; SDK 54.25; checked on the emulated X5000 with Final Edition Update 1
+<!-- type: reference -->
 
-## Overview
+> **Applies to**: AmigaOS 4.0 to 4.1 Final Edition Update 3; SDK 54.25
 
-This article has the tables that connect release names, version.library numbers, kernel versions, SDK versions and the `V5x` marks in autodocs. The source for the first table is the autodoc of version.library, which exists for this purpose. Dates with a story behind them are in [History](history.md); versions of all modules on one system are in [Module Versions](../15_references/module_versions.md).
+A user reports a crash "on 4.1". That can be a system of 2008 or one of 2025, with seventeen years of updates between them. Since 2012 single components have been updated between releases as well, so even two systems with the same release name can hold different modules. **Test the version of the library whose function you call, never the name of the release.**
 
-The rule for programs comes first: **test the version of the library whose function you call, never the name of the release.** Since 2012, single components are updated through AmiUpdate between releases, so two systems with the same release name can have different modules.
+The tables below connect the release names, the version numbers of kernel and libraries, the SDKs and the `V5x` marks of the autodocs, and a program at the end asks for all of them. For the story behind the dates read [History](history.md); the versions of all modules on one system are in [Module Versions](../15_references/module_versions.md).
 
-## The Four Numbers
+## Four Numbers in One System
 
-| Number | On the reference system | What it tells |
+This is what one X5000 with FE Update 1 says about itself:
+
+| Number | On this system | What it tells |
 |---|---|---|
 | Release string | `Release 4.1 - Final Edition Update 1` | text for people, from `IVersion->GetReleaseString()` |
-| Version of version.library | 53.15 | the release, by the table below. The environment variable `Workbench` holds the same value |
+| Version of version.library | 53.15 | the release, by the next table. The environment variable `Workbench` holds the same value |
 | Version of exec.library | 53.89 | the kernel. The environment variable `Kickstart` holds the same value |
 | Version of any other module | dos 53.158, graphics 54.226, utility 54.1, … | the only number that decides whether a function exists |
 
-*`[Live]`: a program read all of them. The `Startup-Sequence` runs `Version` and copies its two results to `ENV:` `[Live S:Startup-Sequence]`.*
-
-The major number of a module says when its line was renewed, not in which release it was delivered. One system therefore mixes 53 and 54, and even 4.307 for bsdsocket.library `[Live]`.
+The major number of a module says when its line was renewed, not in which release it was delivered. One system therefore mixes 53 and 54, and even 4.307 for bsdsocket.library.[^four]
 
 ## Releases and version.library
+
+If you do need the release, version.library is the module that exists for this purpose. Its own version stands for the release, and its autodoc has the table.
 
 | AmigaOS release | version.library | Date in the autodoc | Public release |
 |---|---|---|---|
@@ -34,7 +35,7 @@ The major number of a module says when its line was renewed, not in which releas
 | 4.0 for Classic ("Update 4 (CyberStormPPC/BlizzardPPC)") | 52.2 | 10/2007 | 30 November 2007 |
 | 4.1 | 53.1 | 12/2008 | August or early September 2008 |
 | 4.1 Update 1 | 53.2 | 12/2009 | 14 January 2010 |
-| 4.1 Update 2 | 53.3; Classic disc: 53.2 `[RE]` | 1/2011 | 30 April 2010 |
+| 4.1 Update 2 | 53.3; Classic disc: 53.2 | 1/2011 | 30 April 2010 |
 | 4.1 Update 3 | 53.7 | 8/2011 | 29 August 2011 |
 | 4.1 Update 4 | 53.8 | 9/2011 | 22 December 2011 |
 | 4.1 Update 5 | 53.10 | 1/2012 | January 2012 (X1000), 16 August 2012 |
@@ -44,22 +45,17 @@ The major number of a module says when its line was renewed, not in which releas
 | Final Edition Update 1 | 53.15 | 5/2016 | 31 December 2016; X5000 pre-release 30 November 2016 |
 | Final Edition Update 2 | 53.17 | 12/2020 | 23 December 2020 |
 | Final Edition Update 2 with hotfix | 53.18 | 1/2021 | 12 January 2021 |
-| Final Edition Update 3 | 53.21 `[RE]` `[Live]`, not listed in the autodoc | file: 28.8.2024 | 18 October 2025 |
+| Final Edition Update 3 | 53.21, not listed in the autodoc | file: 28.8.2024 | 18 October 2025 |
 
-*First three columns `[AutoDoc version.doc/-Releases-]`, last column `[Web]`, with links in [History](history.md).*
+The date in the autodoc is usually earlier than the release, probably because it is the date of the library file: the version.library 53.15 on the X5000 disc is dated 7 May 2016, almost seven months before that disc came out. The archive of FE Update 1 holds a file with the same number and the date 28 December 2016. Two rows do not fit, 4.1 and 4.1 Update 2, whose dates are months *later* than the release. Both lie shortly before an edition for another machine, 4.1 for the Pegasos II on 31 January 2009 and Update 2 for the Sam460ex on 27 January 2011, and may belong to those.[^releases]
 
-How to read it:
+Do not read the table backward without care. The Classic disc with Update 2 of April 2011 has version.library **53.2** of 2.12.2009, so 53.2 does not prove Update 1. Updates 2 and 3 of 4.0, the Final Update of December 2006 and the July 2007 Update have no row at all. And the table ends before FE Update 3, although SDK 54.25 belongs to that update; its library is 53.21 and answers "Release 4.1 - Final Edition Update 3". Treat an unknown higher version as "newer", not as an error.
 
-- The autodoc date is usually earlier than the release. That fits the date of the library file, not of the package `[Inferred]`: the file of the reference system is dated 7 May 2016, seven months before the public release `[RE]`.
-- Two rows do not fit this rule: for 4.1 and for 4.1 Update 2 the date is months later than the release. Both dates lie shortly before a later edition for another machine, 4.1 for the Pegasos II on 31 January 2009 and Update 2 for the Sam460ex on 27 January 2011 `[Web]` ([amigaos.net](https://www.amigaos.net/content/10/history-amigaos)). They may belong to those editions `[Inferred]`. The Classic disc with Update 2 of April 2011 has version.library **53.2** of 2.12.2009 `[RE]`, so 53.2 does not prove Update 1. Update 2 for other machines was not available; whether 53.3 was on any disc is not known.
-- Updates 2 and 3 of 4.0, the Final Update of December 2006 and the July 2007 Update have no row.
-- The table in SDK 54.25 ends before Update 3, although the SDK belongs to that update. The library of Update 3 is 53.21 and answers "Release 4.1 - Final Edition Update 3" `[Live]`. Treat an unknown higher version as "newer", not as an error.
-
-Hyperion also numbers its packages: the Update 2 archive with the hotfix integrated has "version number 53.14" `[Web]` ([announcement of the hotfix](https://www.hyperion-entertainment.com/index.php/news/36-amigaos-4x)). That is not the version.library number, which 53.14 would make the original Final Edition.
+Hyperion also numbers its packages, in a way that invites confusion. The Update 2 archive with the hotfix integrated has "version number 53.14". As a version.library number, 53.14 would be the original Final Edition.
 
 ## Kernel and System Libraries by Release
 
-Only values with a source are shown. From 4.0 for Classic on they were read from the files of discs and archives; the releases that were not available are missing.
+When somebody sends you a version number, this table tells you what they have installed. Empty fields have no source.
 
 | Release | exec | dos | graphics | intuition | Source |
 |---|---|---|---|---|---|
@@ -73,18 +69,14 @@ Only values with a source are shown. From 4.0 for Classic on they were read from
 | 4.1 Update 4 | 53.25 | 53.90 | not in the archive | 53.35 | release archive |
 | 4.1 Update 5 | 53.34 | 53.112 | not in the archive | not in the archive | release archive |
 | 4.1 Final Edition, discs for Pegasos II, Sam460ex and Classic | 53.70 | 53.157 | 54.148 | 54.10 | disc |
-| Final Edition Update 1, X5000 | 53.89 | 53.158 | 54.226 | 54.26 | measured |
+| Final Edition Update 1, X5000 | 53.89 | 53.158 | 54.226 | 54.26 | running system |
 | Final Edition Update 2, first archive | 54.28 | 54.107 | 54.248 | 54.28 | release archive |
-| Final Edition Update 2 with hotfix, X5000 | 54.30 | 54.112 | 54.248 | 54.28 | measured |
-| Final Edition Update 3, X5000 | 54.57 | 54.136 | 54.256 | 54.33 | measured |
+| Final Edition Update 2 with hotfix, X5000 | 54.30 | 54.112 | 54.248 | 54.28 | running system |
+| Final Edition Update 3, X5000 | 54.57 | 54.136 | 54.256 | 54.33 | running system |
 
-*Discs and archives `[RE]`; Update 6 contains none of the four. `[Web]` ([Update 2 of 2004](https://www.hyperion-entertainment.com/index.php/news/36-amigaos-4x/81-new-amigaos-update-available), [exec.pl: version changes](https://amigaos.exec.pl/os4preupd-historia.html), [Hyperion news](https://www.hyperion-entertainment.com/index.php/news/36-amigaos-4x)); `[AutoDoc Picasso96API.doc]`; `[Live]`. The fan site and Hyperion agree on the two values that both give, exec 51.20 and dos 51.24.*
+Update 6 contains none of the four. Within one package of FE Update 1, 2 or 3 the kernels of all machines have the same version; the A1222 has no kernel in these archives.[^modules] The [Release Matrix](../16_updates/release_matrix.md) has 50 modules, and [Kernel and DOS History](../16_updates/kernel_dos_history.md) says what the updates changed for programs.
 
-"Measured" means read from a running guest `[Live]`; the release archives contain the same versions `[RE]`. The full table of modules, with the older releases, is in the [Release Matrix](../16_updates/release_matrix.md).
-
-The autodoc marks the obsolete `p96` functions with "From AmigaOS 4.1 Final Edition (Graphics v54.177)" `[AutoDoc Picasso96API.doc]`. The three discs of 2014 that were examined contain 54.148 `[RE]`, and FE Update 1 has 54.226. So 54.177 is no version of the examined packages. It fits an internal version from the time between: the release notes in SDK 53.30 speak of graphics.library 54.205 in an entry of 31 July 2015 `[SDK]` `[Inferred]`. Test for the version, not for "Final Edition".
-
-The kernel of FE Update 3 is older than the release: 54.57 is dated July 29, 2023, the update October 2025 `[Live]` `[RE]`. What the updates changed for programs is described in [Kernel and DOS History](../16_updates/kernel_dos_history.md).
+A kernel can be much older than its release: 54.57 is dated July 29, 2023, FE Update 3 came in October 2025. And a release name in a document can point to a version that nobody got. The autodoc marks the obsolete `p96` functions with "From AmigaOS 4.1 Final Edition (Graphics v54.177)", but the three discs of 2014 that we examined contain 54.148, and FE Update 1 has 54.226. 54.177 was probably an internal version of the time between.[^v177] Test for the version, not for "Final Edition".
 
 ## What a V Mark Means
 
@@ -98,9 +90,7 @@ Autodocs and headers mark functions and tags with the first version of *their ow
 | V53 | 4.1 |
 | V54 | components renewed for the Final Edition or later; not in the official table |
 
-*V50 to V53 `[Web]` ([wiki.amigaos.net: AmigaOS Versions](https://wiki.amigaos.net/wiki/AmigaOS_Versions)); V54 `[Inferred]` from the modules of the reference system.*
-
-A mark with a revision, such as V53.72, is exact. A mark without one, such as V54, means "some 54.x", and the reference system shows that this is not enough: `SortList()` of utility.library is marked V54.2 and missing in 54.1 `[Live]`.
+A mark with a revision, such as V53.72, is exact. A mark without one, such as V54, means "some 54.x", and that is not enough to rely on: `SortList()` of utility.library is marked V54.2 and missing in the 54.1 of FE Update 1.[^marks]
 
 ### Milestones for Developers
 
@@ -125,11 +115,13 @@ A mark with a revision, such as V53.72, is exact. A mark without one, such as V5
 | | V53 | `CreateSplayTree()` V53.2 (the other splay tree functions are marked V50), `Strlen()` V53.4 |
 | | V54 | UTF-8 and UCS-4; `SortList()` V54.2 |
 
-*`[AutoDoc]` of the library in SDK 54.25. FE Update 1 lacks the exec and dos functions of the V54 rows and `SortList()` `[Live]`, and with intuition 54.26 also the iconification, which intuition 54.28 of FE Update 2 cannot have either `[Inferred]` from the version. FE Update 3 has slots for all functions of the exec, dos and utility rows; FE Update 2 has them without `SetTaskAffinity()` and `SubLock()` `[Live]`.*
+With FE Update 1 on an X5000 a program can use everything up to exec V53.89 and dos V53.158. That excludes the exec and dos functions of the V54 rows, `SortList()`, and the iconification of Intuition. FE Update 2 has slots for all functions of the exec, dos and utility rows except `SetTaskAffinity()` and `SubLock()`, FE Update 3 has them all; the iconification needs Update 3 too, by its version.[^milestones]
 
-On the X5000 with Final Edition Update 1 a program can therefore use everything up to exec V53.89 and dos V53.158. The versions that Update 1 has on other machines were not checked, so test the revision for functions that arrived late in V53. The dos functions of the V54 row need a check even where the slot exists: in dos 53.158 nearly all of them point to a function that raises an alert. [Interface Catalog](../15_references/interface_catalog.md) lists them, with the state in the two later updates.
+A slot in the interface is not proof of a function. In dos 53.158 nearly all dos functions of the V54 row have a slot that points to a function that raises an alert, so check the version first. [Interface Catalog](../15_references/interface_catalog.md) lists them, with the state in the two later updates. The versions that Update 1 has on other machines were not checked here; test the revision for functions that arrived late in V53.
 
 ## SDK Versions
+
+The number of an SDK is not the number of the system on which its programs run, and it can be far ahead. SDK 54.25 documents an exec function of V54.48 and a dos.library newer than any 53.x; a program built with it compiles without a warning and fails on FE Update 1.
 
 | SDK | Date | Belongs to |
 |---|---|---|
@@ -140,14 +132,12 @@ On the X5000 with Final Edition Update 1 a program can therefore use everything 
 | 53.15 | 21 August 2009 | 4.1; alignment fixes for the 440EP |
 | 53.20 | 3 March 2010 (file date) | |
 | 53.24 | 12 October 2013 (version file: 11.10.2013) | last SDK before the Final Edition |
-| 53.30 | 6 September 2015 (file date; version file: 5.9.2015). The SDK was announced on 30 August; its first download was probably 53.29 of 10.8.2015 `[Inferred]` from the release notes | Final Edition; see [What SDK 53.30 Changed](../12_toolchain/sdk_layout.md#what-sdk-5330-changed) |
+| 53.30 | 6 September 2015 (file date; version file: 5.9.2015). The SDK was announced on 30 August; its first download was probably 53.29 of 10.8.2015 | Final Edition; see [What SDK 53.30 Changed](../12_toolchain/sdk_layout.md#what-sdk-5330-changed) |
 | 53.34 | 25 December 2021 (file date; version file: 15.12.2021) | includes SDK parts of Updates 1 and 2, execsg SDK 54.26, dos SDK 54.117 |
 | 54.16 | 4 October 2022 (file date; version file: 22.8.2022) | execsg SDK 54.31, dos SDK 54.120 |
-| 54.25 | 14 June 2026 (announcement; file date 13 June, version file 12.6.2026) | Update 3: execsg SDK 54.32, dos SDK 54.136 |
+| 54.25 | 14 June 2026 (announcement; file date 13 June, version file 12.6.2026) | Update 3: `execsg_sdk 54.32 (26.10.2023)`, `dos_sdk 54.136 (24.9.2025)` |
 
-*`[Web]` (Hyperion: [2005](https://www.hyperion-entertainment.com/index.php/news/36-amigaos-4x/73-updated-sdk-available-for-amigaos-40-developer-pre-release), [2006](https://www.hyperion-entertainment.com/index.php/news/36-amigaos-4x/69-amigaos-40-sdk-available-for-download), [January 2009](https://www.hyperion-entertainment.com/index.php/news/36-amigaos-4x/105-new-amigaos-41-sdk-available), [August 2009](https://www.hyperion-entertainment.com/index.php/news/36-amigaos-4x/133-amigaos-41-sdk-available-for-download), [2015](https://www.hyperion-entertainment.com/index.php/news/36-amigaos-4x/163-aos4fe-sdk), [2026](https://www.hyperion-entertainment.com/index.php/news/36-amigaos-4x), [current](https://www.hyperion-entertainment.com/index.php/downloads?view=files&parent=30) and [older downloads](https://www.hyperion-entertainment.com/index.php/downloads?view=files&parent=31); [SDK Release Notes](https://wiki.amigaos.net/wiki/SDK_Release_Notes))*
-
-The parts of an SDK have versions of their own. SDK 54.25 says `execsg_sdk 54.32 (26.10.2023)` and documents a function of V54.48; `dos_sdk 54.136 (24.9.2025)` describes a library newer than any 53.x `[SDK]`. The number of the SDK is not the number of the system it runs on.
+The parts of an SDK have versions of their own, as the last rows show.[^sdk]
 
 ## Features by Release
 
@@ -165,9 +155,7 @@ The parts of an SDK have versions of their own. SDK 54.25 says `execsg_sdk 54.32
 | Final Edition Update 2 | appdir-handler, ssh2-handler, `SataControl`, DiskDoctor |
 | Final Edition Update 3 | Roadshow 1.15, isochronous USB transfers, 4K monitor detection |
 
-*`[Web]`, links in [History](history.md) and in the SDK table.*
-
-These lists come from press texts. They name what was announced, and an announced component may differ between machines.
+The list comes from press texts. It names what was announced, and an announced component may differ between machines.[^features]
 
 ## Asking at Run Time
 
@@ -218,6 +206,8 @@ int main(void)
 }
 ```
 
+On FE Update 1 it prints:
+
 ```text
 exec 53.89
 GetSystemInfo (54.27)      no
@@ -225,29 +215,23 @@ SetTaskAffinity (54.48)    no
 version.library 53.15: Release 4.1 - Final Edition Update 1
 ```
 
-*Output of a run on the reference system `[Live]`.*
+The example tests the revision although it asked for version 53 of version.library, and this is no excess of caution. `OpenLibrary()` compares only the major version; `OpenLibrary("dos.library", 54)` cannot express "54.65". So open with the major version and test the revision with `LIB_IS_AT_LEAST` from `exec/libraries.h`. `GetReleaseString()` itself exists only from V53.3 and its localized twin from V53.4, so the original 4.1 (53.1) and Update 1 (53.2) lack it.[^runtime]
 
-Points to note:
+Do not write the comparison by hand. `lib_Version >= 54 && lib_Revision >= 27` looks right and rejects version 55.1.
 
-- `OpenLibrary()` compares only the major version. `OpenLibrary("dos.library", 54)` cannot express "54.65". Open with the major version and test the revision with `LIB_IS_AT_LEAST` from `exec/libraries.h` `[SDK]`.
-- A comparison `lib_Version >= 54 && lib_Revision >= 27` is wrong: it rejects version 55.1.
-- A failed open is normal for a new library. Say which version is needed, and continue without the feature if you can.
-- `GetReleaseString()` is for an "About" window or a bug report. It exists from V53.3 and its localized twin from V53.4 `[AutoDoc version.doc]`, so the original 4.1 (53.1) and Update 1 (53.2) lack it. This is why the example tests the revision although it asked for version 53.
+A failed open is normal for a new library. Say which version is needed, and continue without the feature if you can. The release string belongs in an "About" window or a bug report, not in an `if`.
 
 ## What Is Not Known
 
 - The versions in the first edition of 4.1, its Update 1 and the 4.0 update of July 2007. No files were available.
-- Whether version.library 53.3 was ever published on a disc.
-
-Within one package of FE Update 1, 2 or 3 the kernels of all machines have the same version `[RE]`; the A1222 has no kernel in these archives.
+- Whether version.library 53.3 was ever published on a disc. Update 2 for machines other than Classic was not available.
 
 ## References
 
 - SDK 54.25: `version.doc/-Releases-`, `exec.doc`, `dos.doc`, `graphics.doc`, `utility.doc`, `layers.doc`, `intuition.doc`, `Picasso96API.doc`, `exec/libraries.h`, version files of the SDK
-- [wiki.amigaos.net: AmigaOS Versions](https://wiki.amigaos.net/wiki/AmigaOS_Versions), [SDK Release Notes](https://wiki.amigaos.net/wiki/SDK_Release_Notes)
-- Hyperion Entertainment: [news](https://www.hyperion-entertainment.com/index.php/news/36-amigaos-4x), [SDK downloads](https://www.hyperion-entertainment.com/index.php/downloads?view=files&parent=30)
+- [wiki.amigaos.net: AmigaOS Versions](https://wiki.amigaos.net/wiki/AmigaOS_Versions), [Release Notes of the SDK](https://wiki.amigaos.net/wiki/SDK_Release_Notes)
+- Hyperion Entertainment: [news](https://www.hyperion-entertainment.com/index.php/news/36-amigaos-4x), [downloads of the SDK](https://www.hyperion-entertainment.com/index.php/downloads?view=files&parent=30)
 - [exec.pl: version changes of the 4.0 Pre-release](https://amigaos.exec.pl/os4preupd-historia.html) (Polish)
-- Live: AmigaOS 4.1 FE Update 1 on the emulated X5000
 
 ## See Also
 
@@ -256,3 +240,13 @@ Within one package of FE Update 1, 2 or 3 the kernels of all machines have the s
 - [Interface Catalog](../15_references/interface_catalog.md): functions of the SDK that a 53.x system lacks
 - [Module Versions](../15_references/module_versions.md)
 - [Libraries and Interfaces](../03_exec/libraries_and_interfaces.md): how `GetInterface()` treats versions
+
+[^four]: Read by a program on the emulated X5000 with FE Update 1. Its `S:Startup-Sequence` runs `Version` and copies the two results to `ENV:`.
+[^releases]: First three columns: `version.doc/-Releases-`. Last column: published dates, with links in [History](history.md). Row of FE Update 3: read from the library file and from a running system. Dates of the editions for the Pegasos II and Sam460ex: [amigaos.net](https://www.amigaos.net/content/10/history-amigaos). Classic disc and the two dates of 53.15: read from the files. Number of the hotfix package: [Hyperion's announcement](https://www.hyperion-entertainment.com/index.php/news/36-amigaos-4x).
+[^modules]: From 4.0 for Classic on, the versions were read from the files of discs and archives, or in a running emulated system; for these the archives contain the same versions. Before that: [Hyperion on Update 2 of 2004](https://www.hyperion-entertainment.com/index.php/news/36-amigaos-4x/81-new-amigaos-update-available) and the fan site [exec.pl](https://amigaos.exec.pl/os4preupd-historia.html). The two agree on the values that both give, exec 51.20 and dos 51.24.
+[^v177]: `Picasso96API.doc`. Our conclusion rests on the release notes in SDK 53.30, which speak of graphics.library 54.205 in an entry of 31 July 2015.
+[^marks]: V50 to V53: [wiki.amigaos.net](https://wiki.amigaos.net/wiki/AmigaOS_Versions). V54: our reading of the modules in FE Update 1. `SortList()`: looked for in the running system.
+[^milestones]: The table comes from the autodocs of SDK 54.25, the statements about the updates from the interfaces of the three running systems. The iconification needs intuition V54.31; Update 1 has 54.26, Update 2 has 54.28, Update 3 has 54.33.
+[^sdk]: Version files of the SDKs; Hyperion's announcements of [2005](https://www.hyperion-entertainment.com/index.php/news/36-amigaos-4x/73-updated-sdk-available-for-amigaos-40-developer-pre-release), [2006](https://www.hyperion-entertainment.com/index.php/news/36-amigaos-4x/69-amigaos-40-sdk-available-for-download), [January 2009](https://www.hyperion-entertainment.com/index.php/news/36-amigaos-4x/105-new-amigaos-41-sdk-available), [August 2009](https://www.hyperion-entertainment.com/index.php/news/36-amigaos-4x/133-amigaos-41-sdk-available-for-download), [2015](https://www.hyperion-entertainment.com/index.php/news/36-amigaos-4x/163-aos4fe-sdk) and [2026](https://www.hyperion-entertainment.com/index.php/news/36-amigaos-4x); the [current](https://www.hyperion-entertainment.com/index.php/downloads?view=files&parent=30) and the [older downloads](https://www.hyperion-entertainment.com/index.php/downloads?view=files&parent=31). That 53.29 came first is concluded from the [release notes](https://wiki.amigaos.net/wiki/SDK_Release_Notes).
+[^features]: Links to the announcements are in [History](history.md) and at the SDK table.
+[^runtime]: `version.doc` and `exec/libraries.h`. The program was run on the emulated X5000.

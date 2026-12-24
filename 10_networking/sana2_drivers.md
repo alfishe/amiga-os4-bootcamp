@@ -1,19 +1,18 @@
 [← Home](../README.md) · [Networking](README.md)
 
-# SANA-II Network Drivers
+# SANA-II Network Drivers — The Request Comes Before the Data
 
-> **Type**: concept
-> **Applies to**: AmigaOS 4.1 Final Edition with Roadshow (`bsdsocket.library` 4.307); the example was built with GCC 11 and run with kernel 53.89 in the QEMU X5000 machine
+<!-- type: concept -->
 
-## Overview
+> **Applies to**: AmigaOS 4.1 Final Edition with Roadshow (`bsdsocket.library` 4.307)
 
-A network driver has a problem that a disk driver does not have: data arrives that nobody asked for. A disk driver always has a request with a buffer when the hardware delivers. A network card receives a frame at any moment, for any protocol, and must put it somewhere.
+A network driver has a problem that a disk driver does not have: data arrives that nobody asked for. When a disk delivers, there is always a request with a buffer waiting for it. A network card receives a frame at any moment, for any protocol, and must put it somewhere.
 
-SANA-II, the Amiga's network driver standard, answers this with two rules. First, the protocol stack keeps a supply of `CMD_READ` requests waiting in the driver, one queue per packet type. A frame that finds no waiting request is lost; the driver keeps no backlog. Second, the driver never learns what the stack's buffers look like. `ios2_Data` is an opaque value, and the only way to move bytes in or out is to call a function that the stack supplied when it opened the driver.
+SANA-II, the Amiga's network driver standard, turns the order around. The protocol stack keeps a supply of `CMD_READ` requests waiting in the driver, one queue per packet type. A frame that finds no waiting request is lost, because the driver keeps no backlog. And the driver never learns what the stack's buffers look like: `ios2_Data` is an opaque value, and the only way to move bytes in or out is to call a function that the stack supplied when it opened the driver.
 
-The standard dates from the 68k era, and so do these functions: they take their arguments in 68k registers. AmigaOS 4 adds the command `S2_SANA2HOOK`, which replaces them with an ordinary hook that native code can call. Everything else is a normal Exec device in `DEVS:Networks`, and its frame is the one in [Exec device skeleton](../14_driver_development/exec_device_skeleton.md).
+The standard dates from the 68k era, and so do these functions. They take their arguments in 68k registers, which a PowerPC driver cannot simply call. AmigaOS 4 adds the command `S2_SANA2HOOK`, which replaces them with an ordinary hook. Everything else is a normal Exec device in `DEVS:Networks`, and its frame is the one in [Exec device skeleton](../14_driver_development/exec_device_skeleton.md).
 
-## Architecture
+## From the Interface File to the Card
 
 ```mermaid
 flowchart TB
@@ -34,11 +33,11 @@ flowchart TB
     T <-->|"DMA buffers"| HW
 ```
 
-The numbers 32 and 4 are Roadshow's defaults for `IPREQUESTS` and `ARPREQUESTS` [Web: Roadshow, `AddNetInterface.doc`]. On an idle interface all 36 were pending in the driver [Live].
+The numbers 32 and 4 are the defaults of Roadshow, the stack of AmigaOS 4, for `IPREQUESTS` and `ARPREQUESTS`. On an idle interface all 36 really are pending in the driver.[^reads]
 
-### The request
+### The Request
 
-`struct IOSana2Req` extends `struct IORequest`, not `struct IOStdReq` [SDK: `devices/sana2.h`]:
+`struct IOSana2Req` extends `struct IORequest`, not `struct IOStdReq`:
 
 ```c sdk=devices/sana2.h
 struct IOSana2Req
@@ -56,15 +55,17 @@ struct IOSana2Req
 };
 ```
 
-- `io_Error` is the general error (`S2ERR_…`), `ios2_WireError` the detail (`S2WERR_…`). For `S2_ONEVENT` the same field carries the event mask, in both directions.
-- `ios2_BufferManagement` is a tag list when `OpenDevice()` is called. The driver replaces it with a value of its own, usually a pointer to a record for this opener. The stack copies the request to make more, so the value comes back in every one of them [Web: SANA-II].
-- Normally `ios2_Data` is the payload without the Ethernet header. With `SANA2IOF_RAW` in `io_Flags` the header belongs to the data.
+`io_Error` is the general error (`S2ERR_…`), `ios2_WireError` the detail (`S2WERR_…`). For `S2_ONEVENT` the same field carries the event mask, in both directions.
+
+`ios2_BufferManagement` changes its meaning. It is a tag list when `OpenDevice()` is called, and the driver replaces it with a value of its own, usually a pointer to a record for this opener. The stack copies the request to make more, so the value comes back in every one of them.
+
+Normally `ios2_Data` is the payload without the Ethernet header. With `SANA2IOF_RAW` in `io_Flags` the header belongs to the data.[^spec]
 
 ## Life Cycle
 
-### What Roadshow sends
+### What Roadshow Sends
 
-The following sequence was logged by a version of the example driver that prints each `BeginIO()` [Live, `bsdsocket.library` 4.307]:
+This is what a driver sees from its first second on, logged with `bsdsocket.library` 4.307:[^log]
 
 | Step | Command | Caller | Remark |
 |---|---|---|---|
@@ -79,7 +80,7 @@ The following sequence was logged by a version of the example driver that prints
 | 9 | `CMD_WRITE` | any process that sends | |
 | 10 | `CMD_READ` | `TCP/IP Control` | each answered read comes back at once |
 
-Steps 6 and 10 are the main idea of SANA-II as a cycle. The usual direction is reversed: the request is there first, and the hardware answers it later. The diagram shows a driver that copies in its task, like `p50x0_eth.device` and the example below. `TCP/IP Control` is the process of Roadshow; `ConfigureNetInterface` is the command that takes the interface down and up again, and in the log it sent the new reads itself [Live]:
+Steps 6 and 10 are the main idea of SANA-II as a cycle: the request is there first, and the hardware answers it later. The diagram shows a driver that copies in its task, like `p50x0_eth.device` and the example below. `TCP/IP Control` is the process of Roadshow. `ConfigureNetInterface` is the command that takes the interface down and up again, and it sends the new reads itself.
 
 ```mermaid
 sequenceDiagram
@@ -107,16 +108,13 @@ sequenceDiagram
     C->>U: S2_ONLINE, then 32 + 4 new reads
 ```
 
-Two consequences for a driver:
+Two things in the log are easy to get wrong in a driver. `BeginIO()` runs in the context of arbitrary processes; a `ping` command called it directly. State that it shares with the driver's own task needs a lock or, better, belongs to the task alone. And reads are returned by a different process from the one that sent them first, so a driver must not remember "the task of the opener".
 
-- `BeginIO()` runs in the context of arbitrary processes. In the log a `ping` command called it directly. State that it shares with the driver's own task needs a lock or, better, belongs to the task alone.
-- Reads are returned by a different process from the one that sent them first. A driver must not remember "the task of the opener".
+`ConfigureNetInterface soft OFFLINE` sends `S2_OFFLINE`. The driver returns all 36 reads with an error, and Roadshow does not send them again until `ONLINE` has sent `S2_ONLINE`. In between, `ping` reports `ret=-1` for each packet.
 
-`ConfigureNetInterface soft OFFLINE` sends `S2_OFFLINE`. The driver returns all 36 reads with an error, and Roadshow does not send them again until `ONLINE` has sent `S2_ONLINE`. In between, `ping` reported `ret=-1` for each packet [Live].
+To unload a driver that you are testing, use `RemoveNetInterface` with `FORCE`. Without it, the command returned 10 for an interface that had been used. With it, the interface was removed and the driver closed, and `RemDevice()` then unloaded it.
 
-`RemoveNetInterface` without `FORCE` returned 10 for an interface that had been used. With `FORCE` the interface was removed and the driver closed; `RemDevice()` then unloaded it [Live].
-
-### The states of a unit
+### The States of a Unit
 
 ```mermaid
 stateDiagram-v2
@@ -136,15 +134,19 @@ stateDiagram-v2
     end note
 ```
 
-1. **Opened.** Queries work. `p50x0_eth.device` 52.6 does not start the hardware at this point; its set-up code is called only from the handler of `S2_CONFIGINTERFACE` [RE: `.text` 0x1558, 0x3470]. A driver that starts the card in `OpenDevice()` receives frames before anybody can read them.
-2. **Configured.** `S2_CONFIGINTERFACE` sets the station address and brings the unit online. It works once; a second attempt gives `S2ERR_BAD_STATE` with `S2WERR_IS_CONFIGURED` [Web: SANA-II]. Roadshow's documentation gives the same limit for its option `HARDWAREADDRESS` [Web: Roadshow, `AddNetInterface.doc`]. Only a driver whose address cannot be set may ignore the command and accept it again [Web: SANA-II revision 7].
-3. **Offline.** All pending reads and writes go back with `S2ERR_OUTOFSERVICE`. New ones are refused with the same error. Event requests stay. `S2_ONLINE` brings the unit back.
+After `OpenDevice()`, queries work, but the card should not run yet. A driver that starts it here receives frames before anybody can read them. `p50x0_eth.device` 52.6 calls its set-up code only from the handler of `S2_CONFIGINTERFACE`.[^states]
+
+`S2_CONFIGINTERFACE` sets the station address and brings the unit online. It works once; a second attempt gives `S2ERR_BAD_STATE` with `S2WERR_IS_CONFIGURED`. Roadshow's documentation gives the same limit for its option `HARDWAREADDRESS`. Only a driver whose address cannot be set may ignore the command and accept it again.
+
+When the unit goes offline, all pending reads and writes go back with `S2ERR_OUTOFSERVICE`, and new ones are refused with the same error. Event requests stay. `S2_ONLINE` brings the unit back.
 
 `S2_ONEVENT` is how a program learns about these changes: the request stays in the driver until one of the events in its mask happens. If the unit is already in the state that is asked for, the request returns at once.
 
 ## Copying Packet Data
 
-### Two generations of callbacks
+### Two Generations of Callbacks
+
+A native driver cannot call the functions from the tags as C functions. It needs `IExec->EmulateTags()` with the registers named, and each call enters the 68k emulation. With the hook the same copy is a native call. That is worth an extra command, but you must support both ways, because an older stack never sends it.[^callbacks]
 
 | | Tags at open time | `S2_SANA2HOOK` |
 |---|---|---|
@@ -154,26 +156,21 @@ stateDiagram-v2
 | Selected by | the tag | `schm_Method` in the message |
 | Obligation | every driver | optional; without it the command returns `IOERR_NOCMD` |
 
-A native driver cannot call the functions from the tags as C functions. It needs `IExec->EmulateTags()` with the registers named, and each call enters the 68k emulation. With the hook the same copy is a native call. `rtl8139.device` 53.5 lists `S2_SANA2HOOK` among its commands; the command table in `p50x0_eth.device` 52.6 does not contain it [RE].
+The hook arrives as the first command after `OpenDevice()`, and replaces the functions from the tags completely. `s2h_Methods` is a **pointer** to a table that ends with `TAG_END` and must contain `S2_CopyToBuff` and `S2_CopyFromBuff`; a driver that finds them missing reports `S2WERR_FUNCTIONS_MISSING`. Hook and table stay valid until `CloseDevice()`, and the caller must not touch them, so the driver may keep the pointer.
 
-Rules for the hook [Web: SANA-II revision 5]:
-
-- It arrives as the first command after `OpenDevice()`, and replaces the functions from the tags completely.
-- `s2h_Methods` is a **pointer** to a table that ends with `TAG_END`. The table must contain `S2_CopyToBuff` and `S2_CopyFromBuff`. A driver that finds them missing reports `S2WERR_FUNCTIONS_MISSING`.
-- Hook and table stay valid until `CloseDevice()`; the caller must not touch them. So the driver may keep the pointer.
-- The driver must still examine the tags, because an older stack never sends the command.
+Not every driver has caught up. `rtl8139.device` 53.5 lists `S2_SANA2HOOK` among its commands; the command table in `p50x0_eth.device` 52.6 does not contain it.
 
 The callback returns FALSE if it could not copy, for example because the stack has no buffer left. The driver then completes the request with `S2ERR_NO_RESOURCES` and `S2WERR_BUFF_ERROR`.
 
-The specification requires the copy functions and the packet filter to be callable from an interrupt: no memory allocation, no waiting [Web: SANA-II]. A driver may therefore copy in its interrupt server. `p50x0_eth.device` does not: it copies received packets in its task, and packets to send in the context of the caller: its `BeginIO()` handler calls the transmit function directly [RE: `p50x0_eth.device` 52.6, `.text` 0x1068, 0x0260, 0x3E78].
+The specification requires the copy functions and the packet filter to be callable from an interrupt: no memory allocation, no waiting. A driver may therefore copy in its interrupt server. `p50x0_eth.device` does not. It copies received packets in its task, and packets to send in the context of the caller, because its `BeginIO()` handler calls the transmit function directly.
 
-### DMA callbacks
+### DMA Callbacks, and Why the X5000 Driver Ignores Them
 
-`S2_DMACopyToBuff32` and `S2_DMACopyFromBuff32` do not copy. They return the address of the stack's buffer, so that the card can read or write it directly, or NULL if the buffer is not suitable: it must be contiguous, aligned to 32 bits and have a length that is a multiple of 4 [Web: SANA-II]. NULL is a normal answer, so a driver needs the copying path in any case.
+`S2_DMACopyToBuff32` and `S2_DMACopyFromBuff32` do not copy. They return the address of the stack's buffer, so that the card can read or write it directly, or NULL if the buffer is not suitable: it must be contiguous, aligned to 32 bits and have a length that is a multiple of 4. NULL is a normal answer, so a driver needs the copying path in any case.
 
 On AmigaOS 4 the returned address is a virtual address. A driver would have to pass it to `StartDMA()` and `GetDMAList()` for every packet, and accept that the buffer can consist of several physical fragments. [PCI drivers](../14_driver_development/pci_drivers.md) shows these calls.
 
-`p50x0_eth.device`, the driver for the network controller in the X5000's processor, is not a part of AmigaOS: it is in the [Enhancer Software](../16_updates/enhancer_software.md). What it does, counted by Roadshow after 426 packets [Live, `p50x0_eth.device` 52.6]:
+`p50x0_eth.device`, the driver for the network controller in the X5000's processor, does not bother. It keeps 32 descriptors with fixed 2048-byte buffers per direction, maps them once, and copies each packet, as Roadshow's counters show after 426 packets:[^copystats]
 
 | `struct SANA2CopyStats` | Count |
 |---|---|
@@ -182,17 +179,17 @@ On AmigaOS 4 the returned address is a virtual address. A driver would have to p
 | Byte copies out | 179, equal to the packets sent |
 | Word copies out | 0 |
 
-So this driver ignores the DMA offer. It keeps 32 descriptors with fixed 2048-byte buffers per direction, maps them once, and copies each packet [RE: x5000-emu, `docs/x5000-peripherals.md` §10].
+The driver is not a part of AmigaOS but of the [Enhancer Software](../16_updates/enhancer_software.md).
 
 **Which to use.** Start with fixed buffers and one copy per packet: one mapping at start, no alignment cases, no question of who owns the buffer. DMA into the stack's buffers is worth the work only if the copy is a measured bottleneck and the card accepts fragments. No measurement that compares the two on real hardware is known here.
 
 ## Interrupts and DMA in a Real Driver
 
-The example below has no hardware. The table says where a card's work goes:
+The example below has no hardware. With a card, the work is divided like this:
 
 | Event | Place | What to do |
 |---|---|---|
-| Module init | `dev_Init` | find the card, else fail. `p50x0_eth.device` creates its task `P50x0 Ethernet` here [Live] |
+| Module init | `dev_Init` | find the card, else fail. `p50x0_eth.device` creates its task `P50x0 Ethernet` here |
 | `S2_CONFIGINTERFACE` | unit task | allocate rings, `StartDMA()`, install the interrupt server, set the address, enable receive |
 | Interrupt | server | acknowledge the card, `Signal()` the unit task, return nonzero only if the card was the source |
 | Signal in the task | unit task | walk the receive ring: `CacheClearE()` or the mapping rules of the PCI guide, `receive()`, give the descriptor back |
@@ -200,7 +197,7 @@ The example below has no hardware. The table says where a card's work goes:
 | Transmit done | server, then task | reply to the write, take the next one from the queue |
 | `S2_OFFLINE`, last close | unit task | stop the card first, then `EndDMA()`, `RemIntServer()`, free the rings |
 
-The on-chip driver installs two servers when it is configured: virtual interrupt 112 for the network controller and 19 for its PHY, the chip that drives the cable [Live]. It also shows two shortcuts that should not be copied. It has no transmit interrupt: a write whose descriptor is still busy fails at once with `S2ERR_TX_FAILURE` instead of waiting. And its handler for the PHY claims every interrupt, although the line is shared with PCI Express [RE]. By the autodoc of `AddIntServer()` this would starve the servers behind it; exec 53.89 calls them anyway, see [Known Defects](../13_diagnostics/known_defects.md#k3-interrupt-chains-do-not-stop).
+Two shortcuts of the on-chip driver should not be copied. It has no transmit interrupt, so a write whose descriptor is still busy fails at once with `S2ERR_TX_FAILURE` instead of waiting. And of the two interrupt servers that it installs, 112 for the network controller and 19 for its PHY, the chip that drives the cable, the second claims every interrupt, although the line is shared with PCI Express. By the autodoc of `AddIntServer()` this would starve the servers behind it; the kernel calls them anyway, see [Known Defects](../13_diagnostics/known_defects.md#k3-interrupt-chains-do-not-stop).[^p50x0]
 
 ## Configuration Files
 
@@ -210,7 +207,7 @@ The on-chip driver installs two servers when it is configured: virtual interrupt
 | `DEVS:NetInterfaces/<name>` | one text file per interface. The file name is the interface name |
 | `S:Network-Startup` | runs `AddNetInterface QUIET DEVS:NetInterfaces/~(#?.info)` at boot |
 
-Nothing probes for cards. A driver is loaded because a file names it in a line such as `device=p50x0_eth.device`. A name without a path is looked up in `DEVS:Networks`; a complete path works too, which is how the example was tested from `RAM:`. Options that matter for a driver author [Web: Roadshow, `AddNetInterface.doc`]:
+Nothing probes for cards. A driver is loaded because a file names it in a line such as `device=p50x0_eth.device`. A name without a path is looked up in `DEVS:Networks`. A complete path works too, so you can test a driver from `RAM:`. Options that matter for a driver author:[^options]
 
 | Option | Effect on the driver |
 |---|---|
@@ -224,7 +221,9 @@ Nothing probes for cards. A driver is loaded because a file names it in a line s
 
 `softpeer.device` is an Ethernet driver without a card. Behind its "cable" sits one virtual host with the address x.y.z.2. The function `softpeer_answer()` plays this host: it turns an ARP request or a ping into the reply and returns TRUE. A real driver has the card in its place.
 
-The listing is complete for everything that is specific to SANA-II. Not shown, because it is the same as in the [skeleton](../14_driver_development/exec_device_skeleton.md): the resident tag, open and close with their checks, start and end of the task, `AbortIO()` (sets `io_Error` to `IOERR_ABORTED` and `abort` to TRUE, signals the task) and `NSCMD_DEVICEQUERY` with `NSDEVTYPE_SANA2`. Two duties are left out. A second `S2_SANA2HOOK`, or one after the first read or write, must fail with `IOERR_UNITBUSY` [Web: SANA-II revision 5]; the example accepts it. `S2_ONEVENT` with an event that the driver does not know must return at once with `S2ERR_NOT_SUPPORTED` and `S2WERR_BAD_EVENT` [Web: SANA-II]; the example lets it wait.
+The listing is complete for everything that is specific to SANA-II. Not shown, because it is the same as in the [skeleton](../14_driver_development/exec_device_skeleton.md): the resident tag, open and close with their checks, start and end of the task, `AbortIO()` (sets `io_Error` to `IOERR_ABORTED` and `abort` to TRUE, signals the task) and `NSCMD_DEVICEQUERY` with `NSDEVTYPE_SANA2`.
+
+Two duties are left out, and a real driver must add them. A second `S2_SANA2HOOK`, or one after the first read or write, must fail with `IOERR_UNITBUSY`; the example accepts it. `S2_ONEVENT` with an event that the driver does not know must return at once with `S2ERR_NOT_SUPPORTED` and `S2WERR_BAD_EVENT`; the example lets it wait.
 
 The unit task owns all lists. The mutex exists only because `OpenDevice()` and `CloseDevice()` change the list of openers in the caller's context.
 
@@ -582,16 +581,13 @@ void begin_io(struct Base *b, struct IOSana2Req *io)
 }
 ```
 
-The complete module was run in two ways [Live, emulated X5000]:
+With Roadshow, an interface file with `device=RAM:softpeer.device`, `address=10.9.9.1` and `netmask=255.255.255.0` brings the driver up, and `ping -c 3 10.9.9.2` reports "3 packets transmitted, 3 packets received, 0% packet loss", also after `OFFLINE` and `ONLINE`. Roadshow uses the hook. The path through `EmulateTags()` compiles but is untested, because no stack that needs it was available.[^example]
 
-- **With a test program as the only user**: errors for a write before configuration, a second configuration, a frame that is too long and a hook table without `S2_CopyFromBuff`; an ARP exchange; `S2_OFFLINE` with a pending read, an orphan read and an event request; `CMD_FLUSH`; and 2000 reads that were aborted right after `SendIO()`. All 2000 returned `IOERR_ABORTED`. `RemDevice()` afterward unloaded the module.
-- **With Roadshow**, using an interface file with `device=RAM:softpeer.device`, `address=10.9.9.1` and `netmask=255.255.255.0`. `ping -c 3 10.9.9.2` reported "3 packets transmitted, 3 packets received, 0% packet loss", and again after `OFFLINE` and `ONLINE`. In these runs Roadshow used the hook. The path through `EmulateTags()` compiles, but no stack that needs it was available, so it is untested.
-
-**An open problem.** With an earlier build, the first `ping` directly after `AddNetInterface` hung once in an endless loop inside `bsdsocket.library`, in the function that frees packet buffers. A similar failure also occurs without this driver: after `RemoveNetInterface … FORCE` and a second `AddNetInterface` for the stock `rtl8139.device`, the next `ping` crashed in the same function (observed once). The cause was not found; see [Known defects](../13_diagnostics/known_defects.md#n2-network-interface-added-again). Test a driver on a machine that may crash, and restart instead of adding an interface again.
+**Test a driver on a machine that may crash, and restart instead of adding an interface again.** After `RemoveNetInterface … FORCE` and a second `AddNetInterface` for the stock `rtl8139.device`, the next `ping` crashed inside `bsdsocket.library`, in the function that frees packet buffers. An earlier build of the example hung once in the same function, in an endless loop, at the first `ping` directly after `AddNetInterface`. The cause is not known; see [Known defects](../13_diagnostics/known_defects.md#n2-network-interface-added-again).
 
 ## Pitfalls
 
-### Calling the copy function directly
+### Calling the Copy Function Directly
 
 ```c fragment
 /* WRONG: the tag holds a pointer to 68k code with register arguments */
@@ -601,29 +597,27 @@ copyTo(io->ios2_Data, frame, length);
 
 The processor executes 68k instructions as PowerPC code. For the same reason `ios2_Data` must never be written to directly: only the copy functions know what it refers to. Use the hook if there is one, else `EmulateTags()`, as in `copy()` above.
 
-### Handing out a frame twice, or too seldom
+### Handing Out a Frame Twice, or Too Seldom
 
 Each opener has its own reads, and each of them gets its own copy of a frame of the type it waits for. Within one opener a frame satisfies one read. A driver that stops after the first opener takes packets away from the second. `S2_READORPHAN` gets only what no `CMD_READ` wanted.
 
-### Keeping requests on `S2_OFFLINE`
+### Keeping Requests on `S2_OFFLINE`
 
 A stack that takes the interface down waits for its reads. A driver that keeps them blocks the shutdown, and one that forgets the orphan list does so only on some systems. Go through all lists, as `flush_all()` does.
 
-### Answering a write before the data is copied
+### Answering a Write Before the Data Is Copied
 
 After `ReplyMsg()` the stack may free the buffer. Call the copy function first, and reply no earlier than that. Whether to reply after the copy or after the transmission is a trade-off: an early reply frees the stack's buffer sooner but cannot report a transmission error.
 
-### Checking too little at open time
+### Checking Too Little at Open Time
 
 An old program may pass a shorter request. Compare `io_Message.mn_Length` with `sizeof(struct IOSana2Req)` and refuse. Refuse promiscuous or exclusive opens when the unit is in use, and later opens while an exclusive one exists.
 
-### What Linux programmers get wrong
+### What Linux Programmers Get Wrong
 
-- There is no `sk_buff` that travels through the layers. Data is copied at the driver boundary by a function of the stack.
-- There is no `netif_stop_queue()`. The stack has a fixed number of write requests, and the driver slows it down by not answering them.
-- The receive side has no backlog in the driver interface. The 32 pending reads are the backlog.
+There is no `sk_buff` that travels through the layers; a function of the stack copies the data at the driver boundary. There is no `netif_stop_queue()` either. The stack has a fixed number of write requests, and the driver slows it down by not answering them. And do not look for a receive backlog in the driver interface: the 32 pending reads are the backlog.
 
-### What AmigaOS 3.x programmers get wrong
+### What AmigaOS 3.x Programmers Get Wrong
 
 The addresses that go into descriptors are physical addresses from `GetDMAList()`, not pointers. PCI cards read descriptors as little-endian values.
 
@@ -641,3 +635,13 @@ The addresses that go into descriptors are physical addresses from `GetDMAList()
 - [Exec device skeleton](../14_driver_development/exec_device_skeleton.md): the other half of the example
 - [PCI drivers](../14_driver_development/pci_drivers.md): registers, interrupts and DMA with an RTL8139
 - [Driver models](../14_driver_development/driver_models.md): network drivers compared with the other classes
+
+[^reads]: Defaults from Roadshow's `AddNetInterface.doc`; the pending requests counted in a driver on the emulated X5000.
+[^spec]: `devices/sana2.h` of the SDK and the SANA-II specification, revision 3.1.
+[^log]: Printed for each `BeginIO()` by a version of the example driver on the emulated X5000. That the four functions of the tags are 68k code was tested with `IsNative()`, which returned FALSE. The other observations in this section come from the same runs.
+[^states]: SANA-II specification, revision 3.1; the exception for a fixed address is in revision 7. `HARDWAREADDRESS` from `AddNetInterface.doc`. The set-up of `p50x0_eth.device` 52.6 read in the disassembly, `.text` 0x1558 and 0x3470.
+[^callbacks]: Rules for the hook from the proposal for SANA-II revision 5, the rest from revision 3.1. Command tables and copy paths read in the disassembly; `p50x0_eth.device` 52.6 at `.text` 0x1068, 0x0260 and 0x3E78.
+[^copystats]: Conditions for the buffer from the SANA-II specification. The counters are `struct SANA2CopyStats` on the emulated X5000 with `p50x0_eth.device` 52.6; the descriptors were read in its disassembly, x5000-emu, `docs/x5000-peripherals.md` §10.
+[^p50x0]: `p50x0_eth.device` 52.6: task and interrupt numbers seen on the emulated X5000, the two shortcuts read in the disassembly. The other servers were called with exec 53.89.
+[^options]: Roadshow, `AddNetInterface.doc`. The path in `RAM:` was used for the example.
+[^example]: Built with GCC 11 and run on the emulated X5000 with kernel 53.89. With a test program as the only user: errors for a write before configuration, a second configuration, a frame that is too long and a hook table without `S2_CopyFromBuff`; an ARP exchange; `S2_OFFLINE` with a pending read, an orphan read and an event request; `CMD_FLUSH`; and 2000 reads aborted right after `SendIO()`, which all returned `IOERR_ABORTED`. `RemDevice()` afterward unloaded the module. The two missing duties are in the SANA-II specification, the first in the proposal for revision 5. The crash with `rtl8139.device` was observed once.

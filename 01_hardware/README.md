@@ -2,13 +2,14 @@
 
 # Hardware
 
-The PowerPC machines as the operating system sees them.
+An AmigaOne X5000 is nearly a computer on one chip, and a Classic Amiga with a PowerPC card is two computers that share a bus. AmigaOS 4 runs on both and shows a program almost the same machine. The word "almost" is what these pages are about: which addresses are real, who delivers an interrupt, how long a cache line is, and which hardware nobody uses.
 
-| File | Topic |
+| Article | What you find there |
 |---|---|
-| [pcie.md](pcie.md) | PCI Express on the X5000: three address spaces, boot scan, BAR mapping, interrupts, byte order |
-| [powerpc_for_os4.md](powerpc_for_os4.md) | CPU families, `GetCPUInfo()`, FPU and SPE, AltiVec, why 64-bit registers are not safe, cache lines, compiler options |
-| [amigaone_x5000.md](amigaone_x5000.md) | The board of the X5000 block by block: SoC devices, slots, clocks, firmware leftovers, and the driver of each device |
-| [address_map.md](address_map.md) | Effective and physical address map at boot and at run time, SoC register offsets, how to classify a pointer |
-| [interrupts_and_timers.md](interrupts_and_timers.md) | From device to interrupt server: MPIC, three numbering schemes, decrementer shared by scheduler and timer.device, time base, watchdog |
-| [classic_powerpc.md](classic_powerpc.md) | OS 4 on BlizzardPPC and CyberStormPPC: hand-over from the 68k, memory classes, Zorro memory as swap, custom chip interrupts, 68k drivers, bus boards, tests that lie on other machines |
+| [PowerPC for AmigaOS 4](powerpc_for_os4.md) | How one binary runs on every machine, and why the compiler option for your own CPU can give wrong numbers. |
+| [AmigaOne X5000](amigaone_x5000.md) | What is on the board, which driver serves it, and which parts of the chip lie idle. |
+| [Address Map of the X5000](address_map.md) | What a pointer from a crash log points to, and where each register block lies. |
+| [PCI Express on the X5000](pcie.md) | Why one card register has three addresses, how to get the right one, and who swaps the bytes. |
+| [Interrupts and Timers of the X5000](interrupts_and_timers.md) | How a device reaches your interrupt server, which number to use, and how one register keeps time for everybody. |
+| [AmigaOS 4 on Classic PowerPC Cards](classic_powerpc.md) | How the 68k starts the PowerPC and is switched off, and why a Zorro memory board does not add free memory. |
+| [Hardware Access on a Classic Amiga](classic_hardware_access.md) | How to reach Paula, Zorro boards and PCI cards under AmigaOS 4, which drivers are still 68k code, and what is slow. |

@@ -39,7 +39,8 @@ Order of work. Priority is the machine from the inside: boot, kernel, drivers by
 | ✅ | `01_hardware/address_map.md` | reference | Effective and physical address map at boot and at run time | x5000-emu `os4-boot-chain.md` §2, `os4-internals.md` §2; Live |
 | ✅ | `01_hardware/pcie.md` | concept | Three address spaces, configuration access, BAR mapping, endian borders | x5000-emu `os4-pcie.md`; `expansion.doc` |
 | ✅ | `01_hardware/interrupts_and_timers.md` | concept | MPIC, vector numbers, decrementer, time base | x5000-emu `x5000-peripherals.md` §2; `interrupts.h` |
-| ✅ | `01_hardware/classic_powerpc.md` | concept | OS 4 on BlizzardPPC and CyberStormPPC: two processors, start from the 68k side, memory classes and Zorro, custom chips and Paula under a PowerPC kernel, buses, drivers, limits | Classic discs 52.21, 53.46, 53.71; Classic kernels; Kicklayouts |
+| ✅ | `01_hardware/classic_powerpc.md` | concept | OS 4 on BlizzardPPC and CyberStormPPC: two processors, start from the 68k side, memory classes and Zorro memory, board registers, address map | Classic discs 52.21, 53.46, 53.71; Classic kernels; Kicklayouts |
+| ✏️ | `01_hardware/classic_hardware_access.md` | concept | Custom chips and Paula under a PowerPC kernel: chip memory, interrupts, 68k and native drivers, Zorro and PCI buses, how a program asks for the chips | Classic disc 53.71; Classic kernels; Classic FAQ; `expansion.doc`, `exec.doc` |
 
 ## 02 — Boot Sequence
 

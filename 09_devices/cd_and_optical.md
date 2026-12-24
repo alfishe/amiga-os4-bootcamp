@@ -1,19 +1,16 @@
 [← Home](../README.md) · [Devices](README.md)
 
-# CD and Optical Drives — ATAPI, CDFileSystem, Audio Tracks, Booting
+# CD and Optical Drives — Why `CD1:` Becomes `CD2:`
 
-> **Type**: concept
-> **Applies to**: AmigaOS 4.1 FE; measured on the emulated AmigaOne X5000 with CDFileSystem 53.4, mounter.library 53.19, p5020sata.device 54.69, usbdisk.device 53.83, diskimage.device 53.4
+<!-- type: concept -->
 
-## Overview
+> **Applies to**: AmigaOS 4.1 FE with CDFileSystem 53.4 and mounter.library 53.19; examined with emulated drives and image files, not with a real drive
 
-Insert a data CD, and it appears as `CD1:`. Replace it with another one, and `CD1:` may answer "No disk present", while the new disc sits on the desktop. It is now in `CD2:`, although the machine has a single drive `[Live]`. Put the first disc back, and it is in `CD1:` again.
+Insert a data CD, and it appears as `CD1:`. Replace it with another one, and `CD1:` may answer "No disk present", while the new disc sits on the desktop. It is now in `CD2:`, although the machine has a single drive. Put the first disc back, and it is in `CD1:` again.
 
-The reason is that on OS 4 an optical drive is not a DOS device. The mounter treats a disc as it treats a USB stick: as a medium that comes and goes. It recognizes media by their layout, and for a disc the layout is its size.
+On OS 4 the DOS name belongs to the disc and not to the drive. The mounter treats a disc as it treats a USB stick, as a medium that comes and goes, and it recognizes media by their layout. For a disc the layout is its size.
 
-The rest follows a short chain. A block driver passes SCSI commands to the drive, on SATA with the packet commands of ATAPI (ATA Packet Interface); the mounter detects the disc, and **CDFileSystem** turns it into files, including audio tracks, which appear as AIFF files. There is no `cd.device`. The SDK still contains its autodoc, but that describes the CD32.
-
-This article covers the discovery of a drive, the commands on the wire, the rules by which CDFileSystem picks a format, audio, and booting. The general path of a read is in [Block Storage](block_storage.md).
+Behind the name works a short chain. A block driver passes SCSI commands to the drive, on SATA with the packet commands of ATAPI (ATA Packet Interface). The mounter detects the disc, and **CDFileSystem** turns it into files, even the tracks of an audio CD, which appear as AIFF files. There is no `cd.device`. The SDK still contains its autodoc, but that describes the CD32.
 
 ## Three Ways to a CD Volume
 
@@ -23,9 +20,9 @@ This article covers the discovery of a drive, the commands on the wire, the rule
 | USB drive | `usbdisk.device` | the driver announces it to the mounter | `USB0:` |
 | Image file | `diskimage.device`, units 4 and 5 | mountlist in `DEVS:DOSDrivers` | `ICD0:`, `ICD1:` |
 
-`[Live]`. The number is the unit number of the medium.
+The number in the name is the unit number of the medium.[^ways]
 
-For older controllers there is a fourth way. The file `Kickstart/diskboot.config` lists drivers with a number of units and flags, where 2 means "mount CD/DVD". The module `diskboot` opens these units one after the other during boot. The drivers of the X5000 are not in the list and do not need it `[Live]`. [The DOS Boot](../02_boot/dos_boot.md) explains how the finders divide the work.
+For older controllers there is a fourth way. The file `Kickstart/diskboot.config` lists drivers with a number of units and flags, where 2 means "mount CD/DVD". The module `diskboot` opens these units one after the other during boot. The drivers of the X5000 are not in the list and do not need it. [The DOS Boot](../02_boot/dos_boot.md) explains how the finders divide the work.
 
 ```mermaid
 flowchart LR
@@ -45,7 +42,7 @@ flowchart LR
 
 ## What Happens When a Disc Goes In
 
-An ATAPI drive does not interrupt when the tray closes, so the driver has to ask. The sequence below was recorded at the emulated drive of the SATA port `[Live, emulated]`:
+An ATAPI drive does not interrupt when the tray closes, so the driver has to ask, every two seconds. On average one second passes before anything reacts. Then about 40 commands reach the drive in quick succession:[^insert]
 
 | Time | Command | Sender | Purpose |
 |---|---|---|---|
@@ -58,13 +55,11 @@ An ATAPI drive does not interrupt when the tray closes, so the driver has to ask
 | 8.7 to 18 ms | READ(10), sectors 0, 16, 256, READ TOC | mounter, then CDFileSystem | ISO 9660, HFS, UDF signatures |
 | 18 to 27 ms | READ(10), sectors 16 to 19, 21, 22 | CDFileSystem | volume descriptors, path table, root directory |
 
-The attribution to a sender is inferred from the disassembly of both modules. The whole recognition takes about 40 commands. A real drive needs time to spin up before the first of them succeeds; the mounter allows for that with repeated TEST UNIT READY commands, up to 15 of them `[RE: mounter.library 53.19]`.
-
-On average one second passes between closing the tray and the reaction, because of the polling interval.
+A real drive needs time to spin up before the first of them succeeds; the mounter allows for that with repeated TEST UNIT READY commands, up to 15 of them.
 
 ### Why the Disc Changes Its Name
 
-The mounter remembers the layout of every medium that it has seen on a driver: start, end and file system type of each partition. A disc is a single partition from sector 0 to the last one. If a new disc has the same length as an earlier one, it gets the old unit and the old DOS device back. If not, it gets the next number `[RE]` `[Live]`:
+The mounter remembers the layout of every medium that it has seen on a driver: start, end and file system type of each partition. A disc is a single partition from sector 0 to the last one. If a new disc has the same length as an earlier one, it gets the old unit and the old DOS device back. If not, it gets the next number:[^names]
 
 | Action | `CD1:` | `CD2:` |
 |---|---|---|
@@ -76,11 +71,11 @@ The mounter remembers the layout of every medium that it has seen on a driver: s
 
 The Exec unit moves with it. While disc C was in the drive, `OpenDevice("p5020sata.device", 1, ...)` failed and unit 2 worked. With an empty drive both failed. A program with a fixed unit number in its settings will therefore stop working after a change of discs.
 
-This rests on images in an emulated drive. The logic is in software and does not depend on the drive, but a real one was not tested.
+Two discs with an equal number of sectors look the same to the mounter. What that means for rewritable media of the same size, we have not tried.
 
 ## The SCSI Commands
 
-`p5020sata.device` and `usbdisk.device` give raw SCSI access through `HD_SCSICMD`. For an ATAPI drive the SATA driver passes command blocks of 6 to 16 bytes through unchanged `[RE]`. CDFileSystem uses these `[RE: CDFileSystem 53.4]` `[Live]`:
+`p5020sata.device` and `usbdisk.device` give raw SCSI access through `HD_SCSICMD`. For an ATAPI drive the SATA driver passes command blocks of 6 to 16 bytes through unchanged. CDFileSystem uses these:[^scsi]
 
 | Command | Code | Use |
 |---|---|---|
@@ -89,11 +84,11 @@ This rests on images in an emulated drive. The logic is in software and does not
 | READ CD-DA | 0xD8 | fallback, vendor command of old drives |
 | MODE SELECT(6), READ(10) | 0x15, 0x28 | second fallback: switch the sector size to 2352, read, switch back |
 
-Ordinary data goes through the block commands of the driver. The driver translates them to READ(10) `[Live]`. The documentation asks for a drive that follows ATAPI or SCSI-3 MMC, and warns that audio, Video CD and multisession may be slow or fail with older ones `[AutoDoc: cdfs.readme]`.
+Ordinary data goes through the block commands of the driver, which translates them to READ(10). The documentation asks for a drive that follows ATAPI or SCSI-3 MMC, and warns that audio, Video CD and multisession may be slow or fail with older ones.
 
 ## Which Format Is Shown
 
-A disc often carries several directory trees. CDFileSystem supports ISO 9660, Rock Ridge with the Amiga extensions, Joliet, HFS, HFS+, UDF, audio, Video CD and multisession, but not sets of several volumes `[AutoDoc: CDFileSystem.doc]`. This is the choice for generated discs `[Live]`:
+A disc often carries several directory trees. CDFileSystem supports ISO 9660, Rock Ridge with the Amiga extensions, Joliet, HFS, HFS+, UDF, audio, Video CD and multisession, but not sets of several volumes. When there is more than one, it chooses:[^format]
 
 | Disc contains | Shown |
 |---|---|
@@ -102,21 +97,15 @@ A disc often carries several directory trees. CDFileSystem supports ISO 9660, Ro
 | ISO 9660 and HFS | ISO 9660 |
 | ISO 9660 and HFS, Ctrl held | HFS |
 
-The first row has a practical consequence. One image had Rock Ridge attributes but no Rock Ridge *names*. It appeared with the bare names in capitals, although Joliet had the right ones. If a disc shows `README.TXT` where another system shows `readme.txt`, this is a likely reason.
+The first row can bite. One image had Rock Ridge attributes but no Rock Ridge *names*, and it appeared with the bare names in capitals, although Joliet had the right ones. If a disc shows `README.TXT` where another system shows `readme.txt`, this is a likely reason.
 
-Keys held while the disc is recognized:
+You can overrule the choice with a key held while the disc is recognized. Ctrl on a hybrid disc selects HFS instead of ISO 9660. `cdfs.readme` says so; `CDFileSystem.doc` beside it, in `Documentation/Kickstart`, states the reverse and is wrong for version 53.4. On a mixed disc, according to the documentation, Ctrl hides the data track and Shift hides the audio tracks; we have not tested these two.
 
-| Key | Effect | Evidence |
-|---|---|---|
-| Ctrl | hybrid disc: HFS instead of ISO 9660 | `[Live]`. `cdfs.readme` says so; the newer `CDFileSystem.doc` states the reverse and is wrong for version 53.4 |
-| Ctrl | mixed disc: hides the data track | `[AutoDoc]`, not tested |
-| Shift | mixed disc: hides the audio tracks | `[AutoDoc]`, not tested |
-
-CDFileSystem reports every disc as read-only. Names may have up to 107 characters `[Live]`.
+CDFileSystem reports every disc as read-only. Names may have up to 107 characters.
 
 ## Audio Tracks Are Files
 
-An audio disc has no file system. CDFileSystem invents one:
+An audio disc has no file system. CDFileSystem invents one:[^audio]
 
 ```text
 Unit    Size Used Free Full Errors Status    Name
@@ -126,7 +115,7 @@ Track01                      705654 ----rwed 01-Jan-78 00:00:00
 Track02                     1058454 ----rwed 01-Jan-78 00:00:00
 ```
 
-`[Live]`, a generated disc with 4 and 6 seconds of sound, mounted from a CUE file. The volume name contains the number of tracks (0x02) and the length in sectors (0x000002EE = 750). It serves as an identification of the disc, and two different discs can share it.
+This disc has 4 and 6 seconds of sound. The volume name contains the number of tracks (0x02) and the length in sectors (0x000002EE = 750). It serves as an identification of the disc, and two different discs can share it.
 
 Each file is an AIFF file of 54 bytes header plus the samples: 4 s × 75 sectors × 2352 bytes + 54 = 705,654. The header exists only in the memory of the file system:
 
@@ -137,7 +126,7 @@ Each file is an AIFF file of 54 bytes header plus the samples: 4 s × 75 sectors
 00 00 00 00 00 00 | 00 00 00 00 01 f5 fe 0b ...   first sample 0, second 0x01F5
 ```
 
-A CD delivers samples in little-endian order, AIFF is big-endian. The image contains `f5 01`, the file `01 f5`: CDFileSystem swaps every sample while reading `[Live]`. "Ripping" a track is therefore `Copy CD1:Track01 RAM:`, and any program that plays AIFF plays the disc. The path to the speaker is digital, through [AHI](ahi_audio.md).
+A CD delivers samples in little-endian order, AIFF is big-endian. The disc contains `f5 01`, the file `01 f5`: CDFileSystem swaps every sample while reading. "Ripping" a track is therefore `Copy CD1:Track01 RAM:`, and any program that plays AIFF plays the disc. The path to the speaker is digital, through [AHI](ahi_audio.md).
 
 ```mermaid
 sequenceDiagram
@@ -162,13 +151,11 @@ sequenceDiagram
     F-->>P: AIFF data
 ```
 
-The emulated ATAPI drive has no audio discs, so the commands in this diagram come from disassembly, and the file contents from the image device.
-
-What this scheme does not give: play, pause and position in the drive itself, sub-channel data, CD-Text and error correction for scratched discs. `Utilities/PlayCD` exists as a player `[Live]`; how it drives the disc was not examined.
+What this scheme does not give you is play, pause and position in the drive itself, sub-channel data, CD-Text, and error correction for scratched discs. A player exists, `Utilities/PlayCD`; how it drives the disc was not examined.
 
 ## What Became of cd.device
 
-`cd.doc` in the SDK describes a device with `CD_PLAYLSN`, `CD_READXL`, `CD_ADDFRAMEINT` and more. It is the ROM device of the CD32 `[Inferred: from its commands and text]`. On the X5000 `OpenDevice("cd.device", 0, ...)` returns −1 `[Live]`.
+`cd.doc` in the SDK describes a device with `CD_PLAYLSN`, `CD_READXL`, `CD_ADDFRAMEINT` and more. Judging by its commands and text it is the ROM device of the CD32. On the X5000 `OpenDevice("cd.device", 0, ...)` returns −1. No document describes a migration path, so the right column is our proposal, based on what the devices can do:[^cddev]
 
 | CD32 command | On OS 4 |
 |---|---|
@@ -180,41 +167,32 @@ What this scheme does not give: play, pause and position in the drive itself, su
 | `CD_ADDCHANGEINT` | `TD_ADDCHANGEINT`, or notification about volumes from input.device |
 | `CD_EJECT` | START STOP UNIT (0x1B) with `HD_SCSICMD`; not tested. Of the three disk drivers only `diskimage.device` lists `TD_EJECT`, see [Block Storage](block_storage.md) |
 
-The right column is a proposal based on the device commands, not a documented migration path.
-
 ## Booting From a CD
 
 Two programs decide, at two different times.
 
-**The firmware.** Something must first load the Kickstart. `amigaboot` recognizes a disc without an RDB if sector 16 contains `CD001` and the system identifier `AMIGA BOOT`. It then reads `Kickstart/Kicklayout` from ISO 9660 `[x5000-emu, docs/x5000-boot-sd.md §7.3]`. A Rigid Disk Block is not required.
+**The firmware** must first load the Kickstart. `amigaboot` recognizes a disc without an RDB if sector 16 contains `CD001` and the system identifier `AMIGA BOOT`. It then reads `Kickstart/Kicklayout` from ISO 9660. A Rigid Disk Block is not required.
 
-**The mounter.** When the kernel runs, the same system identifier decides about the boot priority `[RE]` `[Live]`:
+**The mounter** comes when the kernel runs, and the same system identifier decides about the boot priority. A disc with `AMIGA BOOT` gets 10, any other −128, which means that it is never booted. The usual hard disk partition has 0, so an AmigaOS disc wins: with such a disc in the drive at power-on, the log reads `Name: CD1`, `bootPri = 10`, and `Handover to dos for "CD1"`, and the `Startup-Sequence` of the disc is read instead of that of the hard disk.[^bootcd]
 
-| Disc | Boot priority of its node |
-|---|---|
-| system identifier `AMIGA BOOT` | 10 |
-| any other | −128, never booted |
-
-This concerns discs that are present at power-on. A disc inserted later becomes a DOS device without a boot node; its environment showed the priority 0, which has no effect `[Live]`.
-
-The usual hard disk partition has 0, so an AmigaOS disc wins. In a test, an ISO image with the changed identifier was present in the drive at power-on, while the Kickstart came from the card. The log then reads `Name: CD1`, `bootPri = 10`, and `Handover to dos for "CD1"`; the `Startup-Sequence` of the disc was read instead of that of the hard disk `[Live, emulated]`. Loading the Kickstart itself from a disc was not tested.
+All this concerns discs that are present at power-on. A disc inserted later becomes a DOS device without a boot node; its environment shows the priority 0, which has no effect.
 
 The identifier is a field of 32 characters at byte 8 of sector 16. With `mkisofs` it is set by `-sysid "AMIGA BOOT"`.
 
-The CD32 and CDTV identifiers also occur in CDFileSystem as strings. What they cause was not examined; a 68k game disc does not boot on this hardware in any case.
+The CD32 and CDTV identifiers also occur in CDFileSystem as strings. We do not know what they cause; a 68k game disc does not boot on this hardware in any case.
 
 ## Images Instead of Discs
 
-`diskimage.device` offers the same SCSI interface over a file, so CDFileSystem does not notice a difference. The formats are plug-ins in `DEVS:DiskImage`: CUE, CCD, NRG, MDS, CISO, DMG, UIF and others `[Live]`.
+`diskimage.device` offers the same SCSI interface over a file, so CDFileSystem does not notice a difference. The formats are plug-ins in `DEVS:DiskImage`: CUE, CCD, NRG, MDS, CISO, DMG, UIF and others.[^image]
 
 ```sh
 MountDiskImage DRIVE ICD0: INSERT RAM:album.cue
 MountDiskImage DRIVE ICD0: EJECT
 ```
 
-The first form was used for the audio test above; `EJECT` is taken from the argument template of the command. `ICD0:` has a fixed name, because it comes from a mountlist and not from the mounter.
+`ICD0:` has a fixed name, because it comes from a mountlist and not from the mounter.
 
-## A Complete Example
+## A Complete Example: Read the Table of Contents
 
 `cdtoc` prints the table of contents of a disc through `HD_SCSICMD`.
 
@@ -320,7 +298,7 @@ cleanup:
 }
 ```
 
-Output for the audio image, for a data disc on SATA and for the hard disk `[Live]`:
+Output for an audio image, for a data disc on SATA and for the hard disk:
 
 ```text
 > cdtoc diskimage.device 4
@@ -350,33 +328,23 @@ if (cmd.scsi_Actual < 4)
     return NOTHING_READ;
 ```
 
-**Why it fails**: `usbdisk.device` 53.83 transfers the data but leaves `scsi_Actual` at 0. It fills `io_Actual` with the requested length instead, even if the drive sent less. `p5020sata.device` with an optical drive and `diskimage.device` set `scsi_Actual` `[Live]`; for the few commands that the SATA driver imitates on a hard disk it stays 0 too, see [Block Storage](block_storage.md).
+`usbdisk.device` 53.83 transfers the data but leaves `scsi_Actual` at 0. It fills `io_Actual` with the requested length instead, even if the drive sent less. `p5020sata.device` with an optical drive and `diskimage.device` do set `scsi_Actual`; for the few commands that the SATA driver imitates on a hard disk it stays 0 too, see [Block Storage](block_storage.md). Clear the buffer before the command, and use the length field that nearly every SCSI answer contains.[^actual]
 
-**Right**: clear the buffer before the command, and use the length field that nearly every SCSI answer contains.
+### 2. Remembering `CD1:` or the Unit Number
 
-### 2. Remembering `CD1:` or the unit number
+Both belong to the disc, not to the drive. Open files by volume name. To find the drives, walk through the DOS list and select file systems with the DOS type 0x43443031.
 
-**Why it fails**: both belong to the disc, not to the drive.
+### 3. Assuming 512 Bytes per Sector
 
-**Right**: open files by volume name. To find the drives, walk through the DOS list and select file systems with the DOS type 0x43443031.
+`NSCMD_TD_READ64` with an offset or length that is not a multiple of 2048 is invalid on a disc. Ask for the geometry and use `dg_SectorSize`.
 
-### 3. Assuming 512 bytes per sector
+### 4. Sending SCSI Commands to Every Block Device
 
-**Why it fails**: `NSCMD_TD_READ64` with an offset or length that is not a multiple of 2048 is invalid on a disc.
+`HD_SCSICMD` exists on SATA disks as well, but most commands fail there. Check `dg_DeviceType` for `DG_CDROM` (5).
 
-**Right**: ask for the geometry and use `dg_SectorSize`.
+### 5. Taking "No Medium" for "No Drive"
 
-### 4. Sending SCSI commands to every block device
-
-**Why it fails**: `HD_SCSICMD` exists on SATA disks as well, but most commands fail there.
-
-**Right**: check `dg_DeviceType` for `DG_CDROM` (5).
-
-### 5. Taking "no medium" for "no drive"
-
-**Why it fails**: an empty drive gives an error for `OpenDevice()` or for the first command, depending on driver and history.
-
-**Right**: report both cases to the user in the same way: insert a disc and try again.
+An empty drive gives an error for `OpenDevice()` or for the first command, depending on driver and history. Report both cases to the user in the same way: insert a disc and try again.
 
 ## What 3.x and Linux Programmers Get Wrong
 
@@ -384,23 +352,17 @@ if (cmd.scsi_Actual < 4)
 - **There is no `/dev/cdrom`.** Nothing represents the drive permanently.
 - **Rock Ridge wins over Joliet**, but the volume must have Rock Ridge names to profit from it.
 - **No separate tool is needed for ripping.** Linux and Windows need one; here `Copy` is enough.
-- **Mounting is automatic, and no `umount` is needed.** When a disc was ejected, its volume disappeared without a command `[Live]`. The command `C:Dismount` exists, but it removes the DOS device, not the disc. What happens to a program with an open file on it was not tested for discs; for a stick see [Disks and Partitions](disks_and_partitions.md#unplugging-and-plugging-again).
+- **Mounting is automatic, and no `umount` is needed.** When a disc is ejected, its volume disappears without a command. The command `C:Dismount` exists, but it removes the DOS device, not the disc. What happens to a program with an open file on it was not tested for discs; for a stick see [Disks and Partitions](disks_and_partitions.md#unplugging-and-plugging-again).
 
-## What Is Not Known
+## What We Have Not Tried
 
-- Whether real ATAPI and USB drives behave like the emulated ones, especially for audio.
-- How Shift and Ctrl act on mixed discs.
-- How the mounter treats rewritable media of the same size. Two discs with an equal number of sectors look the same to it.
-- Writing to DVD-RAM and CD-RW with FFS or SFS. The tool `System/FormatCDRW` is present, but was not examined.
-- Copy-protected DVD video and Blu-ray were not examined.
+The logic above is in software, but a real ATAPI or USB drive may still surprise you, especially with audio. We have not written to DVD-RAM or CD-RW with FFS or SFS; the tool `System/FormatCDRW` is present. Copy-protected DVD video and Blu-ray were not examined either.
 
 ## References
 
 - SDK 54.25: `devices/scsidisk.h`, `devices/trackdisk.h`; `cd.doc` (CD32), `mounter.doc`
 - AmigaOS 4.1 FE documentation: `CDFileSystem.doc`, `cdfs.readme`; `Kickstart/diskboot.config`
-- Disassembly of CDFileSystem 53.4 and mounter.library 53.19 `[RE]`
 - x5000-emu, `docs/x5000-boot-sd.md` §7.3
-- Guest runs with generated ISO, Joliet, HFS hybrid and CUE/BIN images; packet trace of the emulated ATAPI drive `[Live]`
 
 ## See Also
 
@@ -410,3 +372,14 @@ if (cmd.scsi_Actual < 4)
 - [AHI Audio](ahi_audio.md)
 - [Handlers and File Systems](../05_dos/handlers_and_filesystems.md)
 - [The DOS Boot](../02_boot/dos_boot.md)
+
+[^ways]: Drives and names on the emulated X5000 with p5020sata.device 54.69, usbdisk.device 53.83 and diskimage.device 53.4; the driver list in `Kickstart/diskboot.config`.
+[^insert]: Packet trace of the emulated ATAPI drive on the SATA port, so the times are those of the emulator. Which module sent a command is inferred from the disassembly of both. The 15 attempts were read in mounter.library 53.19.
+[^names]: Disassembly of mounter.library 53.19 and a series of images in the emulated drive.
+[^scsi]: Disassembly of CDFileSystem 53.4 and p5020sata.device 54.69, and the packet trace. The requirements for drives are in `cdfs.readme`.
+[^format]: Supported formats and keys from `CDFileSystem.doc` and `cdfs.readme`. The choice, Ctrl on a hybrid disc and the length of names were tried with generated discs on the emulated X5000.
+[^audio]: A generated disc, mounted from a CUE file with diskimage.device on the emulated X5000. The emulated ATAPI drive has no audio discs, so the commands in the diagram come from the disassembly of CDFileSystem 53.4.
+[^cddev]: `cd.doc` in the SDK; the failed open on the emulated X5000. START STOP UNIT was not tested.
+[^bootcd]: The rule of `amigaboot` from x5000-emu, `docs/x5000-boot-sd.md` §7.3; priorities from the disassembly of mounter.library 53.19. Tried on the emulated X5000 with an ISO image whose identifier was changed, while the Kickstart came from the card. Loading the Kickstart itself from a disc was not tested.
+[^image]: Plug-ins as found in the FE Update 1 installation. The first command was used for the audio disc above, `EJECT` is taken from the argument template of the command.
+[^actual]: Compared on the emulated X5000 with usbdisk.device 53.83, p5020sata.device 54.69 and diskimage.device 53.4.

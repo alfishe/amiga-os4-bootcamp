@@ -2,16 +2,13 @@
 
 # Cross Compiling — From a Modern Computer to an OS 4 Program
 
-> **Type**: guide
-> **Applies to**: GCC 11.5.0 for `ppc-amigaos` in a Docker image, SDK 54.25; results run on AmigaOS 4.1 FE (exec 53.89, newlib.library 53.36), emulated X5000
+<!-- type: guide -->
 
-## Overview
+> **Applies to**: GCC 11.5.0 for `ppc-amigaos` in a Docker image, SDK 54.25; results run on AmigaOS 4.1 FE (exec 53.89, newlib.library 53.36), emulated X5000
 
 A native build on an Amiga works, but it takes away what a developer is used to: a fast compiler, an editor with code completion, version control, automatic tests. A cross compiler gives that back. It runs on macOS, Linux or Windows and writes programs for AmigaOS.
 
-It also removes a safety net. A native compiler runs on the machine it compiles for, so a program that needs a missing library or an unsupported instruction fails at once, in front of its author. A cross compiler never notices. Two traps in this guide are of that kind: the option `-mcpu=e5500`, whose code computes wrong numbers, and C++ programs that link but do not start because the installed C library is too old.
-
-This guide goes from an empty directory to a program that has run in a guest. What the SDK contains is described in [SDK Layout](sdk_layout.md), makefiles and packages in [Building Projects](building_projects.md).
+It also removes a safety net. A native compiler runs on the machine it compiles for, so a program that needs a missing library or an unsupported instruction fails at once, in front of its author. A cross compiler never notices. Two of its traps are especially quiet: the option `-mcpu=e5500`, whose code computes wrong numbers, and C++ programs that link but do not start because the installed C library is too old.
 
 ---
 
@@ -22,7 +19,7 @@ This guide goes from an empty directory to a program that has run in a guest. Wh
 
 ### The Compiler Image
 
-`walkero/amigagccondocker:os4-gcc11` contains GCC 11.5.0 with C, C++ and Objective-C, binutils 2.40, the SDK, and `make`, `cmake`, `meson`, `ninja`, `autoconf`, `pkg-config`, `lha`, `flexcat` and Python 3 `[RE]` (checked in the image). It does not contain `gdb`, `idltool`, `CatComp`, `BumpRev` or `scons`. Tags for older compilers exist; they were not tested here.
+`walkero/amigagccondocker:os4-gcc11` contains GCC 11.5.0 with C, C++ and Objective-C, binutils 2.40, the SDK, and `make`, `cmake`, `meson`, `ninja`, `autoconf`, `pkg-config`, `lha`, `flexcat` and Python 3. It does not contain `gdb`, `idltool`, `CatComp`, `BumpRev` or `scons`.[^image]
 
 | Item | Value |
 |---|---|
@@ -34,7 +31,7 @@ This guide goes from an empty directory to a program that has run in a guest. Wh
 
 Because `CC` is preset, a plain `make` or `./configure` inside the container already uses the cross compiler. That is convenient, and it is wrong for programs that must run *during* the build, such as code generators. Give those the host compiler explicitly.
 
-An alternative is a compiler built from [adtools](https://github.com/adtools). That was not tested here.
+An alternative, which we have not tried, is a compiler built from [adtools](https://github.com/adtools).
 
 ---
 
@@ -85,7 +82,7 @@ os4 ppc-amigaos-strip -o sysinfo sysinfo.debug
 
 Keep `sysinfo.debug`. A crash log from the stripped program gives section and offset, and this file turns them into a line number; see [Crash Logs](../13_diagnostics/crash_logs.md).
 
-On Linux, files created in the container belong to `root` unless `--user "$(id -u):$(id -g)"` is added `[Inferred]` from how Docker mounts directories. On macOS they belonged to the calling user `[Live]`.
+On macOS, the files created in the container belong to you. On Linux they should belong to `root`, by the way Docker mounts directories, unless you add `--user "$(id -u):$(id -g)"`.
 
 ## Step 2: Check the Result
 
@@ -94,12 +91,9 @@ os4 ppc-amigaos-objdump -h sysinfo      # sections; .text must have the flag REL
 os4 ppc-amigaos-readelf -p .rodata sysinfo.debug | grep VER
 ```
 
-What to expect `[RE]`:
+The first command reports `elf32-powerpc-amigaos`, type `EXEC`, linked at 0x01000000. The loader moves the program, with the relocations that the driver keeps by passing `-q` to the linker: [ELF Executables](../04_executables/elf_executables.md).
 
-- `elf32-powerpc-amigaos`, type `EXEC`, linked at 0x01000000. The loader moves it, with the relocations that the driver keeps by passing `-q` to the linker: [ELF Executables](../04_executables/elf_executables.md).
-- About 67 KB, of which only 1.5 KB is code. The segments start at multiples of 64 KB in the file, and the C library is not in the program but in `newlib.library`.
-
-Size is therefore a poor measure for small programs. For a test program of 1.2 KB code, `-Os`, `--gc-sections` and `strip` changed the file size by less than 1%.
+The file has about 67 KB, of which only 1.5 KB is code. The segments start at multiples of 64 KB in the file, and the C library is not in the program but in `newlib.library`. Size is therefore a poor measure for small programs. For a test program of 1.2 KB code, `-Os`, `--gc-sections` and `strip` changed the file size by less than 1%.
 
 ## Step 3: Run It in a Guest
 
@@ -122,7 +116,7 @@ python3 tools/os4run.py run queue sysinfo.c      # compile and run
 python3 tools/os4run.py run queue sysinfo        # run a finished binary
 ```
 
-Output on the reference system `[Live]`:
+And the program answers:[^run]
 
 ```text
 CPU        Freescale P50XX (E5500 core), cache line 64 bytes
@@ -130,23 +124,23 @@ exec       53.89
 dos        53.158
 ```
 
-The program gets no input and has 20 seconds. If it crashes, the crash window waits on the guest's screen and the output is lost, except for what was flushed. How to look at a stuck guest: [Live Inspection](../13_diagnostics/live_inspection.md).
+The program gets no input and has 20 seconds. If it crashes, the crash window waits on the guest's screen and the output is lost, except for what was flushed. How to look at a stuck guest is described in [Inspecting a Live System](../13_diagnostics/live_inspection.md).
 
-Other ways to transfer a file:
+There are other ways to transfer a file. We have used only the first:
 
 | Way | Good for | Remark |
 |---|---|---|
 | HTTP from the host, as `os4run.py` does | tests in a loop | Python 2.5 is part of AmigaOS |
-| an ISO image as a CD drive in QEMU | many files, read-only | not tested here |
-| FTP or SMB to a real machine | hardware | needs software on the Amiga; not tested here |
+| an ISO image as a CD drive in QEMU | many files, read-only | |
+| FTP or SMB to a real machine | hardware | needs software on the Amiga |
 
-**The execute bit.** A file that was written byte by byte, as with the Python agent, can lack the protection bits. `os4run.py` runs `Protect NAME rwed` for this reason. An archive packed with `lha` carries them.
+If the shell then says `file is not executable`, look at the **execute bit**. A file that was written byte by byte, as with the Python agent, can lack the protection bits, and `os4run.py` runs `Protect NAME rwed` for this reason. An archive packed with `lha` carries them.
 
 ---
 
 ## Options
 
-The driver differs from GCC on Linux in a few options and defaults `[RE]` (`-dumpspecs`, `--help=target`, tests).
+The driver differs from GCC on Linux in a few options and defaults:[^options]
 
 | Option | Meaning | Remark |
 |---|---|---|
@@ -156,10 +150,10 @@ The driver differs from GCC on Linux in a few options and defaults `[RE]` (`-dum
 | `-use-dynld` | dynamic linking with `.so` files | default static. [Shared Objects](../04_executables/shared_objects.md) |
 | `-mbaserel`, `-msdata` | data relative to a register | cannot be combined, the driver refuses it |
 | `-gstabs`, `-gdwarf-2` | debug information | for the native `gdb` 6.3 and for `addr2line`: [Debugging Programs](debugging_programs.md) |
-| `-fstack-protector-all` | detects buffer overflows on the stack | works; a detected overflow ends in a trap `[Live]` |
+| `-fstack-protector-all` | detects buffer overflows on the stack | works; a detected overflow ends in a trap |
 | `-Wl,-Map=FILE`, `-ffunction-sections` with `-Wl,--gc-sections` | map file, removal of unused functions | work |
 
-These options are known to GCC but do not work in this toolchain:
+Others are known to GCC and do not work in this toolchain:
 
 | Option | Result |
 |---|---|
@@ -170,7 +164,7 @@ These options are known to GCC but do not work in this toolchain:
 
 Predefined macros to test for: `__amigaos4__` for OS 4, `__PPC__` for the CPU, `__BIG_ENDIAN__` for the byte order. `__AMIGA__` and `AMIGA` are also defined, as on 68k. For the C runtime: `__NEWLIB__`, `__CLIB2__` or `__CLIB4__`, defined by its headers or the driver.
 
-`long` has 32 bits. `uint32` is `unsigned long` in the SDK, therefore `printf()` needs `%lu`, not `%u`, although both have 32 bits `[SDK]` `exec/types.h`.
+`long` has 32 bits. `uint32` is `unsigned long` in the SDK, therefore `printf()` needs `%lu`, not `%u`, although both have 32 bits.
 
 ### Which Processor
 
@@ -182,7 +176,7 @@ Leave out `-mcpu`. The default is code for a common 32-bit PowerPC that runs on 
 | `-mcpu=e500mc` | on the e5500 of the X5000 and similar cores only |
 | `-mcpu=e5500`, `-mcpu=G5` | **never**: they emit 64-bit instructions, and exec 53.89 saves only 32 bits of each register |
 
-A multiplication of two `long long` shows the difference. The same function, compiled with `-O2` `[RE]`:
+A multiplication of two `long long` shows the difference. The same function, compiled with `-O2`:
 
 ```asm
 # -mcpu=e500mc                      # -mcpu=e5500
@@ -204,7 +198,7 @@ Anything but 0 needs a look. Data in a code section can give a false match.
 
 ## Libraries
 
-There are three different things called "library":
+Three different things are called "library", and each is linked in another way:
 
 | Kind | Link with | At run time |
 |---|---|---|
@@ -212,9 +206,9 @@ There are three different things called "library":
 | AmigaOS library, `intuition.library` | nothing, or `-lauto` | `OpenLibrary()` and `GetInterface()` |
 | shared object, `libz.so` | `-use-dynld -lz` | loaded by `elf.library` |
 
-Without `-lauto`, `IIntuition->...` leads to `undefined reference to 'IIntuition'`: `proto/intuition.h` declares the variable and nobody defines it. Either define and open it yourself, see [Libraries and Interfaces](../03_exec/libraries_and_interfaces.md), or link with `-lauto`, which adds a constructor per missing name. The constructor asks for version 0 and aborts if the library is missing; [SDK Layout](sdk_layout.md#link-libraries-of-the-system) has the details.
+Without `-lauto`, `IIntuition->...` leads to `undefined reference to 'IIntuition'`: `proto/intuition.h` declares the variable and nobody defines it. Either define and open it yourself, see [Libraries and Interfaces](../03_exec/libraries_and_interfaces.md), or link with `-lauto`, which adds a constructor per missing name. The constructor asks for version 0 and aborts if the library is missing; the details are in the article on the [link libraries of the SDK](sdk_layout.md#link-libraries-of-the-system).
 
-Third-party link libraries lie in `local/newlib/lib`, `local/clib2/lib` and `local/clib4/lib`, and `-mcrt` selects the directory. **The linker does not check that all parts were made for the same runtime.** An object compiled with `-mcrt=clib2` was linked into a clib4 program without any message `[RE]`. The result is a program whose parts disagree about structures such as `FILE` or `struct stat`.
+Third-party link libraries lie in `local/newlib/lib`, `local/clib2/lib` and `local/clib4/lib`, and `-mcrt` selects the directory. **The linker does not check that all parts were made for the same runtime.** It joined an object compiled with `-mcrt=clib2` and a clib4 program without any message. The result is a program whose parts disagree about structures such as `FILE` or `struct stat`.
 
 `pkg-config` files are in `lib/pkgconfig` beside the libraries. Set the path so that it cannot find files of the container's Linux:
 
@@ -236,31 +230,31 @@ The simplest C++ program with exceptions does not link:
 libgcc/unwind-sjlj.c:147: undefined reference to `__gthread_getspecific'
 ```
 
-The runtime stores the exception state per thread, and the implementation has to be chosen:
+The runtime stores the exception state per thread, and the implementation has to be chosen:[^cpp]
 
-| Option | Result in the test program (exceptions, `std::vector`) |
+| Option | Result in a program with exceptions and `std::vector` |
 |---|---|
 | none | does not link |
-| `-athread=native` | links; exceptions and destructors ran correctly `[Live]` |
-| `-athread=single` | links; ran correctly `[Live]`; only for programs with one process |
+| `-athread=native` | links; exceptions and destructors ran correctly |
+| `-athread=single` | links; ran correctly; only for programs with one process |
 | `-athread=pthread` | did not link: `cannot find gthr-amigaos-pthread.o`, an object the image does not contain |
 
-Exceptions are implemented with `setjmp`/`longjmp` ("sjlj"), not with tables `[RE]`. Functions with destructors or `try` therefore cost time on every call, also without an exception.
+Exceptions are implemented with `setjmp`/`longjmp` ("sjlj"), not with tables. Functions with destructors or `try` therefore cost time on every call, also without an exception.
 
 ### The Library Version Trap
 
-A C++ program that uses `std::string` and `std::iostream` linked without a message and did not start `[Live]`:
+A C++ program that uses `std::string` and `std::iostream` links without a message and does not start:
 
 ```text
 requires newlib.library 53.68 or newer!
 ```
 
-The reference system, Final Edition Update 1, has 53.36. FE Update 2 with 53.62 refused the program with the same message `[Live]`; only FE Update 3 has a newer one, 53.87. Each function of `libc.a` carries the version of `newlib.library` that introduced it, and the startup code compares the highest one with the installed library. libstdc++ uses wide-character functions that are younger than both. The mechanism and a table of functions are in [C Runtimes](c_runtimes.md#newlib).
+That was on Final Edition Update 1, which has 53.36. FE Update 2 with 53.62 refused the program with the same message; only FE Update 3 has a newer one, 53.87. Each function of `libc.a` carries the version of `newlib.library` that introduced it, and the startup code compares the highest one with the installed library. libstdc++ uses wide-character functions that are younger than both. The mechanism and a table of functions are in [C Runtimes](c_runtimes.md#newlib).
 
 Ways out:
 
 1. Avoid `<iostream>`, `<locale>` and `<fstream>`; use `<cstdio>`. The program with exceptions, `std::vector` and `printf()` needs only version 52.20.
-2. Link with `-mcrt=clib2`. The same program with streams ran `[Live]`, with a file size of 1.5 MB, because clib2 is linked statically.
+2. Link with `-mcrt=clib2`. The same program with streams then ran, with a file size of 1.5 MB, because clib2 is linked statically.
 3. Require the newer newlib, and say so in the documentation of the program.
 
 Programs with streams are also large: 13.4 MB before `strip`, 1.3 MB after it.
@@ -269,7 +263,7 @@ Programs with streams are also large: 13.4 MB before `strip`, 1.3 MB after it.
 
 ## Reproducible Builds
 
-`os4-gcc11` is a moving tag. In the tested image the SDK's version file and the ports have different dates; see [SDK Layout](sdk_layout.md#mixed-dates). For a release, pin the image by its digest, which `docker image inspect --format '{{.RepoDigests}}'` shows:
+`os4-gcc11` is a moving tag. In the image we used, even the SDK's version file and the ports have [different dates](sdk_layout.md#mixed-dates). For a release, pin the image by its digest, which `docker image inspect --format '{{.RepoDigests}}'` shows:
 
 ```sh
 docker run --rm -v "$PWD":/work -w /work \
@@ -296,9 +290,11 @@ In continuous integration the same line works on any runner with Docker. Add `--
 
 ## What a Linux Programmer Will Get Wrong
 
-- **Nothing cleans up behind you.** Memory, open files outside the C library, libraries and interfaces are not freed when the program ends.
-- **"It starts in my guest" is no proof for other machines.** The emulated X5000 has an e5500 without AltiVec. Test AltiVec and cache-line code elsewhere.
-- **Paths have volume names.** `/tmp/x` does not exist by default: [C Runtimes](c_runtimes.md).
+Nothing cleans up behind you. Memory, open files outside the C library, libraries and interfaces are not freed when the program ends.
+
+"It starts in my guest" is no proof for other machines. The emulated X5000 has an e5500 without AltiVec, so test AltiVec and cache-line code elsewhere.
+
+Paths have volume names. `/tmp/x` does not exist by default: [C Runtimes](c_runtimes.md).
 
 ## References
 
@@ -309,8 +305,14 @@ In continuous integration the same line works on any runner with Docker. Add `--
 
 ## See Also
 
-- [SDK Layout](sdk_layout.md)
+- [What Is in the SDK](sdk_layout.md)
+- [Building Projects](building_projects.md): makefiles and packages
 - [C Runtimes](c_runtimes.md)
 - [PowerPC for AmigaOS 4](../01_hardware/powerpc_for_os4.md): instruction sets and safe options
 - [ELF Executables](../04_executables/elf_executables.md)
 - [Crash Logs](../13_diagnostics/crash_logs.md)
+
+[^image]: Checked in the image. Tags for older compilers exist; we have not tested them.
+[^run]: Emulated X5000 with FE Update 1.
+[^options]: `-dumpspecs` and `--help=target` of the driver, and small test programs; the trap of the stack protector was seen on the emulated X5000. The type of `uint32`: `exec/types.h`. The code for the two processors is the output of the same compiler.
+[^cpp]: Linked with the tools of the image and run on the emulated X5000, also for the section on the library version.

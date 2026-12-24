@@ -1,11 +1,10 @@
 [← Home](../README.md) · [Exec](README.md)
 
-# Libraries and Interfaces — GetInterface, Versions, SetMethod
+# Libraries and Interfaces — Why `OpenLibrary()` Is Not Enough
 
-> **Type**: concept
+<!-- type: concept -->
+
 > **Applies to**: AmigaOS 4.1 FE (exec 53.x); differences in 54.x are marked
-
-## Overview
 
 On AmigaOS 4, `OpenLibrary()` alone is useless. It returns a library base, and there is nothing a native program can call through it. The functions are in a second object, an *interface*, which has to be requested by name and version:
 
@@ -18,7 +17,7 @@ struct UtilityIFace *IUtility =
 
 An interface is a C structure of function pointers with a header in front. A call is an ordinary indirect C call, and the interface pointer travels as the first argument. That solves three problems of the 3.x jump table: it needed a base pointer in the 68k register `A6`, it could describe only one set of functions per library, and its entries were 68k `JMP` instructions.
 
-The design has a cost that surprises people. **The compiler fixes the offset of every method, and nobody checks it at run time.** A program built with a new SDK, running on an older system, reads a function pointer from beyond the end of the table and jumps there. The library version is the only protection, and testing it is the program's job.
+The design has a trap. **The compiler fixes the offset of every method, and nobody checks it at run time.** A program built with a new SDK, running on an older system, reads a function pointer from beyond the end of the table and jumps there. The library version is the only protection, and testing it is the program's job.
 
 ---
 
@@ -36,7 +35,7 @@ flowchart LR
     PROG -->|"GetInterface(main, 1)"| M1
 ```
 
-The size in the diagram is that of utility.library 54.1 `[Live]`.
+The 48 bytes in the diagram are those of utility.library 54.1; other libraries have other sizes.[^objects]
 
 ### Library Base
 
@@ -50,11 +49,11 @@ enum enABIVersion
 };      
 ```
 
-The structure is 34 bytes long, not a multiple of four: the header packs it to two bytes on purpose, for compatibility `[SDK]` `exec/libraries.h`.
+The structure is 34 bytes long, not a multiple of four: the header packs it to two bytes on purpose, for compatibility.
 
 ### ExtendedLibrary
 
-Native libraries carry a second structure behind the positive part, at `base + lib_PosSize`. The header defines the structure `[SDK]` `exec/libraries.h` but not its place; the place was checked in a running system, where the back pointer `Parent` found there equals the base `[Live]`. It holds the list of interfaces, a pointer to the manager interface (`ILibrary` for libraries, `IDevice` for devices) and `MainIFace`, which the header comments as "For 68k cross-calls". Programs do not need it. Debuggers do, and it explains why a library object must not be allocated by hand.
+Native libraries carry a second structure behind the positive part, at `base + lib_PosSize`. It holds the list of interfaces, a pointer to the manager interface (`ILibrary` for libraries, `IDevice` for devices) and `MainIFace`, which the header comments as "For 68k cross-calls". Programs do not need it. Debuggers do, and it explains why a library object must not be allocated by hand.
 
 ### Interface
 
@@ -79,7 +78,7 @@ struct InterfaceData
 };
 ```
 
-Four standard methods follow at offsets 60 to 72: `Obtain`, `Release`, `Expunge`, `Clone`. The library's own methods start at offset 76. Two sizes describe the object, like the two sizes of an old library base: function pointers in the positive direction, optional instance data in the negative direction `[AutoDoc]` `exec.doc/MakeInterface`.
+Four standard methods follow at offsets 60 to 72: `Obtain`, `Release`, `Expunge`, `Clone`. The library's own methods start at offset 76. Two sizes describe the object, like the two sizes of an old library base: function pointers in the positive direction, optional instance data in the negative direction.
 
 ```text
  iface - NegativeSize   ┌──────────────────────────────┐
@@ -97,7 +96,7 @@ Four standard methods follow at offsets 60 to 72: `Obtain`, `Release`, `Expunge`
 
 ## What a Call Looks Like
 
-`IExec->AllocSysObjectTags(...)` compiles to four instructions `[RE]` (compiler output, `ppc-amigaos-gcc` 11):
+`IExec->AllocSysObjectTags(...)` compiles to four instructions:[^call]
 
 ```asm
 lwz   r3,24(r30)     # r3 = IExec: the hidden first argument, Self
@@ -106,31 +105,29 @@ mtctr r9
 bctrl
 ```
 
-- The offset 704 identifies the function. When you read a disassembly, a table of offsets gives the names.
-- The C source does not show `Self`. Methods are declared `APICALL`, which is `__attribute__((libcall))` for GCC `[SDK]` `amiga_compiler.h`. The attribute makes the compiler pass the interface pointer as a hidden first argument, so the source looks like a C++ method call. A function that you install with `SetMethod()` must declare `Self` explicitly.
-- The tag version and the varargs version of a function are two different slots.
+In a disassembly the offset 704 is all you see of the function, and a table of offsets turns it back into a name. The base is not involved in the call; a method that needs it finds it in `Self->Data.LibBase`, at offset 16.
 
-The base is not involved in the call. The method can find it in `Self->Data.LibBase`, at offset 16 `[SDK]`.
+The C source does not show `Self`. Methods are declared `APICALL`, which is `__attribute__((libcall))` for GCC, and the attribute makes the compiler pass the interface pointer as a hidden first argument. The source therefore looks like a C++ method call. A function that you install with `SetMethod()` must declare `Self` explicitly.
 
-In 3.x the base was everything. `A6` pointed to it, and the jump table lay directly below: 6 bytes per entry, first four standard entries, then the first function of the library at −30 `[Inferred]` ([SDK Layout](../12_toolchain/sdk_layout.md#interface-descriptions)). OS 4 has turned the table around and moved it into the second object:
+In 3.x the base was everything. `A6` pointed to it, and the jump table lay directly below: 6 bytes per entry, first four standard entries, then the first function of the library at −30 (read out of the [interface descriptions](../12_toolchain/sdk_layout.md#interface-descriptions) in the SDK). OS 4 has turned the table around and moved it into the second object:
 
 <img src="assets/jump_table_and_interface.svg" width="980" alt="Left: A6 points to the library base, 68k jump instructions lie at negative offsets below it. Right: r3 points to an interface with function pointers at positive offsets, and its field LibBase points back to the library">
 
-*Left: 3.x offsets as above. Right: `struct InterfaceData` `[SDK]` and the compiler output quoted above `[RE]`. The numbers 1 to 3 belong to the four instructions.*
+*Left, the table lies in front of the base, at negative offsets. Right, it is part of an object of its own; the numbers 1 to 3 are the four instructions above.*[^picture]
 
 ---
 
 ## How GetInterface() Decides
 
-Two pieces of code decide. The first is exec itself, `_impl_GetInterface` `[RE]` exec 53.89, `kernel.debug`, checked against live calls `[Live]`:
+Two pieces of code decide, and only the first belongs to exec:[^decide]
 
-1. If the library is not a native library (`lib_ABIVersion` is not 1), look for a *foreign interface*: one that was added for this library by another module. Steps 2 to 5 do not apply.
-2. If the manager interface supplies its own `GetInterface` method, that method decides alone. The library manager interface has a slot for this `[SDK]` `exec/interfaces.h`.
-3. Otherwise search the interface list by name.
-4. The version must be **equal** to the requested version. If `GIT_FLAGS` is not zero, at least **one** of the requested flags must be set in the interface. A request for 0x0009 returned an interface that has only 0x0008 `[Live]`. The autodoc can be read as "all of them" `[AutoDoc]` `exec.doc/GetInterface`; request one flag at a time and check `Data.Flags` yourself.
-5. On success, call `Obtain()`, which increments `RefCount`. If the interface has `IFLF_PRIVATE`, call `Clone()` instead, so that every caller gets a private instance.
+1. If the library is not a native library (`lib_ABIVersion` is not 1), exec looks for a *foreign interface*: one that was added for this library by another module. Steps 2 to 5 do not apply.
+2. If the manager interface supplies its own `GetInterface` method, that method decides alone. The library manager interface has a slot for this.
+3. Otherwise exec searches the interface list by name.
+4. The version must be **equal** to the requested version. If `GIT_FLAGS` is not zero, at least **one** of the requested flags must be set in the interface.
+5. On success, exec calls `Obtain()`, which increments `RefCount`. If the interface has `IFLF_PRIVATE`, it calls `Clone()` instead, so that every caller gets a private instance.
 
-The second piece is `ramlib` 53.19, the Kickstart module that loads libraries from disk. It has replaced the `GetInterface` vector of exec `[Live]` (the vector points into `ramlib.kmod`). Its version calls the original. If the result is NULL, it tries to load a file from `LIBS:` whose initialization can add the interface, and then calls the original once more `[RE]` `ramlib.kmod` 53.19. This applies to native and to 68k libraries.
+The second piece is `ramlib`, the Kickstart module that loads libraries from disk. It has replaced the `GetInterface` vector of exec. Its version calls the original, and if the result is NULL, it tries to load a file from `LIBS:` whose initialization can add the interface, then calls the original once more. This applies to native and to 68k libraries.
 
 ```mermaid
 flowchart TB
@@ -164,9 +161,9 @@ flowchart TB
     R2 -->|"no"| NULL["the program gets NULL"]
 ```
 
-*The other boxes without a way out return an interface to the program. A NULL from a manager's own method also goes to ramlib. `[RE]` exec 53.89 and ramlib 53.19.*
+*The boxes without a way out return an interface to the program, with one exception: a NULL from a manager's own method also goes to ramlib.*
 
-Measured with utility.library 54.1 `[Live]` exec 53.89; the results are the same with 54.30 and 54.57:
+Here is how that works out for utility.library:[^calls]
 
 | Call | Result |
 |---|---|
@@ -177,38 +174,40 @@ Measured with utility.library 54.1 `[Live]` exec 53.89; the results are the same
 | `"nosuch"`, version 1 | NULL |
 | `"main"`, version 1, `GIT_FLAGS` = `IFLF_PROTECTED` | NULL |
 
-Three observations:
+**Interface versions are not library versions.** `OpenLibrary()` accepts "this version or newer"; `GetInterface()` accepts an exact match. An interface with version 2 is a different, possibly incompatible, table. application.library 53.12 exports `application` and `prefsobjects` in both version 1 and version 2, so old and new programs each get the layout they were compiled for.
 
-- **Interface versions are not library versions.** `OpenLibrary()` accepts "this version or newer"; `GetInterface()` accepts an exact match. An interface with version 2 is a different, possibly incompatible, table. application.library 53.12 exports `application` and `prefsobjects` in both version 1 and version 2 `[Live]`, so old and new programs each get the layout they were compiled for.
-- **The name lookup ignores case** in exec 53.89, 54.30 and 54.57 `[Live]`, because it uses the case-insensitive list search `[RE]` 53.89. The autodoc says that names are case sensitive `[AutoDoc]` `exec.doc/GetInterface`. Write the name in the documented case; a later kernel may follow the documentation.
-- **New methods are appended without a new interface version.** The `main` interface of exec is version 1 with 250 methods in 53.89, 262 in 54.30, and 268 in 54.57 and in the SDK 54.25 header, each number including the four standard methods `[Live]` `[SDK]` `interfaces/exec.h`. The interface version therefore says nothing about the presence of a method.
+New methods, on the other hand, are appended without a new interface version. The `main` interface of exec has been version 1 all along, with 250 methods in 53.89, 262 in 54.30 and 268 in 54.57 and in the header of SDK 54.25, each number including the four standard methods.[^count] The interface version therefore says nothing about the presence of a method.
+
+In two places the code is more generous than the autodoc, and you should not rely on it. The name lookup ignores case, although the documentation calls names case sensitive: write the documented case, because a later kernel may follow the documentation. And a request for the flags 0x0009 returned an interface that has only 0x0008, where the autodoc can be read as "all of them": request one flag at a time and check `Data.Flags` yourself.[^lenient]
 
 ### Foreign Interfaces: Native Calls into 68k Libraries
 
-rexxsyslib.library 53.4 is still a 68k library: `lib_ABIVersion` is 0 `[Live]`. `GetInterface(base, "main", 1, NULL)` nevertheless returns an interface, whose node name is `rexxsyslib.library.main` `[Live]`. The code comes from a separate file, `LIBS:rexxsyslib.l.main`. The naming scheme replaces the extension by its first letter: `<name>.l.<interface>` `[Live]` (file list of the system disk: `bsdsocket.l.main`, `cybergraphics.l.main`, `resource.l.main` and others).
+rexxsyslib.library 53.4 is still a 68k library: `lib_ABIVersion` is 0. `GetInterface(base, "main", 1, NULL)` nevertheless returns an interface, whose node name is `rexxsyslib.library.main`. The code comes from a separate file, `LIBS:rexxsyslib.l.main`. The naming scheme replaces the extension by its first letter: `<name>.l.<interface>`. The system disk has more of them, among others `bsdsocket.l.main`, `cybergraphics.l.main` and `resource.l.main`.[^foreign]
 
-The fallback is also tried for native libraries. After each failed request in the table above, the debug kernel logged `[_impl_OpenLibrary] Library "utility.l.main" not found` or `"utility.l.nosuch" not found` `[Live]`. A misspelled interface name therefore costs a search on disk, and `GetInterface()` can wait. The caller may be a plain task: ramlib runs the search itself for a process, and passes it as a message to its own process for a task `[RE]` `ramlib.kmod` 53.19.
+Which checks exec performs on such a file before it uses it, we did not trace.
 
-The other direction, 68k programs that call native libraries, uses the old jump table below the base. `CLT_Vector68K` supplies it and `CLT_Legacy` names the interface it calls `[AutoDoc]` `exec.doc/CreateLibrary`. Of the native libraries probed, utility.library has a negative size of 428 bytes, room for 71 old-style vectors of 6 bytes. application.library has 24 bytes, only the four standard ones `[Live]`. A 68k program can open the second one but cannot call any of its functions.
+The fallback is also tried for native libraries. After each failed request in the table above, the debug kernel logged `[_impl_OpenLibrary] Library "utility.l.main" not found` or `"utility.l.nosuch" not found`. A misspelled interface name therefore costs a search on disk, and `GetInterface()` can wait. The caller may be a plain task: ramlib runs the search itself for a process, and passes it as a message to its own process for a task.
+
+The other direction, 68k programs that call native libraries, uses the old jump table below the base. `CLT_Vector68K` supplies it and `CLT_Legacy` names the interface it calls. Not every library bothers. utility.library has a negative size of 428 bytes, room for 71 old-style vectors of 6 bytes, while application.library has 24 bytes, only the four standard ones. A 68k program can open the second one but cannot call any of its functions.[^legacy]
 
 ---
 
-## Reference Counts
+## Two Counters to Balance
 
-There are two counters, and both must be balanced. Give an interface back with the partner of the call that got it: `DropInterface()` after `GetInterface()`, `Release()` after `Obtain()` `[AutoDoc]` `exec.doc/DropInterface`.
+Give an interface back with the partner of the call that got it: `DropInterface()` after `GetInterface()`, `Release()` after `Obtain()`.[^counts]
 
 | Counter | Up | Down | Protects |
 |---|---|---|---|
 | `lib_OpenCnt` | `OpenLibrary()` | `CloseLibrary()` | the library and its code |
 | `Data.RefCount` | `GetInterface()`, `Obtain()` | `DropInterface()`, `Release()` | the interface object |
 
-If an interface is passed to another task, that task calls `Obtain()` on it and `Release()` when it is finished; the interface survives until the last user releases it `[AutoDoc]` `exec.doc/GetInterface`. The library base needs its own guarantee: keep it open until every task is done, or let each task open it.
+If an interface is passed to another task, that task calls `Obtain()` on it and `Release()` when it is finished; the interface survives until the last user releases it. The library base needs its own guarantee: keep it open until every task is done, or let each task open it.
 
 ---
 
 ## Complete Example: Open by Hand
 
-With `-lauto`, the linker adds constructors that open the libraries and interfaces a program refers to. The example does the same by hand, for a method that may be missing. `IExec` comes from the C startup code. The program was run on the emulated X5000 `[Live]`.
+With `-lauto`, the linker adds constructors that open the libraries and interfaces a program refers to. The example does the same by hand, and then asks for a method that may be missing. `IExec` comes from the C startup code.
 
 ```c
 #include <stddef.h>
@@ -261,6 +260,8 @@ int main(void)
 }
 ```
 
+Its output on the emulated X5000, where the method is indeed missing:[^example]
+
 ```text
 utility.library 54.1, interface "main" v1
 table: 364 bytes, references: 141
@@ -268,24 +269,17 @@ SortList(): missing
 Stricmp: 0
 ```
 
-Both cleanup functions accept NULL: `DropInterface()` and `CloseLibrary()` ignore it `[AutoDoc]` `exec.doc`. A single exit path that releases everything is therefore safe.
+Both cleanup functions, `DropInterface()` and `CloseLibrary()`, ignore NULL, so a single exit path that releases everything is safe.
 
 ### Where the First Pointer Comes From
 
-`IExec` cannot be opened, because `OpenLibrary()` is a method of `IExec`. The C startup code receives ExecBase and takes the interface from it: `ExecBase->MainInterface` `[SDK]` `exec/execbase.h`. A program built without startup code must do the same; [ELF Executables](../04_executables/elf_executables.md) describes the entry point.
+`IExec` cannot be opened, because `OpenLibrary()` is a method of `IExec`. The C startup code receives ExecBase and takes the interface from it: `ExecBase->MainInterface`. A program built without startup code must do the same; [ELF Executables](../04_executables/elf_executables.md) describes the entry point.
 
 ---
 
-## SetMethod() and the Checksum
+## SetMethod(): How the System Patches Itself
 
-`SetMethod()` replaces one pointer in an interface. Steps in exec 53.89 `[RE]` `kernel.debug`:
-
-1. If `IFLF_PROTECTED` is set, return NULL.
-2. `Forbid()`.
-3. Exchange the pointer, set `IFLF_CHANGED`, recompute the checksum with `SumInterface()`, clear `IFLF_UNMODIFIED`.
-4. `Permit()` and return the old pointer.
-
-On the measured system `IExec` and `IUtility` both have `Flags` 0x0008, that is `IFLF_CHANGED` without `IFLF_UNMODIFIED`, while an untouched interface shows 0x0010 `[Live]`. A comparison of the vectors of `IExec` with the address range of the kernel shows who patched it `[Live]`:
+`SetMethod()` replaces one pointer in an interface. The autodoc is blunt: "THIS FUNCTION IS DANGEROUS. Don't use it." Its purpose is debugging. The operating system uses it in normal operation all the same. Compare the vectors of `IExec` with the address range of the kernel, and you see who has been there:[^patched]
 
 | Patched by | Methods of `IExec` |
 |---|---|
@@ -294,15 +288,18 @@ On the measured system `IExec` and `IUtility` both have `Flags` 0x0008, that is 
 | `locale.library` | `RawDoFmt` |
 | `keyboard.device.kmod` | `ColdReboot`, `IceColdReboot` |
 
-`ramlib` also replaces `OpenDevice`, eight methods in all `[RE]` `ramlib.kmod` 53.19. `C:SetPatch` runs later, in the Startup-Sequence, and replaces it again, so the table shows `OpenDevice` there.
+`ramlib` also replaces `OpenDevice`, eight methods in all, but `C:SetPatch` runs later, in the Startup-Sequence, and replaces it again. In `IUtility`, `locale.library` replaces `Stricmp`, `Strnicmp`, `ToLower` and `ToUpper`; see [utility.library](../11_libraries/utility_library.md). A disassembly of the kernel alone therefore does not show what these methods do in a running system.
 
-The owners were identified by comparing the code at each address with the files on the system disk. So the operating system uses `SetMethod()` in normal operation, and a disassembly of the kernel alone does not show what these methods do in a running system. In `IUtility`, `locale.library` replaces `Stricmp`, `Strnicmp`, `ToLower` and `ToUpper` `[Live]`, see [utility.library](../11_libraries/utility_library.md).
+The replacement itself is short.[^setmethod]
 
-The autodoc is blunt: "THIS FUNCTION IS DANGEROUS. Don't use it." Its purpose is debugging `[AutoDoc]` `exec.doc/SetMethod`. The reasons:
+1. If `IFLF_PROTECTED` is set, return NULL.
+2. `Forbid()`.
+3. Exchange the pointer, set `IFLF_CHANGED`, recompute the checksum with `SumInterface()`, clear `IFLF_UNMODIFIED`.
+4. `Permit()` and return the old pointer.
 
-- The patch is global. The interface is shared by all programs, so every caller runs your code, on its own stack.
-- It cannot be removed safely. Another program may have patched the method after you and kept your pointer, or a task may be inside your function when you unload it.
-- The varargs slot is separate from the tag list slot. Patching one leaves the other `[Inferred]` from the two offsets.
+The flags leave a trace: `IExec` and `IUtility` both have `Flags` 0x0008, that is `IFLF_CHANGED` without `IFLF_UNMODIFIED`, while an untouched interface shows 0x0010.
+
+Why does the autodoc warn? A patch is global: all programs share the interface, so every caller runs your code, on its own stack. It is also hard to undo. Another program may have patched the method after you and kept your pointer, or a task may be inside your function when you unload it. And a patch can be incomplete, because the tag list version and the varargs version of a function are two different slots: patching one should leave the other as it was.
 
 ---
 
@@ -313,15 +310,17 @@ The autodoc is blunt: "THIS FUNCTION IS DANGEROUS. Don't use it." Its purpose is
 | An ordinary program, all libraries mandatory | `-lauto` |
 | An optional library, or a clear error message | `OpenLibrary()` and `GetInterface()` by hand |
 | A method newer than the oldest supported system | library version from the autodoc. `PositiveSize` only if none is documented: it proves that the slot exists, not that the method works |
-| Per-caller state inside a library | an interface with `IFLF_PRIVATE` and a `Clone` method. `Clone` must set `IFLF_CLONED`; with `IFLF_CLONE_EXPUNGE` as well, `DropInterface()` calls `Expunge` at count zero (V53.31), otherwise nobody frees the clone `[SDK]` `exec/interfaces.h` `[AutoDoc]` `exec.doc/DropInterface` |
+| Per-caller state inside a library | an interface with `IFLF_PRIVATE` and a `Clone` method |
 | Change the layout of an existing interface | a second interface version beside the first |
 | Observe calls while debugging | `SetMethod()` |
+
+A `Clone` method must set `IFLF_CLONED`. If it sets `IFLF_CLONE_EXPUNGE` as well, `DropInterface()` calls `Expunge` at count zero (V53.31); otherwise nobody frees the clone.[^clone]
 
 ---
 
 ## Pitfalls
 
-### 1. "Version 53, Please"
+### 1. "I Need Interface Version 53"
 
 ```c fragment
 /* Wrong: 53 is a library version. There is no interface version 53. */
@@ -337,11 +336,11 @@ iface = IExec->GetInterface(base, "main", 53, NULL);
 IExec->GetSystemInfoTags(TAG_DONE);
 ```
 
-The slot offset is valid in the header and beyond `PositiveSize` on the running system. `GetSystemInfoTags()` has the offset 1104 `[SDK]` `interfaces/exec.h`. The table of `IExec` ends at 1132 bytes in the header and in 54.57, at 1108 in 54.30 and at 1060 in 53.89 `[SDK]` `[Live]` ([ExecBase and Structures](execbase_and_structures.md#interfacedata)). On 53.89 the program calls whatever word follows the table:
+`GetSystemInfoTags()` has the offset 1104. The table of `IExec` ends at 1132 bytes in the header and in 54.57, at 1108 in 54.30 and at 1060 in 53.89 ([ExecBase and Structures](execbase_and_structures.md#interfacedata)). On 53.89 the program calls whatever word follows the table:
 
 <img src="assets/fixed_offset_shorter_table.svg" width="900" alt="Four bars for the exec interface table. Offset 1104 lies inside the table of the header, of exec 54.57 and of 54.30, but behind the end of the table of 53.89">
 
-*Sizes: `PositiveSize` read on the emulated X5000 `[Live]` and computed from the header `[SDK]`.*
+*The same offset, four tables: only in the last bar does it point past the end.*[^sizes]
 
 Correct:
 
@@ -351,7 +350,7 @@ if (LIB_IS_AT_LEAST((struct Library *)SysBase, 54, 27))
     IExec->GetSystemInfoTags(TAG_DONE);
 ```
 
-A slot inside `PositiveSize` is no proof either. In dos.library 53.158 the slot of `SubLock()` exists, but it points to the same stub as the reserved slots, and so do 13 other methods that arrived in V54 `[Live]`. dos 54.112 (FE Update 2) implements six of the 14, and its stub returns 0 without an alert. In dos 54.136 (FE Update 3) all 14 have a function of their own. The test of `SortList` in the example above is safe only because that slot is missing altogether; the autodoc dates it V54.2 `[AutoDoc]` `utility.doc/SortList`, and a version check is the better test.
+A slot inside `PositiveSize` is no proof either. In dos.library 53.158 the slot of `SubLock()` exists, but it points to the same stub as the reserved slots, and so do 13 other methods that arrived in V54. dos 54.112 (FE Update 2) implements six of the 14. Four others lead to a stub that returns 0 without an alert, and the last four, `SubLock()` among them, lie behind the end of its table, which is [shorter than the older one](../16_updates/kernel_dos_history.md#why-the-interface-became-shorter). In dos 54.136 (FE Update 3) all 14 have a function of their own. The test of `SortList` in the example above is safe only because that slot is missing altogether; the autodoc dates it V54.2, and a version check is the better test.[^stubs]
 
 The [Interface Catalog](../15_references/interface_catalog.md) lists all affected methods.
 
@@ -377,17 +376,14 @@ A device such as timer.device has an interface too, but its base comes from `io_
 
 ## What Programmers From Other Systems Get Wrong
 
-- **AmigaOS 3.x**: `-552(a6)`-style offsets, `SetFunction()` patches and `MakeLibrary()` do not apply to native interfaces. `CreateLibrary()` is the only supported way to build a library in V50 and higher `[AutoDoc]` `exec.doc/CreateLibrary`.
-- **Linux**: there is no symbol lookup. Linking against a newer header does not produce an "undefined symbol" at load time; it produces a wild jump at call time. OS 4 also has `.so` files with symbol lookup, which are a different mechanism: see [Shared Objects](../04_executables/shared_objects.md).
-- **Windows COM**: the resemblance is real (table of pointers, reference count, `Obtain`/`Release`), but there is no interface inheritance, no 128-bit identifier and no `QueryInterface` from one interface to the next. The library base is the place to ask.
+From **AmigaOS 3.x** they bring `-552(a6)`-style offsets, `SetFunction()` patches and `MakeLibrary()`. None of them applies to native interfaces, and `CreateLibrary()` is the only supported way to build a library in V50 and higher.[^create]
+
+From **Linux** they bring the expectation that the loader checks symbols. Here there is no symbol lookup: linking against a newer header does not produce an "undefined symbol" at load time but a wild jump at call time. OS 4 also has `.so` files with symbol lookup, which are a different mechanism: see [Shared Objects](../04_executables/shared_objects.md).
+
+For those who know **Windows COM** the resemblance is real, with a table of pointers, a reference count and `Obtain`/`Release`. But there is no interface inheritance, no 128-bit identifier and no `QueryInterface` from one interface to the next. The library base is the place to ask.
 
 ---
 
-## Unknown or Not Tested
-
-- The checks that exec performs on a foreign interface file before using it were not traced.
-
----
 
 ## References
 
@@ -401,3 +397,21 @@ A device such as timer.device has an interface too, but its base comes from `io_
 - [Interface Catalog](../15_references/interface_catalog.md)
 - [Shared Objects](../04_executables/shared_objects.md)
 - [ELF Executables](../04_executables/elf_executables.md)
+
+[^objects]: The structures are defined in `exec/libraries.h` and `exec/interfaces.h`, the two sizes in `exec.doc/MakeInterface`. The header does not say where `ExtendedLibrary` lies; we checked the place on the emulated X5000, where the back pointer `Parent` found there equals the base.
+[^call]: Output of `ppc-amigaos-gcc` 11. `APICALL` is defined in `amiga_compiler.h`, `LibBase` in `exec/interfaces.h`.
+[^picture]: Right side: `struct InterfaceData` in `exec/interfaces.h` and the compiler output above. Left side: the 3.x layout as we conclude it from the interface descriptions in the SDK.
+[^decide]: `_impl_GetInterface` in the disassembly of `kernel.debug` 53.89, checked against live calls; `ramlib.kmod` 53.19, whose code the `GetInterface` vector points to on a running system. The slot of the manager interface: `exec/interfaces.h`.
+[^calls]: utility.library 54.1 on exec 53.89, emulated X5000. The results are the same with exec 54.30 and 54.57.
+[^count]: Interface sizes read on the three running systems, and `interfaces/exec.h`.
+[^lenient]: `exec.doc/GetInterface` against live calls: the case on exec 53.89, 54.30 and 54.57, where 53.89 uses the case-insensitive list search according to its disassembly; the flags on 53.89.
+[^foreign]: Base, interface and file list read on the emulated X5000 with exec 53.89, the log lines from its debug kernel. How ramlib treats processes and tasks: disassembly of `ramlib.kmod` 53.19.
+[^legacy]: `exec.doc/CreateLibrary`; the negative sizes were read from the two library bases on a running system.
+[^counts]: `exec.doc/DropInterface` and `exec.doc/GetInterface`.
+[^example]: exec 53.89, utility.library 54.1. That the cleanup functions accept NULL stands in `exec.doc`; `MainInterface` in `exec/execbase.h`.
+[^patched]: Emulated X5000, exec 53.89. The owners were identified by comparing the code at each address with the files on the system disk; the eighth method of ramlib was read in the disassembly of `ramlib.kmod` 53.19. The quotation: `exec.doc/SetMethod`.
+[^setmethod]: Disassembly of `kernel.debug` 53.89; the flags read on the running system. That the varargs slot keeps its old function is our conclusion from the two offsets.
+[^clone]: `exec/interfaces.h` and `exec.doc/DropInterface`.
+[^sizes]: The offset and the size 1132 were computed from `interfaces/exec.h`, the others are `PositiveSize` read on the emulated X5000 with the three versions.
+[^stubs]: Vectors of dos.library compared on the running systems; `utility.doc/SortList`.
+[^create]: Stated in `exec.doc/CreateLibrary`.

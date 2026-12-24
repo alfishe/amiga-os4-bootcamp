@@ -1,15 +1,14 @@
 [← Home](../README.md) · [Driver Development](README.md)
 
-# PCI Drivers
+# PCI Drivers — From Finding the Card to a Clean Shutdown
 
-> **Type**: guide
-> **Applies to**: AmigaOS 4.1 Final Edition; the example was run with kernel 53.89 in the QEMU X5000 machine with an RTL8139 card
+<!-- type: guide -->
 
-## Overview
+> **Applies to**: AmigaOS 4.1 Final Edition; examples for an X5000 with an RTL8139 network card, exec 53.89. What differs in exec 54 is marked
 
-A PCI driver on AmigaOS 4 is easy to start and easy to get almost right. The bus is already configured, the registers are already mapped, and a plain C pointer reaches them from user mode. The errors come later: a value that arrives byte-reversed, an interrupt line shared with a sound card, a DMA buffer whose pointer means nothing to the card, and a card that keeps writing into memory after the program has ended.
+On AmigaOS 4 an ordinary program can read the registers of a PCI card, without any driver module. The bus is already configured, the registers are already mapped, and a plain C pointer reaches them from user mode. The errors come later: a value that arrives byte-reversed, an interrupt line shared with a sound card, a DMA buffer whose pointer means nothing to the card, and a card that keeps writing into memory after the program has ended.
 
-This guide builds the core that every PCI driver needs: find the card, claim it, reach its registers, take an interrupt and move data by DMA in both directions. The example is one finite program for a Realtek RTL8139. It sends an Ethernet frame in the chip's internal loopback mode, so no network is involved. The result can then be put into the shell of the right class: a [device](exec_device_skeleton.md) or one of the other [driver models](driver_models.md). How the addresses come about is explained in [PCI Express on the X5000](../01_hardware/pcie.md).
+The core that avoids them is the same for every card. Find it, claim it, reach its registers, take an interrupt, and move data by DMA in both directions. This guide builds it as one small program for a Realtek RTL8139, which sends an Ethernet frame in the chip's internal loopback mode, so no network is involved. The result can then be put into the shell of the right class: a [device](exec_device_skeleton.md) or one of the other [driver models](driver_models.md). How the addresses come about is explained in [PCI Express on the X5000](../01_hardware/pcie.md).
 
 ## Prerequisites
 
@@ -19,7 +18,7 @@ This guide builds the core that every PCI driver needs: find the card, claim it,
 
 ## Steps
 
-Left, downwards: what a driver acquires. Right, upwards: what it gives back. A dotted line joins each step to the one that undoes it. This is the order of the example below, in which each transfer has its own `StartDMA()` and `EndDMA()`; [step 7](#step-7-shut-down-in-reverse) names the difference for an engine that runs all the time.
+On the left, going down, is what a driver acquires. On the right, going up, is what it gives back. A dotted line joins each step to the one that undoes it.
 
 ```mermaid
 flowchart TB
@@ -48,9 +47,11 @@ flowchart TB
     A7 -.- R7
 ```
 
-### Step 1: Find the card
+*The order is that of the example below, in which each transfer has its own `StartDMA()` and `EndDMA()`. [Step 7](#step-7-shut-down-in-reverse) names the difference for an engine that runs all the time.*
 
-`FindDeviceTags()` combines criteria: vendor and device ID, class with a mask, position, or a list of candidates. `FDT_Index` selects among several matches, starting with 0. Each success allocates a reference that `FreeDevice()` returns [AutoDoc: `expansion.doc/FindDevice`].
+### Step 1: Find the Card
+
+`FindDeviceTags()` combines criteria: vendor and device ID, class with a mask, position, or a list of candidates. `FDT_Index` selects among several matches, starting with 0. Each success allocates a reference that `FreeDevice()` returns.[^find]
 
 ```c fragment
 card.dev = IPCI->FindDeviceTags(FDT_VendorID, 0x10EC,
@@ -59,21 +60,21 @@ card.dev = IPCI->FindDeviceTags(FDT_VendorID, 0x10EC,
 
 The returned pointer is an interface of its own: the methods for this one card are called on it, `card.dev->ReadConfigWord(...)`, and there is no separate handle.
 
-To support a family of chips, use `FDT_CandidateList` with an array of vendor and device IDs. To support any card with a standard register set, such as a USB host controller, use `FDT_Class` *together with* `FDT_ClassMask`. The class is a 24-bit value 0x00BCSCIN (base class, subclass, programming interface), and the default mask 0x00FF0000 is applied to the class of the card, not to yours [AutoDoc: `expansion.doc/FindDevice`]. A search for a full class code without a mask therefore finds nothing: `FDT_Class, 0x00060400` alone returned no device, and with the mask 0x00FFFF00 it returned both PCI bridges of the test machine [Live].
+To support a family of chips, use `FDT_CandidateList` with an array of vendor and device IDs. To support any card with a standard register set, such as a USB host controller, use `FDT_Class` *together with* `FDT_ClassMask`. The class is a 24-bit value 0x00BCSCIN (base class, subclass, programming interface), and the default mask 0x00FF0000 is applied to the class of the card, not to yours. A search for a full class code without a mask therefore finds nothing: `FDT_Class, 0x00060400` alone returned no device, and with the mask 0x00FFFF00 it returned both PCI bridges of the machine.
 
-### Step 2: Claim it
+### Step 2: Claim It
 
-`Lock(PCI_LOCK_EXCLUSIVE)` is required before a driver touches the card. The lock belongs to the task, with the rules of a signal semaphore [AutoDoc: `expansion.doc/Lock`]. Measured: while one process held the exclusive lock, `Lock(PCI_LOCK_SHARED)` in another process returned `FALSE`, and `TRUE` after `Unlock()` [Live].
+`Lock(PCI_LOCK_EXCLUSIVE)` is required before a driver touches the card. The lock belongs to the task, with the rules of a signal semaphore. While one process holds the exclusive lock, `Lock(PCI_LOCK_SHARED)` in another process returns `FALSE`.[^lock]
 
-The lock is advisory, and the drivers of the system do not all use it. An exclusive lock on the Radeon and on the ES1370 succeeded while `ATIRadeon.chip` and `sb128.audio` were running with these cards [Live]. A successful lock therefore does not prove that a card is free. Never write to a card of a class that the system drives.
+But the lock is advisory, and the drivers of the system do not all use it. An exclusive lock on the Radeon and on the ES1370 succeeded while `ATIRadeon.chip` and `sb128.audio` were running with these cards. **A successful lock does not prove that a card is free.** Never write to a card of a class that the system drives.
 
-Because the lock belongs to a task, call `Unlock()` in the task that called `Lock()`. A driver that locks in its library init function, in the context of whoever opened it first, has to think about this. Whether the kernel accepts an `Unlock()` from another task is not documented and was not tested here.
+Because the lock belongs to a task, call `Unlock()` in the task that called `Lock()`. A driver that locks in its library init function, in the context of whoever opened it first, has to think about this. Whether the kernel accepts an `Unlock()` from another task is not documented and was not tested.
 
-### Step 3: Switch the card on
+### Step 3: Switch the Card On
 
 The firmware enables decoding for most cards, but another driver may have changed the command register since. Set the bits you need and keep the old value for the end. Without `PCI_COMMAND_MASTER` the card cannot do DMA: the driver seems to work, and no descriptor is ever completed.
 
-### Step 4: Reach the registers
+### Step 4: Reach the Registers
 
 `GetResourceRange()` describes one Base Address Register (BAR). Its argument is the number of the BAR, not the number of the range: a 64-bit BAR takes two numbers.
 
@@ -82,24 +83,19 @@ The firmware enables decoding for most cards, but another driver may have change
 | `PCI_RANGE_MEMORY` | a pointer | your own loads and stores |
 | `PCI_RANGE_IO` | a port number | `dev->InLong(BaseAddress + offset)` and its relatives |
 
-When the firmware gave a memory BAR no address, the range exists, but nothing is mapped there [RE: x5000-emu, `docs/os4-pcie.md` §6.5]. Test this in the register itself before you use `BaseAddress`: `ReadConfigLong(PCI_BASE_ADDRESS_1) & PCI_BASE_ADDRESS_MEM_MASK` is 0 then.
+When the firmware gave a memory BAR no address, the range exists, but nothing is mapped there. Test this in the register itself before you use `BaseAddress`: `ReadConfigLong(PCI_BASE_ADDRESS_1) & PCI_BASE_ADDRESS_MEM_MASK` is 0 then.
 
-The field `Physical` of the range is no substitute. On the X5000 with exec 53.89 it holds the bus address, and 0 means "not assigned". With 54.30 and 54.57 the kernel overwrites it with the CPU address [RE]; with 54.30 it was equal to `BaseAddress` on the X5000, Pegasos II and Sam460ex [Live, emulated]. An unassigned BAR then gives a value other than 0 on the X5000 [RE: 54.30], and the test passes by mistake.
+The field `Physical` of the range is no substitute, because its meaning changed. On the X5000 with exec 53.89 it holds the bus address, and 0 means "not assigned". With 54.30 and 54.57 the kernel overwrites it with the CPU address. An unassigned BAR then gives a value other than 0 on the X5000, and the test passes by mistake.[^physical]
 
-The I/O methods swap bytes. For memory there is no method, and the driver needs byte-reversed instructions. The example wraps them in inline functions with these two additions:
+The I/O methods swap bytes. For memory there is no method, and the driver needs byte-reversed instructions. The example wraps them in inline functions with two additions. An `eieio` after an access keeps the order between accesses to device memory. A `sync` before a store makes sure that data written to RAM *before* it, for example a descriptor, is visible before the card is told to read it. A compiler does not know either requirement: `volatile` stops it from removing or reordering the accesses, and it does nothing about the CPU.
 
-- `eieio` after an access keeps the order between accesses to device memory.
-- `sync` before a store makes sure that data written to RAM *before* it, for example a descriptor, is visible before the card is told to read it.
+### Step 5: Install the Interrupt Server
 
-A compiler does not know either requirement. `volatile` stops it from removing or reordering the accesses, and it does nothing about the CPU.
-
-### Step 5: Install the interrupt server
-
-The order protects against an interrupt storm. PCI interrupts are levels: if the card asserts its line and no server clears the reason, the CPU enters the interrupt again without end.
+PCI interrupts are levels. If the card asserts its line and no server clears the reason, the CPU enters the interrupt again without end. This order protects against such a storm:
 
 1. Reset the chip and mask all its interrupt sources.
 2. Allocate a `struct Interrupt` with `ASOT_INTERRUPT`, so that it is in memory that can be used in interrupts.
-3. `AddIntServer(dev->MapInterrupt(), irq)`. The first server on a line enables it in the interrupt controller; check the result [AutoDoc: `exec.doc/AddIntServer`].
+3. `AddIntServer(dev->MapInterrupt(), irq)`. The first server on a line enables it in the interrupt controller; check the result.
 4. Unmask the sources in the chip.
 
 The server has three duties: decide whether its card interrupted, remove the reason, and hand over the work.
@@ -119,13 +115,13 @@ static uint32 card_irq(struct ExceptionContext *ctx, struct ExecBase *sysBase, A
 }
 ```
 
-By the autodoc a non-zero result ends the chain [AutoDoc: `exec.doc/AddIntServer`]. exec 53.89, 54.30 and 54.57 ignore the value and call all servers, see [known defect K3](../13_diagnostics/known_defects.md#k3-interrupt-chains-do-not-stop). Follow the documented rule anyway: it is correct for a server that did its work, because if a second card also has a reason, the level stays active and the chain runs again. On a kernel that obeys the rule, returning non-zero without checking starves the other cards.
+By the autodoc a non-zero result ends the chain. In fact exec 53.89, 54.30 and 54.57 ignore the value and call all servers, see [known defect K3](../13_diagnostics/known_defects.md#k3-interrupt-chains-do-not-stop). Follow the documented rule anyway. It is correct for a server that did its work, because if a second card also has a reason, the level stays active and the chain runs again. On a kernel that obeys the rule, returning non-zero without checking starves the other cards.[^server]
 
-`ln_Pri` sorts the servers on a line and `ln_Name` helps in debug output, so set both. On the test system the graphics driver uses 100, and SATA and USB use 10 [Live].
+`ln_Pri` sorts the servers on a line and `ln_Name` helps in debug output, so set both. The graphics driver uses 100, SATA and USB use 10.
 
-### Step 6: Prepare memory for DMA
+### Step 6: Prepare Memory for DMA
 
-A card needs the bus address of a buffer. On the X5000 this equals the physical address, and the pointer is an effective address. `StartDMA()` locks the mapping, flushes the caches and returns how many physical pieces the buffer has. `GetDMAList()` fills in an array with address and length of each piece. `EndDMA()` ends the arrangement; from then on the CPU may read the result.
+A card needs the bus address of a buffer. On the X5000 this equals the physical address, while your pointer is an effective address. `StartDMA()` locks the mapping, flushes the caches and returns how many physical pieces the buffer has. `GetDMAList()` fills in an array with address and length of each piece. `EndDMA()` ends the arrangement; from then on the CPU may read the result.
 
 ```mermaid
 sequenceDiagram
@@ -145,28 +141,28 @@ sequenceDiagram
     T->>T: read the buffer
 ```
 
-Rules from the autodocs that are easy to miss [AutoDoc: `exec.doc/StartDMA`, `GetDMAList`, `EndDMA`]:
+Four rules from the autodocs are easy to miss:[^dma]
 
 - The size passed to `EndDMA()` and `GetDMAList()` must be that of `StartDMA()`, not the number of bytes that arrived.
 - `DMAF_ReadFromRAM` is for the direction from memory to the card. All flags given to `StartDMA()` must also be given to `EndDMA()`.
 - A successful `StartDMA()` needs its `EndDMA()` even when no transfer took place. Add `DMAF_NoModify` in that case.
 - A result of 0 means failure.
 
-**How many segments?** On the freshly booted test system even an ordinary 1 MiB allocation had only one segment [Live]. That is a trap: a driver that ignores the count passes every test on a machine with free memory and corrupts data on a fragmented one. A card with scatter-gather descriptors should take as many entries as `StartDMA()` returns. For a card without them, allocate the buffer with `AVT_Contiguous` and `AVT_Lock`, and check that the count is 1.
+**How many segments?** On a freshly booted machine even an ordinary 1 MiB allocation had only one. That is a trap: a driver that ignores the count passes every test on a machine with free memory and corrupts data on a fragmented one. A card with scatter-gather descriptors should take as many entries as `StartDMA()` returns. For a card without them, allocate the buffer with `AVT_Contiguous` and `AVT_Lock`, and check that the count is 1.
 
 <img src="assets/dma_list_pieces.svg" width="980" alt="Four pages that follow each other in the buffer lie in three separate pieces of physical memory, so the list has three entries; with AVT_Contiguous they are one piece and one entry">
 
-*Schematic, after `exec.doc/StartDMA` and `GetDMAList` [AutoDoc]. A buffer in several pieces was not observed on the test system.*
+*The buffer looks the same to your program in both cases; only the list tells you what the card will see. Schematic.*
 
-**Which buffers?** For streaming data, map the caller's buffer for each request. For a permanent descriptor ring that both sides write, a pair of calls for each access is not practical. Such a ring needs memory whose cache state is under control; whether the X5000 keeps the caches coherent with PCIe DMA under AmigaOS is not documented and was not tested here. The emulator cannot answer it, because its memory is always coherent.
+**Which buffers?** For streaming data, map the caller's buffer for each request. For a permanent descriptor ring that both sides write, a pair of calls for each access is not practical. Such a ring needs memory whose cache state is under control. Whether the X5000 keeps the caches coherent with PCIe DMA under AmigaOS is not documented, and we could not test it, because the memory of an emulator is always coherent.
 
-### Step 7: Shut down in reverse
+### Step 7: Shut Down in Reverse
+
+A card that is still a running bus master writes into memory that by then belongs to somebody else. AmigaOS does not reset cards at the end of a program, so you have to.
 
 Stop the card first, then take away what it uses: mask the interrupts in the chip, stop its DMA engine, read a register to push the writes out, `RemIntServer()`, `EndDMA()`, free the memory. This order is for a driver whose engine and buffers stay active until the end. If each transfer has its own `StartDMA()`, as in the example, `EndDMA()` has already been called before the interrupts are masked. In both cases the engine stops **before** `EndDMA()`.
 
 Then give back the rest: `FreeResourceRange()`, the old value of the command register, `Unlock()`, `FreeDevice()`, `DropInterface()` and `CloseLibrary()`. After the command register has its old value, do not touch the card any more: memory decoding may be off again.
-
-A card that is still a running bus master writes into memory that by then belongs to somebody else. AmigaOS does not reset cards at the end of a program.
 
 ## Complete Example
 
@@ -438,7 +434,7 @@ int main(void)
 }
 ```
 
-The program was run twice in a row in the emulated X5000 with exec 53.89 [Live]. That version took the bus address from `Physical`; the lines that read it from the register instead were compiled, but the whole program was not run again:
+Output of two runs in the emulated X5000 looked like this:[^run]
 
 ```text
 registers at 0xa0000000, bus 0xE0000000
@@ -451,12 +447,11 @@ registers at 0xa0000000, bus 0xE0000000
   2 interrupts ours, 0 calls for other cards
 ```
 
-What the output shows:
+The memory path and the I/O path read the same register. Both are byte-reversed on the way, one by `lwbrx` and one by the device object. The effective and the bus address of a buffer, on the other hand, have nothing in common.
 
-- The memory path and the I/O path read the same register. Both are byte-reversed on the way, one by `lwbrx` and one by the device object.
-- The virtual interrupt 57 was shared with the server of `sb128.audio`. The two cards sit behind one root port, which only the emulator allows. That card was idle, so no foreign call was counted.
-- The effective and the bus address of a buffer have nothing in common.
-- Two interrupts did the whole job: one for the timer, one for the frame, because send and receive completed together. On real hardware they may come one by one. Code that waits for *one* interrupt per event would hang here.
+The virtual interrupt 57 was shared with the server of `sb128.audio`. (The two cards sit behind one root port, which only the emulator allows.) That card was idle, so no foreign call was counted.
+
+Two interrupts did the whole job, one for the timer and one for the frame, because send and receive completed together. On real hardware they may come one by one. Code that waits for *one* interrupt per event would hang here.
 
 ## From Example to Driver
 
@@ -474,62 +469,61 @@ What the output shows:
 
 ## Troubleshooting
 
-### All registers read as 0 or as all ones
+### All Registers Read as 0 or as All Ones
 
-Memory decoding is off. Read `PCI_COMMAND`: in one test another driver had left 0x0005, bus master and I/O without memory [Live]. Set `PCI_COMMAND_MEMORY`.
+Memory decoding is off. Read `PCI_COMMAND`: we once found 0x0005 there, bus master and I/O without memory, left by another driver. Set `PCI_COMMAND_MEMORY`.
 
-### Values look reversed
+### Values Look Reversed
 
 0x00008674 instead of 0x74860000 is a load without swap. Use `lwbrx`, or `InLong()` with the default endian mode. If everything is reversed only in I/O space, somebody called `SetEndian()` on this device object.
 
-### Data storage exception at an address from 0xE0000000 up
+### Data Storage Exception at an Address From 0xE0000000 Up
 
-The code uses a raw BAR value as a pointer or, with exec 53.89, `Physical`. The background section of the autodoc recommends exactly that, and it is wrong on this machine; see [PCI Express on the X5000](../01_hardware/pcie.md#using-physical-as-a-pointer). Use `BaseAddress`.
+The code uses a raw BAR value as a pointer or, with exec 53.89, `Physical`. The background section of `expansion.doc` recommends exactly that, and it is wrong on this machine; see [PCI Express on the X5000](../01_hardware/pcie.md#using-physical-as-a-pointer). Use `BaseAddress`.
 
-### The machine hangs as soon as interrupts are enabled
+### The Machine Hangs as Soon as Interrupts Are Enabled
 
 The server does not remove the reason of the interrupt, or it was added after the card was unmasked and another driver's server on the same line does not know the card. Mask first. Read back after the acknowledge.
 
-### DMA never completes
+### DMA Never Completes
 
 Check the bus master bit, then whether the descriptor holds an address from `GetDMAList()`, then the byte order of the descriptor itself. The card reads descriptors as little-endian.
 
-### DMA completes and the data is old
+### DMA Completes and the Data Is Old
 
 The CPU read the buffer before `EndDMA()`, or `DMAF_ReadFromRAM` was given for the wrong direction. The emulator does not show this error.
 
-### The second start of the program fails
+### The Second Start of the Program Fails
 
 The first run left the lock or the interrupt server behind. Follow every `return` in the program. Neither is cleaned up by the system at the end of a process.
 
 ## Pitfalls
 
-### Doing the interrupt arithmetic by hand
+### Doing the Interrupt Arithmetic by Hand
 
-*Wrong*: `16 + dev->ReadConfigByte(PCI_INTERRUPT_LINE)`. *Why*: it is true on the X5000 and an accident elsewhere. *Right*: `dev->MapInterrupt()`.
+`16 + dev->ReadConfigByte(PCI_INTERRUPT_LINE)` is right on the X5000 and an accident elsewhere. Call `dev->MapInterrupt()`.
 
-### Printing in the interrupt server
+### Printing in the Interrupt Server
 
-*Wrong*: `printf()` or any DOS call in `card_irq()`. *Why*: they wait, and an interrupt cannot. *Right*: store the values and print them in the task; for debug output use `IExec->DebugPrintF()`.
+`printf()` and every DOS call wait, and an interrupt cannot. Store the values and print them in the task; for debug output use `IExec->DebugPrintF()`.
 
-### Using a stack or global buffer for DMA
+### Using a Stack or Global Buffer for DMA
 
-*Wrong*: passing a local array to the card. *Why*: it shares cache lines with other variables, and its size is not a multiple of anything the card likes. *Right*: `AllocVecTags()` with `MEMF_SHARED` and an alignment of at least one cache line, 64 bytes on the X5000.
+A local array shares cache lines with other variables, and its size is not a multiple of anything the card likes. Use `AllocVecTags()` with `MEMF_SHARED` and an alignment of at least one cache line, 64 bytes on the X5000.
 
 ### Using `CachePreDMA()`
 
-*Wrong*: porting the loop with `CachePreDMA()` from an AmigaOS 3.x driver. *Why*: it is obsolete since exec V50 [AutoDoc: `exec.doc/CachePreDMA`]. *Right*: `StartDMA()`.
+A loop with `CachePreDMA()` from an AmigaOS 3.x driver should not be ported as it is; the function is obsolete since exec V50. Use `StartDMA()`.
 
-### What Linux programmers get wrong
+### What Linux Programmers Get Wrong
 
 `request_irq()` passes a flag for sharing, and here every line is shared without asking. `dma_map_sg()` corresponds to `StartDMA()` plus `GetDMAList()`, but there is no DMA mask: nothing asks whether the card can address the memory. For the 32-bit addresses in `struct DMAEntry` this is no problem for a card with 32-bit DMA.
 
 ## References
 
 - SDK 54.25: `expansion/pci.h`, `interfaces/expansion.h`, `exec/memory.h` (`struct DMAEntry`), `exec/exectags.h`; `expansion.doc`, `exec.doc`
-- [QEMU model of the RTL8139](https://github.com/qemu/qemu/blob/master/hw/net/rtl8139.c): register names, loopback mode and timer [Web]
+- [QEMU model of the RTL8139](https://github.com/qemu/qemu/blob/master/hw/net/rtl8139.c): register names, loopback mode and timer
 - x5000-emu, `docs/os4-pcie.md` §7
-- Live measurements: the program above, lock test with two processes, DMA segment counts, interrupt server list
 
 ## See Also
 
@@ -538,3 +532,10 @@ The first run left the lock or the interrupt server behind. Follow every `return
 - [Exec device skeleton](exec_device_skeleton.md): units, tasks and IORequests
 - [Memory](../03_exec/memory.md): `AllocVecTags()` and memory types
 - [Tasks and scheduling](../03_exec/tasks_and_scheduling.md): signals and priorities
+
+[^find]: `expansion.doc/FindDevice`; the search by class was tried on the emulated X5000.
+[^lock]: `expansion.doc/Lock`, checked with two processes on the emulated X5000. The locks on the Radeon and the ES1370 were tried there too.
+[^physical]: x5000-emu, `docs/os4-pcie.md` §6.5, for BARs without an address. The change was read in the kernels 54.30 and 54.57; with 54.30 `Physical` was equal to `BaseAddress` on the emulated X5000, Pegasos II and Sam460ex. The value for an unassigned BAR was read in the code of 54.30.
+[^server]: `exec.doc/AddIntServer`; the priorities are from the server list of the emulated X5000.
+[^dma]: `exec.doc` under `StartDMA`, `GetDMAList`, `EndDMA` and `CachePreDMA`. The segment count comes from the emulated X5000, where we never saw a buffer in several pieces; the picture follows the autodocs.
+[^run]: Exec 53.89. That version of the program took the bus address from `Physical`; the lines that read it from the register instead were compiled, but the whole program was not run again.

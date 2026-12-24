@@ -1,18 +1,14 @@
 [← Home](../README.md) · [User Interface](README.md)
 
-# ReAction Basics — A Resizable Form, Step by Step
+# ReAction Basics — Windows and Forms Without Coordinates
 
-> **Type**: guide
-> **Applies to**: AmigaOS 4.1 FE; classes V53 and newer. Measured with window.class 54.7 and layout.gadget 54.2; the layout behavior (weights, NULL children, `LM_ADDCHILD`) is the same with 54.14 and 54.8, with other pixel sizes
+<!-- type: guide -->
 
-## Overview
+> **Applies to**: AmigaOS 4.1 FE; classes V53 and newer
 
 A form made with plain Intuition or GadTools gadgets has fixed coordinates. It breaks as soon as the user selects a larger font or drags the size gadget, unless the program computes every coordinate again. ReAction removes the coordinates. The program builds a tree of objects; the tree computes its minimum size, places its members and redraws them.
 
-ReAction is not a layer above Intuition. It is a set of [BOOPSI classes](boopsi_on_ppc.md) on disk (BOOPSI: Basic Object Oriented Programming System for Intuition), and a button from it works in a normal window too. Two classes do the special work:
-
-- **window.class** owns the Intuition window: opens and closes it, reads its messages and gives you one number per event.
-- **layout.gadget** owns other gadgets: asks each for its limits and distributes the space.
+ReAction is not a layer above Intuition. It is a set of [BOOPSI classes](boopsi_on_ppc.md) on disk (BOOPSI: Basic Object Oriented Programming System for Intuition), and a button from it works in a normal window too. Two classes do the special work. **window.class** owns the Intuition window: it opens and closes it, reads its messages and gives you one number per event. **layout.gadget** owns other gadgets: it asks each for its limits and distributes the space.
 
 The classes came with AmigaOS 3.5 and 3.9, and nearly all their functions still exist ([API coverage](../15_references/os3_api_coverage.md)). Source code moves over with interface calls and a new way to open classes. New in AmigaOS 4 are the methods to change a layout in an open window, `GA_HintInfo`, `WM_SNAPSHOT` and several classes; the [class catalog](reaction_class_catalog.md) lists them.
 
@@ -26,7 +22,7 @@ The classes came with AmigaOS 3.5 and 3.9, and nearly all their functions still 
 
 ## Step 1: Open the Classes
 
-`NewObject(NULL, "button.gadget", ...)` finds a class only when its file is loaded. A name that is not loaded gives a NULL object, nothing more `[Live]`. Load with `OpenClass()` (V50):
+`NewObject(NULL, "button.gadget", ...)` finds a class only when its file is loaded. A name that is not loaded gives a NULL object, nothing more. Load with `OpenClass()` (V50):
 
 ```c fragment
 /* Fragment: one class; the complete program is in step 6. */
@@ -41,13 +37,15 @@ struct ClassLibrary *lib =
 | Images | `images/<name>.image` |
 | Others | `<name>.class` without a directory |
 
-These three forms were used in the example `[Live]`. The result is a library base. For classes with functions of their own, such as listbrowser.gadget, get the interface from it with `GetInterface()`. A version that is too high gives NULL `[Live]`.
+The result is a library base, or NULL if you asked for a version that is too high. For classes with functions of their own, such as listbrowser.gadget, get the interface from it with `GetInterface()`.
 
-Two older ways still appear in examples. Linking with `-lauto` opens every class whose base or interface the program mentions. `IWindow->WINDOW_GetClass()` and its relatives return the class pointer, but the autodocs mark these functions as deprecated `[AutoDoc button_gc.doc/BUTTON_GetClass]`.
+Two older ways still appear in examples. Linking with `-lauto` opens every class whose base or interface the program mentions. `IWindow->WINDOW_GetClass()` and its relatives return the class pointer, but the autodocs mark these functions as deprecated.[^open]
 
 ---
 
 ## Step 2: Build the Tree
+
+This is the form that the complete program in step 6 builds:
 
 ```mermaid
 flowchart TD
@@ -73,32 +71,30 @@ A layout has one direction. The default is horizontal; set `LAYOUT_Orientation` 
 | `CHILD_Label` | A label.image in front of the child. The labels of one layout are aligned as a column |
 | `CHILD_NominalSize` | Use the preferred size of the child instead of the smallest |
 
-`[SDK gadgets/layout.h]` `[AutoDoc layout_gc.doc]`
-
-### How the size is computed
+### How the Size Is Computed
 
 1. Before the window opens, the root asks each child for its minimum and maximum with the method `GM_DOMAIN`.
 2. A layout adds the values in its direction and takes the largest across it. Spacing and labels are added.
 3. window.class sets the limits of the window from the result.
 4. At each resize, space above the minimum goes to the children by weight.
 
-The effect, measured with two buttons in a column, the second with weight 0: the window opened with 64 × 105 pixels, which was also its minimum. After it grew by 100 lines, the first button was 122 lines high instead of 22, and the second was still 22 `[Live]`.
+Two buttons in a column show the effect. The second has weight 0. The window opens at its minimum, both buttons 22 lines high. Make it 100 lines higher, and the first button takes all of them:
 
 <img src="assets/layout_weights_extra_space.svg" width="860" alt="Two windows with two buttons each: at the minimum size both buttons are 22 lines high; with 100 more lines the button with weight 100 is 122 lines high and the button with weight 0 is still 22">
 
-*Sizes measured on the emulated X5000 `[Live]`: window.class 54.7, layout.gadget 54.2, button.gadget 53.21. The test made the window 100 pixels wider as well.*
+*The window opened with 64 × 105 pixels and was made 100 pixels wider as well.*[^weights]
 
 So one member of every resizable form needs a weight that can absorb space: a list, a text editor, or an empty space.gadget. If all have weight 0, the space collects at the edge.
 
-### Failures
+### One NULL Kills the Whole Tree
 
-`NewObject()` calls are usually nested. A NULL for `LAYOUT_AddChild` makes the whole layout fail: its result is NULL, and the other children in the tag list, before and after the NULL, are disposed `[Live: layout.gadget 54.2, object count of a private class]`. Do not use or free their pointers after that. You then see only that the form did not open. While developing, create doubtful objects in separate statements and check them.
+`NewObject()` calls are usually nested. A NULL for `LAYOUT_AddChild` makes the whole layout fail: its result is NULL, and the other children in the tag list, before and after the NULL, are disposed. Do not use or free their pointers after that. All you see is that the form did not open. While developing, create doubtful objects in separate statements and check them.[^null]
 
 ---
 
 ## Step 3: Create the Window Object
 
-window.class takes the `WA_` tags of `OpenWindowTags()` and its own `WINDOW_` tags. The object exists without a window: `WM_OPEN` opens it, `WM_CLOSE` closes it, and the gadgets with their contents survive. In the test a window that had been enlarged, closed and opened again came back with its last size `[Live]`.
+window.class takes the `WA_` tags of `OpenWindowTags()` and its own `WINDOW_` tags. The object exists without a window: `WM_OPEN` opens it, `WM_CLOSE` closes it, and the gadgets with their contents survive. So does the size: a window that has been enlarged, closed and opened again comes back as large as it was.
 
 | Tag | Reason |
 |---|---|
@@ -111,9 +107,7 @@ window.class takes the `WA_` tags of `OpenWindowTags()` and its own `WINDOW_` ta
 | `WINDOW_SharedPort` | One message port for several windows |
 | `WINDOW_CopyTitle` | Copies `WA_Title`; must stand before it in the list (V54.15) |
 
-`[SDK classes/window.h]` `[AutoDoc window_cl.doc]`
-
-Two traps in the names. `WA_Width` means the inner width here, as `WA_InnerWidth` does `[AutoDoc window_cl.doc]`. And the gadget numbers 0xFFFB to 0xFFFE are reserved `[AutoDoc window_cl.doc]`; count yours from 1.
+Two traps in the names. `WA_Width` means the inner width here, as `WA_InnerWidth` does. And the gadget numbers 0xFFFB to 0xFFFE are reserved; count yours from 1.[^window]
 
 ---
 
@@ -124,7 +118,7 @@ Two traps in the names. `WA_Width` means the inner width here, as `WA_InnerWidth
 | Event | Program does |
 |---|---|
 | `WMHI_GADGETUP` | `result & WMHI_GADGETMASK` is the `GA_ID` |
-| `WMHI_CLOSEWINDOW` | Leaves the loop. The window is still open `[Live]` |
+| `WMHI_CLOSEWINDOW` | Leaves the loop. The window is still open |
 | `WMHI_ICONIFY` | Calls `WM_ICONIFY`, sets its window pointer to NULL |
 | `WMHI_UNICONIFY` | Calls `WM_OPEN`, stores the new pointer |
 | `WMHI_JUMPSCREEN` | Moves to another screen: close, set the screen, open |
@@ -144,13 +138,13 @@ stateDiagram-v2
     Closed --> [*]: DisposeObject
 ```
 
-*The mask is `WINDOW_SigMask`, measured with an AppPort `[Live]`. `DisposeObject()` also works in the other two states: it closes an open window, as the program below does at its end.*
+*The mask is `WINDOW_SigMask` of a window with an AppPort. `DisposeObject()` also works in the other two states: it closes an open window, as the program below does at its end.*[^mask]
 
-Three details decide whether the loop is correct:
+**Call `WM_HANDLEINPUT` whenever the signal arrives**, also when you expect no event. With `LAYOUT_DeferLayout` the redraw after a resize happens inside this call; [BOOPSI on PowerPC](boopsi_on_ppc.md#which-task-runs-your-method) shows which task does what.
 
-- **Always call it when the signal arrives**, also when you expect no event. With `LAYOUT_DeferLayout` the redraw after a resize happens inside `WM_HANDLEINPUT`; [BOOPSI on PowerPC](boopsi_on_ppc.md#which-task-runs-your-method) has the measurement.
-- **Read `WINDOW_SigMask` again in each round.** While the window was open, it was `0x60000000`, two signals: window port and AppPort. After iconifying it was `0x40000000` `[Live]`. The window port is gone, and its signal may be given to something else.
-- **The gadget is identified by its ID.** If you look at the IDCMP message in a hook, `IAddress` is the root layout, not the button `[AutoDoc layout_gc.doc]`.
+**Read `WINDOW_SigMask` again in each round.** While the window is open, the mask has two signals: window port and AppPort. After iconifying, the window port is gone, and its signal may be given to something else.
+
+**Identify the gadget by its ID.** If you look at the IDCMP message in a hook, `IAddress` is the root layout, not the button.
 
 ---
 
@@ -168,9 +162,9 @@ A list in a listbrowser is an exec `List` that belongs to you. Detach it, change
 
 Between 1 and 3 the gadget cannot draw. For long computations build new nodes first and detach only for the insertion.
 
-### Adding members to an open window
+### Adding Members to an Open Window
 
-`LAYOUT_AddChild` with `SetGadgetAttrs()` on an open window can deadlock; the autodoc says so and offers methods instead (V53) `[AutoDoc layout_gc.doc]`:
+`LAYOUT_AddChild` with `SetGadgetAttrs()` on an open window can deadlock. The autodoc says so and offers methods instead (V53):[^addchild]
 
 ```c fragment
 /* Fragment: root, win_obj, win and new_button come from the program. */
@@ -178,7 +172,7 @@ IIntuition->IDoMethod(root, LM_ADDCHILD, win, new_button, NULL);
 IIntuition->IDoMethod(win_obj, WM_RETHINK);
 ```
 
-`LM_ADDCHILD` alone changed no size and no limit. `WM_RETHINK` then computed new limits and enlarged the window from 164 to 210 pixels, the width of the new button. After `LM_REMOVECHILD` and `WM_RETHINK` the minimum went back to 64, but the window stayed at 210: it grows by itself, it does not shrink `[Live]`. `LM_REMOVECHILD` also disposes the object, so forget its pointer.
+You need both calls. `LM_ADDCHILD` alone changes no size and no limit; `WM_RETHINK` then computes new limits and enlarges the window if the new member needs it. The way back is not symmetrical. After `LM_REMOVECHILD` and `WM_RETHINK` the minimum shrinks, but the window stays as large as it is. `LM_REMOVECHILD` also disposes the object, so forget its pointer.
 
 ---
 
@@ -441,14 +435,13 @@ int main(void)
 }
 ```
 
-The program was run with injected mouse and key events `[Live]`:
+Try it like this:[^program]
 
-1. The window opened with 284 × 267 pixels, equal to its minimum.
-2. Click into the name field, `abc`, click on Add. Output: `add abc 80 TCP`.
-3. The window was enlarged by 120 × 80. The list grew from 270 × 112 to 390 × 192, and the name field kept its height of 22.
-4. Click on the row: Remove became active. Click on Remove: the list was empty and the button disabled again.
-5. In a second run without the mouse: `n` activated the name field, a text and Return left it, and `a` pressed Add. The underscore in the label and button texts is all that this needs.
-6. Click on the iconify button: `win` was NULL. Ctrl-C ended the program from the iconified state.
+1. The window opens at its minimum size. Click into the name field, type `abc`, click on Add. The program prints `add abc 80 TCP`.
+2. Enlarge the window. The list grows, and the name field keeps its height.
+3. Click on the row: Remove becomes active. Click on Remove: the list is empty and the button disabled again.
+4. Leave the mouse alone: `n` activates the name field, a text and Return leave it, and `a` presses Add. The underscore in the label and button texts is all that this needs.
+5. Click on the iconify button: `win` is NULL now. Ctrl-C ends the program from the iconified state.
 
 ---
 
@@ -466,11 +459,11 @@ The program was run with injected mouse and key events `[Live]`:
 
 ## Pitfalls
 
-### The form opens on your system only
+### The Form Opens on Your System Only
 
 A class failed to open, and all you get is a NULL window object. Report the class name, as `open_classes()` does. Do not ask for a higher version than you need.
 
-### SetGadgetAttrs() with a stale window pointer
+### SetGadgetAttrs() With a Stale Window Pointer
 
 ```c fragment
 /* Fragment: wrong. After WM_ICONIFY the window does not exist. */
@@ -481,27 +474,27 @@ IIntuition->RefreshSetGadgetAttrs((struct Gadget *)list, win, NULL,
 
 Set `win` to NULL when the window closes. The same call with NULL is correct for a closed window.
 
-### Disposing twice
+### Disposing Twice
 
-The window object owns the layout, the layout owns its children. `DisposeObject(win_obj)` frees them all. Only when `NewObject()` for the window itself fails do you still own the root layout: window.class gives up before it reads `WINDOW_Layout` `[RE: window.class 54.7, OM_NEW at 0x01001A20]`. Lists, column information and icons stay with the program unless the autodoc says otherwise. The listbrowser example frees its rows **after** the object, because the gadget refers to them.
+The window object owns the layout, the layout owns its children. `DisposeObject(win_obj)` frees them all. Only when `NewObject()` for the window itself fails do you still own the root layout: window.class gives up before it reads `WINDOW_Layout`.[^dispose] Lists, column information and icons stay with the program unless the autodoc says otherwise. The listbrowser example frees its rows **after** the object, because the gadget refers to them.
 
-### GADGETUP that never comes
+### GADGETUP That Never Comes
 
-If the user leaves a string gadget with Tab, no `IDCMP_GADGETUP` arrives for it `[AutoDoc layout_gc.doc]`. A program that copies each field when its event arrives misses such changes. Read all fields when you need them, as `add_row()` does. If you need the event itself, take the notification of layout.gadget (`IDCMP_IDCMPUPDATE` or a model object): it carries `GA_ID`, `LAYOUT_RelVerify`, `LAYOUT_RelCode` and, for Tab, `LAYOUT_TabVerify` TRUE `[AutoDoc layout_gc.doc]`.
+If the user leaves a string gadget with Tab, no `IDCMP_GADGETUP` arrives for it. A program that copies each field when its event arrives misses such changes. Read all fields when you need them, as `add_row()` does. If you need the event itself, take the notification of layout.gadget (`IDCMP_IDCMPUPDATE` or a model object): it carries `GA_ID`, `LAYOUT_RelVerify`, `LAYOUT_RelCode` and, for Tab, `LAYOUT_TabVerify` TRUE.[^tab]
 
-### Blocking the loop
+### Blocking the Loop
 
-While your code works for a second, the window can be resized, but its contents are not adapted, and buttons collect clicks. Move long work to a [process](../05_dos/processes.md), or set `WA_BusyPointer`, which in window.class also blocks input `[AutoDoc window_cl.doc]`.
+While your code works for a second, the window can be resized, but its contents are not adapted, and buttons collect clicks. Move long work to a [process](../05_dos/processes.md), or set `WA_BusyPointer`, which in window.class also blocks input.
 
-### What a 3.x programmer will get wrong
+### What a 3.x Programmer Will Get Wrong
 
 - `DoMethod()` from amiga.lib: the call is `IIntuition->IDoMethod()`. `amiga_lib.doc` still describes the old functions; new code does not need them.
-- `WINDOW_HintInfo` arrays: replaced by `GA_HintInfo` in the gadget `[AutoDoc window_cl.doc]`.
-- `LAYOUT_LabelImage`: exists, has no effect `[AutoDoc layout_gc.doc]`.
+- `WINDOW_HintInfo` arrays: replaced by `GA_HintInfo` in the gadget.
+- `LAYOUT_LabelImage`: exists, has no effect.
 
-### What a Qt or GTK programmer will get wrong
+### What a Qt or GTK Programmer Will Get Wrong
 
-There are no signals and slots between widgets, no main loop object and no automatic thread hand-over. The loop is yours, and events are numbers. Call methods only from the task that opened the window: window.class runs its code in the caller's task and documents no locking `[AutoDoc window_cl.doc]` `[Inferred: no locking documented]`.
+There are no signals and slots between widgets, no main loop object and no automatic thread hand-over. The loop is yours, and events are numbers. Call methods only from the task that opened the window: window.class runs its code in the caller's task and documents no locking.
 
 ---
 
@@ -518,3 +511,13 @@ There are no signals and slots between widgets, no main loop object and no autom
 - [Intuition in AmigaOS 4](intuition_os4.md)
 - [Menus, Requesters and Icons](menus_requesters_icons.md)
 - [application.library](application_library.md)
+
+[^open]: Names, NULL results and versions were tried on the emulated X5000; the deprecation is in `button_gc.doc/BUTTON_GetClass`.
+[^weights]: Emulated X5000, window.class 54.7, layout.gadget 54.2, button.gadget 53.21. The first button went from 22 to 122 lines, the second stayed at 22. With window.class 54.14 and layout.gadget 54.8 the weights, NULL children and `LM_ADDCHILD` behave the same, with other pixel sizes. The tags of the table are from `gadgets/layout.h` and `layout_gc.doc`.
+[^null]: Tested with layout.gadget 54.2 by counting the objects of a private class.
+[^window]: `classes/window.h` and `window_cl.doc`, which has both traps and the blocking by `WA_BusyPointer`.
+[^mask]: Read on the emulated X5000 with window.class 54.7. The content of `IAddress` is documented in `layout_gc.doc`.
+[^addchild]: Documented in `layout_gc.doc`. In our test on the emulated X5000 `WM_RETHINK` enlarged the window from 164 to 210 pixels, the width of the new button. After the removal the minimum went back to 64, and the window stayed at 210.
+[^program]: These steps were run on the emulated X5000 with injected mouse and key events. The window opened with 284 × 267 pixels. Enlarged by 120 × 80, its list grew from 270 × 112 to 390 × 192, and the name field stayed at a height of 22.
+[^dispose]: Disassembly of window.class 54.7, `OM_NEW` at 0x01001A20.
+[^tab]: Documented in `layout_gc.doc`.

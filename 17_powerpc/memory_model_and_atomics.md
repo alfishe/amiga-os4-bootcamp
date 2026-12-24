@@ -1,15 +1,14 @@
 [← Home](../README.md) · [PowerPC](README.md)
 
-# Memory Order and Atomic Operations — Barriers, lwarx/stwcx., Device Registers
+# Memory Order and Atomic Operations — Shared Counters, Barriers, Device Registers
 
-> **Type**: concept
-> **Applies to**: AmigaOS 4.1 FE on all PowerPC models; kernels of exec 54.30 and 54.57 disassembled, 53.89 where named; programs run with exec 54.30 on the emulated AmigaOne X5000, the counter example also on the emulated Pegasos II, Sam460ex and a Classic system
+<!-- type: concept -->
 
-## Overview
+> **Applies to**: AmigaOS 4.1 FE on all PowerPC models; differences between the kernels of exec 53.89, 54.30 and 54.57 are marked
 
-Two tasks added 1 to the same counter, 3,000,000 times each. The counter ended at 4,474,230 instead of 6,000,000 `[Live]` exec 54.30. There was one CPU core and no second bus master. Each increment is a load, an addition and a store, and a task switch between the load and the store lets one task write back a stale value. A second counter in the same loop, updated with the instruction pair `lwarx` and `stwcx.`, ended at exactly 6,000,000.
+Two tasks add 1 to the same counter, 3,000,000 times each, and the counter ends at 4,474,230. This happens with one CPU core and no other device that writes to memory. Each increment is a load, an addition and a store, and a task switch between the load and the store lets one task write back a stale value. A second counter in the same loop, updated with the instruction pair `lwarx` and `stwcx.`, ends at exactly 6,000,000.[^counter]
 
-One lost update and its cure, step by step:
+One lost update and its cure, step by step, with 5, 6 and 7 as example values:
 
 ```mermaid
 sequenceDiagram
@@ -40,22 +39,15 @@ sequenceDiagram
     A->>M: stwcx. 7, stored
 ```
 
-*The values 5, 6 and 7 are examples, not a measurement. How the kernel drops the reservation is described under [What Happens at a Task Switch](#what-happens-at-a-task-switch).*
+This is a problem of **atomicity**: nobody may come between the load and the store. Besides `lwarx`/`stwcx.`, a mutex, `Forbid()` or `Disable()` solve it.
 
-That is one of two separate problems, and they need different tools:
-
-- **Atomicity**: nobody may come between the load and the store. Tools: `lwarx`/`stwcx.`, a mutex, `Forbid()`, `Disable()`.
-- **Order**: others may see your memory accesses in an order different from that of the program. The PowerPC architecture allows this for ordinary memory. Tools: the barriers `sync`, `lwsync`, `eieio`.
-
-A program on AmigaOS 4 meets the second problem mostly at devices. ExecSG schedules on one core only, and a core always sees its own accesses in program order. A graphics card, a DMA engine and a register block do not share this view. This article gives the rules, shows which barriers the kernel itself uses, and says which one you need.
-
-**Bit numbers.** PowerPC manuals count bits from the most significant end. This article avoids bit numbers and gives values.
+The second problem is harder to see. It is one of **order**: others may see your memory accesses in an order different from that of the program, and the PowerPC architecture allows this for ordinary memory. The tools against it are the barriers `sync`, `lwsync` and `eieio`. ExecSG schedules on one core only, and a core always sees its own accesses in program order, so tasks do not notice. A graphics card, a DMA engine and a register block do.
 
 ---
 
 ## What the CPU May Reorder
 
-Freescale's manuals call loads and stores *weakly ordered*. Four orders hold without any barrier `[Manual]` (e5500 Core Reference Manual Rev. 4, §5.5.5.1; EREF 2.0, §6.4.8.2):
+Freescale's manuals call loads and stores *weakly ordered*. Four orders hold without any barrier:[^order]
 
 1. Accesses to overlapping addresses keep their order. Your own code reads what it wrote.
 2. An access that depends on the data of an earlier load waits for that load. `node = list->head; x = node->value;` is safe.
@@ -95,13 +87,11 @@ sequenceDiagram
     M-->>D: length and owner new
 ```
 
-*A permitted order, not an observed one `[Inferred]` from the rules above; the card is imaginary. If the descriptor lies in cached memory, the card also needs a write-back before the `sync`, see [Caches and DMA](caches_and_dma.md#descriptors-in-memory).*
-
-`volatile` does not help. It binds the compiler, not the CPU.
+The upper half shows an order that the rules permit, not one that we observed. If the descriptor lies in cached memory, the card also needs a write-back before the `sync`, see [Caches and DMA](caches_and_dma.md#descriptors-in-memory). `volatile` does not help. It binds the compiler, not the CPU.
 
 ### Memory Attributes
 
-Each page carries five attribute bits, named WIMGE after their letters. Three of them decide about order:
+Whether rule 3 applies depends on the page. Each page carries five attribute bits, named WIMGE after their letters. Three of them decide about order; the other two are W (write-through) and E (little-endian page):
 
 | Bit | Name | Effect on order |
 |---|---|---|
@@ -109,9 +99,7 @@ Each page carries five attribute bits, named WIMGE after their letters. Three of
 | G | guarded | no speculative loads; together with I, loads stay in order and stores stay in order |
 | M | memory coherence required | accesses are made visible to other caching masters |
 
-The remaining two are W (write-through) and E (little-endian page). `[Manual]` (EREF 2.0, §6.4)
-
-The page table marks heap memory with none of them, on the emulated X5000, Pegasos II, Sam460ex and Classic alike `[Live]`. On the X5000 PCI memory differs: it depends on the kind of BAR (base address register) `[Live]`: memory that a card declares as prefetchable, such as video memory, gets I and M; other memory, where the registers usually are, gets I, M and G ([PCI Express](../01_hardware/pcie.md)). So rule 3 covers ordinary card registers and **does not cover video memory**. A command queue that lies in video memory needs a barrier between its stores and before the register write that starts it `[Inferred]`.
+Heap memory has none of them. PCI memory on the X5000 depends on the kind of BAR (base address register): memory that a card declares as prefetchable, such as video memory, gets I and M; other memory, where the registers usually are, gets I, M and G ([PCI Express](../01_hardware/pcie.md)). So rule 3 covers ordinary card registers and **does not cover video memory**. We conclude that a command queue in video memory needs a barrier between its stores and before the register write that starts it.[^wimge]
 
 ---
 
@@ -125,13 +113,15 @@ The page table marks heap memory with none of them, on the emulated X5000, Pegas
 | `lwsync` | cacheable memory only; all pairs except store followed by load | 0x7C2004AC | locks, publishing data to another core |
 | `isync` | no memory access as such: discards prefetched instructions, so everything after it is executed anew | 0x4C00012C | after a lock, after changed code or changed MMU state |
 
-`[Manual]` (EREF 2.0, Table 4-41 and §6.4.8.3; e5500 Core Reference Manual Rev. 4, §5.5.5.2)
+Two of these need care when a program shall run on more than one machine.[^barriers]
 
-**`eieio` has two meanings.** The mnemonic without an operand gives 0x7C0006AC. On a classic core (G3, G4) that is `eieio`. On a Book E core the same bits mean `mbar 0`, the stronger barrier; the equivalent of the old `eieio` there is `mbar 1` `[Manual]` (EREF 2.0, Table 4-41). Code with `eieio` is therefore right on both, and a Book E core merely does more than was asked for.
+**`eieio` has two meanings.** The mnemonic without an operand gives 0x7C0006AC. On a classic core (G3, G4) that is `eieio`. On a Book E core the same bits mean `mbar 0`, the stronger barrier; the equivalent of the old `eieio` there is `mbar 1`. Code with `eieio` is therefore right on both, and a Book E core merely does more than was asked for.
 
-**`lwsync` is not universal.** EREF says that some older implementations do not provide it and may raise an illegal instruction exception `[Manual]` (EREF 2.0, §5, `sync`). The e500 core is one of them: Linux had to replace `lwsync` there because it generates an illegal instruction exception `[Web]` [1]. The CPU of the A1222 contains e500v2 cores, see [Hardware Platforms](../00_overview/hardware_platforms.md). For all other 32-bit cores Linux emits a full `sync` in its place `[Web]` [2]. An application that shall run on every OS 4 machine uses `sync`.
+**`lwsync` is not universal.** Some older implementations do not provide it and may raise an illegal instruction exception. The e500 core is one of them, and Linux had to replace `lwsync` there for that reason. The A1222 contains e500v2 cores, see [Hardware Platforms](../00_overview/hardware_platforms.md). For all other 32-bit cores Linux emits a full `sync` in its place. An application that shall run on every OS 4 machine uses `sync`.
 
 ### Which One Between Which Accesses
+
+Find the kind of memory in the head of the table and the pair of accesses at the left. `sync` stands for "`mbar 0` or `sync`":[^pairs]
 
 | First → second | Both in I+G memory | Both in I memory without G (video memory on the X5000) | Both in normal cached memory | One of each |
 |---|---|---|---|---|
@@ -140,11 +130,11 @@ The page table marks heap memory with none of them, on the emulated X5000, Pegas
 | store → load | `eieio` | `sync` | `sync` | `sync` |
 | load → store | in order (Freescale) | in order (Freescale) | in order (Freescale) | in order (Freescale) |
 
-`[Manual]` (EREF 2.0, Table 6-3; `sync` stands for "`mbar 0` or `sync`"). The guarantee in the last line is not part of the general architecture. Code that also runs on G3, G4 or 440 places a barrier there too. The PA6T of the X1000 is the exception in the other direction: its makers describe a "strongly ordered memory model" `[Web]` [3]. An error in the order of accesses may therefore stay hidden on an X1000 `[Inferred]`.
+The guarantee in the last line is not part of the general architecture, so code that also runs on G3, G4 or 440 places a barrier there too. The PA6T of the X1000 is the exception in the other direction: its makers describe a "strongly ordered memory model". An error in the order of accesses may therefore stay hidden on an X1000.
 
 ---
 
-## lwarx and stwcx.
+## `lwarx` and `stwcx.`
 
 `lwarx` loads a word and puts a *reservation* on it. `stwcx.` stores only if the reservation still exists, and reports the outcome in condition register field 0. If it was lost, the code starts again.
 
@@ -158,21 +148,19 @@ stateDiagram-v2
     Reserved --> Free: reservation lost
 ```
 
-The reservation is lost through a `stwcx.` of another task or to another address, through a write of another master into the granule if the page has the attribute M, and possibly through an asynchronous interrupt. A new `lwarx` in the state Reserved moves the reservation to the new address `[Manual]` (sections below).
+A new `lwarx` in the state Reserved moves the reservation to the new address. The reservation is lost through a `stwcx.` of another task or to another address, through a write of another master, and possibly through an asynchronous interrupt. It can vanish without a reason that you can see, so the loop around the pair is not optional, and there is no promise of fairness.[^reservation]
 
-Properties that matter `[Manual]` (EREF 2.0, §4.6.1.16; e5500 Core Reference Manual Rev. 4, §3.4.9 and Table 3-35):
+There is **one reservation per core**. A second `lwarx` replaces it, and two pairs cannot be nested. The reservation covers a granule, not a word: 64 bytes on the e5500. A store of another core to a neighboring word destroys it, so give a contended lock a granule of its own. The word itself must be aligned to 4 bytes, or an alignment exception follows. In write-through memory the pair raises a data storage exception on the e5500.
 
-- **One reservation per core.** A second `lwarx` replaces it. Two pairs cannot be nested.
-- **A granule, not a word, is reserved.** It has 64 bytes on the e5500. A store of another core to a neighboring word destroys the reservation. Give a contended lock a granule of its own.
-- **Other masters count only if the page has the M attribute.** The e5500 watches stores of others for a reservation only in memory marked coherent. The heap of the X5000 is not marked so (see above). A DMA write into heap memory therefore need not cancel a reservation: `lwarx`/`stwcx.` protects against other tasks and interrupts there, not against a device `[Inferred]`.
-- **`stwcx.` clears any reservation**, also one that belongs to another address. A `stwcx.` after a `stwcx.` failed in a test, and so did one to a different cache line `[Live]` exec 54.30, emulated core. For a different address EREF leaves open whether the store happens. The e5500 manual lets it succeed if both addresses lie in the same 64-byte granule; the emulator refused that too `[Live]`. Do not rely on either outcome.
-- **The word must be aligned to 4 bytes**, or an alignment exception follows. In write-through memory the pair raises a data storage exception on the e5500.
-- **A reservation can vanish without a reason that you can see.** The loop is not optional, and there is no promise of fairness.
-- **The A-B-A problem does not exist.** The reservation watches for stores, not for values, unlike a compare-and-swap instruction. Between tasks the `stwcx.` in the switch code, described next, has the same effect. For stores of other masters the limit of the M attribute applies.
+Other masters count only if the page has the M attribute, and the heap of the X5000 has not. A DMA write into heap memory therefore need not cancel a reservation. `lwarx`/`stwcx.` protects against other tasks and interrupts there, but, as we read the manuals, not against a device.
+
+`stwcx.` clears any reservation, also one that belongs to another address. Whether the store to that other address happens is a trap for people who test: EREF leaves it open, the e5500 manual lets it succeed if both addresses lie in the same 64-byte granule, and the emulator refuses even that. Do not rely on either outcome.
+
+If you know compare-and-swap from other processors, you will look for the A-B-A problem. It does not exist here, because the reservation watches for stores, not for values. Between tasks the `stwcx.` in the switch code, described next, has the same effect. For stores of other masters the limit of the M attribute applies.
 
 ### What Happens at a Task Switch
 
-A task may be stopped between `lwarx` and `stwcx.`. If the next task executed its own `lwarx`, and the first one came back in time, its `stwcx.` would find a valid reservation that is not its own. The manual therefore obliges the system to execute a dummy `stwcx.` at a context switch `[Manual]` (EREF 2.0, §4.6.1.16.1). ExecSG does it:
+A task may be stopped between `lwarx` and `stwcx.`. If the next task executed its own `lwarx`, and the first one came back in time, its `stwcx.` would find a valid reservation that is not its own. The manual therefore obliges the system to execute a dummy `stwcx.` at a context switch. ExecSG does it:[^switch]
 
 ```asm
 /* X5000 kernel 54.30, 0x01007130, in the code that loads a task's registers */
@@ -181,7 +169,7 @@ A task may be stopped between `lwarx` and `stwcx.`. If the next task executed it
         stwcx.  r6,0,r6              /* drop whatever is reserved           */
 ```
 
-`[RE]` exec 54.30 at 0x01007138 and 54.57 at 0x010073E8 (X5000). The kernels for A1, Sam460, X1000 and Classic contain the same instruction in their switch code. `lwarx` loops are thus safe in user programs and need neither `Forbid()` nor supervisor mode.
+`lwarx` loops are thus safe in user programs and need neither `Forbid()` nor supervisor mode.
 
 ---
 
@@ -189,7 +177,7 @@ A task may be stopped between `lwarx` and `stwcx.`. If the next task executed it
 
 ### Mutexes
 
-In exec 53.89 `MutexObtain()` and `MutexRelease()` changed the lock word with `lwarx`/`stwcx.`, but no barrier followed; the other fields were changed with plain loads and stores under `Forbid()`. From 54.30 on both use small atomic functions with barriers `[RE]` (X5000: 53.89 at 0x0103CA64 and 0x0103CBA0, 54.30 at 0x010595B4 and 0x010596F0). This is the test-and-set of the stock X5000 kernel, 54.30 on the left and 54.57 on the right:
+The mutex of exec 53.89 worked without a barrier. `MutexObtain()` and `MutexRelease()` changed the lock word with `lwarx`/`stwcx.`, and the other fields with plain loads and stores under `Forbid()`. From 54.30 on both use small atomic functions with barriers. This is the test-and-set of the stock X5000 kernel, 54.30 on the left and 54.57 on the right:[^mutex]
 
 ```asm
 1:      lwarx   r5,0,r3              1:      lwarx   r5,0,r3
@@ -200,7 +188,7 @@ In exec 53.89 `MutexObtain()` and `MutexRelease()` changed the lock word with `l
         isync                                isync
 ```
 
-The primitives of 54.30 are at 0x01011208–0x01011308, those of 54.57 at 0x01013F08–0x01014060.
+The numbers of instructions show the same development on every machine:[^counts]
 
 | Kernel, all machines | `lwarx` instructions | Barrier behind them | `lwsync` instructions |
 |---|---|---|---|
@@ -208,13 +196,13 @@ The primitives of 54.30 are at 0x01011208–0x01011308, those of 54.57 at 0x0101
 | 54.30 | 9 | `sync; isync` | 0 |
 | 54.57 | 10 | `lwsync; isync` | 11 |
 
-In 54.30 one function, an atomic decrement, has the `sync` in front of the loop and nothing behind it. In 54.57 one of the ten pairs only drops a reservation and has no barrier. 54.57 adds a compare-and-swap, and a store with a barrier behind it. `[RE]`: instruction counts of the stock kernels for A1, Pegasos II, Classic, Sam440, Sam460, X1000 and X5000. The A1222 kernel was not available.
+So Update 3 moved to the barrier that the manual recommends for locks, also on the 440 and on Classic boards. As these kernels boot there, `lwsync` cannot be an illegal instruction on those cores. This says nothing about the e500v2.
 
-So Update 3 moved to the barrier that the manual recommends for locks, on every machine, also on the 440 and on Classic boards. As these kernels boot there, `lwsync` cannot be an illegal instruction on those cores `[Inferred]`. This says nothing about the e500v2.
-
-**Is a mutex enough to protect data?** In 54.x, when you take it, the barrier comes after the lock has been won and before your first access. When you give it back, `MutexRelease()` first decrements the nesting count atomically, and the barrier of *that* operation separates your last store from the store that opens the lock `[RE]` exec 54.30 at 0x010596F0. Both directions are covered. You need no barrier of your own. In 53.89 there is none, and with one core none is needed.
+**Is a mutex enough to protect data?** Yes. In 54.x, when you take it, the barrier comes after the lock has been won and before your first access. When you give it back, `MutexRelease()` first decrements the nesting count atomically, and the barrier of *that* operation separates your last store from the store that opens the lock. You need no barrier of your own. In 53.89 there is none, and with one core none is needed.
 
 ### Semaphores, Forbid, Signal
+
+The other locks never got a barrier:[^locks]
 
 | Function | Barrier | Protected by |
 |---|---|---|
@@ -224,19 +212,19 @@ So Update 3 moved to the barrier that the manual recommends for locks, on every 
 | `Signal()` | **none** | `Disable()` |
 | `Disable()` | none of its own: `mtmsr`, `isync`. The `Supervisor()` call around it executes `msync` before and after it changes the machine state register | interrupt enable bit of the CPU |
 
-`[RE]` exec 54.30 and 54.57, X5000
-
-This is correct as long as one core runs all tasks: a core sees its own stores in order, and an interrupt sees the state of the core it interrupts. It also means that `Forbid()` is no barrier. **Do not use a semaphore as a way to order accesses to a device.** With a second core the whole table would have to change. See [Synchronization](../03_exec/synchronization.md) for the use and the cost of the locks.
+This is correct as long as one core runs all tasks: a core sees its own stores in order, and an interrupt sees the state of the core it interrupts. With a second core the whole table would have to change. It also means that `Forbid()` is no barrier, and a semaphore neither. **Do not use them to order accesses to a device.** See [Synchronization](../03_exec/synchronization.md) for the use and the cost of the locks.
 
 ### Is There a Public Atomic Function?
 
-No. Neither the headers of SDK 54.25 nor `exec.doc` contain an atomic add, exchange or barrier `[SDK]` `interfaces/exec.h`. The primitives of the kernel are internal. Write them as inline assembly, as below, or use the built-ins of GCC. The second way has a trap. GCC 11 for AmigaOS turns `__atomic_store_n(p, 1, __ATOMIC_RELEASE)` and `__sync_lock_release()` into code with `lwsync`, also **without any `-mcpu` option**. Of the settings none, `e5500`, `440`, `7450` and `8540`, only the last one, an e500 core, produced `sync`; `__sync_synchronize()` gave `sync` with all of them (output of the compiler, not run).
+No. The SDK offers no atomic add, exchange or barrier; the primitives of the kernel are internal. Write them as inline assembly, as below, or use the built-ins of GCC.
+
+The second way has a trap. GCC 11 for AmigaOS turns `__atomic_store_n(p, 1, __ATOMIC_RELEASE)` and `__sync_lock_release()` into code with `lwsync`, also **without any `-mcpu` option**. Of the settings none, `e5500`, `440`, `7450` and `8540`, only the last one, an e500 core, produced `sync`; `__sync_synchronize()` gave `sync` with all of them.[^gcc]
 
 ---
 
 ## Device Registers
 
-The HAL (hardware abstraction layer) of each kernel contains functions that read and write one register, plain and byte-reversed. The authors chose different sequences:
+The HAL (hardware abstraction layer) of each kernel contains functions that read and write one register, plain and byte-reversed. The authors chose different sequences:[^hal]
 
 | Kernel 54.57 | Load | Store |
 |---|---|---|
@@ -244,28 +232,23 @@ The HAL (hardware abstraction layer) of each kernel contains functions that read
 | X1000 | `sync; lwbrx` | `stwbrx; eieio` |
 | A1 | `lwbrx; sync` | `stwbrx; sync` |
 
-`[RE]`: X5000 at 0x01004094–0x01004130, X1000 at 0x01007508 and 0x0100752C, A1 at 0x01006C60–0x01006CA4
-
 On the X5000 the `msync` *before* each access orders it after everything that the program did earlier, including stores to normal memory. That is the pattern to copy in a driver: `sync` before a store that starts something.
 
-The e5500 has a switch that keeps all I+G accesses in order, `HID0[CIGLSO]`, and the manual recommends that drivers have it set at boot `[Manual]` (e5500 Core Reference Manual Rev. 4, §5.5.5.2.1). The X5000 kernels 53.89, 54.30 and 54.57 contain no instruction that writes HID0 `[RE]`. Whether the firmware of a board sets the bit is not known here. Do not count on it. It would not cover video memory anyway, which is not guarded.
+You may read about a switch of the e5500 that keeps all I+G accesses in order, `HID0[CIGLSO]`; the manual recommends that drivers have it set at boot. The X5000 kernels do not write HID0, and whether the firmware of a board sets the bit is not known here. Do not count on it. It would not cover video memory anyway, which is not guarded.[^ciglso]
 
 ### Byte Order
 
-The CPU is big-endian, PCI devices are little-endian. A plain `lwz` of the bytes 11 22 33 44 gave 0x11223344, `lwbrx` gave 0x44332211 `[Live]`. The byte-reversed instructions `lwbrx`, `lhbrx`, `stwbrx` and `sthbrx` load or store and swap in one step, without touching memory twice. Two rules avoid most errors:
+The CPU is big-endian, PCI devices are little-endian. A plain `lwz` of the bytes 11 22 33 44 gives 0x11223344, `lwbrx` gives 0x44332211. The byte-reversed instructions `lwbrx`, `lhbrx`, `stwbrx` and `sthbrx` load or store and swap in one step, without touching memory twice.[^byteorder]
 
-- Swap **registers and descriptors**, never a stream of bytes. A network frame has no byte order, its descriptor has.
-- Do not use `*reg = swap(*reg | bit)` twice in a row on a register that clears itself on reading.
+Swap **registers and descriptors**, never a stream of bytes: a network frame has no byte order, its descriptor has. And do not use `*reg = swap(*reg | bit)` twice in a row on a register that clears itself on reading.
 
-The architecture knows little-endian *pages* (the E bit). The OS 4 attribute flags `MEMATTRF_…` have no name for it `[SDK]` `exec/memory.h`, so a mapping of this kind cannot be requested.
-
-Ready-made access functions with the right barriers are in [PCI Drivers](../14_driver_development/pci_drivers.md).
+The architecture knows little-endian *pages* (the E bit), but the OS 4 attribute flags `MEMATTRF_…` have no name for it, so a mapping of this kind cannot be requested. Ready-made access functions with the right barriers are in [PCI Drivers](../14_driver_development/pci_drivers.md).
 
 ---
 
 ## Example: Two Counters, Two Tasks
 
-This is the program from the overview. It was run in the emulator with exec 54.30 and printed `expected 6000000, atomic 6000000, plain 4474230`. The number of lost updates varies. On the emulated Pegasos II, Sam460ex and Classic system the atomic counter was right too; the plain counter lost about half of its updates on the first two and, in a single run, none on Classic `[Live]`. A run without a loss proves nothing.
+This is the program from the opening. It printed `expected 6000000, atomic 6000000, plain 4474230` on the emulated X5000. The number of lost updates varies: on two other machines the plain counter lost about half, and on a Classic system, in a single run, none at all. The atomic counter was right everywhere. A run without a loss proves nothing.[^runs]
 
 ```c
 #include <exec/exec.h>
@@ -385,34 +368,34 @@ Details worth copying:
 | Commands in video memory, then a register | `sync` between them | |
 | Changed instructions | [CacheClearE()](caches_and_dma.md) | `isync` alone |
 
-For video memory on the X5000, which has I but not G, EREF lists only `sync` and `mbar 0` as sufficient. An assembled `eieio` is `mbar 0` on that core, so existing drivers are right there.
+For video memory on the X5000, which has I but not G, only `sync` and `mbar 0` are listed as sufficient. An assembled `eieio` is `mbar 0` on that core, so existing drivers are right there.
 
 ---
 
 ## Pitfalls
 
-### Unlocking with a plain store
+### Unlocking With a Plain Store
 
 ```c fragment
 data->value = 5;
 lock = 0;               /* wrong: no barrier before the store that opens */
 ```
 
-It is a fragment, and wrong. The store to `lock` may become visible first, and a second observer then reads the old `value`. On one core nothing happens, which is why the error survives testing. **Right**: a barrier before the unlocking store, as in `Publish()`, or a mutex.
+It is a fragment, and wrong. The store to `lock` may become visible first, and a second observer then reads the old `value`. On one core nothing happens, which is why the error survives testing. Put a barrier before the unlocking store, as in `Publish()`, or use a mutex.
 
-### An atomic loop with work in it
+### An Atomic Loop With Work in It
 
 A function call, a `printf()` or a second `lwarx` between `lwarx` and `stwcx.` can lose the reservation in every round, and the loop never ends. Keep the two apart by a few register instructions. If the new value needs real computation, load it, compute, and use a compare-and-swap at the end.
 
-### Locks packed into one cache line
+### Locks Packed Into One Cache Line
 
-Two unrelated lock words in the same 64 bytes share a reservation granule. With a second core, a write to one makes `stwcx.` on the other fail. With the one core that ExecSG uses, it costs nothing between tasks. A DMA buffer in the same line causes retries only where the page has the M attribute, which the heap of the X5000 has not `[Inferred]`; there the shared line is a cache problem instead, see [Caches and DMA](caches_and_dma.md#whole-lines-only). Align with `AVT_Alignment` and the value of `GCIT_CacheLineSize`.
+Two unrelated lock words in the same 64 bytes share a reservation granule. With a second core, a write to one makes `stwcx.` on the other fail. With the one core that ExecSG uses, it costs nothing between tasks. A DMA buffer in the same line causes retries only where the page has the M attribute, which the heap of the X5000 has not; there the shared line is a cache problem instead, see [Caches and DMA](caches_and_dma.md#whole-lines-only). Align with `AVT_Alignment` and the value of `GCIT_CacheLineSize`.
 
-### lwsync taken from a book
+### `lwsync` Taken From a Book
 
-The program works on an X5000 and dies with an illegal instruction on a core of the e500 family. The built-ins of the compiler give the same result without a warning. **Right**: `sync`, or a separate build with `-mcpu=8540`.
+The program works on an X5000 and dies with an illegal instruction on a core of the e500 family. The built-ins of the compiler give the same result without a warning. Use `sync`, or a separate build with `-mcpu=8540`.
 
-### A barrier in place of a cache flush
+### A Barrier in Place of a Cache Flush
 
 `sync` waits until earlier accesses are *performed*. For cached memory this may mean "in the data cache". A device that does not look into the caches still reads old bytes. See [Caches and DMA](caches_and_dma.md).
 
@@ -420,32 +403,27 @@ The program works on an X5000 and dies with an illegal instruction on a core of 
 
 ## What a 3.x or Linux Programmer Will Get Wrong
 
-- **From 68k:** `addq.l #1,(a0)` cannot be interrupted, and code depended on it. `x++` on PowerPC is three instructions. `ADDQ` counters shared with interrupts must be rewritten when a program is ported.
-- **From 68k:** the CPU executed device accesses in program order. No barrier was ever needed in 3.x sources, so none is there to port.
-- **From Linux:** `writel()` contains a barrier and a byte swap. A dereferenced pointer from `GetResourceRange()` contains neither.
-- **From Linux:** `atomic_t`, `smp_wmb()` and spinlocks have no counterpart in ExecSG's public interface.
-- **From x86:** stores become visible in program order there. Lock-free queues written for x86 need `lwsync` or `sync` on PowerPC.
+On the 68k, `addq.l #1,(a0)` cannot be interrupted, and code depended on it. `x++` on PowerPC is three instructions, so `ADDQ` counters shared with interrupts must be rewritten when a program is ported. The 68k also executed device accesses in program order. No barrier was ever needed in 3.x sources, so none is there to port.
+
+A Linux driver relies on `writel()`, which contains a barrier and a byte swap. A dereferenced pointer from `GetResourceRange()` contains neither, and `atomic_t`, `smp_wmb()` and spinlocks have no counterpart in ExecSG's public interface. On x86, stores become visible in program order; lock-free queues written for it need `lwsync` or `sync` on PowerPC.
 
 ---
 
 ## What Is Not Known
 
-- Barriers of the A1222 kernel, and how Update 3 handles `lwsync` there.
-- Cost of the barriers on real hardware. It was not measured, and times from the emulator say nothing about it.
-- Whether any board's firmware sets `HID0[CIGLSO]`.
-- An actual reordering was not observed here. The emulator runs one virtual core and does not reproduce the effect.
+The kernel of the A1222 was not available, so its barriers, and how Update 3 handles `lwsync` there, are open. The cost of the barriers on real hardware was not measured. Nor have we observed an actual reordering: the emulator runs one virtual core and does not reproduce the effect.
 
 ---
 
 ## References
 
-- `[Manual]` EREF 2.0: A Programmer's Reference Manual for Freescale Power Architecture Processors, §4.5.4, §4.6.1.16, §6.4.8, Tables 4-41 and 6-3
-- `[Manual]` e5500 Core Reference Manual Rev. 4, §3.4.9, §5.5.5, Table 3-35
-- `[SDK]` SDK 54.25: `interfaces/exec.h`, `exec/memory.h`, `exec/exectags.h`
-- `[RE]` stock kernels of exec 53.89, 54.30 and 54.57 for seven machines
-- [1] [Linux commit "Fix rmb() for e500-based machines"](https://android-kvm.googlesource.com/linux/+/e0da0daee14862e0a5c49f2059641a8deb27eca2)
-- [2] [Linux `arch/powerpc/include/asm/synch.h`](https://github.com/torvalds/linux/blob/master/arch/powerpc/include/asm/synch.h)
-- [3] [P.A. Semi at Hot Chips 18](https://old.hotchips.org/wp-content/uploads/hc_archives/hc18/2_Mon/HC18.S2/HC18.S2T1.pdf) (PDF), slide 12
+- EREF 2.0: A Programmer's Reference Manual for Freescale Power Architecture Processors, §4.5.4, §4.6.1.16, §6.4.8, Tables 4-41 and 6-3
+- e5500 Core Reference Manual Rev. 4, §3.4.9, §5.5.5, Table 3-35
+- SDK 54.25: `interfaces/exec.h`, `exec/memory.h`, `exec/exectags.h`
+- Stock kernels of exec 53.89, 54.30 and 54.57 for seven machines
+- [Linux commit "Fix rmb() for e500-based machines"](https://android-kvm.googlesource.com/linux/+/e0da0daee14862e0a5c49f2059641a8deb27eca2)
+- [Linux `arch/powerpc/include/asm/synch.h`](https://github.com/torvalds/linux/blob/master/arch/powerpc/include/asm/synch.h)
+- [P.A. Semi at Hot Chips 18](https://old.hotchips.org/wp-content/uploads/hc_archives/hc18/2_Mon/HC18.S2/HC18.S2T1.pdf) (PDF), slide 12
 
 ## See Also
 
@@ -455,3 +433,19 @@ The program works on an X5000 and dies with an illegal instruction on a core of 
 - [Kernel Locks and Deadlocks](../03_exec/kernel_locks_and_deadlocks.md)
 - [PCI Drivers](../14_driver_development/pci_drivers.md): register access in a driver
 - [Virtual Memory](../03_exec/virtual_memory_pager.md): attributes in the page table
+
+[^counter]: Output of the example program below, exec 54.30 on the emulated X5000.
+[^order]: e5500 Core Reference Manual Rev. 4, §5.5.5.1; EREF 2.0, §6.4.8.2.
+[^wimge]: The bits: EREF 2.0, §6.4. Page tables read on the emulated X5000, Pegasos II, Sam460ex and Classic system for the heap, on the X5000 for PCI memory.
+[^barriers]: The table: EREF 2.0, Table 4-41 and §6.4.8.3, and e5500 Core Reference Manual Rev. 4, §5.5.5.2. `lwsync`: EREF 2.0, §5, `sync`; Linux commit "Fix rmb() for e500-based machines" and `synch.h`.
+[^pairs]: EREF 2.0, Table 6-3. PA6T: P.A. Semi at Hot Chips 18; that errors may stay hidden there is our conclusion.
+[^reservation]: This section: EREF 2.0, §4.6.1.16; e5500 Core Reference Manual Rev. 4, §3.4.9 and Table 3-35. Tried on the emulated X5000 with exec 54.30: a `stwcx.` after a `stwcx.`, one to a different cache line, and one to another address in the same granule all failed.
+[^switch]: The rule: EREF 2.0, §4.6.1.16.1. The instruction: X5000 54.30 at 0x01007138 and 54.57 at 0x010073E8. The kernels for A1, Sam460, X1000 and Classic contain the same one in their switch code.
+[^mutex]: Disassembly of the X5000 kernels: 53.89 at 0x0103CA64 and 0x0103CBA0, 54.30 at 0x010595B4 and 0x010596F0. The primitives of 54.30 are at 0x01011208–0x01011308, those of 54.57 at 0x01013F08–0x01014060.
+[^counts]: Counted in the stock kernels for A1, Pegasos II, Classic, Sam440, Sam460, X1000 and X5000. In 54.30 one function, an atomic decrement, has the `sync` in front of the loop and nothing behind it. In 54.57 one of the ten pairs only drops a reservation and has no barrier; this version adds a compare-and-swap, and a store with a barrier behind it.
+[^locks]: Disassembly of the X5000 kernels 54.30 and 54.57.
+[^gcc]: Output of the compiler, not run. The missing functions: `interfaces/exec.h` and `exec.doc` of SDK 54.25.
+[^hal]: Disassembly, 54.57: X5000 at 0x01004094–0x01004130, X1000 at 0x01007508 and 0x0100752C, A1 at 0x01006C60–0x01006CA4.
+[^ciglso]: e5500 Core Reference Manual Rev. 4, §5.5.5.2.1; kernels 53.89, 54.30 and 54.57 searched for instructions that write HID0.
+[^byteorder]: The two loads were run on the emulated X5000. Attribute flags: `exec/memory.h`.
+[^runs]: exec 54.30 on the X5000; the two machines with half of the updates lost are the Pegasos II and the Sam460ex. All emulated.

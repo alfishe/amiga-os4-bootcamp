@@ -2,18 +2,17 @@
 
 # AmigaOne X5000 — Board, Buses and Which Driver Serves What
 
-> **Type**: concept
-> **Applies to**: AmigaOne X5000/20 (P5020) with AmigaOS 4.1 FE, kernel 53.89; differences of the X5000/40 (P5040) are marked
+<!-- type: concept -->
 
-## Overview
+> **Applies to**: AmigaOne X5000/20 (P5020) with AmigaOS 4.1 FE, kernel 53.89; differences of the X5000/40 (P5040) are marked
 
 Look for an audio chip on the AmigaOne X5000 and you find none. Look for a south bridge, a super I/O chip or a video output: none either. Almost everything on this board is inside one chip, the Freescale P5020 system-on-chip (SoC). The board adds connectors, a PCI Express switch, a clock chip, some EEPROMs and a micro SD card that serves as ROM.
 
-For AmigaOS this is a break with the earlier machines. There, most devices sat on PCI and a driver found them by vendor and device number. The SoC devices of the X5000 cannot be found that way. Their registers lie at fixed addresses, and each driver has these addresses built in. The kernel, the SATA driver, the USB driver and the Ethernet driver all contain the constant 0xFE000000 plus an offset `[RE]` (x5000-emu, `docs/x5000-peripherals.md` §1.2). A driver for the X5000 therefore does not work on another SoC, even if that SoC has the same block at another place.
+For AmigaOS this is a break with the earlier machines. There, most devices sat on PCI and a driver found them by vendor and device number. The SoC devices of the X5000 cannot be found that way. Their registers lie at fixed addresses, and each driver has these addresses built in: the kernel, the SATA driver, the USB driver and the Ethernet driver all contain the constant 0xFE000000 plus an offset. A driver for the X5000 therefore does not work on another SoC, even if that SoC has the same block at another place.[^fixed]
 
-This article goes through the board block by block and names the driver of each, or says that none was found. "Emulator only" marks facts that were seen on the QEMU model and could differ on the board.
+It also means that AmigaOS uses only what somebody wrote a driver for. A good part of this chip, the second core included, has no user.
 
-## The Board at a Glance
+## What Is on the Board
 
 ```mermaid
 flowchart LR
@@ -36,33 +35,33 @@ flowchart LR
     STO --- DISK["2 SATA ports<br/>micro SD: firmware"]
 ```
 
-| Property | X5000/20 | X5000/40 | Source |
-|---|---|---|---|
-| SoC | P5020, 2 cores, 2.0 GHz | P5040, 4 cores, 2.2 GHz | `[Web]` wiki.amiga.org |
-| Level 2 cache per core | 512 KiB | 512 KiB | `[Manual]` P5020 data sheet, `[Live]`; P5040: [Cores Compared](../17_powerpc/cores_compared.md) |
-| Memory | 2 DDR3 DIMMs, 1333 MHz or faster | 2 DDR3 DIMMs, 1600 MHz or faster | `[Web]` wiki.amiga.org |
-| Frame Managers | 1 | 2 | `[RE]` x5000-emu, `docs/x5000-peripherals.md` §10 |
-| Machine type | 9 | 10 | `[SDK]` `expansion/expansion.h` |
+| Property | X5000/20 | X5000/40 |
+|---|---|---|
+| SoC | P5020, 2 cores, 2.0 GHz | P5040, 4 cores, 2.2 GHz |
+| Level 2 cache per core | 512 KiB | 512 KiB, see [Cores Compared](../17_powerpc/cores_compared.md) |
+| Memory | 2 DDR3 DIMMs, 1333 MHz or faster | 2 DDR3 DIMMs, 1600 MHz or faster |
+| Frame Managers | 1 | 2 |
+| Machine type | 9 | 10 |
 
-The memory controllers can address up to 64 GB `[Web]` (wiki.amiga.org). What AmigaOS makes of it is another matter: programs share 1.75 GiB of address space; see [Virtual Memory and the Pager](../03_exec/virtual_memory_pager.md).
+The memory controllers can address up to 64 GB. What AmigaOS makes of it is another matter: programs share 1.75 GiB of address space; see [Virtual Memory and the Pager](../03_exec/virtual_memory_pager.md).[^board]
 
-**Machine type.** Kernel 53.89 returns type 9 without looking at the chip. Kernel 54.30 (Update 2 with hotfix) reads the System Version Register and returns 10 on a P5040 `[RE]` (x5000-emu, `docs/x5000-peripherals.md` §13). With an old kernel, type 9 does not prove that the CPU is a P5020. `GetCPUInfo()` does not help either: the model constant `CPUTYPE_P50XX` covers both.
+Do not trust the machine type of an old kernel. Kernel 53.89 returns 9 without looking at the chip. Kernel 54.30 (Update 2 with hotfix) reads the System Version Register and returns 10 on a P5040. `GetCPUInfo()` does not help either: the model constant `CPUTYPE_P50XX` covers both.[^type]
 
-**Board revisions.** 1.0 (micro-ATX, early 2012), 2.0 (ATX, early 2013), 2.1 (beta testers, 2014 to 2015) and 2.2 (for customers, produced in 2015) `[Web]` (wiki.amiga.org). The start of sales was announced in October 2016, see [Hardware Platforms](../00_overview/hardware_platforms.md#amigaone-x5000). The code name of the board is Cyrus; the firmware calls it Cyrus too.
+The board has a history of its own. Its code name is Cyrus, and the firmware still calls it that. Revision 1.0 was micro-ATX, in early 2012; 2.0 went to ATX in early 2013; 2.1 was for the beta testers, 2014 to 2015; and 2.2, produced in 2015, is the one for customers. The start of sales was announced in October 2016, see [Hardware Platforms](../00_overview/hardware_platforms.md#amigaone-x5000).[^board]
 
 ## One Chip, One Register Window
 
-All SoC devices share a 16 MiB window, the Configuration, Control and Status Registers (CCSR). It lies at effective address 0xFE000000. The kernel maps it once for the whole system, so a driver needs no mapping call of its own. The registers can even be read from user mode `[Live]`. That is convenient for a diagnostic program and dangerous for everyone else, because a stray pointer can also write there. [Address Map](address_map.md) lists the offsets.
+All SoC devices share a 16 MiB window, the Configuration, Control and Status Registers (CCSR). It lies at effective address 0xFE000000. The kernel maps it once for the whole system, so a driver needs no mapping call of its own. The registers can even be read from user mode. That is convenient for a diagnostic program and dangerous for everyone else, because a stray pointer can also write there. [Address Map](address_map.md) lists the offsets.
 
-Byte order differs from block to block. The interrupt controller, GPIO and Ethernet registers are big-endian. The SATA registers are little-endian. UART and I²C have byte registers, so the question does not arise `[RE]` (x5000-emu, `docs/x5000-peripherals.md` §3.2, §4.2, §9.2). Registers of PCI cards are little-endian; see [PCI Express](pcie.md).
+Byte order differs from block to block. The interrupt controller, GPIO and Ethernet registers are big-endian. The SATA registers are little-endian. UART and I²C have byte registers, so the question does not arise. Registers of PCI cards are little-endian; see [PCI Express](pcie.md).[^order]
 
 ## Which Driver Serves Which Block
 
 <img src="assets/p5020_block_users.svg" width="960" alt="The blocks of the P5020 as tiles: the kernel uses core 0, the interrupt controller and PCI Express 1 and 2; drivers use SATA, USB, Ethernet, UART, I2C, GPIO and the SD controller; memory and level 3 cache are left to the firmware; core 1, PCI Express 3 and 4, DMA, SPI, local bus and the accelerators have no user">
 
-*X5000/20 with kernel 53.89 `[RE]`; the tables below give the details. Not to scale, and not the layout of the chip.*
+*Every tile is a block of the P5020, sorted by who uses it under kernel 53.89. Not to scale, and not the layout of the chip.*
 
-"Kickstart" means loaded by the boot loader through the kicklayout; "disk" means loaded later from `DEVS:`. Rows without another tag: `[RE]` (x5000-emu, `docs/x5000-peripherals.md` §1.3, §3 to §13). Offsets are relative to 0xFE000000. How interrupt numbers work is explained in [Interrupts and Timers](interrupts_and_timers.md).
+The tables give the details. "Kickstart" means loaded by the boot loader through the kicklayout; "disk" means loaded later from `DEVS:`. "None found" means that no access was found in the disassembled kernels and drivers of the examined system, and no driver file with a matching name. Offsets are relative to 0xFE000000. How interrupt numbers work is explained in [Interrupts and Timers](interrupts_and_timers.md).[^blocks]
 
 ### Inside the SoC
 
@@ -87,9 +86,9 @@ Byte order differs from block to block. The interrupt controller, GPIO and Ether
 | Crypto engine (SEC 4.2), pattern matcher, RAID engine | various | none | **none found** | |
 | Queue and Buffer Managers | portals | none | **none found** | the Ethernet driver works without them |
 
-"None found" means: no access in the disassembled kernels and drivers of the tested system, and no driver file with a matching name.
-
 ### On the Board
+
+Outside the chip there is little for AmigaOS to drive: a clock, two Ethernet transceivers, the SD card, a button and a few GPIO lines. No component was found that reads temperatures or fan speeds.
 
 | Device | Connected to | AmigaOS component | Remarks |
 |---|---|---|---|
@@ -101,19 +100,19 @@ Byte order differs from block to block. The interrupt controller, GPIO and Ether
 | Power button | external interrupt 4 | kernel ("Shutdown Handler") | see below |
 | Reset and power-off lines | GPIO 2 and 3 | kernel | see below |
 | Disk LED | GPIO 5 | `p5020sata.device` | |
-| Status LEDs, temperature warning LED | board logic (CPLD, a programmable logic chip) `[Web]` | **none found** | |
+| Status LEDs, temperature warning LED | board logic (CPLD, a programmable logic chip) | **none found** | |
 | Temperature and fan sensors | not known | **none found** | |
 | Xena (XMOS microcontroller) | not known; the SDK names a local-bus mode | `xena.resource` 53.2, **not loaded** in the examined system | see below |
 | Audio | does not exist | drivers for PCI cards | see [AHI Audio](../09_devices/ahi_audio.md) |
 | Video | does not exist | `PCIGraphics.card` and a chip driver | see [PCI Express](pcie.md) |
 
-The interrupt 4 row is a conclusion: the kernel's handler for it powers the machine off, and the event is called "power button" in the emulator model; no schematic was available `[Inferred]`.
+That interrupt 4 is the power button is our conclusion. The kernel's handler for it powers the machine off, and the event is called "power button" in the emulator model; no schematic was available.
 
 ## Buses and Slots
 
-The back panel has one RS-232 port, one gigabit Ethernet port and six USB 2.0 ports. Inside are two SATA ports, a header for two more USB ports, and the slots: PCI Express x16, x4, three x1, and two 32-bit PCI slots with 33 MHz `[Web]` (wiki.amiga.org). One of the x1 connectors doubles as the Xorro slot for the Xena processor. The page of Hyperion counts two x1 slots plus Xorro, which is the same hardware counted differently `[Web]` (amigaos.net).
+The back panel has one RS-232 port, one gigabit Ethernet port and six USB 2.0 ports. Inside are two SATA ports, a header for two more USB ports, and the slots: PCI Express x16, x4, three x1, and two 32-bit PCI slots with 33 MHz. One of the x1 connectors doubles as the Xorro slot for the Xena processor. The page of Hyperion counts two x1 slots plus Xorro, which is the same hardware counted differently.[^slots]
 
-A listing made with `lspci` under Linux on a real X5000/20 shows how the slots are connected `[Web]` (minQEMU, `docs/lspci-real-x5000-vvv.txt`):
+The x16 slot is privileged. A listing from Linux on a real X5000/20 shows how the slots are connected:
 
 ```mermaid
 flowchart LR
@@ -127,12 +126,11 @@ flowchart LR
     P3 --> E["8:0.0<br/>USB 3 card"]
 ```
 
-The numbers are those of Linux (bus:device.function, hexadecimal). The listing does not say which switch port belongs to which printed slot name. Two conclusions `[Inferred]`:
+*Numbers as Linux prints them (bus:device.function, hexadecimal). The listing does not say which switch port belongs to which printed slot name.*[^lspci]
 
-- The graphics card in the x16 slot has a controller for itself. All other cards share controller 2, its bandwidth, and its four interrupt lines.
-- A PCI card sits behind the root port, two levels of the switch and the PCI bridge. Its driver must not assume bus 0 and must take the interrupt number from expansion.library. [PCI Drivers](../14_driver_development/pci_drivers.md) shows how.
+We read two things from it. The graphics card in the x16 slot has a controller for itself, while all other cards share controller 2, its bandwidth, and its four interrupt lines. And a PCI card sits behind the root port, two levels of the switch and the PCI bridge, so its driver must not assume bus 0 and must take the interrupt number from expansion.library. [PCI Drivers](../14_driver_development/pci_drivers.md) shows how.
 
-The emulated board has no switch: cards sit directly behind the root ports, and measurements of bus numbers from it do not apply to the board.
+The emulated board has no switch: cards sit directly behind the root ports, and bus numbers seen there do not apply to the board.
 
 ## Clocks
 
@@ -145,13 +143,13 @@ flowchart LR
     P --> L["/ 16: local bus<br/>50 MHz"]
 ```
 
-The firmware sets the multipliers from a configuration word on the SD card. The kernel does not measure anything. It takes the platform clock from the data that the firmware passes on and divides it: `U-Boot bus frequency reported as 800000000`, `Timebase clock select is Platform clock/32` `[Live]` (boot log). The system clock of the X5000/40 is 100 MHz `[RE]` (x5000-emu, `docs/x5000-peripherals.md`; U-Boot board file).
+The firmware sets the multipliers from a configuration word on the SD card. The kernel does not measure anything. It takes the platform clock from the data that the firmware passes on and divides it. The boot log shows both steps: `U-Boot bus frequency reported as 800000000`, `Timebase clock select is Platform clock/32`. The system clock of the X5000/40 is 100 MHz.[^clocks]
 
 A wrong value from the firmware would make every timer of the system wrong by the same factor. See [Interrupts and Timers](interrupts_and_timers.md).
 
 ## What the Firmware Leaves Behind
 
-Several AmigaOS drivers do not initialize their hardware completely. They continue with a state that U-Boot has set up:
+Several AmigaOS drivers do not initialize their hardware completely. They continue with a state that U-Boot has set up:[^firmware]
 
 | Block | Done by U-Boot | Done by AmigaOS |
 |---|---|---|
@@ -162,21 +160,23 @@ Several AmigaOS drivers do not initialize their hardware completely. They contin
 | UART 1 | baud rate | debug output on it |
 | GPIO | directions of the pins | sets single pins |
 
-`[RE]` (x5000-emu, `docs/x5000-peripherals.md` §3, §6, §9, §10). The practical result: if Ethernet or a PCI card does not work under AmigaOS after an update of the firmware or a change of its variables, the cause can lie before the kernel. [Firmware and amigaboot](../02_boot/firmware_and_amigaboot.md) describes this stage.
+So if Ethernet or a PCI card stops working under AmigaOS after an update of the firmware or a change of its variables, the cause can lie before the kernel. [Firmware and amigaboot](../02_boot/firmware_and_amigaboot.md) describes this stage.
 
 ### Reset and Power Off
 
-`ColdReboot()` ends in the kernel function that sets GPIO 2 to its active level; board logic then resets the machine. Power off works the same way with GPIO 3. The kernel's "Shutdown Handler", an interrupt server on virtual IRQ 20, does this when the interrupt arrives `[RE]` (x5000-emu, `docs/x5000-peripherals.md` §6.3, §6.4). A program must never write to the GPIO registers: the word that holds the disk LED also holds the reset line.
+`ColdReboot()` ends in the kernel function that sets GPIO 2 to its active level; board logic then resets the machine. Power off works the same way with GPIO 3. The kernel's "Shutdown Handler", an interrupt server on virtual IRQ 20, does this when the interrupt arrives. A program must never write to the GPIO registers: the word that holds the disk LED also holds the reset line.
 
 ### The SD Card
 
-The card is the ROM of the machine and has no file system. Firmware, its variables and the first boot stage lie at fixed block numbers `[Web]` (wiki.amiga.org), `[RE]`. AmigaOS uses it only for variables: `nonvolatile.library` accesses the U-Boot environment through `bootsd.resource`. The card does not appear as a disk.
+The card is the ROM of the machine and has no file system. Firmware, its variables and the first boot stage lie at fixed block numbers. AmigaOS uses it only for variables: `nonvolatile.library` accesses the U-Boot environment through `bootsd.resource`. The card does not appear as a disk.
 
 ## Unused Hardware
 
-- **The second core.** Kernel 53.89 runs on one core. See [Tasks and Scheduling](../03_exec/tasks_and_scheduling.md).
-- **Xena.** The SDK describes `xena.resource` as an allocator with four units: debug port, data bus, interrupt and "lonely bit" `[AutoDoc]` `xenares.doc`. The module exists in the Kickstart directory, but its line in the kicklayout of the examined system is commented out. In the file on the X5000 disc the line is active `[RE]`, and the system with exec 54.30 has the resource `[Live]`. It contains no hardware access at all `[RE]` (`xena.resource` 53.2). Programs for the chip need other tools, which were not examined.
-- **DMA engines.** `fsldma.resource` offers `CopyMemDMA()` for the X5000/20, X5000/40 and A1222 `[AutoDoc]` `fsldmares.doc`. Kernel 53.89 does not contain it; the kernels of FE Update 2 (resource 53.4) and FE Update 3 (54.10) do `[RE]`. graphics.library uses it from 54.256 on, `CopyMem()` from kernel 54.57 on and only after [a command](../16_updates/kernel_dos_history.md#dma-in-copymem-is-off-by-default). Open it with `OpenResource()` and have a fallback.
+**The second core.** Kernel 53.89 runs on one core. See [Tasks and Scheduling](../03_exec/tasks_and_scheduling.md).
+
+**Xena.** The SDK describes `xena.resource` as an allocator with four units: debug port, data bus, interrupt and "lonely bit". The module exists in the Kickstart directory, but its line in the kicklayout of the examined system is commented out. In the file on the X5000 disc the line is active, and the system with exec 54.30 has the resource. It contains no hardware access at all. Programs for the chip need other tools, which were not examined.[^xena]
+
+**DMA engines.** `fsldma.resource` offers `CopyMemDMA()` for the X5000/20, X5000/40 and A1222. Kernel 53.89 does not contain it; the kernels of FE Update 2 (resource 53.4) and FE Update 3 (54.10) do. graphics.library uses it from 54.256 on, `CopyMem()` from kernel 54.57 on and only after [a command](../16_updates/kernel_dos_history.md#dma-in-copymem-is-off-by-default). Open it with `OpenResource()` and have a fallback.[^dma]
 
 ## Example: Which Drivers Are Present
 
@@ -262,7 +262,7 @@ int main(void)
 }
 ```
 
-Output on the emulated X5000 `[Live]`:
+Output on the emulated X5000:
 
 ```text
 machine 9: AmigaOne X5000/20, 2048 MiB, buses: bus.pci bus.pcie
@@ -280,28 +280,28 @@ xena.resource        absent  Xena (XMOS) allocator
 
 ## Pitfalls
 
-### Searching SoC devices on the PCI bus
+### Searching SoC Devices on the PCI Bus
 
 A PCI scan on the X5000 shows bridges and cards, no SATA and no USB controller of the SoC. A diagnostic tool that lists "the hardware" from expansion.library shows less than half of it. Use the device and resource lists as well.
 
-### Hard-coded addresses without a machine check
+### Hard-Coded Addresses Without a Machine Check
 
 ```c fragment
 /* Wrong: excerpt, crashes or worse on every other machine */
 volatile uint32 *svr = (volatile uint32 *)0xFE0E00A4;
 ```
 
-Existing drivers do read such registers, after a check. `p50x0_eth.device` first asks `GetCPUInfo()` for the model and then compares the System Version Register: 0x8220xxxx is a P5020, 0x8204xxxx a P5040 `[RE]` (x5000-emu, `docs/x5000-peripherals.md` §10.2). Do the same: machine type or CPU model first, register second.
+Existing drivers do read such registers, after a check. `p50x0_eth.device` first asks `GetCPUInfo()` for the model and then compares the System Version Register: 0x8220xxxx is a P5020, 0x8204xxxx a P5040. Do the same: machine type or CPU model first, register second.[^type]
 
-### Treating X5000/20 and X5000/40 as equal
+### Treating X5000/20 and X5000/40 as Equal
 
 The second Ethernet port of the P5040 hangs on a second Frame Manager at offset 0x500000. A driver for the P5020 that assumes one Frame Manager finds only one port there.
 
-### Two owners for one block
+### Two Owners for One Block
 
 The first UART belongs to the kernel's debug output **and** to unit 0 of `serial.device`. Debug messages then appear in the middle of the data of a terminal program. Use the second unit for communication while the kernel writes to the serial port.
 
-### Transferring results from the emulator
+### Transferring Results from the Emulator
 
 The emulated board has no switch, no PCI bridge, no EEPROM contents of a real machine and no analog behavior. Unknown registers read as 0 there. A driver that works on it has shown correct logic, not correct timing.
 
@@ -311,7 +311,7 @@ The emulated board has no switch, no PCI bridge, no EEPROM contents of a real ma
 |---|---|
 | Custom chips, CIAs, chip memory | none. [Porting map](../00_overview/os4_for_3x_programmers.md) |
 | Zorro and AutoConfig | none; PCI through expansion.library |
-| Kickstart in ROM | firmware on SD, Kickstart modules on disk. [Boot Overview](../02_boot/boot_overview.md) |
+| Kickstart in ROM | firmware on SD, Kickstart modules on disk. [From Power-On to Workbench](../02_boot/boot_overview.md) |
 | Linux device tree | the firmware has one for Linux. AmigaOS does not use it; its drivers carry fixed addresses |
 | Linux `lspci` numbers | the bus numbering of the firmware; [PCI Express](pcie.md) explains what AmigaOS does with it |
 
@@ -339,3 +339,15 @@ The emulated board has no switch, no PCI bridge, no EEPROM contents of a real ma
 - [Driver Models](../14_driver_development/driver_models.md): how drivers are bound to such devices
 - [Hardware Platforms](../00_overview/hardware_platforms.md): the other AmigaOS 4 machines
 - [Diagnosing Hangs](../13_diagnostics/diagnosing_hangs.md): which part of a hung system still runs
+
+[^fixed]: Disassembly of kernel and drivers; x5000-emu, `docs/x5000-peripherals.md` §1.2.
+[^board]: Cores, clocks, memory and board revisions from the [X5000 page of wiki.amiga.org](http://wiki.amiga.org/index.php?title=X5000). Level 2 cache of the P5020 from its data sheet, confirmed in the running system; Frame Managers from x5000-emu, `docs/x5000-peripherals.md` §10; machine types from `expansion/expansion.h`.
+[^type]: Disassembly of both kernels and of `p50x0_eth.device`; x5000-emu, `docs/x5000-peripherals.md` §13 and §10.2.
+[^order]: x5000-emu, `docs/x5000-peripherals.md` §3.2, §4.2 and §9.2. The read from user mode was tried on the emulated X5000.
+[^blocks]: Disassembly of kernel 53.89 and the drivers named; x5000-emu, `docs/x5000-peripherals.md` §1.3 and §3 to §13. The LEDs and their board logic are described on wiki.amiga.org.
+[^slots]: [wiki.amiga.org](http://wiki.amiga.org/index.php?title=X5000) and [amigaos.net](https://www.amigaos.net/hardware/133/amigaone-x5000).
+[^lspci]: `docs/lspci-real-x5000-vvv.txt` in [minQEMU](https://github.com/derfsss/minQEMU), made with `lspci`.
+[^clocks]: Boot log of the emulated X5000. The clock of the X5000/40 comes from the U-Boot board file, cited in x5000-emu, `docs/x5000-peripherals.md`.
+[^firmware]: x5000-emu, `docs/x5000-peripherals.md` §3, §6, §9 and §10; reset and power off in §6.3 and §6.4. The use of the SD card is also described on wiki.amiga.org.
+[^xena]: `xenares.doc`; the missing hardware access from the disassembly of `xena.resource` 53.2.
+[^dma]: Purpose and machines from `fsldmares.doc`, versions from the kernel files.

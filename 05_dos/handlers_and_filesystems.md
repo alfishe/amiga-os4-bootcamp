@@ -1,19 +1,16 @@
 [← Home](../README.md) · [DOS](README.md)
 
-# Handlers and File Systems — Packets, Vector Ports, FileSysBox
+# Handlers and File Systems
 
-> **Type**: concept
-> **Applies to**: AmigaOS 4.1 FE; vector ports need dos.library 53.95. Measured with dos.library 53.158 on the emulated AmigaOne X5000; port types also with 54.112 on the emulated X5000, Pegasos II and Sam460ex
+<!-- type: concept -->
 
-## Overview
+> **Applies to**: AmigaOS 4.1 FE; vector ports need dos.library 53.95
 
-Duplicate a lock and release it again, 2000 times. On `RAM:` one pair takes 1.5 µs. On a CD it takes 41 µs, and on a FAT stick 61 µs, although none of the three reads a sector for it `[Live, emulated]`.
+Duplicate a lock and release it again, 2000 times. In an emulator, one pair takes 1.5 µs on `RAM:`. On a CD it takes 41 µs, and on a FAT stick 61 µs, although none of the three reads a sector for it.[^timing]
 
-The difference is the way into the file system. In AmigaOS 3.x every file system is a process with a message port, and every operation is a message, a **DOS packet**: send, switch the task, work, reply, switch back. OS 4 still has this. Since dos.library 53.95 there is a second way, the **vector port**: a message port with a table of functions behind it. DOS calls the function directly, in the context of the program that wanted the operation, like a library call.
+The difference is the way into the file system. In AmigaOS 3.x every file system is a process with a message port, and every operation is a message, a **DOS packet**: send, switch the task, work, reply, switch back. OS 4 still has this. Since dos.library 53.95 there is a second way, the **vector port**, a message port with a table of functions behind it. DOS calls the function directly, in the context of the program that wanted the operation, like a library call.
 
-Both exist side by side, and the file systems of one machine use a mixture. That has consequences. Which process runs the code, whose stack is used, who needs locks, and what a debugger shows are different from volume to volume.
-
-This article explains how DOS finds a handler, both kinds of calls, their cost, and how to write one. What lies below the file system is the subject of [Block Storage](../09_devices/block_storage.md). The individual file systems are listed in the [File System Catalog](filesystem_catalog.md).
+The file systems of one machine use a mixture of both, so the answers to some basic questions change from volume to volume: which process runs the code, whose stack it uses, who needs locks, and what a debugger shows. The individual file systems are listed in the [File System Catalog](filesystem_catalog.md); what lies below them is told in [Block Storage](../09_devices/block_storage.md).
 
 ## From a Name to a Handler
 
@@ -35,7 +32,7 @@ struct DeviceNode   /* DEVICE structure; dn_Type==DLT_DEVICE */
     BPTR             dn_SegList;     /* segment for the handler process.    */
 ```
 
-The first access starts the handler `[AutoDoc: dos.dospackets.doc/ACTION_STARTUP]`:
+Nothing runs until somebody uses the name. The first access starts the handler:[^start]
 
 ```mermaid
 flowchart TD
@@ -53,30 +50,19 @@ flowchart TD
     I -->|"no"| K["Send a packet, wait for the reply"]
 ```
 
-Details that matter:
+For a disk, `dn_Startup` points to a `FileSysStartupMsg` with the name of the block device, the unit and the environment vector. For other handlers it can be a string or a number. Volume nodes are not made by DOS at all; the file system creates them when a medium is present.
 
-- `dn_Startup` of a disk points to a `FileSysStartupMsg` with the name of the block device, the unit and the environment vector. For other handlers it can be a string or a number.
-- A handler that does not set `dn_Port` gets a **new process for every access**. `CON:` works like that on purpose: every window has its own. In the device list of the test system, `CON:`, `RAW:`, `PIPE:`, `TCP:` and `SER:` had no port `[Live]`, 53.158 and 54.112.
-- The process name contains the version of the handler since 53.102: `IDF0/FastFileSystem 53.2`. This makes the task list a useful tool.
-- Volume nodes are created by the file system, not by DOS, when a medium is present.
+A handler that does not set `dn_Port` gets a **new process for every access**. `CON:` works like that on purpose, because every window needs its own, and in the device list `RAW:`, `PIPE:`, `TCP:` and `SER:` have no port either. Since 53.102 the process name contains the version of the handler, for example `IDF0/FastFileSystem 53.2`, which makes the task list a useful tool.
 
-Walk through the DosList only between `LockDosList()` and `UnLockDosList()`, and do nothing slow in between. A handler that itself needs the list must not wait for it. It uses `NonBlockingModifyDosEntry()` (V51) to change it `[AutoDoc: dos.doc/AddDosEntry]`.
+Walk through the DosList only between `LockDosList()` and `UnLockDosList()`, and do nothing slow in between. A handler that itself needs the list must not wait for it; it uses `NonBlockingModifyDosEntry()` (V51) to change it.
 
 ## Way 1: Packets
 
-A packet is a small structure with a type, up to seven arguments and two results. Its message goes to the handler's port, the result comes back to a port of the caller.
+A packet is a small structure with a type, up to seven arguments and two results. Its message goes to the handler's port, the result comes back to a port of the caller, and the caller waits. Every call therefore costs at least two task switches. The reward is simplicity: one process works through its port, requests are serialized, and the handler needs no locks.
 
-| Property | Consequence |
-|---|---|
-| One process works through its port | Requests are serialized; the handler needs no locks |
-| The caller waits | Every call costs two task switches at least |
-| Arguments are `BPTR` and `BSTR` | Strings had 255 characters at most; since V52 DOS can send longer, terminated ones ("XBSTR") |
-| Paths arrive unresolved | The file system parses `dir/dir/name` itself and handles links |
-| 32-bit arguments | File positions above 2 GiB need the 64-bit packet types 8001 to 8004 |
+The format shows its age. Arguments are `BPTR` and `BSTR`, so strings had 255 characters at most; since V52 DOS can send longer, terminated ones ("XBSTR"). Paths arrive unresolved, and the file system parses `dir/dir/name` itself and handles the links in it. Arguments have 32 bits, so file positions above 2 GiB need the 64-bit packet types 8001 to 8004.[^packets]
 
-`[AutoDoc: dos.dospackets.doc]`
-
-CDFileSystem (53.4 and 53.8), CrossDOSFileSystem 53.11, FastFileSystem 53.2 and most handlers in `L:` work this way `[Live]`. `L:appdir-handler` 54.17 is an exception: it has a vector port.
+CDFileSystem (53.4 and 53.8), CrossDOSFileSystem 53.11, FastFileSystem 53.2 and most handlers in `L:` work this way. `L:appdir-handler` 54.17 is an exception: it has a vector port.
 
 ## Way 2: Vector Ports
 
@@ -88,7 +74,7 @@ struct FileSystemVectorPort
 };
 ```
 
-The first element is an ordinary port, so the structure can stand wherever a port is expected. The type of its node is `NT_FILESYSTEM`. After it comes a table with 50 function pointers, two of them reserved `[SDK: dos/filehandler.h]`. A few of them:
+The first element is an ordinary port, so the structure can stand wherever a port is expected. The type of its node is `NT_FILESYSTEM`. After it comes a table with 50 function pointers, two of them reserved. A few of them:
 
 ```c sdk=dos/filehandler.h
     struct Lock * (*FSLock)(struct FSVP *vp, int32 *res2, struct Lock *rel_lock, CONST_STRPTR obj, int32 mode);
@@ -98,14 +84,13 @@ The first element is an ordinary port, so the structure can stand wherever a por
     int32         (*FSRead)(struct FSVP *vp, int32 *res2, struct FileHandle *file, STRPTR buffer, int32 numbytes);
 ```
 
-What changes for the author of a file system `[AutoDoc: dos.dospackets.doc]`:
+For the author of a file system this reverses the roles.[^vector] Your code runs in a foreign process, on its stack, with its priority. Any number of callers can be inside at the same time, so all shared data needs a mutex or semaphore.
 
-1. **The caller's context.** Your code runs in a foreign process, on its stack, with its priority. Any number of callers can be inside at the same time, so all shared data needs a mutex or semaphore.
-2. **No paths.** DOS resolves the path. A function gets a lock on the parent directory and *one* name.
-3. **No BCPL.** Pointers are pointers, strings are C strings. File positions and file sizes are `int64`; the length of a single read or write stays `int32`.
-4. **`NULL` means packet.** For a missing function DOS sends the matching packet. A file system can move over step by step. To refuse a function, supply a stub that returns 0 and `ERROR_ACTION_NOT_KNOWN`.
-5. **Directory locks are always shared.** A request for an exclusive one is silently weakened.
-6. **The process stays.** It receives the startup and shutdown packets and serves old programs that send packets on their own. For those DOS fills in the function `DOSEmulatePacket`, which translates a packet into a vector call.
+In exchange the interface became pleasant. DOS resolves the path, and a function gets a lock on the parent directory and *one* name. Pointers are pointers and strings are C strings. File positions and file sizes are `int64`; only the length of a single read or write stays `int32`. Directory locks are always shared, and a request for an exclusive one is silently weakened.
+
+A file system can move over step by step, because `NULL` in the table means "use a packet": for a missing function DOS sends the matching one. To refuse a function, supply a stub that returns 0 and `ERROR_ACTION_NOT_KNOWN`.
+
+The process stays, too. It receives the startup and shutdown packets and serves old programs that send packets on their own. For those DOS fills in the function `DOSEmulatePacket`, which translates a packet into a vector call. The last part of the diagram shows this detour:
 
 ```mermaid
 sequenceDiagram
@@ -131,7 +116,7 @@ sequenceDiagram
 
 ### What It Costs
 
-The same operations on five volumes, average of 2000 calls `[Live, emulated]`. The absolute numbers are those of an emulator; the ratio shows the mechanism.
+These are averages of 2000 calls in an emulator. The absolute numbers mean little, the ratio shows the mechanism:
 
 | Volume | File system | Port type | `DupLock()` + `UnLock()` | `DoPkt(ACTION_SAME_LOCK)` |
 |---|---|---|---|---|
@@ -141,17 +126,17 @@ The same operations on five volumes, average of 2000 calls `[Live, emulated]`. T
 | `USB0:` | CDFileSystem 53.4 | 4, message port | 41 µs | 18 µs |
 | `USB1:` | CrossDOSFileSystem 53.11 | 4, message port | 61 µs | 24 µs |
 
-A packet costs about 20 µs here, a vector call about 1 µs or less. A second run gave the same picture with up to 45 % higher values for the packets. Compare that with a read of 512 bytes from the disk, 438 µs in the same environment (see [Block Storage](../09_devices/block_storage.md)). For big sequential reads the kind of port is irrelevant. For scanning a directory tree, for `Lock()` and `UnLock()` in a loop, and for cached files it decides.
+A packet costs about 20 µs here, a vector call about 1 µs or less. Compare that with a read of 512 bytes from the disk, 438 µs in the same environment (see [Block Storage](../09_devices/block_storage.md)). For big sequential reads the kind of port is irrelevant. For scanning a directory tree, for `Lock()` and `UnLock()` in a loop, and for cached files it decides.
 
 ### The Third Kind: SFS
 
-SmartFilesystem fits neither description. The type of its port is 27, in version 1.293 from [Enhancer Software](../16_updates/enhancer_software.md) and in AmigaOS's own 1.290 (emulated Pegasos II and Sam460ex) `[Live]`. This is the number that `exec/nodes.h` calls reserved. In 1.293 the structure does carry function pointers after the message port, in another layout. `DoPkt()` to this port took 0.2 µs. That is not enough for a task switch, so DOS does not even send the packet; it turns it into a function call `[Inferred]`. This looks like an early, private form of the vector port. It is not documented.
+SmartFilesystem fits neither description. The type of its port is 27, a number that `exec/nodes.h` calls reserved, both in version 1.293 from [Enhancer Software](../16_updates/enhancer_software.md) and in AmigaOS's own 1.290. In 1.293 the structure carries function pointers after the message port, in a layout of its own. `DoPkt()` to this port took 0.2 µs, which is not enough for a task switch. We conclude that DOS does not even send the packet but turns it into a function call. It looks like an early, private form of the vector port, and it is not documented.[^sfs]
 
-Practical meaning: reads on an SFS volume run completely in the calling process. In the trace of a read, the reply port of the disk request belonged to the program itself `[Live]`. A program that dies inside such a call can take a semaphore of the file system with it `[Inferred]`.
+You notice it when something goes wrong. Reads on an SFS volume run completely in the calling process; even the reply port of the disk request belongs to the program itself. By the same logic, a program that dies inside such a call can take a semaphore of the file system with it.
 
 ## Is It a File System?
 
-A **handler** serves streams: `CON:`, `PIPE:`, `SER:`. A **file system** also has directories, locks and a volume. The question is answered by `ACTION_IS_FILESYSTEM`. For a port with vectors DOS says yes without asking, because only file systems have them.
+A **handler** serves streams: `CON:`, `PIPE:`, `SER:`. A **file system** also has directories, locks and a volume. The packet `ACTION_IS_FILESYSTEM` asks which of the two is behind a port. For a port with vectors DOS says yes without asking, because only file systems have them.
 
 Every program that gets a name from a user should ask before it tries to list or lock:
 
@@ -161,7 +146,7 @@ if (IDOS->IsFileSystem(name))
     ShowDirectory(name);
 ```
 
-More about a volume is available from `FileSystemAttrTags()` (V51.46): the greatest name length, the DOS type, the version string, the flush timeouts. Old file systems do not know this call. DOS then derives some answers itself, for the name length even by a test on the volume, if that is writable `[AutoDoc: dos.doc/FileSystemAttr]`.
+`FileSystemAttrTags()` (V51.46) tells more about a volume: the greatest name length, the DOS type, the version string, the flush timeouts. Old file systems do not know this call. DOS then derives some answers itself, for the name length even by a test on the volume, if that is writable.[^attr]
 
 ## Writing One
 
@@ -172,11 +157,11 @@ More about a volume is available from `FileSystemAttrTags()` (V51.46): the great
 | Vector port | large: all of locks, notification, volumes, medium changes | a fast native disk file system |
 | Packet file system | large, and slower | none; for old sources only |
 
-For the third way the autodoc names two tools of the SDK: `FSVPTool` creates a skeleton, `FSTest` tests the result. They were not in the SDK installation used here.
+For a vector port the autodoc names two tools of the SDK: `FSVPTool` creates a skeleton, `FSTest` tests the result. They were not found in the installation of SDK 54.25 used here.
 
 ### FileSysBox
 
-`filesysbox.library` (54.8 in the examined system) takes over packets, locks, notification, file handles and timeouts. The file system supplies a table of callbacks known from FUSE: `getattr`, `readdir`, `read` and others, with paths as strings and negative `errno` values as errors `[AutoDoc: filesysbox.doc]` `[SDK: libraries/filesysbox.h]`.
+`filesysbox.library` takes over packets, locks, notification, file handles and timeouts. You supply a table of callbacks known from FUSE, `getattr`, `readdir`, `read` and others, with paths as strings and negative `errno` values as errors.[^fbx]
 
 ```c fragment
 /* Excerpt: body of a handler process, msg is its startup message */
@@ -189,12 +174,9 @@ if (fs != NULL) {
 }
 ```
 
-- `FbxSetupFS()` answers the startup message, also on failure. Call `FbxReturnMountMsg()` only if you never get that far.
-- Names in FUSE are UTF-8, AmigaOS names have the charset of the locale. `FBXF_ENABLE_UTF8_NAMES` converts them.
-- The price is a string path in every call. Each callback has to find its object again.
-- For debugging, set `ENV:FBX_DBGFLAGS` to a mask, e.g. 0xff for everything.
+`FbxSetupFS()` answers the startup message, also on failure. Call `FbxReturnMountMsg()` only if you never get that far. Names in FUSE are UTF-8, while AmigaOS names have the charset of the locale; `FBXF_ENABLE_UTF8_NAMES` converts them. The price of the comfort is a string path in every call, so each callback has to find its object again. For debugging, set `ENV:FBX_DBGFLAGS` to a mask, e.g. 0xff for everything.
 
-The autodoc allows `NULL` instead of the message if a DOS type is given. A small test that did so from an ordinary program ended in a data storage exception before a volume appeared `[Live]`. The cause was not examined; it may well be in the test. The excerpt above was not run.
+The autodoc allows `NULL` instead of the message if a DOS type is given. A small test that did so from an ordinary program ended in a data storage exception before a volume appeared. The cause is not known, and the fault may well be in the test. The excerpt above was not run.
 
 ## A Complete Example
 
@@ -331,7 +313,7 @@ cleanup:
 }
 ```
 
-Run in the guest, with commands from a second shell `[Live]`. The end of the program was tested on the emulated X5000 and Pegasos II with dos 54.112, also while another process held the DosList and read from an open `HELLO:` file:
+Start it, and use the new device from a second shell:[^hello]
 
 ```text
 > Type HELLO:world
@@ -342,18 +324,18 @@ Hello, world!
 LIST: "HELLO:" cannot be listed: not a FileSystem device.
 ```
 
-The packets behind the first command were `ACTION_IS_FILESYSTEM` (1027), `ACTION_FINDINPUT` (1005), `ACTION_READ` (82) and `ACTION_END` (1007).
+The packets behind the first command are `ACTION_IS_FILESYSTEM` (1027), `ACTION_FINDINPUT` (1005), `ACTION_READ` (82) and `ACTION_END` (1007).
 
-After Ctrl-C the program first takes the node out of the list and then serves its port until all files are closed. `RemDosEntry()` alone would wait for the list. If the owner of the list has just sent a packet to `HELLO:`, both would wait for each other, so the program asks with `AttemptLockDosList()` and keeps answering packets until it succeeds `[AutoDoc: dos.doc/LockDosList]`. `NonBlockingModifyDosEntry()` does not fit here: it can return before the node is gone (see [Inside dos.library](dos_internals.md#changing-the-list-without-a-deadlock)), and the port must not be freed until then. One small gap remains: a program that has already looked up the port but not yet sent its packet.
+The delicate part is the end. After Ctrl-C the program first takes the node out of the list and then serves its port until all files are closed. `RemDosEntry()` alone would wait for the list, and if the owner of the list has just sent a packet to `HELLO:`, both would wait for each other. So the program asks with `AttemptLockDosList()` and keeps answering packets until it succeeds. `NonBlockingModifyDosEntry()` does not fit here: it can return before the node is gone (see [Inside dos.library](dos_internals.md#changing-the-list-without-a-deadlock)), and the port must not be freed until then. One small gap remains: a program that has already looked up the port but not yet sent its packet.
 
-## Shutdown
+## How a File System Leaves
 
-`DismountDevice()` sends `ACTION_SHUTDOWN`. A vector port file system then removes its volume node, passes all open locks, files and notifications to the public port `dos_lock_handler_port` with `ACTION_COLLECT`, and only then replies. From then on DOS answers for these objects, and programs can close them without a crash `[AutoDoc: dos.dospackets.doc/ACTION_SHUTDOWN]`. A handler that does not know the packet returns `ERROR_ACTION_NOT_KNOWN` and stays.
+`DismountDevice()` sends `ACTION_SHUTDOWN`. A vector port file system then removes its volume node, passes all open locks, files and notifications to the public port `dos_lock_handler_port` with `ACTION_COLLECT`, and only then replies. From then on DOS answers for these objects, and programs can close them without a crash. A handler that does not know the packet returns `ERROR_ACTION_NOT_KNOWN` and stays.
 
-The order matters for a vector port, because callers do not queue `[AutoDoc: dos.dospackets.doc]`:
+A vector port has to be careful about the order, because its callers do not queue:[^shutdown]
 
 1. Take the lock of the file system exclusively, so that no caller is inside.
-2. Set `FSV.Version` to 0. From now on DOS no longer calls the functions.
+2. Set `FSV.Version` to 0. From now on DOS no longer calls the functions. Without this step, programs still jump into a file system that is being taken down.
 3. Remove the volume node, then clear `dn_Port`, exactly once. The next access may already start a new process, and a second clearing would wipe out *its* port.
 4. Hand over the locks, files and notifications, then reply.
 
@@ -379,46 +361,44 @@ sequenceDiagram
     L-->>P: answered, no crash
 ```
 
-If step 2 is missing, programs still jump into a file system that is being taken down.
-
 ## Pitfalls
 
-### 1. Sending packets instead of calling DOS
+### 1. Sending Packets Instead of Calling DOS
 
 ```c fragment
 /* WRONG: excerpt */
 IDOS->DoPkt(port, ACTION_DELETE_OBJECT, lock, MKBADDR(bstr), 0, 0, 0);
 ```
 
-**Why it fails**: it takes the slow way even for a vector port (19 µs on `RAM:`, where `IDOS->SameLock()` took between 0.2 and 1.4 µs `[Live, emulated]`), needs a `BSTR`, and bypasses the path resolution of DOS.
+**Why it fails**: it takes the slow way even for a vector port (19 µs on `RAM:`, where `IDOS->SameLock()` took between 0.2 and 1.4 µs in the emulator), needs a `BSTR`, and bypasses the path resolution of DOS.
 
 **Right**: `IDOS->Delete(name)`. For almost every packet there is a function.
 
-### 2. Treating every message as a packet
+### 2. Treating Every Message as a Packet
 
 **Why it fails**: other programs send private messages to file system ports. The autodoc asks for "excessive paranoia" here.
 
 **Right**: check `ln_Name` for `NULL` before you use it as a packet, and reply to unknown types with `ERROR_ACTION_NOT_KNOWN`.
 
-### 3. Not replying
+### 3. Not Replying
 
 **Why it fails**: the caller waits without a timeout and cannot be interrupted.
 
 **Right**: one exit from the function that handles packets, with exactly one `ReplyPkt()`.
 
-### 4. A vector function without a lock
+### 4. A Vector Function Without a Lock
 
 **Why it fails**: it works in every test with one program, then two programs scan the volume at the same time.
 
 **Right**: protect all shared data, with shared access for readers. Do not call the DOS functions of your own volume while you hold the lock.
 
-### 5. Big buffers on the stack of a vector function
+### 5. Big Buffers on the Stack of a Vector Function
 
 **Why it fails**: the stack belongs to the caller. You do not know its size.
 
 **Right**: allocate buffers when the file is opened.
 
-### 6. DOS calls in a handler process
+### 6. DOS Calls in a Handler Process
 
 **Why it fails**: a packet handler that opens a file on its own volume waits for itself. Even a requester "Please insert volume" needs DOS.
 
@@ -426,23 +406,17 @@ IDOS->DoPkt(port, ACTION_DELETE_OBJECT, lock, MKBADDR(bstr), 0, 0, 0);
 
 ## What 3.x and Linux Programmers Get Wrong
 
-- **The field is `dn_Port`.** Sources for 3.x know it as `dn_Task`. It points to a message port.
-- **`GlobVec` has two valid values**, −1 and −2. BCPL handlers do not exist any more.
-- **File handles and locks are DOS objects.** File systems allocate locks with `AllocDosObject()`. Others are rejected when a dismounted file system hands them over `[AutoDoc: dos.dospackets.doc/ACTION_SHUTDOWN]`.
-- **`Examine()` and `ExNext()` are packets of the old world.** New file systems implement `FSExamineDir`, see the functions `ExamineObjectTags()` and `ObtainDirContext()`.
-- **For Linux programmers**: a vector port corresponds to `file_operations`, called in process context. A packet file system corresponds to FUSE: a server process with one request queue. The difference to both: there is no kernel boundary and no memory protection between program and file system.
-- **There is no common page cache.** Each file system caches for itself, or uses [diskcache.library](../09_devices/block_storage.md).
+Sources for 3.x know `dn_Port` as `dn_Task`, although it points to a message port. `GlobVec` has only two valid values left, −1 and −2, because BCPL handlers do not exist any more. File handles and locks are now DOS objects: file systems allocate locks with `AllocDosObject()`, and others are rejected when a dismounted file system hands them over. `Examine()` and `ExNext()` belong to the world of packets; a new file system implements `FSExamineDir` for the functions `ExamineObjectTags()` and `ObtainDirContext()`.
+
+A Linux programmer can read a vector port as `file_operations`, called in process context, and a packet file system as FUSE, a server process with one request queue. The comparison ends at protection. There is no kernel boundary and no memory protection between program and file system. There is no common page cache either: each file system caches for itself, or uses [diskcache.library](../09_devices/block_storage.md).
 
 ## What Is Not Known
 
-- The layout and history of the port type 27 of SmartFilesystem.
-- Whether versions of CrossDOSFileSystem after 53.11 use vector ports.
-- How much of the measured ratio remains on real hardware.
+The layout and history of the port type 27 of SmartFilesystem. Whether versions of CrossDOSFileSystem after 53.11 use vector ports. How much of the measured ratio remains on real hardware.
 
 ## References
 
 - SDK 54.25: `dos/filehandler.h`, `dos/dosextens.h`, `dos/dos.h`, `libraries/filesysbox.h`; `dos.dospackets.doc`, `dos.doc`, `filesysbox.doc`
-- Guest runs: device list with port types, timing of DOS calls and packets, handler from this article `[Live]`
 
 ## See Also
 
@@ -451,3 +425,13 @@ IDOS->DoPkt(port, ACTION_DELETE_OBJECT, lock, MKBADDR(bstr), 0, 0, 0);
 - [Disks and Partitions](../09_devices/disks_and_partitions.md)
 - [Driver Models](../14_driver_development/driver_models.md)
 - [Tasks and Scheduling](../03_exec/tasks_and_scheduling.md)
+
+[^timing]: Measured on the emulated AmigaOne X5000 with dos.library 53.158, like all times in this article. A second run gave the same picture, with up to 45 % higher values for the packets.
+[^start]: `dos.dospackets.doc/ACTION_STARTUP`; changing the list: `dos.doc/AddDosEntry`. The handlers without a port were seen in the device list with 53.158 and 54.112.
+[^packets]: `dos.dospackets.doc`. Which file system has which kind of port was read from the running system, with 54.112 also on the emulated Pegasos II and Sam460ex.
+[^vector]: `dos.dospackets.doc`; the structures are in `dos/filehandler.h`.
+[^sfs]: Port types and the owner of the reply port observed on running systems: 1.293 on the emulated X5000, 1.290 on the emulated Pegasos II and Sam460ex. The two statements about function calls and about the semaphore are our conclusions.
+[^attr]: Described in `dos.doc/FileSystemAttr`.
+[^fbx]: `filesysbox.doc` and `libraries/filesysbox.h`; the library was 54.8 on the system we looked at.
+[^hello]: Run on the emulated X5000. The end of the program was tested on the emulated X5000 and Pegasos II with dos.library 54.112, also while another process held the DosList and read from an open `HELLO:` file. The rule about waiting for the list: `dos.doc/LockDosList`.
+[^shutdown]: Both the hand-over and the order are described in `dos.dospackets.doc/ACTION_SHUTDOWN`.

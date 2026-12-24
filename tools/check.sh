@@ -2,8 +2,12 @@
 # Run gates 1-4 in parallel.  usage: tools/check.sh [FILE|DIR ...]
 # Exit status: 0 all passed, 1 a gate failed, 2 a gate was skipped (missing tool or SDK).
 here=$(cd "$(dirname "$0")" && pwd)
-tmp=$(mktemp -d) || exit 1
+mkdir -p "$here/../scratch/tmp" || exit 1
+TMPDIR=$(cd "$here/../scratch/tmp" && pwd)
+export TMPDIR
+tmp=$(mktemp -d "$TMPDIR/check.XXXXXX") || exit 1
 trap 'rm -rf "$tmp"' EXIT
+trap 'exit 130' INT TERM
 for g in lint symbols mermaid svg compile; do
     ( python3 "$here/kb_$g.py" "$@" >"$tmp/$g.out" 2>&1; echo $? >"$tmp/$g.rc" ) &
 done

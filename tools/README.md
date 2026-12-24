@@ -4,8 +4,10 @@
 
 | Tool | Purpose |
 |---|---|
+| [env.sh](env.sh) | Source it first in a shell: temporary files and caches go to `scratch/` |
 | [check.sh](check.sh) | Runs gates 1–4 in parallel on the whole base or on the named files |
 | [kb_lint.py](kb_lint.py) | Gate 1: skeleton, links, anchors, index entries, orphans, notation, private data |
+| [kb_links.py](kb_links.py) | All links at once: relative, existing, right anchor; `--web` also fetches the external ones |
 | [kb_symbols.py](kb_symbols.py) | Gate 2: interface methods, SDK quotations and constants exist in the headers |
 | [kb_mermaid.py](kb_mermaid.py) | Gate 3: every Mermaid block renders |
 | [kb_svg.py](kb_svg.py) | Gate 3: illustrations are self-contained, use the palette, and no text leaves its box or covers other text; `--png DIR` renders them |

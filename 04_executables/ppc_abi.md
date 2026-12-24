@@ -1,13 +1,12 @@
 [← Home](../README.md) · [Executables, Linking and 68k Code](README.md)
 
-# PowerPC ABI
+# PowerPC ABI — Registers, Stack Frames, Arguments
 
-> **Type**: reference
+<!-- type: reference -->
+
 > **Applies to**: AmigaOS 4.1 FE, 32-bit code from GCC 11.5.0 (`ppc-amigaos`); measured with exec 53.89
 
-## Overview
-
-The ABI (application binary interface) of AmigaOS 4 is the 32-bit System V ABI for PowerPC with a few additions: an implicit interface argument, stack-only variable arguments, and base-relative data. This page lists registers, stack frame, argument passing, data addressing, and type sizes. Rules marked `[Web]` come from the System V supplement of September 1995. Rules marked `[RE]` were read from the output of the compiler, and those marked `[Live]` were measured in the emulated X5000.
+A method with `...` reads garbage because its author forgot `VARARGS68K`. A hook crashes because it used `r13`, which belongs to its caller. Neither rule is part of the C language. Both are part of the ABI (application binary interface), the contract between separately compiled pieces of code. AmigaOS 4 uses the 32-bit System V ABI for PowerPC with three additions: an implicit interface argument, variable arguments that always go to the stack, and base-relative data.[^sysv]
 
 ## Registers
 
@@ -29,21 +28,21 @@ The ABI (application binary interface) of AmigaOS 4 is the 32-bit System V ABI f
 | `CR2` to `CR4` | condition fields | yes |
 | `LR`, `CTR`, `XER` | return address, call target, carry | no |
 
-All rows are the System V assignment `[Web]`, except the use of `r2`. The interface pointer has no fixed register: it is an ordinary first argument in `r3`. This differs from 68k AmigaOS, where `a6` always holds the library base during a call.
+Only the use of `r2` departs from System V. The interface pointer has no fixed register: it is an ordinary first argument in `r3`. On 68k AmigaOS, `a6` always holds the library base during a call.
+
+Normal programs find the value 2 in `r2`. No document describes its meaning.[^r2]
 
 ### AltiVec
 
-The P5020 CPU of the AmigaOne X5000 has no AltiVec unit. With `-maltivec -mabi=altivec` GCC passes and returns vectors in `v2` and up, and keeps the mask register `VRSAVE` up to date `[RE]`. `struct ExceptionContext` has space for 32 vector registers and `VRSAVE` `[SDK exec/interrupts.h]`.
+The P5020 CPU of the AmigaOne X5000 has no AltiVec unit. For the processors that have one, `-maltivec -mabi=altivec` makes GCC pass and return vectors in `v2` and up and keep the mask register `VRSAVE` up to date. `struct ExceptionContext` has space for 32 vector registers and `VRSAVE`.[^altivec]
 
 ## Stack Frame
 
-The stack grows down. The picture shows two adjacent frames: on the left the general order for a function that saves registers and calls others `[Web]`, on the right the frame of the function listed below.
+The stack grows down, and each frame begins with a pointer to the one before. The odd part is the return address: the called function stores it in the frame of its caller.
 
 <img src="assets/stack_frame_back_chain.svg" width="940" alt="The frame of a called function below the frame of its caller: the back chain at r1 points to the old r1, and the return address of the called function is stored at old r1 + 4, inside the frame of the caller">
 
-*Left: System V supplement of September 1995 `[Web]`. Right: offsets from the output of GCC 11.5.0 `[RE]`.*
-
-A function leaves out the parts that it does not need.
+*Left the general order for a function that saves registers and calls others, right the frame of the function listed below. A function leaves out the parts that it does not need.*[^frame]
 
 | Offset from `r1` | Content |
 |---|---|
@@ -51,7 +50,7 @@ A function leaves out the parts that it does not need.
 | 4 | `LR` save word, written by the *called* function |
 | 8 | first argument that did not fit into registers |
 
-A typical function `[RE]`:
+In code it looks like this:
 
 ```asm
 stwu  r1,-32(r1)      # new frame and back chain in one step
@@ -66,12 +65,11 @@ addi  r1,r1,32
 blr
 ```
 
-- The back chain of the first frame is 0 `[Live]`. A stack trace follows the chain and reads the word at offset 4 of each frame. This is how the crash log of the kernel finds its callers `[Live]`.
-- Frames of a test program were all 16-byte aligned `[Live]`.
-- There is no safe area below `r1`. System V calls the content undefined `[Web]`.
-- A leaf function without locals has no frame and does not appear in a stack trace.
+A stack trace follows the back chain, whose last link is 0, and reads the word at offset 4 of each frame. This is how the crash log of the kernel finds its callers. A leaf function without locals has no frame and does not appear in it. And there is no safe area below `r1`: System V calls the content undefined.
 
 ## Arguments and Results
+
+Integer and floating-point registers are counted separately, so `f(int a, double d, float f)` uses `r3`, `f1`, `f2`.[^args]
 
 | Type | Passed in | Returned in |
 |---|---|---|
@@ -82,11 +80,7 @@ blr
 | larger `struct` as a result | the caller passes a hidden pointer in `r3`; other arguments move up by one | in that memory |
 | everything beyond the registers | stack, from `8(r1)` | |
 
-Notes `[RE]`:
-
-- Integer and floating-point registers are counted separately. `f(int a, double d, float f)` uses `r3`, `f1`, `f2`.
-- A 64-bit argument that would start in an even register skips it. In `ll(int a, long long b)` the value `b` is in `r5` and `r6`, and `r4` is unused.
-- A `double` or a 64-bit integer on the stack is aligned to 8 bytes.
+A 64-bit argument that would start in an even register skips it: in `ll(int a, long long b)` the value `b` is in `r5` and `r6`, and `r4` is unused. A `double` or a 64-bit integer on the stack is aligned to 8 bytes.
 
 ## Variable Arguments
 
@@ -102,7 +96,7 @@ AmigaOS 4 has two different conventions. Mixing them compiles, if the prototype 
 | Read with | `va_start`, `va_arg` | `va_startlinear`, `va_getlinearva` |
 | Used by | `printf()`, all C libraries | methods such as `AllocVecTags()` |
 
-The linear form exists for tag lists. The arguments lie in memory in the same order as an array of `struct TagItem`. A function can therefore pass their address on as a tag list, without any copy. A call shows the difference `[RE]`:
+The linear form exists for tag lists. The arguments lie in memory in the same order as an array of `struct TagItem`, so a function can pass their address on as a tag list, without any copy. The two calls side by side:
 
 ```asm
 # standard: f(3, 10, 20, 30)        # linear: f(3, 10, 20, 30)
@@ -119,9 +113,9 @@ bl    f                             stw   r9,8(r1)
 
 <img src="assets/standard_and_linear_varargs.svg" width="920" alt="The same call twice: standard C puts 10, 20 and 30 into r4 to r6 and leaves the stack unused; the linear form puts them on the stack at 8(r1) to 16(r1) and leaves old values in r4 to r6; a double among linear arguments leaves one word unused">
 
-*Upper part: output of GCC 11.5.0 `[RE]`. Lower part: test in the emulated X5000 `[Live]`.*
+*In the linear form the registers `r4` to `r6` still hold old values. A callee that reads them, because its prototype was wrong, gets those.*[^varargs]
 
-A `double` among linear arguments is aligned to 8 bytes. In a test the values `0x11111111, 2.0, 0x44444444` occupied five words, the second one unused `[Live]`. Do not walk such a list as an array of longwords.
+A `double` among linear arguments is aligned to 8 bytes: the values `0x11111111, 2.0, 0x44444444` occupy five words, the second one unused. Do not walk such a list as an array of longwords.
 
 This example forwards its variable arguments as a tag list:
 
@@ -148,7 +142,7 @@ APTR VARARGS68K alloc_cleared(uint32 size, ...)
 
 ## Interface Calls
 
-The attribute `libcall`, spelled `APICALL` in the SDK, marks the function pointers of an interface `[SDK amiga_compiler.h]`. It changes a call through a structure in two ways `[RE]`:
+The attribute `libcall`, spelled `APICALL` in the SDK, marks the function pointers of an interface. It changes a call through a structure in two ways:[^libcall]
 
 1. The structure pointer is passed as the first argument without being written. `IExec->FindTask(NULL)` has one visible argument and passes two: `IExec` in `r3` and `NULL` in `r4`.
 2. Variable arguments are linear.
@@ -161,6 +155,8 @@ bctrl                 # r3 still holds the interface
 ```
 
 The implementation is an ordinary function with an explicit first parameter `Self`. A method with variable arguments must be declared `VARARGS68K` there. See [Writing a Library](writing_a_library.md).
+
+Two other entry points have a fixed order of arguments as well. When you read a crash log, this table tells you what `r3` to `r5` held when the function began:
 
 | Called code | `r3` | `r4` | `r5` |
 |---|---|---|---|
@@ -178,17 +174,17 @@ The implementation is an ordinary function with an explicit first parameter `Sel
 | `-fpic` | table entry, 16-bit offset | `r30` in the tested code | 64 KiB table |
 | `-fPIC` | table entry (`.got2`) | `r30` in the tested code | none |
 
-The compiler puts items of up to 8 bytes into `.sdata` and `.sbss` (option `-G`) `[RE]`. `-msdata` and `-mbaserel` cannot be combined; GCC reports an error.
+The compiler puts items of up to 8 bytes into `.sdata` and `.sbss` (option `-G`). `-msdata` and `-mbaserel` cannot be combined; GCC reports an error.[^data]
 
 ### Small Data
 
-The newlib startup code loads `r13` with `_SDA_BASE_` in every program, with or without `-msdata`, and restores the old value at the end `[RE]`. In a test program `r13` was the start of the data segment plus 0x8000, so signed 16-bit offsets reach 64 KiB `[Live]`.
+The newlib startup code loads `r13` with `_SDA_BASE_` in every program, with or without `-msdata`, and restores the old value at the end. In our test program the register pointed 0x8000 behind the start of the data segment, so that signed 16-bit offsets reach 64 KiB.
 
-A new process does **not** inherit the register. A function started with `NP_Entry` found 0x0000000D in `r13` `[Live]`.
+A new process does **not** inherit the register. A function started with `NP_Entry` found 0x0000000D in `r13`.[^small]
 
 ### Base-Relative Data
 
-With `-mbaserel` all variables are addressed relative to `r2`, so one copy of the code can work with several copies of the data. That is the basis for programs that can be made resident, and for libraries with separate data for each opener. elf.library supports it with `CopyDataSegment()`, which returns a new data segment and an offset. Their sum is the value for `r2` `[AutoDoc elf/CopyDataSegment]`. Before version 53.35 the function could fail to apply relocations to the copy `[AutoDoc elf/CopyDataSegment]`. FE has 53.19 to 53.30 up to Update 2, and 54.5 in Update 3.
+With `-mbaserel` all variables are addressed relative to `r2`, so one copy of the code can work with several copies of the data. That is the basis for programs that can be made resident, and for libraries with separate data for each opener. elf.library supports it with `CopyDataSegment()`, which returns a new data segment and an offset. Their sum is the value for `r2`. Before version 53.35 the function could fail to apply relocations to the copy, and FE has 53.19 to 53.30 up to Update 2, and 54.5 in Update 3.[^copy]
 
 | Piece | Purpose |
 |---|---|
@@ -200,7 +196,7 @@ With `-mbaserel` all variables are addressed relative to `r2`, so one copy of th
 The attribute is for functions that foreign code calls, for example the methods of a library. Their caller has its own value, or none, in `r2`.
 
 > [!WARNING]
-> The macro `BREL_RESTORE` in `amiga_compiler.h` expands to `baserel_restore__`, with underscores only at the end. GCC 11.5.0 ignores that name with a warning, and the function is compiled without the restore code `[RE]`. Write the attribute without the macro.
+> The macro `BREL_RESTORE` in `amiga_compiler.h` expands to `baserel_restore__`, with underscores only at the end. GCC 11.5.0 ignores that name with a warning, and the function is compiled without the restore code. Write the attribute without the macro.
 
 ## Types
 
@@ -246,16 +242,13 @@ _Static_assert((char)-1 > 0, "char is unsigned");
 |---|---|---|
 | Vararg method without `VARARGS68K` in the implementation | arguments are read from registers that hold old values | add `VARARGS68K` to the function |
 | `char c; if (c == -1)` or `c < 0` | never true | use `signed char` or `int` |
-| `-msdata` in a program with `NP_Entry` processes | the first access to a small variable uses a random address; crashed in a test `[Live]` | build without `-msdata`, or load `r13` first |
+| `-msdata` in a program with `NP_Entry` processes | the first access to a small variable uses a random address and crashes | build without `-msdata`, or load `r13` first |
 | `-msdata` in hooks, methods, interrupt code | same, the caller owns `r13` | build that code without `-msdata` |
-| `-mbaserel` without checking `r2` | in a newlib test `r2` was 0 after the first `printf()`, and the next global access crashed `[Live]` | inspect the generated code, prefer explicit context structures |
+| `-mbaserel` without checking `r2` | crash at a global access, see below | inspect the generated code, prefer explicit context structures |
 | Inline assembler that changes `r2` or `r13` | delayed crash somewhere else | leave both alone |
 | `CR2` to `CR4` changed in assembler without a save | wrong branches in the caller | save `CR` or use other fields |
 
-## What Is Not Known
-
-- Why `r2` was lost in the base-relative test was not examined. A foreign value in `r2` during calls into newlib.library is one explanation; the test did not separate it from others `[Inferred]`.
-- Normal programs saw the value 2 in `r2` with exec 53.89 `[Live]`. No document describes its meaning.
+The base-relative mistake deserves a warning of its own. In a newlib program built with `-mbaserel`, `r2` was 0 after the first `printf()`, and the next global access crashed. We do not know why. Perhaps newlib.library has a value of its own in `r2` while it runs; the test did not separate this from other explanations.[^mistakes]
 
 ## References
 
@@ -269,3 +262,15 @@ _Static_assert((char)-1 > 0, "char is unsigned");
 - [Shared Objects](shared_objects.md)
 - [Writing a Library](writing_a_library.md)
 - [68k Code and Petunia](petunia_68k.md)
+
+[^sysv]: The rules without another note come from the System V supplement of September 1995, see References. Everything about the compiler was read from the output of GCC 11.5.0; measurements are from the emulated X5000.
+[^r2]: Seen with exec 53.89 on the emulated X5000.
+[^altivec]: Output of GCC 11.5.0; `exec/interrupts.h`.
+[^frame]: Left: System V supplement. Right: offsets from the output of GCC 11.5.0. On the emulated X5000 the frames of a test program were all 16-byte aligned, and the back chain of the first one was 0.
+[^args]: System V supplement, confirmed in the output of GCC 11.5.0.
+[^varargs]: Calls from the output of GCC 11.5.0; the `double` in the lower part of the picture was tested on the emulated X5000.
+[^libcall]: `amiga_compiler.h` and the output of GCC 11.5.0. The other entry points: `dos.doc/RunCommand` and `exec.doc/CreateLibrary`.
+[^data]: Output and error message of GCC 11.5.0.
+[^small]: Startup code of newlib in the SDK; both register values seen on the emulated X5000.
+[^copy]: `elf.doc/CopyDataSegment`, and the versions of elf.library on the discs and in the updates.
+[^mistakes]: Both crashes, with `-msdata` and with `-mbaserel`, happened in test programs on the emulated X5000.

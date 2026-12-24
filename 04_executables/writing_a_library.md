@@ -1,17 +1,16 @@
 [← Home](../README.md) · [Executables, Linking and 68k Code](README.md)
 
-# Writing a Library
+# Writing a Library — One C File, No Assembler
 
-> **Type**: guide
+<!-- type: guide -->
+
 > **Applies to**: AmigaOS 4.1 FE (exec 53.89 and 54.30); built with GCC 11.5.0
 
-## Overview
+You can write an AmigaOS 4 library in plain C, without assembler and without the jump table of negative offsets that 3.x wanted. A library is an ordinary [ELF executable](elf_executables.md) with a `struct Resident` in it. That structure points to a tag list. exec passes the list to `CreateLibrary()`, which allocates the base, builds the interfaces, and calls your init function.
 
-This guide builds `kbdemo.library`, a complete library in one C file. It has two interfaces, a private lock, a method with variable arguments, and a clean expunge. The result was loaded, used, and removed from memory in the emulated X5000 (exec 53.89 and 54.30) and the emulated Pegasos II (54.30) `[Live]`.
+Here is the whole of `kbdemo.library`, in one C file. It has two interfaces, a private lock, a method with variable arguments, and a clean expunge, and you can load it, use it, and remove it from memory again.[^tested]
 
-A library on AmigaOS 4 is an ordinary [ELF executable](elf_executables.md) with a `struct Resident` in it. That structure points to a tag list. exec passes the list to `CreateLibrary()`, which allocates the base, builds the interfaces, and calls your init function. No jump table is written by hand, and no assembler is needed.
-
-In 3.x the first three functions of every library (Open, Close, Expunge) shared one jump table with the real functions. Here they live in an interface of their own, named `__library`. Programs call the functions of the interface `main` and never see the other one. [Libraries and Interfaces](../03_exec/libraries_and_interfaces.md) explains the model from the side of the user.
+One change of thinking is needed. In 3.x the first three functions of every library (Open, Close, Expunge) shared one jump table with the real functions. Here they live in an interface of their own, named `__library`. Programs call the functions of the interface `main` and never see the other one. [Libraries and Interfaces](../03_exec/libraries_and_interfaces.md) explains the model from the side of the user.
 
 ### Prerequisites
 
@@ -44,11 +43,11 @@ Both vector tables are arrays of function pointers that end with `(APTR)-1`. The
 | 4 to 7 | in `__library`: `Open`, `Close`, `LibExpunge`, `GetInterface` | the last is `NULL` |
 | 4 and up | in `main`: your functions | |
 
-`NULL` means "not implemented"; the header allows it for `Expunge` and `Clone` `[SDK exec/interfaces.h]`. The order after entry 3 is the binary contract with every program that was ever compiled against the library.
+`NULL` means "not implemented"; the header allows it for `Expunge` and `Clone`. The order after entry 3 is the binary contract with every program that was ever compiled against the library.
 
 ## Step 1: Describe the Interface
 
-An interface is a C structure of function pointers after a `struct InterfaceData`. The SDK way is a description in XML (the "IDL", interface description language) that the tool IDLTool turns into the C header, `proto/` and `inline4/` files, and on request a skeleton library `[SDK]`:
+An interface is a C structure of function pointers after a `struct InterfaceData`. The SDK way is a description in XML (the "IDL", interface description language) that the tool IDLTool turns into the C header, `proto/` and `inline4/` files, and on request a skeleton library:
 
 ```xml
 <?xml version="1.0" encoding="iso-8859-1"?>
@@ -74,11 +73,11 @@ An interface is a C structure of function pointers after a `struct InterfaceData
 </library>
 ```
 
-`idltool -a kbdemo.xml` generates all outputs, `idltool -k kbdemo.xml` the skeleton `[Web]`. The form of the file follows the descriptions in the SDK, for example `elf.xml`. IDLTool runs on AmigaOS and is not part of the cross compiler image used here, so the tool was **not run**. The header in this guide is written by hand, which works equally well for a small library.
+`idltool -a kbdemo.xml` generates all outputs, `idltool -k kbdemo.xml` the skeleton. IDLTool runs on AmigaOS and is not part of our cross compiler image, so we wrote the description but did **not run** the tool.[^idl] For a small library a header written by hand works equally well, and that is what follows.
 
 ## Step 2: Write the Library
 
-In a real project the first part belongs in `interfaces/kbdemo.h`, so that programs can include it.
+The file is easier to follow from its end. `lib_res` is what exec looks for; it leads to `lib_tags`, these to the two vector tables, and the tables to the functions above them. In a real project the first part belongs in `interfaces/kbdemo.h`, so that programs can include it.
 
 ```c
 #include <exec/exec.h>
@@ -324,9 +323,9 @@ stateDiagram-v2
     Idle --> Out: lib_Expunge() returns the seglist
 ```
 
-*The states of `kbdemo.library`, from the code above. If `lib_Init()` returns NULL, the library stays out of memory and the open fails. A last close without `LIBF_DELEXP` leaves the library loaded with an open count of 0; it goes only when somebody expunges it.*
+*If `lib_Init()` returns NULL, the library stays out of memory and the open fails. A last close without `LIBF_DELEXP` leaves the library loaded with an open count of 0; it goes only when somebody expunges it.*
 
-The counters in `iface_Obtain()` and `iface_Release()` are not atomic; the skeleton in the SDK examples does the same `[SDK Examples/AmiDock/skeletondocky/init.c]`. If several tasks call `Obtain()` directly on one interface, guard the counter.
+The counters in `iface_Obtain()` and `iface_Release()` are not atomic; the skeleton in the SDK examples does the same.[^skeleton] If several tasks call `Obtain()` directly on one interface, guard the counter.
 
 ## Step 3: Build
 
@@ -336,9 +335,9 @@ ppc-amigaos-gcc -mcrt=newlib -std=gnu99 -O2 -Wall -Wextra \
 ppc-amigaos-strip --strip-debug kbdemo.library
 ```
 
-`-nostartfiles` removes the C startup code, because a library has its own `_start`. The build had no warnings. `ppc-amigaos-readelf -S` should show `.rela.text` and `.rela.rodata`. Without them the library cannot be loaded at another address.
+`-nostartfiles` removes the C startup code, because a library has its own `_start`. There should be no warnings. `ppc-amigaos-readelf -S` should show `.rela.text` and `.rela.rodata`. Without them the library cannot be loaded at another address.
 
-`-mcrt=newlib` selects headers here, but nothing initializes the C library. A call to `malloc()` or `printf()` links as undefined or uses an empty `INewlib`. Use exec, dos, and utility functions instead. If you need newlib, open `newlib.library` in `lib_Init()` and store its interface in the global `INewlib` `[Web]`.
+`-mcrt=newlib` selects headers here, but nothing initializes the C library. A call to `malloc()` or `printf()` ends as an undefined symbol at link time, or it uses an empty `INewlib`. Use exec, dos, and utility functions instead. If you need newlib, open `newlib.library` in `lib_Init()` and store its interface in the global `INewlib`.[^newlib]
 
 ## Step 4: Use It
 
@@ -378,11 +377,11 @@ if (KbDemoBase != NULL)
 }
 ```
 
-`OpenLibrary()` accepts a full path such as `RAM:kblib/kbdemo.library`, so a test needs no copy in `LIBS:`. For a plain name ramlib searches `LIBS:`, then `CLASSES:`, the current directory, and `PROGDIR:`, the last two also with their `Libs` and `Classes` subdirectories `[AutoDoc ramlib]`.
+`OpenLibrary()` accepts a full path such as `RAM:kblib/kbdemo.library`, so a test needs no copy in `LIBS:`. For a plain name ramlib searches `LIBS:`, then `CLASSES:`, the current directory, and `PROGDIR:`, the last two also with their `Libs` and `Classes` subdirectories.[^ramlib]
 
 ## Step 5: Test the Whole Life
 
-A test program wrote the library to `RAM:`, opened it by path, and checked each stage. exec 53.89 and 54.30 gave the same results `[Live]`:
+Opening and calling is the easy half. Test also the refusals and the end:[^life]
 
 | Action | Result |
 |---|---|
@@ -397,9 +396,9 @@ A test program wrote the library to `RAM:`, opened it by path, and checked each 
 | `RemLibrary()` while open | library stays, `LIBF_DELEXP` is set |
 | Last `CloseLibrary()` | library is gone from the exec list |
 
-The interface name `Main` found the interface `main`. The autodoc says that these names are case-sensitive. Use the exact spelling; the tested versions 53.89 and 54.30 are more tolerant than their documentation.
+The interface name `Main` found the interface `main`, although the autodoc says that these names are case-sensitive. Use the exact spelling; the tested versions are more tolerant than their documentation.
 
-After an expunge, copy the new version and open it again. A library that some program still holds open stays the old one in memory. ramlib watches the files of loaded libraries since V53 and flushes a changed library that has no openers `[AutoDoc ramlib]`.
+After an expunge, copy the new version and open it again. A library that some program still holds open stays the old one in memory. ramlib watches the files of loaded libraries since V53 and flushes a changed library that has no openers.
 
 ## Design Choices
 
@@ -411,15 +410,13 @@ After an expunge, copy the new version and open it again. A library that some pr
 | New functions later | append to `main`, raise `VERSION` | a new interface, or `main` with `MIT_Version` 2 beside version 1 |
 | Code sharing without a library | | [shared objects](shared_objects.md), one copy per program |
 
-`CLT_NoLegacyIFace` tells exec that there is no old-style function table. Use it for every new library.
+`CLT_NoLegacyIFace` tells exec that there is no old-style function table. Use it for every new library that has none.
 
-The distinction between the two version numbers matters. The library version is "at least": `OpenLibrary("x.library", 5)` accepts 6. The interface version is "exactly": `GetInterface()` fails if it is not equal `[AutoDoc]`. Appending a method keeps the interface version. Changing the meaning or the arguments of a method needs a new one, and the old interface should stay in the list.
+Two version numbers look alike and work differently. The library version is "at least": `OpenLibrary("x.library", 5)` accepts 6. The interface version is "exactly": `GetInterface()` fails if it is not equal. Appending a method keeps the interface version. Changing the meaning or the arguments of a method needs a new one, and the old interface should stay in the list.
 
 ## Pitfalls
 
 ### 1. "The Global That Nobody Opened"
-
-**Wrong**:
 
 ```c fragment
 #include <proto/dos.h>
@@ -430,42 +427,28 @@ static int32 kb_Exists(struct KbDemoIFace *Self, CONST_STRPTR name)
     ...
 ```
 
-**Why**: in programs the startup code or `-lauto` sets `IDOS`. A library has no startup code. The symbol is undefined at link time, or it links against `libauto.a` and stays `NULL`.
-
-**Right**: open dos.library and its interface in `lib_Init()`, keep both in the base, and drop them in `lib_Expunge()`.
+In programs the startup code or `-lauto` sets `IDOS`. A library has no startup code. The symbol is undefined at link time, or it links against `libauto.a` and stays `NULL`. Open dos.library and its interface in `lib_Init()`, keep both in the base, and drop them in `lib_Expunge()`.
 
 ### 2. "Freed Before Read"
-
-**Wrong**:
 
 ```c fragment
 IExec->DeleteLibrary(&base->lib);
 return (APTR)base->segList;
 ```
 
-**Why**: the base is freed memory. The value is often still correct, so the error appears only on a busy system.
-
-**Right**: copy the seglist to a local variable first, as `lib_Expunge()` does.
+The base is freed memory by the second line. The value is often still correct, so the error appears only on a busy system. Copy the seglist to a local variable first, as `lib_Expunge()` does.
 
 ### 3. "Sum of Garbage"
 
-**Wrong**: `static int32 kb_Sum(struct KbDemoIFace *Self, uint32 count, ...)` without `VARARGS68K`.
-
-**Why**: the caller, through `APICALL`, puts the variable arguments on the stack. The function looks for them in `r5` to `r10`. The table of vectors holds untyped pointers, so the compiler cannot warn.
-
-**Right**: `VARARGS68K` on every implementation with `...`.
+`static int32 kb_Sum(struct KbDemoIFace *Self, uint32 count, ...)`, without `VARARGS68K`, compiles and returns nonsense. The caller, through `APICALL`, puts the variable arguments on the stack, and the function looks for them in `r5` to `r10`. The table of vectors holds untyped pointers, so the compiler cannot warn. Put `VARARGS68K` on every implementation with `...`.
 
 ### 4. "Expunge That Waits"
 
-**Wrong**: open a requester, wait for a helper process, or write a file in `lib_Expunge()`.
+Do not open a requester, wait for a helper process, or write a file in `lib_Expunge()`. exec may call it from inside an allocation of any task when memory runs out, and that task can hold locks that your code needs.
 
-**Why**: exec may call it from inside an allocation of any task when memory runs out. That task can hold locks that your code needs `[Inferred]`.
-
-**Right**: if something is still active, set `LIBF_DELEXP` and return `NULL`. End helper processes in `lib_Close()` when the last opener leaves.
+If something is still active, set `LIBF_DELEXP` and return `NULL`. End helper processes in `lib_Close()` when the last opener leaves.
 
 ### 5. "Clean Up in the Init Function"
-
-**Wrong**:
 
 ```c fragment
 /* in lib_Init(), after a failure */
@@ -473,17 +456,13 @@ IExec->DeleteLibrary(lib);
 return NULL;
 ```
 
-**Why**: `CreateLibrary()` is not finished when your init function returns. In exec 54.30 it writes `MainIFace` into the base afterward, also when the result was `NULL`, thus into freed memory. It does not free the base either `[RE]`. Other versions were not examined.
+`CreateLibrary()` is not finished when your init function returns. In exec 54.30 it writes `MainIFace` into the base afterward, also when the result was `NULL`, thus into freed memory. It does not free the base either. Free what *you* allocated and return `NULL`. The base of some hundred bytes stays allocated; the SDK example `skeletondocky` accepts this loss too.
 
-**Right**: free what *you* allocated and return `NULL`. The base of some hundred bytes stays allocated; the SDK example `skeletondocky` accepts this loss too `[SDK]`. In the same version exec calls the init function under `Forbid()` `[RE]`. A call that waits ends this protection for that time, so keep the function short.
+In the same version exec calls the init function under `Forbid()`. A call that waits ends this protection for that time, so keep the function short.[^init]
 
 ### 6. "One Variable for All Programs"
 
-**Wrong**: a `static` buffer for a result that is returned to the caller.
-
-**Why**: the data of a library exists once, and two programs can be in the same function at the same time.
-
-**Right**: let the caller supply the buffer, or lock the data as `count_call()` does.
+The data of a library exists once, and two programs can be in the same function at the same time. A `static` buffer for a result that is returned to the caller will be overwritten sooner or later. Let the caller supply the buffer, or lock the data as `count_call()` does.
 
 ## Troubleshooting
 
@@ -512,3 +491,11 @@ The SDK contains a command that removes an unused library from memory; its page 
 - [PowerPC ABI](ppc_abi.md)
 - [Shared Objects](shared_objects.md)
 - [Interface Catalog](../15_references/interface_catalog.md)
+
+[^tested]: Run on the emulated X5000 with exec 53.89 and 54.30 and on the emulated Pegasos II with 54.30.
+[^idl]: The options come from the AmigaOS wiki, see References. The form of the file follows the descriptions in the SDK, for example `elf.xml`, and `interfaces/library.dtd`. The `NULL` entries: `exec/interfaces.h`.
+[^skeleton]: `Examples/AmiDock/skeletondocky/init.c` in the SDK.
+[^newlib]: AmigaOS wiki, "How to Create an AmigaOS 4 Library".
+[^ramlib]: `ramlib.doc`, also for the watching of files.
+[^life]: The test program wrote the library to `RAM:` and opened it by path. exec 53.89 and 54.30 gave the same results. Exact and minimum version, and the case of names: `exec.doc/GetInterface` and `exec.doc/OpenLibrary`.
+[^init]: Disassembly of exec 54.30; other versions were not examined. That a waiting expunge can block on a lock of the allocating task, in pitfall 4, is our conclusion.

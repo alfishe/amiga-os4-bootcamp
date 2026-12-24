@@ -1,28 +1,26 @@
 [← Home](../README.md) · [Executables, Linking and 68k Code](README.md)
 
-# 68k Code and Petunia
+# 68k Code and Petunia — How Old Programs Run, and Which Cannot
 
-> **Type**: concept
+<!-- type: concept -->
+
 > **Applies to**: AmigaOS 4.1 FE (exec 53.89, petunia 53.6); differences in 54.x are marked
-
-## Overview
 
 Type `C:ShowAppList` or start RexxMast on an AmigaOne X5000 and you run Motorola 68k machine code on a PowerPC. Nothing announces it: there is no emulator window, no configuration, and no second operating system. The program opens the same `dos.library` as a native program, gets the same file handles, and appears in the same task list.
 
 This is the opposite of an emulator like UAE, which simulates a complete Amiga with its chips and runs the old Kickstart in it. AmigaOS 4 emulates **only the CPU**. The operating system around it is the native one. When 68k code calls `OpenWindow()`, the call leaves the emulation, runs PowerPC code, and returns.
 
-The benefit is integration and speed: most of the time of a typical program is spent in the system, and the system is native. The price is that every program that goes around the operating system, straight to the hardware, cannot work. Two questions decide the fate of an old program:
+The benefit is integration and speed: most of the time of a typical program is spent in the system, and the system is native. The price is paid by programs that go around the operating system, straight to the hardware. An old program that reaches the machine only through libraries and devices has a good chance. One that writes to 0xDFF000 or takes over the interrupts needs UAE.
 
-- Does it reach the machine only through libraries and devices? Then it has a good chance.
-- Does it write to 0xDFF000 or take over the interrupts? Then it needs UAE.
-
-This matters also for new code. A native library can be called by a 68k program, a native program may get a pointer to a 68k function in a hook, and a crash log can show registers of both processors.
+If you write native code, you will still meet the 68k. A 68k program can call your library, your program may get a pointer to a 68k function in a hook, and a crash log can show registers of both processors.
 
 ## Two Emulators
 
+AmigaOS 4 has two of them, because no single one is good at everything. An interpreter reacts at once and is slow in the long run; a JIT (just-in-time) compiler has to translate first and is fast afterwards.[^two]
+
 | | Interpreter | Petunia |
 |---|---|---|
-| Method | decodes one instruction after the other | JIT (just-in-time) compiler, translates to PowerPC code |
+| Method | decodes one instruction after the other | JIT compiler, translates to PowerPC code |
 | Origin | successor of the BlackBox emulation | new for AmigaOS 4, first in the 4.0 pre-release 4 |
 | Location | the kernel, `emulator.resource` 53.1 | `petunia.library.kmod` 53.6 |
 | Speed | mediocre | fast |
@@ -31,11 +29,9 @@ This matters also for new code. A native library can be called by a 68k program,
 | Used for | interrupts, short code, blacklisted programs, fallback | applications loaded by `LoadSeg()` |
 | Can be removed | no | yes, in `Kickstart/Kicklayout` |
 
-The table follows the document `emulators.readme` on the system disk and the official product page `[Web]`. Module versions are those of a 4.1 FE disk `[RE]`.
-
-Both emulate all user and supervisor instructions of the 68040 and the instructions of the 68881 and 68882 FPU. The system tells programs only that a 68020 with 68881 is present, because that is the safest level. The live `AttnFlags` were 0xC013 on the X5000: 68010, 68020 and 68881 are set, 68030 and 68040 are not. The same three 68k bits are set on the emulated Pegasos II (0x9813), Sam460ex (0xA013) and Classic with a CyberStormPPC (0x8213); the higher bits name the PowerPC `[Live]`.
-
 The two work together inside one program. Petunia translates the code segments of the program itself. When execution leaves them, for example for code that the program generated or copied somewhere, the interpreter takes over. When it returns, Petunia continues. A program that runs from a decruncher buffer therefore works, but slowly.
+
+Both emulate all user and supervisor instructions of the 68040 and the instructions of the 68881 and 68882 FPU. A program that asks for the processor nevertheless hears of a 68020 with 68881, because that is the safest level: in `AttnFlags`, 68010, 68020 and 68881 are set, 68030 and 68040 are not. Every machine we looked at has the same three 68k bits; the higher bits name the PowerPC.[^attnflags]
 
 ## How a 68k Program Runs
 
@@ -60,15 +56,15 @@ sequenceDiagram
 
 1. **Load.** `LoadSeg()` sees the HUNK magic 0x000003F3 and uses hunk.library. The result has the old layout, and `GSLI_68KHUNK` identifies it. See [ELF Executables](elf_executables.md).
 2. **Check.** dos.library knows the size and a checksum of the file. It compares them with the list `DEVS:applications.dos`. An entry there can stop a program, warn the user, or keep the JIT away from it.
-3. **Lock the stack.** The pager may not move the stack of a process that runs 68k code to disk. The process is started as if `NP_LockStack` were set `[AutoDoc dos/CreateNewProc]`.
+3. **Lock the stack.** The pager may not move the stack of a process that runs 68k code to disk. The process is started as if `NP_LockStack` were set.
 4. **Emulate.** The register set of the 68k is a block of memory. `a7` points into the normal stack of the process.
 5. **Cross over.** A call to a system library ends in a stub that switches to native code.
 
-A 40-byte HUNK file with the two instructions `moveq #0,d0` and `rts` was written to `RAM:` and started through `SystemTags()`. It ended with return code 0 `[Live]`. `IExec->IsNative()` returned false for the address of its first instruction `[Live]`.
+It does not take much to be a 68k program. A HUNK file of 40 bytes with the two instructions `moveq #0,d0` and `rts` starts through `SystemTags()` and ends with return code 0.[^run]
 
 ### Where Is 68k Code Still Used?
 
-A scan of a 4.1 FE system disk found most HUNK files in these places. Bitmap fonts, the material for UAE, MUI images, and a few single files are left out `[RE]`:
+More than you might expect. A 4.1 FE system disk carries most of its HUNK files in these places:[^scan]
 
 | Directory | Files | Examples |
 |---|---|---|
@@ -96,11 +92,11 @@ struct EmuTrap
 };
 ```
 
-`Instruction` is 0x4EF80000, the 68k code for "jump to absolute address 0". No sane program does that, so the emulator takes it as the signal to switch. It then calls `Function` as PowerPC code. The parameter is a pointer to the 68k registers, with `d0` at byte offset 0, `a0` at 32, and `a6` at 56. `Type` 4 stores the result in `d0`; type 5 has no result. The header packs the structure to 2 bytes, so a record has 10 bytes.
+`Instruction` is 0x4EF80000, the 68k code for "jump to absolute address 0". No sane program does that, so the emulator takes it as the signal to switch. It then calls `Function` as PowerPC code. The parameter is a pointer to the 68k registers, with `d0` at byte offset 0, `a0` at 32, and `a6` at 56. `Type` 4 stores the result in `d0`; type 5 has no result, and `d0` keeps its old value. The header packs the structure to 2 bytes, so a record has 10 bytes.
 
-All of this was confirmed in exec 53.89 `[Live]`. The vector at -294 of the exec base is a 68k `jmp` to such a record of type 4, and its function is native. A program can also build its own record: 68k code reached it with `jsr`, the native function saw the values of `d0`, `a0`, and `a6`, and with type 4 its result came back in `d0`. With type 5 `d0` kept its old value.
+You can follow the chain in a running system: the vector at -294 of the exec base is a 68k `jmp` to such a record of type 4, and its function is native. A program can also build a record of its own and let 68k code reach it with `jsr`.[^emutrap]
 
-elf.library 53.27 shows a complete stub for a call with parameters in `a0` and `a1` `[RE]`:
+The function behind the record is a small stub that fetches the arguments. This one, from elf.library, serves a call with parameters in `a0` and `a1`:
 
 ```asm
 stub_CloseElfPPC:
@@ -119,27 +115,13 @@ Together, slot, record, stub, and interface form one chain of pointers:
 
 <img src="assets/emutrap_call_path.svg" width="980" alt="A 68k call jumps through the slot of the jump table to the EmuTrap record; the record names the PowerPC stub; the stub reads the 68k registers and MainIFace behind the library base and jumps to the native method, whose result goes back to d0">
 
-*Record from `exec/emulation.h` `[SDK]`; path through the stub from elf.library 53.27 `[RE]`; the slot and the record were checked with the exec base of 53.89 `[Live]`.*
+*Follow the numbers from the `jsr` at the top left to the result in `d0` at the top right.*[^chain]
 
 This is why `struct ExtendedLibrary` has the field `MainIFace` with the comment "For 68k cross-calls", and why `CreateLibrary()` has the tags `CLT_Vector68K`, `CLT_Legacy`, and `CLT_NoLegacyIFace`. A library without a 68k vector table offers 68k programs only the four standard functions.
 
 ### From Native to 68k: EmulateTags()
 
-A native program enters 68k code with `IExec->EmulateTags()`. The call behaves like a `jsr`: it runs until the matching `rts` and returns the content of `d0`.
-
-| Tag | Meaning |
-|---|---|
-| `ET_RegisterD0` to `ET_RegisterA6` | initial register values; all others are undefined |
-| `ET_RegisterA7` | in the header, not in the autodoc, which says that `a7` is always loaded with the current stack pointer; use `ET_StackPtr` |
-| `ET_Offset` | added to the start address; use the library base plus a negative offset for a 68k library |
-| `ET_SaveParamRegs` | restore `d2` to `d7` and `a2` to `a6` as far as they were passed; advised for native code that emulated code may call |
-| `ET_SaveRegs` | restore all of `d2` to `d7` and `a2` to `a6` |
-| `ET_StackPtr` | other stack for the 68k code |
-| `ET_SuperState` | run in supervisor mode |
-| `ET_NoJIT` | in the header, not in the autodoc; by its name, use the interpreter; accepted in a test, with the same result `[Live]` |
-| `ET_FPRegisters`, `ET_FPRegisterMask` | documented, but the autodoc lists them as not implemented |
-
-The complete program below multiplies two numbers in 68k code. It printed 42 on the emulated X5000, Sam460ex and Classic `[Live]`.
+A native program enters 68k code with `IExec->EmulateTags()`. The call behaves like a `jsr`: it runs until the matching `rts` and returns the content of `d0`. This complete program multiplies two numbers in 68k code and prints 42:
 
 ```c
 #include <proto/exec.h>
@@ -174,9 +156,23 @@ int main(void)
 }
 ```
 
-More results from the same system `[Live]`:
+The tags set up the processor before the jump:[^emulate]
 
-| Test | Result |
+| Tag | Meaning |
+|---|---|
+| `ET_RegisterD0` to `ET_RegisterA6` | initial register values; all others are undefined |
+| `ET_RegisterA7` | in the header, not in the autodoc, which says that `a7` is always loaded with the current stack pointer; use `ET_StackPtr` |
+| `ET_Offset` | added to the start address; use the library base plus a negative offset for a 68k library |
+| `ET_SaveParamRegs` | restore `d2` to `d7` and `a2` to `a6` as far as they were passed; advised for native code that emulated code may call |
+| `ET_SaveRegs` | restore all of `d2` to `d7` and `a2` to `a6` |
+| `ET_StackPtr` | other stack for the 68k code |
+| `ET_SuperState` | run in supervisor mode |
+| `ET_NoJIT` | in the header only; the autodoc mentions that a call can exclude the JIT, but not how. Accepted, its effect is not proven |
+| `ET_FPRegisters`, `ET_FPRegisterMask` | documented, but the autodoc lists them as not implemented |
+
+Which emulator runs your code? The system picks the "most appropriate" one, says the autodoc, and gives no rule. With variations of the example you can at least see what the 68k code gets to work with:[^experiments]
+
+| Experiment | Result |
 |---|---|
 | `IsNative()` for 68k code in `.rodata` and in allocated memory | false; `main()` of the program gives true |
 | the same code run directly from `.rodata` | 42 |
@@ -187,7 +183,9 @@ More results from the same system `[Live]`:
 
 ### Function Pointers From Both Worlds
 
-The value of a pointer does not tell which processor the code is for. exec places native code into specially marked memory, and everything outside it counts as 68k code `[AutoDoc utility/CallHookPkt]`. Most system functions that take a callback accept both kinds: hooks through `CallHookPkt()`, and process entry points. They ask the same question that you must ask when you call a foreign pointer yourself: `IExec->IsNative(pointer)`. In a test `CallHookPkt()` ran a native and a 68k hook function with the same arguments. The 68k function received the hook in `a0`, the object in `a2`, and the message in `a1` `[Live]`.
+The value of a pointer does not tell which processor the code is for. exec places native code into specially marked memory, and everything outside it counts as 68k code. The question to ask is `IExec->IsNative(pointer)`.
+
+Most system functions that take a callback ask it for you and accept both kinds: hooks through `CallHookPkt()`, and process entry points. `CallHookPkt()` gives a native and a 68k hook function the same arguments; the 68k function receives the hook in `a0`, the object in `a2`, and the message in `a1`.[^hooks]
 
 ```mermaid
 flowchart TB
@@ -212,14 +210,14 @@ flowchart TB
 | reads private fields of system structures | the common public fields kept their offsets, but some hold no useful value any more, and private data differs: [ExecBase](../03_exec/execbase_and_structures.md) | correct the program |
 | WarpOS or PowerUP code for older PowerPC boards | not 68k code | separate compatibility libraries, not tested here |
 
-The first row is documented `[Web]`. The others follow from the design described above and were not tested `[Inferred]`. The kernel has its own messages for faults of emulated code, for example "68k ILLEGAL INSTRUCTION", and others for privilege violations and for line A and line F codes `[RE]`.
+The first row is documented. The others follow from the design described above; we did not try them. When emulated code fails, the kernel has messages of its own for it, for example "68k ILLEGAL INSTRUCTION", and others for privilege violations and for line A and line F codes.[^cannot]
 
 ## Controlling the Emulation
 
 - **One program without JIT**: add it with `Prefs/Compatibility`. The program edits `DEVS:applications.dos`, where a file is identified by `FILEXSUM` and `FILESIZE`, not by name. Each library and plug-in of the program is a separate file and needs its own entry.
 - **Stop or question a known bad program**: the same file has `RUNOPTION` with 0 = run, 1 = stop, 2 = deny with a message, 3 = ask.
-- **No JIT at all**: put a semicolon before the `petunia.library.kmod` line in `Kickstart/Kicklayout` and reboot. It saves about 1 MB for the module plus the tables and translated code `[RE]`.
-- **See what runs**: `IDebug->IsIn68kEmulator()` checks a suspended or crashed task (V53.59+). The crash log prints `d0` to `d7` and `a0` to `a7` below the PowerPC registers, zero for a native task `[Live]`.
+- **No JIT at all**: put a semicolon before the `petunia.library.kmod` line in `Kickstart/Kicklayout` and reboot. It saves about 1 MB for the module plus the tables and translated code.
+- **See what runs**: `IDebug->IsIn68kEmulator()` checks a suspended or crashed task (V53.59+). The crash log prints `d0` to `d7` and `a0` to `a7` below the PowerPC registers, zero for a native task.[^control]
 
 ## When to Use, When Not
 
@@ -236,55 +234,37 @@ The first row is documented `[Web]`. The others follow from the design described
 
 ### 1. "Just a Function Pointer"
 
-**Wrong**:
-
 ```c fragment
 uint32 result = ((uint32 (*)(struct Hook *, APTR, APTR))hook->h_Entry)(hook, object, message);
 ```
 
-**Why**: if the hook came from a 68k program, the PowerPC executes 68k opcodes. The bits form other, valid or invalid, instructions, and the crash is far from the cause.
-
-**Right**: `IUtility->CallHookPkt(hook, object, message)`.
+If the hook came from a 68k program, the PowerPC executes 68k opcodes. The bits form other, valid or invalid, instructions, and the crash is far from the cause. Write `IUtility->CallHookPkt(hook, object, message)`.
 
 ### 2. "Self-Made Code Without a Cache Clear"
 
-**Wrong**: a 68k program, or a native one for the emulator, changes code in memory and runs it again.
+A 68k program, or a native one for the emulator, changes code in memory and runs it again. This failed already on a 68040, and with a JIT there is one more copy that can be stale, the translated code.
 
-**Why**: this failed already on a 68040. With a JIT there is one more copy, the translated code, that can be stale `[Inferred]`. A short test did not show the fault: changed code in allocated memory ran correctly through `EmulateTags()` without a cache clear `[Live]`. That proves nothing for code that Petunia has translated, or for hardware with real caches.
-
-**Right**: call `CacheClearE()` or `CacheClearU()` after every change.
+You may not notice in a test. Changed code in allocated memory ran correctly through `EmulateTags()` without a cache clear when we tried it, which proves nothing for code that Petunia has translated, or for hardware with real caches. Call `CacheClearE()` or `CacheClearU()` after every change. How long translated code is kept, and what happens when its memory is full, is not described anywhere we found.[^cache]
 
 ### 3. "The Registers I Did Not Set"
-
-**Wrong**:
 
 ```c fragment
 IExec->EmulateTags(library_base, ET_Offset, -30, ET_RegisterD1, name, TAG_DONE);
 ```
 
-**Why**: a 68k library function expects its base in `a6`. A register without a tag is undefined, so `a6` is not the base.
-
-**Right**: add `ET_RegisterA6, library_base`. If the caller may be 68k code itself, add `ET_SaveParamRegs, TRUE`.
+A 68k library function expects its base in `a6`. A register without a tag is undefined, so `a6` is not the base. Add `ET_RegisterA6, library_base`. If the caller may be 68k code itself, add `ET_SaveParamRegs, TRUE`.
 
 ### 4. "Only the Main Program Is on the List"
 
-**Wrong**: add `UnArc` to the Compatibility list and expect that no JIT is used.
-
-**Why**: its work is done in `xadmaster.library` and the files in `LIBS:xad/`. These are separate executables with separate checksums.
-
-**Right**: add every part, as `emulators.readme` explains for exactly this program.
+Add `UnArc` to the Compatibility list, and the JIT is still used. Its work is done in `xadmaster.library` and the files in `LIBS:xad/`, which are separate executables with separate checksums. Add every part, as `emulators.readme` explains for exactly this program.
 
 ## What 3.x Programmers Get Wrong
 
-- **"My 68k build is good enough."** It runs, but it sees the old API only. Interfaces, 64-bit file functions, and functions marked "not callable by legacy 68K applications" are missing.
-- **"The JIT makes it as fast as native."** The document calls that possible in theory. No speed was measured for this article, and an emulated X5000 would give misleading numbers.
-- **"petunia.library not found means a broken system."** The debug kernel prints this for each task that starts before the module is initialized. It is harmless (x5000-emu, `docs/os4-boot-chain.md`) `[Live]`.
+"My 68k build is good enough." It runs, but it sees the old API only. Interfaces, 64-bit file functions, and functions marked "not callable by legacy 68K applications" are missing.
 
-## What Is Not Known
+"The JIT makes it as fast as native." `emulators.readme` calls that possible in theory. We have no numbers: an emulated X5000 would give misleading ones.
 
-- The rules by which `EmulateTags()` chooses between interpreter and Petunia for a small piece of code are not documented.
-- The test above cannot tell which of the two emulators ran the code, so the effect of `ET_NoJIT` is not proven.
-- How long translated code is kept, and what happens when its memory is full, is not described anywhere we found.
+"petunia.library not found means a broken system." The debug kernel prints this for each task that starts before the module is initialized. It is harmless.[^harmless]
 
 ## References
 
@@ -299,4 +279,18 @@ IExec->EmulateTags(library_base, ET_Offset, -30, ET_RegisterD1, name, TAG_DONE);
 - [PowerPC ABI](ppc_abi.md)
 - [Writing a Library](writing_a_library.md)
 - [Libraries and Interfaces](../03_exec/libraries_and_interfaces.md)
-- [Boot Overview](../02_boot/boot_overview.md)
+- [From Power-On to Workbench](../02_boot/boot_overview.md)
+
+[^two]: `Documentation/emulators.readme` on the system disk, and the official product page (see References), also for the emulated instruction sets. The module versions are those of a 4.1 FE disk.
+[^attnflags]: The values are 0xC013 on the X5000, 0x9813 on the Pegasos II, 0xA013 on the Sam460ex and 0x8213 on a Classic with CyberStormPPC, all emulated.
+[^run]: Tried on the emulated X5000 with exec 53.89, where `IExec->IsNative()` returned false for the first instruction. The stack rule: `dos.doc/CreateNewProc`.
+[^scan]: Scan of the files on one disk. Bitmap fonts, the material for UAE, MUI images, and a few single files are left out.
+[^emutrap]: `exec/emulation.h`; followed and rebuilt on the emulated X5000 with exec 53.89. In our own record the native function saw the values of `d0`, `a0` and `a6`; the results of type 4 and type 5 behaved as described.
+[^chain]: Record from `exec/emulation.h`, stub from the disassembly of elf.library 53.27, slot and record checked at the exec base of 53.89.
+[^emulate]: `exec.doc/Emulate` and `exec/emulation.h`.
+[^experiments]: Emulated X5000, exec 53.89. The example itself also printed 42 on the emulated Sam460ex and Classic. `ET_NoJIT` gave the same result as without it, and the test cannot tell which emulator ran the code.
+[^hooks]: `utility.doc/CallHookPkt`; both kinds of hook functions were called on the emulated X5000.
+[^cannot]: Documented on the product page in the References. The messages are strings in the kernel 53.89.
+[^control]: `exec.doc/IsIn68kEmulator`, the comments in `Devs/applications.dos`, `emulators.readme`; the 1 MB is the size of the module file. The crash log was seen on the emulated X5000.
+[^cache]: The danger from translated code is our conclusion from the way a JIT works.
+[^harmless]: Seen in the boot log; explained in x5000-emu, `docs/os4-boot-chain.md`.

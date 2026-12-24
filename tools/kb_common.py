@@ -4,6 +4,10 @@ import re
 import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+SCRATCH = os.path.join(ROOT, 'scratch', 'tmp')
+os.makedirs(SCRATCH, exist_ok=True)
+for _v in ('TMPDIR', 'TMP', 'TEMP'):        # tempfile, mmdc and its browser: never the system disk
+    os.environ[_v] = SCRATCH
 META = {'README.md', 'PLAN.md', 'AGENTS.md'}
 FENCE = re.compile(r'^( {0,3})(`{3,}|~{3,})\s*(.*?)\s*$')
 
@@ -28,7 +32,7 @@ def config():
 def all_docs():
     out = []
     for d, dirs, files in os.walk(ROOT):
-        dirs[:] = sorted(x for x in dirs if not x.startswith('.') and x not in ('tools', 'assets'))
+        dirs[:] = sorted(x for x in dirs if not x.startswith('.') and x not in ('tools', 'assets', 'scratch'))
         out += [os.path.join(d, f) for f in sorted(files) if f.endswith('.md')]
     return out
 

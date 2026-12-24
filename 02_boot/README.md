@@ -2,14 +2,14 @@
 
 # Boot Sequence
 
-From power-on to the Workbench on an AmigaOne X5000.
+Between the power button of an AmigaOne X5000 and its desktop, half a dozen programs hand the machine to each other, and each of them can be the one that stops. AmigaOS has no ROM here: a memory card starts the firmware, the firmware reads the Kickstart from disk, a loader links it, and a kernel builds everything else from nothing. Begin with the overview, or go straight to the stage where your machine hangs.
 
-| File | Topic |
+| Article | What you find there |
 |---|---|
-| [boot_overview.md](boot_overview.md) | The whole boot chain on one page: stages, who loads whom, log milestones, comparison with 3.x |
-| [firmware_and_amigaboot.md](firmware_and_amigaboot.md) | Boot card, U-Boot, firmware variables, amigaboot and its contract with the loader |
-| [kicklayout_and_loader.md](kicklayout_and_loader.md) | Kicklayout syntax, module linking, relocation, memory layout, hand-over to the kernel |
-| [kernel_coldstart.md](kernel_coldstart.md) | `HAL_start`, MMU set-up, memory systems, ExecBase, StartExec, first tasks |
-| [resident_modules.md](resident_modules.md) | All 87 residents of a running system in start order: priority, flags, file, role |
-| [dos_boot.md](dos_boot.md) | diskboot, mounter, bootmenu, strap, dos.library, Startup-Sequence, Workbench |
-| [startup_to_workbench.md](startup_to_workbench.md) | From the first Shell to the desktop: every step of the Startup-Sequence, what waits and what runs in parallel, preferences, network, why the WBStartup drawer is not read, finding the step that hangs |
+| [From Power-On to Workbench](boot_overview.md) | The whole chain on one page, and how to tell from the serial log which program was running when it stopped. |
+| [Firmware and amigaboot](firmware_and_amigaboot.md) | Why AmigaOS is only a setting in the firmware, which variables decide, and how not to lose them. |
+| [Kicklayout and Loader](kicklayout_and_loader.md) | How fifty files become one Kickstart, how to add a second configuration, and how to translate a crash address. |
+| [Kernel Cold Start](kernel_coldstart.md) | How the kernel gets from no memory and no tasks to multitasking, and which memory it really protects. |
+| [Resident Modules](resident_modules.md) | All 87 Kickstart modules in start order, and the flags and priority that your own module needs. |
+| [The DOS Boot](dos_boot.md) | How a driver announces a disk, how `strap` picks one, and why a partition may be passed over. |
+| [From Startup to Workbench](startup_to_workbench.md) | What each command of the Startup-Sequence starts or waits for, and which step is guilty when the desktop stays away. |

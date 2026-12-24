@@ -1,17 +1,16 @@
 [← Home](../README.md) · [Hardware](README.md)
 
-# Interrupts and Timers of the X5000 — MPIC, Vector Numbers, Decrementer, Time Base
+# Interrupts and Timers of the X5000 — Interrupt Numbers, Time Base, Decrementer
 
-> **Type**: concept
+<!-- type: concept -->
+
 > **Applies to**: AmigaOne X5000/20 with AmigaOS 4.1 FE, exec 53.89, timer.device 53.2; measured on the emulated board
-
-## Overview
 
 The SATA controller of the X5000 has the interrupt number 52, or 68, or 84. All three are correct. The chip manual counts the internal sources, the interrupt controller counts all its inputs, and AmigaOS adds 16 because the numbers 0 to 15 belong to a chip that this machine does not have. A driver that passes the number of the manual to `AddIntServer()` gets no error. It gets the interrupt of another device, or none.
 
 Time has a similar surprise. The board has eight hardware timers in the interrupt controller. The kernel programs all eight at start-up and never uses one. Task switching, `Delay()`, and every timer request run on a single register of the CPU core, the decrementer.
 
-This article is about the hardware side: how an interrupt gets from a device to the kernel, how the numbers are related, and where time comes from. The software side, with rules for servers, soft interrupts and traps, is in [Interrupts and Exceptions](../03_exec/interrupts_and_exceptions.md). [Tasks and Scheduling](../03_exec/tasks_and_scheduling.md) explains what the scheduler does with a tick.
+This is the hardware side of the story. The software side, with rules for servers, soft interrupts and traps, is in [Interrupts and Exceptions](../03_exec/interrupts_and_exceptions.md), and [Tasks and Scheduling](../03_exec/tasks_and_scheduling.md) explains what the scheduler does with a tick.
 
 ## From Device to Server
 
@@ -44,7 +43,7 @@ sequenceDiagram
     K->>C: return, maybe to another task
 ```
 
-The steps follow the external interrupt handler of the kernel `[RE]` (`kernel.debug` 53.89, 0x01009980 to 0x01009AA0, helper functions at 0x0101B23C and 0x0101B2C0):
+In the kernel's handler this takes five steps:[^handler]
 
 1. The exception code saves the registers in an `ExceptionContext` and calls the handler.
 2. Reading the acknowledge register returns the vector of the pending source with the highest priority. The kernel has programmed each vector to be equal to the source number, so no table lookup is needed.
@@ -52,7 +51,7 @@ The steps follow the external interrupt handler of the kernel `[RE]` (`kernel.de
 4. The source is unmasked, and the kernel writes the end-of-interrupt register.
 5. The kernel reads the acknowledge register **again** and repeats steps 3 and 4 until it gets the spurious vector. Several pending interrupts are handled in one exception.
 
-Two consequences for a driver. While its server runs, its own line is masked, so the server cannot be entered twice for one source. But if it returns without clearing the cause in the device, a level interrupt is pending again right after step 4, and the loop never ends: the machine freezes.
+While a server runs, its own line is masked, so it cannot be entered twice for one source. But if it returns without clearing the cause in the device, a level interrupt is pending again right after step 4, and the loop never ends: the machine freezes. If your new driver stops the whole system at its first interrupt, look here first.
 
 ## Three Numbers for One Interrupt
 
@@ -62,19 +61,19 @@ Two consequences for a driver. While its server runs, its own line is masked, so
 | MPIC source | kernel log, Linux device tree | 68 | 40 | 4 |
 | **Virtual IRQ** | `AddIntServer()`, `MapInterrupt()` | **84** | **56** | **20** |
 
+The numbers follow from each other:
+
 ```text
 MPIC source  = n            for external IRQ 0 to 11
              = n + 16       for internal interrupt n
 virtual IRQ  = MPIC source + 16
 ```
 
-`[RE]` (x5000-emu, `docs/x5000-peripherals.md` §2.1).
-
 <img src="assets/interrupt_numbers.svg" width="960" alt="Four parallel rulers: SATA 1 is 52 in the manual, 68 at the MPIC and 84 as a virtual IRQ; PCIe 1 INTA is 24, 40 and 56; the power button is external 4, source 4 and virtual IRQ 20; virtual IRQs 0 to 15 have no hardware line">
 
-*The formulas and the three examples of the table, X5000/20 `[RE]`.*
+*The three examples of the table on parallel rulers. Equal numbers on different rulers can mean different devices.*[^numbers]
 
-Equal numbers on different rulers can mean different devices: 52 is SATA 1 in the manual and the first pair of UARTs as a virtual IRQ. The debug kernel logs both numbers when a server is added `[Live]`:
+52 is SATA 1 in the manual and the first pair of UARTs as a virtual IRQ. The debug kernel helps by logging both numbers when a server is added:
 
 ```text
 [_impl_AddIntServer] Adding interrupt server 0x6FFFD7E0 (Code: 0x01DBE0EC) to virtual IRQ 84
@@ -86,21 +85,23 @@ A second line names the source, `Adding mpic interrupt to IRQ 68`. For the first
 
 | Number | Meaning | Hardware |
 |---|---|---|
-| 0 to 15 | the interrupt levels of the old Paula chip; only some of these chains exist, see [Interrupts and Exceptions](../03_exec/interrupts_and_exceptions.md#interrupt-numbers) | none: software calls the chain |
+| 0 to 15 | the interrupt levels of the old Paula chip; only some of these chains exist | none: software calls the chain |
 | 16 to 263 | MPIC source 0 to 247 | yes |
 | other numbers | `AddIntServer()` returns `FALSE` | |
-| 0x01000000, 0x02000000, … | global trap handlers, `enTrapNumbers`; allowed by the autodoc, but `AddIntServer()` of 53.89 returns `FALSE`. `SetIntVector()` takes them, see [Interrupts and Exceptions](../03_exec/interrupts_and_exceptions.md#interrupt-numbers) | CPU exceptions |
+| 0x01000000, 0x02000000, … | global trap handlers, `enTrapNumbers` | CPU exceptions |
 
-Ranges: `[RE]` (`kernel.debug` 53.89, 0x0100B4AC to 0x0100B4B4); 300 returned `FALSE` in a test `[Live]`. Legacy numbers and traps: `[AutoDoc]` `exec.doc/AddIntServer`, `[SDK]` `exec/interrupts.h`. The header restricts global trap handlers to "system and debugger use"; a program should use the handler of its own task.
+The last row is a trap in itself. The autodoc allows these numbers, but `AddIntServer()` of 53.89 returns `FALSE` for them; `SetIntVector()` takes them, see [Interrupts and Exceptions](../03_exec/interrupts_and_exceptions.md#interrupt-numbers). The header restricts global trap handlers to "system and debugger use"; a program should use the handler of its own task.
 
-`AddIntServer()` checks the range, not the device. A server on virtual IRQ 28 was accepted although nothing is connected there, and it was never called `[Live]`.
+`AddIntServer()` checks the range, not the device. A server on virtual IRQ 28 is accepted although nothing is connected there, and it is never called.[^accept]
 
 ### Numbers of the X5000
+
+This table is for reading logs. Drivers for PCI cards must call `MapInterrupt()`, because the number depends on the slot.[^devices]
 
 | Virtual IRQ | MPIC source | Device | Server found in a running system |
 |---|---|---|---|
 | 5 | none | vertical blank (`INTB_VERTB`) | graphics.library |
-| 17, 18, 19 | external 1, 2, 3 | PCIe 1 INTB, INTC, INTD | 19: also the transceiver chip (PHY) of the first Ethernet port. 17: that of the second, seen only in the code of the driver `[RE]` |
+| 17, 18, 19 | external 1, 2, 3 | PCIe 1 INTB, INTC, INTD | 19: also the transceiver chip (PHY) of the first Ethernet port. 17: that of the second, seen only in the code of the driver |
 | 20 | external 4 | power button | kernel "Shutdown Handler" |
 | 21, 22, 23 | external 5, 6, 7 | PCIe 2 INTB, INTC, INTD | |
 | 32 | 16 | bus and memory errors | none |
@@ -111,27 +112,25 @@ Ranges: `[RE]` (`kernel.debug` 53.89, 0x0100B4AC to 0x0100B4B4); 300 returned `F
 | 84, 85 | 68, 69 | SATA 1 and 2 | `p5020sata.device` |
 | 112 | 96 | Ethernet (Frame Manager) | `p50x0_eth.device` |
 
-`[RE]` (x5000-emu, `docs/x5000-peripherals.md` §2.2 to §2.4), servers `[Live]`. The table is for reading logs. Drivers for PCI cards must call `MapInterrupt()`, because the number depends on the slot.
+Two devices share virtual IRQ 19: the PHY of the first Ethernet port and any card with INTD on controller 1. The Ethernet server for the PHY always reports the interrupt as its own. By the autodoc the chain would end there, and the card's server would starve. Exec 53.89 ignores the return value and calls all servers, so the error has no effect in this version ([Interrupts and Exceptions](../03_exec/interrupts_and_exceptions.md)).
 
-Two devices share virtual IRQ 19: the PHY of the first Ethernet port and any card with INTD on controller 1. The Ethernet server for the PHY always reports the interrupt as its own `[RE]` (`p50x0_eth.device` 52.6). By the autodoc the chain would end there, and the card's server would starve. Exec 53.89 ignores the return value and calls all servers, so the error has no effect in this version ([Interrupts and Exceptions](../03_exec/interrupts_and_exceptions.md)).
+## All Sources Are Equal
 
-## How the Kernel Programs the MPIC
+On the classic Amiga, Paula had six fixed levels, and a disk interrupt could wait behind the serial port. Here every source has the same priority. The controller, not AmigaOS, decides which of two devices is served first, and `ln_Pri` of the `struct Interrupt` orders only the servers **within one chain**.
 
-Registers read in a running system `[Live]`; bits as values, `1<<n`:
+The registers of a running system show it; bits are given as values, `1<<n`:[^mpic]
 
 | Setting | Value | Meaning |
 |---|---|---|
 | Vector of source *n* | *n* | |
 | Priority of every source | 8 | no source can interrupt another one |
 | External 0 to 9 | level, active low | the usual sense of PCI interrupts |
-| External 10, 11 | level, active high | not usable as interrupts on this board: the pins are GPIO `[RE]` |
+| External 10, 11 | level, active high | not usable as interrupts on this board: the pins are GPIO |
 | Destination | core 0 | the second core receives nothing |
 | Task priority of the CPU | 0 | all priorities above 0 pass |
 | Unmasked sources | 3, 4, 40, 44, 45, 68, 69, 96 | exactly those with a server |
 
-All sources have the same priority. The order in which two devices are served is therefore decided by the controller, not by AmigaOS. `ln_Pri` of the `struct Interrupt` orders only the servers **within one chain**. This differs from the classic Amiga, where Paula had six fixed levels and a disk interrupt could wait behind the serial port.
-
-The kernel initializes 248 sources; the log says `Hardware reports 195 interrupt sources` `[Live]`. The second number comes from the feature register of the emulated controller, so the value of a real board may differ.
+The kernel initializes 248 sources; the log says `Hardware reports 195 interrupt sources`. The second number comes from the feature register of the emulated controller, so the value of a real board may differ.
 
 ## What This Means for a Server
 
@@ -140,9 +139,9 @@ The kernel initializes 248 sources; the log says `Hardware reports 195 interrupt
 - **Clear the cause, then read back.** The line is a level, and the write must have reached the device before the kernel unmasks the source.
 - **Expect calls for nothing.** PCI lines are shared, and all servers of a chain are called.
 - **Be short.** Nothing interrupts a server, since external interrupts stay off until the last one has returned. All devices, the timer and the scheduler wait for it.
-- **Do not trust the context pointer.** It was valid on virtual IRQ 56, with `Traptype` 0x500, and NULL on virtual IRQ 5, which no exception stands behind `[Live]`.
+- **Do not trust the context pointer.** It was valid on virtual IRQ 56, with `Traptype` 0x500, and NULL on virtual IRQ 5, which no exception stands behind.
 
-How often servers were called in one second, on an otherwise idle Workbench `[Live]`, emulated:
+On an idle Workbench there is little to do. In one second, on the emulated machine, servers were called this often:
 
 | Virtual IRQ | Calls | Remark |
 |---|---|---|
@@ -172,47 +171,47 @@ flowchart TD
 
 ### Time Base
 
-The time base is a 64-bit counter that never stops. One tick is 40 ns. User programs can read it with `mftb` and `mftbu` `[Live]`. The E-clock of `timer.device` is the same counter: `ReadEClock()` returned a frequency of 25,000,000, and over one second its difference agreed with that of the time base to within 600 ticks, 24 microseconds, in two runs `[Live]`.
+The time base is a 64-bit counter that never stops. One tick is 40 ns. User programs can read it with `mftb` and `mftbu`. The E-clock of `timer.device` is the same counter, with a frequency of 25,000,000.[^timebase]
 
-The kernel does not measure the frequency. It takes the bus frequency from the firmware, reads one register to learn the source, and divides by 32 `[Live]` (boot log):
+The kernel does not measure the frequency. It takes the bus frequency from the firmware, reads one register to learn the source, and divides by 32:
 
 ```text
 [HAL_CalibrateTimer] Timebase clock select is Platform clock/32
 [HAL_CalibrateTimer] U-Boot bus frequency reported as 800000000
 ```
 
-On other machines the frequency is different: 33,333,333 on the emulated Pegasos II and 1,150,000,011 on the emulated Sam460ex `[Live]`. Always use the return value of `ReadEClock()` or `GCIT_TimeBaseSpeed`.
+On other machines the frequency is different: 33,333,333 on the emulated Pegasos II and 1,150,000,011 on the emulated Sam460ex. Always use the return value of `ReadEClock()` or `GCIT_TimeBaseSpeed`.
 
 ### Decrementer: One Register for Everybody
 
-The decrementer counts down with the same clock and raises an exception when it reaches zero. AmigaOS uses it in "one shot" mode. The kernel's exception code works like this `[RE]` (`kernel.debug` 53.89, 0x01003B40 to 0x01003BB0):
+The decrementer counts down with the same clock and raises an exception when it reaches zero. AmigaOS uses it in "one shot" mode. The kernel's exception code works like this:[^decrementer]
 
 1. Load the decrementer with 0x7FFF0000, about 86 seconds, so that it cannot expire again soon.
 2. Clear the decrementer and watchdog status.
 3. If no hook is installed: request a reschedule and load the quantum.
 4. If a hook is installed: call it. **Its return value is the new decrementer value.**
 
-`timer.device` installs this hook when it starts: it writes the address of its handler, 0x010013F4, to a private field of `ExecBase` at offset 0x244, which the exception code reads `[RE]` (`timer.device` 53.2, 0x01000FCC to 0x01000FD4). The device also contains another way, a small stub that it copies over the vector code. It takes that way only if the kernel has put an address into the field at offset 0x2B8. Kernel 53.89 sets this field to 0 (0x0103B764, 0x0103C5D4), so the X5000 uses the hook `[RE]`.
-
-The handler replies to the requests that are due, decides whether the quantum is over, and returns the time to the next event, whichever is first. A new request that is earlier than all others forces an early decrementer exception `[RE]` ([timer.device](../09_devices/timer_device.md#how-it-works)). That is why a request for 100 microseconds can be served on a system with a time slice of 50 ms, and why there is no periodic tick:
+That hook belongs to `timer.device`. It replies to the requests that are due, decides whether the quantum is over, and returns the time to the next event, whichever is first. A new request that is earlier than all others forces an early decrementer exception ([timer.device](../09_devices/timer_device.md#how-it-works)). That is why a request for 100 microseconds can be served on a system with a time slice of 50 ms, and why there is no periodic tick:
 
 <img src="assets/decrementer_deadlines.svg" width="960" alt="The decrementer falls to zero several times within a quantum of 50 ms: a new request of 100 microseconds forces an early exception, its end and the end of an older request cause the next two, the end of the quantum the last; after each the distance to the nearest event is loaded">
 
-*Schematic, with example moments for the requests; mechanism `[RE]` (`timer.device` 53.2), quantum `[Live]` (emulated X5000, exec 53.89).*
+*How one quantum of 50 ms is cut up by timer requests. Schematic, with example moments for the requests.*
 
-The mechanism also explains a measurement: the decrementer, sampled at random moments, never held more than 736,275, although the quantum is 1,250,000 `[Live]`.
+It is also why the decrementer, sampled at random moments, never held more than 736,275, although the quantum is 1,250,000.
 
-On the X5000 the quantum of 50 ms is computed from the frequency: `Default quantum: 0x001312D0`, `Decrementer frequency: 25 MHz` `[Live]`. The kernels for the Sam440 and Sam460ex use a constant instead, see [Tasks and Scheduling](../03_exec/tasks_and_scheduling.md#the-quantum-is-50-ms).
+`timer.device` installs the hook when it starts: it writes the address of its handler, 0x010013F4, to a private field of `ExecBase` at offset 0x244, which the exception code reads. The device also contains another way, a small stub that it copies over the vector code. It takes that way only if the kernel has put an address into the field at offset 0x2B8. Kernel 53.89 sets this field to 0, so the X5000 uses the hook.
 
-### Watchdog
+On the X5000 the quantum of 50 ms is computed from the frequency: `Default quantum: 0x001312D0`, `Decrementer frequency: 25 MHz`. The kernels for the Sam440 and Sam460ex use a constant instead, see [Tasks and Scheduling](../03_exec/tasks_and_scheduling.md#the-quantum-is-50-ms).
 
-The core has a watchdog that can reset the chip. AmigaOS sets the reset action to "none" and enables only the interrupt: the timer control register is 0xCC140000 `[Live]`. The selected tap goes from 0 to 1 once every 2^21 ticks, about 84 ms `[Inferred]` from the register value.
+### The Watchdog Does Not Reboot a Hung Machine
 
-Each decrementer exception clears the watchdog status. If none happens for one to two periods, the watchdog exception comes. Its handler looks at the decrementer. If that has stopped at zero, it loads 50, two microseconds, and starts it again `[RE]` (`kernel.debug` 53.89, 0x0100E824 to 0x0100E854). So this watchdog repairs a lost timer interrupt; it does not reboot a machine that hangs `[Inferred]`.
+The core has a watchdog that can reset the chip. AmigaOS sets the reset action to "none" and enables only the interrupt. The selected tap goes from 0 to 1 once every 2^21 ticks, about 84 ms.
+
+Each decrementer exception clears the watchdog status. If none happens for one to two periods, the watchdog exception comes. Its handler looks at the decrementer. If that has stopped at zero, it loads 50, two microseconds, and starts it again. So this watchdog repairs a lost timer interrupt, and by our reading of the code that is all it does.[^watchdog]
 
 ### Timers That Are Not Used
 
-The MPIC has two groups of four timers. The kernel gives them a count and a vector and leaves them masked. They were running and masked in the guest, and a trace of a complete boot showed no later access `[RE]` (x5000-emu, `docs/x5000-peripherals.md` §2.5). The fixed-interval timer of the core is off. A driver should not take one of these for itself: nothing arbitrates them.
+The MPIC has two groups of four timers. The kernel gives them a count and a vector and leaves them masked, and nothing touched them later in the trace of a complete boot. The fixed-interval timer of the core is off. A driver should not take one of these for itself: nothing arbitrates them.[^unused]
 
 ## Choosing a Time Source
 
@@ -348,7 +347,7 @@ int main(void)
 }
 ```
 
-One of two runs in the emulator, on a loaded host `[Live]`:
+One of two runs in the emulator, on a loaded host:
 
 ```text
 E clock 25000000 Hz
@@ -364,28 +363,28 @@ These are not hardware timings. No request came back early in these runs. A requ
 
 ## Pitfalls
 
-### Using the number from the chip manual
+### Using the Number from the Chip Manual
 
 ```c fragment
 /* Wrong: excerpt, 28 is the number of USB 1 in the manual */
 IExec->AddIntServer(28, irq);
 ```
 
-28 means MPIC source 12, and nothing is connected there. The call succeeds and the server never runs `[Live]`. *Right*: `n + 32` for an internal source of the P5020, `MapInterrupt()` for a PCI card.
+28 means MPIC source 12, and nothing is connected there. The call succeeds and the server never runs. Use `n + 32` for an internal source of the P5020, `MapInterrupt()` for a PCI card.
 
-### Leaving the cause in the device
+### Leaving the Cause in the Device
 
 The server counts the interrupt, signals a task, and lets the task clear the status register. The task never runs: the source is pending again as soon as the kernel unmasks it, and the handler loops. Clear or mask the cause in the server, and leave only the data for the task.
 
-### Assuming the PAL or 68k E-clock
+### Assuming the PAL or 68k E-Clock
 
 709,379 Hz is a fact about a PAL Amiga. Code with this constant runs 35 times too fast on the X5000. Use the return value of `ReadEClock()`.
 
-### Reading interrupt registers to have a look
+### Reading Interrupt Registers to Have a Look
 
-Reading the acknowledge register at offset 0x0400A0 takes an interrupt away from the kernel. The source stays in service until someone writes the end-of-interrupt register, and since all sources have the same priority, no further one gets through `[Inferred]`. All other MPIC registers mentioned here can be read.
+Reading the acknowledge register at offset 0x0400A0 takes an interrupt away from the kernel. The source stays in service until someone writes the end-of-interrupt register, and since all sources have the same priority, no further one should get through. All other MPIC registers mentioned here can be read.
 
-### Programming the decrementer
+### Programming the Decrementer
 
 It works only in supervisor mode, and `timer.device` overwrites it at the next exception. Every timer request of the system depends on it. Use the device.
 
@@ -398,13 +397,13 @@ It works only in supervisor mode, and `timer.device` overwrites it at the next e
 ## What Is Not Known
 
 - Interrupt sources of the X5000/40. The kernel uses the same table size, but the numbers were not checked.
-- The internals of exec 54.x. From outside, 54.30 behaves the same where it was tried `[Live]`: the example runs, virtual IRQ 28 is accepted, and 264, 300 and the trap numbers 0x01000000 and 0x02000000 are refused.
+- The internals of exec 54.x. From outside, 54.30 behaves the same where it was tried: the example runs, virtual IRQ 28 is accepted, and 264, 300 and the trap numbers 0x01000000 and 0x02000000 are refused.
 
 ## References
 
 - SDK 54.25: `exec/interrupts.h`, `hardware/intbits.h`, `devices/timer.h`; autodocs `exec.doc` (`AddIntServer`, `Disable`, `Cause`), `timer.doc`
-- Boot log and registers of the emulated X5000, exec 53.89 debug kernel `[Live]`
-- `kernel.debug` 53.89 and `timer.device` 53.2, disassembly `[RE]`
+- Boot log and registers of the emulated X5000, exec 53.89 debug kernel
+- `kernel.debug` 53.89 and `timer.device` 53.2, disassembly
 - x5000-emu, `docs/x5000-peripherals.md` §2
 - Freescale, *e5500 Core Reference Manual*, Rev. 4: timer registers, exceptions
 
@@ -417,3 +416,13 @@ It works only in supervisor mode, and `timer.device` overwrites it at the next e
 - [PCI Express on the X5000](pcie.md): how card interrupts reach the MPIC
 - [PowerPC for AmigaOS 4](powerpc_for_os4.md): the CPU side
 - [AmigaOne X5000](amigaone_x5000.md): which driver serves which device
+
+[^handler]: External interrupt handler in the disassembly of `kernel.debug` 53.89, 0x01009980 to 0x01009AA0, with helper functions at 0x0101B23C and 0x0101B2C0.
+[^numbers]: X5000/20; x5000-emu, `docs/x5000-peripherals.md` §2.1.
+[^accept]: Range check in `kernel.debug` 53.89, 0x0100B4AC to 0x0100B4B4; 28, 300 and the trap numbers were tried in the running system. Legacy numbers and traps: `exec.doc/AddIntServer`, `exec/interrupts.h`.
+[^devices]: Sources from x5000-emu, `docs/x5000-peripherals.md` §2.2 to §2.4, servers from the running system. The number of the SD card controller is a conclusion in that document; no driver uses it. The behavior of the Ethernet server was read in `p50x0_eth.device` 52.6.
+[^mpic]: Read on the emulated X5000. That external 10 and 11 are GPIO pins comes from the disassembly notes in x5000-emu.
+[^timebase]: Over one second the difference of `ReadEClock()` agreed with that of the time base to within 600 ticks, 24 microseconds, in two runs on the emulated X5000.
+[^decrementer]: `kernel.debug` 53.89, 0x01003B40 to 0x01003BB0. The hook is installed in `timer.device` 53.2, 0x01000FCC to 0x01000FD4; the other field is cleared in the kernel at 0x0103B764 and 0x0103C5D4. The samples of the decrementer were taken on the emulated X5000.
+[^watchdog]: The timer control register is 0xCC140000 in the running system; the period follows from that value. Handler: `kernel.debug` 53.89, 0x0100E824 to 0x0100E854.
+[^unused]: x5000-emu, `docs/x5000-peripherals.md` §2.5. In the running system the timers were counting and masked.

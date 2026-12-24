@@ -1,19 +1,16 @@
 [← Home](../README.md) · [Graphics](README.md)
 
-# Bitmaps and RastPorts — Formats, Colors, Blits, Off-Screen Drawing
+# Bitmaps and RastPorts — Formats, Pens, Colors, Copies
 
-> **Type**: concept
-> **Applies to**: AmigaOS 4.1 FE; measured with graphics.library 54.226 on the emulated AmigaOne X5000, screen 1280 × 800, 32-bit ARGB
+<!-- type: concept -->
 
-## Overview
+> **Applies to**: AmigaOS 4.1 FE (graphics.library 54.x)
 
-Allocate an ARGB bitmap with `BMATags_Clear, TRUE` and read a pixel. The value is not 0. In a private bitmap it was 0xAAAAAAAA, in one with the screen as friend 0xFFCFCFCF, the gray of the Workbench `[Live]`. "Clear" means "fill with **pen** 0", and what pen 0 looks like depends on the bitmap.
+Allocate an ARGB bitmap with `BMATags_Clear, TRUE` and read a pixel. The value is not 0. In a private bitmap it is 0xAAAAAAAA, in one with the screen as friend 0xFFCFCFCF, the gray of the Workbench. "Clear" means "fill with **pen** 0", and what pen 0 looks like depends on the bitmap.[^measured]
 
-This is the general pattern of graphics.library in OS 4. The functions are those of 1985: a `RastPort` with pens, drawing modes and a font. Behind them are bitmaps with 32 bits per pixel, on a card that knows no pens. Two color systems live side by side, the numbered pen and the color 0xAARRGGBB, and each call belongs to one of them. Those who mix them get wrong colors, not errors.
+The functions of graphics.library are those of 1985: a `RastPort` with pens, drawing modes and a font. Behind them are bitmaps with 32 bits per pixel, on a card that knows no pens. So two color systems live side by side, the numbered pen and the color 0xAARRGGBB, and each call belongs to one of them. If you mix them, you get no error message, only the wrong color.
 
-Minimum versions: `BltBitMapTags()` and the color tags of `SetRPAttrs()` need V51, `AllocBitMapTags()` V53.7; `RectFillColor()`, `ReadPixelColor()`, `WritePixelArray()`, `BMA_ISRTG`, `BMA_BITSPERPIXEL` and `BMA_PIXELFORMAT` need V54 `[AutoDoc: graphics.doc]` `[SDK: graphics/gfx.h]`.
-
-This article explains the two objects, the color rules, the copy functions, and how to draw off-screen safely. Where a bitmap is stored, when it moves and how to lock it is the subject of [Framebuffers and VRAM](framebuffers_and_vram.md); which call uses the graphics processing unit (GPU) is in [Acceleration](acceleration.md).
+Most calls for true color need graphics.library V54, which came with the Final Edition. `BltBitMapTags()` and the color tags of `SetRPAttrs()` are older (V51), and so is `AllocBitMapTags()` (V53.7).[^versions]
 
 ## Two Objects
 
@@ -35,21 +32,20 @@ flowchart LR
     C["CompositeTags()"] --> BM
 ```
 
-- The **bitmap** has pixels and a format, but no idea of clipping.
-- The **RastPort** has the drawing state. If its `Layer` is set, all drawing is clipped to it. If not, the coordinates are the responsibility of the program.
+The **bitmap** has pixels and a format, but no idea of clipping. The **RastPort** has the drawing state. If its `Layer` is set, all drawing is clipped to it. If not, keeping the coordinates inside is your job.
 
-The struct `BitMap` still has the field `Planes[]`. For all bitmaps of a graphics card it is meaningless. Ask with `GetBitMapAttr()`, and distinguish the two kinds with `BMA_ISRTG`.
+`struct BitMap` still has the field `Planes[]`, which is meaningless for every bitmap of a graphics card. Ask with `GetBitMapAttr()` instead. `BMA_ISRTG` tells the two kinds apart:
 
 | Bitmap | `BMA_ISRTG` | Lockable |
 |---|---|---|
 | `AllocBitMapTags()` with friend or format | 1 | yes |
 | `AllocBitMap(64, 32, 4, BMF_CLEAR, NULL)`: no friend, 4 bits | 0, classic planar | no, the lock is `NULL` |
 
-`[Live]`
+Where a bitmap is stored, when it moves and how to lock it is the subject of [Framebuffers and VRAM](framebuffers_and_vram.md).
 
-## Pixel Formats
+## Pixel Formats, Byte by Byte
 
-The names in `graphics/gfx.h` give the order of the bytes in memory, for the formats with 24 and 32 bits. Measured by writing the color 0xFF112233 to the first pixel and reading the memory through a lock `[Live]`:
+The names in `graphics/gfx.h` are easy to read once you know the rule: for formats with 24 and 32 bits, they give the order of the bytes in memory. `PC` at the end means little-endian; the two bytes of a 16-bit value are swapped. The table shows where the color 0xFF112233 ends up:[^formats]
 
 | Format | No. | Bytes in memory | `BMA_DEPTH` | Bits per pixel | Read back |
 |---|---|---|---|---|---|
@@ -65,22 +61,19 @@ The names in `graphics/gfx.h` give the order of the bytes in memory, for the for
 | `PIXF_R5G5B5` | 11 | `08 86` with a random top bit | 15 | 16 | 0xFF102131 |
 | `PIXF_ALPHA8` | 21 | `33` | 8 | 8 | |
 
-The picture splits four of these values into bits. In R5G6B5 the value is 0x1106, five bits of red (00010), six of green (001000) and five of blue (00110), so green crosses the border between the two bytes.
+The most frequent mistake hides in the fourth column. **The depth of a 32-bit bitmap is 24**, because alpha does not count, so a test such as `if (depth == 32)` never succeeds. Use `BMA_PIXELFORMAT`.
+
+The 15-bit formats have a bit to spare, and it keeps its old content. Do not compare such pixels in memory as whole words.
 
 <img src="assets/pixel_format_bits.svg" width="980" alt="Bits of the color 0xFF112233 in memory: A8R8G8B8 with one byte per channel; R5G6B5 as 11 06 with green across the byte border; R5G6B5PC as 06 11 with green in two pieces; R5G5B5 as 08 86 or 88 86 with an unused top bit">
 
-*Bytes measured with graphics.library 54.226 on the emulated X5000 [Live]; the division into fields follows from the format names and agrees with these bytes.*
+*In R5G6B5 the value is 0x1106: five bits of red (00010), six of green (001000), five of blue (00110). Watch green cross the border between the two bytes, and fall into two pieces when the bytes are swapped.*[^bits]
 
-Four things to read from this table:
+The YUV formats 14 to 20 can be allocated, but not drawn into; `ReadPixelColor()` returns 0. They are sources for `CompositeTags()`.
 
-- **The depth of a 32-bit bitmap is 24.** Alpha does not count. A test such as `if (depth == 32)` never succeeds. Use `BMA_PIXELFORMAT`.
-- **`PC` means little-endian.** The two bytes of a 16-bit value are swapped.
-- **The unused bit** of the 15-bit formats keeps its old content. Do not compare pixels in memory as whole words.
-- **The width grows.** A bitmap of 33 pixels had `BMA_WIDTH` 48, or 64 and 128 for some YUV formats. Its own size is `BMA_ACTUALWIDTH`, from V54.
+A bitmap may also be wider than you asked for. One of 33 pixels had `BMA_WIDTH` 48, or 64 and 128 for some YUV formats. Your own number comes back from `BMA_ACTUALWIDTH`, from V54.
 
-The YUV formats 14 to 20 could be allocated, but not drawn into; `ReadPixelColor()` returned 0 `[Live]`. They are sources for `CompositeTags()`.
-
-## Allocation
+## The Friend Brings the Palette
 
 ```c sdk=graphics/gfx.h
 #define BMATags_Friend                     (TAG_USER+0)
@@ -90,13 +83,15 @@ The YUV formats 14 to 20 could be allocated, but not drawn into; `ReadPixelColor
 #define BMATags_UserPrivate                (TAG_USER+17)
 ```
 
+Which tags you need depends on who fills the bitmap and where it goes:
+
 | Purpose | Tags |
 |---|---|
 | Copy to a window often | `BMATags_Friend`, window or screen bitmap, plus `BMATags_Displayable` |
 | Fixed format, computed by the CPU | `BMATags_PixelFormat`, `BMATags_UserPrivate` |
 | Old pen-based code | `PIXF_CLUT`, and a color table for each copy |
 
-The friend also passes on its **palette**. That is the real reason why pens work in a bitmap with a friend and fail in one without:
+A friend is usually explained as a matter of speed. It also seems to pass on its **palette**, and that would be the reason why pens work in a bitmap with a friend and fail in one without. The palette is our conclusion; the colors are measured:[^palette]
 
 | `SetAPen()`, then `RectFill()` | Friend: screen | Private ARGB, no friend |
 |---|---|---|
@@ -105,13 +100,13 @@ The friend also passes on its **palette**. That is the real reason why pens work
 | pen 2 | 0xFFFFFFFF | 0x00000000 |
 | pen 3 | 0xFF4A8ABD | 0x00000000 |
 
-`[Live]`. The connection to the palette is a conclusion from these numbers `[Inferred]`. In a private bitmap use colors only. `BMATags_Clear` gave the same gray as pen 0 there, but with another alpha byte: 0xAAAAAAAA instead of 0xFFAAAAAA `[Live]`.
+In a private bitmap, use colors only. `BMATags_Clear` gives the same gray as pen 0 there, but with another alpha byte: 0xAAAAAAAA instead of 0xFFAAAAAA.
 
 A new bitmap without `BMATags_Clear` holds whatever was in the memory before. Fill it yourself with `RectFillColor()`, then the value is known.
 
 ## Pens and Colors
 
-`SetRPAttrs()` sets both kinds. Pens and colors overwrite each other, the last call wins `[Live]`:
+`SetRPAttrs()` sets both kinds. They share one state, and the last call wins:
 
 ```c sdk=graphics/rpattr.h
 #define RPTAG_APen            0x80000002 /* get/set apen */
@@ -128,15 +123,17 @@ A new bitmap without `BMATags_Clear` holds whatever was in the memory before. Fi
 | `SetAPen(rp, 1)`, `RectFill()` | color of pen 1 |
 | `COMPLEMENT`, `RectFill()` on pen 0 (0xFFCFCFCF) | 0x00303030: **alpha is inverted too** |
 
-`[Live]`. On a CLUT bitmap `RPTAG_APenColor` had no effect: the last pen stayed. `RectFillColor()` stored the lowest byte of the color as the pen number `[Live]`.
+On a CLUT bitmap it is the color that fails. `RPTAG_APenColor` had no effect, the last pen stayed, and `RectFillColor()` stored the lowest byte of the color as the pen number.
 
-The autodoc says that the alpha part is "currently ignored and should be set to 0xFF". In fact it is stored if the format has an alpha channel, but not used for blending; a 24-bit bitmap reads back 0xFF [Live]. Filling with 0x40… does not give a transparent rectangle over the old content; it replaces the content by pixels that count as transparent later, when `CompositeTags()` reads them. The system compositor ignores the alpha of the pixels in an ordinary window: fills with alpha 0xFF, 0x80 and 0x00 gave the same color on the screen `[Live]`. It uses the window's mask and [opaqueness](compositing.md#controls).
+The autodoc says that the alpha part is "currently ignored and should be set to 0xFF". In fact it is stored if the format has an alpha channel, but not used for blending; a 24-bit bitmap reads back 0xFF. Filling with 0x40… does not lay a transparent rectangle over the old content. It replaces the content by pixels that count as transparent later, when `CompositeTags()` reads them.
 
-`ReadPixelColor()` returns a color. `ReadPixel()` returns a pen number, and −1 when the color belongs to none `[Live]`.
+In an ordinary window you will not see the difference. The system compositor ignores the alpha of the pixels there: fills with alpha 0xFF, 0x80 and 0x00 gave the same color on the screen. It uses the window's mask and [opaqueness](compositing.md#controls).
+
+For reading there is one function per system, too. `ReadPixelColor()` returns a color. `ReadPixel()` returns a pen number, and −1 when the color belongs to none.[^colors]
 
 ### Text Writes Alpha
 
-`Text()` with an anti-aliased font on a fully transparent bitmap, color 0xFFFF8000 `[Live]`:
+`Text()` with an anti-aliased font on a fully transparent bitmap, color 0xFFFF8000, leaves pixels like these:
 
 | Mode | Some of the resulting pixels |
 |---|---|
@@ -145,7 +142,7 @@ The autodoc says that the alpha part is "currently ignored and should be set to 
 
 In the first row the color is already multiplied by the alpha value: 0x74 of 0xFF gives 0x74 and 0x3A. The text layer is in **premultiplied** form. `CompositeTags()` expects straight alpha and has [no flag for a premultiplied source](compositing.md#the-alpha-rules), so blending the layer with it multiplies twice and makes the edges dark. Draw the text directly onto the opaque target instead. With `JAM2` the result is opaque and has no such problem.
 
-## Copying
+## Copying, and a Return Value to Watch
 
 | Function | From | To | For |
 |---|---|---|---|
@@ -155,7 +152,7 @@ In the first row the color is already multiplied by the alpha value: 0x74 of 0xF
 | `WritePixelArray()`, `ReadPixelArray()` | array | RastPort, and back | upload, download, from V54 |
 | `CompositeTags()` | bitmap | bitmap | scaling, blending by the GPU |
 
-`BltBitMapTags()` (V51) can do nearly everything. Its **return value** is unusual:
+`BltBitMapTags()` (V51) can do nearly everything, but its return value follows none of the usual conventions:[^blit]
 
 | Value | Meaning | Seen with |
 |---|---|---|
@@ -163,11 +160,9 @@ In the first row the color is already multiplied by the alpha value: 0x74 of 0xF
 | 0 | failed | width or height missing, source missing |
 | 1 to n | position of an unknown tag; nothing was drawn | unknown third tag returned 3 |
 
-`[AutoDoc: graphics.doc/BltBitMapTagList]` `[Live]`
+`if (BltBitMapTags(…))` treats an unknown tag as success, and `if (!error)` takes a failure for success. Compare with −1.
 
-So `if (BltBitMapTags(…))` treats an unknown tag as success, and `if (!error)` takes a failure for success. Compare with −1.
-
-Results of an 8 × 8 source with 0x80FF0000 on a destination with 0xFF0000FF `[Live]`:
+Blending holds a surprise as well. Here an 8 × 8 source with 0x80FF0000 meets a destination with 0xFF0000FF:
 
 | Tags | Pixel |
 |---|---|
@@ -180,13 +175,13 @@ Results of an 8 × 8 source with 0x80FF0000 on a destination with 0xFF0000FF `[L
 
 After blending, the alpha of the *source* is in the destination: an opaque bitmap has become half-transparent. For a target that is read with its alpha later, use `CompositeTags()` or restore the alpha.
 
-Overlapping copies inside one bitmap were correct in a test with a shift of four pixels to the right `[Live]`.
+Overlapping copies inside one bitmap were correct in the one case tried, a shift of four pixels to the right. Which of these functions uses the graphics processing unit (GPU) is in [Acceleration](acceleration.md).
 
-## Drawing Off-Screen, With Clipping
+## Drawing Off-Screen Without Drawing Outside
 
-A RastPort from `InitRastPort()` with your bitmap in `rp.BitMap` is enough for drawing, as long as every coordinate is inside. A text with an unknown width does not promise that. A layer clips everything, exactly as in a window. `RectFill(rp, -100, -100, 1000, 1000)` on a layer of 16 × 16 pixels changed only these `[Live]`.
+A RastPort from `InitRastPort()` with your bitmap in `rp.BitMap` is enough for drawing, as long as every coordinate is inside. A text with an unknown width does not promise that. A layer clips everything, exactly as in a window: `RectFill(rp, -100, -100, 1000, 1000)` on a layer of 16 × 16 pixels changed only these.
 
-What happens without a layer when drawing goes outside was not tested here. Do not try it: VRAM and system memory behind the bitmap belong to others.
+Without a layer, do not even try it. Video memory (VRAM) and system memory behind the bitmap belong to others.
 
 ### Complete Example
 
@@ -286,15 +281,13 @@ int main(void)
 }
 ```
 
-Output `[Live]`:
-
 ```text
 plate 2010, text 89, other 205 pixels, depth 24
 ```
 
-The 205 other pixels are the smoothed edges of the letters. The number depends on the font. The count compares exact 32-bit colors, so it needs a screen with 24 bits of color: on a 16-bit and on a planar screen all 2304 pixels were "other", because the stored colors are rounded [Live: emulated Sam460ex and Classic].
+The 205 other pixels are the smoothed edges of the letters; the number depends on the font. The count compares exact 32-bit colors, so it needs a screen with 24 bits of color. On a 16-bit and on a planar screen all 2304 pixels are "other", because the stored colors are rounded.[^example]
 
-The first version of this program printed `plate 0, text 0, other 2304`. All pixels were 0xFFCFCFCF. The reason is **`DeleteLayer()`**: the area behind the removed layer is filled with the background, here pen 0, and the finished picture is gone. The line with `LAYERS_NOBACKFILL` prevents it.
+The first version of this program printed `plate 0, text 0, other 2304` on a 24-bit screen, too. All pixels were 0xFFCFCFCF. The culprit was **`DeleteLayer()`**: it fills the area behind the removed layer with the background, here pen 0, and the finished picture is gone. The line with `LAYERS_NOBACKFILL` prevents it.
 
 To show the label in a window: `BltBitMapRastPort(bm, 0, 0, window->RPort, x, y, 96, 24, 0xC0)`.
 
@@ -324,52 +317,36 @@ IGraphics->RectFillColor(&rp, 0, 0, w - 1, h - 1, 0x00000000);
 
 ### 2. Pens in a Private Bitmap
 
-**Wrong**: `SetAPen(&rp, 1)` in a bitmap without friend.
-
-**Why it fails**: there is no palette, and the result is 0x00000000, invisible on black and transparent when blended.
-
-**Right**: `RPTAG_APenColor`. If you need a pen's color, read it from the screen with `GetRGB32()`.
+`SetAPen(&rp, 1)` in a bitmap without a friend draws 0x00000000: invisible on black, and transparent when blended. There is no palette behind the pen. Use `RPTAG_APenColor`. If you need a pen's color, read it from the screen with `GetRGB32()`.
 
 ### 3. The Color Stays
 
-**Wrong**: `SetRPAttrs(window->RPort, RPTAG_APenColor, …)`, and later a function that assumes pen 1 without setting it.
-
-**Why it fails**: color and pen share one state.
-
-**Right**: each drawing function sets what it uses. For own colors use a copy of the RastPort structure.
+A program sets `SetRPAttrs(window->RPort, RPTAG_APenColor, …)`, and later a function assumes pen 1 without setting it. It draws in the old color, because color and pen share one state. Let each drawing function set what it uses. For own colors use a copy of the RastPort structure.
 
 ### 4. COMPLEMENT for a Selection Frame
 
-**Wrong**: draw a rubber band with `COMPLEMENT` into a bitmap that is blended later.
-
-**Why it fails**: the alpha byte is inverted with the color, and the frame becomes transparent.
-
-**Right**: a separate overlay, or draw in an opaque color and restore from a copy.
+A rubber band drawn with `COMPLEMENT` into a bitmap that is blended later becomes transparent, because the alpha byte is inverted together with the color. Use a separate overlay, or draw in an opaque color and restore from a copy.
 
 ### 5. Using the Requested Width
 
-**Wrong**: compute the row length from the width, or draw up to `BMA_WIDTH`.
+Neither the requested width nor `BMA_WIDTH` tells you the length of a row or the size of your picture. The row length comes from the lock, the size of the picture from your own variables or `BMA_ACTUALWIDTH`.
 
-**Right**: row length from the lock, size of the picture from your own variables or `BMA_ACTUALWIDTH`.
+## Coming from 3.x or Linux
 
-## Compared with 3.x and Others
+Most of 3.x still works as it did: the RastPort functions, `BltBitMap()` with minterms, fonts, layers, and planar bitmaps for icons and masks. What does not carry over is everything that knew the hardware:
 
-**Full equivalents**: RastPort functions, `BltBitMap()` with minterms, fonts, layers, and planar bitmaps for icons and masks. `BMA_FLAGS` 0 for bitmaps of a card is new.
-
-**Not equivalent**:
-
-- `bm->Planes[0]` and `bm->BytesPerRow` on a screen or window bitmap.
-- Write masks and color cycling: they need a palette, thus a CLUT screen.
+- `bm->Planes[0]` and `bm->BytesPerRow` say nothing about a screen or window bitmap, and `BMA_FLAGS` is 0 for the bitmaps of a card.
+- Write masks and color cycling need a palette, thus a CLUT screen.
 - `BitMapScale()` works, but `CompositeTags()` replaces it.
 - Blitter nodes and `OwnBlitter()` have no relation to the graphics card.
 
-**For Picasso96 programmers**: the `p96…` functions have successors in graphics.library, for example `AllocBitMapTags()`, `LockBitMapTags()` and `WritePixelArray()`. Pixel format numbers are the same as the old `RGBFB_` values for the RGB formats `[SDK: graphics/gfx.h, libraries/Picasso96.h]`.
+For the `p96…` functions of Picasso96 there are successors in graphics.library, for example `AllocBitMapTags()`, `LockBitMapTags()` and `WritePixelArray()`. The pixel format numbers of the RGB formats are the same as the old `RGBFB_` values.[^p96]
 
-**For Linux programmers**: a RastPort resembles a cairo context without a stack and without paths. Transparent drawing is not the default. Colors are 0xAARRGGBB as a number *and*, in an `A8R8G8B8` bitmap, in memory, because the machine is big-endian.
+To a Linux programmer, a RastPort resembles a cairo context without a stack and without paths. Transparent drawing is not the default. Colors are 0xAARRGGBB as a number *and*, in an `A8R8G8B8` bitmap, in memory, because the machine is big-endian.
 
 ## What Is Not Known
 
-- Behavior of drawing outside a bitmap without a layer.
+- What happens when you draw outside a bitmap without a layer.
 - The row lengths of RadeonHD and RadeonRX; the values here are of one emulated card, and [other drivers give others](framebuffers_and_vram.md#where-a-new-bitmap-goes).
 - How `BLITA_Alpha` computes the alpha of the result when both alphas differ; only the values above were measured.
 
@@ -377,7 +354,6 @@ IGraphics->RectFillColor(&rp, 0, 0, w - 1, h - 1, 0x00000000);
 
 - SDK 54.25: `graphics/gfx.h`, `graphics/rastport.h`, `graphics/rpattr.h`, `graphics/blitattr.h`, `graphics/layers.h`
 - AutoDocs: `graphics.doc` (`AllocBitMapTagList`, `GetBitMapAttr`, `LockBitMapTagList`, `BltBitMapTagList`, `SetRPAttrsA`, `ReadPixelColor`, `WritePixelArray`), `layers.doc`
-- Guest runs: formats, pens, blits, text, the example `[Live]`
 
 ## See Also
 
@@ -385,3 +361,13 @@ IGraphics->RectFillColor(&rp, 0, 0, w - 1, h - 1, 0x00000000);
 - [Compositing](compositing.md)
 - [Acceleration](acceleration.md)
 - [Displays and Modes](displays_and_modes.md)
+
+[^measured]: Pixel values in this article were read back on the emulated X5000 with graphics.library 54.226 and a screen of 1280 × 800 in 32-bit ARGB, where no other source is named.
+[^versions]: `graphics.doc`, entries of the functions, and `graphics/gfx.h`. V54: `RectFillColor()`, `ReadPixelColor()`, `WritePixelArray()`, `BMA_ISRTG`, `BMA_BITSPERPIXEL` and `BMA_PIXELFORMAT`.
+[^formats]: The color was written to the first pixel and the memory read through a lock, on the emulated X5000.
+[^bits]: Bytes measured as in the table; the division into fields follows from the format names and agrees with these bytes.
+[^palette]: Four pens drawn with `RectFill()` into both kinds of bitmap. That the friend passes on its palette is concluded from these numbers; the documentation does not say so.
+[^colors]: The quotation on alpha is from `graphics.doc`. Everything else read back from the bitmap, or from the screen after composition.
+[^blit]: `graphics.doc/BltBitMapTagList`; the cases in the last column and the blending results were tried on the emulated X5000.
+[^example]: Output from the emulated X5000. The 16-bit screen was that of an emulated Sam460ex, the planar one that of an emulated Classic.
+[^p96]: `graphics/gfx.h` and `libraries/Picasso96.h` compared.

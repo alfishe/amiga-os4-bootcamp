@@ -1,15 +1,14 @@
 [← Home](../README.md) · [Toolchain](README.md)
 
-# Debugging Programs — Output, gdb, Guard Pages, Traps, Munging
+# Debugging Programs — Make the Error Stop Where It Happens
 
-> **Type**: guide
-> **Applies to**: AmigaOS 4.1 FE (exec 53.89, debug kernel), GCC 11.5.0, SDK 54.25; all tests on the emulated X5000
+<!-- type: guide -->
 
-## Overview
+> **Applies to**: AmigaOS 4.1 FE (exec 53.89, debug kernel), GCC 11.5.0, SDK 54.25; tested on the emulated X5000 unless another machine is named
 
-A function writes one byte behind a 16-byte block. On Linux you start the program under AddressSanitizer or Valgrind and read the line number. On OS 4 neither exists. The byte lands in a neighboring block, perhaps one that belongs to another program, and the crash comes minutes later somewhere else. The debugger is GDB 6.3 from 2005, and in the tests for this article it could stop a program once, but not step.
+A function writes one byte behind a 16-byte block. On Linux you start the program under AddressSanitizer or Valgrind and read the line number. On OS 4 neither exists. The byte lands in a neighboring block, perhaps one that belongs to another program, and the crash comes minutes later somewhere else. The debugger is GDB 6.3 from 2005, and when we tried it, it could stop a program once, but not step.
 
-The way out is to make errors **stop at the place where they happen**. The system then prints a crash report with module, function and offset, and the cross compiler's `addr2line` turns that into a line. Three mechanisms do this on OS 4 without extra software: guard pages through the `mmu` interface, trap instructions that GCC inserts, and a kernel option that fills memory with recognizable values. This guide shows all three with tested programs, and says what the classic tools can still do.
+The way out is to make errors **stop at the place where they happen**. The system then prints a crash report with module, function and offset, and the cross compiler's `addr2line` turns that into a line. Three mechanisms do this on OS 4 without extra software: guard pages through the `mmu` interface, trap instructions that GCC inserts, and a kernel option that fills memory with recognizable values.
 
 ---
 
@@ -30,7 +29,7 @@ The way out is to make errors **stop at the place where they happen**. The syste
 | Integer overflow, bad array index, bad shift | GCC traps | 5 |
 | Buffer overflow on the stack | `-fstack-protector-all` | 6 |
 | Look at variables at one place | `gdb` | 7 |
-| Program or system hangs | from outside: [Live Inspection](../13_diagnostics/live_inspection.md) | – |
+| Program or system hangs | from outside: [Inspecting a Live System](../13_diagnostics/live_inspection.md) | – |
 
 ---
 
@@ -40,11 +39,9 @@ The way out is to make errors **stop at the place where they happen**. The syste
 os4 ppc-amigaos-gcc -mcrt=newlib -O1 -gdwarf-2 -Wall -Wextra -o prog.debug prog.c -lauto
 ```
 
-- `-g` does not change the code, only the file. `strip` makes the small version, with the same addresses.
-- `-O0` keeps all variables in memory; `-O1` finds more warnings. Release and debug builds should differ only in what you test for.
-- Run the **unstripped** file while you develop. The crash report then contains function names, as in `main()+0x220`.
+`-g` does not change the code, only the file, and `strip` makes the small version with the same addresses. Run the **unstripped** file while you develop. The crash report then contains function names, as in `main()+0x220`. `-O0` keeps all variables in memory; `-O1` finds more warnings. Release and debug builds should differ only in what you test for.
 
-From a report line to the source line. The offset counts from the start of `.text`, and for `ip` it is 4 too small (0x24 with a 54.x kernel and "section 0"); the measurement behind this rule is in [Crash Logs](../13_diagnostics/crash_logs.md):
+From a report line you get to the source line with `addr2line`. The offset counts from the start of `.text`, and for `ip` it is 4 too small (0x24 with a 54.x kernel and "section 0"); [Crash Logs](../13_diagnostics/crash_logs.md) explains this rule:
 
 ```sh
 os4 ppc-amigaos-objdump -h prog.debug | grep .text       # start, for example 010000b4
@@ -55,7 +52,7 @@ os4 ppc-amigaos-addr2line -f -e prog.debug 0x10007b4     # 0x010000b4 + 0x6FC + 
 
 `IExec->DebugPrintF()` writes to the kernel's debug output. It works in drivers, before DOS and after a crash of the console, and its text appears in the right order between the kernel's own messages. Details, levels and how to read the buffer: [Kernel Debug Output](../13_diagnostics/kernel_debug_output.md).
 
-Its formatting is not that of the C library. Tested with exec 53.89 `[Live]`:
+Its formatting is not that of the C library, and two of the differences bite:[^format]
 
 | Format | Result |
 |---|---|
@@ -64,13 +61,11 @@ Its formatting is not that of the C library. Tested with exec 53.89 `[Live]`:
 | `%lld` directly after the format string | correct |
 | `%lld` after one or three 32-bit values | **wrong**, and wrong for all that follows |
 
-The cause of the last line is alignment. The variable arguments lie on the stack, and GCC starts a 64-bit value at a multiple of 8, with 4 unused bytes before it if necessary `[RE]`. The function apparently does not skip them `[Inferred]`. Print a 64-bit value as two 32-bit halves.
+The cause of the last line is alignment. The variable arguments lie on the stack, and GCC starts a 64-bit value at a multiple of 8, with 4 unused bytes before it if necessary. The function apparently does not skip them. Print a 64-bit value as two 32-bit halves.
 
-`printf()` goes through a buffer. If the program crashes, the last lines are missing, and the search starts at the wrong place. Use `fflush(stdout)` after each line or `setvbuf(stdout, NULL, _IONBF, 0)`.
+`printf()` has another weakness: it goes through a buffer. If the program crashes, the last lines are missing, and the search starts at the wrong place. Use `fflush(stdout)` after each line or `setvbuf(stdout, NULL, _IONBF, 0)`.
 
-**Sashimi** is an old program that catches debug output and shows it in a window. OS4Depot has version 2.1 of 2008 `[Web]`. It is not on the reference system and was not tested. The command `DumpDebugBuffer` of the system reads the same messages from the buffer.
-
-`libdebug.a` (`-ldebug`) still has `kprintf()` and its relatives from 3.x `[SDK]`. New code does not need them.
+Two old helpers you may read about: `libdebug.a` (`-ldebug`) still has `kprintf()` and its relatives from 3.x, which new code does not need. **Sashimi** catches debug output and shows it in a window; OS4Depot has version 2.1 of 2008, which we have not tested. The command `DumpDebugBuffer` of the system reads the same messages from the buffer.
 
 ---
 
@@ -153,7 +148,7 @@ int main(int argc, char **argv)
 }
 ```
 
-Run without an argument, the program prints its text and ends normally. With an argument, the second `strcpy()` writes one byte too many. The debug kernel's report `[Live]`, shortened:
+Run without an argument, the program prints its text and ends normally. With an argument, the second `strcpy()` writes one byte too many. The debug kernel reports, shortened:[^guard]
 
 ```text
 [HAL_SuspendTaskWithUpdate] Suspending 0x5C964040 with state=2, DAR=0x60857000, at IP=0x7FBD87D4, LR=0x7FBD8734
@@ -171,31 +166,21 @@ Protection bits (0x0): (super state only)
 Page is assigned to VMArea primary heap
 ```
 
-`addr2line` with 0x10007b4 answers `guard.c:66`, the line of the second `strcpy()` `[RE]`. The report also names the reason: the page is mapped, but "super state only".
-
-The addresses show the trick. DAR is the first byte of the guard page, 0x60857000. The body is the page before it, from 0x60856000 to 0x60856FFF, and the block of 16 bytes begins at 0x60856FF0 (both computed from DAR with the code above). A block of 9 bytes begins at the same place, and the 7 bytes behind it are not protected.
+`addr2line` with 0x10007b4 answers `guard.c:66`, the line of the second `strcpy()`. The report also names the reason: the page is mapped, but "super state only".
 
 <img src="assets/guard_page_layout.svg" width="900" alt="A 16-byte block fills the end of a page, so its 17th byte is the first byte of the closed guard page and raises a DSI; behind a 9-byte block 7 bytes stay unprotected">
 
-*Addresses of the 16-byte block: the run above, exec 53.89, emulated X5000 `[Live]`. The 9-byte block is computed from `guarded_alloc()`.*
+*DAR, the fault address, is the first byte of the guard page, 0x60857000. The body is the page before it, from 0x60856000 to 0x60856FFF, and the 16 bytes begin at 0x60856FF0. A block of 9 bytes begins at the same place, and the 7 bytes behind it are not protected.*
 
-Notes:
+`SetMemoryAttrs()` needs supervisor mode, therefore the pair `SuperState()` / `UserState()`; keep that section as short as shown. `AVT_Lock` keeps the pager from moving the page away. **Restore the attributes before `FreeVec()`**, because the page goes back to the system, and the next owner would crash.
 
-- **`SetMemoryAttrs()` needs supervisor mode**, therefore the pair `SuperState()` / `UserState()`. Keep that section as short as shown.
-- **Restore the attributes before `FreeVec()`.** The page goes back to the system, and the next owner would crash.
-- `AVT_Lock` keeps the pager from moving the page away.
-- An overflow into the up to 7 bytes behind a block whose size is not a multiple of 8 is not found.
-- To find writes **before** a block, put the closed page in front.
-- Each block costs at least two pages. Use it for the suspected blocks, not for every allocation.
-- Attributes of memory are described in [Virtual Memory and the Pager](../03_exec/virtual_memory_pager.md).
+The method has limits. An overflow into the up to 7 bytes behind a block whose size is not a multiple of 8 is not found. To find writes **before** a block, put the closed page in front. And each block costs at least two pages, so use it for the suspected blocks, not for every allocation. Attributes of memory are described in [Virtual Memory and the Pager](../03_exec/virtual_memory_pager.md).
 
 A handler set with `SetTaskTrap(TRAPNUM_DATA_SEGMENT_VIOLATION, ...)` can catch the access instead of ending the program; see [Interrupts and Exceptions](../03_exec/interrupts_and_exceptions.md).
 
 ## Step 4: Munging: Freed and Uninitialized Memory
 
-The kernel knows the option `munge` on its command line. It was tested here with the debug kernel; the release kernel 53.89 contains it too `[RE]`, see [Kernel Cold Start](../02_boot/kernel_coldstart.md). It fills memory when it is allocated and when it is freed. Without it, a freed block keeps most of its content, and a program that uses it after `FreeVec()` works until the day it does not.
-
-One test program read blocks after allocation and after release, on the same system booted twice `[Live]`. The value 0x12345678 had been written to longword 10 before the release:
+A freed block keeps most of its content, and a program that uses it after `FreeVec()` works until the day it does not. With the option `munge` on its command line, the kernel fills memory when it is allocated and when it is freed. The same program on the same system, booted once without and once with the option, had written 0x12345678 to longword 10 before the release:[^munge]
 
 | Block, longword 10 | without `munge` | with `munge` |
 |---|---|---|
@@ -205,12 +190,9 @@ One test program read blocks after allocation and after release, on the same sys
 | newlib `malloc()`, new | 0 in this run, 0xFFFFEEFF in another: old data | **0xABADCAFE** |
 | after newlib `free()` | 0x12345678 | **0x12345678** |
 
-Two lessons:
+**`free()` is not covered.** newlib takes large pieces from the system and manages the small blocks itself; the kernel never sees the release. To find a use after `free()`, replace `malloc()` by `AllocVecTags()` for the test, for example with a macro.
 
-- **`free()` is not covered.** newlib takes large pieces from the system and manages the small blocks itself; the kernel never sees the release. To find a use after `free()`, replace `malloc()` by `AllocVecTags()` for the test, for example with a macro.
-- The first longword of a freed block holds a link of the free list and not the pattern. Look at the middle of the block.
-
-In a crash report, 0xDEADBEEF in a register or as the base of the fault address means "used after free", 0xABADCAFE means "never initialized".
+Look at the middle of a block, not at its start: the first longword of a freed block holds a link of the free list and not the pattern. In a crash report, 0xDEADBEEF in a register or as the base of the fault address means "used after free", 0xABADCAFE means "never initialized".
 
 The boot log confirms the option:
 
@@ -225,9 +207,9 @@ How the command line is set depends on the machine's boot menu or firmware. See 
 
 The usual sanitizer needs a runtime library that does not exist for OS 4. GCC can do without: with `-fsanitize-undefined-trap-on-error` it places a `trap` instruction behind each check. An uncaught trap ends in a crash report with trap type 0x700.
 
-**Not on an X5000 with FE Update 2 or 3.** The X5000 kernels 54.28 and 54.30 jump to address 0 at a `trap` and never call the handler; with 54.57 the task dies when the handler returns: [K8 and K9](../13_diagnostics/known_defects.md#k8-program-exceptions-jump-to-address-0). With 54.28 and 54.30 the crash report shows `ip` 0 instead of the place of the trap, and the program below does not work with any of the three. It ran with 53.89 on the X5000 and with 54.30 on the emulated Pegasos II `[Live]`.
+**Not on an X5000 with FE Update 2 or 3.** The X5000 kernels 54.28 and 54.30 jump to address 0 at a `trap` and never call the handler; with 54.57 the task dies when the handler returns: [K8 and K9](../13_diagnostics/known_defects.md#k8-program-exceptions-jump-to-address-0). With 54.28 and 54.30 the crash report shows `ip` 0 instead of the place of the trap, and the program below does not work with any of the three. It ran with 53.89 on the X5000 and with 54.30 on the emulated Pegasos II.
 
-The program below installs a handler that writes down the address and continues, so that one run shows all errors:
+The program installs a handler that writes down the address and continues, so that one run shows all errors:
 
 ```c
 #include <stdio.h>
@@ -292,7 +274,7 @@ os4 ppc-amigaos-gcc -O1 -gdwarf-2 -fsanitize=undefined \
     -fsanitize-undefined-trap-on-error -o ubtrap.debug ubtrap.c
 ```
 
-Output, started without an argument `[Live]`:
+Started without an argument, it prints:
 
 ```text
 sum -2147483648
@@ -317,11 +299,13 @@ os4 sh -c 'base=0x$(ppc-amigaos-nm ubtrap.debug | sed -n "s/ t report$//p")
 ppc-amigaos-addr2line -f -e ubtrap.debug $(printf "0x%x " $((base+0x278)) $((base+0x2D4)))'
 ```
 
-In the test all four addresses led to the right lines: the addition, the array access (two checks in one line) and the shift. The handler has the rules of an interrupt handler: it may only store. The method is good for test runs of code without other traps; remove the option for the release, because each check costs time.
+All four addresses lead to the right lines: the addition, the array access (two checks in one line) and the shift.
+
+The handler has the rules of an interrupt handler: it may only store. The method is good for test runs of code without other traps; remove the option for the release, because each check costs time.
 
 ## Step 6: Stack Overflows
 
-`-fstack-protector-all` puts a known value between the local variables and the return address and checks it before each return. In a test a `strcpy()` into an 8-byte array ended in `__stack_chk_fail`, with a program exception (0x700), on exec 53.89; for newer X5000 kernels see the warning in step 5. The stack trace of the report still named the guilty function `[Live]`.
+`-fstack-protector-all` puts a known value between the local variables and the return address and checks it before each return. A `strcpy()` into an 8-byte array that was too small ended in `__stack_chk_fail`, with a program exception (0x700), and the stack trace of the report still named the guilty function. That was with exec 53.89; for newer X5000 kernels see the warning in step 5.
 
 This finds writes **beyond an array** on the stack. A stack that is too *small* is another problem: [ELF Executables](../04_executables/elf_executables.md) describes `$STACK:` and the measures.
 
@@ -329,13 +313,13 @@ This finds writes **beyond an array** on the stack. A stack that is too *small* 
 
 ## Step 7: gdb
 
-The SDK 53.30 contains `gdb` 6.3 for AmigaOS (build 20050719). The SDKs from 53.24 to 54.25 contain the same file, byte for byte `[SDK]`. Build with **stabs**, not DWARF:
+The SDK 53.30 contains `gdb` 6.3 for AmigaOS (build 20050719). The SDKs from 53.24 to 54.25 contain the same file, byte for byte. Build with **stabs**, not DWARF:
 
 ```sh
 os4 ppc-amigaos-gcc -gstabs -O0 -o prog t.c
 ```
 
-A session in the guest, with the commands in a file `[Live]`. The program calls `square(1)`, `square(2)`, `square(3)`:
+A session with the commands in a file, for a program that calls `square(1)`, `square(2)`, `square(3)`:
 
 ```text
 > gdb -nx -batch -x RAM:cmds RAM:prog
@@ -345,7 +329,7 @@ Breakpoint 1, square (x=1) at t.c:3
 3	int square(int x){ int r=x*x; g=r; return r; }
 ```
 
-What worked and what did not, exec 53.89 on the emulated X5000 `[Live]`:
+After the first stop, little else worked:[^gdb]
 
 | Command | Result |
 |---|---|
@@ -356,20 +340,19 @@ What worked and what did not, exec 53.89 on the emulated X5000 `[Live]`:
 | DWARF-2 information | wrong values: `square (x=1369570568)` instead of `x=1` |
 | a program that crashes | **endless loop**: the kernel called the debugger hook again and again for the same exception, the session never ended |
 
-The reason was not examined. It can lie in gdb, in the kernel or in the emulated processor, so a real machine may behave differently. For daily work under emulation, one stop with a look at the variables is what remains.
+We do not know the reason. It can lie in gdb, in the kernel or in the emulated processor, so a real machine may behave differently. For daily work under emulation, one stop with a look at the variables is what remains.
 
-**Source paths.** The debug information contains the path from the build. A file compiled as `/x/t.c` made gdb ask the user to insert a volume named `x:`. Compile with relative names, or with `-fdebug-prefix-map=/work=.`.
+Give gdb **relative source paths**. The debug information contains the path from the build, and a file compiled as `/x/t.c` made gdb ask the user to insert a volume named `x:`. Compile with relative names, or with `-fdebug-prefix-map=/work=.`.
 
 A stopped program can also be handed to gdb from the crash window; see [Crash Logs](../13_diagnostics/crash_logs.md).
 
-The alternative under emulation is the gdb on the **host**, connected to QEMU. It sees the whole machine and not one process, and it can step: [Live Inspection](../13_diagnostics/live_inspection.md).
+The alternative under emulation is the gdb on the **host**, connected to QEMU. It sees the whole machine and not one process, and it can step: [Inspecting a Live System](../13_diagnostics/live_inspection.md).
 
 ---
 
 ## Memory Checking in the C Libraries
 
-- **clib2** has the variables and functions `__never_free`, `__get_mem_stats()` and the macro `__MEM_DEBUG`, which replaces `malloc()` by a version with file and line `[SDK]` `clib2/include/dos.h`, `stdlib.h`. The headers say that the library must have been built for it, and the one in the SDK was not: linking fails with undefined `__malloc` and `__free` `[RE]`.
-- **newlib** has no such option in its headers.
+The C libraries of the SDK offer almost no help here. **clib2** has the variables and functions `__never_free`, `__get_mem_stats()` and the macro `__MEM_DEBUG`, which replaces `malloc()` by a version with file and line. The headers say that the library must have been built for it, and the one in the SDK was not: linking fails with undefined `__malloc` and `__free`.[^clib2] **newlib** has no such option in its headers.
 
 A small wrapper of your own is quickly written and works with every runtime: macros that pass `__FILE__` and `__LINE__` to functions which keep a list of blocks, and a report at the end. What is still in the list is a leak. Remember that leaks of `AllocVecTags()` are permanent on OS 4, those of `malloc()` are not: [C Runtimes](c_runtimes.md#start-up).
 
@@ -387,10 +370,9 @@ A small wrapper of your own is quickly written and works with every runtime: mac
 
 ## What a Linux Programmer Will Get Wrong
 
-- **A crashed program does not end.** It stays suspended, with its memory, locks and windows.
-- **A wild pointer rarely crashes.** Memory of all programs is in one address space, so a wrong address often hits something valid.
-- **No core file.** The report in the debug output is all there is. Save it before the restart.
-- **A clean run proves less.** The damage can be in another program.
+A crashed program does not end. It stays suspended, with its memory, locks and windows. There is no core file either: the report in the debug output is all there is, so save it before the restart.
+
+A wild pointer rarely crashes. Memory of all programs is in one address space, so a wrong address often hits something valid. For the same reason a clean run proves less than you are used to. The damage can be in another program.
 
 ## References
 
@@ -404,7 +386,13 @@ A small wrapper of your own is quickly written and works with every runtime: mac
 
 - [Crash Logs](../13_diagnostics/crash_logs.md)
 - [Kernel Debug Output](../13_diagnostics/kernel_debug_output.md)
-- [Live Inspection](../13_diagnostics/live_inspection.md)
+- [Inspecting a Live System](../13_diagnostics/live_inspection.md)
 - [Reverse Engineering ELF Files](../13_diagnostics/reverse_engineering_elf.md)
 - [Interrupts and Exceptions](../03_exec/interrupts_and_exceptions.md): trap handlers
 - [C Runtimes](c_runtimes.md)
+
+[^format]: Tested with exec 53.89. The place of 64-bit arguments was read in the output of GCC; that `DebugPrintF()` ignores the gap is our conclusion from the wrong values.
+[^guard]: exec 53.89, emulated X5000. The addresses of the blocks are computed from the fault address and `guarded_alloc()`.
+[^munge]: Debug kernel 53.89. The release kernel 53.89 contains the option too, see [Kernel Cold Start](../02_boot/kernel_coldstart.md), but was not tested.
+[^gdb]: gdb 6.3, exec 53.89, emulated X5000. The files of the SDKs were compared byte by byte.
+[^clib2]: `clib2/include/dos.h` and `stdlib.h` in the SDK, and an attempt to link.

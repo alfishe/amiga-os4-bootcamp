@@ -2,21 +2,15 @@
 
 # Diagnosing Hangs — Which Part of the System Still Runs
 
-> **Type**: guide
-> **Applies to**: AmigaOS 4.1 FE. The machine code was examined and the program was run on the X5000 kernels; kernels 53.89 and 54.30, and 54.57 for K1, K2 and K7 only
+<!-- type: guide -->
 
-## Overview
+> **Applies to**: AmigaOS 4.1 FE on the X5000, kernels 53.89 and 54.30; for the defects K1, K2 and K7 also 54.57
 
-The pointer stops, the clock stops, and the screen shows the picture of the last second. In the deadlocks examined here AmigaOS reported nothing: a semaphore has no time limit, so no code notices that its owner will never return it `[Live]`.
+The pointer stops, the clock stops, and the screen shows the picture of the last second. The log may say nothing either: if two tasks wait for each other's semaphore, no code notices, because a semaphore has no time limit.
 
 Yet a hung system is rarely dead as a whole. The scheduler may run while every allocation waits for one lock; input.device may wait while programs without a window go on. The defects known in the kernel and in Intuition differ in exactly this: which part is still alive, and what the log says last.
 
-This guide turns that into a method. A small task that starts early reports over the debug output which parts still work. Its last lines, together with the last lines of the kernel, lead to one of six classes, and each class has its place to look next.
-
-| Marked as | Means here |
-|---|---|
-| `[RE]` | read in the machine code of the named module |
-| `[Live]` | seen in the emulated X5000. The symptom belongs to the code; its timing and frequency belong to the emulator |
+That can be turned into a method. A small task that starts early reports over the debug output which parts still work. Its last lines, together with the last lines of the kernel, lead to one of six classes, and each class has its place to look next. The classes come from the machine code and from hangs of an emulated X5000. The symptoms follow from the code and should be the same on a board; how often and when they strike can differ.[^basis]
 
 ---
 
@@ -39,17 +33,16 @@ The kernel writes to the port only if its command line contains `serial`. On mac
 | `serial debuglevel=7` | `kernel.debug` | the same with every task and module; slow, hundreds of kilobytes per boot |
 | `serial munge debuglevel=1` | `kernel.debug` | suspected use of freed memory |
 
-**The debug kernel changes the timing.** A hang that is gone with it is not repaired. A fault that depends on timing is more likely a race `[Inferred]`, and the same deadlock can show on one kernel and not on the other (x5000-emu, `docs/os4-pager-deadlock.md` §7).
+**The debug kernel changes the timing.** A hang that is gone with it is not repaired. If a fault depends on timing, suspect a race; the same deadlock can show on one kernel and not on the other.[^timing]
 
 ## Step 2: Start a Heartbeat
 
-The pager deadlock prints nothing. A silent log therefore says nothing by itself. The program below makes silence meaningful. It writes one line every five seconds with three facts:
+The most common deadlock prints nothing, so a silent log says nothing by itself. The program below makes silence meaningful. Every five seconds it writes a line, and the line alone proves that processor, timer interrupt and scheduler work. It also contains two indicators:
 
-- it can still write: processor, timer interrupt and scheduler work;
-- **input**: whether Intuition's clock still advances. input.device drives it, so it stops when input.device is blocked;
+- **input**: whether Intuition's clock still advances. input.device drives it, so it stops when input.device is blocked.
 - **memory**: whether the lock that every allocation needs is free. See [Kernel Locks and Deadlocks](../03_exec/kernel_locks_and_deadlocks.md).
 
-It reads two public counters and allocates 64 bytes per beat. `IExec` and `IIntuition` come from the startup code (`-lauto`).
+The program reads two public counters and allocates 64 bytes per beat. `IExec` and `IIntuition` come from the startup code (`-lauto`).
 
 ```c
 /* Reports over the debug output that the machine is alive, and which parts.
@@ -148,7 +141,7 @@ int main(int argc, char **argv)
 }
 ```
 
-The program was run in the emulator with both kernels, and the indicators were tested one by one `[Live]` exec 54.30, the disturbed cases with a period of one second. Normal operation, called with the argument 1:
+Normal operation, called with the argument 1:
 
 ```text
 [heartbeat] start, exec 54.30
@@ -156,7 +149,7 @@ The program was run in the emulator with both kernels, and the indicators were t
 [heartbeat] end
 ```
 
-While a test program held `LockIBase()` for three seconds:
+While a test program held `LockIBase()` for three seconds, with a period of one second:
 
 ```text
 [heartbeat] 2: 537 task switches, input STOPPED, memory free (0)
@@ -170,9 +163,9 @@ While another program allocated and freed 1 MiB without a pause, on a healthy sy
 [heartbeat] 2: 98 task switches, input alive, memory BUSY (2)
 ```
 
-The first line after the start always says `input alive`, because there is nothing to compare with.
+The first line after the start always says `input alive`, because there is nothing to compare with.[^heartbeat]
 
-**A few BUSY lines are normal under load.** Only a counter that grows for a minute while the screen stands still is a finding. The behavior during a real pager deadlock was not tested; in the deadlocks that were inspected, the memory lock was held `[Live]`, so BUSY is expected `[Inferred]`. Two gaps remain. The two tasks of a deadlock can come from `NewStackRun()` without the memory lock; it then reads `free` until a third task gets stuck with it. And if the 64 bytes need a new slab at that moment, the heartbeat itself waits for the page layer and falls silent `[Inferred]` from the code.
+**A few BUSY lines are normal under load.** Only a counter that grows for a minute while the screen stands still is a finding. In the deadlocks that were inspected the memory lock was held, so BUSY is what you should see, but the heartbeat was not running at the time. By the code there are two gaps. The two tasks of a deadlock can come from `NewStackRun()` without the memory lock; the indicator then reads `free` until a third task gets stuck with it. And if the 64 bytes need a new slab at that moment, the heartbeat itself waits for the page layer and falls silent.
 
 Start it before the hang, at the end of `S:User-Startup`. Afterwards no command can be loaded in the classes A and B:
 
@@ -205,9 +198,9 @@ flowchart TB
 
 ### Class A: Nothing, and Memory BUSY
 
-The log has no error at all. The heartbeat goes on, `memory BUSY` counts up, and `input STOPPED` follows sooner or later. Keyboard and mouse seem dead, which looks like a USB fault. This matches the deadlock in the page layer of the kernel, [K1](known_defects.md#k1-deadlock-in-the-pager). It is in the code of 53.89, 54.30 and 54.57 `[RE]`.
+The log has no error at all. The heartbeat goes on, `memory BUSY` counts up, and `input STOPPED` follows sooner or later. Keyboard and mouse seem dead, which looks like a USB fault.
 
-It needs two tasks that map and unmap memory at the same time `[RE]`. Typical moments in the emulator: the start of the desktop, the first command in a new Shell, a program that starts several processes `[Live]`.
+This matches the deadlock in the page layer of the kernel, [K1](known_defects.md#k1-deadlock-in-the-pager), which is in the code of 53.89, 54.30 and 54.57. It needs two tasks that map and unmap memory at the same time. In the emulator that was typically the start of the desktop, the first command in a new Shell, or a program that starts several processes.
 
 ### Class B: A Report That Breaks Off
 
@@ -217,11 +210,11 @@ Kernel command line: serial
 Registers pointing to code:
 ```
 
-A program freed a wrong address, and the kernel stopped it while it held the memory lock: [K2](known_defects.md#k2-alert-with-the-memory-lock-held) `[RE]` `[Live]`. The program is at fault for the free, and the kernel for the hang. The lines before the end name the task. One trigger does not even need an error in the program: a missing shared object, [L1](known_defects.md#l1-missing-shared-object).
+A program freed a wrong address, and the kernel stopped it while it held the memory lock: [K2](known_defects.md#k2-alert-with-the-memory-lock-held). The program is at fault for the free, and the kernel for the hang. The lines before the end name the task. One trigger does not even need an error in the program: a missing shared object, [L1](known_defects.md#l1-missing-shared-object).
 
 ### Class C: A Complete Report
 
-With the debug kernel, a crash is announced like this `[Live]`:
+With the debug kernel, a crash is announced like this:
 
 ```text
 [HAL_DfltTrapHandler] *** Warning: Fatal exception in task 0x6FF3A540 (input.device, etask = 0xEFFF4240) at ip 0x0181DAA4
@@ -229,17 +222,19 @@ With the debug kernel, a crash is announced like this `[Live]`:
 [HAL_SuspendTaskWithUpdate] Suspending 0x6FF3A540 with state=2, DAR=0x00000000, at IP=0x0181DAA4, LR=0x019EE1B4
 ```
 
-These three lines come from the debug kernel; the stock kernel does not contain them `[RE]` 54.30. There, look for the line `Crashed process:` and the report that follows. If the task is an ordinary program, the system normally goes on. If it is `input.device`, a file system or a USB task, the system is as good as hung, although nothing is deadlocked. Take the **first** report in the log. Later ones are often consequences. [Reading Crash Logs](crash_logs.md) explains the rest.
+The stock kernel does not print these three lines. There, look for the line `Crashed process:` and the report that follows. If the task is an ordinary program, the system normally goes on. If it is `input.device`, a file system or a USB task, the system is as good as hung, although nothing is deadlocked. Take the **first** report in the log. Later ones are often consequences. [Reading Crash Logs](crash_logs.md) explains the rest.
 
 ### Class D: The Heartbeat Stops Too
 
-Now nothing runs any more. Two defects of the system lead here. A file in `RAM:` that uses up the memory destroys the exception vectors, and the machine stands still: [K7](known_defects.md#k7-extended-memory-when-no-page-is-left). The last line in the log of the debug kernels 54.30 and 54.57 was then `[_impl_PageBackendAlloc] ***Warning: Hit high reserve` `[Live]`. And kernel 54.28 leaves task switching off after a failed `MutexAttempt()` `[RE]`, so that no other task runs until the caller waits `[Inferred]`, see [below](#what-the-updates-changed). Otherwise the cause is code that runs with interrupts off, or an interrupt that is never acknowledged `[Inferred]`. That is the territory of drivers and interrupt servers. A single task in an endless loop does *not* give this picture unless its priority is above 5. The known deadlocks normally do not either; the exception is a heartbeat that gets caught itself, see step 2. If the classes A and D alternate, think of that first.
+Now nothing runs any more. Two defects of the system lead here. A file in `RAM:` that uses up the memory destroys the exception vectors, and the machine stands still: [K7](known_defects.md#k7-extended-memory-when-no-page-is-left). The last line in the log of the debug kernels 54.30 and 54.57 is then `[_impl_PageBackendAlloc] ***Warning: Hit high reserve`. The other is kernel 54.28, which leaves task switching off after a failed `MutexAttempt()`; no other task should then run until the caller waits, see [below](#what-the-updates-changed).
+
+If neither applies, look at drivers and interrupt servers. What remains is code that runs with interrupts off, or an interrupt that is never acknowledged. A single task in an endless loop does *not* give this picture unless its priority is above 5. The deadlock of class A normally does not either, except when the heartbeat itself gets caught, as described in step 2. If the classes A and D alternate, think of that first.[^classd]
 
 This class is also the only one that a hardware fault explains as well as software does. The method cannot tell the two apart.
 
 ### Class E: The Firmware Banner Appears Again
 
-The machine was reset. On the X5000, AmigaOS does that by setting a GPIO line `[RE]`, for example after "Reboot" in the crash window. The kernel uses the processor's watchdog, but its control register reads 0xCC140000 `[Live]`, both kernels. The two bits that select a reset are zero in this value, so the watchdog does not restart the machine by itself `[Inferred]` from the register layout of the e5500.
+The machine was reset. On the X5000, AmigaOS does that by setting a GPIO line, for example after "Reboot" in the crash window. The kernel also uses the watchdog of the processor, but by the value in its control register the watchdog does not restart the machine by itself.[^watchdog]
 
 A reset without a report and without a request is therefore not explained by any known defect of the system.
 
@@ -247,11 +242,11 @@ A reset without a report and without a request is therefore not explained by any
 
 Something holds a lock of the graphical system, or input.device waits for a program. Programs without windows go on. One proven way to get there is [I1](known_defects.md#i1-nested-lockscreen). A second place with a suspicious lock order between Intuition and the layer functions is an unproven candidate in [Kernel Locks and Deadlocks](../03_exec/kernel_locks_and_deadlocks.md#outside-the-kernel).
 
-**A dead Ctrl-Amiga-Amiga does not prove a dead kernel.** The USB keyboard driver evaluates the reset only after input.device has taken the keys. With input.device stalled for 11 s, the reset came when the stall ended `[Live, emulated]`. [Input Path](../08_gui/input_path.md#telling-the-cases-apart) has a table that tells the cases of dead input apart.
+**A dead Ctrl-Amiga-Amiga does not prove a dead kernel.** The USB keyboard driver evaluates the reset only after input.device has taken the keys. With input.device stalled for 11 s in the emulator, the reset came when the stall ended. [Input Path](../08_gui/input_path.md#telling-the-cases-apart) has a table that tells the cases of dead input apart.
 
 ### No Class: Input Alive, Memory Free
 
-The heartbeat arrives, both indicators are good, and the log has no report. Then the system runs, and one program waits or loops. Find out what it waits for: [Live Inspection](live_inspection.md#step-3-what-does-a-task-wait-for) from outside, [Debugging Programs](../12_toolchain/debugging_programs.md) from inside.
+The heartbeat arrives, both indicators are good, and the log has no report. Then the system runs, and one program waits or loops. Find out what it waits for: [Looking Inside a Running System](live_inspection.md#step-3-what-does-a-task-wait-for) from outside, [Debugging Programs](../12_toolchain/debugging_programs.md) from inside.
 
 ---
 
@@ -259,20 +254,20 @@ The heartbeat arrives, both indicators are good, and the log has no report. Then
 
 | Class | Next step | Where |
 |---|---|---|
-| A | list of tasks and semaphores: two owners that wait for each other | under an emulator: [Live Inspection](live_inspection.md#step-3-what-does-a-task-wait-for) |
+| A | list of tasks and semaphores: two owners that wait for each other | under an emulator: [Looking Inside a Running System](live_inspection.md#step-3-what-does-a-task-wait-for) |
 | A | own programs: allocate once, keep worker tasks | [What a Program Can Do](../03_exec/kernel_locks_and_deadlocks.md#what-a-program-can-do) |
 | B | the program that makes the bad free; `munge` with the debug kernel | [Debugging Programs](../12_toolchain/debugging_programs.md) |
 | C | module, section and offset of the first report | [Reading Crash Logs](crash_logs.md) |
 | D | large files in `RAM:` before the hang; interrupt servers and code under `Disable()` | [Interrupts and Exceptions](../03_exec/interrupts_and_exceptions.md) |
 | F | input handlers, gadget methods, screen and layer locks | [Input Path](../08_gui/input_path.md) |
 
-**A Shell on the serial port.** In the classes C and F the system still runs, and `NewShell AUX:` from `S:User-Startup` could answer `Status` or `DumpDebugBuffer`. On the X5000 the kernel messages and unit 0 of `serial.device` share one port `[RE]`, so both appear mixed. It was not tested here. In the classes A and B it cannot help, because every command that is loaded needs memory.
+In the classes C and F the system still runs, and a Shell on the serial port, `NewShell AUX:` from `S:User-Startup`, could answer `Status` or `DumpDebugBuffer`. We did not test this. On the X5000 the kernel messages and unit 0 of `serial.device` share one port, so both appear mixed. In the classes A and B it cannot help, because every command that is loaded needs memory.
 
 ---
 
 ## Complete Example: From a Hang to a Class
 
-The log of a system without output of the kernel, reduced to the heartbeat. The lines are constructed from the formats above, to show the reading:
+These lines are constructed from the formats above, to show the reading. The log has no output of the kernel, only the heartbeat:
 
 ```text
 [heartbeat] 41: 2590 task switches, input alive, memory free (0)
@@ -293,14 +288,11 @@ A single hang gives a class, not a rate. To judge a change, count all starts wit
 
 ## What the Updates Changed
 
-| Defect | 53.89 | 54.30 | 54.57 (FE Update 3) |
-|---|---|---|---|
-| [K1](known_defects.md#k1-deadlock-in-the-pager), class A | in the code | in the code | in the code `[RE]`; one hang with a lock circle of this family `[Live]` |
-| [K2](known_defects.md#k2-alert-with-the-memory-lock-held), class B | in the code | in the code | in the code `[RE]` |
+For the two worst defects, nothing. [K1](known_defects.md#k1-deadlock-in-the-pager) (class A) and [K2](known_defects.md#k2-alert-with-the-memory-lock-held) (class B) are in the code of 53.89, of 54.30 and of 54.57 from FE Update 3, whose debug kernel also hung once in a lock circle of this family.[^updates]
 
-The hang with 54.57 happened with the debug kernel. Kernel 54.28, the first of FE Update 2, has a defect of its own: a failed `MutexAttempt()` can stop task switching. The hotfix with 54.30 repairs it. [Regressions](../16_updates/regressions.md) lists what each update broke or repaired.
+Kernel 54.28, the first of FE Update 2, added a defect of its own: a failed `MutexAttempt()` can stop task switching. The hotfix with 54.30 repairs it, so nobody should stay on 54.28. [Regressions](../16_updates/regressions.md) lists what each update broke or repaired.
 
-A patch that removes K1 and K2 from 53.89 and 54.30 exists (x5000-emu, `docs/os4-pager-deadlock.md`). It was tested in the emulator only. [The Repair](../03_exec/kernel_locks_and_deadlocks.md#the-repair) explains the idea.
+A patch that removes K1 and K2 from 53.89 and 54.30 exists, tested in the emulator only. [The Repair](../03_exec/kernel_locks_and_deadlocks.md#the-repair) explains the idea.
 
 ---
 
@@ -312,7 +304,7 @@ A patch that removes K1 and K2 from 53.89 and 54.30 exists (x5000-emu, `docs/os4
 
 ### The Log Contains Garbage
 
-A program that opens unit 0 of `serial.device` with another baud rate also changes the kernel's output on the X5000, since both use the same UART `[Inferred]`.
+On the X5000 a program that opens unit 0 of `serial.device` with another baud rate probably also changes the kernel's output, since both use the same UART.
 
 ### The Heartbeat Line Is Missing, the Rest Is There
 
@@ -320,7 +312,7 @@ A program that opens unit 0 of `serial.device` with another baud rate also chang
 
 ### "input STOPPED" Although Input Works
 
-Intuition's time advances with the events of input.device. If no program is blocked and the message repeats, the assumption behind the indicator does not hold on that system. The test was made with 54.30 only.
+Intuition's time advances with the events of input.device. If no program is blocked and the message repeats, the assumption behind the indicator does not hold on that system. It was tested with 54.30 only.
 
 ---
 
@@ -328,7 +320,7 @@ Intuition's time advances with the events of input.device. If no program is bloc
 
 ### "The USB Driver Is Broken, the Mouse Is Dead"
 
-In all inspected deadlocks the USB tasks were healthy and slept as usual. input.device waited `[Live]`.
+In all inspected deadlocks the USB tasks were healthy and slept as usual. input.device waited.
 
 ### "It Hangs Under the Emulator, So It Hangs as Often on a Board"
 
@@ -346,8 +338,7 @@ There is no Magic SysRq key, no hung-task warning, and no `journalctl -b -1`. Wh
 
 ## Unknown or Not Tested
 
-- The heartbeat during a real deadlock. In the deadlocks that were inspected it was not running.
-- The heartbeat on real hardware, and on other machines than the emulated X5000.
+- The heartbeat during a real deadlock, on real hardware, and on other machines than the X5000.
 - How often K1 and K2 strike on a board.
 
 ---
@@ -355,8 +346,7 @@ There is no Magic SysRq key, no hung-task warning, and no `journalctl -b -1`. Wh
 ## References
 
 - x5000-emu, `docs/os4-pager-deadlock.md`, `docs/os4-defects.md` §2, `docs/x5000-peripherals.md` §3 (UARTs)
-- Boot logs of the kernels 53.89, 54.30 and 54.57 in the emulated X5000 `[Live]`
-- Kernels 53.89, 54.30 and 54.57 for the X5000 `[RE]`
+- Kernels 53.89, 54.30 and 54.57 for the X5000, and their boot logs
 
 ## See Also
 
@@ -364,5 +354,12 @@ There is no Magic SysRq key, no hung-task warning, and no `journalctl -b -1`. Wh
 - [Regressions](../16_updates/regressions.md)
 - [Kernel Debug Output](kernel_debug_output.md)
 - [Reading Crash Logs](crash_logs.md)
-- [Live Inspection](live_inspection.md)
+- [Looking Inside a Running System](live_inspection.md)
 - [Kernel Locks and Deadlocks](../03_exec/kernel_locks_and_deadlocks.md)
+
+[^basis]: Disassembly of the X5000 kernels 53.89, 54.30 and 54.57, and inspected deadlocks in the emulated X5000.
+[^timing]: That a fault which depends on timing is a race is a rule of thumb, not a proof. The deadlock that shows on one kernel only: x5000-emu, `docs/os4-pager-deadlock.md` §7.
+[^heartbeat]: The program was run on the emulated X5000 with both kernels; the output shown is from exec 54.30, the disturbed cases with a period of one second.
+[^classd]: K7: seen in the emulator. The effect of `MutexAttempt()` was read in the code of 54.28, not observed. The other causes are conclusions from what the heartbeat needs in order to run.
+[^watchdog]: The reset by GPIO and the use of the watchdog were read in the kernel. The control register reads 0xCC140000 in the running system, with 53.89 and 54.30; the two bits that select a reset are zero in this value, by the register layout of the e5500.
+[^updates]: Disassembly of all three kernels; the hang of 54.57 happened in the emulator. The patch: x5000-emu, `docs/os4-pager-deadlock.md`.

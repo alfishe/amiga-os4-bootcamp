@@ -1,25 +1,24 @@
 [← Home](../README.md) · [Driver Development](README.md)
 
-# Exec Device Skeleton
+# Exec Device Skeleton — How to Queue, Abort and Unload
 
-> **Type**: guide
-> **Applies to**: AmigaOS 4.1 Final Edition; the example was built with GCC 11 and run with kernel 53.89 in the QEMU X5000 machine
+<!-- type: guide -->
 
-## Overview
+> **Applies to**: AmigaOS 4.1 Final Edition; the example was built with GCC 11 and run on an emulated X5000 with kernel 53.89
 
-A device looks like a library with two more functions, and the AmigaOS 4 side of it is indeed quickly done. The hard part is what the two functions promise. `BeginIO()` may be called from an interrupt and must not wait. `AbortIO()` may arrive while the hardware is working on the request, while the request waits in a queue, or a moment after it has completed. `Close()` must not return before the last instruction of the unit's task has run, because the next step may be to unload the code.
+A device looks like a library with two more functions, and that part is quickly written. The hard part is what the two functions promise. `BeginIO()` may be called from an interrupt and must not wait. `AbortIO()` may arrive while the hardware is working on the request, while the request waits in a queue, or a moment after it has completed. Worse, `Close()` must not return before the last instruction of the unit's task has run, because the next step may be to unload the code.
 
-This guide contains a complete native device, `kbsampler.device`, that handles all of these cases, and a test program that provokes them. Its "hardware" is a timer: a read takes 100 ms and then delivers a pattern. Everything around it is what a driver for a real card needs. The [PCI guide](pci_drivers.md) supplies the other half, and [Driver models](driver_models.md) says which classes are devices at all.
+`kbsampler.device`, printed below in full, handles all of these cases, and a test program provokes them. Its "hardware" is a timer: a read takes 100 ms and then delivers a pattern. Everything around it is what a driver for a real card needs. The [PCI guide](pci_drivers.md) supplies the other half, and [Driver Models](driver_models.md) says which classes are devices at all.
 
 ## Prerequisites
 
-- [Writing a library](../04_executables/writing_a_library.md): resident tag, `CLT_` tags and the manager interface are the same and are not explained again here
+- [Writing a Library](../04_executables/writing_a_library.md): resident tag, `CLT_` tags and the manager interface are the same and are not explained again here
 - The life cycle of an IORequest: `OpenDevice()`, `DoIO()` or `SendIO()` with `WaitIO()`, `CloseDevice()`
 - The SDK compiler
 
 ## Steps
 
-### Step 1: Decide who runs what
+### Step 1: Decide Who Runs What
 
 ```mermaid
 flowchart LR
@@ -42,9 +41,9 @@ The unit task owns the hardware and all pending requests. `BeginIO()` only puts 
 
 The alternative without a task is a queue that `BeginIO()` and the interrupt server share, protected by `Disable()`. It saves two task switches per request. It is the right design for a device whose operations are short, and the wrong one as soon as the driver must wait for a reset or retry after an error, because neither side can wait.
 
-### Step 2: Export `__device` instead of `__library`
+### Step 2: Export `__device` Instead of `__library`
 
-Three things distinguish a device module from a library module:
+Exec creates devices and libraries with the same function, and three things tell the modules apart:[^create]
 
 | | Library | Device |
 |---|---|---|
@@ -52,27 +51,27 @@ Three things distinguish a device module from a library module:
 | Name of the manager interface | `__library` | `__device` |
 | Vectors | 8 | the same 8, then `BeginIO`, `AbortIO` |
 
-Exec creates both with the same function [AutoDoc: `exec.doc/CreateLibrary`]. The order of the vectors must match `struct DeviceManagerInterface` [SDK: `exec/interfaces.h`]. No type check protects the table: it is an array of `APTR`, and a missing entry shifts everything after it.
+The order of the vectors must match `struct DeviceManagerInterface`. No type check protects the table: it is an array of `APTR`, and a missing entry shifts everything after it.
 
-`Open()` returns nothing. The result goes to `ior->io_Error`, and the header notes that earlier releases of the file declared a return value, "which was/is wrong" [SDK: `exec/interfaces.h`].
+`Open()` returns nothing. The result goes to `ior->io_Error`, and the header notes that earlier releases of the file declared a return value, "which was/is wrong".
 
 ### Step 3: Open and Close
 
 `Open()` checks, in this order:
 
-1. **The size of the request.** `io_Message.mn_Length` tells how large the caller's structure is. New devices should refuse a request that is too small [AutoDoc: `exec.doc/OpenDevice`].
+1. **The size of the request.** `io_Message.mn_Length` tells how large the caller's structure is. New devices should refuse a request that is too small.
 2. **The unit number.**
 3. **The unit's task.** The first opener starts it and waits until it is ready or has failed.
 
-The wait has a consequence. While `Open()` waits, other tasks run, and one of them may open the same unit. A mutex in the device base serializes them. The open count of the device is raised before *any* wait, also before the wait for the mutex. Otherwise a closer that holds the mutex could bring the count to 0 and expunge the device, and the mutex with it, while the next opener waits for that mutex. For the same reason `Close()` lowers the count last, after it has released the mutex. Do not count on Exec for protection here: kernel 53.89 calls `Open()` and `Close()` without `Forbid()` (`tc_TDNestCnt` was −1 in both) [Live].
+While `Open()` waits, other tasks run, and one of them may open the same unit. So a mutex in the device base serializes them. The open count of the device is raised before *any* wait, also before the wait for the mutex. Otherwise a closer that holds the mutex could bring the count to 0 and expunge the device, and the mutex with it, while the next opener waits for that mutex. For the same reason `Close()` lowers the count last, after it has released the mutex. Do not count on exec for protection here: kernel 53.89 calls `Open()` and `Close()` without `Forbid()`.[^open]
 
-A gap of a few instructions remains. If the last `Close()` returns `NULL` because no expunge was requested yet, a `RemDevice()` of another task may run after the final `Permit()` and before the function has returned `[Inferred]`. A device cannot close this gap alone, because the return instruction is part of its own code.
+A gap of a few instructions remains. If the last `Close()` returns `NULL` because no expunge was requested yet, a `RemDevice()` of another task may run after the final `Permit()` and before the function has returned. A device cannot close this gap alone, because the return instruction is part of its own code.
 
 `Close()` clears `io_Device` and `io_Unit`. A request that is used after its close then stops with a null pointer instead of corrupting a unit that belongs to others. The last closer ends the task and waits for its end.
 
-### Step 4: End a task safely
+### Step 4: End a Task Safely
 
-A task cannot tell "I have ended"; it can only tell "I am about to". If the closer were to run between the signal and the last instruction, and unloaded the code, the task would return into freed memory.
+A task cannot tell "I have ended"; it can only tell "I am about to". If the closer were to run between the signal and the last instruction, and unloaded the code, the task would return into freed memory. `Forbid()` closes this hole:
 
 ```c fragment
 IExec->Forbid();
@@ -98,12 +97,9 @@ stateDiagram-v2
     Done --> Idle: WaitIO
 ```
 
-For each command there are two possible ends:
+A command can end in two ways. If it is **finished at once** and the caller had set `IOF_QUICK`, leave the flag set and do *not* reply; if the flag was clear, call `ReplyMsg()`. If it is **queued**, clear `IOF_QUICK` *before* `PutMsg()`. After `PutMsg()` the request belongs to the unit task and may already be finished, so do not read or write it again.
 
-- **Finished at once.** If the caller had set `IOF_QUICK`, leave the flag set and do *not* reply. If not, `ReplyMsg()`.
-- **Queued.** Clear `IOF_QUICK` *before* `PutMsg()`. After `PutMsg()` the request belongs to the unit task and may already be finished; do not read or write it again.
-
-`DoIO()` sets the quick flag and skips the wait when it is still set on return. `SendIO()` clears it [AutoDoc: `exec.doc/DoIO`, `BeginIO`]. So the flag is a question from the caller and an answer from the device, in the same bit.
+`DoIO()` sets the quick flag and skips the wait when it is still set on return. `SendIO()` clears it. So the flag is a question from the caller and an answer from the device, in the same bit.[^calls]
 
 Set `io_Error` and `io_Actual` for every command, including those that fail. A caller that reuses a request otherwise sees the values of the one before.
 
@@ -113,7 +109,7 @@ Set `io_Error` and `io_Actual` for every command, including those that fail. A c
 
 Between the check and the mark the request could complete. `Forbid()` around both, and around the completion in the unit task, closes this gap. It lasts a few instructions on each side.
 
-`AbortIO()` does not wait, and the caller must still call `WaitIO()` [AutoDoc: `exec.doc/AbortIO`]. A device that ignores `AbortIO()` is legal, but then the `WaitIO()` that a program needs before `CloseDevice()` takes as long as the hardware likes, also after Ctrl-C.
+`AbortIO()` does not wait, and the caller must still call `WaitIO()`. A device that ignores `AbortIO()` is legal, but then the `WaitIO()` that a program needs before `CloseDevice()` takes as long as the hardware likes, also after Ctrl-C.
 
 ### Step 7: Build
 
@@ -122,7 +118,7 @@ ppc-amigaos-gcc -mcrt=newlib -std=gnu99 -O2 -Wall -Wextra -nostartfiles \
     -o kbsampler.device kbsampler.c
 ```
 
-`OpenDevice()` accepts a full path [AutoDoc: `exec.doc/OpenDevice`], so the file can be tested from `RAM:` and need not be in `DEVS:`.
+`OpenDevice()` accepts a full path, so the file can be tested from `RAM:` and need not be in `DEVS:`.
 
 ## Complete Example: The Device
 
@@ -644,7 +640,7 @@ int main(int argc, char **argv)
 }
 ```
 
-Output in the emulated X5000 [Live]:
+Its output on the emulated X5000:[^test]
 
 ```text
 opened kbsampler.device 1.0 (22.12.2026), open count 1
@@ -660,13 +656,9 @@ aborted after the end  error  -2, actual 0, quick no
 after close: device gone, unit task gone
 ```
 
-Points to check in your own device:
+The immediate commands kept the quick flag under `DoIO()`, while the read lost it, because it was queued. Aborting the waiting request did not disturb the running one. And although the device was opened by its path, its name in the device list is `kbsampler.device` without the path. Check these three points in your own device.
 
-- The immediate commands kept the quick flag under `DoIO()`. The read lost it, because it was queued.
-- Aborting the waiting request did not disturb the running one.
-- The device was opened by its path, and its name in the device list is `kbsampler.device` without the path.
-
-A second program ran 300 rounds with two opens each, on one or both units, sent a request to each and aborted them at once in 285 rounds. In these the first request returned `IOERR_ABORTED`, in the other 15 it completed; there was no other result. The free memory afterwards was 8 to 12 KiB lower, which was not traced. A third program had three processes open and close unit 0 200 times each and call `RemDevice()` while they had it open. All 600 opens succeeded, and no unit task was left [Live].
+Races do not show up in a single run, so two more programs tried to break it. One ran 300 rounds with two opens each, on one or both units, sent a request to each and aborted them at once in 285 rounds. In these the first request returned `IOERR_ABORTED`, in the other 15 it completed; there was no other result. The free memory afterwards was 8 to 12 KiB lower, and we do not know why. In the other, three processes opened and closed unit 0 200 times each and called `RemDevice()` while they had it open. All 600 opens succeeded, and no unit task was left.
 
 ## From the Skeleton to Hardware
 
@@ -682,33 +674,33 @@ A second program ran 300 rounds with two opens each, on one or both units, sent 
 
 **Hardware search at init or at open?** Returning `NULL` from init when there is no card keeps the module out of memory, and `OpenDevice()` fails with `IOERR_OPENFAIL`. The AHI drivers work this way. The alternative is to load always and refuse in `Open()`; this fits a device with several cards, one unit each.
 
-**Priority of the unit task.** The drivers of the X5000 use 12 for SATA, 15 for the USB controller and 20 for Ethernet [Live]. A task that only starts transfers can have a high priority. One that copies much data should stay at the level of the programs that wait for the data.
+**Priority of the unit task.** The drivers of the X5000 use 12 for SATA, 15 for the USB controller and 20 for Ethernet. A task that only starts transfers can have a high priority. One that copies much data should stay at the level of the programs that wait for the data.
 
-**A `main` interface.** When commands do not fit, add a second interface to the module as `timer.device` does. A program gets it with `IExec->GetInterface()` on `io_Device`. [Libraries and interfaces](../03_exec/libraries_and_interfaces.md) explains the versioning.
+**A `main` interface.** When commands do not fit, add a second interface to the module as `timer.device` does. A program gets it with `IExec->GetInterface()` on `io_Device`. [Libraries and Interfaces](../03_exec/libraries_and_interfaces.md) explains the versioning.
 
-**In the Kickstart.** A driver that is needed for booting has a `RTF_COLDSTART` resident with a priority and is initialized before DOS. The skeleton uses no DOS function and could run there. See [Resident modules](../02_boot/resident_modules.md).
+**In the Kickstart.** A driver that is needed for booting has a `RTF_COLDSTART` resident with a priority and is initialized before DOS. The skeleton uses no DOS function and could run there. See [Resident Modules](../02_boot/resident_modules.md).
 
-**68k programs.** The skeleton passes no `CLT_Vector68K`, so 68k code cannot use it [AutoDoc: `exec.doc/CreateLibrary`]. A device for a class with old programs, for example a serial or a SANA-II device, needs such a vector table with stubs, and must leave out `CLT_NoLegacyIFace`. That was not built or tested here.
+**68k programs.** The skeleton passes no `CLT_Vector68K`, so 68k code cannot use it. A device for a class with old programs, for example a serial or a SANA-II device, needs such a vector table with stubs, and must leave out `CLT_NoLegacyIFace`. We have not built one.
 
 ## Troubleshooting
 
-### `OpenDevice()` returns −1 and nothing is in the log
+### `OpenDevice()` Returns −1 and Nothing Is in the Log
 
 Check that the file is a device and not a library: `rt_Type` must be `NT_DEVICE` and the manager interface must be named `__device`. Then check `mn_Length` of the request. A request allocated without `ASOIOR_Size` can be smaller than `struct IOStdReq`.
 
-### `DoIO()` never returns
+### `DoIO()` Never Returns
 
 The request was finished without a reply although `IOF_QUICK` was clear, or it was queued and the unit's port has no owner. `mp_SigTask`, `mp_SigBit` and `mp_Flags` must be set by the unit task itself, because a signal belongs to the task that allocated it.
 
-### The reply port contains the same request twice
+### The Reply Port Contains the Same Request Twice
 
 A command was finished with `ReplyMsg()` although the quick flag was still set. The caller continued at once, reused the request, and the old reply is still in the port.
 
-### The program crashes some time after `CloseDevice()`
+### The Program Crashes Some Time After `CloseDevice()`
 
 The unit task was still running when the code was unloaded. See step 4.
 
-### The second open of a unit hangs
+### The Second Open of a Unit Hangs
 
 `unit_start()` waits for a task that ended before it reported. Every exit path of the unit task must set `state`.
 
@@ -716,30 +708,29 @@ The unit task was still running when the code was unloaded. See step 4.
 
 ### Waiting in BeginIO
 
-*Wrong*: obtaining a mutex or calling `IDOS` in `BeginIO()`. *Why*: the caller may be an interrupt, or a task in `Forbid()` that relies on not being interrupted. *Right*: only finish trivial commands there, and queue the rest.
+Do not obtain a mutex or call `IDOS` in `BeginIO()`. The caller may be an interrupt, or a task in `Forbid()` that relies on not being interrupted. Only finish trivial commands there, and queue the rest.
 
-### Touching the request after PutMsg
+### Touching the Request After PutMsg
 
-*Wrong*: `PutMsg()` first and `io_Flags &= ~IOF_QUICK` afterwards. *Why*: a unit task with a higher priority runs inside `PutMsg()` and replies, the caller has not yet looked, and the flag is changed in a request that is already done. *Right*: prepare the request completely and then send it.
+If `io_Flags &= ~IOF_QUICK` comes after `PutMsg()`, it may come too late: a unit task with a higher priority runs inside `PutMsg()` and replies, the caller has not yet looked, and the flag is changed in a request that is already done. Prepare the request completely and then send it.
 
-### Removing a request from the port in AbortIO
+### Removing a Request From the Port in AbortIO
 
-*Wrong*: `Remove()` on the message when it is found in `unit_MsgPort`. *Why*: the unit task may be about to take it, and a `PutMsg()` from an interrupt can change the list in the middle of the operation. *Right*: mark it and let the owner of the list act.
+Do not `Remove()` the message, even when you find it in `unit_MsgPort`. The unit task may be about to take it, and a `PutMsg()` from an interrupt can change the list in the middle of the operation. Mark it and let the owner of the list act.
 
-### Forgetting the interface pointers
+### Forgetting the Interface Pointers
 
-*Wrong*: using a global `IExec` that nobody has set. *Why*: the module is linked with `-nostartfiles`, so there is no startup code to do it. *Right*: keep the pointer from the init function in the base. In the skeleton each function takes it from there.
+The module is linked with `-nostartfiles`, so there is no startup code that sets a global `IExec`. Keep the pointer from the init function in the base. In the skeleton each function takes it from there.
 
-### What AmigaOS 3.x programmers get wrong
+### What AmigaOS 3.x Programmers Get Wrong
 
 - `BeginIO()` receives `Self` first and the request second, not the request in A1 and the base in A6. The base is `Self->Data.LibBase`.
 - `Open()` has four arguments, and the unit number is the third.
-- `BeginIO()` is a function of exec since V50. Before that it was part of the link library amiga.lib [AutoDoc: `exec.doc/BeginIO`].
+- `BeginIO()` is a function of exec since V50. Before that it was part of the link library amiga.lib.
 
 ## References
 
 - SDK 54.25: `exec/interfaces.h`, `exec/devices.h`, `exec/io.h`, `exec/errors.h`, `exec/exectags.h`, `devices/newstyle.h`, `devices/timer.h`; `exec.doc`
-- Live measurements: both programs above, the repeated open and abort test, task priorities from the task list
 
 ## See Also
 
@@ -749,3 +740,8 @@ The unit task was still running when the code was unloaded. See step 4.
 - [Device model](../09_devices/device_model.md): the same contract from the caller's side
 - [Tasks and scheduling](../03_exec/tasks_and_scheduling.md): `Forbid()`, signals, priorities
 - [Libraries and interfaces](../03_exec/libraries_and_interfaces.md): how the interface table is built
+
+[^create]: `exec.doc/CreateLibrary`, also for `CLT_Vector68K`; the vectors and the quoted remark are in `exec/interfaces.h`.
+[^open]: The advice on the size and the use of a full path are in `exec.doc/OpenDevice`. In both functions `tc_TDNestCnt` was −1 on the emulated X5000. The remaining gap is our conclusion from the code.
+[^calls]: `exec.doc` under `DoIO`, `BeginIO` and `AbortIO`.
+[^test]: All programs of this section ran on kernel 53.89. The priorities of the system's drivers below are from the task list of the same machine.

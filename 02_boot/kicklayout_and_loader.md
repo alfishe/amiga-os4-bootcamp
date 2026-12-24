@@ -1,23 +1,20 @@
 [← Home](../README.md) · [Boot Sequence](README.md)
 
-# Kicklayout and Loader
+# Kicklayout and Loader — Linking a Kickstart at Every Boot
 
-> **Type**: concept
-> **Applies to**: AmigaOS 4.1 FE on the AmigaOne X5000 (`Kickstart/loader` 53.8, kicklayout 53.10 as found on the examined system volume, kernel 53.89)
+<!-- type: concept -->
 
-## Overview
+> **Applies to**: AmigaOS 4.1 FE on the AmigaOne X5000 (`Kickstart/loader` 53.8, kicklayout 53.10, kernel 53.89)
 
 Insert one empty line in the middle of `SYS:Kickstart/kicklayout`, and the machine stops booting. Insert a line that contains only `;`, and nothing happens. The file looks like a list with free formatting, but an empty line is syntax: it ends the configuration. The second half of the modules now belongs to nothing, and the first half has no graphics driver or no dos.library.
 
 The kicklayout is the link script of the AmigaOS 4 Kickstart. On 3.x, the ROM build linked all modules once, at the factory, to fixed addresses at 0xF80000. That stopped working when the Kickstart moved to disk. Boards need different drivers, modules are updated one by one, and nobody can link a ROM image for every combination. So AmigaOS 4 ships the modules as **relocatable ELF files** and links them at every boot.
 
-The program that does it is `Kickstart/loader`, a 26 KiB binary without any operating system beneath it. It takes the raw files that amigaboot has read, decides where each section goes, relocates everything, looks up four symbols in the kernel and calls the kernel. When it is done, RAM contains what a ROM contained before: a block of code and RomTags that exec can scan.
-
-Facts tagged `[RE]` come from the disassembly of loader 53.8 and a simulation that executed it, both in x5000-emu. `[Live]` facts come from the running system that this loader built.
+The program that does it is `Kickstart/loader`, a 26 KiB binary without any operating system beneath it. It takes the raw files that amigaboot has read, decides where each section goes, relocates everything, looks up four symbols in the kernel and calls the kernel. When it is done, RAM contains what a ROM contained before: a block of code and RomTags that exec can scan.[^loader]
 
 ## The Kicklayout File
 
-A shortened version of the file on the examined volume:
+The file lies next to the modules, in `SYS:Kickstart/`, and any text editor will do. Shortened, it looks like this:
 
 ```text
 ; $VER: Kicklayout-AmigaOneX5000 53.10 (24.10.2016)
@@ -38,19 +35,19 @@ MODULE Kickstart/RadeonHD.chip
 | `LABEL text` | starts a configuration; the text appears in the amigaboot menu and can be named in `boot_config` |
 | `EXEC file` | exactly one per configuration; the program that amigaboot jumps to |
 | `MODULE file` | one per module, path relative to the partition root |
-| `;` | comment; amigaboot 53.21 also accepts `#` `[RE]` |
+| `;` | comment; amigaboot 53.21 also accepts `#` |
 | comment-only line | ignored; safe as a visual separator |
 | empty line | **ends the configuration** |
 
-The comment at the top of the file explains `EXEC` as "the main kernel", which contains exec.library. That is history. On the X5000 the line names the loader, and the kernel is an ordinary `MODULE` `[RE]`. The kernel should stay the first module: the loader fills its areas in list order, and the kernel's code then lands at the start of the code area `[RE]`.
+The comment at the top of the real file explains `EXEC` as "the main kernel", which contains exec.library. That is history. On the X5000 the line names the loader, and the kernel is an ordinary `MODULE`. Keep it the first one: the loader fills its areas in list order, and the kernel's code then lands at the start of the code area.
 
-This file has 47 active `MODULE` lines. Commented out, it offers the debug kernel, other graphics chips, PCI disk controllers and `xena.resource`.
+The version string at the top does not tell you which modules a system loads. The file on the X5000 disc and the one on the system we examined both say 53.10, but the first has 55 active `MODULE` lines and the second has 47. On the disc everything except `kernel.debug` is switched on. The examined system has ten more lines commented out: three drivers for other graphics cards, six for PCI disk controllers, and `xena.resource`.
 
-It is **not** the file as it was delivered, although the version string is the same. The kicklayout 53.10 in `System/Kickstart` of the X5000 disc has 55 active lines `[RE]`: all graphics chips, the six PCI disk controllers and `xena.resource` are switched on, only `kernel.debug` is commented out, and `SmartFileSystem` and `diskcache.library.kmod` are missing. The last two came to the volume with [Enhancer Software](../16_updates/enhancer_software.md), as did the version 2.22 of `RadeonHD.chip`; the disc has 0.65. So a version string does not tell which modules a system loads; read the list.
+It also has two lines that the disc lacks, `SmartFileSystem` and `diskcache.library.kmod`. They came with [Enhancer Software](../16_updates/enhancer_software.md), as did its newer `RadeonHD.chip` (2.22 instead of 0.65). So read the list, not the version.[^lists]
 
 ### Other Machines
 
-The syntax is the same, the `EXEC` line is not `[RE]` (Final Edition discs):
+The syntax is the same everywhere, the `EXEC` line is not:
 
 | Disc | `EXEC` line | Active `MODULE` lines |
 |---|---|---|
@@ -95,21 +92,21 @@ flowchart TD
     F -->|"symbol missing"| X
 ```
 
-1. **Move itself.** amigaboot may put the raw file anywhere. The first instructions find out where they run and copy the image to 0x01000000, the address for which it was linked `[RE]`.
-2. **Collect.** The loader walks the module list from register r4. Every node of type 2 with flag bit 0 gets an entry in the **module table** at 0x3200 `[RE]`. The table outlives the loader; the kernel copies it, and refuses more than 160 modules `[RE]`.
+1. **Move itself.** amigaboot may put the raw file anywhere. The first instructions find out where they run and copy the image to 0x01000000, the address for which it was linked.
+2. **Collect.** The loader walks the module list from register r4. Every node of type 2 with flag bit 0 gets an entry in the **module table** at 0x3200. The table outlives the loader; the kernel copies it, and refuses more than 160 modules.
 3. **Preload.** The first 32-bit word decides the kind of file (next section). Sizes are summed up, nothing is copied yet.
 4. **Layout.** Now all sizes are known, and the areas can be placed.
 5. **Load.** Sections are copied and relocated.
-6. **Symbols.** The loader needs `HAL_start` (or `_start`), `HAL_serial_putchar`, `HAL_serial_getchar` and `HAL_BootArea` from the kernel's ELF symbol table. If the kernel also has the optional symbol `HAL_RODataSize`, the loader stores the size of the read-only area there `[RE]`.
+6. **Symbols.** The loader needs `HAL_start` (or `_start`), `HAL_serial_putchar`, `HAL_serial_getchar` and `HAL_BootArea` from the kernel's ELF symbol table. If the kernel also has the optional symbol `HAL_RODataSize`, the loader stores the size of the read-only area there.
 7. **Hand-over.** It fills a structure in the kernel's data and jumps.
 
 <img src="assets/loader_sections_to_areas.svg" width="980" alt="Four files in list order on the left; their code goes to the area at 0x01800000, their constants to 0x02000000, their data and the wrapped text file to 0x02120000, so the kernel's three sections move by three different distances">
 
-*Four of the 47 modules, kernel 53.89 (not the debug kernel). Sections, order and distances from the files and the simulated loader 53.8 `[RE]`.*
+*Follow the kernel from left to right: its three sections end up in three areas, each moved by a different distance. Four of the 47 modules are drawn.*[^sections]
 
-The two passes over the files are necessary because code and constants of **all** modules are gathered in common areas, and the read-only area starts where the code area ends. Not every module has all kinds of sections: `diskboot.kmod` has no `.data`, only `.sbss` and `.bss`, and `p5020sata.device.kmod` keeps a RomTag in `.data` `[RE]`. Within each area the order is that of the list, which decides the [start order of residents with equal priority](resident_modules.md#the-three-passes). The benefit of common areas comes later: the kernel sets the rights of each area with one mapping, see [Kernel Cold Start](kernel_coldstart.md).
+The loader goes over the files twice because the code and the constants of **all** modules are gathered in common areas, and the read-only area can start only where the code area ends. Not every module has all kinds of sections: `diskboot.kmod` has no `.data`, only `.sbss` and `.bss`, and `p5020sata.device.kmod` keeps a RomTag in `.data`. Within each area the order is that of the list, which decides the [start order of residents with equal priority](resident_modules.md#the-three-passes). The benefit of common areas comes later: the kernel sets the rights of each area with one mapping, see [Kernel Cold Start](kernel_coldstart.md).
 
-### Three Kinds of File
+### A Text File Can Be a Kickstart Module
 
 | First word | Kind | Treatment |
 |---|---|---|
@@ -117,9 +114,7 @@ The two passes over the files are necessary because code and constants of **all*
 | 0x000003F3 | AmigaDOS HUNK | accepted for PowerPC code, placed in the data area; 68k files are refused |
 | anything else | data file | wrapped in a RomTag |
 
-All modules of the examined list are ELF except one, `diskboot.config`, which is a text file `[RE]`.
-
-The third kind deserves attention, because it is a small, general mechanism. The loader builds a `struct Resident` in front of the file contents. `rt_Name` is the file name without the path, and `rt_Init` points at the contents:
+All modules of the examined list are ELF except one, `diskboot.config`, which is a text file. It takes the third path, a small mechanism that you can use for your own data. The loader builds a `struct Resident` in front of the file contents. `rt_Name` is the file name without the path, and `rt_Init` points at the contents:
 
 ```c sdk=exec/resident.h
 struct Resident
@@ -137,12 +132,12 @@ struct Resident
 };
 ```
 
-The flags are 0, so exec never tries to run it. Any later module finds the file with `FindResident()` and needs no file system. Four users are known:
+The flags are 0, so exec never tries to run it. Any later module finds the file with `FindResident()` and needs no file system. Four such modules are known:[^data]
 
-- `diskboot.config`: the list of disk drivers for `diskboot`, see [The DOS Boot](dos_boot.md).
-- `BootDevice`: a text file with a DOS device name. The boot menu takes it as the preferred device. The name of the module is case-sensitive (`bootmenu.doc`).
-- `BootRAD.adf`: a disk image for ramdrive.device, which offers it as the bootable device `BOOTRAD`, unit 100 with boot priority −8. The name is case-sensitive. The document allows images of 1440K and 1760K (`ramdrive_dev.doc` of AmigaOS 4.1 FE), but loader 53.8 gives a data module of this name size 0 if it is larger than 1 MiB, and skips it `[RE]`.
-- `dtb`: a device tree. The loader itself looks for this name and passes the pointer to the kernel `[RE]`.
+- `diskboot.config` is the list of disk drivers for `diskboot`, see [The DOS Boot](dos_boot.md).
+- `BootDevice` is a text file with a DOS device name, which the boot menu takes as the preferred device. The name of the module is case-sensitive.
+- `BootRAD.adf` is a disk image for ramdrive.device, which offers it as the bootable device `BOOTRAD`, unit 100 with boot priority −8. The name is case-sensitive. The documentation allows images of 1440K and 1760K, but loader 53.8 gives a data module of this name size 0 if it is larger than 1 MiB, and skips it.
+- `dtb` is a device tree. The loader itself looks for this name and passes the pointer to the kernel.
 
 ## Memory Layout
 
@@ -150,13 +145,11 @@ The Kickstart image is built between memory that is already in use and memory th
 
 <img src="assets/low_memory_three_moments.svg" width="980" alt="Physical memory in three columns: raw files at the top of RAM after amigaboot; module table, loader, code, read-only and data areas after the loader; vectors, page table over the dead loader and Kickstart areas when the kernel runs, everything else free">
 
-*Column 1 from amigaboot 53.21, column 2 from the simulated loader 53.8 with 47 modules `[RE]`; column 3 from the log of the debug kernel 53.89 with 48 modules, emulated X5000 `[Live]`.*
+*Low memory at three moments: when amigaboot is done, when the loader is done, when the kernel runs.*[^moments]
 
-- **amigaboot** runs at 0x200000. Its heap lies between T − 96 MiB and T − 64 MiB and the raw files above that, where T is the top of the RAM that a loader may use `[RE]`, see [Firmware and amigaboot](firmware_and_amigaboot.md#steps). So the files cannot lie where the image will be built.
-- **The loader** at 0x01000000 is dead after the hand-over. The kernel puts its [page table](kernel_coldstart.md#3-mmu) of 8 MiB there.
-- **The kernel** gives all memory outside its own areas to the page pool, the raw files and the module table included.
+amigaboot runs at 0x200000. Its heap lies between T − 96 MiB and T − 64 MiB and the raw files above that, where T is the top of the RAM that a loader may use ([Firmware and amigaboot](firmware_and_amigaboot.md#steps)). So the files cannot lie where the image will be built. The loader at 0x01000000 is dead after the hand-over, and the kernel puts its [page table](kernel_coldstart.md#3-mmu-code-is-protected-data-is-not) of 8 MiB there. All memory outside the kernel's own areas goes to the page pool, the raw files and the module table included.
 
-The numbers of the loader, for the examined kicklayout with its 47 modules `[RE]`:
+For the examined kicklayout with its 47 modules, the loader arrives at these numbers:
 
 | Start | Content | Used |
 |---|---|---|
@@ -167,17 +160,15 @@ The numbers of the loader, for the examined kicklayout with its 47 modules `[RE]
 | 0x02000000 | read-only area, 0x120000 bytes: constants, strings, most RomTags | 0x11E3E0 bytes |
 | 0x02120000 | data area up to 0x02400000: `.data`, `.sdata`, `.sbss`, `.bss` | 0x259A20 bytes |
 
-The rules behind the numbers `[RE]`:
+They follow from three rules. The **code area** starts at 0x01800000, and its size is the smallest of 512 KiB, 1, 2, 4 or 8 MiB that is large enough. The **read-only area** follows directly and is rounded up to 64 KiB. **Read-only plus data** together take a power of two of at least 1 MiB, here 4 MiB.
 
-- The **code area** starts at 0x01800000. Its size is the smallest of 512 KiB, 1, 2, 4 or 8 MiB that is large enough. **8 MiB is the maximum**. The layout step does not check whether more is needed; the message `Loader: Code Area overflow` comes from the next step, when a section no longer fits. The examined set already uses 5.8 MiB.
-- The **read-only area** follows directly and is rounded up to 64 KiB.
-- **Read-only plus data** together take a power of two of at least 1 MiB, here 4 MiB.
+The first rule has a limit that you can hit: **8 MiB of code is the maximum**, and the examined set already uses 5.8 MiB. The layout step does not check whether more is needed. The message `Loader: Code Area overflow` comes from the next step, when a section no longer fits.
 
-The live system shows the result. The RomTag of the kernel is at 0x02000000, the one of dos.library at 0x02028ED4, both in the read-only area. The wrapped `diskboot.config` is at 0x02389800 in the data area `[Live]`. The observed system loads 48 modules, among them the larger debug kernel, so its data area starts at 0x02140000 instead of 0x02120000.
+You can find the result in a running system. The RomTag of the kernel is at 0x02000000, the one of dos.library at 0x02028ED4, both in the read-only area, and the wrapped `diskboot.config` is at 0x02389800 in the data area. That system loads 48 modules, among them the larger debug kernel, so its data area starts at 0x02140000 instead of 0x02120000.[^moments]
 
 ## Relocation
 
-The kernel file is linked for 0x01000080, an address the loader itself occupies. Each area has its own distance between link address and run address `[RE]`:
+If a crash log gives you an address inside the kernel, this is the section you need. The kernel file is linked for 0x01000080, an address the loader itself occupies, so everything moves, and each area has its own distance between link address and run address:
 
 | Section | Linked at | Loaded at | Distance |
 |---|---|---|---|
@@ -185,7 +176,7 @@ The kernel file is linked for 0x01000080, an address the loader itself occupies.
 | `.rodata` | 0x01069000 | 0x02000000 | +0x00F97000 |
 | `.data` to `.bss` | 0x01083000 | 0x02120000 | +0x0109D000 |
 
-This table belongs to the kernel 53.89 (not the debug kernel) at the first position. It is what you need to translate a crash address into a place in the file: subtract the distance of the right section, not a single base address. For any other module or list, the distances are different.
+To translate a crash address into a place in the file, subtract the distance of the right section, not a single base address. The table belongs to the kernel 53.89 (not the debug kernel) at the first position. For any other module or list, the distances are different.
 
 The four data sections of a module move by a common distance, because small-data addressing uses 16-bit offsets from one base register. The code of all modules is within 8 MiB, so a relative branch (24-bit field, ±32 MiB) between modules would fit; modules nevertheless call each other through interfaces only.
 
@@ -205,7 +196,9 @@ sequenceDiagram
     L->>K: r5:r6 = "FDTVALID", r7 = device tree or 0
 ```
 
-| `HAL_BootArea` offset | Content `[RE]` |
+Most of what the kernel learns about the machine is in `HAL_BootArea`. The structure has no public header. Use it to read a crash dump, not as an API.
+
+| `HAL_BootArea` offset | Content |
 |---|---|
 | +0x000, +0x004 | addresses of the kernel's serial output and input functions |
 | +0x014, +0x018 | start and end of the code area |
@@ -215,13 +208,11 @@ sequenceDiagram
 | +0x044 | command line, 256 bytes |
 | +0x14C, +0x150 | CPU clock and bus clock in Hz |
 
-The structure has no public header. It is documented here because crash analysis needs it, not as an API.
-
-The two registers with the text `FDTVALID` are a guard: a kernel started by an older loader finds garbage there and ignores r7 `[Inferred]`. If a module list has no `dtb` entry, r7 is 0. That is the case in the emulator's direct boot. amigaboot 53.21 adds such an entry `[RE]`.
+The two registers with the text `FDTVALID` look like a guard: a kernel started by an older loader would find garbage there and ignore r7. That is our reading, not a documented purpose. If a module list has no `dtb` entry, r7 is 0. That is the case in the emulator's direct boot, while amigaboot 53.21 adds such an entry.
 
 ## Loader Messages
 
-No message appears in a normal boot. Each of these except the first is followed by an endless loop `[RE]`:
+A normal boot prints none of these. Each of them except the first is followed by an endless loop, so the message is the last thing you will see:
 
 | Message | Cause |
 |---|---|
@@ -275,7 +266,7 @@ int main(int argc, char **argv)
 }
 ```
 
-Run in the emulated X5000 without an argument, it printed the 442 bytes of `diskboot.config` `[Live]`. The first lines:
+Without an argument it prints the 442 bytes of `diskboot.config`. The first lines, from the emulated X5000:
 
 ```text
 diskboot.config: RomTag 0x2389800, contents 0x238982c, 442 bytes
@@ -302,9 +293,7 @@ Every module costs load time through the firmware's disk driver and space in the
 
 ## Pitfalls
 
-### 1. An empty line for readability
-
-**Wrong**:
+### An Empty Line for Readability
 
 ```text
 MODULE Kickstart/ramlib.kmod
@@ -312,37 +301,23 @@ MODULE Kickstart/ramlib.kmod
 MODULE Kickstart/graphics.library.kmod
 ```
 
-**Why**: the first configuration ends after `ramlib.kmod`. `graphics.library` and everything below it are lost.
+The first configuration ends after `ramlib.kmod`. `graphics.library` and everything below it are lost. Use a line with only `;` as separator, as the delivered file does.
 
-**Right**: use a line with only `;` as separator, as the delivered file does.
+### Editing the Active Configuration
 
-### 2. Editing the active configuration
+If you replace `Kickstart/kernel` by a test version in the only `LABEL` and it fails, you have no way back: loader errors happen before AmigaOS, so there is no shell to undo the change. Make a second `LABEL`, or a second bootable partition with its own `Kickstart` drawer.
 
-**Wrong**: replace `Kickstart/kernel` by a test version in the only `LABEL`.
+### A File Name That Only an Amiga File System Accepts
 
-**Why**: loader errors happen before AmigaOS, so there is no shell to undo the change.
+Amiga file systems ignore case, and the kicklayout relies on it. The file on the examined volume names `SmartFileSystem`, while the file on disk is `SmartFilesystem`. Copy the drawer to a case-sensitive file system for a build or an emulator, and the module is missing. Tools that parse a kicklayout must compare names without case.
 
-**Right**: a second `LABEL`, or a second bootable partition with its own `Kickstart` drawer.
+### Stripping a Self-Built Kernel Module
 
-### 3. A file name that only an Amiga file system accepts
-
-**Wrong**: copy the Kickstart drawer to a case-sensitive file system for a build or an emulator, and use the kicklayout unchanged.
-
-**Why**: Amiga file systems ignore case. The file on the examined volume names `SmartFileSystem`, while the file on disk is `SmartFilesystem` `[RE]`.
-
-**Right**: compare names without case in tools that parse a kicklayout.
-
-### 4. Stripping a self-built kernel module
-
-**Wrong**: run a strip tool that removes relocations to save space.
-
-**Why**: the loader needs the `.rela` sections of every module, since no module runs at its link address. The kernel also needs its few symbols.
-
-**Right**: keep relocations (`-q` for the linker `[Inferred]`) and remove only debug information.
+A strip tool that removes relocations saves space and makes the module useless. The loader needs the `.rela` sections of every module, since no module runs at its link address, and it needs a few symbols of the kernel. Remove only debug information and keep the relocations; with the GNU linker that should be the option `-q`, which we have not tried.
 
 ## What 3.x and Linux Programmers Get Wrong
 
-- **The Kickstart image is not write-protected by hardware.** It is RAM. The protection comes from the kernel's MMU entries and is effective only for the code, see [Kernel Cold Start](kernel_coldstart.md#3-mmu).
+- **The Kickstart image is not write-protected by hardware.** It is RAM. The protection comes from the kernel's MMU entries and is effective only for the code, see [Kernel Cold Start](kernel_coldstart.md#3-mmu-code-is-protected-data-is-not).
 - **There is no fixed address to patch.** A 3.x patch tool relied on known ROM addresses. Here every update or added module moves everything after it.
 - **It is not an initramfs.** The modules are not files in a mounted volume. They exist only as linked sections plus RomTags, and the original file image is gone after the boot.
 - **Modules are not resolved against each other.** Unlike Linux kernel modules, they have no symbol dependencies. A missing module shows up later, when somebody calls `OpenLibrary()`.
@@ -351,20 +326,26 @@ MODULE Kickstart/graphics.library.kmod
 
 - The constant 0x1111 in r4 at `HAL_start`. The kernel's use of it was not found.
 - Offsets +0x24 and +0x144 of `HAL_BootArea`.
-- The option `PUBMEM=` on the command line is parsed by loader 53.8, but no later code reads the result `[RE]`. What it was meant for is not documented.
+- The option `PUBMEM=` on the command line is parsed by loader 53.8, but no later code reads the result. What it was meant for is not documented.
 
 ## References
 
 - x5000-emu, `docs/os4-boot-chain.md` §4.2, §5 (loader disassembly and simulation), §8.7 (file name case)
-- `Kickstart/kicklayout` 53.10 of AmigaOS 4.1 FE for the X5000: the file of the examined volume and the one on the disc (`System/Kickstart/kicklayout`); Kicklayouts of the discs for Sam460ex, Pegasos II and Classic `[RE]`
+- `Kickstart/kicklayout` 53.10 of AmigaOS 4.1 FE for the X5000: the file of the examined volume and the one on the disc (`System/Kickstart/kicklayout`); Kicklayouts of the discs for Sam460ex, Pegasos II and Classic
 - `Documentation/bootmenu.doc` 53.10 (`BootDevice` module), `Documentation/Kickstart/ramdrive_dev.doc` (`BootRAD.adf` module)
 - SDK 54.25: `exec/resident.h`; `exec.doc` (`FindResident`, `OpenLibrary`)
 - Resident list of the running system, read from `ExecBase`
 
 ## See Also
 
-- [Boot Overview](boot_overview.md)
+- [From Power-On to Workbench](boot_overview.md)
 - [Firmware and amigaboot](firmware_and_amigaboot.md)
 - [Kernel Cold Start](kernel_coldstart.md)
 - [Resident Modules](resident_modules.md)
 - [Module Versions](../15_references/module_versions.md)
+
+[^loader]: What this article says about the loader comes from the disassembly of loader 53.8 and a simulation that executed it, both in x5000-emu, `docs/os4-boot-chain.md` §5.
+[^lists]: The file on a system volume used in the emulated X5000, compared with `System/Kickstart/kicklayout` of the X5000 disc. The tables of other machines come from the Final Edition discs.
+[^sections]: Kernel 53.89, not the debug kernel. Sections and order from the files, distances from the simulated loader.
+[^data]: `BootDevice` from `bootmenu.doc`, `BootRAD.adf` from `ramdrive_dev.doc` of AmigaOS 4.1 FE; the limit of 1 MiB from the disassembly of loader 53.8, where `dtb` was found too.
+[^moments]: First column: amigaboot 53.21, disassembly. Second: simulated loader 53.8 with 47 modules. Third, and the addresses in the running system: emulated X5000, debug kernel 53.89 with 48 modules.

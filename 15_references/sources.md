@@ -2,12 +2,13 @@
 
 # Sources — What Each Is Good For
 
-> **Type**: reference
+<!-- type: reference -->
+
 > **Applies to**: AmigaOS 4.0 to 4.1 Final Edition; web pages as of December 2026
 
-## Overview
+The header declares `DoPkt64()`, the autodoc describes it, and on FE Update 1 it raises an alert. Every source on AmigaOS 4 is right about something and wrong about something else, the official ones included. This page tells you which one to ask for what, which errors each is known for, and who wins when two of them disagree.
 
-This page lists the primary and secondary sources on AmigaOS 4 that this knowledge base uses, with their scope, their known errors and the tag that marks them in the text. For exact library versions see [Module Versions](module_versions.md); for release dates and their conflicts see [History](../00_overview/history.md).
+For exact library versions see [Module Versions](module_versions.md), for release dates and their conflicts [History](../00_overview/history.md).
 
 ## Which Source for Which Question
 
@@ -26,7 +27,7 @@ This page lists the primary and secondary sources on AmigaOS 4 that this knowled
 
 ## Primary: the SDK
 
-The SDK comes from the [download page of Hyperion Entertainment](https://www.hyperion-entertainment.com/index.php/downloads?view=files&parent=30). This knowledge base uses SDK 54.25, dated 12 June 2026 in its version file and announced on 14 June, which contains the separately versioned parts execsg 54.32, dos 54.136 and USB stack 53.30 `[SDK SDK-Version.txt, *_sdk_version.txt]`.
+The SDK comes from the [download page of Hyperion Entertainment](https://www.hyperion-entertainment.com/index.php/downloads?view=files&parent=30). This knowledge base uses SDK 54.25, dated 12 June 2026 in its version file and announced on 14 June. It contains the separately versioned parts execsg 54.32, dos 54.136 and USB stack 53.30.[^sdk]
 
 | Part | Good for | Limits |
 |---|---|---|
@@ -38,13 +39,11 @@ The SDK comes from the [download page of Hyperion Entertainment](https://www.hyp
 | `Examples/` | Working patterns: classes in `GUI/`, function drivers in `USB/`, DMA in `fsldma/`, file system tests in `FastFileSystem/` | Quality varies; some use `__USE_INLINE__` |
 | `*.pdf` in the root | Introduction, set-up | |
 
-`[SDK 54.25: directory listing]`
-
 The Warp3D Nova SDK is distributed apart from this. Its headers and `Warp3DNova.doc` are the only full description of that interface; see [Warp3D Nova](../07_3d/warp3d_nova.md).
 
 ### How Far to Trust an Autodoc
 
-An autodoc is written by the people who wrote the module. It is the best description of the *intended* behavior, and four kinds of error occur regularly:
+An autodoc is written by the people who wrote the module. It is the best description of the *intended* behavior, but some of the text is three decades old, and four kinds of error occur regularly:
 
 | Kind | Example | Found in |
 |---|---|---|
@@ -53,11 +52,13 @@ An autodoc is written by the people who wrote the module. It is the best descrip
 | Rule that the code does not enforce | skip lists: duplicate keys are "an error", version 54.1 accepts them | [utility.library](../11_libraries/utility_library.md) |
 | Advice that is wrong on some hardware | use of the physical PCI address as a pointer | [PCI Drivers](../14_driver_development/pci_drivers.md) |
 
-Some methods have no entry at all: 1 of 217 public methods in exec, 9 of 212 in graphics and 24 of 222 in intuition `[SDK: interface headers against autodocs of 54.25]`. [SDK Layout](../12_toolchain/sdk_layout.md#holes-in-the-autodocs) has the method of counting and the names. The PIP functions of graphics.library have an entry without a description.
+Some methods have no entry at all: 1 of 217 public methods in exec, 9 of 212 in graphics and 24 of 222 in intuition. The article on the [layout of the SDK](../12_toolchain/sdk_layout.md#holes-in-the-autodocs) has the method of counting and the names. The PIP functions of graphics.library have an entry without a description.[^holes]
 
 Copies of the autodocs are also on the [wiki](https://wiki.amigaos.net/wiki/Autodocs:Main). They are convenient for links, but may be of another SDK version than yours.
 
 ## Primary: a Running System
+
+When documents leave a question open, ask the system itself. Each way of asking has its own blind spot:
 
 | Method | Shows | Pitfall |
 |---|---|---|
@@ -67,9 +68,9 @@ Copies of the autodocs are also on the [wiki](https://wiki.amigaos.net/wiki/Auto
 | Crash log | Registers, stack, module offsets: [Crash Logs](../13_diagnostics/crash_logs.md) | |
 | Disassembly of a module | Mechanism, stubs, undocumented conditions | Valid for that exact version only |
 
-Most live tests ran on an emulated X5000, first with Final Edition Update 1, later also with Updates 2 and 3. The module versions of the first system are in [Module Versions](module_versions.md). Emulated Pegasos II, Sam460ex and Classic systems were added for differences between machines.
+"Measured" in this base usually means measured on an emulated X5000, first with Final Edition Update 1, later also with Updates 2 and 3. Emulated Pegasos II, Sam460ex and Classic systems were added for differences between machines; the [overview of the test systems](README.md#the-test-systems) says what is not genuine about each.
 
-An emulator answers questions about software: which exception a kernel handles, which slot is a stub. For timing, cache effects, analog hardware and errata it proves nothing. This is why the articles name the emulated machine beside such measurements.
+An emulator answers questions about software: which exception a kernel handles, which slot is a stub. For timing, cache effects, analog hardware and errata it proves nothing.
 
 ## Primary: Hardware Documents
 
@@ -82,19 +83,19 @@ An emulator answers questions about software: which exception a kernel handles, 
 | *System V ABI, PowerPC Processor Supplement* (1995) | Stack frame and argument passing: [PowerPC ABI](../04_executables/ppc_abi.md) |
 | Data sheets of peripheral chips | Registers for driver writers |
 
-The manufacturer is now NXP. Old direct links to these files often fail, among them the usual paths for the P5020 and e5500 documents when tried for this article; search by title on [nxp.com](https://www.nxp.com/) instead `[Web]`. PowerPC manuals number bit 0 as the most significant bit.
+The manufacturer is now NXP. Old direct links to these files often fail, among them the usual paths for the P5020 and e5500 documents; search by title on [nxp.com](https://www.nxp.com/) instead.[^web] When you read them, remember that PowerPC manuals number bit 0 as the most significant bit.
 
 ## The Publisher
+
+Hyperion's own pages are the first place for dates, and a poor one for behavior. An announcement also stays online when the plan has changed.
 
 | Source | Good for | Known weakness |
 |---|---|---|
 | [Hyperion Entertainment news](https://www.hyperion-entertainment.com/index.php/news/36-amigaos-4x) | Release announcements with dates | Announcements of *plans* stay online beside those of facts. Two items give different months for the release of 4.1: see [History](../00_overview/history.md) |
 | [Download page](https://www.hyperion-entertainment.com/index.php/downloads?view=files&parent=30) | What is offered now, archive names, sizes, dates | Descriptions are not always updated: the entry of `SDK_54.25.lha` is described as version 53.34 |
 | [amigaos.net](https://www.amigaos.net/content/10/history-amigaos) | Features per release, hardware list | Marketing text; use for "announced feature", not for behavior |
-| [wiki.amigaos.net](https://wiki.amigaos.net/wiki/Main_Page) | Manual texts, [AmigaOS Versions](https://wiki.amigaos.net/wiki/AmigaOS_Versions), [Debug Kernel](https://wiki.amigaos.net/wiki/Debug_Kernel), [SDK Release Notes](https://wiki.amigaos.net/wiki/SDK_Release_Notes), library tutorial | Much is the 3.x manual in revision: the Workbench manual carries a notice that parts may not yet apply. The SDK notes end at 53.34 |
+| [wiki.amigaos.net](https://wiki.amigaos.net/wiki/Main_Page) | Manual texts, [AmigaOS Versions](https://wiki.amigaos.net/wiki/AmigaOS_Versions), [Debug Kernel](https://wiki.amigaos.net/wiki/Debug_Kernel), [Release Notes of the SDK](https://wiki.amigaos.net/wiki/SDK_Release_Notes), library tutorial | Much is the 3.x manual in revision: the Workbench manual carries a notice that parts may not yet apply. The SDK notes end at 53.34 |
 | [Hyperion forum](https://forum.hyperion-entertainment.com/) | Support questions, statements about single functions and bugs | A post is a lead; check the date and who wrote it |
-
-`[Web]`
 
 ## Community and Press
 
@@ -110,9 +111,9 @@ The manufacturer is now NXP. Old direct links to these files often fail, among t
 | [wiki.amiga.org](https://wiki.amiga.org/) | User notes on X5000 and Radeon HD | Individual experience |
 | Wikipedia ([AmigaOS 4](https://en.wikipedia.org/wiki/AmigaOS_4)) | Overview, list of further sources | Some release dates differ from the publisher's by days. The former separate page on the version history now leads to a section of this article. Use it to find a source, not as the source |
 
-`[Web: pages opened December 2026]`
-
 ## Open Source to Read
+
+AmigaOS 4 itself is closed, but several programs around it are not, and they show from the outside what the system expects:
 
 | Project | Shows |
 |---|---|
@@ -130,22 +131,24 @@ The manufacturer is now NXP. Old direct links to these files often fail, among t
 |---|---|
 | NDK 3.1 and NDK 3.2 | Function lists and autodocs of the ancestor and of the sibling; basis of [API Coverage](os3_api_coverage.md) |
 | [amiga-bootcamp](https://github.com/alfishe/amiga-bootcamp) | Custom chips, HUNK format, 68k assembly |
-| *Amiga ROM Kernel Reference Manuals* | Concepts of Exec, Intuition and DOS. The developer section of the wiki covers the same subjects, updated for 4.0 and higher by its own statement `[Web]` |
+| *Amiga ROM Kernel Reference Manuals* | Concepts of Exec, Intuition and DOS. The developer section of the wiki covers the same subjects, updated for 4.0 and higher by its own statement |
 
 A 3.x text explains *why* a mechanism exists. It never proves how OS 4 implements it. Library offsets, `A6`, `MEMF_CHIP` and planar bitmaps are the usual false carry-overs; see [AmigaOS 4 for 3.x Programmers](../00_overview/os4_for_3x_programmers.md).
 
 ## Not Public
 
-"x5000-emu" in the references of this knowledge base is a private project: an emulated X5000 with notes on boot chain, kernel, drivers and defects. Its statements carry the evidence class of their origin, mostly `[RE]` or `[Live]`. They cannot be looked up by a reader, so the articles quote module, version and offset, with which a claim can be checked in the original binary.
+"x5000-emu" in the footnotes of this knowledge base is a private project: an emulated X5000 with notes on boot chain, kernel, drivers and defects. You cannot look up these notes. Most of them rest on disassembly or on tests in the running system, so the articles quote module, version and offset, with which a claim can be checked in the original binary.
 
-The source code of AmigaOS 4 is proprietary. For the firmware that is delivered with the X5000 and for the loader amigaboot, a search of GitHub, Codeberg and the web in December 2026 found no published source. An independent open replacement for the firmware exists, [u-boot_X5000](https://github.com/derfsss/u-boot_X5000) `[Web: search recorded in x5000-emu, docs/public-sources.md]`. The settlement agreements between Hyperion and the Amiga companies are public: [2009](https://www.amiga-news.de/files/hyperion_vs_cloanto/2009-12-11_amiga-hyperion_settlement-agreement.pdf), [2026](https://www.amiga-news.de/files/2026-06-05_hyperion-amiga_settlement-agreement.pdf).
+The source code of AmigaOS 4 is proprietary. For the firmware that is delivered with the X5000 and for the loader amigaboot, a search of GitHub, Codeberg and the web in December 2026 found no published source. An independent open replacement for the firmware exists, [u-boot_X5000](https://github.com/derfsss/u-boot_X5000).[^search]
+
+The settlement agreements between Hyperion and the Amiga companies are public: [2009](https://www.amiga-news.de/files/hyperion_vs_cloanto/2009-12-11_amiga-hyperion_settlement-agreement.pdf), [2026](https://www.amiga-news.de/files/2026-06-05_hyperion-amiga_settlement-agreement.pdf).
 
 ## When Sources Disagree
 
 | Conflict | Rule | Case |
 |---|---|---|
 | Header against autodoc | The header wins: the compiler uses it | Warp3D constants with two spellings, [Warp3D](../07_3d/warp3d.md) |
-| Autodoc against live system | Report both, and say on which version the test ran | 15 soft links as a limit, [Examining Objects](../05_dos/examining_objects.md#the-limit-of-15-is-not-a-safety-net) |
+| Autodoc against live system | Report both, and say on which version the test ran | 15 soft links as a limit, [Examining Objects](../05_dos/examining_objects.md#the-limit-of-15-soft-links) |
 | Header against live system | The running module wins for that version | `DoPkt64()`: declared, stub in dos 53.158, a real function in 54.112 and 54.136 |
 | Publisher against press | The publisher for the date, unless the item announces a future event | Table of dates in [History](../00_overview/history.md) |
 | Publisher against publisher | Give both | Release of 4.1: August or September 2008 |
@@ -162,3 +165,8 @@ The source code of AmigaOS 4 is proprietary. For the firmware that is delivered 
 - [AmigaOS 4 Versions](../00_overview/os_versions.md)
 - [History](../00_overview/history.md)
 - [API Selection](api_selection.md)
+
+[^sdk]: `SDK-Version.txt` and the `*_sdk_version.txt` files of the SDK; the table below from the directories of SDK 54.25.
+[^holes]: Interface headers compared with the autodocs of SDK 54.25.
+[^web]: Links tried in December 2026, when all pages in the tables of this article were opened.
+[^search]: The search is recorded in x5000-emu, `docs/public-sources.md`.

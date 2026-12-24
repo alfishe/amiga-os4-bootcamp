@@ -2,15 +2,15 @@
 
 # Devices
 
-Exec devices and the hardware behind them.
+A device takes a request, goes away, and answers later. AmigaOS 4 kept this idea from 1985 and changed nearly everything behind it: the timer has a new clock, sound no longer needs Paula, and disks are found instead of configured. Start with the device model if you want to talk to any of them; the other articles follow one kind of hardware each.
 
-| File | Topic |
+| Article | What you find there |
 |---|---|
-| [ahi_audio.md](ahi_audio.md) | Sound: the path from a program through AHI, mixer and driver to the card; modes, units, sharing; audio.device as an AHI client |
-| [device_model.md](device_model.md) | Devices from the caller's side: life of an IORequest, who runs a command, quick I/O, `__device` and `main` interfaces, New Style Device query, abort and time limits, buffer rules |
-| [block_storage.md](block_storage.md) | One read from `Read()` to the SATA controller and back: diskcache.library, the port task, DMA descriptors, disk commands and which driver knows them, USB disks, flushing |
-| [usb_stack.md](usb_stack.md) | The USB stack: modules and tasks, boot drivers and full boot, driver choice, claiming, transfers, versions |
-| [disks_and_partitions.md](disks_and_partitions.md) | What mounter.library does with a disk: RDB, MBR, GPT and unpartitioned media, choice of file system, names and boot priority, unplugging, limits above 2 TiB, reading an RDB |
-| [cd_and_optical.md](cd_and_optical.md) | Optical drives without cd.device: discovery, SCSI commands on the wire, why a disc changes its DOS name, choice between ISO, Rock Ridge, Joliet and HFS, audio tracks as AIFF files, booting from a CD |
-| [timer_device.md](timer_device.md) | One decrementer for everything: units and why `UNIT_VBLANK` equals `UNIT_MICROHZ`, the E-clock of four machines, `ITimer`, measured delays, periodic work without drift, time limits |
-| [amigainput.md](amigainput.md) | Joysticks and gamepads: the way from a USB gamepad through HID driver and usbhidgate.library, which drivers are loaded, absent devices in the list, polling and events measured with the mouse, testing without a joystick, what is missing for a driver author |
+| [The Device Model — Who Owns a Request After `AbortIO()`](device_model.md) | Send commands to any device, wait for them with a time limit, and know when the buffer is yours again. |
+| [timer.device — Waiting and Measuring Time](timer_device.md) | Choose the right way to wait or measure time, and build a periodic beat that does not drift. |
+| [Block Storage — From `Read()` to the Disk](block_storage.md) | Follow a read from your program to the disk, and learn which sizes, alignments and commands to use. |
+| [Disks and Partitions — How Disks Become Volumes, and the 2 TiB Limit](disks_and_partitions.md) | Understand how a plugged-in disk gets its volumes and names, and why space above 2 TiB is dangerous. |
+| [CD and Optical Drives — Why `CD1:` Becomes `CD2:`](cd_and_optical.md) | See why a disc changes its DOS name, how audio tracks become files, and what makes a disc bootable. |
+| [The USB Stack — How Drivers Are Found, Started and Replaced](usb_stack.md) | Learn how the stack finds and starts drivers, and list everything on the bus from your own program. |
+| [Sound — How AHI Plays, Mixes and Shares the Card](ahi_audio.md) | Play a gapless stream or notes with exact timing, and find out why the sound card may be busy. |
+| [AmigaInput — Finding a Joystick That Is Really There](amigainput.md) | Read joysticks and gamepads without falling for absent devices, wrong offsets or mixed modes. |

@@ -2,38 +2,36 @@
 
 # Module Versions — Kickstart, Libraries, Devices, Handlers
 
-> **Type**: reference
+<!-- type: reference -->
+
 > **Applies to**: AmigaOS 4.1 FE for the X5000, recovery media with later additions
 
-## Overview
+"AmigaOS 4.1 FE" is not one version. On the volume listed here the kernel is of November 2016, while Warp3D Nova and ogles2 are of late 2019. So when an article says that something was observed on FE Update 1, the version of the module counts, not the name of the release. Look up the module here and compare it with yours before you rely on an offset or suspect a known defect.
 
-This page lists the version strings of the system modules on the AmigaOS 4.1 FE volume of the first live system of this base, an emulated X5000 with FE Update 1. **The volume also carries third-party files**, see [Files That Are Not Part of AmigaOS](#files-that-are-not-part-of-amigaos). Use the list to decide whether an observation made here can apply to your installation. The modules of a running kernel, in start order, are in [Resident Modules](../02_boot/resident_modules.md).
+The volume is the system disk of an emulated X5000 with FE Update 1, on which most articles were measured first. **It also carries third-party files**; they are listed in the next section. The modules of a running kernel, in start order, are in [Resident Modules](../02_boot/resident_modules.md).
+
+Newer modules exist: the SDK 54.25 autodocs describe functions from V54.48 of exec and V54.134 of dos. Offsets and defects do not carry over to them without a check.[^newer]
 
 ---
 
-## How the Table Was Made
+## Files That Are Not Part of AmigaOS
 
-Version and date come from the first `$VER:` string in each file `[RE]`. A dagger (†) marks files that contain no `$VER:` string; there the value comes from a plain identification string of the form `name version (date)` in the same file `[RE]`. A tool that searches only for `$VER:` finds nothing in them. Where such a module was loaded in the running system, the version there is the same, for example 53.12 for `application.library`; see the [Interface Catalog](interface_catalog.md) `[Live]`. Dates are written as in the file.
-
-Two rules follow:
-
-- The volume is **not** one release. The kernel is of November 2016, Warp3D Nova and ogles2 are of late 2019 `[RE]`. Always name the module version, not just "4.1 FE".
-- Newer modules exist: the SDK 54.25 autodocs describe functions from V54.48 of exec and V54.134 of dos `[AutoDoc]` `exec.doc/SetTaskAffinity`, `dos.doc/HexToLongLong`. Do not transfer offsets or defects without checking the version.
-
-### Files That Are Not Part of AmigaOS
-
-These files carry the version numbers of [Enhancer Software](../16_updates/enhancer_software.md) and not those of an AmigaOS disc or FE update `[RE]`:
+These files carry the version numbers of [Enhancer Software](../16_updates/enhancer_software.md) and not those of an AmigaOS disc or FE update:[^enhancer]
 
 - Kickstart: `RadeonHD.chip` 2.22 with its debug build, `SmartFilesystem` 1.293, `diskcache.library.kmod` 3.31
 - Libraries and handlers: `ClipView.library`, `Warp3DNova.library` with `W3DN_GCN` and `W3DN_SI`, `exif.library`, `filesysbox.library` 54.8, `geocode.library`, `mpega.library`, `ogles2.library`, `zip.library`, `ssh2-handler` 53.10
 
-AmigaOS has its own, other versions of five of them: RadeonHD 0.61 and 0.65, SmartFilesystem up to 1.290, diskcache.library up to 3.30, filesysbox.library 53.38 and 54.9, ssh2-handler 53.12 `[RE]`. The list was made by comparing versions; other files of the volume can be third-party too.
+AmigaOS has its own, other versions of five of them: RadeonHD 0.61 and 0.65, SmartFilesystem up to 1.290, diskcache.library up to 3.30, filesysbox.library 53.38 and 54.9, ssh2-handler 53.12. Other files of the volume can be third-party, too.
 
 ---
 
 ## Kickstart
 
-`.kmod` files and the file systems, cards and USB drivers next to them are loaded by the boot loader when the kicklayout names them `[RE]`. Presence in the directory does not mean that a module is active. The kicklayout 53.10 of the examined volume has 47 active lines, and these entries are commented out: `kernel.debug`, `ATIRadeon.chip`, `3DLabsPermedia2.chip`, `3dfxVoodoo.chip`, the six drivers for PCI disk controllers (`sii*`, `lsi53c8xx`, `it8212ide`) and `xena.resource.kmod` `[RE]`. It is not the stock file: the one on the X5000 disc has the same version string, 55 active lines and only `kernel.debug` commented out `[RE]`. The running system behind the `[Live]` facts was started with a changed copy that enables `kernel.debug` and `ATIRadeon.chip`, because the emulated board has an older Radeon card.
+A file in the Kickstart directory is not necessarily active. The boot loader takes `.kmod` files, and the file systems, cards and USB drivers next to them, only when the kicklayout names them.
+
+The kicklayout of this volume, version 53.10, has 47 active lines. Commented out are `kernel.debug`, `ATIRadeon.chip`, `3DLabsPermedia2.chip`, `3dfxVoodoo.chip`, the six drivers for PCI disk controllers (`sii*`, `lsi53c8xx`, `it8212ide`) and `xena.resource.kmod`. It is not the stock file: the one on the X5000 disc has the same version string, 55 active lines and only `kernel.debug` commented out.[^kicklayout]
+
+In all tables of this page, a dagger (†) marks files without a `$VER:` string, in which a tool that searches for one finds nothing. Their version comes from a plain identification string of the form `name version (date)`. Dates are written as in the file.[^method]
 
 | File | Version | Date | Size (bytes) |
 |---|---|---|---|
@@ -102,7 +100,7 @@ AmigaOS has its own, other versions of five of them: RadeonHD 0.61 and 0.65, Sma
 
 ## Libs:
 
-Version strings and sizes of the `.library` files in `LIBS:` `[RE]`. Of the subdirectories, only the Warp3D and Warp3D Nova drivers are listed; the AmiSSL and XPK libraries are not. See [Interface Catalog](interface_catalog.md) for the versions that loaded libraries report.
+Of the subdirectories of `LIBS:`, only the Warp3D and Warp3D Nova drivers are listed; the AmiSSL and XPK libraries are not. For the versions that loaded libraries report see the [Interface Catalog](interface_catalog.md).
 
 | File | Version | Date | Size (bytes) |
 |---|---|---|---|
@@ -182,7 +180,7 @@ Version strings and sizes of the `.library` files in `LIBS:` `[RE]`. Of the subd
 
 ## Devs:
 
-Version strings of the devices at the top level of `DEVS:` `[RE]`. The network drivers in `DEVS:Networks/` are not listed. The Kickstart devices (timer, input, console, SATA) are in the first table.
+These are the devices at the top level of `DEVS:`. The network drivers in `DEVS:Networks/` are not listed. The Kickstart devices (timer, input, console, SATA) are in the first table.
 
 | File | Version | Date | Size (bytes) |
 |---|---|---|---|
@@ -201,7 +199,7 @@ Version strings of the devices at the top level of `DEVS:` `[RE]`. The network d
 
 ## L:
 
-Version strings of the handlers `[RE]`. The RAM, CON, ENV and APPDIR handlers are in the Kickstart, not here `[Live]`.
+The RAM, CON, ENV and APPDIR handlers are in the Kickstart, not here.
 
 | File | Version | Date | Size (bytes) |
 |---|---|---|---|
@@ -228,3 +226,8 @@ Version strings of the handlers `[RE]`. The RAM, CON, ENV and APPDIR handlers ar
 - [Interface Catalog](interface_catalog.md)
 - [Resident Modules](../02_boot/resident_modules.md)
 - [Kicklayout and Loader](../02_boot/kicklayout_and_loader.md)
+
+[^newer]: `exec.doc/SetTaskAffinity` and `dos.doc/HexToLongLong`.
+[^enhancer]: Found by comparing versions with the FE discs and updates and with the packages of Enhancer Software.
+[^kicklayout]: Both kicklayout files read and compared. The emulated system itself was started with a changed copy that enables `kernel.debug` and `ATIRadeon.chip`, because the emulated board has an older Radeon card.
+[^method]: Version and date from the first `$VER:` string in each file. Where a module marked with a dagger was loaded in the running system, the version there is the same, for example 53.12 for `application.library`.

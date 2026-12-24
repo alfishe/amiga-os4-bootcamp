@@ -1,17 +1,20 @@
 [← Home](../README.md) · [Executables, Linking and 68k Code](README.md)
 
-# Shared Objects
+# Shared Objects — Why They Are Not Shared
 
-> **Type**: concept
+<!-- type: concept -->
+
 > **Applies to**: AmigaOS 4.1 FE (elf.library 53.27); differences in 54.x are marked
 
-## Overview
+Start a program twice on AmigaOS 4, let both copies load the same `.so` file, and print the address of one function in it. The two addresses differ. On Linux they may differ too, but both map to the same physical pages. Here they are two copies in memory: a "shared object" on AmigaOS is not shared.[^copies]
 
-Start a program twice on AmigaOS 4, let both copies load the same `.so` file, and print the address of one function in it. The two addresses differ `[Live]`. On Linux they may differ too, but both map to the same physical pages. Here they are two copies in memory: a "shared object" on AmigaOS is not shared.
+So why does it exist? Not to save memory. Large programs from Unix systems expect to be cut into parts that the linker joins at run time: a program calls into an object, the object calls back into the program, and both use the same global variable. An Amiga library cannot do that. Its functions are reached through an interface, its data is private, and it knows nothing about the symbols of its caller. So AmigaOS 4 offers ELF shared objects in addition to libraries, and has done so since elf.library 52.2.
 
-So why does it exist? Not to save memory. Large programs from Unix systems expect to be cut into parts that the linker joins at run time: a program calls into an object, the object calls back into the program, and both use the same global variable. An Amiga library cannot do that. Its functions are reached through an interface, its data is private, and it knows nothing about the symbols of its caller. AmigaOS 4 therefore offers ELF shared objects in addition to libraries, and has done so since elf.library 52.2 `[AutoDoc elf/DLOpen]`.
+Hans-Jörg Frieden, one of the authors of AmigaOS 4, names their drawbacks himself in the AmigaOS wiki. He recommends shared objects for ported software and for plug-ins of one application, and libraries for nearly everything else.[^frieden]
 
-The name of the assign shows the split:
+## Library or Shared Object
+
+The table is long because the two have little in common except their purpose:
 
 | | Library | Shared object |
 |---|---|---|
@@ -41,11 +44,11 @@ flowchart LR
     P2 -->|"OpenLibrary()"| L
 ```
 
-Hans-Jörg Frieden, one of the authors of AmigaOS 4, lists the same drawbacks in the AmigaOS wiki and recommends shared objects for ported software and for plug-ins of one application, and libraries for nearly everything else `[Web]`.
-
 ## What Uses Them
 
-The examined Update 1 disk has 37 entries in `SObjs/`, 45 MB in total. There are the C and C++ run-time objects (`libc.so`, `libgcc.so`, `libstdc++.so`, `libpthread.so`), and many ported ones such as `libz`, `libpng16`, `libfreetype`, and `libcairo` `[RE]`. Only a few system programs need them, for example `C/Python` and the `ntfs` tools. No library, device, or Kickstart module on that disk has a `DT_NEEDED` entry `[RE]`. Shared objects need a running system with files, so Kickstart modules and device drivers cannot use them `[Web]`.
+Mostly ported software. The system disk of Update 1 has 37 entries in `SObjs/`, 45 MB in total: the C and C++ run-time objects (`libc.so`, `libgcc.so`, `libstdc++.so`, `libpthread.so`) and many ported ones such as `libz`, `libpng16`, `libfreetype`, and `libcairo`. Only a few system programs need them, for example `C/Python` and the `ntfs` tools.
+
+No library, device, or Kickstart module on that disk depends on a shared object. Kickstart modules and device drivers could not, because shared objects need a running system with files.[^users]
 
 ## The File
 
@@ -55,7 +58,7 @@ GCC builds a shared object with `-fPIC -shared`:
 ppc-amigaos-gcc -mcrt=newlib -O1 -fPIC -shared plug.c -o plug.so
 ```
 
-The result differs from an [ordinary executable](elf_executables.md) in these points `[RE]`:
+The result differs from an [ordinary executable](elf_executables.md) in these points:[^file]
 
 | Property | Program | Shared object |
 |---|---|---|
@@ -88,13 +91,15 @@ flowchart TB
 ```
 
 1. elf.library loads the sections of the program, then each object named in `DT_NEEDED`, recursively.
-2. An object that is already in the list of *this* program is not loaded again. The comparison uses the name and ignores case `[RE]`. The list hangs on the ELF handle of the main program, which is why two programs never share an entry.
-3. The relocations are applied. A symbol is searched first in the main program, then in the loaded objects in list order `[RE]`. A definition in the program therefore replaces one in an object.
-4. The code and constants become read-only, and the constructors run.
+2. An object that is already in the list of *this* program is not loaded again. The comparison uses the name and ignores case. The list hangs on the ELF handle of the main program, which is why two programs never share an entry.
+3. The relocations are applied. A symbol is searched first in the main program, then in the loaded objects in list order. A definition in the program therefore replaces one in an object.
+4. The code and constants become read-only, and the constructors run.[^start]
+
+If an object is missing, the load should end with a requester and an error. In practice elf.library before 54.5 may take the program down with Guru 0100000F, and with a stock kernel the whole system: see [Pitfall 2](#2-the-requester-nobody-sees).
 
 ### The Search Path
 
-A name with a colon, for example `Work:MyApp/plug.so`, is absolute. Only that file is tried. Every other name is searched in this order `[AutoDoc elf/DLOpen]`:
+A name with a colon, for example `Work:MyApp/plug.so`, is absolute. Only that file is tried. Every other name is searched in this order:[^path]
 
 | Step | Place | Remark |
 |---|---|---|
@@ -106,11 +111,7 @@ A name with a colon, for example `Work:MyApp/plug.so`, is absolute. Only that fi
 
 ### Lazy Binding
 
-A call to a function in another object goes through an 8-byte entry in the PLT. Normally elf.library fills in all entries while it loads the program (eager binding). With the environment variable `ELF.LazyBinding` set to `yes`, `on`, or `1`, it leaves the entries alone `[RE]`:
-
-- The first call lands in a resolver inside elf.library, which saves the argument registers and searches the symbol by name.
-- The resolver patches the entry. If the target is less than 8 MiB away, the entry becomes a direct branch. elf.library does not use the full 32 MiB reach of the instruction. Otherwise the entry goes through an address table.
-- All later calls use the patched entry.
+A call to a function in another object goes through an 8-byte entry in the PLT. Normally elf.library fills in all entries while it loads the program (eager binding). With the environment variable `ELF.LazyBinding` set to `yes`, `on`, or `1`, it leaves the entries alone, and the first call of each function does the work:
 
 ```mermaid
 sequenceDiagram
@@ -139,7 +140,9 @@ sequenceDiagram
     T-->>C: return
 ```
 
-*Lazy binding. The branch "symbol not found" also applies to an entry that eager binding could not resolve: it still leads to the resolver, see [Pitfalls](#pitfalls). elf.library 53.27 `[RE]`.*
+*The branch "symbol not found" also applies to an entry that eager binding could not resolve: it still leads to the resolver, see [Pitfalls](#pitfalls).*[^lazy]
+
+The direct branch is used only for targets less than 8 MiB away, although the instruction would reach 32 MiB. Everything farther goes through the address table.
 
 Lazy binding shortens the start of a large program and moves the errors from the start to a random later moment.
 
@@ -147,9 +150,7 @@ Lazy binding shortens the start of a large program and moves the errors from the
 
 elf.library exports three functions for run-time loading: `DLOpen()`, `DLSym()`, and `DLClose()`. They take the ELF handle of the calling program as the first argument, because the list of objects belongs to it. That handle must be open; the copy that dos.library keeps is closed, so a program reopens it first.
 
-The POSIX functions `dlopen()`, `dlsym()`, `dlclose()`, and `dlerror()` are a thin layer on top, in `libdl.so`. Their header is `dlfcn.h`. The link library was not part of the cross compiler image used for this article, but a program linked against the `libdl.so` of a system disk worked `[Live]`.
-
-A test with `dlopen()` in the emulated X5000 gave this result `[Live]`:
+The POSIX functions `dlopen()`, `dlsym()`, `dlclose()`, and `dlerror()` are a thin layer on top, in `libdl.so`, with the header `dlfcn.h`. Do not be surprised if your cross compiler lacks the link library: ours did, but a program linked against the `libdl.so` of a system disk worked. They behave as you would expect, up to the point where a second process comes in:[^dl]
 
 | Action | Result |
 |---|---|
@@ -173,7 +174,7 @@ int plug_mul(int value)
 }
 ```
 
-The host is an ordinary static program. It was run with the plug-in in its own directory. It printed 30 and then 54 `[Live]`, elf.library 53.27; with 53.30 the emulated Pegasos II and Sam460ex gave the same. Automatic opening of elf.library needs `-lauto`.
+The host is an ordinary static program that expects the plug-in in its own directory. It prints 30 and then 54. Automatic opening of elf.library needs `-lauto`.[^example]
 
 ```c
 #include <proto/dos.h>
@@ -229,9 +230,9 @@ int main(void)
 }
 ```
 
-`ELF32_RTLD_LOCAL` limits only the special handles of `DLSym()` `[AutoDoc elf/DLOpen]`. The routine that binds relocations walks the whole object list and does not test the flag `[RE]`, so do not use it to hide clashing names.
+`ELF32_RTLD_LOCAL` limits only the special handles of `DLSym()`. The routine that binds relocations walks the whole object list and does not test the flag, so do not use it to hide clashing names.
 
-A static host exports no symbols. If the plug-in needs functions of the host, pass their addresses in a structure. The alternative is a dynamic host linked with `-use-dynld -Wl,--export-dynamic`; without the second option the test host had no `host_value` in its dynamic symbol table `[RE]`.
+A static host exports no symbols. If the plug-in needs functions of the host, pass their addresses in a structure. The alternative is a dynamic host linked with `-use-dynld -Wl,--export-dynamic`; without the second option our test host had no `host_value` in its dynamic symbol table.
 
 ## When to Use, When Not
 
@@ -248,58 +249,43 @@ A static host exports no symbols. If the plug-in needs functions of the host, pa
 
 ### 1. "The Silent Missing Symbol"
 
-**Wrong**: start a program, see its window, and conclude that all symbols were found.
+A program starts, its window opens, and you conclude that all symbols were found. They need not have been. The eager binding of elf.library 53.27 does not report a function it cannot resolve; the PLT entry simply stays on the resolver. The first call of the function opens a requester, "Unable to resolve symbol", and the process is suspended forever. It cannot release its locks or windows any more.
 
-**Why**: the eager binding of elf.library 53.27 does not report a function it cannot resolve. The PLT entry stays on the resolver. The first call of the function opens a requester, "Unable to resolve symbol", and the process is suspended forever `[RE]`. It cannot release its locks or windows any more.
-
-**Right**: check at build time with `-Wl,--no-undefined`. The linker then lists every open symbol. `INewlib` and the functions of the host are expected in that list, because the main program supplies them. In addition, test a plug-in with `DLSym()` for each function that you need.
+Check at build time with `-Wl,--no-undefined`. The linker then lists every open symbol. `INewlib` and the functions of the host are expected in that list, because the main program supplies them. In addition, test a plug-in with `DLSym()` for each function that you need.
 
 ### 2. "The Requester Nobody Sees"
 
-**Wrong**: an installer or a background script starts a dynamic program whose object is missing.
+An installer or a background script starts a dynamic program whose object is missing. For a missing `DT_NEEDED` entry elf.library opens a requester through intuition.library before it returns the error, and the script waits until somebody clicks.
 
-**Why**: for a missing `DT_NEEDED` entry elf.library opens a requester through intuition.library before it returns the error `[RE]`. A script waits at this point until somebody clicks. `DLOpen()` with a missing file name only returned NULL in the test `[Live]`. An existing plug-in with a missing dependency takes the `DT_NEEDED` path.
+It can get worse after the click. When `C:Python` lacked `libz.so.1`, the error path freed a wrong address, the program ended in Guru 0100000F, and a stock kernel froze with it. FE Update 3 with elf.library 54.5 repairs this ([L1](../13_diagnostics/known_defects.md#l1-missing-shared-object)). `DLOpen()` with a missing file name only returned NULL when we tried it, but an existing plug-in with a missing dependency takes the `DT_NEEDED` path.
 
-**Right**: ship the objects in `PROGDIR:SObjs/`, and use `readelf -d` on the finished program to see what it needs.
+Ship the objects in `PROGDIR:SObjs/`, and use `readelf -d` on the finished program to see what it needs.
 
 ### 3. "Last Installer Wins"
 
-**Wrong**: copy your own build of `libpng16.so` to `SOBJS:`.
-
-**Why**: there is no version check. The next program gets your build, with your compile options `[Web]`.
-
-**Right**: private copies belong in `PROGDIR:SObjs/`, which is searched before `SOBJS:`. For the system directory, replace a file only with a compatible newer one.
+Copy your own build of `libpng16.so` to `SOBJS:`, and the next program gets it, with your compile options. There is no version check. Private copies belong in `PROGDIR:SObjs/`, which is searched before `SOBJS:`. For the system directory, replace a file only with a compatible newer one.
 
 ### 4. "Linked, but Still Static"
-
-**Wrong**:
 
 ```sh
 ppc-amigaos-gcc -mcrt=newlib main.c -L. -lplug -o main
 ```
 
-**Why**: the driver links with `-Bstatic` and does not consider `libplug.so`.
-
-**Right**: add `-use-dynld`. With the tested GCC 11.5.0 the link then failed with undefined `__gthread_` symbols from `libgcc.so`, until a thread model was selected with `-athread=native` or `-athread=single` `[RE]`.
+The driver links with `-Bstatic` and does not consider `libplug.so`. Add `-use-dynld`. With GCC 11.5.0 the link then failed with undefined `__gthread_` symbols from `libgcc.so`, until a thread model was selected with `-athread=native` or `-athread=single`.
 
 ### 5. "Shared Between Processes"
 
-**Wrong**: use a global variable in an object to exchange data between two programs.
-
-**Why**: each program has its own copy `[Live]`.
-
-**Right**: a library base, a named message port, or named memory in exec.
+A global variable in an object cannot exchange data between two programs, because each program has its own copy. Use a library base, a named message port, or named memory in exec.[^pitfalls]
 
 ## What Programmers From Other Systems Get Wrong
 
-- **From Linux**: there is no `ld.so`, no `LD_LIBRARY_PATH`, and no `ldconfig`. The interpreter name that the linker writes into the file, `/usr/lib/ld.so.1`, has no meaning here. A file name such as `libz.so.1` must exist as a file or link.
-- **From Linux**: `DT_RPATH` in a shared object is ignored, and only one path is honored in the program `[AutoDoc]`.
-- **From 3.x**: `OpenLibrary()` does not open shared objects, and closing the last program does not leave the object in memory for the next one.
+From **Linux**: there is no `ld.so`, no `LD_LIBRARY_PATH`, and no `ldconfig`. The interpreter name that the linker writes into the file, `/usr/lib/ld.so.1`, has no meaning here. A file name such as `libz.so.1` must exist as a file or link. `DT_RPATH` in a shared object is ignored, and only one path is honored in the program.
+
+From **3.x**: `OpenLibrary()` does not open shared objects, and closing the last program does not leave the object in memory for the next one.
 
 ## What Is Not Known
 
-- `GetSOHandles()` exists since V53.42 `[AutoDoc]` and could not be tested with elf.library 53.27.
-- Whether elf.library 54.x shares code pages between programs was not checked. The wiki text describes 4.1 Update 3, and the test here describes 4.1 FE.
+We did not check whether elf.library 54.x shares code pages between programs. The wiki text describes 4.1 Update 3, and our test 4.1 FE. We have also not tried `GetSOHandles()`, which is documented to list the shared objects of a program: it is newer (V53.42) than the elf.library 53.27 of our tests.
 
 ## References
 
@@ -314,3 +300,14 @@ ppc-amigaos-gcc -mcrt=newlib main.c -L. -lplug -o main
 - [PowerPC ABI](ppc_abi.md)
 - [Writing a Library](writing_a_library.md)
 - [Interface Catalog](../15_references/interface_catalog.md)
+
+[^copies]: Tested with `dlopen()` in a parent and a child process on the emulated X5000, elf.library 53.27. Shared objects since 52.2: `elf.doc/DLOpen`.
+[^frieden]: AmigaOS wiki, "The Right Tool for the Job", see References.
+[^users]: Files and `DT_NEEDED` entries of the Update 1 disk. The reason for drivers comes from the wiki article.
+[^file]: Output of GCC 11.5.0 and binutils 2.40, and the disassembly of elf.library 53.27 for the meaning of the tag.
+[^start]: Disassembly of elf.library 53.27.
+[^path]: Documented in `elf.doc/DLOpen`.
+[^lazy]: Disassembly of elf.library 53.27.
+[^dl]: Emulated X5000, elf.library 53.27.
+[^example]: Run on the emulated X5000 with elf.library 53.27, and with 53.30 on the emulated Pegasos II and Sam460ex. The meaning of the flag: `elf.doc/DLOpen`; that the binding ignores it was read in the disassembly of 53.27.
+[^pitfalls]: The requesters were read in the disassembly of elf.library 53.27. The one for a missing object, and the crash after it, were also seen on an emulated X5000: x5000-emu, `docs/os4-defects.md` §3. The missing version check is described in the wiki article, the thread models are options of GCC 11.5.0.

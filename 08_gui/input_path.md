@@ -1,21 +1,22 @@
 [← Home](../README.md) · [User Interface](README.md)
 
-# The Input Path — From the USB Report to the IntuiMessage
+# The Input Path — Why Ctrl-Amiga-Amiga Can Be Dead
 
-> **Type**: concept
-> **Applies to**: AmigaOS 4.1 FE with a USB keyboard. Code read: hid.usbfd 53.14, input.device 53.6, intuition.library 54.28. Measured on Update 1 (input.device 53.5, Intuition 54.26, hid.usbfd 53.12) and, where stated, on Update 2, both on the emulated X5000
+<!-- type: concept -->
 
-## Overview
+> **Applies to**: AmigaOS 4.1 FE with a USB keyboard; hid.usbfd 53.12 and 53.14, input.device 53.5 and 53.6, Intuition 54.26 and 54.28
 
 The machine seems frozen: the pointer stands still, no key does anything, not even Ctrl-Amiga-Amiga. Yet a serial Shell may still answer. Nothing has crashed. One task waits, and everything that you type or move has to pass through it.
 
-That task is `input.device`. A key press passes three stations; the program is the last one:
+That task is `input.device`. A key press passes three stations, and the program is the last one:
 
 1. **`HID Keyboard`**, a process of the USB keyboard driver, turns the report into key events and sends them to input.device *one at a time*, waiting for each.
 2. **`input.device`**, a task, calls a chain of handlers for each event. Intuition is one of them. Commodities are another.
 3. **The program** gets an `IntuiMessage` at its window port.
 
-Steps 1 and 2 are coupled by a synchronous call, without a timeout. A handler that waits stops input.device. Then the next key stops the keyboard driver too, and with it the keyboard reset. This article follows one key through all stations, shows where it can stop, and what the stop looks like.
+The first two are coupled by a synchronous call, without a timeout. A handler that waits stops input.device. Then the next key stops the keyboard driver too, and with it the keyboard reset.
+
+---
 
 ## The Whole Path
 
@@ -37,21 +38,25 @@ sequenceDiagram
     S->>S: start this transfer again (one of three)
 ```
 
+At every handover, events pile up or find no room:[^queues]
+
 | Queue or slot | Between | Limit | When it is full |
 |---|---|---|---|
-| Interrupt transfers | keyboard and USB stack | three requests for each interface `[RE]` | the keyboard keeps its reports, or loses them |
+| Interrupt transfers | keyboard and USB stack | three requests for each interface | the keyboard keeps its reports, or loses them |
 | Message port of `HID Keyboard` | driver server and key process | the same three requests, passed on | when all three wait here, no transfer runs |
 | Port of input.device | anybody who sends events | none | requests wait, senders in `DoIO()` sleep |
 | Handler chain | inside input.device | none: a plain function call | everything behind it waits |
 | `UserPort` of the window | Intuition and program | none for normal keys; `WA_RptQueue` for repeats | repeats are dropped, normal keys pile up |
 
+---
+
 ## Station 1: The Keyboard Driver
 
-Two kinds of processes belong to `hid.usbfd`, all at priority 10 `[Live]`: one server for each USB interface, named `hid.usbfd`, and one process for each function in it, such as `HID Keyboard` and `HID Mouse`. How the driver gets loaded and how a transfer works is in [The USB Stack](../09_devices/usb_stack.md).
+Two kinds of processes belong to `hid.usbfd`, all at priority 10: one server for each USB interface, named `hid.usbfd`, and one process for each function in it, such as `HID Keyboard` and `HID Mouse`. How the driver gets loaded and how a transfer works is in [The USB Stack](../09_devices/usb_stack.md).
 
-**The server** keeps three interrupt transfers running, each with a buffer of its own. When one returns, the server passes the request itself as a message to the key process, and starts this one again only after the reply `[RE]` hid.usbfd 53.14, 0xAA4, 0x30FC. The key process works on one report at a time. While it waits, the other two transfers can still finish and queue up at its port. After that no transfer is left.
+**The server** keeps three interrupt transfers running, each with a buffer of its own. When one returns, the server passes the request itself as a message to the key process, and starts this one again only after the reply. The key process works on one report at a time. While it waits, the other two transfers can still finish and queue up at its port. After that no transfer is left.[^server]
 
-Errors are handled here too `[RE]`:
+The server also decides when to give up on a keyboard:
 
 | Result of the transfer | Reaction |
 |---|---|
@@ -63,7 +68,7 @@ Errors are handled here too `[RE]`:
 
 After the last case the keyboard is dead until it is connected again, although the rest of the system runs.
 
-**The key process** does the work that keyboard.device did on older machines `[RE]` 0x73E8, 0x5F80, 0x5DA4:
+**The key process** does the work that keyboard.device did on older machines:[^keyproc]
 
 1. It compares the list of pressed keys with that of the previous report. A key that is new was pressed; a key that is missing was released. It handles modifiers first, releases and presses after them.
 2. It maps the USB usage number to a raw key code with a table of 256 entries. An unknown key gives the log line `Undefined raw key`.
@@ -73,17 +78,17 @@ After the last case the keyboard is dead until it is connected again, although t
 
 The check comes after the modifiers have been sent by step 4. That is the reason for the dead keyboard reset, see [below](#the-keyboard-reset-needs-inputdevice).
 
-### Key repeat has two implementations
+### Key Repeat Has Two Implementations
 
-A USB keyboard does not use the repeat of input.device. The key process has a timer of its own and sends the event again with `IEQUALIFIER_REPEAT` `[RE]`. It gets the two times from input.device through `IND_IMMEDIATEADDNOTIFY`: input.device calls a hook of the driver at once and again after every change of the preferences.
+A USB keyboard does not use the repeat of input.device. The key process has a timer of its own and sends the event again with `IEQUALIFIER_REPEAT`. It gets the two times from input.device through `IND_IMMEDIATEADDNOTIFY`: input.device calls a hook of the driver at once and again after every change of the preferences.[^repeat]
 
-The repeat inside input.device serves events that come from keyboard.device. `IND_ADDEVENT` can only cancel it, never start it `[RE]` input.device 53.6. If your program sends a key press with `IND_ADDEVENT`, it does not repeat.
+The repeat inside input.device serves events that come from keyboard.device. `IND_ADDEVENT` can only cancel it, never start it. So if your program sends a key press with `IND_ADDEVENT`, it does not repeat.
 
-Measured with a key held for 1.5 s, delay 0.6 s and period 0.05 s in the preferences `[Live, emulated]`: first repeat after 600.6 ms, then about every 50 ms.
+---
 
 ## Station 2: input.device
 
-The task has priority 20 and a stack of 65536 bytes `[RE]`. One loop serves all sources, in this order: its 100 ms timer, the mouse port, keyboard.device, its repeat timer, and last the port with the commands that others send. `IND_ADDEVENT` from USB arrives there `[RE]`.
+The task has priority 20 and a stack of 65536 bytes. One loop serves all sources, in this order: its 100 ms timer, the mouse port, keyboard.device, its repeat timer, and last the port with the commands that others send. `IND_ADDEVENT` from USB arrives there.[^inputdev]
 
 For each event it does the following:
 
@@ -92,16 +97,14 @@ For each event it does the following:
 3. It writes `ie_TimeStamp`. **The time is the time of processing, not of the key press.**
 4. It calls the handlers.
 
-The commands with numbers from 9 to 24, except `IND_SETTHRESH` and `IND_SETPERIOD`, always go to the task, even with `IOF_QUICK` `[RE]`. The sender therefore sleeps until the whole chain has run.
+The commands with numbers from 9 to 24, except `IND_SETTHRESH` and `IND_SETPERIOD`, always go to the task, even with `IOF_QUICK`. The sender therefore sleeps until the whole chain has run. Two of them send events:
 
 | Command | Use | Qualifiers | Events |
 |---|---|---|---|
 | `IND_WRITEEVENT` | send an event exactly as filled in | not merged | one; the contents are destroyed |
 | `IND_ADDEVENT` (V50) | feed for a driver: raw keys, mouse, wheel | merged, state kept | several in one request; the contents are destroyed |
 
-`[AutoDoc]` input.doc, `[RE]`
-
-### The handler chain
+### The Handler Chain
 
 A handler is a `struct Interrupt`, although no interrupt is involved:
 
@@ -114,23 +117,19 @@ struct Interrupt
 };
 ```
 
-It gets a list of events and returns a list of events. Returning `NULL` ends the chain for these events `[RE]`. The return value becomes the input of the next handler, so a handler may remove, change or add events.
+It gets a list of events and returns a list of events, which becomes the input of the next handler. So a handler may remove, change or add events, and returning `NULL` ends the chain for these events.
 
-`IND_ADDHANDLER` decides once, with `IsNative()`, what the code is `[RE]`. It writes the result to `ln_Type`: `NT_EXTINTERRUPT` for PowerPC code, which is then called directly with two C arguments, or `NT_INTERRUPT` for 68k code, which runs in the emulator with the events in A0 and the data in A1. Your own `ln_Type` is overwritten.
+`IND_ADDHANDLER` decides once, with `IsNative()`, what the code is, and writes the result to `ln_Type`: `NT_EXTINTERRUPT` for PowerPC code, which is then called directly with two C arguments, or `NT_INTERRUPT` for 68k code, which runs in the emulator with the events in A0 and the data in A1. Your own `ln_Type` is overwritten.
 
-`IND_GETHANDLERLIST` (V50) returns the live list. The systems used here contain `[Live]`:
+`IND_GETHANDLERLIST` (V50) returns the live list. It depends on what is running. A plain system has these handlers, all of them native code:[^handlers]
 
 | Priority | Name | Seen on |
 |---|---|---|
-| 127 | `IPrefs mouse handler` | both |
+| 127 | `IPrefs mouse handler` | Update 1 and 2 |
 | 100 | `ScreenBlanker Input Handler` | Update 1; Update 2 only on the emulated Pegasos II |
-| 53 | `commodities.library` | both |
-| 50 | `intuition.library` | both |
-| 0 | `console.device` | both |
-
-*"Both" means FE Update 1 and FE Update 2.*
-
-All of them are native code. The list depends on what is running.
+| 53 | `commodities.library` | Update 1 and 2 |
+| 50 | `intuition.library` | Update 1 and 2 |
+| 0 | `console.device` | Update 1 and 2 |
 
 A key press runs down this list until a handler uses it:
 
@@ -148,22 +147,24 @@ flowchart TB
     CON --> END["Raw keys stop here"]
 ```
 
-*Order from `IND_GETHANDLERLIST`, the branches from probes at priorities 49 and −1 `[Live]`. The way through a Shell window is explained in [Shell Windows Are Not Special](#shell-windows-are-not-special), the exact rules for the question in [Which message is sent](#which-message-is-sent): a key release, for example, can be used up without any message. The diagram leaves out the other states of the table below: an active gadget, for example, gets the key itself.*
+*The simple case. Not drawn: a key release can be used up without any message ([Which Message Is Sent](#which-message-is-sent)), and an active gadget gets the key itself. The way through a Shell window is explained in [Shell Windows Are Not Special](#shell-windows-are-not-special).*
 
 **There is no protection.** No timeout, no check of the time used, no other task that takes over. A handler that waits stops keyboard, mouse and Intuition's clock. A handler that crashes does it in the context of input.device, and the crash report names that task, not the owner.
 
-### The tick
+### The Tick
 
-Every 100 ms the task sends an `IECLASS_TIMER` event down the same chain. It starts the timer again only *after* the chain has run `[RE]`. The ticks are therefore a little more than 100 ms apart, and slow handlers stretch them. Do not count ticks to measure time.
+Every 100 ms the task sends an `IECLASS_TIMER` event down the same chain. It starts the timer again only *after* the chain has run. The ticks are therefore a little more than 100 ms apart, and slow handlers stretch them. Do not count ticks to measure time.
 
 Intuition needs the tick for its clock, for timeouts and for gadgets that repeat. This makes the tick the heartbeat that [Diagnosing Hangs](../13_diagnostics/diagnosing_hangs.md#step-2-start-a-heartbeat) watches.
 
+---
+
 ## Station 3: Intuition's Handler
 
-`IntuitionHandler` runs in these phases `[RE]` intuition.library 54.28, 0x23614:
+Intuition's handler works under one lock, the same one that a program gets with `LockIBase(0)`. It runs in these phases:[^intuition]
 
 1. Obtain and release the semaphore of `TimedDisplayAlert()`. This only waits until no such alert is being written.
-2. Obtain the state lock, the same one that a program gets with `LockIBase(0)`.
+2. Obtain the state lock.
 3. Collect `IntuiMessage`s that the active window has replied to.
 4. Turn each event into an internal token. For keys, call `MapRawKey()` where a character is needed, and pick out the keys that move the pointer or stand for mouse buttons.
 5. Give each token to the state machine.
@@ -180,11 +181,11 @@ The state decides what a key means. The names are symbols in the module:
 | `dLocked` | a message to the active window; other actions are put off |
 | `dVerify` | default handling while a program must answer `IDCMP_MENUVERIFY` or `IDCMP_SIZEVERIFY` |
 
-`dVerify` is the one place with a timeout: it counts 30 ticks, about 3 s, then writes `verify timeout` to the debug output and goes on `[RE]`. The state is a wait for a program without blocking the task. A gadget method has no such guard. [BOOPSI on PowerPC](boopsi_on_ppc.md#which-task-runs-your-method) lists which methods run here.
+`dVerify` is the one place with a timeout: it counts 30 ticks, about 3 s, then writes `verify timeout` to the debug output and goes on. The state is a wait for a program without blocking the task. A gadget method has no such guard. [BOOPSI on PowerPC](boopsi_on_ppc.md#which-task-runs-your-method) lists which methods run here.
 
-### Which message is sent
+### Which Message Is Sent
 
-The rules of `sendIDCMP()` for a key `[RE]`, confirmed with a window `[Live]`:
+A window that asks for both `IDCMP_RAWKEY` and `IDCMP_VANILLAKEY` never hears that a key was released. The table has the rules:[^sendidcmp]
 
 | Window asked for | Key | Result |
 |---|---|---|
@@ -196,34 +197,35 @@ The rules of `sendIDCMP()` for a key `[RE]`, confirmed with a window `[Live]`:
 | both | release | nothing, **even with `IDCMP_RAWKEY`** |
 | neither | any | not used: the event goes on to the handlers below 50 |
 
-A probe at priority 49 confirms the last line. It saw the key when the active window had asked for neither, and it saw nothing when the window had `IDCMP_RAWKEY` `[Live]`. A probe at −1 never saw a raw key: `console.device` at priority 0 did not pass it on.
+The last line is what makes hotkey handlers below priority 50 useless: they see a key only when the active window wanted neither kind of message. And below `console.device` at priority 0 no raw key arrives at all.
 
-### Messages that are not replied to
+### Messages That Are Not Replied To
 
-Intuition keeps used messages in a list for each window and takes a free one, or allocates one with memory for this event `[RE]` `initIMsg`. There are two limits:
-
-- `WA_RptQueue` for repeated keys. With the default, a window that did not read its port for 13 s got the press, **three** repeats and the release, out of about 48 repeats sent `[Live]`.
-- `WA_MouseQueue` for movements.
+Intuition keeps used messages in a list for each window and takes a free one, or allocates one with memory for this event. Two kinds have a limit. `WA_RptQueue` holds for repeated keys: with the default, a window that did not read its port for 13 s got the press, **three** repeats and the release, out of about 48 repeats sent. `WA_MouseQueue` does the same for movements.[^queue]
 
 Normal presses and releases have no limit. A program that hangs collects them in memory and will act on all of them when it wakes up.
 
-### The clock of the messages
+### The Clock of the Messages
 
-`Seconds` and `Micros` of the message do not come from the event but from `IntuitionBase` `[RE]`. A key moves that clock only if its time is in the same second as the clock or has just crossed into the next. A larger step is left to the tick.
+`Seconds` and `Micros` of the message do not come from the event but from `IntuitionBase`. A key moves that clock only if its time is in the same second as the clock or has just crossed into the next. A larger step is left to the tick.
 
-Normally you see no difference. After a stall of 6 s, six messages in a row carried the same, 6 s old time, while the events had the right one `[Live]`. Do not calculate a double click or a typing speed from these fields without expecting jumps.
+Normally you see no difference. After a stall of 6 s, though, six messages in a row carried the same, 6 s old time, while the events had the right one.[^clock] If you calculate a double click or a typing speed from these fields, expect jumps.
+
+---
 
 ## Shell Windows Are Not Special
 
-The handler list suggests that the text for a Shell window comes from the handler of console.device. It does not. In the test, the active window of a `RAW:` console had `IDCMP_RAWKEY` set, and its port belonged to a process named `WinFrame n Process`. The probe at 49, before console.device, did not see the key `[Live]`. So Intuition delivered it as an ordinary message, and the Shell needs one more process:
+The handler list suggests that the text for a Shell window comes from the handler of console.device. It does not. The window of a console has `IDCMP_RAWKEY` set, and its port belongs to a process named `WinFrame n Process`. Intuition delivers the key there as an ordinary message, so the Shell needs one more process than other programs:[^shell]
 
 `input.device` → `WinFrame n Process` → con-handler → `Read()` of the program
 
-A hanging `WinFrame` process makes one console window deaf, not the system `[Inferred]` from the path. What this process passes to console.device was not traced.
+A hanging `WinFrame` process should therefore make one console window deaf, not the system.
+
+---
 
 ## One Key, Measured
 
-A probe program added handlers at several priorities and recorded the task and the time. QEMU sent the key `a` to a USB keyboard, held for 150 ms. The window had `IDCMP_RAWKEY` `[Live, emulated]`:
+This is the way of the key `a`, held for 150 ms, through handlers at three priorities and into a window with `IDCMP_RAWKEY`:[^onekey]
 
 ```text
     0.000 ms  priority 126   code 0x20  in input.device
@@ -236,11 +238,13 @@ A probe program added handlers at several priorities and recorded the task and t
   164.964 ms  IntuiMessage   code 0xa0  in the program
 ```
 
-The chain itself takes a fraction of a millisecond. The 15 ms are the program's: the test looked at its port once per 20 ms tick. The times are from an emulator; on a board only the order can be expected to be the same.
+The chain itself takes a fraction of a millisecond. The 15 ms are the program's: it looked at its port once per 20 ms tick. On a real board expect the same order, not the same times.
+
+---
 
 ## What Happens When One Station Stops
 
-The same probe held its handler at priority 60 in a semaphore for a few seconds, in a private guest. A second test held `LockIBase(0)` for 4 s instead `[Live, emulated]`.
+Suppose a handler waits for a semaphore, or a program holds `LockIBase(0)` and does something slow:
 
 ```mermaid
 flowchart TD
@@ -253,20 +257,23 @@ flowchart TD
     U --> X["key presses are lost or arrive late"]
 ```
 
-1. **`LockIBase(0)` is enough.** No key got through Intuition for the whole time that the program held the lock. The autodoc warns of this. `[Live]`
-2. **Short stalls lose nothing, but the times.** Three keys typed during the stall came out within 45 ms after it. A key held for 100 ms looked as if it had been held for 0.3 ms.
-3. **Long stalls lose keys.** Of 36 events (18 presses, 18 releases) the first 19 arrived. In the runs with the stopped handler, the first three reports came within half a millisecond after the stall, the next one only after 6 to 40 ms: three reports had been waiting in the driver, the others in the keyboard.
-4. **A lost release makes a key stick.** In that test the last event that arrived was a press. The driver saw no release, and the key repeated without end until the key was pressed again.
+**`LockIBase(0)` is enough.** No key gets through Intuition for the whole time that a program holds the lock. The autodoc warns of this.[^stall]
 
-Points 3 and 4 depend on the keyboard. QEMU's keyboard stores events and drops new ones when its store is full. A real keyboard decides for itself what it reports after a pause. If it reports the current state, the driver finds the release by comparison, and the key does not stick `[Inferred]`.
+**Short stalls lose nothing, but the times.** Three keys typed during a stall came out within 45 ms after it. A key held for 100 ms looked as if it had been held for 0.3 ms.
 
-### The keyboard reset needs input.device
+**Long stalls lose keys.** Of 36 events (18 presses, 18 releases) the first 19 arrived. The first three reports came within half a millisecond after the stall, the next one only after 6 to 40 ms: three had been waiting in the driver, the others in the keyboard.
 
-With input.device stalled, Ctrl-Amiga-Amiga did nothing for 11 s. The machine reset at the moment when the stall ended. Without a stall, the reset came after 0.05 s `[Live, emulated]`, two runs each. The runs used hid.usbfd 53.12.
+**A lost release makes a key stick.** When the last event that arrived was a press, the driver saw no release, and the key repeated without end until it was pressed again.
 
-The code explains it: each modifier is first sent as an event, and the driver waits for the reply before it looks at the combination `[RE]`. There is no path past input.device. **A dead Ctrl-Amiga-Amiga does not prove that the kernel is dead.** It proves only that some station between the USB controller and input.device does not work.
+The last two depend on the keyboard. We tested with that of QEMU, which stores events and drops new ones when its store is full. A real keyboard decides for itself what it reports after a pause. If it reports the current state, the driver should find the release by comparison, and the key does not stick.
 
-### Telling the cases apart
+### The Keyboard Reset Needs input.device
+
+With input.device stalled, Ctrl-Amiga-Amiga did nothing for 11 s. The machine reset at the moment when the stall ended. Without a stall, the reset came after 0.05 s.[^reset]
+
+The code explains it: each modifier is first sent as an event, and the driver waits for the reply before it looks at the combination. There is no path past input.device. **A dead Ctrl-Amiga-Amiga does not prove that the kernel is dead.** It proves only that some station between the USB controller and input.device does not work.
+
+### Telling the Cases Apart
 
 | Observation | Points to |
 |---|---|
@@ -275,9 +282,11 @@ The code explains it: each modifier is first sent as an event, and the driver wa
 | Pointer and keys dead, clock on the Workbench runs or serial Shell answers | input.device waits: a handler, a gadget method or a lock |
 | Everything dead, no serial output | scheduler, interrupts or hardware; see [Diagnosing Hangs](../13_diagnostics/diagnosing_hangs.md#class-d-the-heartbeat-stops-too) |
 
-**Num Lock as a probe.** The driver toggles the Num Lock light itself and sends no event for this key `[RE]`. After a freeze, press Num Lock *before* any other key. If the light changes, then USB, the scheduler and the driver process are alive, and input.device is the suspect. Press a letter, then Num Lock again: if the light no longer changes, the driver now waits for input.device, which confirms it. This follows from the code and was **not tried**, neither under emulation nor on a board. It would separate two classes of hangs without a serial log.
+**Num Lock as a probe.** The driver toggles the Num Lock light itself and sends no event for this key. After a freeze, press Num Lock *before* any other key. If the light changes, then USB, the scheduler and the driver process are alive, and input.device is the suspect. Press a letter, then Num Lock again: if the light no longer changes, the driver now waits for input.device, which confirms it. This would separate two classes of hangs without a serial log. It follows from the code and was **not tried**, neither under emulation nor on a board.
 
-To find what input.device waits for, read its stack: [Live Inspection](../13_diagnostics/live_inspection.md). Known causes are in [Kernel Locks and Deadlocks](../03_exec/kernel_locks_and_deadlocks.md#how-a-hang-looks-from-outside).
+To find what input.device waits for, read its stack: [Looking Inside a Running System](../13_diagnostics/live_inspection.md). Known causes are in [Kernel Locks and Deadlocks](../03_exec/kernel_locks_and_deadlocks.md#how-a-hang-looks-from-outside).
+
+---
 
 ## Complete Example
 
@@ -432,7 +441,7 @@ out:
 }
 ```
 
-Output on Update 2 `[Live, emulated]`; the order is the same on Update 1 and on the emulated Pegasos II, Sam460ex and Classic (FE 53.71):
+It prints:[^example]
 
 ```text
 IND_ADDEVENT: error 0, returned after 266 us
@@ -444,11 +453,9 @@ IntuiMessage: code 0xd9
    242 us  code 0xd9  priority   51  in input.device
 ```
 
-Three things to see here:
+The two events were sent in one request, but they pass the chain **one after the other**, not as a list of two. The handlers at 49 and −1 are missing, because Intuition used the keys up. And the command returned only after the last handler: the sender pays for the whole chain.
 
-- Two events in one request pass the chain **one after the other**, not as a list of two.
-- The handlers at 49 and −1 are missing: Intuition used the keys up.
-- The command returned after the last handler. The sender pays for the whole chain.
+---
 
 ## When to Use What
 
@@ -460,9 +467,11 @@ Three things to see here:
 | Send a key as if typed | `IND_ADDEVENT` | `IND_WRITEEVENT`, unless you must set the qualifiers yourself |
 | Gamepads | [AmigaInput](../09_devices/amigainput.md) | input.device: it never sees them |
 
+---
+
 ## Pitfalls
 
-### Waiting in a handler
+### Waiting in a Handler
 
 ```c fragment
 /* Wrong: runs in input.device and stops input for the whole system. */
@@ -492,33 +501,35 @@ static struct InputEvent *handler(struct InputEvent *ev, struct Data *d)
 
 Both are fragments: the declarations are left out. A handler in the middle of the chain may get several events: follow `ie_NextEvent`, as the complete example does.
 
-### Ending without IND_REMHANDLER
+### Ending Without IND_REMHANDLER
 
-The list keeps a pointer to your code. When the program has gone, the next event, at most 100 ms later, calls memory that is no longer yours. Remove the handler on **every** way out, and before you free its data. `IND_REMHANDLER` runs in the same task as the chain, so after `DoIO()` returns, no call is still active `[RE]`.
+The list keeps a pointer to your code. When the program has gone, the next event, at most 100 ms later, calls memory that is no longer yours. Remove the handler on **every** way out, and before you free its data. `IND_REMHANDLER` runs in the same task as the chain, so after `DoIO()` returns, no call is still active.
 
-### Sending events from a handler
+### Sending Events From a Handler
 
-`DoIO()` to input.device inside a handler waits for the task that is executing it: a deadlock of one task `[Inferred]` from the loop. Return additional events in the list instead.
+`DoIO()` to input.device inside a handler waits for the task that is executing it: a deadlock of one task. Return additional events in the list instead.
 
-### Holding LockIBase() while calling something
+### Holding LockIBase() While Calling Something
 
 `LockIBase()` stops all input. Copy the few fields that you need and unlock. No window, layer or DOS call in between.
 
-### Relying on priorities below 50
+### Relying on Priorities Below 50
 
 A handler there sees keys only when Intuition does not use them, that is, almost never while a program with a window is active.
 
-### What programmers from other systems get wrong
+### What Programmers From Other Systems Get Wrong
 
-- **AmigaOS 3.x:** do not read keys from keyboard.device. A USB keyboard does not feed it `[Inferred]` from the driver, which talks only to input.device, and [opening it is risky](../13_diagnostics/known_defects.md#i4-getinterface-on-keyboarddevice). `ie_Prev1DownCode` alone does not cover keys above 0x7F: those have the class `IECLASS_EXTENDEDRAWKEY` and need [`IDCMP_EXTENDEDKEYBOARD`](intuition_os4.md).
+- **AmigaOS 3.x:** do not read keys from keyboard.device. By all we know, a USB keyboard does not feed it, because the driver talks only to input.device, and [opening it is risky](../13_diagnostics/known_defects.md#i4-getinterface-on-keyboarddevice). `ie_Prev1DownCode` alone does not cover keys above 0x7F: those have the class `IECLASS_EXTENDEDRAWKEY` and need [`IDCMP_EXTENDEDKEYBOARD`](intuition_os4.md).
 - **Linux:** do not look for a device file with a buffer for each reader. The handlers share one call chain: one slow handler delays all others and the driver itself. The emergency keys take the same way, so there is no key that works when input.device waits.
 
-## Unknown or Not Tested
+---
+
+## Still Unknown
 
 - Behavior of real keyboards during a stall, and the Num Lock check. Both need a board.
-- keyboard.device as a source (PS/2 or classic hardware). The X5000 with USB does not use that path `[Inferred]`: all measured keys came as commands of the USB driver.
-- `bootkeyboard.usbfd` 52.3, the simple driver for the early start. It also names input.device `[RE]`; its details were not read.
-- The way from the `WinFrame` process to the text in the Shell.
+- keyboard.device as a source (PS/2 or classic hardware). The X5000 with USB does not seem to use that path.
+- `bootkeyboard.usbfd` 52.3, the simple driver for the early start. It also names input.device; its details were not read.
+- What the `WinFrame` process passes on, and how it becomes the text in the Shell.
 - Whether later versions of hid.usbfd evaluate the reset keys earlier.
 
 ## References
@@ -536,3 +547,19 @@ A handler there sees keys only when Intuition does not use them, that is, almost
 - [Kernel Locks and Deadlocks](../03_exec/kernel_locks_and_deadlocks.md) — why input.device can wait forever
 - [Known Defects](../13_diagnostics/known_defects.md#i1-nested-lockscreen) — a crash inside input.device
 - [System Processes](../03_exec/system_processes.md) — the tasks named here in the list of all tasks
+
+[^queues]: The number of transfers was read in the disassembly of hid.usbfd 53.14. The other rows are explained and sourced in the sections below.
+[^server]: Disassembly of hid.usbfd 53.14, 0xAA4 and 0x30FC, also for the table of errors. Names and priorities of the processes are from the running system.
+[^keyproc]: Disassembly of hid.usbfd 53.14, 0x73E8, 0x5F80 and 0x5DA4.
+[^repeat]: Disassembly of hid.usbfd 53.14 and input.device 53.6. With a key held for 1.5 s, delay 0.6 s and period 0.05 s in the preferences, the first repeat came after 600.6 ms, then one about every 50 ms (emulated X5000).
+[^inputdev]: Disassembly of input.device 53.6, for this section up to the tick; the two commands also from `input.doc`.
+[^handlers]: Lists read on the emulated X5000 with Update 1 and Update 2. The branches of the diagram were checked with probes at priorities 49 and −1.
+[^intuition]: `IntuitionHandler` in the disassembly of intuition.library 54.28, 0x23614. States and timeout are from the same module.
+[^sendidcmp]: `sendIDCMP()` in the disassembly of intuition.library 54.28, confirmed with a window. A probe at priority 49 saw the key when the active window had asked for neither, and nothing when it had `IDCMP_RAWKEY`. A probe at −1 never saw a raw key.
+[^queue]: `initIMsg` in the disassembly of intuition.library 54.28; the repeats were counted on the emulated X5000.
+[^clock]: Rule from the disassembly of intuition.library 54.28; the stall was produced on the emulated X5000.
+[^shell]: Seen with a `RAW:` console: a probe at 49, before console.device, did not see the key. That a hanging process affects one window only is our conclusion from the path.
+[^onekey]: Emulated X5000. QEMU sent the key to a USB keyboard, and a probe program recorded task and time.
+[^stall]: Tested on the emulated X5000 by holding a handler at priority 60 in a semaphore for a few seconds, and in a second test `LockIBase(0)` for 4 s. The warning is in `intuition.doc/LockIBase`.
+[^reset]: Emulated X5000 with hid.usbfd 53.12, two runs each. The order of the steps was read in the disassembly.
+[^example]: Output of Update 2 on the emulated X5000. The order is the same on Update 1 and on the emulated Pegasos II, Sam460ex and Classic (FE 53.71).

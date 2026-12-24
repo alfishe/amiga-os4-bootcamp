@@ -1,15 +1,14 @@
 [← Home](../README.md) · [Overview](README.md)
 
-# AmigaOS 4 for 3.x Programmers
+# AmigaOS 4 for 3.x Programmers — What Breaks After It Compiles
 
-> **Type**: guide
-> **Applies to**: AmigaOS 4.1 Final Edition, SDK 54.25; measured on the emulated X5000 (exec 53.89, dos 53.158, graphics 54.226)
+<!-- type: guide -->
 
-## Overview
+> **Applies to**: AmigaOS 4.1 Final Edition, SDK 54.25
 
-A clean 3.x program written in C compiles for AmigaOS 4 with few changes. That is the misleading part. [Nine out of ten functions of 3.1](../15_references/os3_api_coverage.md) still exist under their old name, so the compiler finds little to complain about. The trouble is in what no function list shows: a plain `char` that has become unsigned, a callback that is called directly, a pointer handed to hardware, a two-gigabyte limit, a chip register that is not there.
+Take a clean 3.x program in C, recompile it for AmigaOS 4, and few changes may be enough to build it. [Nine out of ten functions of 3.1](../15_references/os3_api_coverage.md) still exist under their old names. Then you start it, and a loop that has always read its files correctly never comes to an end.
 
-This guide is a map for the way from 3.x to 4.x. It tells which programs need no port, what breaks, in which order to fix it, and which article explains each replacement. It assumes that you know AmigaOS 3.x and C.
+That loop compares a `char` with `EOF`. Plain `char` is unsigned here, so it can never be −1.[^char] The compiler had no reason to complain, and this is typical: what breaks a port is hardly ever a missing function. It is a callback that is called directly, a pointer handed to hardware, a file size that stops at two gigabytes, a chip register that is not there. This guide goes through these places in the order in which you will want to fix them. It assumes that you know AmigaOS 3.x and C.
 
 ### Prerequisites
 
@@ -18,6 +17,8 @@ This guide is a map for the way from 3.x to 4.x. It tells which programs need no
 - For testing: any AmigaOS 4 system, and its serial or debug output
 
 ## Does the Program Need a Port?
+
+Perhaps not. 68k programs run next to native ones, translated at run time by [Petunia](../04_executables/petunia_68k.md), and call the same libraries through the old jump tables. The system relies on this itself: ARexx and the `AUDIO:` handler of 4.1 FE are still 68k code.[^m68k] A port is worth the work for speed, for memory beyond the old limits, or for the newer interfaces.
 
 ```mermaid
 flowchart TB
@@ -32,11 +33,11 @@ flowchart TB
     F -->|"yes"| D
 ```
 
-68k programs run next to native ones, translated at run time by [Petunia](../04_executables/petunia_68k.md). They call the same libraries through the old jump tables. The system itself still uses this: ARexx and the `AUDIO:` handler of 4.1 FE are 68k code `[RE: file headers]`. A port is worth the work for speed, for memory beyond the old limits, or for the newer interfaces.
+You cannot do it by halves within one executable. A program is an ELF file for the PowerPC or a HUNK file for the 68k, and the border between the two lies at library calls, hooks and `EmulateTags()`.
 
-There is no way to mix both kinds in one executable. A program is an ELF file for the PowerPC or a HUNK file for the 68k. The border lies at library calls, hooks and `EmulateTags()`.
+## What Breaks
 
-## What Breaks, at a Glance
+Most of the changes have one of two causes. Code now has two instruction sets, so everything that pointed directly at a function goes through the system. And hardware is out of reach: addresses are virtual, bitmaps live on a graphics card, the custom chips are gone.
 
 | 3.x habit | On AmigaOS 4 | Replacement | Details |
 |---|---|---|---|
@@ -55,7 +56,7 @@ There is no way to mix both kinds in one executable. A program is an ELF file fo
 | `trackdisk.device`, `scsi.device` | other names, same commands | ask the DOS list | [Device Model](../09_devices/device_model.md) |
 | `gameport.device`, CIA and potgo resources | absent on an X5000 | AmigaInput, `timer.device` | [API Coverage](../15_references/os3_api_coverage.md) |
 
-The rows about chip memory, custom chips, `audio.device`, `trackdisk.device`, `scsi.device` and `gameport.device` describe native machines. A Classic Amiga with a PowerPC card still has this hardware and these devices, and the Pegasos II has a `gameport.device` `[Live]`: see [Classic and Native](classic_and_native.md).
+The rows about chip memory, custom chips, `audio.device`, `trackdisk.device`, `scsi.device` and `gameport.device` describe machines designed for PowerPC. A Classic Amiga with a PowerPC card still has this hardware and these devices, and the Pegasos II has a `gameport.device`; see [Classic and Native](classic_and_native.md).
 
 ## Step 1: Get It to Compile
 
@@ -65,29 +66,31 @@ Build with all warnings on:
 ppc-amigaos-gcc -mcrt=newlib -std=gnu99 -O2 -Wall -Wextra -o prog prog.c -lauto
 ```
 
-- **Includes.** `#include <proto/dos.h>` stays. Prototype headers in `clib/` and compiler-specific pragma files are not needed.
-- **Library calls.** Two ways lead to native calls. Defining `__USE_INLINE__` before the `proto` headers keeps `AllocVec(…)` as it is and turns it into an interface call. The clean way is to write `IExec->AllocVec(…)`, which names the interface, avoids clashes with your own function names, and makes the later steps easy to search for. Use the first to get started and the second for code that will live on.
-- **Opening libraries.** A library base is no longer enough. Each `OpenLibrary()` needs a `GetInterface()`, and each `CloseLibrary()` a `DropInterface()` before it. The linker option `-lauto` does it for the usual libraries.
-- **Old names in DOS.** `#include <dos/obsolete.h>` defines the old names of 16 renamed functions and many structure fields. It also maps 12 old calls, among them `Examine()`, `ExNext()`, `Seek()` and `Execute()`, to their `OBSOLETE…` versions. So old code compiles, with deprecation warnings, and keeps its old limits `[SDK dos/obsolete.h]`, checked with the compiler. Treat it as a first step, not as the port.
-- **Signed characters.** Plain `char` is **unsigned** `[Live]`. `char c = getc(f); if (c == EOF)` never ends, and `-1` in a `char` table becomes 255. Write `int8` or `signed char`; compile once with `-fsigned-char` to see if a bug disappears.
+`#include <proto/dos.h>` stays as it is. Prototype headers in `clib/` and compiler-specific pragma files are no longer needed.
+
+For the library calls you have a choice. Define `__USE_INLINE__` before the `proto` headers, and `AllocVec(…)` remains in the source and turns into an interface call. Or write `IExec->AllocVec(…)`, which names the interface, avoids clashes with your own function names, and makes the later steps easy to search for. The first gets you started; use the second for code that will live on.
+
+A library base alone is not enough any more. Each `OpenLibrary()` needs a `GetInterface()`, and each `CloseLibrary()` a `DropInterface()` before it. The linker option `-lauto` does this for the usual libraries.
+
+Old DOS code compiles with `#include <dos/obsolete.h>`. The header defines the old names of 16 renamed functions and many structure fields, and maps 12 old calls, among them `Examine()`, `ExNext()`, `Seek()` and `Execute()`, to their `OBSOLETE…` versions.[^obsolete] You get deprecation warnings, and you keep the old limits. Treat it as a first step, not as the port.
+
+Last, look at your characters. With an unsigned `char`, `char c = getc(f); if (c == EOF)` never ends, and `-1` in a `char` table becomes 255. Write `int8` or `signed char`. If you suspect more such places, compile once with `-fsigned-char` and see whether a bug disappears.
 
 ## Step 2: Remove the Hardware
 
-Search for `0xDFF`, `custom.`, `ciaa`, `Disable()` and assembly files. For each hit, decide which system function replaces it. Do not trust a library call only because it links:
+Search for `0xDFF`, `custom.`, `ciaa`, `Disable()` and assembly files. For each hit, decide which system function replaces it, and do not trust a library call only because it links. Several of them are still there with nothing behind them:
 
 | Call | Without custom chips |
 |---|---|
 | `WaitBlit()`, `OwnBlitter()` | return at once |
-| `VBeamPos()` | a counter that adds one per call; measured `0 1 2 3 4 5` |
+| `VBeamPos()` | a counter that adds one per call: `0 1 2 3 4 5` |
 | `GetSprite()` | returns a number, shows nothing |
 | `CMove()`, `CWait()` | fill a copper list that is never executed |
 | `SetSR()`, `GetCC()` | raise an alert and return 0 |
 
-*`[RE: graphics 54.226, exec 53.89]`, `[Live]`*
+A loop that waits for a raster line with `VBeamPos()` therefore ends, but after no particular time.[^stubs] Replace timing loops with `timer.device`, and frame synchronization with `WaitTOF()`. For double buffering in a window, see [Acceleration](../06_graphics/acceleration.md).
 
-So a loop that waits for a raster line with `VBeamPos()` ends, but after no particular time. Replace timing loops with `timer.device`, and frame synchronization with `WaitTOF()`. For double buffering in a window, see [Acceleration](../06_graphics/acceleration.md).
-
-To ask whether custom chips exist, call `IExpansion->GetMachineInfoTags()` with `GMIT_Extensions` and search the string for `classic.customchips` `[AutoDoc expansion.doc/GetMachineInfo]`. audio.device does so `[RE: audio.device 53.3]`. The emulated X5000 returns `bus.pci bus.pcie` `[Live]`. Do not read `GfxBase->ChipRevBits0`: it was `0x1F` on a machine without any `[Live]`.
+Do not read `GfxBase->ChipRevBits0` to find out whether there are custom chips: it was `0x1F`, a full set, on a machine without any. Call `IExpansion->GetMachineInfoTags()` with `GMIT_Extensions` and search the string for `classic.customchips`, as `audio.device` does. An X5000 answers `bus.pci bus.pcie`.[^chips]
 
 ## Step 3: Memory and exec Objects
 
@@ -102,15 +105,15 @@ To ask whether custom chips exist, call `IExpansion->GetMachineInfoTags()` with 
 | `InitSemaphore()` on your own structure | `AllocSysObjectTags(ASOT_SEMAPHORE, …)`, or `ASOT_MUTEX` if you need no shared locking |
 | `StackSwap()` | `NewStackRunTags()` |
 
-The old calls run, and the compiler reports them as deprecated. Change them where the *type* of memory matters: messages and structures that other tasks see need `MEMF_SHARED`.
+The old calls run, and the compiler reports them as deprecated. You need not change them all at once. Change them where the *type* of memory matters: messages and structures that other tasks see need `MEMF_SHARED`.
 
-Two reflexes to unlearn. `MEMF_ANY` is not a valid `AVT_Type`: the allocation returns `NULL` `[Live, see Memory]`. And code that a program writes into its own buffer, such as a JIT compiler or a patch stub, needs `MEMF_EXECUTABLE` and a cache clear.
+Two reflexes have to go. `MEMF_ANY` is not a valid `AVT_Type`, and the allocation returns `NULL` ([Memory](../03_exec/memory.md)). And code that a program writes into its own buffer, such as a JIT compiler or a patch stub, needs `MEMF_EXECUTABLE` and a cache clear.
 
-Multitasking keeps its rules, so `Forbid()` still works. It is a weak design, because it stops every other task and does not survive a `Wait()`. Use a mutex or a semaphore for your own data.
+Multitasking keeps its rules, so `Forbid()` still works. It is a weak design all the same, because it stops every other task and does not survive a `Wait()`. Use a mutex or a semaphore for your own data.
 
 ## Step 4: Callbacks
 
-A pointer to code can now mean two processors. So every callback goes through a function that checks:
+A pointer to code can now mean two processors, so every callback goes through a function that checks:
 
 ```c fragment
 result = hook->h_Entry(hook, object, message);              /* wrong: may be 68k code */
@@ -119,13 +122,13 @@ result = IUtility->CallHookPkt(hook, object, message);      /* right */
 
 Your own hook functions become plain C functions with the signature `uint32 f(struct Hook *, APTR object, APTR message)`. Note the order: on the 68k the message was in `A1` and the object in `A2`, and many programs listed the parameters in register order.
 
-Interrupt handlers and servers change too. A server gets `(struct ExceptionContext *, struct ExecBase *, APTR data)`, a software interrupt `(int32, struct ExecBase *, APTR data)` `[AutoDoc exec.doc/AddIntServer, Cause]`. Code that took its data from `A1` must take the third argument.
+Interrupt code changes in the same way. A server gets `(struct ExceptionContext *, struct ExecBase *, APTR data)`, a software interrupt `(int32, struct ExecBase *, APTR data)`.[^servers] Code that took its data from `A1` must take the third argument.
 
-Functions with variable arguments that pass a tag list on need the attribute `VARARGS68K` and `va_startlinear()`: on the PowerPC the arguments of `...` do not lie side by side in memory. [PowerPC ABI](../04_executables/ppc_abi.md) has a tested example.
+Functions with variable arguments that pass a tag list on need the attribute `VARARGS68K` and `va_startlinear()`, because on the PowerPC the arguments of `...` do not lie side by side in memory. [PowerPC ABI](../04_executables/ppc_abi.md) has a tested example.
 
 ## Step 5: DOS
 
-The old calls stop at 2 GB and at names of 107 characters. The following program lists a directory with sizes, as thousands of 3.x programs do with `Lock()`, `Examine()` and `ExNext()`. It was run on the emulated X5000 with `S:` as argument.
+The old calls stop at 2 GB and at names of 107 characters. The following program lists a directory with sizes, as thousands of 3.x programs do with `Lock()`, `Examine()` and `ExNext()`.[^example]
 
 ```c
 #include <dos/dos.h>
@@ -209,12 +212,7 @@ int main(int argc, char **argv)
 }
 ```
 
-What changed against the 3.x version:
-
-1. No `Lock()`, no `FileInfoBlock`, no alignment to four bytes: the context replaces them.
-2. `EX_DataFields` names the fields the program needs. A file system may skip the rest.
-3. Success and failure look alike, `NULL`. Only `IoErr()` tells the end of the directory from an error.
-4. `ExamineData` belongs to the context and is freed with it.
+The directory context replaces the `Lock()`, the `FileInfoBlock` and its alignment to four bytes. `EX_DataFields` names the fields that the program needs, and a file system may skip the rest. The `ExamineData` belongs to the context and is freed with it, which is why the name is copied. The trap is at the end of the loop: success and failure both look like `NULL`, and only `IoErr()` tells the end of the directory from an error.
 
 The other DOS changes in short:
 
@@ -230,24 +228,24 @@ The other DOS changes in short:
 
 Programs that use Intuition, layers and `RastPort` drawing work without change: all 124 functions of intuition.library and all 163 of graphics.library in 3.1 exist. Problems start where a program looks into a bitmap.
 
-- A screen on a graphics card has 8, 16 or 32 bits per pixel, always chunky. `Planes[0]` of the 32-bit Workbench screen's bitmap pointed to `0x80004000`, with 5120 bytes per row. The field `Depth` said 8, `GetBitMapAttr()` with `BMA_DEPTH` 24 `[Live]`: one chunky area, neither 8 nor 24 planes. Code that walks `Planes[]` up to `Depth` reads wild pointers.
-- Draw through `WritePixelArray()` or `BltBitMapTags()`. If the CPU must write pixels itself, use `LockBitMapTags()` around it, as [Framebuffers and Video Memory](../06_graphics/framebuffers_and_vram.md) describes.
-- Pens still work, but `SetRPAttrs()` and `RectFillColor()` accept true colors directly.
-- Windows may be drawn into their own memory and combined later by the compositor. Reading the screen to find out what is in a window does not work reliably.
+A screen on a graphics card has 8, 16 or 32 bits per pixel, always chunky, and its bitmap structure does not say so. We looked at the one of a 32-bit Workbench screen. `Planes[0]` pointed to `0x80004000`, with 5120 bytes per row. The field `Depth` said 8, `GetBitMapAttr()` with `BMA_DEPTH` said 24, and there were neither 8 nor 24 planes but one chunky area.[^bitmap] Code that walks `Planes[]` up to `Depth` reads wild pointers.
+
+So draw through `WritePixelArray()` or `BltBitMapTags()`. If the CPU must write pixels itself, put `LockBitMapTags()` around it, as [Framebuffers and Video Memory](../06_graphics/framebuffers_and_vram.md) describes. Pens still work, but `SetRPAttrs()` and `RectFillColor()` accept true colors directly. And do not read the screen to find out what is in a window: windows may be drawn into their own memory and combined later by the compositor.
 
 ## Step 7: Devices and Time
 
-- **Open and check.** `OpenDevice("gameport.device", …)` failed on the X5000, and so did `parallel`, `trackdisk`, `scsi`, `cd` and `narrator` `[Live]`. In 3.x these opens could hardly fail, so the check is often missing.
-- **The E-clock is not 709 kHz.** `ex_EClockFrequency` read 25000000 on the emulated X5000 `[Live]`. Always use the value that `ReadEClock()` returns. A 32-bit difference overflows after 172 seconds instead of 100 minutes, and after 3.7 seconds on a Sam460ex, whose E-clock runs at 1150 MHz (emulated) `[Live]`. Subtract all 64 bits.
-- **Faster processor, same timer.** Delays by counting loops are wrong everywhere.
-- **Byte order.** The CPU is big-endian like the 68k, so files need no conversion. PCI devices are little-endian.
+Check every `OpenDevice()`. In 3.x some of them could hardly fail, so the check is often missing. On an X5000 `gameport.device` does not open, and neither do `parallel`, `trackdisk`, `scsi`, `cd` and `narrator`.
+
+The E-clock is no longer 709 kHz. It runs at 25 MHz on an X5000 and at 1150 MHz on a Sam460ex, both measured under emulation, so use the value that `ReadEClock()` returns and never a constant. The difference of two time stamps needs care too. In 32 bits it overflows after 172 seconds on the X5000 instead of 100 minutes, and after 3.7 seconds on the Sam460ex. Subtract all 64 bits.[^devices]
+
+Delays by counting loops are wrong everywhere: the processor became faster, the timer did not. Byte order, at last, is no problem. The CPU is big-endian like the 68k, so files need no conversion; only PCI devices are little-endian.
 
 ## Troubleshooting
 
 | Symptom | Likely cause |
 |---|---|
 | Crash with the program counter in data or at an odd address | a hook or library function called through a 68k-style pointer, or a method beyond the end of an older interface |
-| Data access exception at a small address (DAR below about `0x1000`) in your own code | interface pointer never obtained, or `-lauto` does not know the library. `IGadTools->FreeGadgets()` through a `NULL` interface gave DAR `0x54`, the offset of the method `[Live]` |
+| Data access exception at a small address (DAR below about `0x1000`) in your own code | interface pointer never obtained, or `-lauto` does not know the library. `IGadTools->FreeGadgets()` through a `NULL` interface gave DAR `0x54`, the offset of the method |
 | Loop that reads a file never ends | `char` compared with `EOF` or −1 |
 | Tag lists passed through a wrapper arrive as garbage | missing `VARARGS68K` |
 | Allocation returns `NULL` with much memory free | `MEMF_ANY`, or combined flags, in `AVT_Type` |
@@ -275,7 +273,7 @@ Many 3.x programs contain code for small or old systems: double buffering with `
 
 ### Testing Only on One Version
 
-The SDK is newer than many installed systems. A program that calls `IDOS->HexToLongLong()` builds with SDK 54.25, but the interface of dos.library ends before that method in FE Update 1 (53.158) and FE Update 2 (54.112); 54.136 of FE Update 3 has it `[Live]`. The call would jump to whatever follows the table. Ask for the version in which the function appeared, and compare `Data.PositiveSize` when in doubt.
+The SDK is newer than many installed systems. A program that calls `IDOS->HexToLongLong()` builds with SDK 54.25, but in FE Update 1 (dos 53.158) and FE Update 2 (54.112) the interface ends before that method, and the call would jump to whatever follows the table. Only 54.136 of FE Update 3 has it.[^slots] Ask for the version in which a function appeared, and compare `Data.PositiveSize` when in doubt.
 
 ### Expecting 3.2
 
@@ -286,7 +284,6 @@ AmigaOS 3.2 (2021) is not an ancestor of AmigaOS 4; it was developed after the t
 - SDK 54.25: `dos/obsolete.h`, `dos/dos.h`, `interfaces/exec.h`, `interfaces/dos.h`, `exec/exectags.h`, `expansion/expansion.h`
 - AutoDocs: `exec.doc`, `dos.doc`, `dos.obsolete.doc`, `utility.doc/CallHookPkt`, `graphics.doc`
 - AmigaOS 3.x background: [amiga-bootcamp](https://github.com/alfishe/amiga-bootcamp)
-- Live measurements: AmigaOS 4.1 FE on the emulated X5000
 
 ## See Also
 
@@ -294,3 +291,14 @@ AmigaOS 3.2 (2021) is not an ancestor of AmigaOS 4; it was developed after the t
 - [ExecSG Overview](../03_exec/execsg_overview.md)
 - [Tasks and Scheduling](../03_exec/tasks_and_scheduling.md)
 - [Driver Models by Device Class](../14_driver_development/driver_models.md)
+
+[^char]: `ppc-amigaos-gcc` 11.5.0 defines `__CHAR_UNSIGNED__`.
+[^m68k]: File headers of the two components on an installed 4.1 FE.
+[^obsolete]: `dos/obsolete.h` of SDK 54.25, checked with the compiler.
+[^stubs]: Disassembly of graphics 54.226 and exec 53.89, and test programs on the emulated X5000.
+[^chips]: `expansion.doc/GetMachineInfo`; the use in `audio.device` was read in the disassembly of version 53.3. `ChipRevBits0` and the string `bus.pci bus.pcie` were read on the emulated X5000.
+[^servers]: `exec.doc/AddIntServer` and `exec.doc/Cause`.
+[^example]: The program was run on the emulated X5000 (dos 53.158) with `S:` as argument.
+[^bitmap]: Emulated X5000, graphics 54.226.
+[^devices]: Emulated X5000 with exec 53.89, where `ex_EClockFrequency` read 25000000, and emulated Sam460ex. The DAR in the table under Troubleshooting was seen on the X5000 too.
+[^slots]: Size of the interface, read in the running systems of all three updates.

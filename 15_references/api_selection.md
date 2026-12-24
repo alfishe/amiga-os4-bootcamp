@@ -2,12 +2,13 @@
 
 # Which Call to Use — Old to New, Library by Library
 
-> **Type**: reference
-> **Applies to**: SDK 54.25; availability checked on AmigaOS 4.1 Final Edition Update 1 (exec 53.89, dos 53.158, graphics 54.226, intuition 54.26) on the emulated X5000
+<!-- type: reference -->
 
-## Overview
+> **Applies to**: SDK 54.25; availability checked on AmigaOS 4.1 Final Edition Update 1
 
-This page answers one question: you know a call from AmigaOS 3.x, Picasso96 or an early OS 4 SDK; which call belongs in new code, and since which version does it exist? Each table is one library. Whether an old function still exists at all is counted in [API Coverage](os3_api_coverage.md), and the order of work in a port is described in [AmigaOS 4 for 3.x Programmers](../00_overview/os4_for_3x_programmers.md).
+You know a call from AmigaOS 3.x, Picasso96 or an early OS 4 SDK, and you want to know what belongs in new code instead. Look it up here, one table for each library. Be careful with the newest answers, though: the SDK declares functions that a system with FE Update 1 does not have, or has only as a stub that raises an alert. They are collected in [Do Not Use Yet](#do-not-use-yet).
+
+Whether an old function still exists at all is counted in [API Coverage](os3_api_coverage.md). In which order to work through a port is the subject of [AmigaOS 4 for 3.x Programmers](../00_overview/os4_for_3x_programmers.md).
 
 ## How to Read the Tables
 
@@ -17,17 +18,17 @@ This page answers one question: you know a call from AmigaOS 3.x, Picasso96 or a
 | **Use** | The recommended call. Variable-argument forms (`…Tags`) are shown; a form with a tag list exists for each |
 | **Since** | Version of the library in which the *new* call appeared, as the autodoc gives it. "—" means that the autodoc names no version |
 
-Every interface method in a "Use" column exists on the reference system, and no dos method among them leads to the "not implemented" routine. This was checked with a program that compared the offset of each method with `Data.PositiveSize`, looked for empty slots, and compared the dos slots with the address of the stub `[Live]`. It does not prove that each call works in each case. The exceptions, calls that the SDK declares but this system lacks, are in [Do Not Use Yet](#do-not-use-yet).
-
-"Since" matters for programs that must run on older releases; [Versions](../00_overview/os_versions.md) maps library versions to releases.
+"Since" matters for programs that must run on older releases; [Versions](../00_overview/os_versions.md) maps library versions to releases. Outside "Do Not Use Yet", every interface method in a "Use" column exists on the system named above, and no dos method among them is a stub. That it exists does not prove that it works in each case.[^slots]
 
 ## exec.library
+
+Most of these replacements follow one idea: you no longer allocate a system structure and fill it, you ask exec for the finished object.[^exec]
 
 | Old | Use | Since | Note |
 |---|---|---|---|
 | **`AllocMem()`**, **`AllocVec()`** | `AllocVecTags()` | V51 | Say `MEMF_PRIVATE` or `MEMF_SHARED`; `MEMF_ANY` is not a valid `AVT_Type`. See [Memory](../03_exec/memory.md) |
 | **`FreeMem()`** | `FreeVec()` | V36 | No size argument. Only for memory from `AllocVec…()`, never for `AllocMem()` |
-| **`AllocAbs()`** | `AllocNamedMemory()` for data shared by name | V51 | Only if the purpose was a well-known place. There is no replacement for a fixed address `[Inferred]` |
+| **`AllocAbs()`** | `AllocNamedMemory()` for data shared by name | V51 | Only if the purpose was a well-known place. There is no replacement for a fixed address |
 | **`AllocEntry()`** | `AllocTaskMemEntry()` | V51 | For memory that is freed with the task |
 | **`CreatePool()`**, **`DeletePool()`** | `AllocSysObjectTags(ASOT_MEMPOOL, …)`, `FreeSysObject()` | V50 | `AllocVecPooled()` and `FreeVecPooled()` stay |
 | Pool of equal pieces, private free list | `AllocSysObjectTags(ASOT_ITEMPOOL, …)`, `ItemPoolAlloc()`, `ItemPoolFree()` | V50 | [Memory](../03_exec/memory.md#pools) |
@@ -47,11 +48,9 @@ Every interface method in a "Use" column exists on the reference system, and no 
 | `SysBase->AttnFlags` for the processor | `GetCPUInfoTags()` | V50 | |
 | `SysBase->ThisTask` | `FindTask(NULL)` | — | The field is obsolete: [ExecBase](../03_exec/execbase_and_structures.md) |
 
-*`[SDK interfaces/exec.h: DEPRECATED marks]` `[AutoDoc exec.doc]`*
-
 ## dos.library
 
-[API Coverage](os3_api_coverage.md#renamed) has the complete lists of the 17 obsolete and 16 renamed functions. These are the ones a port meets first, plus replacements that no rename list shows:
+[API Coverage](os3_api_coverage.md#renamed) has the complete lists of the 17 obsolete and 16 renamed functions. These are the ones a port meets first, plus replacements that no rename list shows:[^dos]
 
 | Old | Use | Since | Note |
 |---|---|---|---|
@@ -78,11 +77,11 @@ Every interface method in a "Use" column exists on the reference system, and no 
 | Packet with `PutMsg()` | A dos function; if there is none, `DoPkt()` or `SendPkt()` | V36 | `DoPkt64()` does not work here, see below |
 | Assuming that a segment list is a chain of hunks | `GetSegListInfoTags()` | V50 | [ELF Executables](../04_executables/elf_executables.md) |
 
-*`[AutoDoc dos.doc, dos.obsolete.doc]` `[SDK interfaces/dos.h, dos/dos.h]`*
-
-`LockRecord()` and `UnLockRecord()` keep their names but take 64-bit offsets; code with the 3.x prototype needs a look, not a rename `[SDK interfaces/dos.h]`.
+One change hides behind an unchanged name: `LockRecord()` and `UnLockRecord()` now take 64-bit offsets. Code with the 3.x prototype needs a look, not a rename.
 
 ## graphics.library, Picasso96, CyberGraphX
+
+The first two rows are the ones that cannot wait. Code that computes addresses from `struct BitMap` fails on every graphics card; the rest is about speed and color.[^graphics]
 
 | Old | Use | Since | Note |
 |---|---|---|---|
@@ -99,9 +98,7 @@ Every interface method in a "Use" column exists on the reference system, and no 
 | Mode ID as a constant | `BestModeID()`, or an ASL screen mode request | V39 | [Displays and Modes](../06_graphics/displays_and_modes.md) |
 | `VBeamPos()` for timing | `WaitTOF()`; `timer.device` for time | — | [Timer](../09_devices/timer_device.md) |
 
-*`[AutoDoc graphics.doc]`*
-
-The Picasso96 functions with a direct replacement are deprecated since graphics 54.177 `[AutoDoc Picasso96API.doc]`:
+The Picasso96 functions with a direct replacement are deprecated since graphics 54.177:[^p96]
 
 | Picasso96API | graphics.library |
 |---|---|
@@ -113,11 +110,13 @@ The Picasso96 functions with a direct replacement are deprecated since graphics 
 | **`p96RectFill()`** | `RectFillColor()` |
 | **`p96PIP_Close()`** and the other PIP calls | `PIP_Close()`, `PIP_OpenTags()`, `PIP_SetTags()`, `PIP_GetTags()` (V54.212) |
 
-The autodoc of graphics names the PIP functions but describes no arguments or tags; only `p96PIP_Close()` carries the deprecation note `[AutoDoc graphics.doc/PIP_Open, Picasso96API.doc]`. The Picasso96 autodoc remains the description to read.
+For the PIP functions keep the Picasso96 autodoc at hand. The one of graphics names them but describes no arguments or tags.
 
-cybergraphics.library is present as version 43.0 for existing programs. Its functions carry no deprecation mark in the SDK. For new code the graphics.library calls of the same purpose are preferable, because that is where the pixel formats and the drivers are maintained `[Inferred]`; see [Graphics Evolution](../06_graphics/graphics_evolution.md).
+cybergraphics.library is present as version 43.0 for existing programs, and its functions carry no deprecation mark in the SDK. For new code we still recommend the graphics.library calls of the same purpose, because that is where the pixel formats and the drivers are maintained; see [Graphics Evolution](../06_graphics/graphics_evolution.md).
 
 ## intuition.library and BOOPSI
+
+Little is deprecated here. Many of the old calls remain valid, and the new ones mainly save you from touching structures yourself.[^intuition]
 
 | Old | Use | Since | Note |
 |---|---|---|---|
@@ -137,8 +136,6 @@ cybergraphics.library is present as version 43.0 for existing programs. Its func
 | `GetPrefs()`, `SetPrefs()` | `GetScreenDrawInfo()`, `GetGUIAttrs()` for what the look needs | V36, V50 | Parts of `struct Preferences` are superseded since V36, and `SetPrefs()` ignores some of its fields |
 | Names such as `WINDOWACTIVE`, `GADGETUP` | `WFLG_WINDOWACTIVE`, `IDCMP_GADGETUP` | V36 | The old names are in `intuition/iobsolete.h` |
 
-*`[AutoDoc intuition.doc]` `[SDK intuition/iobsolete.h]`*
-
 ## layers, icon, asl, workbench, locale
 
 | Old | Use | Since | Note |
@@ -148,15 +145,17 @@ cybergraphics.library is present as version 43.0 for existing programs. Its func
 | `GetDiskObject()`, `GetDiskObjectNew()` | `GetIconTags()` | V44 | The autodoc calls it a superset; the old call is fine for reading tool types |
 | `PutDiskObject()` | `PutIconTags()` | V44 | |
 | Copying a `struct DiskObject` | `DupDiskObject()` | V44 | |
-| Drawing `do_Gadget` images | `DrawIconState()` | V44 | Modern icons have no planar image to draw `[Inferred]` |
+| Drawing `do_Gadget` images | `DrawIconState()` | V44 | Modern icons have no planar image to draw |
 | **`AllocFileRequest()`**, **`RequestFile()`**, **`FreeFileRequest()`** | `AllocAslRequestTags()`, `AslRequestTags()`, `FreeAslRequest()` | V36 | |
 | **`ASLFR_FilterFunc`**, **`ASLFR_HookFunc`** | `ASLFR_FilterHook` for the first | V52.27 | The autodoc names no replacement for the second |
 | Starting a program with an own `WBStartup` | `OpenWorkbenchObject()` | V44 | |
 | `FormatString()` with 32-bit data | `FormatString32()` | V51.12 | `FormatString()` assumes a data stream aligned to 16 bits, as on the 68k |
 
-*`[AutoDoc layers.doc, icon.doc, asl.doc, workbench.doc, locale.doc]`*
+The versions are those of the respective library, so V44 and V45 are older than any OS 4.[^small]
 
 ## utility.library, amiga.lib, Assembly Helpers
+
+Much of what amiga.lib or a private assembly file used to provide is now in exec or utility, or simply in C:[^utility]
 
 | Old | Use | Since | Note |
 |---|---|---|---|
@@ -167,11 +166,9 @@ cybergraphics.library is present as version 43.0 for existing programs. Its func
 | Loops that clear or fill | `ClearMem()`, `SetMem()` | V51, V50 | |
 | `RangeRand()`, `FastRand()` | `Random()` | V50 | |
 | `SMult32()`, `UDivMod32()` and relatives | C operators on `int32`, `int64` | | Not in the OS 4 interface |
-| `NewList()` of amiga.lib | `NewList()` or `NewMinList()` of exec | — | |
+| `NewList()` of amiga.lib | `NewList()` or `NewMinList()` of exec | V50 | |
 | `mathieee…` libraries | C floating point | | |
 | Inline 68k assembly, `EmulateTags()` as a shortcut | C | | [`EmulateTags()`](../04_executables/petunia_68k.md) is for calling existing 68k code only |
-
-*`[AutoDoc utility.doc]` `[SDK interfaces/exec.h, interfaces/utility.h]`*
 
 ## Devices and Hardware
 
@@ -187,11 +184,11 @@ cybergraphics.library is present as version 43.0 for existing programs. Its func
 | `ChipRevBits0`, `AttnFlags` to identify the machine | `GetMachineInfoTags()` | `expansion.doc` |
 | `GMIT_MemorySize` | `GMIT_MemoryAvailable` | The first is a deprecated alias |
 
-*`[AutoDoc console.doc, timer.doc, expansion.doc]`*
+The documentation of these calls is spread over several autodocs; where no article covers a call, the table names the autodoc.[^devices]
 
 ## Do Not Use Yet
 
-These look like the modern answer in SDK 54.25. On FE Update 1, the reference system, they are missing or raise an alert `[Live]` `[RE: dos 53.158]`. The third column tells where they exist, as slots with a function of their own `[Live]`: "U2" is FE Update 2 with Hotfix (exec 54.30, dos 54.112), "U3" is FE Update 3 (exec 54.57, dos 54.136).
+These look like the modern answer in SDK 54.25. On FE Update 1 they are missing or raise an alert. The third column tells where they exist: "U2" is FE Update 2 with Hotfix (exec 54.30, dos 54.112), "U3" is FE Update 3 (exec 54.57, dos 54.136).[^notyet]
 
 | Tempting call | State on FE Update 1 | Exists in | Use until then |
 |---|---|---|---|
@@ -208,7 +205,9 @@ These look like the modern answer in SDK 54.25. On FE Update 1, the reference sy
 | `IUtility->SortList()`, `SortMinList()` | beyond the end; V54.2 | U2, U3 | your own sort, or a skip list |
 | `IGraphics->SetRastColor()` | beyond the end | U2, U3 | `RectFillColor()` over the whole area |
 
-The complete list with the method of measurement is in [API Coverage](os3_api_coverage.md#declared-but-not-implemented). A program can test the first kind at run time. The second kind passes this test, so it needs a version check:
+The complete list is in [API Coverage](os3_api_coverage.md#declared-but-not-implemented).
+
+A program can test the first kind, "beyond the end", at run time. A stub passes this test, so it needs a version check:
 
 ```c
 #include <stddef.h>
@@ -234,7 +233,7 @@ int main(void)
 }
 ```
 
-Built with `-lauto` and run on the reference system, it printed `[Live]`:
+Built with `-lauto` and run on FE Update 1, it prints:
 
 ```text
 utility SortList: no
@@ -242,20 +241,22 @@ dos HexToLongLong: no
 dos DoPkt64: yes, but dos is 53.158
 ```
 
-On FE Update 2 the first line says `yes`, on FE Update 3 the first two `[Live]`.
+On FE Update 2 the first line says `yes`, on FE Update 3 the first two.
 
 ## Pitfalls
 
-- **`FreeVec()` for everything.** The autodoc defines `FreeVec()` only for memory from the `AllocVec…()` calls; `AllocMem()` belongs to `FreeMem()`, which needs the size `[AutoDoc exec.doc/FreeVec, FreeMem]`. Change allocation and release together.
-- **Mechanical replacement of results.** `Seek()` returned the old position and -1 on error, `ChangeFilePosition()` returns true or false. A test `== -1` compiles and never reports an error.
-- **Comparing with `TRUE`.** Since V50 the dos autodocs demand a test against zero only; some calls return −1, others 1 or a pointer `[AutoDoc dos.doc/AAA-Compatibility-Notice]`.
-- **New is not always better.** `GetDiskObject()`, `SetAPen()`, `BltBitMapRastPort()` and `Lock()` are neither deprecated nor slow by nature. Replace a call when it is marked, when it carries a limit you can hit, or when you need the feature.
+**`FreeVec()` for everything.** The autodoc defines `FreeVec()` only for memory from the `AllocVec…()` calls; `AllocMem()` belongs to `FreeMem()`, which needs the size. Change allocation and release together.
+
+**Mechanical replacement of results.** `Seek()` returned the old position and -1 on error, `ChangeFilePosition()` returns true or false. A test `== -1` compiles and never reports an error.
+
+**Comparing with `TRUE`.** Since V50 the dos autodocs demand a test against zero only; some calls return −1, others 1 or a pointer.[^pitfalls]
+
+**Replacing what is not broken.** `GetDiskObject()`, `SetAPen()`, `BltBitMapRastPort()` and `Lock()` are neither deprecated nor slow by nature. Replace a call when it is marked, when it carries a limit you can hit, or when you need the feature.
 
 ## References
 
 - SDK 54.25: `interfaces/exec.h`, `interfaces/dos.h`, `interfaces/graphics.h`, `interfaces/intuition.h`, `interfaces/Picasso96API.h`, `dos/obsolete.h`, `dos/dos.h`, `intuition/iobsolete.h`
 - AutoDocs: `exec.doc`, `dos.doc`, `dos.obsolete.doc`, `graphics.doc`, `Picasso96API.doc`, `intuition.doc`, `layers.doc`, `icon.doc`, `asl.doc`, `workbench.doc`, `locale.doc`, `utility.doc`, `console.doc`, `timer.doc`, `expansion.doc`
-- Live check of the method slots: AmigaOS 4.1 FE Update 1 on the emulated X5000
 
 ## See Also
 
@@ -263,3 +264,15 @@ On FE Update 2 the first line says `yes`, on FE Update 3 the first two `[Live]`.
 - [AmigaOS 4 for 3.x Programmers](../00_overview/os4_for_3x_programmers.md)
 - [Interface Catalog](interface_catalog.md)
 - [AmigaOS 4 Versions](../00_overview/os_versions.md)
+
+[^slots]: Checked on the emulated X5000 (exec 53.89, dos 53.158, graphics 54.226, intuition 54.26) with a program that compared the offset of each method with `Data.PositiveSize`, looked for empty slots, and compared the dos slots with the address of the "not implemented" routine.
+[^exec]: Deprecation marks in `interfaces/exec.h`; versions and purposes from `exec.doc`. That `AllocAbs()` has no replacement for a fixed address is our conclusion.
+[^dos]: `dos.doc`, `dos.obsolete.doc`, `interfaces/dos.h` (also for the 64-bit record locks) and `dos/dos.h`.
+[^graphics]: Entries of the functions in `graphics.doc`.
+[^p96]: Deprecation notes in `Picasso96API.doc`; of the PIP calls only `p96PIP_Close()` carries one. `graphics.doc/PIP_Open` for the missing description. The version of cybergraphics.library was read on the emulated X5000.
+[^intuition]: `intuition.doc`; old names in `intuition/iobsolete.h`.
+[^small]: `layers.doc`, `icon.doc`, `asl.doc`, `workbench.doc`, `locale.doc`. That modern icons have no planar image to draw is our conclusion.
+[^utility]: `utility.doc`, `interfaces/exec.h`, `interfaces/utility.h`.
+[^devices]: `console.doc`, `timer.doc`, `expansion.doc`, `keymap.doc`.
+[^notyet]: Slots read on the emulated X5000 with FE Update 1, 2 and 3; "exists" means a slot with a function of its own. Stubs identified in the disassembly of dos 53.158.
+[^pitfalls]: `dos.doc/AAA-Compatibility-Notice`; for the first item `exec.doc/FreeVec` and `FreeMem`.

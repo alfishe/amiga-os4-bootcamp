@@ -1,15 +1,14 @@
 [← Home](../README.md) · [PowerPC](README.md)
 
-# Performance — Measuring, Compiler Options, Loops, Memory
+# Performance — Measuring, Compiler Options, Loops and Memory
 
-> **Type**: guide
-> **Applies to**: AmigaOS 4.1 FE on PowerPC machines; details for the e5500 (X5000); GCC 11.5.0 (adtools); kernels 53.70, 54.30 and 54.57 where marked
+<!-- type: guide -->
 
-## Overview
+> **Applies to**: AmigaOS 4.1 FE on PowerPC machines; details for the e5500 (X5000); GCC 11.5.0 (adtools)
 
-Two instructions with the same result can differ by a factor of ten on one core and not at all on another. A sum of `double` values in the obvious loop gives an X5000 one addition every 7 cycles, although its floating-point unit can start one in every cycle. The same loop on a G3 waits 3 cycles. Nothing in the source shows the difference.
+The obvious loop over an array of `double` values gives an X5000 one addition every 7 cycles, although its floating-point unit can start one in every cycle. Each addition waits for the sum of the one before. The same loop on a G3 waits 3 cycles. Nothing in the source shows the difference, and a rewrite that can win a factor of seven on the X5000 can win at most three on the G3.
 
-This guide gives an order of work: measure, choose the compiler options, then change loops and memory access, and measure again. The numbers for the single cores are in [Cores Compared](cores_compared.md). All statements about cycles here come from manuals. **No timing was measured**: all test systems are emulated, and an emulator has no pipeline ([below](#what-emulation-cannot-show)).
+So the order of work is: measure, choose the compiler options, then change loops and memory access, and measure again. This needs the real machine. All statements about cycles here come from manuals; **no timing was measured**, because our test systems are emulated, and an emulator has no pipeline ([below](#what-emulation-cannot-show)). The numbers for the single cores are in [Cores Compared](cores_compared.md).[^opening]
 
 ---
 
@@ -24,7 +23,7 @@ This guide gives an order of work: measure, choose the compiler options, then ch
 
 ## Step 1: Measure With the Time Base
 
-The time base is a 64-bit counter that every program can read. Do not take its frequency for the core clock:
+The time base is a 64-bit counter that every program can read. Do not take its frequency for the core clock:[^timebase]
 
 | Counter | Read with | Frequency | Where |
 |---|---|---|---|
@@ -32,9 +31,7 @@ The time base is a 64-bit counter that every program can read. Do not take its f
 | Alternate time base | `mfspr` 526 (low), 527 (high) | on the e5500 the **core clock** | e500v2, e5500 |
 | E clock | `ITimer->ReadEClock()` | its return value | every machine |
 
-Time base of the X5000: `[Live]`, see [Interrupts and Timers](../01_hardware/interrupts_and_timers.md#time-base). Alternate time base: e5500 manual, section 2.8.6; it is readable in user mode `[Manual]`, and a user program read it under exec 54.30 `[Live]`.
-
-One tick of the time base is 40 ns on the X5000, that is 80 cycles at 2 GHz. Anything shorter than some thousand cycles must be repeated in a loop, or measured with the alternate time base, which counts single cycles. The number is 526 on the two e500 cores only. On another CPU the same instruction is an illegal instruction: test `GCIT_Family` first.
+One tick of the time base is 40 ns on the X5000, that is 80 cycles at 2 GHz. Anything shorter than some thousand cycles must be repeated in a loop, or measured with the alternate time base, which counts single cycles and is readable in user mode. The number is 526 on the two e500 cores only. On another CPU the same instruction is an illegal instruction: test `GCIT_Family` first.
 
 Rules for a result that means something:
 
@@ -49,9 +46,7 @@ Rules for a result that means something:
 
 ## Step 2: Ask the Performance Monitor
 
-The time base says how long something takes. The performance monitor says why: the CPU has counters for cycles, completed instructions, cache reloads, wrong predictions. exec offers them as `performancemonitor.resource`.
-
-### Where it exists
+The time base says how long something takes. The performance monitor says why: the CPU has counters for cycles, completed instructions, cache reloads, wrong predictions. exec offers them as `performancemonitor.resource`, but not everywhere.[^where]
 
 | Kernel | FE Update 2 (54.30) | FE Update 3 (54.57) |
 |---|---|---|
@@ -60,15 +55,11 @@ The time base says how long something takes. The performance monitor says why: t
 | Sam440, Sam460 | not present | not present |
 | X1000 | not present | not present |
 
-`[RE]`, version strings of the stock kernels. `OpenResource()` returned NULL with exec 54.30 on the emulated X5000 and the emulated Sam460ex, and a resource on the emulated Pegasos II (54.30) and the emulated Classic system (53.70) `[Live]`; with 54.57 the start-up log and the resource list of the X5000 contain the module `[Live]`. The resource contains code for the PA6T, but the kernel of the X1000 does not contain the resource.
+A program must therefore be able to live without it. If it is there, **the resource is the interface.** `OpenResource()` returns the pointer to a `struct PerformanceMonitorIFace`, ready for use, and `GetInterface()` on it returns NULL. The kernel makes the interface with `MakeInterface()`, writes a name and the node type 8 (`NT_RESOURCE`) into it, and hands the interface itself to `AddResource()`.[^iface]
 
-A program must therefore live without it.
+### Twenty-Two Items, Four That Count
 
-**The resource is the interface.** `OpenResource()` returns the pointer to a `struct PerformanceMonitorIFace`, ready for use. `GetInterface()` on it returned NULL with exec 53.70 on Classic and with 54.30 on the Pegasos II `[Live]`. The code of 54.57 shows why: the kernel makes the interface with `MakeInterface()`, writes a name and the node type 8 (`NT_RESOURCE`) into it, and hands the interface itself to `AddResource()` `[RE]` (X5000 debug, `0x0101C184` to `0x0101C1CC`).
-
-### What it can count
-
-The header lists 22 items, from `PMCI_Hold` to `PMCI_DataBreak`. The autodoc calls the list "preliminary and incomplete" `[AutoDoc]` `performancemonitor.doc/-items-`. The X5000 kernel supports four of them `[RE]` (54.57 debug, tables written at `0x0101CA54` and `0x0101CC50`):
+The header lists 22 items, from `PMCI_Hold` to `PMCI_DataBreak`. The autodoc calls the list "preliminary and incomplete", and the X5000 kernel supports four of them:[^items]
 
 | Item | Event number on the e5500 | Event in the manual |
 |---|---|---|
@@ -77,14 +68,11 @@ The header lists 22 items, from `PMCI_Hold` to `PMCI_DataBreak`. The autodoc cal
 | `PMCI_Instr` | 2 | instructions completed |
 | `PMCI_Transition` | 90 | transitions of a time base bit |
 
-All four can be used on each of the four counters. Every other item, among them all cache items, has the entry "impossible". The table for other CPUs that the same function builds has the same four items; the AmigaOne kernel has a copy of it, but variants for single CPUs were not all followed. On the emulated Classic system, `CounterMatch()` answered 0xF, all four counters, for the same four items and 0 for the other 18, with the kernels 53.70 and 54.57 `[Live]`. The emulated Pegasos II with 54.30 gave the same answers `[Live]`.
+All four can be used on each of the four counters. Every other item, among them all cache items, has the entry "impossible". A Classic system and a Pegasos II gave the same answer when asked with `CounterMatch()`.
 
-So with this API an X5000 gives you cycles and instructions, and their quotient: instructions per cycle. That is less than it sounds and still the best first question:
+So with this API an X5000 gives you cycles and instructions, and their quotient: instructions per cycle. That is less than it sounds and still the best first question. At most two instructions complete per cycle on the e5500. If the quotient is **near 2**, the code is limited by its number of instructions: make it do less. If it is **clearly below 1**, the code waits, for results, for memory or after wrong predictions, and steps 4 to 6 are for you.
 
-- **near 2** (e5500: at most two instructions complete per cycle): the code is limited by its number of instructions. Make it do less.
-- **clearly below 1**: it waits, for results, for memory or after wrong predictions. Steps 4 to 6.
-
-The hardware can do more. These events would answer most questions; the numbers are from table 9-47 of the e5500 manual `[Manual]`:
+The hardware can do more. These events would answer most questions:
 
 | Event | Counts |
 |---|---|
@@ -96,27 +84,29 @@ The hardware can do more. These events would answer most questions; the numbers 
 | 66 | TLB misses that raised an exception |
 | 112, 113 | L2 data accesses, L2 data hits |
 
-The resource gives no access to them. A program could write the control registers itself, in supervisor mode, with `mtpmr`; it would compete with the resource and with every other program that does the same. Not tested here.
+The resource gives no access to them. A program could write the control registers itself, in supervisor mode, with `mtpmr`; it would compete with the resource and with every other program that does the same, and we have not tried it.
 
-### Rules of the resource
+### Rules of the Resource
 
 | Function | Mode | Note |
 |---|---|---|
-| `Query()`, `CounterMatch()`, `CounterGet()`, `GetSampledAddress()` | user | stated for `GetSampledAddress()` `[AutoDoc]`; for the others the autodoc names no restriction, and `CounterGet()` reads registers that the CPU opens to user mode |
-| `CounterControl()`, `MonitorControl()`, `EventControl()`, `SetBreakpoint()` | **supervisor** | `[AutoDoc]` |
+| `Query()`, `CounterMatch()`, `CounterGet()`, `GetSampledAddress()` | user | documented for `GetSampledAddress()`; for the others the autodoc names no restriction, and `CounterGet()` reads registers that the CPU opens to user mode |
+| `CounterControl()`, `MonitorControl()`, `EventControl()`, `SetBreakpoint()` | **supervisor** | |
 | `Mark()`, `Unmark()` | task, not interrupt | sets a bit in the MSR of the task, so that only this task is counted |
 
-- **Do not call `CounterGet()` on a Classic system.** The function reads the counters through SPR 937, 938, 941 and 942 `[RE]` (Classic debug kernels 53.70 and 54.57). These are the user-mode copies UPMC1 to UPMC4 of the 750 `[Manual]` (MPC750 user's manual, section 2.1.2). The 604e has the counters only as supervisor registers, SPR 953 and following, and the manual lists no user copies `[Manual]` (604e user's manual, section 2.1.2.5.3). The call ended with a privilege violation at the `mfspr` from SPR 937 on the emulated CyberStormPPC with 53.70 `[Live]`. The kind of exception comes from the emulator: the manual does not say what a read of these unlisted numbers does. A real 604e was not available.
-- **All counting is frozen by default** and must be frozen while a counter is changed `[AutoDoc]` `performancemonitor.doc/MonitorControl`.
-- **Counters have 31 bits.** At 2 GHz a cycle counter overflows after 1.07 seconds.
-- **Always call `CounterMatch()` first.** The autodoc says that `CounterControl()` returns FALSE for an item that the counter cannot count. The code in 54.57 checks only the number of the counter. For an impossible item it writes the value -1 into the control register and returns TRUE `[RE]` (X5000 debug, `0x0101DA58`). The upper half of that value contains the bit FC, "freeze counter" (e5500 manual, table 2-53 `[Manual]`), so the counter stands still. The function that sets the event keeps this bit (`0x0101CBC0`), so a later call with a valid item does not start the counter again `[Inferred]`. Resource 52.1 has the same missing check: with 54.30 on the Pegasos II and 53.70 on Classic the function returned TRUE for `PMCI_L2DCacheMiss` `[Live]`.
-- **Do not use `SetBreakpoint()` on the X5000.** The set-up for the e500 family replaces the other functions but not these two `[RE]` (debug, `0x0101C880`, `0x0101C884`). For an instruction breakpoint the function is empty. For a data breakpoint it writes the address, with low bits 4 or 7, into SPR 1013. That is the breakpoint register DABR on the older cores, but on the e5500 it is BUCSR, which controls branch prediction (e5500 manual, section 2.11) `[Manual]`. Bit 0 of the value switches prediction on. A call with `except` = FALSE and an aligned address would thus switch branch prediction off for the whole system, and the link stack and the target cache would follow bits of the address `[Inferred]`. Not run.
+All counting is frozen by default and must be frozen while a counter is changed. Counters have 31 bits, so at 2 GHz a cycle counter overflows after 1.07 seconds.[^rules] Beyond that, three functions have traps:
+
+**`CounterControl()` does not reject what it cannot count.** The autodoc says that it returns FALSE for such an item. The code checks only the number of the counter. For an impossible item it writes the value -1 into the control register and returns TRUE. That value contains the bit FC, "freeze counter", and the function that sets the event keeps this bit, so a later call with a valid item should not start the counter again either. Always call `CounterMatch()` first.[^countercontrol]
+
+**`CounterGet()` can end your program on a Classic system.** The function reads the counters through SPR 937, 938, 941 and 942. These are the user-mode copies UPMC1 to UPMC4 of the 750. The 604e has the counters only as supervisor registers, SPR 953 and following. On the emulated CyberStormPPC the call ended with a privilege violation; a real 604e was not available, and the manual does not say what a read of these unlisted numbers does. Do not call it there.[^counterget]
+
+**`SetBreakpoint()` on the X5000 may slow down the whole system.** The set-up for the e500 family replaces the other functions but not this one. For an instruction breakpoint it does nothing. For a data breakpoint it writes the address, with low bits 4 or 7, into SPR 1013. That is the breakpoint register DABR on the older cores, but on the e5500 it is BUCSR, which controls branch prediction. Bit 0 of the value switches prediction on. By this reading, a call with `except` = FALSE and an aligned address switches branch prediction off for every program, and the link stack and the target cache follow bits of the address. We did not run it.[^breakpoint]
 
 ---
 
 ## Step 3: Choose the Compiler Options
 
-Every line was checked by looking at the assembly of GCC 11.5.0 (adtools), always with `-O2` and 17 small functions. "Runs on" follows from the instructions that appeared.
+What an option promises and what it changes are two things, so this table lists what appeared in the assembly, always with `-O2`:[^options]
 
 | Option | What changed in the output | Runs on |
 |---|---|---|
@@ -132,11 +122,11 @@ Every line was checked by looking at the assembly of GCC 11.5.0 (adtools), alway
 | `-ffp-contract=off` | no `fmadd` | all; A1222 only with FPU emulation |
 | `-fprefetch-loop-arrays` | loops unrolled, one `dcbt` per block; block of 32 bytes by default, 64 with `-mcpu=e500mc` | as the CPU option |
 
-Three lines deserve attention:
+**`-mcpu=e5500` looks right and is wrong.** The kernel saves only the lower half of each register, so 64-bit code breaks at a random task switch. [64-Bit Cores in a 32-Bit System](../01_hardware/powerpc_for_os4.md#64-bit-cores-in-a-32-bit-system) has the experiment. Use `-mcpu=e500mc`.
 
-- **`-mcpu=e5500` looks right and is wrong.** The kernel saves only the lower half of each register, so 64-bit code breaks at a random task switch. [64-Bit Cores in a 32-Bit System](../01_hardware/powerpc_for_os4.md#64-bit-cores-in-a-32-bit-system) has the experiment. Use `-mcpu=e500mc`.
-- **`-mtune` is free, and gives little.** In a function with independent integer and floating-point work, `-mtune=e5500` moved a `mullw` behind two loads. The cores that execute out of order hide part of a bad order themselves `[Inferred]`.
-- **`-O3 -mcpu=7450` puts AltiVec into ordinary C.** The program then needs a G4 or an X1000, and an X5000 stops at the first `lvx`.
+**`-O3 -mcpu=7450` puts AltiVec into ordinary C.** The program then needs a G4 or an X1000, and an X5000 stops at the first `lvx`.
+
+`-mtune` is free, and gives little. In a function with independent integer and floating-point work, `-mtune=e5500` moved a `mullw` behind two loads. The cores that execute out of order should hide part of a bad order themselves.
 
 The practical set for one program: everything with default options and `-O2`, plus separate source files for the hot loops, compiled once with `-mcpu=e500mc` and once with `-mcpu=7450 -O3`, selected at run time by `GCIT_Family` and `GCIT_VectorUnit`. The table of choices is in [Which Options to Use](../01_hardware/powerpc_for_os4.md#which-options-to-use).
 
@@ -158,7 +148,7 @@ for (i = 0; i < n; i++)      /* fragment: loop body only */
     s += a[i] * b[i];
 ```
 
-Each `fmadd` needs the `s` of the one before. The loop cannot run faster than one element per FPU latency:
+Each `fmadd` needs the `s` of the one before, so the loop cannot run faster than one element per FPU latency. The cure is several sums side by side, added at the end. How many you need is the latency divided by the throughput:[^chains]
 
 | Core | Latency of `fmadd`, `double` | Accumulators for full speed |
 |---|---|---|
@@ -167,15 +157,13 @@ Each `fmadd` needs the `s` of the one before. The loop cannot run faster than on
 | e5500 | 7 | 7 |
 | PA6T | 8 | 8, if the unit starts one per cycle |
 
-*Latencies: [Cores Compared](cores_compared.md#latencies). Accumulators: latency divided by throughput `[Inferred]`.*
-
-In 28 cycles an e5500 starts 4 `fmadd` with one accumulator, 8 with two and 28 with seven. A 750 starts 7 with one and 14 with two, and more accumulators do not help it `[Inferred]`:
+In 28 cycles an e5500 starts 4 `fmadd` with one accumulator, 8 with two and 28 with seven. A 750 starts 7 with one and 14 with two, and more accumulators do not help it:
 
 <img src="assets/fmadd_accumulators.svg" width="980" alt="Timing of fmadd over 28 cycles: on the e5500 one accumulator leaves the unit idle for 6 of 7 cycles, two fill 2 of 7, seven start one operation in every cycle; on the 750 two accumulators already reach full speed">
 
-*Calculated from the latencies `[Manual]` in the table; loads, loop control and the limit on instructions per cycle are left out. Not measured.*
+*Every gap is a cycle in which the unit could have started something. Loads, loop control and the limit on instructions per cycle are left out.*
 
-What GCC 11 does with this loop at `-O2 -ffast-math -mcpu=e500mc`:
+You might leave this to the compiler. GCC 11 does the following at `-O2 -ffast-math -mcpu=e500mc`:
 
 | Added option | Result in the assembly |
 |---|---|
@@ -197,7 +185,7 @@ for (i = 0; i < n; i += 4)
 s = (s0 + s1) + (s2 + s3);
 ```
 
-Integer code has shorter chains. On the e5500 the operations to look for are the divide (4 to 16 cycles, blocks the next divide, but not a multiply), the multiply (4 cycles, one per cycle), and a shift by a variable amount (2 cycles, blocks its unit) `[Manual]`. Divide by a constant and the compiler uses a multiplication. Divide often by the same variable and it pays to compute the reciprocal once.
+Integer code has shorter chains. On the e5500 the operations to look for are the divide (4 to 16 cycles, blocks the next divide, but not a multiply), the multiply (4 cycles, one per cycle), and a shift by a variable amount (2 cycles, blocks its unit). Divide by a constant and the compiler uses a multiplication. Divide often by the same variable and it pays to compute the reciprocal once.
 
 ---
 
@@ -205,48 +193,55 @@ Integer code has shorter chains. On the e5500 the operations to look for are the
 
 A correctly predicted branch is nearly free. A wrong one costs about 5 cycles on the e5500, at least 6 on a 74xx, 13 on the PA6T, plus the work that was thrown away ([table](cores_compared.md#branches)).
 
-- **What is predictable needs nothing.** The e5500 has a table of 512 branches with history. A branch that it has never seen taken is predicted as not taken; it ignores hints in the instruction (e5500 manual, sections 10.3 and 10.4.1.2 `[Manual]`). `__builtin_expect()` still helps, because GCC moves the unlikely path out of the way.
-- **What depends on data** can be computed instead. `isel` selects between two registers; the manuals of the e5500 (one cycle) and the e500v2 list it, and the assembler rejects it for the 60x, 7xx and 74xx ([Instruction Set](instruction_set.md#optional-instructions)). In portable C, masks do the same. For `float` and `double`, `fsel` does it, and GCC emits it only with `-ffast-math`.
-- **Set the condition early.** The manual advises to separate the compare from the branch by other instructions, and `mtctr` or `mtlr` from the branch that uses it (section 10.6).
-- **Calls through pointers** use `bctrl`. Every OS call goes through an interface pointer and is of this kind. The target is predicted from the last call at the same place. One call in a loop over 1000 elements is nothing; one per element is a cost. Use the calls that take arrays.
+What is predictable needs nothing. The e5500 has a table of 512 branches with history. A branch that it has never seen taken is predicted as not taken; it ignores hints in the instruction. `__builtin_expect()` still helps, because GCC moves the unlikely path out of the way.[^branches]
+
+What depends on data can be computed instead. `isel` selects between two registers in one cycle on the e5500; the e500v2 has it too, the 60x, 7xx and 74xx have not ([Instruction Set](instruction_set.md#optional-instructions)). In portable C, masks do the same. For `float` and `double`, `fsel` does it, and GCC emits it only with `-ffast-math`.
+
+If a branch must stay, set its condition early: put other instructions between the compare and the branch, and between `mtctr` or `mtlr` and the branch that uses it.
+
+Calls through pointers use `bctrl`, and every OS call is of this kind, because it goes through an interface pointer. The target is predicted from the last call at the same place. One call in a loop over 1000 elements is nothing; one per element is a cost. Use the calls that take arrays.
 
 ---
 
 ## Step 6: Memory
 
-For most programs this step matters more than the last two. On the e5500 a load takes 3 cycles from the L1 cache and 11 more from the L2 (e5500 manual, sections 5.1 and 10.4.3 `[Manual]`). The latency of main memory on the X5000 was not found in a document. For the PA6T its maker gives 24 cycles for the L2 and 100 to 120 for memory.
+For most programs this step matters more than the last two. On the e5500 a load takes 3 cycles from the L1 cache and 11 more from the L2. For the PA6T its maker gives 24 cycles for the L2 and 100 to 120 for memory. The latency of main memory on the X5000 was not found in a document.[^memory]
 
 ### Layout
 
 Work through memory in order, and in blocks that fit into the L1 data cache: 32 KB on all cores from the 604e to the e5500, 16 KB on the 603e, 64 KB on the PA6T. Fields that are used together belong into one line, 64 bytes on the X5000.
 
-### TLB misses
+### TLB Misses
 
 The e5500 has 512 entries for 4 KB pages, enough for 2 MB. A miss is not a hardware search as on the G3 and G4, but an exception that the kernel handles in software (see [MMU](mmu.md)). A walk through a large table with one access per page hits this case every time. Go through images by rows, and split large tables so that hot data lies together.
 
 ### Prefetch
 
-`dcbt` asks for a line before it is needed. On the e5500 it silently does nothing in these cases (manual, table 3-36 `[Manual]`):
+`dcbt`, in C `__builtin_prefetch(p)`, asks for a line before it is needed. The manual of the e5500 describes no automatic prefetch for data, so a sequential loop over uncached memory should gain from it. The core can have nine load misses open at the same time, in up to five different lines. The right distance depends on memory latency and must be measured on the board. `-fprefetch-loop-arrays` inserts the instruction for you, but uses blocks of 32 bytes unless `-mcpu=e500mc` is given: two prefetches per line on the X5000.
+
+On the e5500 `dcbt` silently does nothing in these cases:[^dcbt]
 
 - the address has **no entry in the data TLB**: a prefetch across a page border into a page not used lately is lost;
 - the page is cache-inhibited or guarded: useless for video memory;
 - a flush of the same line is still in progress.
 
-The core can have nine load misses open at the same time (section 5.1). The manual describes no automatic prefetch for data, so a sequential loop over uncached memory can gain from `dcbt` `[Inferred]`. The right distance depends on memory latency and must be measured on the board. `-fprefetch-loop-arrays` inserts it for you, but uses blocks of 32 bytes unless `-mcpu=e500mc` is given: two prefetches per line on the X5000. In C, `__builtin_prefetch(p)` is `dcbt`.
+### Writing Whole Lines
 
-### Writing whole lines
+A store that misses the cache makes the CPU read the line first, even if all of it will be overwritten. The e5500 collects stores to one line in a buffer and takes only the missing bytes from memory; when all 64 bytes are there, the line goes into the cache. Whether the read on the bus is then saved, the manual does not say.
 
-A store that misses the cache makes the CPU read the line first, even if all of it will be overwritten. The e5500 collects stores to one line in a buffer and takes only the missing bytes from memory; when all 64 bytes are there, the line goes into the cache (section 5.1). Whether the read on the bus is then saved, the manual does not say. `dcbz` avoids it: it creates a line of zeros in the cache. It is only correct for whole lines, with the line size asked from the system, and it raises an alignment exception on cache-inhibited memory. `IExec->CopyMem()` and `IUtility->ClearMem()` are the safe way to the same effect; what they use inside was not examined.
+`dcbz` avoids the read: it creates a line of zeros in the cache. It is only correct for whole lines, with the line size asked from the system, and it raises an alignment exception on cache-inhibited memory. `IExec->CopyMem()` and `IUtility->ClearMem()` are the safe way to the same effect; what they use inside was not examined.
 
-### Collisions of stores and loads
+### Collisions of Stores and Loads
 
 A load from an address with a store still in the queue has to wait. The usual source is a conversion between number formats, because PowerPC cores up to the e5500 in 32-bit mode have no move between general and floating-point registers. For `(float)i` with an `int`, GCC emits two stores (`stw`) to the stack and one 8-byte load (`lfd`) of both. The e5500 counts such events as "address collision" (events 47 and 55). Convert once outside the loop, or keep a `double` counter beside the integer one.
 
 ### Alignment
 
-An integer load inside one aligned 8-byte unit costs nothing extra on the e5500 if it is misaligned. Across the border it is split in two and is not pipelined (section 4.9.7). A floating-point access, `lmw` or `stmw` at an address that is not a multiple of 4 raises an exception. How OS 4 treats that is described in [Alignment](../01_hardware/powerpc_for_os4.md#alignment).
+An integer load inside one aligned 8-byte unit costs nothing extra on the e5500 if it is misaligned. Across the border it is split in two and is not pipelined. A floating-point access, `lmw` or `stmw` at an address that is not a multiple of 4 raises an exception. How OS 4 treats that is described in [Alignment](../01_hardware/powerpc_for_os4.md#alignment).
 
-### Instructions that look cheap
+### Instructions That Look Cheap
+
+These are short in a listing and long on the e5500:[^cheap]
 
 | Instruction | e5500 |
 |---|---|
@@ -256,15 +251,11 @@ An integer load inside one aligned 8-byte unit costs nothing extra on the e5500 
 | `sync` | waits for the bus; `lwsync` is enough between normal memory accesses, see [Memory Order](memory_model_and_atomics.md) |
 | `lswi`, `stswi` | not present: an exception, emulated by the kernel |
 
-`[Manual]` table 10-4, section 10.3.2 for the update forms; string instructions: [Exceptions and Privilege](exceptions_and_privilege.md#instructions-that-the-kernel-emulates).
-
 ---
 
 ## Complete Example: Time, Cycles, Instructions
 
 The program measures one function with the time base, then asks for cycles and instructions if the kernel has the resource. It marks its own task, so the work of other tasks is not counted. `IExec` is opened by the C startup code.
-
-It was run on four emulated systems `[Live]`: X5000 and Sam460ex (54.30) have no resource, the Classic system (53.70) is excluded by the test of the CPU family, and on the Pegasos II (54.30) the part with the counters ran.
 
 ```c
 #include <exec/exec.h>
@@ -403,7 +394,7 @@ int main(void)
 }
 ```
 
-The output on the X5000, without the times, which would be times of the emulator:
+The output on the X5000 with exec 54.30, without the times, which would be times of the emulator:
 
 ```text
 time base 25000000 Hz, one tick = 80 core cycles
@@ -411,7 +402,7 @@ best of 9: ... ticks, ... ns
 no usable performance monitor
 ```
 
-On the Pegasos II the last line was `0 cycles, 0 instructions, 0.00 per cycle`. The calls all returned, but QEMU does not count: this run shows that the sequence is accepted, not that it measures.
+On an emulated Pegasos II the resource exists, all calls return, and the last line is `0 cycles, 0 instructions, 0.00 per cycle`. QEMU does not count. That run shows that the sequence is accepted, not that it measures.[^example]
 
 A counted range also contains the end of one `MonitorControlTags()` call and the start of the next, and two changes of mode. Count a range of at least some ten thousand cycles, or subtract the result of an empty range.
 
@@ -419,7 +410,7 @@ A counted range also contains the end of one `MonitorControlTags()` call and the
 
 ## What Emulation Cannot Show
 
-An emulator translates PowerPC code into code of the host. What it gives:
+An emulator translates PowerPC code into code of the host. It keeps the results and loses everything that makes up the time:
 
 | Question | Emulator | Reason |
 |---|---|---|
@@ -430,7 +421,7 @@ An emulator translates PowerPC code into code of the host. What it gives:
 | Which of two variants is faster? | **no, may be reversed** | a cheap instruction on the e5500 can be an expensive sequence on the host, `fmadd` for example |
 | Time base | runs, 25 MHz | it follows the clock of the host, whatever the code did meanwhile |
 
-An example from the test system: the alternate time base must run at the core clock, 80 times faster than the time base. In the emulator both counters gave almost the same value `[Live]`. A program that computes "cycles" from it gets a number that is wrong by a factor of 80 and looks plausible.
+The alternate time base shows how convincing a wrong number can be. It must run at the core clock, 80 times faster than the time base. In the emulator both counters gave almost the same value. A program that computes "cycles" from it gets a number that is wrong by a factor of 80 and looks plausible.[^timebase]
 
 ---
 
@@ -450,15 +441,13 @@ An example from the test system: the alternate time base must run at the core cl
 | Everything slower after a debugging session on an X5000 | possibly `SetBreakpoint()`, see step 2 | restart |
 | Unrolling brings nothing | the chain is still there | separate accumulators, step 4 |
 
-### What a 68k programmer will get wrong
+### What a 68k Programmer Will Get Wrong
 
 Counting the cycles of single instructions and adding them up does not work here. The time of an instruction depends on its neighbors. Self-modifying code, unrolling to save every branch, and shifts instead of multiplications were good on a 68000; on an e5500 a multiplication by a variable takes 4 cycles in the background, and a predicted branch is almost free.
 
-### What is not known
+### What Is Not Known
 
-- Memory latency and bandwidth of the X5000, X1000 and Sam boards under OS 4. Nothing was measured on hardware.
-- Whether the counters of `performancemonitor.resource` 54.1 work on a real X5000. The code was read, not run. On the emulated Pegasos II the calls ran, but the emulated counters stand still.
-- The effect of `-mtune` in real programs on these machines.
+Memory latency and bandwidth of the X5000, X1000 and Sam boards under OS 4, and the effect of `-mtune` in real programs, need somebody with the hardware. So does the question whether the counters of `performancemonitor.resource` 54.1 work on a real X5000; its code was read, not run.
 
 ---
 
@@ -479,3 +468,20 @@ Counting the cycles of single instructions and adding them up does not work here
 - [Caches and DMA](caches_and_dma.md) — cache instructions and coherency
 - [Memory Order and Atomic Operations](memory_model_and_atomics.md) — barriers and their cost in design
 - [Cross Compiling](../12_toolchain/cross_compiling.md) — the compiler used here
+
+[^opening]: Latencies: e5500 Core Reference Manual, chapter 10, and AN2203; the cycles per addition and the possible gains follow from them.
+[^timebase]: The time base of the X5000 was read on the emulated machine, see [Interrupts and Timers](../01_hardware/interrupts_and_timers.md#time-base). Alternate time base: e5500 manual, section 2.8.6; a user program read it under exec 54.30.
+[^where]: Version strings of the stock kernels. `OpenResource()` returned NULL with exec 54.30 on the emulated X5000 and Sam460ex, and a resource on the emulated Pegasos II (54.30) and Classic system (53.70); with 54.57 the start-up log and the resource list of the X5000 contain the module. The resource contains code for the PA6T, but the kernel of the X1000 does not contain the resource.
+[^iface]: `GetInterface()` tried with 53.70 on Classic and 54.30 on the Pegasos II; the code read in the X5000 debug kernel 54.57, `0x0101C184` to `0x0101C1CC`.
+[^items]: `performancemonitor.doc/-items-`; X5000 debug kernel 54.57, tables written at `0x0101CA54` and `0x0101CC50`. The table for other CPUs that the same function builds has the same four items; the AmigaOne kernel has a copy of it, but variants for single CPUs were not all followed. `CounterMatch()` answered 0xF, all four counters, for these items and 0 for the other 18, on the emulated Classic system (53.70 and 54.57) and Pegasos II (54.30). Limit of two instructions and the event numbers below: e5500 manual, chapter 10 and table 9-47.
+[^rules]: Modes and freezing: `performancemonitor.doc`, for the freezing `MonitorControl`.
+[^countercontrol]: X5000 debug kernel 54.57, `0x0101DA58`; the function that sets the event is at `0x0101CBC0`. FC: e5500 manual, table 2-53. Resource 52.1 has the same missing check: with 54.30 on the Pegasos II and 53.70 on Classic the function returned TRUE for `PMCI_L2DCacheMiss`.
+[^counterget]: Classic debug kernels 53.70 and 54.57; the crash happened with 53.70 at the `mfspr` from SPR 937. MPC750 user's manual, section 2.1.2; 604e user's manual, section 2.1.2.5.3.
+[^breakpoint]: X5000 debug kernel 54.57, `0x0101C880` and `0x0101C884`; BUCSR: e5500 manual, section 2.11.
+[^options]: Assembly of GCC 11.5.0 (adtools) for 17 small functions. "Runs on" follows from the instructions that appeared.
+[^chains]: Latencies: [Cores Compared](cores_compared.md#latencies). The accumulators, the numbers for 28 cycles and the picture are calculated from them, not measured. The integer operations at the end of this step: e5500 manual, chapter 10.
+[^branches]: e5500 manual, sections 10.3 and 10.4.1.2; early conditions: section 10.6. `isel`: manuals of the e5500 and the e500v2; the assembler rejects it for the 60x, 7xx and 74xx.
+[^memory]: e5500 manual, sections 5.1 and 10.4.3; PA6T: P.A. Semi, Hot Chips 18.
+[^dcbt]: e5500 manual, table 3-36; nine open misses and the collecting of stores: section 5.1; misaligned accesses: section 4.9.7. That a loop gains is our conclusion.
+[^cheap]: e5500 manual, table 10-4, and section 10.3.2 for the update forms; string instructions: [Exceptions and Privilege](exceptions_and_privilege.md#instructions-that-the-kernel-emulates).
+[^example]: Run on four emulated systems. X5000 and Sam460ex (54.30) have no resource, the Classic system (53.70) is excluded by the test of the CPU family, and on the Pegasos II (54.30) the part with the counters ran.

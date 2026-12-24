@@ -1,15 +1,14 @@
 [← Home](../README.md) · [Toolchain](README.md)
 
-# Building Projects — Makefile, Version String, Stack, Icon, Archive
+# Building Projects — From a Program That Compiles to One You Can Ship
 
-> **Type**: guide
+<!-- type: guide -->
+
 > **Applies to**: SDK 54.25, GCC 11.5.0 in the Docker image, GNU make or CMake; checked on AmigaOS 4.1 FE (dos 53.158, icon.library 53.16), emulated X5000
-
-## Overview
 
 A program that compiles is not yet something a user can install. The `Version` command finds nothing in it. Started from Workbench it has no icon, and `main()` receives `argc` 0. It needs a newer `newlib.library` than the user has, and says so only after the download. None of this produces a compiler message.
 
-AmigaOS has no manifest file and no package manager in which a developer declares such things. The declarations are small conventions: two strings inside the program, a second file with the ending `.info`, and an LhA archive with a certain directory layout. This guide builds a project that has all of them, from one makefile, with a check that stops a release that would not start on 4.1 FE.
+AmigaOS has no manifest file and no package manager in which a developer declares such things. The declarations are small conventions: two strings inside the program, a second file with the ending `.info`, and an LhA archive with a certain directory layout. The project below has all of them, from one makefile, with a check that stops a release that would not start on 4.1 FE.
 
 ---
 
@@ -68,9 +67,7 @@ int main(int argc, char **argv)
 }
 ```
 
-Three details carry the conventions:
-
-**The version string.** `$VER:`, a space, the name, a space, `version.revision`, a space, the date as `(day.month.year)`. In the guest `[Live]`:
+The **version string** has a fixed form: `$VER:`, a space, the name, a space, `version.revision`, a space, the date as `(day.month.year)`. Then the `Version` command finds it:
 
 ```text
 > version file RAM:hello
@@ -81,9 +78,9 @@ hello 1.2 (23/12/2026)
 
 Version and revision are two whole numbers, not a decimal fraction: 1.10 is newer than 1.9.
 
-**`__attribute__((used))`.** No code refers to the string. GCC drops unused `static` data when it optimizes: built with `-O1` and without the attribute, the test program did not contain `$VER:` `[RE]`.
+No code refers to the string, and that is why it carries **`__attribute__((used))`**. GCC drops unused `static` data when it optimizes. Built with `-O1` and without the attribute, the program no longer contained `$VER:`.
 
-**`$STACK:`.** The number is a minimum in bytes. It is one of several requests, of which the largest wins. In this test the program got 8,388,600 bytes, because the system preferences ask for more than the cookie; on another system it got 102,392 `[Live]`. DOS remembers the cookie of a file, and a rebuilt program with the same name can run with the old value for a while: [ELF Executables](../04_executables/elf_executables.md). Test the stack need with the smallest configuration, not with your own.
+The number after **`$STACK:`** is a minimum in bytes. It is one of several requests, of which the largest wins. On one system this program got 8,388,600 bytes, because the preferences there ask for more than the cookie; on another it got 102,392. So test the stack need with the smallest configuration, not with your own.[^program] DOS remembers the cookie of a file, and a rebuilt program with the same name can run with the old value for a while: [ELF Executables](../04_executables/elf_executables.md#5-the-cookie-of-the-previous-program).
 
 ## Step 3: The Makefile
 
@@ -163,7 +160,7 @@ Reasons for the less obvious lines:
 
 ### Native Make
 
-The SDK has two builds of GNU make 3.81 `[SDK]` (`Documentation/Tools/Make/README.AmigaOS`): `make` runs commands in the AmigaDOS shell, `gmake` in a Unix-like shell (abc-shell). The makefile above uses `mkdir -p`, `cp` and `rm -rf` and is written for `gmake`. This was not tested on the Amiga.
+The SDK has two builds of GNU make 3.81: `make` runs commands in the AmigaDOS shell, `gmake` in a Unix-like shell (abc-shell). The makefile above uses `mkdir -p`, `cp` and `rm -rf`, so it needs `gmake`. We have not tried it on the Amiga.[^make]
 
 ## Step 4: Check the Required newlib Version
 
@@ -239,7 +236,7 @@ int main(int argc, char **argv)
 }
 ```
 
-Link it with `-lauto`. The result in the guest, read back with `GetDiskObject()` `[Live]`:
+Link it with `-lauto`. Read back with `GetDiskObject()`, the result is:[^icon]
 
 ```text
 RAM:hello.info written
@@ -248,15 +245,13 @@ tt (CX_PRIORITY=0)
 tt PUBSCREEN=Workbench
 ```
 
-- `-2147483648` is `NO_ICON_POSITION`: Workbench chooses the place. A developer's icon with fixed coordinates lands on top of others on the user's disk.
-- A tool type in parentheses is switched off by convention, and shows the user that the option exists.
-- `ICONA_ErrorCode` is a pointer to a 32-bit variable and gets a DOS error code.
+`-2147483648` is `NO_ICON_POSITION`: Workbench chooses the place. A developer's icon with fixed coordinates lands on top of others on the user's disk. A tool type in parentheses is switched off by convention, and shows the user that the option exists. `ICONA_ErrorCode` is a pointer to a 32-bit variable and gets a DOS error code.
 
 Your program reads the tool types of its own icon with `GetDiskObject()` and `FindToolType()`, using `WBStartup->sm_ArgList[0]`. Icon formats and scaling are described in [Menus, Requesters and Icons](../08_gui/menus_requesters_icons.md).
 
 ## Step 6: The Archive
 
-Software for AmigaOS is distributed as an `.lha` archive with **one** directory at the top, so that unpacking does not scatter files over the user's directory. LhA 2.15 on the reference system unpacked the archive from the container's `lha`, kept the time stamps and set the `rwed` bits `[Live]`:
+Software for AmigaOS is distributed as an `.lha` archive with **one** directory at the top, so that unpacking does not scatter files over the user's directory. The archive may be made on another system. LhA 2.15 on the Amiga unpacks what the container's `lha` packed, keeps the time stamps and sets the `rwed` bits:[^lha]
 
 ```text
 > lha -q x RAM:h.lha RAM:u/
@@ -266,7 +261,7 @@ hello                         68232 ----rwed Today     06:48:56
 README                           10 ----rwed Today     06:48:56
 ```
 
-In the test the target directory existed and was written with a `/` at the end.
+In this test the target directory existed and was written with a `/` at the end.
 
 What belongs in it:
 
@@ -278,9 +273,9 @@ What belongs in it:
 | `Catalogs/<language>/<name>.catalog` | translations, made with `CatComp` or `flexcat` |
 | libraries that are not part of the system | with their own version string; never replace a newer one |
 
-The archives of [OS4Depot](https://os4depot.net/) need an additional description file. Its format was not checked here.
+The archives of [OS4Depot](https://os4depot.net/) need an additional description file. We did not check its format.
 
-For a package with several components, `Utilities/Installer` exists on the reference system. Its script language is not described in the SDK, where only an example script was found (`Examples/AHI`). For one program, a directory that the user can drag is enough.
+A package with several components can use `Utilities/Installer`, which the system disk carries. Its script language is not described in the SDK, where we found only an example script (`Examples/AHI`). For one program, a directory that the user can drag is enough.
 
 ---
 
@@ -309,13 +304,13 @@ os4 cmake -B build -DCMAKE_TOOLCHAIN_FILE=os4.cmake -DCMAKE_BUILD_TYPE=Release
 os4 cmake --build build
 ```
 
-This was tested with CMake in the container, one C and one C++ file: compiler detection and linking worked, and `find_package(ZLIB)` found `local/newlib/lib/libz.a`, version 1.3.2. The root paths are what keeps CMake from finding the Linux libraries of the container. `Generic` means "no operating system", so a project that tests for `UNIX` or `AMIGA` needs help: set the variable `AMIGA` in the toolchain file if its scripts use it.
+In a project with one C and one C++ file, compiler detection and linking worked, and `find_package(ZLIB)` found `local/newlib/lib/libz.a`, version 1.3.2. The root paths are what keeps CMake from finding the Linux libraries of the container. `Generic` means "no operating system", so a project that tests for `UNIX` or `AMIGA` needs help: set the variable `AMIGA` in the toolchain file if its scripts use it.
 
 ---
 
 ## BumpRev
 
-The SDK's own tool for version numbers is `BumpRev` `[SDK]` (`Documentation/Tools/BumpRev/BumpRev.doc`). `bumprev 1 hello` increments the revision in `hello_rev.rev` and writes `hello_rev.h`, with the same data for assembly language in `hello_rev.i` and `hello_rev.s`. The macros of the C header:
+The SDK's own tool for version numbers is `BumpRev`. `bumprev 1 hello` increments the revision in `hello_rev.rev` and writes `hello_rev.h`, with the same data for assembly language in `hello_rev.i` and `hello_rev.s`. The C header defines these macros:[^bumprev]
 
 | Macro | Content |
 |---|---|
@@ -331,19 +326,15 @@ It is an Amiga program and not in the container. The makefile variables above re
 
 ## Porting Software With configure
 
-`CC` and the other variables are preset in the container, but `configure` also needs to know that it is cross compiling. Without `--host` it stopped with `cannot run C compiled programs. If you meant to cross compile, use '--host'` `[RE]`. With it, a small script made by autoconf ran to the end:
+`CC` and the other variables are preset in the container, but `configure` also needs to know that it is cross compiling. Without `--host` it stops with `cannot run C compiled programs. If you meant to cross compile, use '--host'`. With it, a small script made by autoconf ran to the end:
 
 ```sh
 os4 sh -c './configure --host=ppc-amigaos --prefix=/work/out && make'
 ```
 
-What needs attention afterwards:
+**A function that `configure` finds can be missing at run time.** The test for `strtoimax()` answers `yes`, because the stub links; the program then demands newlib.library 53.73. Set `ac_cv_func_strtoimax=no` or check the result as in Step 4. Tests that must run a program are skipped, and the script guesses, so give it known answers as `ac_cv_...` variables.
 
-- **A function that `configure` finds can be missing at run time.** The test for `strtoimax()` answered `yes`, because the stub links; the program then demands newlib.library 53.73. Set `ac_cv_func_strtoimax=no` or check the result as in Step 4;
-- tests that must run a program are skipped, and the script guesses. Give known answers as `ac_cv_...` variables;
-- old `config.sub` files may not know the system name;
-- file names: add `-lunix`, or change the program;
-- `configure` found no `fork()` in newlib, and there is no replacement of equal meaning.
+Other things to look at: old `config.sub` files may not know the system name. File names in Unix form need `-lunix`, or a change in the program. And `configure` finds no `fork()` in newlib, for which there is no replacement of equal meaning.
 
 ---
 
@@ -374,3 +365,9 @@ What needs attention afterwards:
 - [ELF Executables](../04_executables/elf_executables.md): `$STACK:` in detail
 - [Menus, Requesters and Icons](../08_gui/menus_requesters_icons.md)
 - [Shell and Scripts](../05_dos/shell_and_scripts.md)
+
+[^program]: Built in the container and run on the emulated X5000; the second system had other preferences. The missing string was looked for in the finished file.
+[^make]: `Documentation/Tools/Make/README.AmigaOS` in the SDK.
+[^icon]: Created and read on the emulated X5000 with icon.library 53.16.
+[^lha]: Tried on the emulated X5000.
+[^bumprev]: `Documentation/Tools/BumpRev/BumpRev.doc` in the SDK.

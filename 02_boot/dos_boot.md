@@ -1,11 +1,10 @@
 [← Home](../README.md) · [Boot Sequence](README.md)
 
-# The DOS Boot
+# The DOS Boot — How a Disk Becomes `SYS:`
 
-> **Type**: concept
+<!-- type: concept -->
+
 > **Applies to**: AmigaOS 4.1 FE on the AmigaOne X5000 (dos 53.158, strap 53.4, mounter.library 53.19, bootmenu 53.12, Startup-Sequence 53.11)
-
-## Overview
 
 The Kickstart contains a file `diskboot.config` with fifteen disk drivers. The driver of the X5000's own SATA ports is not among them, and neither is the USB disk driver. The resident `diskboot` reads the list, finds no driver on this board, and returns zero. The machine boots from its SATA disk all the same.
 
@@ -13,9 +12,7 @@ The reason is that two generations of boot code live side by side. The older one
 
 On 3.x, a hard disk controller brought its driver in its own ROM, configured by the autoconfig system, and that ROM code added the boot nodes. PCI cards for PCs and on-chip controllers have no Amiga ROM. Something else had to connect "a driver exists" with "a volume can be booted", first by a list in the Kickstart, later by an announcement.
 
-After that point the classic machinery takes over, nearly unchanged: a list of boot nodes sorted by priority, `strap`, dos.library, `S:Startup-Sequence`, `LoadWB`. This article follows the path from the driver to the Workbench. The preceding residents are listed in [Resident Modules](resident_modules.md).
-
-The observations come from an emulated X5000 with one SATA disk that has two SFS (Smart File System) partitions, `ADH0` and `ADH1` `[Live]`.
+After that point the classic machinery takes over, nearly unchanged: a list of boot nodes sorted by priority, `strap`, dos.library, `S:Startup-Sequence`, `LoadWB`.[^setup]
 
 ## From the Driver to the Boot Node
 
@@ -35,7 +32,7 @@ sequenceDiagram
     P-->>E: launch code returns
 ```
 
-The log lines behind the diagram `[Live]`:
+The same steps in the boot log:
 
 ```text
 unit 0 announced
@@ -47,16 +44,13 @@ dev_open(unitNumber=0) [Mounter Task]
 launch_dev() exit
 ```
 
-Two properties of `AnnounceDevice()` make this work `[AutoDoc]`:
+Two properties of `AnnounceDevice()` make this work. First, it can be called before dos.library exists. In that case the partitions become boot nodes through expansion.library; later they are mounted at once. Second, it does not block, because the mounter works in its own task.
 
-- **It works before dos.library exists.** In that case the partitions become boot nodes through expansion.library. Later they are mounted at once.
-- **It does not block.** The mounter works in its own task. A driver that supplies boot disks must therefore wait until the mounter is done, or `strap` may look at an empty list. The tag `MNTA_AnnounceCompletedHook` exists for that. The mounter has no timeout of its own; the driver must implement one.
-
-In the log, the init code of `p5020sata.device` returns only after both boot nodes exist. That fits the documented protocol `[Inferred]`.
+The second property is also a trap. A driver that supplies boot disks must wait until the mounter is done, or `strap` may look at an empty list. The tag `MNTA_AnnounceCompletedHook` exists for that. The mounter has no timeout of its own; the driver must implement one. `p5020sata.device` seems to follow this protocol, since its init code returns only after both boot nodes exist.[^announce]
 
 The mounter understands four layouts: GPT (GUID partition table), MBR (master boot record), RDB, and media without partitions. Only the Rigid Disk Block (RDB) carries Amiga boot priorities.
 
-### Three Finders
+### Three Finders, One List
 
 Both generations fill the same list. Nothing after it knows how a node got there:
 
@@ -77,9 +71,9 @@ flowchart LR
     ST --> DOS["dos.library"]
 ```
 
-*Numbers are resident priorities. The X5000 contains both paths, but `diskboot` finds none of its drivers there. Emulated machines `[Live]`; calls of `massstorage.usbfd` 53.83 and `mediaboot` 53.19 `[RE]`.*
+*Numbers are resident priorities. The X5000 contains both paths, but `diskboot` finds none of its drivers there.*[^finders]
 
-`mediaboot` has no arrow to the list. Its code opens and closes each unit and adds no node itself `[RE]`. The drivers probably announce their disks at that moment `[Inferred]`; the path was not observed.
+`mediaboot` has no arrow to the list. Its code opens and closes each unit and adds no node itself. The drivers probably announce their disks at that moment, but we have not seen that path in use.
 
 | Resident | Priority | Method | On the observed X5000 |
 |---|---|---|---|
@@ -89,7 +83,7 @@ flowchart LR
 
 A line in `diskboot.config` has the form `device units flags`, for example `sii3114ide.device 16 3`. Flag 1 means hard disks, 2 optical drives, 3 both. Values from 4 up include logical units. The file is a data module of the Kickstart, so a change needs a reboot. For an older PCI controller, both the driver and `diskboot.config` must be in the kicklayout. See [Kicklayout and Loader](kicklayout_and_loader.md).
 
-USB disks go the announcement way too. They need time, since the bus has to be enumerated. The resident `USB boot point delay` at −49 exists for that. Its file contains the message `Boot delay timed out before USB bus was enumerated`, so it waits for the enumeration, with a time limit `[RE]`.
+USB disks go the announcement way too, but they need time, since the bus has to be enumerated. The resident `USB boot point delay` at −49 exists for that. Its file contains the message `Boot delay timed out before USB bus was enumerated`, so it waits for the enumeration, with a time limit.
 
 ## The Boot Node
 
@@ -104,23 +98,21 @@ struct BootNode
 };
 ```
 
-`bn_Node.ln_Pri` is the boot priority of the partition. `bn_Node.ln_Name` does not hold a name. It holds the pointer to a `ConfigDev`, the description of an expansion board. The autodoc of `AddBootNode()` names the priorities +5 for the floppy, 0 for hard disks, −5 for a network disk and **−128 for "do not boot"**, and it says that a node without a `ConfigDev` is not bootable `[AutoDoc]`.
+`bn_Node.ln_Pri` is the boot priority of the partition. `bn_Node.ln_Name` does not hold a name. It holds the pointer to a `ConfigDev`, the description of an expansion board. The autodoc of `AddBootNode()` names the priorities +5 for the floppy, 0 for hard disks, −5 for a network disk and **−128 for "do not boot"**, and it says that a node without a `ConfigDev` is not bootable.
 
-A PCI or on-chip controller has no `ConfigDev`. `strap` 53.4 contains the solution: it accepts the value 1 in place of the pointer. Such a node has no boot code of its own, and `strap` starts dos.library directly for it `[RE]`.
+A PCI or on-chip controller has no `ConfigDev`. `strap` 53.4 contains the solution: it accepts the value 1 in place of the pointer. Such a node has no boot code of its own, and `strap` starts dos.library directly for it.[^node]
 
-## bootmenu
+## bootmenu Asks Before the Disk Is Chosen
 
-At priority −50 the resident `bootmenu` asks for user input. It must run after the USB stack, because there is no other keyboard, and before `strap`.
+At priority −50 the resident `bootmenu` asks for user input. It must run after the USB stack, because there is no other keyboard, and before `strap`. Both mouse buttons or the Help key open the menu; ScrollLock acts as Help on a PC keyboard. Ctrl or the middle mouse button skip the Startup-Sequence without a menu.
 
-- Both mouse buttons or the Help key open the menu. ScrollLock acts as Help on a PC keyboard.
-- Ctrl or the middle mouse button skip the Startup-Sequence without a menu.
-- Otherwise it waits 5 ticks and continues `[Live]`. Classic waited 5 as well, the emulated Sam460ex 65 and the emulated Pegasos II 100. The firmware variable `bootmenu_waitticks` extends the time to 25, 50 or 100 ticks for slow USB devices.
+Without a key press the resident waits 5 ticks and continues. If your USB keyboard or mouse is too slow for that, the firmware variable `bootmenu_waitticks` extends the time to 25, 50 or 100 ticks.[^wait]
 
-This resident also applies the **preferred boot device**. Two sources can name it: a kicklayout module `BootDevice`, or the firmware variable `os4_bootdevice`, which amigaboot turns into such a module. Without either the log says `No preferred BootDevice specified`, and the priority decides `[Live]`.
+`bootmenu` also applies the **preferred boot device**. Two sources can name it: a kicklayout module `BootDevice`, or the firmware variable `os4_bootdevice`, which amigaboot turns into such a module. Without either the log says `No preferred BootDevice specified`, and the priority decides.
 
-## strap
+## strap Walks the List
 
-The name is short for bootstrap. For each node in the list, 53.4 does the following `[RE]`:
+The name is short for bootstrap. For each node in the list, 53.4 does the following:
 
 ```mermaid
 flowchart TD
@@ -143,21 +135,23 @@ flowchart TD
     H --> I["InitResident:<br/>does not return on success"]
 ```
 
-**Boot blocks come first.** If the environment vector of a node has more than 18 entries and `de_BootSectors` is not 0, `strap` treats the partition as a boot block device. It opens the driver, reads the blocks and checks for `BOOT` or `DOS` and for the checksum. An invalid block means "next node", not "start dos.library". This holds for a hard disk partition as well as for a floppy. Partitions that are meant to start dos.library directly need 0 there.
+**Boot blocks come first.** If the environment vector of a node (`DosEnvec`) has more than 18 entries and `de_BootSectors` is not 0, `strap` treats the partition as a boot block device. It opens the driver, reads the blocks and checks for `BOOT` or `DOS` and for the checksum. An invalid block means "next node", not "start dos.library". This holds for a hard disk partition as well as for a floppy. Partitions that are meant to start dos.library directly need 0 there.
 
-Read the first step in the disassembly together with a strange line in the log: `Skipping non-boot node 0x6FFA83E2 (type = 111)`. No driver added such a node. The address is expansion.library's base plus 0x4A, which is the offset of `MountList` in `struct ExpansionBase` (74). So `strap` starts its walk **at the list header itself** and treats it as the first node. The "type" 111 is 0x6F, the first byte of the pointer in `lh_TailPred`. The check for `NT_BOOTNODE` (16) rejects it. The line is harmless `[Inferred]`, from the address arithmetic and the live values. The logs of other machines agree: the Pegasos II and Sam460ex print the same address, and Classic, whose heap ends at 0x3FFFFFFF, prints `0x3FFA83E2 (type = 63)`, which is 0x3F `[Live]`.
-
-Moving the node to the head of the list is the hand-over protocol. dos.library takes the first node of `MountList` as the boot device: `Bootnode from expansion->mountlist is device name "ADH0"` `[Live]`.
+Moving the node to the head of the list is the hand-over protocol. dos.library takes the first node of `MountList` as the boot device: `Bootnode from expansion->mountlist is device name "ADH0"`.
 
 If no node works, `strap` prints `No boot device found!` and shows the picture that asks for a disk. The strings also name `trackdisk.device` and `a1floppy.device`: that part of the file serves machines with a floppy drive.
 
+### The Log Line `Skipping non-boot node` Is Harmless
+
+A boot log of the X5000 contains the line `Skipping non-boot node 0x6FFA83E2 (type = 111)`. No driver added such a node. The address is expansion.library's base plus 0x4A, which is the offset of `MountList` in `struct ExpansionBase` (74). So `strap` starts its walk **at the list header itself** and treats it as the first node. The "type" 111 is 0x6F, the first byte of the pointer in `lh_TailPred`, and the check for `NT_BOOTNODE` (16) rejects it.
+
+The logs of other machines agree with this explanation. The Pegasos II and Sam460ex print the same address, and Classic, whose heap ends at 0x3FFFFFFF, prints `0x3FFA83E2 (type = 63)`, which is 0x3F. So the line is harmless, by our reading, and you can ignore it.[^header]
+
 ### On Other Machines
 
-Everything from `strap` on looks the same in the logs of the emulated Pegasos II, Sam460ex and Classic `[Live]`. Three differences come before it:
+From `strap` on, the emulated Pegasos II, Sam460ex and Classic behave alike. What comes before differs. The Pegasos II and Sam460ex systems have no `mounter.library` in the Kickstart; their nodes appear while `diskboot` runs, which opens the PCI and on-board disk drivers in its list: the older way. Their CD drive was in the list with priority 10 and was skipped as a non-boot node; the disk with priority 5 was chosen.
 
-- **Who adds the nodes.** The Pegasos II and Sam460ex systems have no `mounter.library` in the Kickstart. The nodes appear while `diskboot` runs, which opens the PCI and on-board disk drivers in its list: the older way.
-- **Optical drives.** Their CD drive was in the list with priority 10 and was skipped as a non-boot node; the disk with priority 5 was chosen.
-- **Boot blocks.** On Classic, `strap` first treated `DF0` as a boot block device and started the 68k `trackdisk.device` for it, then went on to `DH1`.
+On Classic, `strap` first treated `DF0` as a boot block device and started the 68k `trackdisk.device` for it, then went on to `DH1`.
 
 ## dos.library Starts
 
@@ -168,8 +162,8 @@ Everything from `strap` on looks the same in the logs of the emulated Pegasos II
 3. It adds the process `Initial CLI`.
 4. `exec.task` removes itself: `BootCli process started, initial doslib create task now ending`. dos 54.x words it differently: `"Initial CLI" process started, doslib creation task now ending.`
 5. `Initial CLI` starts the file system of the boot partition, here the process `ADH0/SmartFilesystem 1.293`, and the handlers for `CON:` and `RAW:`.
-6. It runs the residents of the AFTERDOS pass `[AutoDoc]`. One of them is `ramlib`; from then on, `OpenLibrary()` can load from `LIBS:`.
-7. It creates the basic assigns and runs the Startup-Sequence. Before the first line of the script, `ENVARC:` is `SYS:Prefs/Env-Archive`, and `LOCALE:` and `CLASSES:` exist `[RE]`.
+6. It runs the residents of the AFTERDOS pass. One of them is `ramlib`; from then on, `OpenLibrary()` can load from `LIBS:`.
+7. It creates the basic assigns and runs the Startup-Sequence. Before the first line of the script, `ENVARC:` is `SYS:Prefs/Env-Archive`, and `LOCALE:` and `CLASSES:` exist.
 
 ```mermaid
 flowchart TB
@@ -191,9 +185,9 @@ flowchart TB
     C1 -.->|"script file"| B4
 ```
 
-*Who does what. Each box group is one task or process, thick is the hand-over. X5000, dos 53.158, emulated `[Live]`; AFTERDOS pass `[AutoDoc]`, assigns `[RE]`.*
+*Each box group is one task or process; the thick arrow is the hand-over.*[^dosstart]
 
-Step 5 explains an old rule in new clothes. The file system of the boot partition must be in the Kickstart, because it is needed before anything can be read. `FFS`, `NGFS` and the CD file system are there. `SFS` is there on the examined volume because Enhancer Software was installed; the Kickstart of the X5000 disc does not have it, the ones for the Pegasos II, Sam460ex and Classic do `[RE]`. The FAT and NTFS file systems are installed in `L:`, so a partition of that type cannot be the boot volume of a stock system.
+Step 5 explains an old rule in new clothes. The file system of the boot partition must be in the Kickstart, because it is needed before anything can be read. `FFS`, `NGFS` and the CD file system are there. `SFS` is there on the examined volume because Enhancer Software was installed; the Kickstart of the X5000 disc does not have it, the ones for the Pegasos II, Sam460ex and Classic do. The FAT and NTFS file systems are installed in `L:`, so a partition of that type cannot be the boot volume of a stock system.
 
 ## Startup-Sequence to Workbench
 
@@ -207,6 +201,8 @@ The script `S:Startup-Sequence` 53.11, in five blocks:
 | devices | `USBCtrl START`, `Mount DEVS:DOSDrivers/...` | the full USB stack, additional volumes |
 | user level | `ConClip`, `RexxMast`, `S:User-Startup`, `S:Network-Startup`, `LoadWB`, `EndCLI` | Workbench |
 
+Near the end it calls two scripts of yours:
+
 ```sh
 If EXISTS S:User-Startup
   Execute S:User-Startup
@@ -216,13 +212,13 @@ If EXISTS S:Network-Startup
 EndIf
 ```
 
-The two hooks differ. `User-Startup` runs **in the foreground**: a command there that waits stops the boot before the Workbench. `Network-Startup` runs in the background, so nothing after it can assume that the network is up.
+The two hooks differ. `User-Startup` runs **in the foreground**: a command there that waits stops the boot before the Workbench. `Network-Startup` runs in the background, so nothing after it can assume that the network is up. Network and Workbench are a race: with dos 53.158 `Workbench` appeared in the log before three of the four TCP/IP processes, with dos 54.112 after all of them.[^race]
 
-In the log, the tasks appear in this order: `IPrefs`, the USB stack process, `Mounter Companion Process`, `ConClip`, `RexxMaster`, `TCP/IP Log`, `Workbench`, then the other three TCP/IP processes `[Live]`. Network and Workbench are a race: both run beside the script, and with dos 54.112 all four TCP/IP processes appeared before `Workbench` `[Live]`. `LoadWB` starts the Workbench process and returns. The Workbench then starts the programs in the list of the `WBStartup` preferences. It opens the drawer `SYS:WBStartup` only if that list cannot be read `[RE]` workbench.library 53.53 and 53.62. Details: [From Startup to Workbench](startup_to_workbench.md).
+`LoadWB` starts the Workbench process and returns. The Workbench then starts the programs in the list of the `WBStartup` preferences. It opens the drawer `SYS:WBStartup` only if that list cannot be read. Every step is described in [From Startup to Workbench](startup_to_workbench.md).
 
 ## Example: Show the Mounted Partitions and Their Boot Priority
 
-After the boot, boot nodes are not a reliable source: dos.library has consumed them. In the running guest `MountList` held a single leftover node, for `ADH1`, with its type cleared `[Live]`. dos.library still knows the environment vector of each partition, which includes the boot priority. `GetDiskFileSystemData()` returns it without walking the DOS list by hand `[AutoDoc]`.
+After the boot, boot nodes are not a reliable source: dos.library has consumed them. In the observed system `MountList` held a single leftover node, for `ADH1`, with its type cleared. dos.library still knows the environment vector of each partition, which includes the boot priority. `GetDiskFileSystemData()` returns it without walking the DOS list by hand.
 
 ```c
 #include <dos/dos.h>
@@ -254,7 +250,7 @@ int main(void)
 }
 ```
 
-Output in the emulated X5000, shortened `[Live]`:
+Output on the emulated X5000, shortened:
 
 ```text
 ADH0:    p5020sata.device unit 0, boot priority 0
@@ -278,45 +274,29 @@ Only the first two lines took part in the boot. The others were mounted later fr
 
 ## Pitfalls
 
-### 1. A boot disk driver that returns too early
+### A Boot Disk Driver That Returns Too Early
 
-**Wrong**: call `AnnounceDevice()` in the init code and return.
+The driver calls `AnnounceDevice()` in its init code and returns. The call only sends a message, so `strap` can run before the mounter has read the partition table, and the machine shows the insert-disk picture. It would work on some boots, which makes such an error hard to find. Pass `MNTA_AnnounceCompletedHook` and wait for it, with a timeout, since a disk without a readable partition table must not stop the boot. This follows from the autodoc; we have not provoked the failure.
 
-**Why**: the call only sends a message. `strap` can run before the mounter has read the partition table, and the machine shows the insert-disk picture. It works on some boots, which makes the error hard to find.
-
-**Right**: pass `MNTA_AnnounceCompletedHook` and wait for it, with a timeout. A disk without a readable partition table must not stop the boot. The pitfall follows from the autodoc `[AutoDoc]`; the failure was not provoked in a test.
-
-### 2. A program in User-Startup that waits
-
-**Wrong**:
+### A Program in User-Startup That Waits
 
 ```sh
 MyServer
 ```
 
-**Why**: the script waits for the command to end, so `LoadWB` is never reached. The screen stays empty and it looks like a crash.
+A line like this in `S:User-Startup` waits for the command to end, so `LoadWB` is never reached. The screen stays empty and it looks like a crash. Write `Run >NIL: MyServer`. To repair the system, hold Ctrl at start, which skips the Startup-Sequence.
 
-**Right**: `Run >NIL: MyServer`. To repair the system, hold Ctrl at start, which skips the Startup-Sequence.
+### Two Partitions with the Same Priority
 
-### 3. Two partitions with the same priority
+If two partitions have boot priority 0, "the first disk" is not a rule you can rely on. The order depends on which node was added first, and that depends on the order in which drivers find their disks. Give each bootable partition a different priority, and −128 to all that must not boot.
 
-**Wrong**: rely on "the first disk" when two partitions have boot priority 0.
+### Kickstart and System from Different Partitions
 
-**Why**: the order depends on which node was added first, and that depends on the order in which drivers find their disks.
-
-**Right**: give each bootable partition a different priority, and −128 to all that must not boot.
-
-### 4. Kickstart and system from different partitions
-
-**Wrong**: start a new Kickstart from `ADH1` in the amigaboot menu and assume that `SYS:` is `ADH1:`.
-
-**Why**: the firmware chooses the Kickstart, `strap` chooses the volume. Without `os4_bootdevice` the second choice uses the priority alone.
-
-**Right**: `NVSetVar os4_bootdevice auto`. See [Firmware and amigaboot](firmware_and_amigaboot.md).
+You start a new Kickstart from `ADH1` in the amigaboot menu, and `SYS:` is still the old volume. The firmware chooses the Kickstart, `strap` chooses the volume, and without `os4_bootdevice` the second choice uses the priority alone. `NVSetVar os4_bootdevice auto` ties them together. See [Firmware and amigaboot](firmware_and_amigaboot.md).
 
 ## What 3.x and Linux Programmers Get Wrong
 
-- **`Install` is normally not needed for a hard disk.** A partition without declared boot blocks (`de_BootSectors` = 0) starts dos.library directly, and no boot block is read. With a nonzero value the old rule applies, and an invalid boot block makes the partition unbootable `[RE]`.
+- **`Install` is normally not needed for a hard disk.** A partition without declared boot blocks (`de_BootSectors` = 0) starts dos.library directly, and no boot block is read. With a nonzero value the old rule applies, and an invalid boot block makes the partition unbootable.
 - **`SYS:` is not "the first partition".** It is the partition whose node was at the head of the list when dos.library started.
 - **There is no `/etc/fstab`.** Partitions of announced disks are mounted by the mounter; `DEVS:DOSDrivers` covers the rest.
 - **There is no service manager.** The order in the script is the only dependency system.
@@ -329,8 +309,8 @@ MyServer
 
 ## References
 
-- Boot log of the debug kernel 53.89 in the emulated X5000, `debuglevel=7` `[Live]`
-- Disassembly of `Kickstart/strap.kmod` 53.4 `[RE]`; strings of `dos.library.kmod` 53.158 and `usbsys.device` 53.14 `[RE]`
+- Boot log of the debug kernel 53.89 in the emulated X5000, `debuglevel=7`
+- Disassembly of `Kickstart/strap.kmod` 53.4; strings of `dos.library.kmod` 53.158 and `usbsys.device` 53.14
 - SDK 54.25: `expansion/expansionbase.h`, `dos/filehandler.h`; `expansion.doc` (`AddBootNode`), `mounter.doc` (`AnnounceDevice`), `ramlib.doc`
 - AmigaOS 4.1 FE: `S/Startup-Sequence` 53.11, `Documentation/bootmenu.doc`, `Documentation/mounter_readme`
 - x5000-emu, `docs/os4-boot-chain.md` §7 and §8.5
@@ -338,6 +318,15 @@ MyServer
 ## See Also
 
 - [Resident Modules](resident_modules.md)
-- [Boot Overview](boot_overview.md)
+- [From Power-On to Workbench](boot_overview.md)
 - [Firmware and amigaboot](firmware_and_amigaboot.md)
 - [Kicklayout and Loader](kicklayout_and_loader.md)
+
+[^setup]: Observed on an emulated X5000 with one SATA disk that has two SFS (Smart File System) partitions, `ADH0` and `ADH1`. All log lines below come from its debug kernel unless another machine is named.
+[^announce]: The rules come from `mounter.doc/AnnounceDevice`. That the SATA driver follows them is our conclusion from the order of its log lines.
+[^finders]: Emulated machines; the calls of `massstorage.usbfd` 53.83 and `mediaboot` 53.19 from the disassembly.
+[^node]: Priorities from `expansion.doc/AddBootNode`; the value 1 and the order of the checks below from the disassembly of `strap.kmod` 53.4.
+[^wait]: Keys and variable from `bootmenu.doc`. The log shows 5 ticks on the emulated X5000 and Classic, 65 on the Sam460ex and 100 on the Pegasos II.
+[^header]: Conclusion from the disassembly, the address arithmetic and the values in the running system.
+[^dosstart]: Log of dos 53.158 on the emulated X5000. The AFTERDOS pass on this process is documented in `ramlib.doc`; the assigns are strings and code in `dos.library.kmod`.
+[^race]: Order of the tasks in the log with 53.158: `IPrefs`, the USB stack process, `Mounter Companion Process`, `ConClip`, `RexxMaster`, `TCP/IP Log`, `Workbench`, then the other three TCP/IP processes. With 54.112 all four stand before `Workbench`. The use of the `WBStartup` list was read in workbench.library 53.53 and 53.62.

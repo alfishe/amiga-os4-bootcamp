@@ -1,47 +1,48 @@
 [← Home](../README.md) · [Exec](README.md)
 
-# ExecSG Overview — Kernel Layers, User Mode, What Is Protected
+# ExecSG — What the Kernel Protects and What It Leaves Open
 
-> **Type**: concept
+<!-- type: concept -->
+
 > **Applies to**: AmigaOS 4.1 FE (exec 53.x); differences in 54.x are marked
-
-## Overview
 
 A program on AmigaOS 4 can store through a NULL pointer and be stopped at once. The same program can overwrite the jump table of exec.library, and nothing stops it. Both statements are true on the same machine, and the difference between them is the best short description of the kernel.
 
-ExecSG ("exec second generation") is the exec.library of AmigaOS 4. It has the Memory Management Unit (MMU) switched on, a page table, read-only code and non-executable data. What it does not have is a private address space per program. All programs, libraries, drivers and the kernel's own data live in one address space, and most of that space is writable for everybody `[Live]` (page table and attributes, exec 53.89). AmigaOS 3.x worked by passing pointers between tasks: messages, libraries, screens and I/O requests are shared structures. A private address space would break every one of these contracts, so OS 4 kept the shared space and used the MMU for other things: virtual allocation, guard pages, write-protected code.
+ExecSG ("exec second generation") is the exec.library of AmigaOS 4. It runs with the Memory Management Unit (MMU) switched on, a page table, read-only code and non-executable data. It gives no program an address space of its own. Programs, libraries, drivers and the kernel's own data share one, and most of it is writable for everybody.[^shared]
 
-Consequences for a developer:
+That was a decision for compatibility. AmigaOS 3.x worked by passing pointers between tasks: messages, libraries, screens and I/O requests are shared structures, and a private address space would break every one of these contracts. So OS 4 kept the shared space and used the MMU for other things: virtual allocation, guard pages, write-protected code.
 
-- **A crash is contained, a wild write is not.** The kernel suspends the task that faults. A store to a valid but wrong address goes through, whoever owns the memory.
-- **Calling exec is cheap.** Most of exec runs in the context of the caller, in user mode, as an ordinary function call. There is no system call to pay for.
-- **Most 3.x concepts survive, most 3.x mechanisms do not.** Tasks, signals and messages behave as before. Jump tables with negative offsets and direct access to `ExecBase` lists do not carry over.
+A developer lives with the result every day. When a task faults, the kernel suspends that task and the rest goes on. When a task writes to a valid but wrong address, the write goes through, whoever owns the memory. In return, calling exec is cheap: most of it runs in the context of the caller, in user mode, as an ordinary function call, with no system call to pay for.
 
 ---
 
 ## What Replaced What
 
-| Area | exec in AmigaOS 3.x | ExecSG in OS 4 | Evidence |
-|---|---|---|---|
-| Calls | jump table below the library base, base in `A6` | table of function pointers in an [interface](libraries_and_interfaces.md) | `[SDK]` `exec/interfaces.h` |
-| Memory | one list of physical blocks per type | virtual areas, page allocator, slab caches | `[RE]` exec 53.89 debug kernel, names below; `[Live]` area list |
-| Memory type | hardware property (`MEMF_CHIP`, `MEMF_FAST`) | intended use (`MEMF_SHARED`, `MEMF_PRIVATE`, `MEMF_EXECUTABLE`) | `[AutoDoc]` `exec.doc/AllocVecTagList` |
-| Task private data | `struct Task` | `struct Task` plus a private extension that "must *NOT* be accessed" | `[SDK]` `exec/tasks.h` |
-| Nesting counters | `IDNestCnt`, `TDNestCnt` in ExecBase | fields are marked `FieldIsObsolete` | `[SDK]` `exec/execbase.h` |
-| CPU type | `AttnFlags` | `GetCPUInfoTags()` | `[AutoDoc]` `exec.doc/GetCPUInfo` |
-| Objects | `CreateMsgPort()`, `CreateIORequest()`, structures on the stack | `AllocSysObjectTags()` | `[AutoDoc]` `exec.doc/AllocSysObject` |
-| Library creation | `MakeLibrary()` | `CreateLibraryTags()` | `[AutoDoc]` `exec.doc/CreateLibrary` |
+Tasks, signals and messages behave as they did in 3.x. The machinery behind them does not carry over, above all the jump tables with negative offsets and the habit of reading `ExecBase` directly.
+
+| Area | exec in AmigaOS 3.x | ExecSG in OS 4 |
+|---|---|---|
+| Calls | jump table below the library base, base in `A6` | table of function pointers in an [interface](libraries_and_interfaces.md) |
+| Memory | one list of physical blocks per type | virtual areas, page allocator, slab caches |
+| Memory type | hardware property (`MEMF_CHIP`, `MEMF_FAST`) | intended use (`MEMF_SHARED`, `MEMF_PRIVATE`, `MEMF_EXECUTABLE`) |
+| Task private data | `struct Task` | `struct Task` plus a private extension that "must *NOT* be accessed" |
+| Nesting counters | `IDNestCnt`, `TDNestCnt` in ExecBase | fields are marked `FieldIsObsolete` |
+| CPU type | `AttnFlags` | `GetCPUInfoTags()` |
+| Objects | `CreateMsgPort()`, `CreateIORequest()`, structures on the stack | `AllocSysObjectTags()` |
+| Library creation | `MakeLibrary()` | `CreateLibraryTags()` |
+
+The right column is what new code uses.[^replaced]
 
 ---
 
-## The Layers
+## The Layers Inside One File
 
-The file `Kickstart/kernel` contains more than exec.library. The debug version of the kernel prefixes its log lines with function names, and those prefixes show the internal borders `[Live]` (serial log at debug level 7):
+The file `Kickstart/kernel` contains more than exec.library. Its debug version betrays the internal borders, because it starts each log line with the name of the function that wrote it.[^layers]
 
-- `HAL_...` is the hardware abstraction layer: exception vectors, the interrupt controller, the decrementer, task contexts, cache and TLB (Translation Lookaside Buffer) instructions. `HAL_SetupMMU`, `HAL_InitInterruptController` and `HAL_InitTaskContext` all appear in the boot log.
+- `HAL_...` is the hardware abstraction layer: exception vectors, the interrupt controller, the decrementer, task contexts, and the instructions for caches and TLB (Translation Lookaside Buffer). `HAL_SetupMMU`, `HAL_InitInterruptController` and `HAL_InitTaskContext` all appear in the boot log.
 - `_impl_...` is exec as programs know it: `_impl_AddTask`, `_impl_OpenLibrary`, `_impl_CreateLibrary`. These are the functions behind the `main` interface.
 - `_mmu_...` implements the `mmu` interface: `MapMemory()`, `SetMemoryAttrs()` and friends.
-- Below them are layers without public names: slab caches, the page allocator and the pagers. Their entry points sit in the `main` interface as `Private...` vectors `[RE]` exec 53.89, `kernel.debug`; x5000-emu, `docs/os4-internals.md` §2.
+- Below them are slab caches, the page allocator and the pagers. They have no public names; their entry points sit in the `main` interface as `Private...` vectors.
 
 ```mermaid
 flowchart TB
@@ -68,9 +69,9 @@ flowchart TB
     MEM --> PAGE --> HAL --> HW
 ```
 
-The number of methods matters. The SDK 54.25 header declares 268 vectors for the main interface. exec 53.89 provides 250, 54.30 provides 262, 54.57 all 268 `[Live]` `[SDK]` `interfaces/exec.h`. A program that calls one of the last 18 on an older system jumps to whatever lies behind the table. The [Interface Catalog](../15_references/interface_catalog.md) lists them and shows the run-time check.
+The `main` interface grows with every generation of the kernel, and the header can be ahead of yours. SDK 54.25 declares 268 vectors; exec 53.89 provides 250 of them, 54.30 provides 262, and only 54.57 has all 268.[^vectors] A program that calls one of the last 18 on exec 53.89 jumps to whatever lies behind the table. The [Interface Catalog](../15_references/interface_catalog.md) lists them and shows the run-time check.
 
-`Kickstart/kernel` is one of about fifty files. The other Kickstart modules, such as dos.library or the graphics drivers, are separate ELF files that the loader links into the same region. How they get there is described in [Kicklayout and Loader](../02_boot/kicklayout_and_loader.md).
+`Kickstart/kernel` is one of about fifty files. The other Kickstart modules, such as dos.library or the graphics drivers, are separate ELF files that the loader links into the same region: see [Kicklayout and Loader](../02_boot/kicklayout_and_loader.md).
 
 ---
 
@@ -78,73 +79,65 @@ The number of methods matters. The SDK 54.25 header declares 268 vectors for the
 
 PowerPC has two privilege levels. In user mode ("problem state") the processor refuses instructions that touch the MMU, the interrupt enable bit or most special registers. In supervisor mode everything is allowed.
 
-A normal exec call does not change the level. With the guest stopped inside exec functions, the Machine State Register reads `0x0002F030`, with the problem-state bit set, while the program counter is inside the kernel text `[Live]` exec 53.89. `AllocVecTags()`, `Signal()` and `OpenLibrary()` therefore run:
+A normal exec call does not change the level. Stop the machine in the middle of an exec function, and the program counter is inside the kernel while the Machine State Register still says user mode.[^msr] So `AllocVecTags()`, `Signal()` and `OpenLibrary()` run on the stack of the calling task, with its priority and with no rights beyond its own. For this to work, the kernel's structures must be writable from user mode, and they are. That is the price of cheap calls.
 
-1. on the stack of the calling task;
-2. with the priority of the calling task;
-3. with the rights of the calling task, plus nothing.
+Supervisor mode is entered in two ways. One is an exception: an interrupt, a decrementer tick, a TLB miss, a page fault. The other is to ask. `SuperState()` switches the caller to supervisor mode and returns a value for `UserState()`; since V50 both modes share one stack, so the 3.x swap of stack pointers is gone. `Supervisor()` calls a single function in supervisor mode and passes it an `IExec` pointer.[^super]
 
-Kernel structures must be writable from user mode for this to work, and they are. That is the price of cheap calls.
-
-Supervisor mode is entered in two ways:
-
-- **By an exception**: an interrupt, a decrementer tick, a TLB miss, a page fault.
-- **On request**: `SuperState()` switches the caller to supervisor mode and returns a value for `UserState()`. Since V50 both modes share one stack; the 3.x swap of stack pointers is gone `[AutoDoc]` `exec.doc/SuperState`. `Supervisor()` calls one function in supervisor mode and passes it an `IExec` pointer `[AutoDoc]` `exec.doc/Supervisor`.
-
-`SuperState()` asks for no permission. Any program can call it `[Live]` (the example below does). User mode on OS 4 is a guard against accidents, not a security border.
+`SuperState()` asks for no permission, and any program can call it, as the example below does. User mode on OS 4 is a guard against accidents, not a security border.
 
 ### Who Runs My Code
 
-"In the context of the caller" has a reverse side: code that you hand to the system runs in the context of whoever calls it. That is seldom your own task, and code that waits there stops more than your program.
+The rule also works against you. A hook, a handler or a device function that you hand to the system runs in the context of whoever calls it. That is seldom your own task, and code that waits there stops more than your program.
 
 <img src="assets/who_runs_my_code.svg" width="980" alt="Ten kinds of callbacks in three groups, interrupt context, a foreign task and your own task, each with the context it runs in, the processor mode, whether it may wait or call DOS, and what stands still if it blocks">
 
-*Compiled from the articles named below; machines and versions are given there. The mode "user" is `[Inferred]` for all code that runs in a task and was measured only for the task exception.*
+*Look at the last column before you write a hook: it says who stands still when your code blocks.*[^callbacks]
 
-- **Interrupt context.** Interrupt servers, soft interrupts and trap handlers run in supervisor mode with interrupts off `[Live]`; servers have a stack of their own ([Interrupts and Exceptions](interrupts_and_exceptions.md)). A `PlayerFunc` of AHI, the audio system, is called from a soft interrupt of the sound driver `[Live]`, except by a few drivers that mix in a task `[RE]` ([AHI](../09_devices/ahi_audio.md#the-path-of-a-sample)).
-- **input.device**, a task with priority 20 and not a process. It runs every input handler `[RE]` ([Input Path](../08_gui/input_path.md#the-handler-chain)) and the methods of a BOOPSI gadget (an object of Intuition's class system) at a click and, depending on the class, at a resize `[Live]` ([BOOPSI](../08_gui/boopsi_on_ppc.md#which-task-runs-your-method)). A method that waits there stops keyboard and mouse.
-- **`dos_filedir_notify`**, a process with priority 5, with FE Update 3 priority 4 ([System Processes](system_processes.md#update-3)). It calls the hooks of `NRF_CALL_HOOK` `[Live]` and serves all programs, so a slow hook holds up everybody's notifications ([Examining Objects](../05_dos/examining_objects.md#which-method), [DOS Internals](../05_dos/dos_internals.md)).
-- **The caller.** `BeginIO()` of a device runs in the task that sends the request, because exec passes the request directly to the device `[AutoDoc]` `exec.doc/BeginIO`, and that may be an interrupt: queue the work and return ([Exec Device Skeleton](../14_driver_development/exec_device_skeleton.md#waiting-in-beginio)). The functions of a vector-port file system run in the calling process, on its stack. Many callers can be inside at once, so these functions do take locks `[AutoDoc]` `dos.dospackets.doc` ([Handlers and File Systems](../05_dos/handlers_and_filesystems.md#way-2-vector-ports)).
-- **Your own task.** Only a task exception runs there, in user mode and on your stack `[Live]`, but between any two instructions. Whether it may wait or call DOS is not documented; not tested here. Set a flag and return.
+- **Interrupt context.** Interrupt servers, soft interrupts and trap handlers run in supervisor mode with interrupts off; servers have a stack of their own ([Interrupts and Exceptions](interrupts_and_exceptions.md)). A `PlayerFunc` of AHI, the audio system, is called from a soft interrupt of the sound driver, except by a few drivers that mix in a task ([AHI](../09_devices/ahi_audio.md#the-path-of-a-sample)).
+- **input.device**, a task with priority 20 and not a process. It runs every input handler ([Input Path](../08_gui/input_path.md#the-handler-chain)) and the methods of a BOOPSI gadget (an object of Intuition's class system) at a click and, depending on the class, at a resize ([BOOPSI](../08_gui/boopsi_on_ppc.md#which-task-runs-your-method)). A method that waits there stops keyboard and mouse.
+- **`dos_filedir_notify`**, a process with priority 5, with FE Update 3 priority 4 ([System Processes](system_processes.md#update-3)). It calls the hooks of `NRF_CALL_HOOK` and serves all programs, so a slow hook holds up everybody's notifications ([Examining Objects](../05_dos/examining_objects.md#which-method), [DOS Internals](../05_dos/dos_internals.md)).
+- **The caller.** `BeginIO()` of a device runs in the task that sends the request, because exec passes the request directly to the device. That caller may be an interrupt, so queue the work and return ([Exec Device Skeleton](../14_driver_development/exec_device_skeleton.md#waiting-in-beginio)). The functions of a vector-port file system run in the calling process, on its stack. Many callers can be inside at once, so these functions do take locks ([Handlers and File Systems](../05_dos/handlers_and_filesystems.md#way-2-vector-ports)).
+- **Your own task.** Only a task exception runs there, in user mode and on your stack, but between any two instructions. Whether it may wait or call DOS is not documented; not tested here. Set a flag and return.
 
 ---
 
 ## What Is Protected and What Is Not
 
-Rights are kept per 4 KiB page. There is one page table for the whole system, so a page has the same rights for every task `[Live]` `[RE]`; the format is described in [Virtual Memory and Pager](virtual_memory_pager.md). Measured with `GetMemoryAttrs()` and by reading the table `[Live]` exec 53.89, emulated X5000:
+Rights are kept per 4 KiB page. There is one page table for the whole system, so a page has the same rights for every task; [Virtual Memory and Pager](virtual_memory_pager.md) describes the format. On the X5000 with exec 53.89 the map looks like this:[^rights]
 
 | Memory | User mode may | Effect |
 |---|---|---|
 | Page 0 (NULL pointers) | nothing, and neither may supervisor code | a store to `0x0000000C` inside the kernel raised a DSI exception (data storage interrupt), "Page not found in hash table" |
-| Kernel and Kickstart code, `0x018xxxxx` | read, execute | the kernel text cannot be patched by a stray store. The page table says read-only; the execute right comes from fixed 4 MiB TLB entries (x5000-emu, `docs/os4-internals.md` §2.1) |
-| Kernel data with ExecBase, `0x022xxxxx` | **read, write** | a wild store can corrupt any system list. The Kickstart constants from `0x02000000` on are writable too, although their page table entries say read-only: see [Kernel Cold Start](../02_boot/kernel_coldstart.md#3-mmu) |
+| Kernel and Kickstart code, `0x018xxxxx` | read, execute | the kernel text cannot be patched by a stray store. The page table says read-only; the execute right comes from fixed 4 MiB TLB entries |
+| Kernel data with ExecBase, `0x022xxxxx` | **read, write** | a wild store can corrupt any system list. The Kickstart constants from `0x02000000` on are writable too, although their page table entries say read-only: see [Kernel Cold Start](../02_boot/kernel_coldstart.md#3-mmu-code-is-protected-data-is-not) |
 | The `IExec` function table | **read, write** | a wild store can redirect a system call |
-| The page table, `0x01000000` | nothing on the X5000 with 53.89 and 54.30; read on other machines | only supervisor code changes mappings. The table entry (0x07) would allow reading, but on the X5000 a TLB1 entry for the supervisor only covers the range, and a read by a program raises a DSI exception. 54.57 opens the entry for reading `[RE]`. On the Pegasos II, the Sam460ex and Classic a program could read the table `[Live]`; see [MMU](../17_powerpc/mmu.md#tlb1-what-is-mapped-for-good) |
+| The page table, `0x01000000` | nothing on this machine; read on some others | only supervisor code changes mappings |
 | Program code, `0x7xxxxxxx` | read, execute | self-modifying code fails |
 | Program constants (`.rodata`) | read | writing to a string literal faults |
 | Heap, all tasks | **read, write** | no protection between programs |
 | Heap, execution | not allowed | generated code needs `MEMF_EXECUTABLE` |
 | Lowest pages below a process stack | nothing | an overflow is caught; see [Tasks and Scheduling](tasks_and_scheduling.md) for the exceptions |
 
-Two entries contradict what the documentation leads one to expect.
+Whether a program can read the page table depends on the machine. On the X5000 with exec 53.89 and 54.30 the table entry (0x07) would allow it, but a TLB1 entry for the supervisor only covers the range, and the read raises a DSI exception. 54.57 opens that entry for reading. On the Pegasos II, the Sam460ex and Classic a program could read the table; see [MMU](../17_powerpc/mmu.md#tlb1-what-is-mapped-for-good).
 
-- `MEMF_PRIVATE` is documented as memory that "will not be visible to any other address space" `[AutoDoc]` `exec.doc/AllocVecTagList`. `exec/memory.h` says "only _visible_ to the allocator task" `[SDK]`. In exec 53.89, 54.30 and 54.57 a private block comes from the same heap as a shared one, with the same page rights `[Live]`. The flag states an intention that a later kernel may enforce. [Memory](memory.md) has the measurement.
-- The table of function pointers is writable, although `SetMethod()` is the only supported way to change it. `IFLF_PROTECTED` makes `SetMethod()` fail; it does not write-protect the page `[RE]` exec 53.89, `[Live]`.
+Do not expect more from `MEMF_PRIVATE` than the table gives. Its autodoc promises memory that "will not be visible to any other address space", and `exec/memory.h` says "only _visible_ to the allocator task". Yet a private block comes from the same heap as a shared one, with the same page rights, in every version we looked at. The flag states an intention that a later kernel may enforce; [Memory](memory.md#why-private-memory-is-not-private) has the details.
+
+The table of function pointers is a similar case. `SetMethod()` is the only supported way to change it, and `IFLF_PROTECTED` makes `SetMethod()` fail, but the flag does not write-protect the page.[^private]
 
 ### When a Task Crashes
 
 1. The processor raises an exception and the kernel saves the context of the task.
-2. If the task has installed a trap handler, it is called. Otherwise the default handler runs. The debug kernel logs `[HAL_DfltTrapHandler] *** Warning: Fatal exception in task ...` `[Live]`.
-3. The task is suspended, not removed. The log line is `[HAL_SuspendTaskWithUpdate] Suspending 0x5996C640 with state=2, DAR=0x0000000C, at IP=0x01871F50` `[Live]`.
-4. A process called `reaper.task` (the "Grim Reaper") reports the crash: registers, stack trace with module names, and disassembly `[Live]`.
+2. If the task has installed a trap handler, it is called. Otherwise the default handler runs. The debug kernel logs `[HAL_DfltTrapHandler] *** Warning: Fatal exception in task ...`.
+3. The task is suspended, not removed. The log line is `[HAL_SuspendTaskWithUpdate] Suspending 0x5996C640 with state=2, DAR=0x0000000C, at IP=0x01871F50`.
+4. A process called `reaper.task` (the "Grim Reaper") reports the crash: registers, stack trace with module names, and disassembly.[^crash]
 
-Everything the task held stays held. A semaphore obtained before the crash is never released, and tasks that need it wait forever. If the fault happened inside an exec call, the locks may be the kernel's own. That is why one crashed program sometimes freezes the desktop some seconds later `[Inferred]` from the shared-structure design and from the lock analysis in x5000-emu, `docs/os4-defects.md`.
+Everything the task held stays held. A semaphore obtained before the crash is never released, and tasks that need it wait forever. If the fault happened inside an exec call, the locks may be the kernel's own. We believe that this is why one crashed program sometimes freezes the desktop some seconds later.[^freeze]
 
 ---
 
 ## Complete Example: Ask the Kernel What It Protects
 
-The program prints the CPU, the exec version, and the page rights of six addresses. `GetMemoryAttrs()` needs supervisor mode, so the call is wrapped in `SuperState()`. `IExec` is set up by the C startup code. Built with the default startup files and run on the emulated X5000 `[Live]`.
+The program prints the CPU, the exec version, and the page rights of six addresses. `GetMemoryAttrs()` needs supervisor mode, so the call is wrapped in `SuperState()`. `IExec` is set up by the C startup code.
 
 ```c
 #include <stdio.h>
@@ -214,6 +207,8 @@ int main(void)
 }
 ```
 
+On the emulated X5000 it prints:
+
 ```text
 CPU Freescale P50XX (E5500 core), exec 53.89
 ExecBase           0x22e7cb2  0x080  user read/write
@@ -224,11 +219,9 @@ variable           0x5c8fb670  0x080  user read/write
 private block      0x58612000  0x080  user read/write
 ```
 
-exec 53.89 does not set `MEMATTRF_NOT_MAPPED`. It returns 0 for an unmapped address, and the program would print that as "user none" ([Virtual Memory and Pager](virtual_memory_pager.md#the-mmu-interface)) `[Live]`. All six addresses above are mapped.
-
 The interesting lines are the first two: the kernel's root structure and its jump table are as writable as the program's own variable.
 
-exec 54.30 shows the same rights on the emulated X5000 and Pegasos II. On the emulated Sam460ex the first two lines read `0x400`, `MEMATTRF_NOT_MAPPED`: the kernel data have no page table entry there, although a program can read them `[Live]`. "Not mapped" from this function therefore means "not in the page table", not "not accessible".
+Be careful with the answer for addresses that have no page table entry. exec 53.89 returns 0 for them and does not set `MEMATTRF_NOT_MAPPED`, so the program would print "user none" ([Virtual Memory and Pager](virtual_memory_pager.md#the-mmu-interface)). Newer versions do set the flag, and it says less than its name. On the Sam460ex with exec 54.30 the first two lines read `0x400`, `MEMATTRF_NOT_MAPPED`, although a program can read both addresses. "Not mapped" means "not in the page table", not "not accessible".[^example]
 
 ---
 
@@ -247,11 +240,11 @@ exec 54.30 shows the same rights on the emulated X5000 and Pegasos II. On the em
 
 ## Pitfalls
 
-### Treating user mode as a security feature
+### Treating User Mode as a Security Feature
 
 Any task can enter supervisor mode with one call, and any task can write to ExecBase. Do not build a design on the idea that a program "cannot reach" another program's memory. Validate data that comes from another task as you would in a single process with many threads.
 
-### Reading private kernel state
+### Reading Private Kernel State
 
 ```c fragment
 /* Wrong: obsolete fields, and the value is not what 3.x programmers expect. */
@@ -259,11 +252,11 @@ if (SysBase->TDNestCnt >= 0)
     in_forbid = TRUE;
 ```
 
-The header marks these fields obsolete `[SDK]` `exec/execbase.h`. Code that must know whether it runs under `Forbid()` has a design problem: pass the information as an argument instead. If you cannot avoid the question, `GetSystemInfoTags()` with `GSITAG_SchedulerState` answers it from V54.27 on `[AutoDoc]` `exec.doc/GetSystemInfo`. The snippet is a fragment because it would not be written in new code.
+The header marks these fields obsolete. Code that must know whether it runs under `Forbid()` has a design problem: pass the information as an argument instead. If you cannot avoid the question, `GetSystemInfoTags()` with `GSITAG_SchedulerState` answers it from V54.27 on.[^state]
 
-### Assuming that a released kernel equals the SDK
+### Assuming That a Released Kernel Equals the SDK
 
-The headers belong to SDK 54.25; the X5000 system disk measured here has 53.89. Check `lib_Version` and `lib_Revision` before calling anything whose autodoc states a version above V50:
+The headers belong to SDK 54.25, while an X5000 with FE Update 1 runs exec 53.89. Check `lib_Version` and `lib_Revision` before calling anything whose autodoc states a version above V50:
 
 ```c fragment
 /* Excerpt: SysBase and IExec come from the startup code. */
@@ -272,22 +265,13 @@ if (LIB_IS_AT_LEAST((struct Library *)SysBase, 54, 27)) {
 }
 ```
 
-### Expecting a clean state after a crash
+### Expecting a Clean State After a Crash
 
 A suspended task keeps its memory, locks, windows and open files. During development, reboot after a crash inside a system call before trusting the next test result.
 
-### Coming from Linux or another POSIX system
+### Coming from Linux or Another POSIX System
 
-- There is no `fork()` with copied memory, and no per-process page table. A "process" is a task with DOS data attached.
-- Exit does not free memory allocated with `AllocVecTags()`. The system is not guaranteed to clean up after you.
-- There is no system call boundary, so a bad pointer passed to exec crashes inside exec, in your task, possibly while your task holds a kernel lock.
-
----
-
-## Unknown or Not Tested
-
-- Internals of exec 54.x were compared only at the marked places. For the changes see [Kernel and DOS History](../16_updates/kernel_dos_history.md).
-- Rights were measured with debug kernels, in full on the emulated X5000. On the emulated Pegasos II, Sam460ex and Classic only the right to execute, the access to a few fixed addresses and, except on Classic, the output of the example above were tested. Their page tables differ: [MMU](../17_powerpc/mmu.md).
+There is no `fork()` with copied memory and no page table per process; a "process" is a task with DOS data attached. Exit does not free memory allocated with `AllocVecTags()`, and the system does not guarantee to clean up after you. Because there is no system call boundary, a bad pointer passed to exec crashes inside exec, in your task, possibly while your task holds a kernel lock.
 
 ---
 
@@ -303,5 +287,20 @@ A suspended task keeps its memory, locks, windows and open files. During develop
 - [Memory](memory.md)
 - [Virtual Memory and Pager](virtual_memory_pager.md)
 - [Tasks and Scheduling](tasks_and_scheduling.md)
-- [Boot Overview](../02_boot/boot_overview.md)
+- [From Power-On to Workbench](../02_boot/boot_overview.md)
 - [Interface Catalog](../15_references/interface_catalog.md)
+- [Kernel and DOS History](../16_updates/kernel_dos_history.md), for what changed inside exec 54.x
+
+[^shared]: Page table and page attributes read on the emulated X5000, exec 53.89.
+[^replaced]: Headers `exec/interfaces.h`, `exec/memory.h`, `exec/tasks.h`, `exec/execbase.h`; autodocs `exec.doc/AllocVecTagList`, `GetCPUInfo`, `AllocSysObject`, `CreateLibrary`. The memory layers come from the disassembly of the 53.89 debug kernel and from the area list of a running system.
+[^layers]: Serial log of the 53.89 debug kernel at debug level 7; the `Private...` vectors from the disassembly of `kernel.debug` 53.89 and x5000-emu, `docs/os4-internals.md` §2.
+[^vectors]: Counted in `interfaces/exec.h` and measured from the interface size on the running systems.
+[^msr]: The register read `0x0002F030`, with the problem-state bit set. Emulated X5000 stopped inside exec functions, exec 53.89.
+[^super]: `exec.doc/SuperState` and `exec.doc/Supervisor`.
+[^callbacks]: Compiled from the articles linked in the list, which name machines and versions. Supervisor or user mode was measured for interrupt code and for the task exception; that all other callbacks in a task run in user mode is our conclusion. For `BeginIO()` see `exec.doc/BeginIO`, for vector ports `dos.dospackets.doc`; the drivers that mix in a task and the chain of input handlers were read in disassemblies.
+[^rights]: Measured with `GetMemoryAttrs()` and by reading the page table on the emulated X5000, debug kernel 53.89. The fixed TLB entries: x5000-emu, `docs/os4-internals.md` §2.1. The opened entry of 54.57 was read in the disassembly. On the emulated Pegasos II, Sam460ex and Classic only the right to execute and the access to a few fixed addresses were tested; their page tables differ, see [MMU](../17_powerpc/mmu.md).
+[^private]: `exec.doc/AllocVecTagList` and `exec/memory.h`; private and shared blocks compared on exec 53.89, 54.30 and 54.57. `IFLF_PROTECTED`: disassembly of exec 53.89, and the attributes of the page.
+[^crash]: Log lines of the 53.89 debug kernel after a provoked crash.
+[^freeze]: Our conclusion from the shared structures and from the lock analysis in x5000-emu, `docs/os4-defects.md`.
+[^example]: Run on the emulated X5000 with exec 53.89 and 54.30, and with 54.30 on the emulated Pegasos II (same rights) and Sam460ex.
+[^state]: Header `exec/execbase.h`, autodoc `exec.doc/GetSystemInfo`.

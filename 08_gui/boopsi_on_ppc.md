@@ -1,21 +1,20 @@
 [← Home](../README.md) · [User Interface](README.md)
 
-# BOOPSI on PowerPC — Dispatchers, Task Context, Custom Gadgets
+# BOOPSI on PowerPC — Your Gadget Runs in Another Task
 
-> **Type**: concept
-> **Applies to**: AmigaOS 4.0 (V50) to 4.1 FE; measured on intuition.library 54.26 and layout.gadget 54.2
+<!-- type: concept -->
 
-## Overview
+> **Applies to**: AmigaOS 4.0 (V50) to 4.1 FE; behavior checked on intuition.library 54.26 and layout.gadget 54.2
 
-A gadget class written for 3.x often compiles for AmigaOS 4 after a few changes and then crashes at the first object. The cause is almost always the dispatcher. On the 68k it received its arguments in registers `A0`, `A2` and `A1`, in an order that compilers hid behind macros. On the PowerPC it is an ordinary C function, and the order is class, object, message `[AutoDoc asl.doc, for the hook registers of the 68k; intuition.doc/--boopsi--]`.
+A gadget class written for 3.x often compiles for AmigaOS 4 after a few changes and then crashes at the first object. The cause is almost always the dispatcher. On the 68k it received its arguments in registers `A0`, `A2` and `A1`, in an order that compilers hid behind macros. On the PowerPC it is an ordinary C function, and the order is class, object, message.[^dispatcher]
 
-BOOPSI (Basic Object Oriented Programming System for Intuition) itself did not change: classes, methods, attributes, `struct IClass`. What changed is how code reaches it: the helper functions of amiga.lib became methods of the Intuition interface, disk classes are opened with a function made for them, and there are new methods for redrawing without flicker.
-
-The second trap is as old as BOOPSI and still catches authors of new classes: **your methods do not all run in your program's task**. This page measures which ones do not.
+Once that is fixed, a second trap waits, as old as BOOPSI itself. **Your methods do not all run in your program's task.** When the user resizes a window or clicks, Intuition calls the class from the task of input.device, and a `printf()` there is no longer harmless. [Below](#which-task-runs-your-method) is a measured list of which methods run where.
 
 ---
 
-## Equivalent and New
+## What Stayed and What Moved
+
+BOOPSI (Basic Object Oriented Programming System for Intuition) itself did not change: classes, methods, attributes, `struct IClass`. What changed is how code reaches it. The helper functions of amiga.lib became methods of the Intuition interface, disk classes are opened with a function made for them, and there are new methods for redrawing without flicker.[^moved]
 
 | Topic | AmigaOS 3.x | AmigaOS 4 |
 |---|---|---|
@@ -27,13 +26,9 @@ The second trap is as old as BOOPSI and still catches authors of new classes: **
 | Refresh without flicker | erase, then draw | `GM_EXTENT` (V51), `IM_EXTENT` |
 | Wheel, help text, menu of a gadget | none | `GM_HANDLESCROLL` (V52), `GM_QUERY` (V53), `GM_MENUPICK` (V54) |
 
-`[AutoDoc intuition.doc, gadget_gc.doc]` `[SDK intuition/gadgetclass.h]`
-
 ---
 
-## Mechanism
-
-### From call to method
+## How a Method Is Called
 
 ```mermaid
 sequenceDiagram
@@ -57,11 +52,11 @@ sequenceDiagram
 1. A class is a `struct IClass` that starts with a `struct Hook`, the dispatcher.
 2. Each object remembers its class in the 12 bytes **before** the object pointer (`struct _Object`). Hence a gadget object is a valid `struct Gadget *`.
 3. The method number selects the case. What the class does not know goes to the superclass, unchanged, and the result of the superclass is returned.
-4. `INST_DATA(cl, o)` adds the offset of your data. For a direct subclass of gadgetclass it was 112 bytes, for one of imageclass 20 `[Live: cl_InstOffset]`.
+4. `INST_DATA(cl, o)` adds the offset of your data, which lies behind the data of all superclasses. For a direct subclass of gadgetclass it was 112 bytes, for one of imageclass 20.
 
 <img src="assets/boopsi_object_memory.svg" width="960" alt="Memory of two objects: a 12-byte header with the class pointer lies before the object pointer; the data of the superclasses begin at offset 0, the own data of a gadget class at offset 112 and of an image class at offset 20">
 
-*Header from `intuition/classes.h` `[SDK]`, offsets for direct subclasses of gadgetclass and imageclass `[Live: cl_InstOffset, intuition.library 54.26]`. Take the offset from `INST_DATA()`, never as a constant.*
+*The object pointer points past the header, so the class pointer lies before it. Take the offset of your data from `INST_DATA()`, never as a constant.*[^memory]
 
 ```c sdk=intuition/classes.h
 typedef struct IClass
@@ -82,28 +77,28 @@ typedef struct IClass
 } Class;
 ```
 
-The BOOPSI structures use 2-byte packing, a heritage of the 68k: `sizeof(struct GadgetInfo)` is 58, `sizeof(Class)` is 52 `[Live]`. Include the SDK headers. Copying the declarations without their `#pragma pack(2)` gives wrong offsets, without a warning.
+The BOOPSI structures use 2-byte packing, a heritage of the 68k: `sizeof(struct GadgetInfo)` is 58, `sizeof(Class)` is 52. Include the SDK headers. Copying the declarations without their `#pragma pack(2)` gives wrong offsets, without a warning.
 
-### Two kinds of dispatcher entry
+### Never Call h_Entry Yourself
 
-`h_Entry` may point to PowerPC or to 68k code; `CallHookPkt()` and the `IDoMethod()` family find out which. The classes built into Intuition still show a **68k-callable** address: `h_Entry` was the same for all of them, `IsNative()` returned 0 for it, and the native function was in `h_SubEntry`. A disk class such as button.gadget had a native `h_Entry` `[Live]`.
+`h_Entry` may point to PowerPC or to 68k code; `CallHookPkt()` and the `IDoMethod()` family find out which. The classes built into Intuition still show a **68k-callable** address there, the same for all of them, and keep the native function in `h_SubEntry`. A disk class such as button.gadget has a native `h_Entry`.[^entry]
 
-So never call `cl->cl_Dispatcher.h_Entry` through a C function pointer. With a built-in superclass, the processor would execute 68k code; see [Function Pointers From Both Worlds](../04_executables/petunia_68k.md#function-pointers-from-both-worlds).
+With a built-in superclass, a call through a C function pointer would make the processor execute 68k code; see [Function Pointers From Both Worlds](../04_executables/petunia_68k.md#function-pointers-from-both-worlds).
 
-### Two ways to call a method
+### Two Ways to Call a Method
 
 | Function | Passes a `GadgetInfo` | For |
 |---|---|---|
 | `IDoMethod()` | no | Objects that are not gadgets: windows, menus, models. Gadgets not in a window |
 | `DoGadgetMethod()` | yes, and arbitrates with Intuition | Gadgets in an open window |
 
-`DoGadgetMethod()` writes the pointer into the message: into the **second** longword, or the third for `OM_NEW`, `OM_SET`, `OM_NOTIFY` and `OM_UPDATE`. A gadget method of your own must therefore reserve that place, or the call overwrites your first argument `[AutoDoc intuition.doc/DoGadgetMethodA]`.
+`DoGadgetMethod()` writes the pointer to the `GadgetInfo` into the message: into the **second** longword, or the third for `OM_NEW`, `OM_SET`, `OM_NOTIFY` and `OM_UPDATE`. A gadget method of your own must therefore reserve that place, or the call overwrites your first argument.[^domethod]
 
 ---
 
 ## Which Task Runs Your Method
 
-The table comes from a test class that recorded the current task in each call. The program opened its window, changed an attribute, called `SizeWindow()` and received an injected click.
+A test class recorded the current task in each call, while its program opened a window, changed an attribute, called `SizeWindow()` and received a click:[^tasks]
 
 | Event | Normal window | window.class, `LAYOUT_DeferLayout` TRUE | the same, FALSE |
 |---|---|---|---|
@@ -111,9 +106,7 @@ The table comes from a test class that recorded the current task in each call. T
 | Resize | `GM_EXTENT`, `GM_RENDER`: **input.device** | `GM_LAYOUT`: **input.device**; `GM_EXTENT`, `GM_RENDER`: application, inside `WM_HANDLEINPUT` | `GM_LAYOUT`, `GM_EXTENT`, `GM_RENDER`: **input.device** |
 | Click | `GM_HITTEST`, `GM_GOACTIVE`, `GM_HANDLEINPUT`, `GM_GOINACTIVE` and the redraws: **input.device** | the same: **input.device** | the same: **input.device** |
 
-`[Live: intuition.library 54.26, layout.gadget 54.2, window.class 54.7]`. The first two rows are the same with 54.28, 54.8 and 54.14.
-
-The diagram shows the two lower rows of the table. Only one arrow leaves the task of input.device: with a deferred layout the drawing moves to the application, `GM_LAYOUT` does not.
+The diagram shows the two lower rows. Only one arrow leaves the task of input.device: with a deferred layout the drawing moves to the application, `GM_LAYOUT` does not.
 
 ```mermaid
 flowchart LR
@@ -135,14 +128,13 @@ flowchart LR
 
 The task of input.device has priority 20. While your method runs there, no mouse and no keyboard event is processed for the whole system.
 
-The autodoc of layout.gadget says that deferring moves `GM_LAYOUT` to the application too. The measurement shows it in input.device. Follow the measurement: treat `GM_LAYOUT` as unsafe for DOS calls. Deferring works only in smart refresh windows (`WA_SmartRefresh`), and a program without window.class must handle the notifications `LAYOUT_RequestLayout` and `LAYOUT_RequestRefresh` itself `[AutoDoc layout_gc.doc]`.
+The autodoc of layout.gadget says that deferring moves `GM_LAYOUT` to the application too. The measurement shows it in input.device. Follow the measurement: treat `GM_LAYOUT` as unsafe for DOS calls. Deferring works only in smart refresh windows (`WA_SmartRefresh`), and a program without window.class must handle the notifications `LAYOUT_RequestLayout` and `LAYOUT_RequestRefresh` itself.[^defer]
 
-### Consequences
+### What This Forbids
 
-- In `GM_LAYOUT`, `GM_RENDER` and all input methods: no DOS, no `printf()`, no `Wait()`, no requester. Load pictures and fonts in `OM_NEW`.
-- A semaphore that your program holds during long work and that `GM_RENDER` wants stops the user interface. Copy the data that is needed for drawing into the instance.
-- The instance data can be changed by two tasks. `SetGadgetAttrs()` arbitrates; writing into the instance from outside does not.
-- input.device runs as a task, not as a process `[Live: task list]`. DOS calls and C library functions that rely on per-process data are not allowed there.
+In `GM_LAYOUT`, `GM_RENDER` and all input methods there is no DOS, no `printf()`, no `Wait()` and no requester. input.device runs as a task, not as a process, so DOS calls and C library functions that rely on per-process data are not allowed there. Load pictures and fonts in `OM_NEW`.
+
+A semaphore that your program holds during long work and that `GM_RENDER` wants stops the user interface. Copy the data that is needed for drawing into the instance. But remember that two tasks can now change the instance data: `SetGadgetAttrs()` arbitrates, writing into the instance from outside does not.
 
 ---
 
@@ -157,12 +149,10 @@ The autodoc of layout.gadget says that deferring moves `GM_LAYOUT` to the applic
 | `GM_DOMAIN` | the class is used in layouts | 1. Without it the layout has no minimum size to work with |
 | `GM_RENDER` | always | — |
 | `GM_EXTENT` | the drawing covers the whole box | `GMR_FULLHBOX` |
-| `GM_HITTEST` | the shape is not a rectangle; gadgetclass itself answers `GMR_GADGETHIT` `[Live]` | `GMR_GADGETHIT` or 0 |
+| `GM_HITTEST` | the shape is not a rectangle; gadgetclass itself answers `GMR_GADGETHIT` | `GMR_GADGETHIT` or 0 |
 | `GM_GOACTIVE`, `GM_HANDLEINPUT`, `GM_GOINACTIVE` | the user can operate it | `GMR_MEACTIVE`, or `GMR_NOREUSE` with `GMR_VERIFY` |
 
-`[AutoDoc gadget_gc.doc]`
-
-`GM_EXTENT` (V51) tells Intuition which pixels the gadget will certainly redraw. Intuition then skips erasing them, and resizing does not flicker. The rule is strict: answer only if the object is of exactly your class, or if `GPEF_ALLOWSUPER` is set. A subclass might draw less than you promise `[AutoDoc gadget_gc.doc/GM_EXTENT]`.
+`GM_EXTENT` (V51) tells Intuition which pixels the gadget will certainly redraw. Intuition then skips erasing them, and resizing does not flicker. The rule is strict: answer only if the object is of exactly your class, or if `GPEF_ALLOWSUPER` is set. A subclass might draw less than you promise.[^methods]
 
 ---
 
@@ -351,15 +341,13 @@ int main(void)
 }
 ```
 
-It was run with injected events `[Live]`. The gadget opened at 100 × 22 pixels, the size from `GM_DOMAIN`, and grew to 300 × 62 with the window. Dragging to 80 percent of its width printed:
+The gadget opens at 100 × 22 pixels, the size from `GM_DOMAIN`, and grows with the window. Dragging to 80 percent of its width prints:[^example]
 
 ```text
 level 80
 ```
 
-`GetAttr()` returned 80 as well, and `SetGadgetAttrs()` with 65 redrew the bar.
-
-What the example leaves out: the disabled state (`GFLG_DISABLED`, draw with `EmbossDisableRect()`), the keyboard (`GM_KEYTEST`, `GM_KEYGOACTIVE` and `GM_KEYGOINACTIVE` `[SDK intuition/gadgetclass.h]`), and restoring the old value when the right mouse button cancels the drag.
+The example leaves out the disabled state (`GFLG_DISABLED`, draw with `EmbossDisableRect()`), the keyboard (`GM_KEYTEST`, `GM_KEYGOACTIVE` and `GM_KEYGOINACTIVE`), and restoring the old value when the right mouse button cancels the drag.
 
 ---
 
@@ -371,11 +359,13 @@ What the example leaves out: the disabled state (`GFLG_DISABLED`, draw with `Emb
 | Public | `MakeClass("name.gadget", ...)`, `AddClass()` | A class shared while the program runs. The name must be unique in the system |
 | On disk | An AmigaOS library in `SYS:Classes/` whose base is `struct ClassLibrary` | Several programs, `OpenClass()` |
 
-A class on disk is a library with the usual [life cycle and interface](../04_executables/writing_a_library.md). It fills `cl_Class` in its base, and `OpenClass()` returns the pointer from there `[SDK intuition/classes.h]`. The SDK contains no example of a gadget class library; the closest is a datatype class in `Examples/AHI/Low-level/PTdatatype`.
+A class on disk is a library with the usual [life cycle and interface](../04_executables/writing_a_library.md). It fills `cl_Class` in its base, and `OpenClass()` returns the pointer from there. The SDK contains no example of a gadget class library; the closest is a datatype class in `Examples/AHI/Low-level/PTdatatype`.[^disk]
 
-`FreeClass()` fails while objects or subclasses exist, but a public class disappears from the list even then. If it returns FALSE, the code must stay in memory `[AutoDoc intuition.doc/FreeClass]`.
+`FreeClass()` fails while objects or subclasses exist, but a public class disappears from the list even then. If it returns FALSE, the code must stay in memory.
 
-### When to write a class
+### When to Write a Class
+
+Often you do not need one:
 
 | Situation | Better |
 |---|---|
@@ -388,7 +378,7 @@ A class on disk is a library with the usual [life cycle and interface](../04_exe
 
 ## Pitfalls
 
-### A 68k dispatcher declaration
+### A 68k Dispatcher Declaration
 
 ```c fragment
 /* Fragment: wrong. Hook order: object second, message third, but swapped here. */
@@ -397,11 +387,11 @@ static uint32 dispatcher(Class *cl, Msg msg, Object *o);
 
 A normal hook function has the order hook, object, message. The dispatcher follows it: class, object, message. The cast to `HOOKFUNC` hides any mistake from the compiler.
 
-### Drawing with the wrong RastPort
+### Drawing With the Wrong RastPort
 
-`GadgetInfo` contains `gi_RastPort`. It must not be used for drawing `[AutoDoc gadget_gc.doc]`. In `GM_RENDER` use `gpr_RPort`. Elsewhere call `DoRender()`, which obtains the right one and calls your `GM_RENDER`. Applications use `RefreshGList()` instead.
+`GadgetInfo` contains `gi_RastPort`, and the autodoc forbids drawing with it. In `GM_RENDER` use `gpr_RPort`. Elsewhere call `DoRender()`, which obtains the right one and calls your `GM_RENDER`. Applications use `RefreshGList()` instead.[^rastport]
 
-### Building a varargs message
+### Building a Varargs Message
 
 ```c fragment
 /* Fragment: wrong on PowerPC. The arguments are not in memory in this form. */
@@ -413,13 +403,13 @@ uint32 MyDoMethod(Object *o, uint32 method, ...)
 
 The 68k stub worked because all arguments were on the stack. On the PowerPC they are in registers. Use `IDoMethod()`, or declare the function with `VARARGS68K`; see [Variable Arguments](../04_executables/ppc_abi.md#variable-arguments).
 
-### Pushing pointers through 16 bits
+### Pushing Pointers Through 16 Bits
 
 `gpi_Termination` becomes the 16-bit `Code` of the message. Larger results need `OM_NOTIFY` or `GetAttr()`.
 
-### Unknown methods treated as errors
+### Unknown Methods Treated as Errors
 
-Classes receive methods that no header names. The test class saw the numbers `0x54007`, `0x5400A` and `0x5400F` from layout.gadget `[Live]`. Pass everything unknown to the superclass. A dispatcher with `default: return 0` breaks with the next class version.
+Classes receive methods that no header names. Our test class saw the numbers `0x54007`, `0x5400A` and `0x5400F` from layout.gadget. Pass everything unknown to the superclass. A dispatcher with `default: return 0` breaks with the next class version.
 
 ---
 
@@ -437,3 +427,15 @@ Classes receive methods that no header names. The test class saw the numbers `0x
 - [PowerPC ABI](../04_executables/ppc_abi.md)
 - [68k Code and Petunia](../04_executables/petunia_68k.md)
 - [Writing a Library](../04_executables/writing_a_library.md)
+
+[^dispatcher]: The hook registers of the 68k are in `asl.doc`, the order of the arguments in the section `--boopsi--` of `intuition.doc`.
+[^moved]: `intuition.doc`, `gadget_gc.doc` and `intuition/gadgetclass.h`.
+[^memory]: Header from `intuition/classes.h`; the offsets are `cl_InstOffset` of direct subclasses of gadgetclass and imageclass, read with intuition.library 54.26 on the emulated X5000, like the sizes below.
+[^entry]: Read from the class structures of the running system; `IsNative()` returned 0 for the address in the built-in classes.
+[^domethod]: Documented in `intuition.doc/DoGadgetMethodA`.
+[^tasks]: Emulated X5000, intuition.library 54.26, layout.gadget 54.2, window.class 54.7. The first two rows are the same with 54.28, 54.8 and 54.14.
+[^defer]: `layout_gc.doc`. That input.device is a task was read from the task list.
+[^methods]: `gadget_gc.doc`, for the rule its section `GM_EXTENT`. The answer of gadgetclass to `GM_HITTEST` was tested.
+[^example]: Run on the emulated X5000 with injected events. The window was enlarged until the gadget had 300 × 62 pixels. `GetAttr()` returned 80 as well, and `SetGadgetAttrs()` with 65 redrew the bar.
+[^disk]: `intuition/classes.h`; the rules for freeing are in `intuition.doc/FreeClass`.
+[^rastport]: Documented in `gadget_gc.doc`.

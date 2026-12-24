@@ -1,17 +1,18 @@
 [← Home](../README.md) · [User Interface](README.md)
 
-# application.library — Registration, Messages, Preferences, Notifications
+# application.library — Programs That Can Be Asked to Quit
 
-> **Type**: concept
-> **Applies to**: AmigaOS 4.1 FE; measured on application.library 53.12 and repeated on 53.30 (FE Update 2) with the same results, interface version 2
+<!-- type: concept -->
 
-## Overview
+> **Applies to**: AmigaOS 4.1 FE, application.library 53.12 and 53.30 (FE Update 2), interface version 2
 
-In AmigaOS 3.x, a program that wanted to run only once created a public message port with a name of its own and a message format of its own. A program that wanted to be shut down politely needed an ARexx port. A game stopped the screen blanker by patching or by moving the mouse. Preferences were a private binary file in `ENVARC:`. Each solution worked for one program only, because the system had no notion of an *application*: it knew tasks.
+How do you ask an Amiga program to quit? On AmigaOS 3.x you needed its ARexx port, or a guess which task should get a Ctrl-C. A program that wanted to run only once created a public message port with a name and a message format of its own. A game stopped the screen blanker by patching or by moving the mouse. Preferences were a private binary file in `ENVARC:`. Each solution worked for one program only, because the system had no notion of an *application*: it knew tasks.
 
 application.library adds that notion. A program registers, gets a number (the application ID), a message port and, on request, a loaded preferences dictionary. From then on others can list it, find it and send it standard messages: quit, come to front, open this document.
 
-This is new in AmigaOS 4; the 3.x API has nothing equivalent. Commodities Exchange is the nearest relative: it lists and controls background tools, but knows neither documents nor preferences.
+The library is new in AmigaOS 4. Its nearest relative in 3.x is Commodities Exchange, which lists and controls background tools but knows neither documents nor preferences.
+
+These are its jobs, next to what a 3.x program had to do for them:
 
 | Task | 3.x solution | application.library |
 |---|---|---|
@@ -24,7 +25,7 @@ This is new in AmigaOS 4; the 3.x API has nothing equivalent. Commodities Exchan
 
 ---
 
-## Mechanism
+## The Life of a Registered Program
 
 ```mermaid
 sequenceDiagram
@@ -44,21 +45,21 @@ sequenceDiagram
     L->>O: APPLIBMT_AppUnregister, if requested
 ```
 
-The register and unregister messages go only to programs that set `REGAPP_AppNotifications` `[AutoDoc application.doc/-messages-]`.
+The register and unregister messages go only to programs that set `REGAPP_AppNotifications`.[^messages]
 
-### Identity
+### Identifier and Application ID
 
-The identifier is `<name>[_counter][.URLIdentifier]`. Two registrations of `KbDemo` with `example.org` gave `KbDemo.example.org` and `KbDemo_1.example.org` `[Live]`. The preferences file has the same name plus `.xml`. The application ID is a number that is not used again after the program ends `[AutoDoc application.doc/RegisterApplicationA]`.
+The identifier is `<name>[_counter][.URLIdentifier]`. Register `KbDemo` with `example.org` twice, and you get `KbDemo.example.org` and `KbDemo_1.example.org`. The preferences file has the same name plus `.xml`. The application ID is a number that is not used again after the program ends.[^identity]
 
-`GetApplicationList()` returned six entries on a freshly started system: two for the screen blanker, `RINGHIO` (the notification server), two docky programs and the dock `[Live]`. So registration is voluntary, and most tasks do not appear.
+Registration is voluntary, so do not mistake `GetApplicationList()` for a task list. A freshly started system had six entries: two for the screen blanker, `RINGHIO` (the notification server), two docky programs and the dock.
 
-### The port
+### The Port Belongs to One Task
 
-`APPATTR_Port` returns a message port with a signal bit of the task that registered `[Live]`. Two rules follow: register in the task that will wait for the messages, and never delete the port. `UnregisterApplication()` frees it.
+`APPATTR_Port` returns a message port with a signal bit of the task that registered. So register in the task that will wait for the messages, and never delete the port. `UnregisterApplication()` frees it.
 
-### Messages are copies
+### Messages Are Copies
 
-`SendApplicationMsg()` copies the message and the string in it. The receiver of a custom message saw another address than the sender's `[Live]`. The sender may reuse its memory at once; the receiver must reply, and must copy the string if it needs it after the reply. The result is TRUE if the message was delivered to the port, FALSE for an unknown ID `[Live]`. It does not mean that anybody read it.
+`SendApplicationMsg()` copies the message and the string in it. The sender may reuse its memory at once; the receiver must reply, and must copy the string if it needs it after the reply. The result is TRUE if the message was delivered to the port, FALSE for an unknown ID. It does not mean that anybody read it.[^copies]
 
 | Message | Meaning | Expected action |
 |---|---|---|
@@ -71,8 +72,6 @@ The identifier is `<name>[_counter][.URLIdentifier]`. Two registrations of `KbDe
 | `APPLIBMT_ConfirmClose` | A notification was closed | Stop waiting for its answer |
 | `APPLIBMT_CustomMsg` | Text by agreement (V53.2) | Your own |
 | `APPLIBMT_GameModeEntered`, `APPLIBMT_GameModeLeft` | Do not disturb | No windows, no sounds |
-
-`[SDK libraries/application.h]` `[AutoDoc application.doc/-messages-]`
 
 Announce what you support with `REGAPP_HasPrefsWindow`, `REGAPP_HasIconifyFeature`, `REGAPP_CanCreateNewDocs` and `REGAPP_CanPrintDocs`. A dock can then offer the right menu.
 
@@ -186,7 +185,7 @@ int main(void)
 }
 ```
 
-It was run twice, with a second process that first tried to register the same unique name and then sent `APPLIBMT_Quit` `[Live]`:
+In the run below, a second process first tried to register the same unique name and then sent `APPLIBMT_Quit`. After that the program was started again:[^example]
 
 ```text
 start number 1
@@ -217,25 +216,23 @@ The second interface, `prefsobjects`, provides typed values: string, number (int
 </pobjects>
 ```
 
-`[Live: file written by UnregisterApplication(), first two lines omitted]`
+The last letter was stored as the ISO-8859-1 byte `0xE4`, and the file is UTF-8.[^charset] Programs that run in another character set must convert before storing, or use the Unicode functions `ALPOSTR_AllocSetUniString` and `ALPOSTR_GetUniString`.
 
-The program had stored the last letter as the ISO-8859-1 byte `0xE4`; the file is UTF-8 `[Live]`. Programs that run in another character set must convert before storing, or use the Unicode functions `ALPOSTR_AllocSetUniString` and `ALPOSTR_GetUniString`. What the library does with a different default charset was not tested.
+### Who Releases What
 
-### Ownership
-
-Objects are counted:
+Objects are counted, and most mistakes happen at the moment when an object changes hands:
 
 1. An allocating call gives an object with count 1. It belongs to you.
 2. Adding it to an array or dictionary hands it over. Do not release it.
 3. `ALPO_Retain` adds a reference, `ALPO_Release` removes one. At 0 the object is freed; a container releases its members.
 4. `DictGetObjectForKey()` and the other getters return a **borrowed** object. It is valid as long as the container keeps it.
-5. Setting a key again releases the old value and stores the new one `[Live]` `[AutoDoc application.doc/DictSetObjectForKey]`.
+5. Setting a key again releases the old value and stores the new one.
 
-Exception: arrays returned by `GetAppLibAttrs()`, such as `APPLIBATTR_LastUsedDocsArray`, are copies that you must release `[AutoDoc application.doc/GetAppLibAttrsA]`.
+The exception are arrays returned by `GetAppLibAttrs()`, such as `APPLIBATTR_LastUsedDocsArray`. They are copies that you must release.[^owner]
 
-### Without registration
+### Without Registration
 
-`ReadPrefs()` and `WritePrefs()` work with a dictionary and a file name. They return 0 for success, otherwise a set of error flags; a missing file gave `ALPOEF_FILEERROR` (0x8000) `[Live]`. For such a call, unlike registration, `WRITEPREFS_WriteENVARC` is FALSE by default `[SDK libraries/application.h]`.
+`ReadPrefs()` and `WritePrefs()` work with a dictionary and a file name, for programs that want the format and nothing else. They return 0 for success, otherwise a set of error flags; a missing file gives `ALPOEF_FILEERROR` (0x8000). For such a call, unlike registration, `WRITEPREFS_WriteENVARC` is FALSE by default.[^plain]
 
 Default values belong in the getters: `DictGetIntegerForKey(dict, "Width", 640)` returns 640 if the key is missing. So a new version of the program can add keys without a conversion.
 
@@ -243,7 +240,7 @@ Default values belong in the getters: `DictGetIntegerForKey(dict, "Width", 640)`
 
 ## Notifications
 
-`Notify()` (V53.2) shows a small window that disappears by itself. From 53.22 on it stays while there is no user input, so that an absent user misses nothing `[AutoDoc application.doc/NotifyA]`. The work is done by a server, registered as `RINGHIO`; the user chooses position, colors and sound in the Notifications preferences.
+`Notify()` (V53.2) shows a small window that disappears by itself. From 53.22 on it stays while there is no user input, so that an absent user misses nothing. The work is done by a server, registered as `RINGHIO`; the user chooses position, colors and sound in the Notifications preferences.[^notify]
 
 | Tag | Meaning |
 |---|---|
@@ -256,11 +253,9 @@ Default values belong in the getters: `DictGetIntegerForKey(dict, "Width", 640)`
 | `APPNOTIFY_ConfirmClose` | Sends `APPLIBMT_ConfirmClose` when the window goes away |
 | `APPNOTIFY_LogOnly` | Log entry without a window (V53.12) |
 
-`[AutoDoc application.doc/NotifyA]`
+Check the result. A normal call returns 0 (`APPNOTIFY_OK_MSGQUEUED`), an unknown ID gives 60 (`APPNOTIFY_ERROR_APPNOTREGISTERED`), and while game mode is on you get 70 (`APPNOTIFY_ERROR_GAMEMODEACTIVE`). In game mode the message is refused, not delayed, so important information needs a second way.
 
-Results on the test system: 0 (`APPNOTIFY_OK_MSGQUEUED`) for a normal call, 60 (`APPNOTIFY_ERROR_APPNOTREGISTERED`) for an unknown ID, 70 (`APPNOTIFY_ERROR_GAMEMODEACTIVE`) while game mode was on `[Live]`. In game mode the message is refused, not delayed. Important information needs a second way.
-
-Scripts reach the same server through the ARexx port `RINGHIO` with the commands `REGISTERAPP`, `NOTIFY` and `UNREGISTERAPP` `[AutoDoc application.doc]`.
+Scripts reach the same server through the ARexx port `RINGHIO` with the commands `REGISTERAPP`, `NOTIFY` and `UNREGISTERAPP`.
 
 ---
 
@@ -275,11 +270,9 @@ IApplication->SetApplicationAttrs(app, APPATTR_AllowsBlanker, TRUE,
                                        APPATTR_NeedsGameMode, FALSE, TAG_DONE);
 ```
 
-While the attributes were set, `GetAppLibAttrs()` reported `APPLIBATTR_BlankerIsAllowed` FALSE and `APPLIBATTR_GameModeIsActive` TRUE. When a program unregistered without resetting them, the library ended game mode itself `[Live]`.
+While the attributes are set, `GetAppLibAttrs()` reports `APPLIBATTR_BlankerIsAllowed` FALSE and `APPLIBATTR_GameModeIsActive` TRUE. When a program unregisters without resetting them, the library ends game mode itself. Both are requests, and the blanker and other programs have to respect them.[^game]
 
-Both are requests. The blanker and other programs have to respect them `[AutoDoc application.doc/RegisterApplicationA]`.
-
-**The documentation and the system differ.** The autodoc says that game mode messages go to all applications. In the test, only an application with `REGAPP_AppNotifications` TRUE received them; two registered without it, one of them the program that switched the mode, received nothing `[Live: application.library 53.12, 53.30]`. If your program should react, set `REGAPP_AppNotifications` and ignore the other notifications that come with it.
+**The documentation and the system differ here.** The autodoc says that game mode messages go to all applications. In practice only an application with `REGAPP_AppNotifications` TRUE receives them; two that were registered without it, one of them the program that switched the mode, received nothing. If your program should react, set `REGAPP_AppNotifications` and ignore the other notifications that come with it.
 
 ---
 
@@ -294,11 +287,11 @@ Both are requests. The blanker and other programs have to respect them `[AutoDoc
 | `APPICONT_Docky` | A docky: an interface whose methods draw into the dock |
 | `APPICONT_None` | Nothing |
 
-The autodoc calls these constants `APPLIBIT_...`; the names in the header are the ones above `[SDK libraries/application.h]`.
+The autodoc calls these constants `APPLIBIT_...`; the names in the header are the ones above.[^icon]
 
-A **docky** is a plug-in for AmiDock. Stand-alone dockies are libraries that AmiDock opens; an application docky belongs to a running program and shows its state. AmiDock calls `DockyGet()` and `DockySet()` with one question per tag, in a fixed order, and `DockyProcess()` for each frame `[AutoDoc docky.doc]`. The SDK has a skeleton in `Examples/AmiDock/skeletondocky`. No docky was written for this article.
+A **docky** is a plug-in for AmiDock. Stand-alone dockies are libraries that AmiDock opens; an application docky belongs to a running program and shows its state. AmiDock calls `DockyGet()` and `DockySet()` with one question per tag, in a fixed order, and `DockyProcess()` for each frame. The SDK has a skeleton in `Examples/AmiDock/skeletondocky`.
 
-A dock locks the icon while it shows it. `UnregisterApplication()` therefore **waits** until the lock is gone. With `UNREGAPP_WaitForUnlock` FALSE it returned FALSE while a lock existed, and the program was still registered `[Live]`. Free a custom icon or docky only after a TRUE result.
+A dock locks the icon while it shows it. `UnregisterApplication()` therefore **waits** until the lock is gone. With `UNREGAPP_WaitForUnlock` FALSE it returns FALSE while a lock exists, and the program is still registered. Free a custom icon or docky only after a TRUE result.
 
 ---
 
@@ -317,7 +310,7 @@ A dock locks the icon while it shows it. `UnregisterApplication()` therefore **w
 
 ## Pitfalls
 
-### The wrong interface version
+### The Wrong Interface Version
 
 Until 53.10, the tags had other values. Since 53.11 the library has two versions of both interfaces, and the present header fits only version 2.
 
@@ -327,9 +320,9 @@ IApplication = (struct ApplicationIFace *)
     IExec->GetInterface(ApplicationBase, "application", 1, NULL);
 ```
 
-The autodoc announces a requester and failing functions for this case `[AutoDoc application.doc/-IMPORTANT]`. Both versions could be obtained on 53.12 and 53.30, a version 3 could not `[Live]`; no call was made through version 1. A program linked with `-lauto` from the SDK 54.25 got version 2 `[Live]`.
+The autodoc announces a requester and failing functions for this case. The library hands out either version without complaint, so the mistake shows only later. A program linked with `-lauto` from the SDK 54.25 gets version 2.[^version]
 
-### BOOL is 16 bits
+### BOOL Is 16 Bits
 
 ```c fragment
 /* Fragment: wrong. The library writes a BOOL: only the upper half changes. */
@@ -337,23 +330,23 @@ uint32 active = 9;
 IApplication->GetAppLibAttrs(APPLIBATTR_GameModeIsActive, &active, TAG_DONE);
 ```
 
-The variable contained `0x00010009` afterwards `[Live]`. Declare it as `BOOL`.
+The variable then contains `0x00010009`. Declare it as `BOOL`.[^bool]
 
-### Registering and not reading
+### Registering and Not Reading
 
 A registered program that ignores its port cannot be closed by others, and unanswered messages pile up. If you need only `Notify()`, still empty the port from time to time and handle Quit.
 
-### Forgetting to unregister
+### Forgetting to Unregister
 
-The library does not see the end of a process. A process registered and ended without unregistering: half a second later its entry was still there. Another task could remove it with `UnregisterApplication()` `[Live]`. Until then, a message to that ID goes to a port without an owner. Unregister on every exit path, also after Ctrl-C.
+The library does not see the end of a process. Half a second after a process had ended without unregistering, its entry was still there, and a message to that ID goes to a port without an owner. Another task can remove the entry with `UnregisterApplication()`.[^unreg] Unregister on every exit path, also after Ctrl-C.
 
-### Changing the dictionary without SavePrefs
+### Changing the Dictionary Without SavePrefs
 
-With `REGAPP_LoadPrefs` alone, changes are lost. `REGAPP_SavePrefs` writes at `UnregisterApplication()`. A crash before that loses them too; `APPATTR_FlushPrefs` writes at once, but only if saving is switched on `[AutoDoc application.doc/SetApplicationAttrsA]`.
+With `REGAPP_LoadPrefs` alone, changes are lost. `REGAPP_SavePrefs` writes at `UnregisterApplication()`. A crash before that loses them too; `APPATTR_FlushPrefs` writes at once, but only if saving is switched on.[^flush]
 
-### SetAppLibAttrs() is global
+### SetAppLibAttrs() Is Global
 
-It changes the lists of recent programs and documents of the whole system and writes them to `ENVARC:` immediately. The autodoc names the file `com.amiga.application_library.xml` `[AutoDoc application.doc/SetAppLibAttrsA]`; the examined system has `Sys/application_lib.amiga.com.xml` `[Live]`. The autodoc shows a first argument `dummy`; the method in `interfaces/application.h` has none.
+It changes the lists of recent programs and documents of the whole system and writes them to `ENVARC:` immediately. The autodoc names the file `com.amiga.application_library.xml`; the system we examined has `Sys/application_lib.amiga.com.xml`. The autodoc also shows a first argument `dummy`, and the method in `interfaces/application.h` has none.[^global]
 
 ---
 
@@ -370,3 +363,19 @@ It changes the lists of recent programs and documents of the whole system and wr
 - [Intuition in AmigaOS 4](intuition_os4.md)
 - [Libraries and Interfaces](../03_exec/libraries_and_interfaces.md)
 - [Processes](../05_dos/processes.md)
+
+[^messages]: Section `-messages-` of `application.doc`.
+[^identity]: Names and list read on the emulated X5000. That IDs are not used again is stated in `application.doc/RegisterApplicationA`.
+[^copies]: Tested with a custom message: the receiver saw another address than the sender's. The message types are from `libraries/application.h` and the section `-messages-` of `application.doc`.
+[^example]: Run on the emulated X5000. This test and the others in this article gave the same results with 53.12 and 53.30.
+[^charset]: File written by `UnregisterApplication()`, first two lines omitted. What the library does with a different default charset was not tested.
+[^owner]: `application.doc/DictSetObjectForKey` and `application.doc/GetAppLibAttrsA`; the replacement of a value was also tested.
+[^plain]: Defaults from `libraries/application.h`; the error for a missing file was tested.
+[^notify]: `application.doc/NotifyA`, which also has the tags; the ARexx commands are in `application.doc`. The three results were produced on the emulated X5000.
+[^game]: That they are requests is stated in `application.doc/RegisterApplicationA`. Attributes and messages were tested with 53.12 and 53.30.
+[^icon]: `libraries/application.h` for the names, `docky.doc` for dockies. The refused unregistration was tested; no docky was written.
+[^version]: Announced in the section `-IMPORTANT` of `application.doc`. On 53.12 and 53.30, versions 1 and 2 could be obtained and a version 3 could not; no call was made through version 1.
+[^bool]: Tested on the emulated X5000.
+[^unreg]: Tested on the emulated X5000. That a message then goes to a port without an owner is our conclusion.
+[^flush]: Documented in `application.doc/SetApplicationAttrsA`.
+[^global]: Documented in `application.doc/SetAppLibAttrsA`; the file name was read on the emulated X5000.

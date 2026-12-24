@@ -1,23 +1,20 @@
 [← Home](../README.md) · [Graphics](README.md)
 
-# Displays and Modes — Display IDs, Screens, DDC, Monitor Files
+# Displays and Modes — How to Find a Mode and Open a Screen
 
-> **Type**: concept
-> **Applies to**: AmigaOS 4.1 FE; measured with graphics.library 54.226 and intuition.library 54.26 on the emulated AmigaOne X5000 with an emulated Radeon 9000 and the emulator's monitor
+<!-- type: concept -->
 
-## Overview
+> **Applies to**: AmigaOS 4.1 FE (graphics.library 54.x, intuition.library 54.x); the mode lists are those of emulated cards
 
-Ask for the best mode with 32 bits, `BestModeID(…, BIDTAG_MinDepth, 32, TAG_DONE)`, and the answer is `INVALID_ID`: no such mode. Ask for 24, and you get "1280x800 ARGB32" `[Live]`. The system counts bits of color, not bits of a pixel, and the maximum is 24.
+Ask for the best mode with 32 bits, `BestModeID(…, BIDTAG_MinDepth, 32, TAG_DONE)`, and the answer is `INVALID_ID`: no such mode. Ask for 24, and you get "1280x800 ARGB32". The system counts bits of color, not bits of a pixel, and the maximum is 24.
 
-Ask `OpenScreenTags()` without a mode for a screen of depth 24, and the call succeeds. The screen has 640 × 480 pixels and **8 bits** `[Live]`. No error, but a program that writes true colors into it shows garbage.
+Worse is the request that succeeds. `OpenScreenTags()` with a depth of 24 and no mode opens a screen of 640 × 480 pixels and **8 bits**. A program that writes true colors into it shows garbage, and no error code says why.[^opening]
 
-Both come from the same source. The display database of 1990 was built for the custom chips: a 32-bit number names a mode, and mode 0 is a PAL screen. OS 4 has kept the interface, put the modes of the graphics card into it, and left the old numbers as aliases. A program has to name what it wants and to check what it got.
-
-This article explains the database, the choice of a mode, screens, and where the list of modes comes from. How the driver programs the mode is part of [Graphics Drivers](graphics_drivers.md).
+Both answers come from a display database designed in 1990 for the custom chips, where a 32-bit number names a mode and mode 0 is a PAL screen. OS 4 kept the interface, put the modes of the graphics card into it, and left the old numbers as aliases. So a program has to name what it wants, and check what it got.
 
 ## The Display Database
 
-Each mode has a 32-bit **display ID**. `NextDisplayInfo()` walks through all of them, `GetDisplayInfoData()` returns facts about one.
+Each mode has a 32-bit **display ID**. `NextDisplayInfo()` walks through all of them, `GetDisplayInfoData()` returns facts about one. The list itself is put together at start-up from three sources: what the monitor says about itself, what the card can do, and what the user has written into a monitor file.[^sources]
 
 ```mermaid
 flowchart TD
@@ -33,9 +30,7 @@ flowchart TD
     R --> S
 ```
 
-The sources of the arrows into graphics.library: the autodoc of `GetMonitorDataTagList()` for DDC, the system's `ScreenModes.doc` for the monitor files; that the card driver contributes the limits follows from the values below `[Inferred]`.
-
-The test system had 105 IDs `[Live]`:
+The database is longer than you would expect. On the X5000 it had 105 IDs, and only a third of them are modes of the card:[^idlist]
 
 | Group | Count | Example |
 |---|---|---|
@@ -43,11 +38,15 @@ The test system had 105 IDs `[Live]`:
 | Boot mode | 1 | 0x000F9024, `BootVGA:Productivity`, reported as not available |
 | Modes of the card, 12 sizes in 3 formats | 36 | 0x500B1300, `Board 0:1280x800 ARGB32` |
 
-The three formats were CLUT with depth 8, RGB16 with depth 16 and ARGB32 with depth 24. The sizes ranged from 640 × 480 to 2048 × 1152. Count, sizes and formats belong to the driver. An emulated Pegasos II and an emulated Sam460ex had 83 IDs each, 15 of them for the card. The SM502 of the Sam460ex offered depths 8 and 16 only, and the 24-bit modes of the Pegasos II were RGB24, with 3 bytes per pixel `[Live]`.
+The three formats were CLUT with depth 8, RGB16 with depth 16 and ARGB32 with depth 24. The sizes ranged from 640 × 480 to 2048 × 1152.
+
+Do not expect the same list elsewhere, because count, sizes and formats belong to the driver. An emulated Pegasos II and an emulated Sam460ex had 83 IDs each, 15 of them for the card. The SM502 of the Sam460ex offered depths 8 and 16 only, and the 24-bit modes of the Pegasos II were RGB24, with 3 bytes per pixel.
 
 ### The Classic IDs Are Not What They Were
 
-`0x00029000` means PAL high resolution, 640 × 256, on a classic Amiga. Here its name is `PAL:640x480 HighRes`, and its nominal size is 640 × 480. Some of the old IDs are mapped to a mode of the card like this. Others, such as HAM (0x00000800) and Extra Half-Brite (0x00000080), report their old sizes and have no name `[Live]`. A screen with ID 0x00021800 (HAM) could be opened; its bitmap was planar, `BMA_PIXELFORMAT` 0 `[Live]`. What such a screen shows on the monitor was not checked.
+`0x00029000` means PAL high resolution, 640 × 256, on a classic Amiga. Here its name is `PAL:640x480 HighRes`, and its nominal size is 640 × 480. Some of the old IDs are mapped to a mode of the card like this. Others, such as HAM (0x00000800) and Extra Half-Brite (0x00000080), report their old sizes and have no name.
+
+A screen with ID 0x00021800 (HAM) can even be opened. Its bitmap is planar, with `BMA_PIXELFORMAT` 0. What it shows on the monitor was not checked.
 
 Test `DIPF_IS_RTG` (0x80000000) in `PropertyFlags` to leave out the old group, and `ModeNotAvailable()` to leave out the boot mode.
 
@@ -58,6 +57,8 @@ Test `DIPF_IS_RTG` (0x80000000) in `PropertyFlags` to leave out the old group, a
 #define DIPF_IS_PREFERREDMODE     0x00800000 /* preferred/native resolution of
 #define DIPF_IS_RTG               0x80000000 /* mode is RTG and does not
 ```
+
+The facts about a mode are spread over several structures. This is where to look, and what came back:[^structures]
 
 | Question | Where | Observed |
 |---|---|---|
@@ -71,21 +72,19 @@ Test `DIPF_IS_RTG` (0x80000000) in `PropertyFlags` to leave out the old group, a
 | Refresh rate? | `MonitorInfo` (`DTAG_MNTR`): `TotalRows` × `TotalColorClocks` × 280 ns is the time of one frame | 828 × 57 for 1280 × 800: about 76 Hz; 525 × 113 for 640 × 480: about 60 Hz |
 | Name? | `NameInfo.Name` | empty for part of the old IDs |
 
-`[Live]`. The fields `HorTotal` and `PixelClock` of `DisplayInfo` are documented from V54.254; here they were 0. An exact refresh rate is thus not available in this version. The value from `MonitorInfo` is rounded, because `TotalColorClocks` counts whole units of 280 ns `[SDK: graphics/displayinfo.h]`; it was not compared with the timing that the driver programs. Do not take it for the measured rate either: on a screen like the Workbench, the emulated card gave a vertical blank every 16.7 ms, thus 60 Hz and not 76 ([Window to Screen](window_to_screen.md)) `[Live, emulated card]`. If the rate matters, measure the interval of `WaitTOF()`.
+The refresh rate is the weak spot. The fields `HorTotal` and `PixelClock` of `DisplayInfo` are documented from V54.254 and were 0 in 54.226, so only the calculation from `MonitorInfo` is left. It is rounded, because `TotalColorClocks` counts whole units of 280 ns. It can also be plain wrong: for the 1280 × 800 mode it gives 76 Hz, while the emulated card delivered a vertical blank every 16.7 ms, thus 60 Hz ([Window to Screen](window_to_screen.md)). If the rate matters, measure the interval of `WaitTOF()`.[^refresh]
 
 Structures can grow. The return value of `GetDisplayInfoData()` is the number of bytes written; a program compiled with a newer header must not use fields beyond it.
 
 ## Choosing a Mode
 
-Three ways:
-
 | Way | For |
 |---|---|
-| `SA_LikeWorkbench, TRUE` | "the same as the desktop": the safest, but only an attempt with fallbacks; check the result `[AutoDoc: intuition.doc/OpenScreenTagList]` |
+| `SA_LikeWorkbench, TRUE` | "the same as the desktop": the safest, but only an attempt with fallbacks; check the result |
 | `BestModeID()` | a size and minimum depth are known |
 | Requester, `ASL_ScreenModeRequest` of asl.library | the user decides; remember the choice |
 
-Answers of `BestModeID()` `[Live]`:
+`BestModeID()` always tries to be helpful, and that is the problem with it. Compare what was asked with what came back:[^bestmode]
 
 | Request | Result |
 |---|---|
@@ -97,13 +96,13 @@ Answers of `BestModeID()` `[Live]`:
 | minimum depth 24, no size | 640 × 480 ARGB32 |
 | 320 × 256, no depth | 0x00021000, `PAL:640x480 LowRes` |
 
-Rules that follow: always give the size **and** `BIDTAG_MinDepth`. Ask for 24 first, then for 15: on the emulated Sam460ex, 24 gave `INVALID_ID`, and 15 gave an RGB16 mode `[Live]`. Without a depth the smallest one wins, and small sizes can lead into the PAL group. The size without tags is 640 × 200 `[AutoDoc: graphics.doc/BestModeIDA]`.
+Always give the size **and** `BIDTAG_MinDepth`. Without a depth the smallest one wins, and small sizes can lead into the PAL group. Without a size the function assumes 640 × 200. Ask for 24 bits first, then for 15: on the emulated Sam460ex, 24 gave `INVALID_ID`, and 15 gave an RGB16 mode.
 
-`BestModeID()` compares the aspect ratio first and the size second: the nominal size sets the ratio, and the desired size, which defaults to the nominal one, decides between modes of the same ratio `[AutoDoc: graphics.doc/BestModeIDA]`. If you need "at least this size" exactly, scan the database yourself, as the example does.
+The size is not a minimum, either. `BestModeID()` compares the aspect ratio first and the size second: the nominal size sets the ratio, and the desired size, which defaults to the nominal one, decides between modes of the same ratio. If you need "at least this size" exactly, scan the database yourself, as the example below does.
 
-## Screens
+## Opening a Screen: the Mode Wins
 
-What `OpenScreenTags()` did with the combinations `[Live]`:
+The same call with different tags opens very different screens:
 
 | Tags | Mode | Result |
 |---|---|---|
@@ -116,9 +115,9 @@ What `OpenScreenTags()` did with the combinations `[Live]`:
 | ARGB32 mode, `SA_Width` 640, `SA_Height` 400 | as given | 640 × 400 |
 | the same, 2000 × 1500 | as given | 2000 × 1500, larger than the display |
 
-So for the modes of the card **the mode decides the depth**, not `SA_Depth`. The tag is only a wish. After opening, ask the bitmap: `GetBitMapAttr(screen->RastPort.BitMap, BMA_PIXELFORMAT)`.
+For the modes of the card **the mode decides the depth**; `SA_Depth` is only a wish. After opening, ask the bitmap: `GetBitMapAttr(screen->RastPort.BitMap, BMA_PIXELFORMAT)`.
 
-A custom screen opened by mode ID reported `SA_Compositing` 0, the one like the Workbench 1 `[Live]`. The autodoc says that without the tag the user's preferences decide `[AutoDoc: intuition.doc/OpenScreenTagList]`. A program that wants transparent windows on its own screen must ask for it; see [Compositing](compositing.md).
+Compositing is another thing to check. The custom screen opened by mode ID reported `SA_Compositing` 0, the one like the Workbench 1. According to the autodoc the user's preferences decide when the tag is missing.[^opening] A program that wants transparent windows on its own screen must ask for it; see [Compositing](compositing.md).
 
 ## Example: Pick a Mode and Open a Screen
 
@@ -210,18 +209,18 @@ int main(void)
 }
 ```
 
-Output `[Live]`:
-
 ```text
 monitor QEMU Monitor, 30000-160000 Hz lines, 50-125 Hz frames, 5 tags
 mode 0x50021300, screen 1024 x 768, depth 24, format 6
 ```
 
-`SA_Behind` keeps the test invisible. A real program leaves it out. If no mode is big enough, the function returns the native mode, and the program has to scale its picture or scroll. On the emulated Sam460ex and on the emulated Classic with AGA it prints that there is no direct color mode `[Live]`: a program for these machines needs a second search with 15 or 16 bits, or CLUT.
+`SA_Behind` keeps the test invisible; a real program leaves it out. If no mode is big enough, the function returns the native mode, and the program has to scale its picture or scroll.
+
+On the emulated Sam460ex and on the emulated Classic with AGA the program prints that there is no direct color mode. For these machines you need a second search with 15 or 16 bits, or CLUT.[^example]
 
 ## The Monitor: DDC
 
-The driver asks the monitor for its description, the EDID (Extended Display Identification Data) block, through two lines of the video cable, the Display Data Channel (DDC). `GetMonitorDataTags(board, monitor, …)`, from V54, returns the content. The test system answered `[Live]`:
+The driver asks the monitor for its description through two lines of the video cable, the Display Data Channel (DDC). What comes back is the EDID block (Extended Display Identification Data), and `GetMonitorDataTags(board, monitor, …)`, from V54, returns its content. The emulator's monitor introduces itself like this:[^ddc]
 
 | Tag | Value |
 |---|---|
@@ -232,20 +231,20 @@ The driver asks the monitor for its description, the EDID (Extended Display Iden
 | `GMD_DisplayWidth`, `GMD_DisplayHeight` | 32 × 20 cm |
 | `GMD_EDIDVersion`, `GMD_EDIDRevision` | 1, 4 |
 
-- The function returns the number of tags it could process, or −1 for a board or monitor that does not exist. Variables of missing tags keep their value, so initialize them.
-- Only monitor 0 exists: one display per board `[AutoDoc: graphics.doc/GetMonitorDataTagList]`.
-- With width in pixels and centimeters you can compute the resolution in dots per inch. The values are whole centimeters, and some devices give wrong ones; offer a setting.
+The function returns the number of tags it could process, or −1 for a board or monitor that does not exist. Variables of missing tags keep their value, so initialize them. Only monitor 0 exists: one display per board.
+
+With the width in pixels and centimeters you can compute the resolution in dots per inch. The values are whole centimeters, and some devices give wrong ones, so offer a setting.
 
 A monitor behind an old switch, or an old monitor, may send nothing. Then only the monitor file counts.
 
 ## DEVS:Monitors
 
-A monitor file is a small program with an icon. The tool types of the icon are the configuration. `LoadMonDrvs` in the Startup-Sequence starts it, see [DOS Boot](../02_boot/dos_boot.md). The file does **not** contain the driver; the files for different cards on the test system had the same size.
+A monitor file looks like a driver and is none. It is a small program with an icon, and the tool types of the icon are the configuration; files for different cards had the same size. `LoadMonDrvs` in the Startup-Sequence starts it, see [DOS Boot](../02_boot/dos_boot.md).[^tooltypes]
 
 | Tool type | Meaning | Default |
 |---|---|---|
 | `BOARDTYPE` | which card driver to use; overrides the file name | file name |
-| `BOARDNAME` | in the installed icon; graphics.library 54.226 and 54.248 do not contain the word, so it should have no effect there `[Inferred]` | |
+| `BOARDNAME` | present in the installed icon; graphics.library 54.226 and 54.248 do not contain the word, so it should have no effect there | |
 | `HSYNCMIN`, `HSYNCMAX` | range of the line frequency in Hz | 31500, 38000 |
 | `VSYNCMIN`, `VSYNCMAX` | range of the frame rate in Hz | 60, 75 |
 | `MODE=1280x1024@60` | defines a mode | |
@@ -253,13 +252,11 @@ A monitor file is a small program with an icon. The tool types of the icon are t
 | `SETTINGSFILE` | binary mode file of the old Picasso96Mode | |
 | `INTERRUPT`, `NOINTERRUPT`, `CMPLENGTH`, `DISABLEFAKENATIVE` | seen in the icon or in the library, not described in `ScreenModes.doc` | |
 
-`[Live: ScreenModes.doc 54.1, tool types of the installed icon, strings in graphics.library]`
+`MODE` takes more forms. `MODE=1280x1024x8,16@60` limits the depths. Behind the rate `i` means interlace, `d` double scan, and `r` reduced blanking, for 60 Hz only; `+hsync` or `-vsync` set the polarity.
 
-More forms of `MODE`: `MODE=1280x1024x8,16@60` limits the depths; behind the rate `i` means interlace, `d` double scan, and `r` reduced blanking, for 60 Hz only; `+hsync` or `-vsync` set the polarity.
+With a monitor that answers over DDC you may need none of this. On the X5000 all `MODE` and frequency lines were in parentheses, which disables them, and `DDCMODE=All` was active, so the mode list was made without a line in the icon. What each value of `DDCMODE` does is not documented. The words suggest all modes of the monitor, only its preferred one, or only those with 60 Hz; that is a guess from the names.
 
-On the test system all `MODE` and frequency lines were in parentheses, which disables them, and `DDCMODE=All` was active. The mode list was therefore made without a line in the icon `[Inferred: from the icon and the list]`. What each value of `DDCMODE` does is not documented in the files at hand; the words suggest all modes of the monitor, only its preferred one, or only those with 60 Hz `[Inferred]`.
-
-Rules `[ScreenModes.doc]`:
+The system's own `ScreenModes.doc` adds some rules:
 
 - The tool types are read once, at start. A change needs a reboot.
 - A mode outside the frequency range is rejected, one outside the card's abilities is changed or rejected.
@@ -270,11 +267,7 @@ Rules `[ScreenModes.doc]`:
 
 ### 1. Depth 32
 
-**Wrong**: `BIDTAG_MinDepth, 32`, or `if (dims.MaxDepth == 32)`.
-
-**Why it fails**: the greatest depth is 24, also with 32 bits per pixel.
-
-**Right**: 24, and `BMA_BITSPERPIXEL` or `BMA_PIXELFORMAT` for the layout.
+`BIDTAG_MinDepth, 32` finds nothing, and `if (dims.MaxDepth == 32)` is never true. The greatest depth is 24, also with 32 bits per pixel. Ask for 24, and for `BMA_BITSPERPIXEL` or `BMA_PIXELFORMAT` if you need the layout.
 
 ### 2. A Screen Without SA_DisplayID
 
@@ -289,39 +282,25 @@ s = IIntuition->OpenScreenTags(NULL, SA_LikeWorkbench, TRUE, TAG_DONE);
 
 ### 3. A Display ID as a Constant
 
-**Wrong**: `SA_DisplayID, 0x500B1300`, or only the ID in the settings file.
+`SA_DisplayID, 0x500B1300` in the source, or only the ID in the settings file, works on the author's machine. The number is valid for one card and one configuration. It does not even follow the sizes: 800 × 600 had 0x5000…, 640 × 480 had 0x5001…. Expect another list with another monitor.
 
-**Why it fails**: the number is valid for one card and one configuration. In the list above the numbers do not follow the sizes: 800 × 600 has 0x5000…, 640 × 480 has 0x5001…. Another monitor gives another list `[Inferred]`.
-
-**Right**: store width, height and depth as well. At start, check the ID with `ModeNotAvailable()` and compare its size; otherwise search again.
+Store width, height and depth as well. At start, check the ID with `ModeNotAvailable()` and compare its size; otherwise search again.
 
 ### 4. Assuming a Size
 
-**Wrong**: computing with `SA_Width` from the request.
-
-**Right**: `screen->Width` and `screen->Height` after opening. A screen can be larger than the display; then the user has to scroll.
+Compute with `screen->Width` and `screen->Height` after opening, not with `SA_Width` from the request. A screen can be larger than the display; then the user has to scroll.
 
 ### 5. Changing the Mode for a Game
 
-**Wrong**: a mode with 640 × 480, because the hardware is slow at more.
+Switching to 640 × 480 because the hardware is slow at more is a doubtful bargain: a flat panel scales with blur, and a mode change takes a visible moment. Keep the desktop's mode, render small, and scale with `CompositeTags()`.
 
-**Why it is doubtful**: a flat panel scales with blur, and a mode change takes a visible moment.
+## Coming from 3.x or Linux
 
-**Better**: keep the desktop's mode, render small, and scale with `CompositeTags()`.
+The functions of the database, `BestModeID()`, `OpenScreenTags()` with its tags and the requester work as you know them. What lies below does not. `ViewPort`, `MakeVPort()` and copper lists do not describe the display of a card. Overscan, `DIPF_IS_PAL` and the pixel clock of the chipset mean nothing for board modes. New modes are added by icon tool types, not by a new `MonitorSpec`.
 
-## Compared with 3.x and Linux
+If you used Picasso96, `p96BestModeIDTagList()`, `p96GetModeIDAttr()` and `p96AllocModeListTagList()` are still in the SDK. The functions of graphics.library shown here do the same without a second library.
 
-**Full equivalents**: the functions of the database, `BestModeID()`, `OpenScreenTags()` with its tags, and the requester.
-
-**Not equivalent**:
-
-- `ViewPort`, `MakeVPort()` and copper lists do not describe the display of a card.
-- Overscan, `DIPF_IS_PAL` and the pixel clock of the chipset mean nothing for board modes.
-- Modes are added by icon tool types, not by a new `MonitorSpec`.
-
-**For Picasso96 programmers**: `p96BestModeIDTagList()`, `p96GetModeIDAttr()` and `p96AllocModeListTagList()` are still in the SDK. The functions of graphics.library shown here do the same without a second library.
-
-**For Linux programmers**: a screen is not an output with a mode of its own, but one of several full desktops on the same display, and each may have another mode. There is no equivalent to several outputs per card or to a change event when a monitor is plugged in `[Inferred: only monitor 0 is supported, and the tool types are read at start]`.
+On Linux, an output has a mode, and desktops are spread over outputs. Here a screen is one of several full desktops on the same display, and each may have another mode. There is no equivalent to several outputs per card. Nor does there seem to be a change event when a monitor is plugged in, since the tool types are read only at start.[^linux]
 
 ## What Is Not Known
 
@@ -334,7 +313,6 @@ s = IIntuition->OpenScreenTags(NULL, SA_LikeWorkbench, TRUE, TAG_DONE);
 - SDK 54.25: `graphics/displayinfo.h`, `graphics/modeid.h`, `graphics/monitor.h`, `intuition/screens.h`, `libraries/asl.h`
 - AutoDocs: `graphics.doc` (`BestModeIDA`, `NextDisplayInfo`, `GetDisplayInfoData`, `ModeNotAvailable`, `GetMonitorDataTagList`), `intuition.doc/OpenScreenTagList`, `Picasso96API.doc`
 - `ScreenModes.doc` 54.1, part of the system volume
-- Guest runs: mode list, `BestModeID()`, screens, monitor data `[Live]`
 
 ## See Also
 
@@ -343,3 +321,14 @@ s = IIntuition->OpenScreenTags(NULL, SA_LikeWorkbench, TRUE, TAG_DONE);
 - [Compositing](compositing.md)
 - [Graphics Drivers](graphics_drivers.md)
 - [DOS Boot](../02_boot/dos_boot.md)
+
+[^opening]: Tried on the emulated X5000 with graphics.library 54.226, intuition.library 54.26, an emulated Radeon 9000 and the emulator's monitor, one screen for each row of the table under "Opening a Screen". The rule for a missing `SA_Compositing` and the remark that `SA_LikeWorkbench` is only an attempt are in `intuition.doc/OpenScreenTagList`.
+[^sources]: DDC: `graphics.doc/GetMonitorDataTagList`. Monitor files: `ScreenModes.doc` of the system. That the card driver contributes the limits is our conclusion from the values that the modes report.
+[^idlist]: Complete walk with `NextDisplayInfo()` on the emulated machines.
+[^structures]: Read with `GetDisplayInfoData()` for every ID; layout and flags from `graphics/displayinfo.h`.
+[^refresh]: Unit of `TotalColorClocks`: `graphics/displayinfo.h`. The interval of the vertical blank was measured on a screen like the Workbench on the emulated card; the timing that the driver programs was not examined.
+[^bestmode]: Calls tried on the emulated X5000. Order of comparison and default size: `graphics.doc/BestModeIDA`.
+[^example]: Output from the emulated X5000.
+[^ddc]: Read on the emulated X5000. One monitor per board: `graphics.doc/GetMonitorDataTagList`.
+[^tooltypes]: `ScreenModes.doc` 54.1, the tool types of the installed icon and the strings in graphics.library. That the mode list came from DDC alone is concluded from the icon and the list.
+[^linux]: Our conclusion: only monitor 0 is supported, and `ScreenModes.doc` says that the tool types are read at start.

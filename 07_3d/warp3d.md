@@ -1,31 +1,26 @@
 [← Home](../README.md) · [3D Graphics](README.md)
 
-# Warp3D — The Fixed-Function Rasterizer API
+# Warp3D
 
-> **Type**: concept
+<!-- type: concept -->
+
 > **Applies to**: AmigaOS 4.1 FE, SDK 54.25; Warp3D.library 53.27, API level V5; Permedia 2, Voodoo 3/4/5, Radeon R100 and R200
 
-## Overview
+Look for the camera in Warp3D, and you will not find one. **There are no matrices, no lights and no clipping against a view volume.** You pass triangles whose corners are already in pixels, and the card fills them with color, texture, fog, blending and a depth test. Everything that turns a model into those pixels is your job, on the CPU, or that of [MiniGL](minigl.md), which is built on Warp3D.
 
-Warp3D gives an application access to the triangle rasterizer of older graphics cards. It is deliberately low: you pass triangles whose corners are already in pixels, and the card fills them with color, texture, fog, blending and a depth test. **Warp3D has no matrices, no lights and no clipping against a view volume.** The application (or [MiniGL](minigl.md), which is built on Warp3D) does all of that on the CPU.
+Four things carry the whole API: a **context** (`W3D_Context`), which ties a driver to a bitmap and holds the state; **textures** (`W3D_Texture`); **array pointers**, which say where vertices are; and the **hardware lock**, inside which drawing happens.
 
-An application works with four things: a **context** (`W3D_Context`), which ties a driver to a bitmap and holds the state; **textures** (`W3D_Texture`); **array pointers**, which say where vertices are; and the **hardware lock**, inside which drawing happens.
-
-For cards from Southern Islands on, use [Warp3D Nova](warp3d_nova.md) or [OpenGL ES 2](opengl_es2.md). The choice is discussed in the [3D overview](3d_overview.md).
+The API belongs to the older cards. From Southern Islands on, use [Warp3D Nova](warp3d_nova.md) or [OpenGL ES 2](opengl_es2.md); the [3D overview](3d_overview.md) helps with the choice.
 
 ---
 
 ## From 3.x to AmigaOS 4
 
-Warp3D was written in 1998 for Classic Amigas ([history](3d_overview.md#why-there-are-two-generations)), and the API carries that age visibly:
+Warp3D was written in 1998 for Classic Amigas ([history](3d_overview.md#why-there-are-two-generations)), and it shows. Structures are packed to 2-byte alignment, as a 68k compiler would lay them out; the header forces this with `#pragma pack(2)` on PowerPC, so do not copy the declarations into your own header without the pragma. `W3D_Bool` is a `short`, not a `BOOL`. Errors are returned as `uint32` codes, and functions that create something take a pointer to such a code.
 
-- Structures are packed to 2-byte alignment, as a 68k compiler would lay them out. The header forces this with `#pragma pack(2)` on PowerPC [SDK warp3d/warp3d.h]. Do not copy the declarations into your own header without the pragma.
-- `W3D_Bool` is a `short`, not a `BOOL`.
-- Errors are returned as `uint32` codes; creators take a pointer to such a code.
+What changed is the calling method. The functions are methods of `struct Warp3DIFace`, reached through the `"main"` interface version 1. The names keep their prefix, so a call reads `IWarp3D->W3D_SetState(...)`.[^header]
 
-What changed is the calling method: the functions are methods of `struct Warp3DIFace`, reached through the `"main"` interface version 1. The names keep their prefix, so a call reads `IWarp3D->W3D_SetState(...)` [SDK interfaces/warp3d.h].
-
-The API grew in levels. The Autodocs mark functions with the level that introduced them:
+The API grew in levels, and the autodocs mark each function with the level that introduced it. All of them are present in the library that ships with AmigaOS 4:
 
 | Level | Added |
 |---|---|
@@ -35,11 +30,11 @@ The API grew in levels. The Autodocs mark functions with the level that introduc
 | V4 (2001, before AmigaOS 4) | vertex arrays: `W3D_VertexPointer()`, `W3D_ColorPointer()`, `W3D_TexCoordPointer()`, `W3D_DrawArray()`, `W3D_DrawElements()` |
 | V5 | multitexturing: `W3D_SetTextureBlend()`; `W3D_InterleavedArray()`, `W3D_ClearBuffers()`, fog coordinates, working stencil buffers |
 
-All of it is present in the library that ships with AmigaOS 4 [AutoDoc warp3d.doc]. New code should use the V4 and V5 functions; the single-primitive calls cannot use more than one texture, because `W3D_Vertex` has room for one set of texture coordinates only.
+New code should use the V4 and V5 functions. The single-primitive calls cannot use more than one texture, because `W3D_Vertex` has room for one set of texture coordinates only.
 
 ---
 
-## Architecture
+## How a Call Reaches the Card
 
 ```mermaid
 graph TD
@@ -53,15 +48,15 @@ graph TD
     HW --> VRAM["Textures and depth buffer in video memory"]
 ```
 
-The front end selects one **hardware driver** for each context. The driver is a library of its own in `LIBS:Warp3D/HWdrivers/`, with an interface of type `W3DHWIFace` that only Warp3D uses; the context keeps the pointer in `DriverIFace` [SDK warp3d/warp3d.h]. A second driver class in `LIBS:Warp3D/GFXdrivers/` connects Warp3D to the graphics system, so that both agree about bitmaps and video memory [UserDoc:Warp3D, Web]. The drivers on the reference volume are listed in [3D overview](3d_overview.md#what-is-installed-on-the-reference-system).
+The front end selects one **hardware driver** for each context, a library of its own in `LIBS:Warp3D/HWdrivers/`. Only Warp3D uses its interface, of type `W3DHWIFace`; the context keeps the pointer in `DriverIFace`. A second driver class in `LIBS:Warp3D/GFXdrivers/` connects Warp3D to the graphics system, so that both agree about bitmaps and video memory. The [3D overview](3d_overview.md#what-comes-with-amigaos-and-what-does-not) lists the drivers.
 
-The 2D driver keeps working on the same card. Both sides feed one graphics processing unit (GPU), which explains the lock described below. On the R200 there is no command ring: the packets of a MiniGL game reached the card through a copy loop in ATIRadeon.chip that fills the [command FIFO](../06_graphics/graphics_drivers.md#how-the-driver-talks-to-the-chip) [RE: x5000-emu, `docs/qemu-patches.md` §3.152]. W3D_R200 itself writes the surface registers around texture uploads [RE: W3D_R200.library 53.30; x5000-emu, `docs/qemu-patches.md` §3.55].
+The 2D driver keeps working on the same card. Both sides feed one graphics processing unit (GPU), and that is why drawing needs the lock described below. On the R200 they even share the last step: there is no command ring, and the packets of a MiniGL game reached the card through a copy loop in ATIRadeon.chip that fills the [command FIFO](../06_graphics/graphics_drivers.md#how-the-driver-talks-to-the-chip). W3D_R200 itself writes the surface registers around texture uploads.[^drivers]
 
 ---
 
 ## The Context
 
-`W3D_CreateContext()` needs three tags [AutoDoc warp3d.doc/W3D_CreateContext]:
+`W3D_CreateContext()` needs three tags:
 
 | Tag | Required | Meaning |
 |---|---|---|
@@ -73,7 +68,7 @@ The 2D driver keeps working on the same card. Both sides feed one graphics proce
 | `W3D_CC_FAST` | no | Warp3D may modify the vertex structures you pass |
 | `W3D_CC_INDIRECT` | no | queue drawing; deprecated, the array functions ignore it |
 
-Failure returns NULL and one of `W3D_ILLEGALINPUT` (a tag is missing), `W3D_NOMEMORY`, `W3D_NODRIVER`, `W3D_UNSUPPORTEDFMT` or `W3D_ILLEGALBITMAP`. The Autodoc's own example lacks `TAG_DONE` at the end of the tag list; do not copy it.
+Failure returns NULL and one of `W3D_ILLEGALINPUT` (a tag is missing), `W3D_NOMEMORY`, `W3D_NODRIVER`, `W3D_UNSUPPORTEDFMT` or `W3D_ILLEGALBITMAP`. Do not copy the example in the autodoc: its tag list lacks `TAG_DONE` at the end.[^context]
 
 The structure is public, but nearly all of it is private to the drivers. Reading the description of the target is safe:
 
@@ -88,7 +83,7 @@ The structure is public, but nearly all of it is private to the drivers. Reading
 
 ### State
 
-Two groups of functions change state. `W3D_SetState()` switches a feature on or off with `W3D_ENABLE` and `W3D_DISABLE` (values 1 and 2, not TRUE and FALSE). Specific functions set the parameters: `W3D_SetBlendMode()`, `W3D_SetZCompareMode()`, `W3D_SetFogParams()`, `W3D_SetAlphaMode()`.
+`W3D_SetState()` switches a feature on or off with `W3D_ENABLE` and `W3D_DISABLE` (values 1 and 2, not TRUE and FALSE). How the feature behaves is set by functions of its own, such as `W3D_SetBlendMode()`, `W3D_SetZCompareMode()`, `W3D_SetFogParams()` and `W3D_SetAlphaMode()`.
 
 | State | Effect | Parameters come from |
 |---|---|---|
@@ -100,9 +95,9 @@ Two groups of functions change state. `W3D_SetState()` switches a feature on or 
 | `W3D_FOGGING`, `W3D_FOG_COORD` | fog, with its own coordinate array | `W3D_SetFogParams()`, `W3D_FogCoordPointer()` |
 | `W3D_CULLFACE` | drop back faces | `W3D_SetFrontFace()` |
 
-`W3D_SetState()` can return `W3D_UNSUPPORTEDSTATE`. Ask before you depend on something: `W3D_Query(context, W3D_Q_..., format)` returns `W3D_FULLY_SUPPORTED`, `W3D_PARTIALLY_SUPPORTED` or `W3D_NOT_SUPPORTED`, and plain numbers for the size queries such as `W3D_Q_MAXTEXWIDTH` and `W3D_Q_NUM_TMU` [SDK warp3d/warp3d.h].
+`W3D_SetState()` can return `W3D_UNSUPPORTEDSTATE`. Ask before you depend on something: `W3D_Query(context, W3D_Q_..., format)` returns `W3D_FULLY_SUPPORTED`, `W3D_PARTIALLY_SUPPORTED` or `W3D_NOT_SUPPORTED`, and plain numbers for the size queries such as `W3D_Q_MAXTEXWIDTH` and `W3D_Q_NUM_TMU`.
 
-The value `W3D_NOT_SUPPORTED` is 5, and a size query can return it, too: for the Voodoo 3 driver and the format `W3D_FMT_A8R8G8B8`, `W3D_QueryDriver()` gave 5 as the maximum texture width and as the number of texture units [Live]. Check the format before you believe a small number.
+Beware of a small number. The value `W3D_NOT_SUPPORTED` is 5, and a size query can return it, too: for the Voodoo 3 driver and the format `W3D_FMT_A8R8G8B8`, `W3D_QueryDriver()` gives 5 as the maximum texture width and as the number of texture units. Check the format before you believe it.[^query]
 
 ---
 
@@ -137,22 +132,19 @@ sequenceDiagram
 
 The bar in the diagram is the time under the lock; everything that can be done outside it stands outside.
 
-**The lock.** Drawing and clearing need `W3D_LockHardware()`. It fixes the bitmap in video memory and gives the task exclusive access to the drawing engine. The documentation is blunt: depending on the driver, the function may forbid multitasking or even disable interrupts, and the system is frozen in the locked state [AutoDoc warp3d.doc/W3D_LockHardware]. From this follow the rules:
+**The lock.** Drawing and clearing need `W3D_LockHardware()`. It fixes the bitmap in video memory and gives the task exclusive access to the drawing engine. The documentation is blunt about the price: depending on the driver, the function may forbid multitasking or even disable interrupts, and the system is frozen in the locked state. So transform vertices, load files and allocate memory before the lock, and make no DOS call, no `printf()` and no wait inside it. A crash there can take the machine with it; the autodoc of `W3D_DrawElements()` warns that the requester for an access violation may freeze the machine entirely in that state.
 
-- Prepare everything before the lock: transform vertices, load files, allocate memory.
-- No DOS calls, no `printf()`, no waiting while locked.
-- Check the return value. `W3D_NOTVISIBLE` means the bitmap is not in video memory at the moment. You do not hold the lock then: skip the frame, and do not call unlock.
-- A crash inside the lock can take the machine with it. The Autodoc of `W3D_DrawElements()` warns that an access violation in that state may hang the system without a requester.
+Check the return value as well. `W3D_NOTVISIBLE` means that the bitmap is not in video memory at the moment. You do not hold the lock then: skip the frame, and do not call unlock.
 
-**The end of a frame.** `W3D_FlushFrame()` must be called once for every finished frame by every application [AutoDoc warp3d.doc/W3D_FlushFrame]. `W3D_WaitIdle()` waits for the card; it is needed only when the CPU reads the result or the depth buffer.
+**The end of a frame.** Every application must call `W3D_FlushFrame()` once for every finished frame. `W3D_WaitIdle()` waits for the card; you need it only when the CPU reads the result or the depth buffer.[^frame]
 
-**Display.** The context draws into an invisible bitmap. For a window, copy it with a blit from the back buffer. For a screen, swap buffers and tell Warp3D about the new target with `W3D_SetDrawRegion()`. On the emulated R200, programs in a window were observed to draw to an off-screen buffer that a 2D copy then presents (x5000-emu, `docs/qemu-patches.md` §3.55).
+**Display.** The context draws into an invisible bitmap. For a window, copy it with a blit from the back buffer. For a screen, swap buffers and tell Warp3D about the new target with `W3D_SetDrawRegion()`.
 
 ---
 
 ## Vertices
 
-### The classic structure
+### The Classic Structure
 
 ```c sdk=warp3d/warp3d.h
 	W3D_Float x, y;             /* window coordinates */
@@ -163,17 +155,21 @@ The bar in the diagram is the time under the lock; everything that can be done o
 	W3D_ColorRGB spec;          /* specular lighting color */
 ```
 
-`x` and `y` are pixels in the drawing area with the origin at the top left. `z` lies in the range 0.0 to 1.0, the range of the depth buffer's clear value [AutoDoc warp3d.doc/W3D_ClearZBuffer]. With the usual compare mode `W3D_Z_LESS` a smaller value wins, so 0.0 is near and 1.0 is far [AutoDoc warp3d.doc/W3D_SetZCompareMode]. Clear the depth buffer to 1.0 explicitly: a NULL pointer as clear value means 0.0, and then no pixel can pass `W3D_Z_LESS` [Inferred from the two entries]. `u` and `v` count **texels**, 0 to the texture width, unless an array is declared normalized. The field `w` feeds perspective correction and fog; the fog description places 1.0 at the front plane and 0.0 at the back plane [AutoDoc warp3d.doc/W3D_SetFogParams], so it behaves as the reciprocal of the clip-space w [Inferred].
+`x` and `y` are pixels in the drawing area with the origin at the top left. `u` and `v` count **texels**, 0 to the texture width, unless an array is declared normalized.
 
-### Separate and interleaved arrays
+`z` lies in the range 0.0 to 1.0. With the usual compare mode `W3D_Z_LESS` a smaller value wins, so 0.0 is near and 1.0 is far. Clear the depth buffer to 1.0 explicitly: a NULL pointer as clear value means 0.0, and presumably no pixel can then pass `W3D_Z_LESS`.
+
+The field `w` feeds perspective correction and fog. The fog description places 1.0 at the front plane and 0.0 at the back plane, so it seems to behave as the reciprocal of the clip-space w.[^vertex]
+
+### Separate and Interleaved Arrays
 
 V4 replaces structures by pointers with a byte stride, much like OpenGL 1.1. Three functions describe position, color and texture coordinates; they may point into the same array of your own structure. Offsets are free, there is no array size, and **nothing checks bounds**.
 
 `W3D_TexCoordPointer()` is unusual: it takes the address of `u` and two byte offsets, from `u` to `v` and from `u` to `w`. For `W3D_Vertex` these are 4 and -4, since `w` stands in front of `u`.
 
-V5 adds `W3D_InterleavedArray()`: one pointer, one bit mask. The order of the fields in memory is fixed, whatever order you list the flags in: position, fog, color, secondary color, texture coordinate sets of three floats each. It is the recommended form, since the driver can optimize it [Warp3D V5 paper, part II]. It also invalidates every pointer set before; the two styles must not be mixed for one draw.
+V5 adds `W3D_InterleavedArray()`: one pointer, one bit mask. The order of the fields in memory is fixed, whatever order you list the flags in: position, fog, color, secondary color, texture coordinate sets of three floats each. It is the recommended form, since the driver can optimize it. It also invalidates every pointer set before; the two styles must not be mixed for one draw.[^v5]
 
-The following unit draws indexed, textured triangles from an interleaved array. It was run on the emulated R200, see below.
+The following unit draws indexed, textured triangles from an interleaved array:
 
 ```c
 /* w3d_textured.c: texture upload and an indexed draw call. */
@@ -247,27 +243,27 @@ uint32 draw_textured(W3D_Context *ctx, W3D_Texture *tex,
 ```
 
 > [!WARNING]
-> **A texture can be missing without any error.** On the emulated R200 with W3D_R200 53.30, `W3D_SetTexEnv()` followed by `W3D_DrawElements()` drew the plain vertex color, and every call returned `W3D_SUCCESS`. The texture appeared once the blend stages had been set as above, and also after one call of `W3D_DrawTriangle()` with the same texture [Live, emulated R200]. Whether the driver or the emulated card is at fault was not determined, and no real card was tested. Setting the stages explicitly is correct in both cases.
+> **A texture can be missing without any error.** With W3D_R200 53.30, `W3D_SetTexEnv()` followed by `W3D_DrawElements()` drew the plain vertex color, and every call returned `W3D_SUCCESS`. The texture appeared once the blend stages had been set as above, and also after one call of `W3D_DrawTriangle()` with the same texture. This was seen on an emulated card; whether the driver or the emulation is at fault is not known. Setting the stages explicitly is correct in both cases.[^texture]
 
 ### Batching
 
-Every draw call costs CPU time in Warp3D and in the driver. A profile of GLQuake on the emulated R200 counted about 1,300 draw calls in a frame and about 3,000 guest instructions for each; W3D_R200 and Warp3D.library took more than 40 percent of all instructions (x5000-emu, `docs/qemu-patches.md` §3.146). The ratio, not the absolute time, transfers to hardware. Collect triangles that share texture and state and draw them with one `W3D_DrawElements()`.
+Every draw call costs CPU time in Warp3D and in the driver, and it adds up quickly. On an emulated R200, each draw call of GLQuake costs about 3,000 instructions, and a frame has hundreds of them; W3D_R200 and Warp3D.library took more than 40 percent of all instructions.[^batch] Collect triangles that share texture and state and draw them with one `W3D_DrawElements()`.
 
 ---
 
 ## Textures
 
-`W3D_AllocTexObj()` describes an image, it does not necessarily copy it. The image, its format, width and height are mandatory, and both sides must be powers of two [AutoDoc warp3d.doc/W3D_AllocTexObj]. The pointer you pass is considered locked until `W3D_FreeTexObj()` or `W3D_UpdateTexImage()`.
+`W3D_AllocTexObj()` describes an image, it does not necessarily copy it. The image, its format, width and height are mandatory, and both sides must be powers of two. The pointer you pass is considered locked until `W3D_FreeTexObj()` or `W3D_UpdateTexImage()`.
 
-**Mipmaps.** `W3D_ATO_MIPMAP` is a bit mask of the levels that Warp3D is to generate, with bit 0 standing for level 1. The other levels come from `W3D_ATO_MIPMAPPTRS`, a NULL-terminated array. Zero means that you supply all of them. Compressed formats cannot be generated. The Autodoc also says "bit n to level n-1" in the same paragraph, but its worked example settles it: for a 128x128 texture with levels 3 and 5 supplied, the mask is 0x6B, which has exactly bits 2 and 4 clear. Bit n is level n+1.
+**Mipmaps.** `W3D_ATO_MIPMAP` is a bit mask of the levels that Warp3D is to generate, with bit 0 standing for level 1, so bit n is level n+1. The other levels come from `W3D_ATO_MIPMAPPTRS`, a NULL-terminated array. Zero means that you supply all of them. Compressed formats cannot be generated. The autodoc also says "bit n to level n-1" in the same paragraph, but its worked example settles it: for a 128x128 texture with levels 3 and 5 supplied, the mask is 0x6B, which has exactly bits 2 and 4 clear.
 
-**Video memory.** With `W3D_AUTOTEXMANAGEMENT`, Warp3D uploads on demand and evicts the least recently used texture. Without it, you call `W3D_UploadTexture()` and `W3D_ReleaseTexture()` yourself, and a draw call fails with `W3D_TEXNOTRESIDENT`. Allocate the depth buffer **before** textures go to the card; otherwise video memory can be too fragmented for it [AutoDoc warp3d.doc/W3D_AllocZBuffer].
+**Video memory.** With `W3D_AUTOTEXMANAGEMENT`, Warp3D uploads on demand and evicts the least recently used texture. Without it, you call `W3D_UploadTexture()` and `W3D_ReleaseTexture()` yourself, and a draw call fails with `W3D_TEXNOTRESIDENT`. Allocate the depth buffer **before** textures go to the card; otherwise video memory can be too fragmented for it.
 
-**Formats.** `W3D_GetTexFmtInfo()` returns a mask: `W3D_TEXFMT_SUPPORTED` alone means that the driver converts, `W3D_TEXFMT_FAST` that the card reads the format directly. W3D_R200 copies textures through a byte-swapping window of the card into video memory (x5000-emu, `docs/qemu-patches.md` §3.55), so your data stays in normal big-endian order.
+**Formats.** `W3D_GetTexFmtInfo()` returns a mask: `W3D_TEXFMT_SUPPORTED` alone means that the driver converts, `W3D_TEXFMT_FAST` that the card reads the format directly. Your data stays in normal big-endian order; W3D_R200, for example, copies textures into video memory through a byte-swapping window of the card.[^textures]
 
 ### Multitexturing
 
-One texture unit applies a texture with `W3D_SetTexEnv()`: `W3D_REPLACE`, `W3D_DECAL`, `W3D_MODULATE` or `W3D_BLEND`. With `W3D_MULTITEXTURE` enabled, `W3D_SetTextureBlend()` programs a chain of stages instead. The Autodoc of this function contains little more than a request that somebody write a better one; the real description is a separate paper in the Warp3D SDK [Warp3D V5 paper, part I]. In short:
+One texture unit applies a texture with `W3D_SetTexEnv()`: `W3D_REPLACE`, `W3D_DECAL`, `W3D_MODULATE` or `W3D_BLEND`. With `W3D_MULTITEXTURE` enabled, `W3D_SetTextureBlend()` programs a chain of stages instead. Its autodoc contains little more than a request that somebody write a better one. The real description is a separate paper in the Warp3D SDK, and in short it says this:
 
 ```mermaid
 graph LR
@@ -278,11 +274,9 @@ graph LR
     S1 --> F["Alpha test, fog, blending"]
 ```
 
-- The **combined model** sets one `W3D_ENV_MODE` for each stage. Every driver with multitexturing has it.
-- The **separate model** sets three arguments (`W3D_COLOR_ARG_A` and so on) and a function (`W3D_COLOR_COMBINE`) for color and for alpha. `W3D_Q_ENV_COMBINE` tells whether it exists; Voodoo 3 lacks it.
-- `W3D_BLEND_STAGE` must be the first tag. All following tags belong to that stage until the next `W3D_BLEND_STAGE`.
-- The default setup is undefined. Set all stages you use, and switch the next one off with `W3D_ENV_MODE, W3D_OFF`. Binding a NULL texture does not switch a stage off.
-- The driver may validate late. A call with a NULL tag list validates the complete state and returns the real result.
+There are two ways to program a stage. The **combined model** sets one `W3D_ENV_MODE` for each stage, and every driver with multitexturing has it. The **separate model** sets three arguments (`W3D_COLOR_ARG_A` and so on) and a function (`W3D_COLOR_COMBINE`) for color and for alpha. `W3D_Q_ENV_COMBINE` tells whether it exists; Voodoo 3 lacks it.
+
+`W3D_BLEND_STAGE` must be the first tag, and all following tags belong to that stage until the next `W3D_BLEND_STAGE`. The default setup is undefined, so set all stages you use, and switch the next one off with `W3D_ENV_MODE, W3D_OFF`. Binding a NULL texture does not switch a stage off. The driver may validate late; a call with a NULL tag list validates the complete state and returns the real result.
 
 ```c fragment
 /* light map: texture 0 times texture 1; not a complete program */
@@ -297,9 +291,9 @@ if (IWarp3D->W3D_SetTextureBlend(ctx, NULL) != W3D_SUCCESS)
     fall_back_to_two_passes();
 ```
 
-Both states are needed: `W3D_MULTITEXTURE` has no effect without `W3D_TEXMAPPING` [Warp3D V5 paper, part I]. Ask for `W3D_Q_NUM_TMU` and `W3D_Q_NUM_BLEND` first, and leave out the last `W3D_OFF` stage if the card has only two. The emulated R200 reports three of each [Live].
+Both states are needed: `W3D_MULTITEXTURE` has no effect without `W3D_TEXMAPPING`. Ask for `W3D_Q_NUM_TMU` and `W3D_Q_NUM_BLEND` first, and leave out the last `W3D_OFF` stage if the card has only two. The emulated R200 reports three of each.
 
-The paper and the header disagree in names. The paper writes `W3D_COMBINE_DISABLE`, `W3D_VFORMAT_COLOR_PACK` and `W3D_FOG`; the header has `W3D_COMBINE_DISABLED`, `W3D_VFORMAT_PACK_COLOR` and `W3D_FOGGING`. The header wins. The Autodocs of `W3D_BindTexture()` and `W3D_TexCoordPointer()` still say that the unit must be 0; that is the V4 text.
+If you read the paper, trust the header for the names. The paper writes `W3D_COMBINE_DISABLE`, `W3D_VFORMAT_COLOR_PACK` and `W3D_FOG`; the header has `W3D_COMBINE_DISABLED`, `W3D_VFORMAT_PACK_COLOR` and `W3D_FOGGING`. The autodocs of `W3D_BindTexture()` and `W3D_TexCoordPointer()` still say that the unit must be 0; that is the V4 text.[^multi]
 
 ---
 
@@ -433,9 +427,9 @@ out:
 }
 ```
 
-It compiles without warnings against SDK 54.25. On the emulated R200 it prints `center 0xff5b5352, corner 0xff000000` [Live]: a mixture of the three corner colors, and black. The alpha bits depend on the screen format.
+On an emulated R200 it prints `center 0xff5b5352, corner 0xff000000`: a mixture of the three corner colors, and black. The alpha bits depend on the screen format.[^program]
 
-Points worth noticing: the bitmap is a friend of the screen's bitmap, so it lies on the same card in the same format; the lock is as short as possible; every exit goes through one cleanup path; and the blend function is set although blending is off, for the reason given in pitfall 1.
+Four habits in it are worth copying. The bitmap is a friend of the screen's bitmap, so it lies on the same card in the same format. The lock is as short as possible. Every exit goes through one cleanup path. And the blend function is set although blending is off, for the reason that comes next.
 
 ---
 
@@ -451,56 +445,72 @@ Points worth noticing: the bitmap is a friend of the screen's bitmap, so it lies
 
 ## Pitfalls
 
-### 1. Blending without a blend function
-
-Wrong:
+### 1. Blending Without a Blend Function
 
 ```c fragment
 /* relies on a default that the documentation does not promise */
 IWarp3D->W3D_SetState(ctx, W3D_BLENDING, W3D_ENABLE);
 ```
 
-Why: W3D_R200 53.30 has a bug here. While it creates a context, it first stores the word for `W3D_SRC_ALPHA`/`W3D_ONE_MINUS_SRC_ALPHA` in its register copy (.text offset 0x493C) and later overwrites it with zero (offset 0x4A2C) [RE W3D_R200.library 53.30]. Zero is no valid factor pair. On the emulated card, two games that depend on the default come out white or washed out, and both draw correctly when the second store is removed. What a real R200 does with the zero word is unknown (x5000-emu, `testdata/evidence/w3d-games/README.md`). Right: call `W3D_SetBlendMode()` once after creating the context.
+**Why it fails**: W3D_R200 53.30 has a bug here. While it creates a context, it first stores the word for `W3D_SRC_ALPHA`/`W3D_ONE_MINUS_SRC_ALPHA` in its register copy and later overwrites it with zero, which is no valid factor pair. On the emulated card, two games that depend on the default come out white or washed out, and both draw correctly when the second store is removed. What a real R200 does with the zero word is unknown.[^blend]
 
-### 2. Freeing the image after creating the texture
+**Right**: call `W3D_SetBlendMode()` once after creating the context.
+
+### 2. Freeing the Image After Creating the Texture
 
 The habit comes from OpenGL, where `glTexImage2D()` copies. Warp3D keeps your pointer and reads it again when an evicted texture returns to the card. The result of freeing it is garbage in a texture minutes later. Keep the image until `W3D_FreeTexObj()`.
 
-### 3. Unlocking without a lock
+### 3. Unlocking Without a Lock
 
 `W3D_LockHardware()` can fail in normal operation. Code that ignores the result draws without a lock and then releases one it never had. Always branch on `W3D_SUCCESS`.
 
-### 4. Texture coordinates that look like one flat color
+### 4. Texture Coordinates That Look Like One Flat Color
 
 The default range is 0 to the texture width in texels. With 0..1 coordinates, the whole polygon shows a single texel. Pass `W3D_TEXCOORD_NORMALIZED`, or scale.
 
-### 5. Using a visible bitmap
+### 5. Using a Visible Bitmap
 
 Passing `window->RPort->BitMap` as `W3D_CC_BITMAP` is forbidden by the documentation. Even when it works, you draw over other windows, since Warp3D knows nothing about layers. Draw into your own bitmap and copy it with a function that clips.
 
-### 6. Triangles that leave the screen
+### 6. Triangles That Leave the Screen
 
 There is no view-volume clipping. `W3D_AUTOCLIP` and the scissor limit pixels, but a triangle that crosses the plane of the eye has no meaningful screen coordinates at all. Clip in homogeneous coordinates before the perspective division.
 
 ---
 
-## For Programmers from Other Systems
+## For Programmers From Other Systems
 
-- **OpenGL 1.x:** think of Warp3D as the part after the perspective division. The state names look familiar on purpose; `W3D_ENABLE` is 1 but `W3D_DISABLE` is 2.
-- **AmigaOS 3.x:** the source ports almost line by line. Add interface handling, replace ULONG-packed assumptions about `W3D_Bool`, and stop using `W3D_CC_INDIRECT`.
-- **Glide:** the same idea of screen-space vertices and texture units, but textures are managed for you.
+If you know OpenGL 1.x, think of Warp3D as the part after the perspective division. The state names look familiar on purpose, but `W3D_ENABLE` is 1 and `W3D_DISABLE` is 2.
+
+Source for AmigaOS 3.x ports almost line by line. Add interface handling, replace ULONG-packed assumptions about `W3D_Bool`, and stop using `W3D_CC_INDIRECT`.
+
+Glide has the same idea of screen-space vertices and texture units, but here textures are managed for you.
 
 ---
 
 ## References
 
 - SDK 54.25: `warp3d/warp3d.h`, `interfaces/warp3d.h`; Autodoc `warp3d.doc`
-- Hans-Joerg Frieden and Thomas Frieden, *Warp3D V5 API Changes*, 2005 (in the Warp3D SDK as `w3d_multitexture_ext.pdf`), cited above as "Warp3D V5 paper"
+- Hans-Joerg Frieden and Thomas Frieden, *Warp3D V5 API Changes*, 2005 (in the Warp3D SDK as `w3d_multitexture_ext.pdf`), called "V5 paper" in the notes
 - x5000-emu, `docs/qemu-patches.md` §3.55, §3.146, §3.152; `testdata/evidence/w3d-games/README.md`
-- [UserDoc:Warp3D, AmigaOS wiki](https://wiki.amigaos.net/wiki/UserDoc:Warp3D): driver settings and card notes [Web]
+- [UserDoc:Warp3D, AmigaOS wiki](https://wiki.amigaos.net/wiki/UserDoc:Warp3D): driver settings and card notes
 
 ## See Also
 
 - [3D Graphics Overview](3d_overview.md): which API for which card
 - [MiniGL](minigl.md): OpenGL 1.x on top of this API
 - [Warp3D Nova](warp3d_nova.md): the shader-based successor for newer cards
+
+[^header]: `warp3d/warp3d.h` for the layout, `interfaces/warp3d.h` for the methods, `warp3d.doc` for the levels.
+[^drivers]: `DriverIFace` in `warp3d/warp3d.h`; the second driver class is described in the AmigaOS wiki. The path of the packets was traced in the emulator (x5000-emu, `docs/qemu-patches.md` §3.152), the surface registers in the disassembly of W3D_R200.library 53.30 (§3.55).
+[^context]: `warp3d.doc/W3D_CreateContext`; the structure is in `warp3d/warp3d.h`.
+[^query]: Return values from `warp3d/warp3d.h`; the answer for the Voodoo 3 driver was obtained on a running system without such a card.
+[^frame]: `warp3d.doc/W3D_LockHardware`, `W3D_DrawElements` and `W3D_FlushFrame`.
+[^vertex]: `warp3d.doc/W3D_ClearZBuffer`, `W3D_SetZCompareMode` and `W3D_SetFogParams`. The statements about a NULL clear value and about the reciprocal are our conclusions from these entries.
+[^v5]: The V5 paper, part II (see References).
+[^texture]: Tried on the emulated R200 with W3D_R200 53.30; no real card was tested. The unit above was run there.
+[^batch]: Profile of the game on the emulated R200 (x5000-emu, `docs/qemu-patches.md` §3.146). The count per frame differs between the notes: about 1,300 there, about 460 in §3.130. The ratio, not the absolute time, transfers to hardware.
+[^textures]: `warp3d.doc/W3D_AllocTexObj` and `W3D_AllocZBuffer`; the byte-swapping window: x5000-emu, `docs/qemu-patches.md` §3.55.
+[^multi]: V5 paper, part I, compared with `warp3d/warp3d.h`. The numbers of the R200 were reported by the driver on the emulated card.
+[^program]: Values from a run on the emulated R200.
+[^blend]: Disassembly of W3D_R200.library 53.30, first store at .text offset 0x493C, second at 0x4A2C. The games: x5000-emu, `testdata/evidence/w3d-games/README.md`.

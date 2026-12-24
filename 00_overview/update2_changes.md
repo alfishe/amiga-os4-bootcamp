@@ -1,34 +1,20 @@
 [← Home](../README.md) · [Overview](README.md)
 
-# What Update 2 Changed — Interfaces, Modules, Processes, Behavior
+# What Update 2 Changed — New Functions, Silent Stubs, Old Defects
 
-> **Type**: reference
-> **Applies to**: AmigaOS 4.1 FE for the AmigaOne X5000: Update 1 (exec 53.89, dos 53.158) compared with Update 2 and its hotfix (exec 54.30, dos 54.112). Measured on the emulated machine
+<!-- type: reference -->
 
-## Overview
+> **Applies to**: AmigaOS 4.1 FE for the AmigaOne X5000: Update 1 (exec 53.89, dos 53.158) compared with Update 2 and its hotfix (exec 54.30, dos 54.112)
 
-The announcement of Update 2 speaks of "more than 200 updated components" ([History](history.md)). This article lists what is different inside: interface slots, resident modules, processes, start scripts and measured behavior. It compares two installed systems, not two release packages, so it also says which differences belong to the update and which to the configuration of a disk. Release dates and version numbers are in [Versions](os_versions.md).
+Call `GetContext()` on Final Edition Update 1, and the system raises an alert. Call it on Update 2, and it returns 0 without a word. The function was not implemented in either; Update 2 only stopped complaining. A program that uses it looks correct and does nothing.
 
-For a program the result is short: **exec and dos have new functions, but not all that the SDK declares; and some slots that raised an alert in Update 1 now return 0 in silence.** Test the version of the library before each call of a V54 function.
+This is the kind of difference that no announcement mentions. The one for Update 2 speaks of "more than 200 updated components" ([History](history.md)). We compared the insides of two installed X5000 systems, and for a program the result is short: **exec and dos have new functions, but not all that the SDK declares, and some empty slots no longer raise an alert.** Test the version of the library before each call of a V54 function.
 
-## How the Comparison Was Made
-
-| What | How |
-|---|---|
-| Interfaces | all interfaces of all loaded libraries and devices were read from the memory of both guests with a script; slots were compared by position, and slots that share one target address were marked as stubs `[Live]` |
-| Code behind a slot | disassembly `[RE]` |
-| Modules | version string, file size, and the size of the sections that are really loaded `[RE]` |
-| Residents, processes | the lists in ExecBase `[Live]` |
-
-Limits:
-
-- Both disks have been in use. Some modules are newer than Update 2: newlib.library 53.80 is dated 6.4.2022, while the update appeared in December 2020. They are marked "later". What the package itself contains is in the [Release Matrix](../16_updates/release_matrix.md).
-- Both kicklayouts are adapted to the machine. A module that is missing in one list may only be commented out there.
-- A version number alone is no change. Two examples from the comparison: sound.datatype went from 54.6 **down** to 53.7, because the two files come from different publishers `[RE]`. And timer.device went from 53.2 to 53.4 while its file shrank from 68,636 to 13,828 bytes; the loaded code shrank only from 10,408 to 9,280 bytes, the rest was data that is never loaded `[RE]`.
+Two installed systems are not two release packages. Both disks had been in use, and what belongs to their configuration rather than to the update is marked below.[^method] What the package itself contains is in the [Release Matrix](../16_updates/release_matrix.md), release dates and version numbers in [Versions](os_versions.md).
 
 ## Interfaces
 
-Interfaces of the same name in both systems, with a different size `[Live]`:
+A new function shows up as a longer interface, a removed one as a shorter one. The interfaces that changed size:
 
 | Interface | Update 1 | Update 2 | Difference |
 |---|---|---|---|
@@ -38,10 +24,10 @@ Interfaces of the same name in both systems, with a different size `[Live]`:
 | utility `main` | 364, 76 | 372, 78 | `SortList`, `SortMinList` |
 | usbsys.device `main` | 324, 66 | 356, 74 | 8 new methods, most for isochronous transfers |
 | usbprivate.library `main` | 160, 25 | 168, 27 | not examined |
-| newlib `main` | 3700 | 4356 | later: 53.36 against 53.80 |
+| newlib `main` | 3700 | 4356 | 53.36 against 53.80, a version newer than the update |
 | pthreads `ptsched` | absent | 108, 12 | new interface |
 
-Sizes include the 60 bytes of `InterfaceData`. intuition `main` has 234 slots in both versions, and none of them changed between "empty" and "used". icon, workbench, elf, layers, locale, asl, datatypes and commodities have the same sizes in both systems.
+Sizes include the 60 bytes of `InterfaceData`. icon, workbench, elf, layers, locale, asl, datatypes and commodities have the same sizes in both systems. So has intuition: 234 slots, and none of them changed between "empty" and "used".[^slots]
 
 ### exec
 
@@ -53,12 +39,11 @@ Sizes include the 60 bytes of `InterfaceData`. intuition `main` has 234 slots in
 | 660 | `ReallocVec_UNIMPLEMENTED` | a function | common stub |
 | 68, 72, 900, 904, 908 | `Expunge`, `Clone`, three obsolete slots | `NULL` | common stub |
 
-`[Live]` for the slots, `[RE]` for the code.
+The two public additions replace the reading of private structures. `FindResidentTags(FRT_Name, "ramlib", TAG_DONE)` finds what `FindResident("ramlib")` finds, and with `FRT_Skip` a program can walk through all residents without touching ExecBase. `GetSystemInfoTags()` answers questions about the scheduler: `GSITAG_SchedulerState` is 0 outside and 1 inside `Forbid()`.
 
-- **`FindResidentTags(FRT_Name, "ramlib", TAG_DONE)`** returned the same address as `FindResident("ramlib")`. With `FRT_Skip` a program can walk through all residents without reading ExecBase `[Live]`.
-- **`GetSystemInfoTags()`** answers questions about the scheduler: `GSITAG_SchedulerState` gave 0 outside and 1 inside `Forbid()` `[Live]`. The autodoc presents the function as the replacement for reading ExecBase directly `[AutoDoc]` `exec.doc/GetSystemInfo`.
-- **`Private30` to `Private37`** are the first trace of reader-writer locks in the kernel. The debug messages in the code name them: obtain, release and attempt for readers and for writers, plus variants with a signal. In 54.30 they do nothing but print their name, and that only at a debug level of 20 or more. The attempts always return 0 `[RE]`. Do not build on them.
-- **The common stub** consists of `li r3,0; blr`. A call of an empty slot no longer jumps to address 0. That is safer, but it also hides the error: a program that called `ReallocVec` by its private slot gets `NULL` instead of memory `[Inferred]`.
+`Private30` to `Private37` are the first trace of reader-writer locks in the kernel. The debug messages in the code name them: obtain, release and attempt, for readers and for writers, plus variants with a signal. In 54.30 they do nothing but print their name, and that only at a debug level of 20 or more; the attempts always return 0. Do not build on them.
+
+The stub in the last two rows consists of `li r3,0; blr`. A call of an empty slot no longer jumps to address 0, which is safer and also hides the error. By this code, a program that calls `ReallocVec` through its private slot now gets `NULL` instead of memory.[^exec]
 
 ### dos
 
@@ -67,21 +52,18 @@ Sizes include the 60 bytes of `InterfaceData`. intuition `main` has 234 slots in
 | `StartPart`, `DoPkt64` | stub | work |
 | `AsyncIO`, `AsyncIOTags` | stub | work |
 | `CheckForChildExit` | stub | work |
-| `WaitForChildExit` | stub | real code, but it can miss the end of the child and hang; reliable from 54.120 `[AutoDoc]` |
+| `WaitForChildExit` | stub | real code, but it can miss the end of the child and hang; reliable from 54.120 |
 | `DupCmdPathList` | same address as `OBSOLETESeek` | a function of its own |
 | `GetContext`, `SetContext`, `GetFinalData`, `SetChildPID` | stub | **stub** |
 | `GetCliEpilog`, `SetCliEpilog`, `RelativePath`, `SubLock` | stub | **outside the interface** |
 
-`[Live]`. "Work" means that the slot leads to real code. `AsyncIO()` and the child functions were tested in [Inside dos.library](../05_dos/dos_internals.md).
+"Work" means that the slot leads to real code; `AsyncIO()` and the child functions were tested in [Inside dos.library](../05_dos/dos_internals.md). The stubs are the ones from the beginning of this article: in 53.158 they call `Alert()` with 0x000C8007 ([Interface Catalog](../15_references/interface_catalog.md#slots-that-exist-but-do-nothing)), in 54.112 they return 0.
 
-Two traps follow:
-
-1. **The stub is a different one.** In 53.158 the stub calls `Alert()` with 0x000C8007 ([Interface Catalog](../15_references/interface_catalog.md#slots-that-exist-but-do-nothing)). In 54.112 it returns 0 `[RE]`; a call through the slot of `GetContext()` returned 0 without a message `[Live]`. A program that uses such a method looks correct on Update 2 and does nothing.
-2. **The interface became shorter.** 53.158 has four more *reserved* slots at the end than 54.112. The headers of SDK 53.34 and 54.16 call the last slots "Reserved"; only SDK 54.25 gives the place of the last one the name `SubLock()` `[SDK]` `interfaces/dos.h`. No function was lost, but a call of `SubLock()` on Update 2 takes the address from memory behind the table. In the examined guest the four words there were 0 `[Live]`, so the program would jump to address 0; nothing guarantees that value. The headers of SDK 54.25 declare the method, so the compiler does not complain.
+The last row is worse. The interface became *shorter*, because 53.158 has four more reserved slots at its end than 54.112. No function was lost, but SDK 54.25 gives the place of the last one the name `SubLock()`, where SDK 53.34 and 54.16 still say "Reserved". So your compiler accepts the call, and on Update 2 it takes the address from the memory behind the table. In the system that we examined the four words there were 0, and the program would jump to address 0. Nothing guarantees that value.[^dos]
 
 ### A Test at Run Time
 
-The version decides, as given in the autodoc. The program was run on both systems.
+The version decides, as given in the autodoc.
 
 ```c
 #include <stddef.h>
@@ -127,6 +109,8 @@ int main(void)
 }
 ```
 
+Output on Update 1 and then on Update 2:
+
 ```text
 exec 53.89, dos 53.158
 GetSystemInfo: missing
@@ -140,7 +124,9 @@ SubLock: do not call
 
 ## Kickstart Modules
 
-Modules whose loaded code changed, without those that only got a new number. "Code" is the sum of the executable sections in bytes `[RE]`:
+Neither the version number nor the file size shows how much a module changed. The file of timer.device shrank from 68,636 to 13,828 bytes between 53.2 and 53.4, which looks like a rewrite. Nearly all of the difference is data that is never loaded; the code went from 10,408 to 9,280 bytes. And sound.datatype went *down* from 54.6 to 53.7, because the two files come from different publishers.
+
+This table therefore lists the modules whose loaded *code* changed, with the size of the executable sections in bytes:
 
 | Module | Update 1 | Update 2 | Code | What is known |
 |---|---|---|---|---|
@@ -172,17 +158,17 @@ Modules whose loaded code changed, without those that only got a new number. "Co
 | massstorage.usbfd | 53.83 | 53.84 | 36,976 → 32,508 | |
 | strap | 53.4 | 53.5 | 15,072 → 11,876 | |
 | ohci, uhci, ehci | 53.21, 53.13, 53.24 | 53.22, 53.15, 53.26 | small growth | |
-| newlib.library | 53.36 | 53.80 | 424,304 → 546,752 | later. The archive of the update with the hotfix contains 53.62 of 1.1.2021 `[RE]` |
+| newlib.library | 53.36 | 53.80 | 424,304 → 546,752 | newer than the update, dated 6.4.2022; its archive with the hotfix contains 53.62 of 1.1.2021 |
 
-**Unchanged** on this machine: FastFileSystem 53.2, SmartFilesystem 1.293 (from Enhancer Software), NGFileSystem 54.34, shell 53.15, petunia.library 53.6, layers.library 54.12, p5020sata.device 54.69, bootmenu 53.12, keyboard.device 53.12 `[RE]`. Except for layers.library, which has no file of its own, the files are identical byte for byte. A defect in one of them is therefore not repaired by the update. New beside the old SATA driver is `p50x0sata.device` 54.79.
+What did *not* change matters as much, because a defect in an unchanged file is not repaired. These are FastFileSystem 53.2, SmartFilesystem 1.293 (from Enhancer Software), NGFileSystem 54.34, shell 53.15, petunia.library 53.6, layers.library 54.12, p5020sata.device 54.69, bootmenu 53.12 and keyboard.device 53.12. Except for layers.library, which has no file of its own, the files are identical byte for byte. New beside the old SATA driver is `p50x0sata.device` 54.79.
 
-Outside the Kickstart, almost every ReAction class has a new version, for example window.class 54.7 → 54.14, layout.gadget 54.2 → 54.8, listbrowser.gadget 53.62 → 53.74, and among the libraries workbench.library 53.53 → 53.62, icon.library 53.16 → 54.6, asl.library 53.49 → 53.54, diskfont.library 53.9 → 53.13 `[RE]`.
+Outside the Kickstart, almost every ReAction class has a new version, for example window.class 54.7 → 54.14, layout.gadget 54.2 → 54.8, listbrowser.gadget 53.62 → 53.74, and among the libraries workbench.library 53.53 → 53.62, icon.library 53.16 → 54.6, asl.library 53.49 → 53.54, diskfont.library 53.9 → 53.13.
 
-**Not a part of the update**, although present on the Update 2 disk: `RadeonRX.chip`, Warp3D Nova 54.16, ogles2.library 3.3, warp2d.library and the `AK-` datatypes. They are products of other publishers or are dated later than the update `[RE]`.
+An Update 2 disk may also carry `RadeonRX.chip`, Warp3D Nova 54.16, ogles2.library 3.3, warp2d.library and the `AK-` datatypes. They are **not a part of the update**, but products of other publishers or dated later.[^modules]
 
-## Residents
+## Residents and Processes
 
-The resident list has 87 entries in the Update 1 guest and 97 in the Update 2 guest `[Live]`:
+The resident list of the Update 1 system has 87 entries, that of Update 2 has 97. Most of the difference is configuration: PCI disk drivers that one disk has switched on and the other has not. The first four rows come from the update.
 
 | Module | Change | Reason |
 |---|---|---|
@@ -194,9 +180,7 @@ The resident list has 87 entries in the Update 1 guest and 97 in the Update 2 gu
 | PCI disk drivers, `xena.resource`, Permedia and Voodoo chips | only in Update 2 | configuration of the disk |
 | `RadeonRX.chip` with `RXCardPatch` | only in Update 2 | third-party driver |
 
-The complete list of 53.89 is in [Resident Modules](../02_boot/resident_modules.md).
-
-## Processes
+The new kernel modules and the move of `APPDIR:` out of dos.library are visible in the process list:
 
 | Process | Update 1 | Update 2 |
 |---|---|---|
@@ -205,34 +189,38 @@ The complete list of 53.89 is in [Resident Modules](../02_boot/resident_modules.
 | `appdir envarc manager` (−50) | absent | new |
 | `ELF Collector` | started by the first Shell | started with dos.library, PID 5 |
 
-`[Live]`. Stacks and roles are in [System Processes](../03_exec/system_processes.md#differences-between-update-1-and-update-2). `compose.task` runs in one of the two guests and not in the other. That is the setting for compositing, not the update: the task comes and goes with a screen that has `SA_Compositing` `[Live]`.
+`compose.task` may run in one system and not in the other. That is the setting for compositing, not the update: the task comes and goes with a screen that has `SA_Compositing`. The complete list of residents of 53.89 is in [Resident Modules](../02_boot/resident_modules.md), stacks and roles of the processes in [System Processes](../03_exec/system_processes.md#differences-between-update-1-and-update-2).[^lists]
 
 ## Kernel
 
+If you hoped that the update cures a machine that freezes, look at the rows about the page layer and the memory lock. Both errors are in both kernels; [Kernel Locks and Deadlocks](../03_exec/kernel_locks_and_deadlocks.md) describes them. And one defect is new.
+
 | Topic | 53.89 | 54.30 |
 |---|---|---|
-| P5040 (X5000/40) | reported as the same machine type as P5020 | own type, see [AmigaOne X5000](../01_hardware/amigaone_x5000.md) `[RE]` |
-| Boot option `stacktrace` | absent | present: a debug routine that otherwise prints one instruction pointer prints a whole stack trace `[RE]` |
-| Crash output on the serial port | the crashed task | also lists of ready, waiting and suspended tasks with priority and signals `[Live]` debug kernel |
-| Low-memory handlers | called by `AllocVecTagList()` | also by the page layer, see [Memory System Internals](../03_exec/memory_system_internals.md#differences-between-5389-and-5430) `[RE]` |
-| Deadlock of the page layer | present | **present** `[RE]` |
-| Alert with the memory lock held | present | **present** `[RE]` |
-| Illegal instruction or `trap` in a program | works with a trap handler | **new defect**: jump to address 0, [K8](../13_diagnostics/known_defects.md#k8-program-exceptions-jump-to-address-0) `[RE]` `[Live]` |
+| Deadlock of the page layer | present | **present** |
+| Alert with the memory lock held | present | **present** |
+| Illegal instruction or `trap` in a program | works with a trap handler | **new defect**: jump to address 0, [K8](../13_diagnostics/known_defects.md#k8-program-exceptions-jump-to-address-0) |
+| P5040 (X5000/40) | reported as the same machine type as P5020 | own type, see [AmigaOne X5000](../01_hardware/amigaone_x5000.md) |
+| Boot option `stacktrace` | absent | present: a debug routine that otherwise prints one instruction pointer prints a whole stack trace |
+| Crash output of the debug kernel on the serial port | the crashed task | also lists of ready, waiting and suspended tasks with priority and signals |
+| Low-memory handlers | called by `AllocVecTagList()` | also by the page layer, see [Memory System Internals](../03_exec/memory_system_internals.md#differences-between-5389-and-5430) |
 
-The two rows before the last matter most for a machine that freezes. Both errors are in both kernels, and both are described in [Kernel Locks and Deadlocks](../03_exec/kernel_locks_and_deadlocks.md). Under emulation 53.89 hung more often than 54.30 during the boot; the counts are in [Known Defects](../13_diagnostics/known_defects.md#k1-deadlock-in-the-pager). For a real board there are no counts here. A comparison there needs the same disk, the same programs and many cold starts with each kernel.
+Under emulation 53.89 hung more often than 54.30 during the boot; the counts are in [Known Defects](../13_diagnostics/known_defects.md#k1-deadlock-in-the-pager). For a real board there are no counts here. A comparison there needs the same disk, the same programs and many cold starts with each kernel.[^kernel]
 
 ## Start Scripts
 
-The Startup-Sequence went from 53.11 to 53.12. `SetPatch` lost `ADDCHIPRAM=2`, and `APPDIR:` is added to the path only if it is mounted. See [From Startup to Workbench](../02_boot/startup_to_workbench.md#changes-from-5311-to-5312). `SetPatch` itself is 53.5 instead of 53.3.
+The Startup-Sequence went from 53.11 to 53.12. `SetPatch`, now 53.5 instead of 53.3, is called without `ADDCHIPRAM=2`, and `APPDIR:` is added to the path only if it is mounted. See [From Startup to Workbench](../02_boot/startup_to_workbench.md#changes-from-5311-to-5312).
 
 ## Behavior That Changed Without a New Function
 
 | Behavior | Update 1 | Update 2 |
 |---|---|---|
-| Opening a `CON:` window while the `ENV:` handler does not run | waits | works `[Live]` |
-| `NonBlockingModifyDosEntry()` while a reader holds the list | waited 1.6 s, until the reader ended | returned after about 1 s `[Live]` ([Inside dos.library](../05_dos/dos_internals.md#changing-the-list-without-a-deadlock)) |
-| Loading a file without `_start()` | no message in the boot log | `NOTE: No _start() found in file ... installing dummy_start()` `[Live]` |
-| Suspending the boot file system, `ramlib` or `input.device` | same effect | same effect `[Live]` ([System Processes](../03_exec/system_processes.md#which-tasks-block-what)) |
+| Opening a `CON:` window while the `ENV:` handler does not run | waits | works |
+| `NonBlockingModifyDosEntry()` while a reader holds the list | waited 1.6 s, until the reader ended | returned after about 1 s ([Inside dos.library](../05_dos/dos_internals.md#changing-the-list-without-a-deadlock)) |
+| Loading a file without `_start()` | no message in the boot log | `NOTE: No _start() found in file ... installing dummy_start()` |
+| Suspending the boot file system, `ramlib` or `input.device` | same effect | same effect ([System Processes](../03_exec/system_processes.md#which-tasks-block-what)) |
+
+These were seen on the emulated X5000, the times included.
 
 ## Advice for Programs
 
@@ -246,17 +234,13 @@ The Startup-Sequence went from 53.11 to 53.12. `SetPatch` lost `ADDCHIPRAM=2`, a
 
 ## Unknown or Not Tested
 
-- Internal changes of intuition.library, and most of those of graphics.library.
-- Other machines: Update 2 has another kernel for each.
-
-The release archives were examined after this comparison. They give the exact file lists: [Release Matrix](../16_updates/release_matrix.md) for the versions, [Kernel and DOS History](../16_updates/kernel_dos_history.md) and [Graphics and GUI History](../16_updates/graphics_gui_history.md) for the contents. The next step is in [Final Edition Update 3](../16_updates/update3.md).
+Not examined were the internal changes of intuition.library, most of those of graphics.library, and other machines, for each of which Update 2 has another kernel. The exact file lists of the release archives are in the [Release Matrix](../16_updates/release_matrix.md), their contents in [Kernel and DOS History](../16_updates/kernel_dos_history.md) and [Graphics and GUI History](../16_updates/graphics_gui_history.md). The next step is [Final Edition Update 3](../16_updates/update3.md).
 
 ## References
 
-- Interfaces, residents and process lists of both guests, read through the QEMU monitor; the test programs named above `[Live]`. Both kernels carry a patch of the pager and the alert code (x5000-emu, `docs/os4-pager-deadlock.md`)
-- Version strings and section sizes of the installed modules; disassembly of the kernels and of dos.library, both versions `[RE]`
 - SDK 54.25: `interfaces/exec.h`, `interfaces/dos.h`, `exec/exectags.h`; `exec.doc` (`GetSystemInfo`, `FindResidentTagList`), `dos.doc`
 - Announcement of Update 2 and its hotfix: links in [History](history.md)
+- x5000-emu, `docs/os4-pager-deadlock.md`
 
 ## See Also
 
@@ -265,3 +249,11 @@ The release archives were examined after this comparison. They give the exact fi
 - [Interface Catalog](../15_references/interface_catalog.md)
 - [System Processes](../03_exec/system_processes.md)
 - [Diagnosing Hangs](../13_diagnostics/diagnosing_hangs.md)
+
+[^method]: Both systems ran on the emulated X5000, with a patch of the pager and the alert code in both kernels (x5000-emu, `docs/os4-pager-deadlock.md`). Both kicklayouts are adapted to the machine, so a module that is missing in one resident list may only be commented out there.
+[^slots]: All interfaces of all loaded libraries and devices were read from the memory of both systems with a script. Slots were compared by position; slots that share one target address were marked as stubs.
+[^exec]: Slots: read from memory as above. `FindResidentTags()` and `GetSystemInfoTags()` were called; `exec.doc/GetSystemInfo` presents the function as the replacement for reading ExecBase directly. The private slots, the stub and the consequence for `ReallocVec` come from the disassembly.
+[^dos]: Slots: read from memory. Stubs: disassembly of both versions, and a call of `GetContext()` on 54.112, which returned 0 without a message. `WaitForChildExit()`: `dos.doc`. Names of the reserved slots: `interfaces/dos.h` of the three SDKs.
+[^modules]: Version strings, file sizes and the sizes of the sections that are really loaded, read from the installed files.
+[^lists]: Lists in ExecBase of both running systems.
+[^kernel]: Disassembly of both kernels. The defect K8 and the crash output were also seen in the running system, the latter with the debug kernel.

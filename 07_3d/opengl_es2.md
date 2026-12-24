@@ -1,21 +1,20 @@
 [← Home](../README.md) · [3D Graphics](README.md)
 
-# OpenGL ES 2 — ogles2.library over Warp3D Nova
+# OpenGL ES 2
 
-> **Type**: concept
+<!-- type: concept -->
+
 > **Applies to**: AmigaOS 4.1 FE, SDK 54.25; ogles2.library 2.11 and 3.3; Radeon cards supported by Warp3D Nova
 
-## Overview
-
-`ogles2.library` implements the full function set of OpenGL ES 2.0 on top of [Warp3D Nova](warp3d_nova.md). It is the most portable way to use shaders on AmigaOS 4: the `gl*` functions behave as the Khronos specification says, source text in GLSL (OpenGL ES Shading Language) is compiled at run time, and the same rendering code runs on phones, on Linux and in browsers with small changes.
+Rendering code written for a phone or for WebGL runs on AmigaOS 4 with small changes. `ogles2.library` implements the full function set of OpenGL ES 2.0, the `gl*` functions follow the Khronos specification, and shader source in GLSL (OpenGL ES Shading Language) is compiled at run time.
 
 Only the connection to the operating system is special. Other systems use EGL to create a context and to swap buffers. Here a handful of functions with the prefix **`agl`** does that job, controlled by tags.
 
-The library was written by Daniel Müßener for A-EON Technology and is part of the Enhancer Software. It needs a graphics card that Nova supports. It does **not** work with the R200 and older cards that [MiniGL](minigl.md) uses.
+The library sits on top of [Warp3D Nova](warp3d_nova.md), so it needs a graphics card that Nova supports. It does **not** work with the R200 and older cards that [MiniGL](minigl.md) uses. It was written by Daniel Müßener for A-EON Technology and is part of the Enhancer Software, not of AmigaOS.
 
 ---
 
-## Architecture
+## Two Compilers in a Row
 
 ```mermaid
 graph TD
@@ -30,9 +29,11 @@ graph TD
     N --> D["W3DN_SI or W3DN_GCN"]
 ```
 
-The library file is 2.5 MB long. Most of that is the Khronos GLSL compiler, which has been integrated since version 1.15; before, the library started an external tool and passed files through `T:` [AutoDoc OpenGLES2.doc]. The way of a shader is therefore: GLSL text, then SPIR-V, then GPU code in the Nova driver. Two compilers run one after the other, so compile shaders while loading, never within a frame.
+The library file is 2.5 MB long, and most of that is the Khronos GLSL compiler. It has been integrated since version 1.15; before, the library started an external tool and passed files through `T:`. The way of a shader is therefore GLSL text, then SPIR-V, then GPU code in the Nova driver. Two compilers run one after the other, so compile shaders while loading, never within a frame.
 
-### What the wrapper adds to Nova
+### What the Wrapper Adds to Nova
+
+Nova is stricter and more primitive than OpenGL ES 2, and the library fills the gap. Several rows of this table are hidden work that you pay for:[^adds]
 
 | OpenGL ES feature | Nova | What the library does |
 |---|---|---|
@@ -43,7 +44,7 @@ The library file is 2.5 MB long. Most of that is the Khronos GLSL compiler, whic
 | origin bottom left | top left | flips viewport and scissor, also for texture targets |
 | binding points for textures | read-only sampler units in the shader | rebinds textures from logical to physical units |
 
-The rows come from the change log [AutoDoc OpenGLES2.doc], except the one about `glUniform*()`, which follows from the Nova interface [Inferred]. The change log is the best documentation of the behavior and worth reading as a whole. The copy in Enhancer Software 2.2 covers all versions up to 3.3. The main corrections of 2.0 to 3.3 are listed in [Enhancer Software](../16_updates/enhancer_software.md#ogles2library).
+The change log in `OpenGLES2.doc` is the best documentation of the behavior and worth reading as a whole. The copy in Enhancer Software 2.2 covers all versions up to 3.3; the main corrections of 2.0 to 3.3 are listed in [Enhancer Software](../16_updates/enhancer_software.md#ogles2library).
 
 ---
 
@@ -60,6 +61,8 @@ The rows come from the change log [AutoDoc OpenGLES2.doc], except the one about 
 	OGLES2_CCT_SHARE_WITH,
 ```
 
+The tag that names the target also chooses the GPU. The others are options:[^tags]
+
 | Tag | Meaning |
 |---|---|
 | `OGLES2_CCT_WINDOW` | render for this Intuition window; the GPU is chosen by the window's screen |
@@ -75,19 +78,17 @@ The rows come from the change log [AutoDoc OpenGLES2.doc], except the one about 
 | `OGLES2_CCT_SHARE_WITH` (3.3) | an existing context whose Nova context, textures, VBOs, shaders and programs are shared |
 | `OGLES2_CCT_SPIRV_OPTIMIZE` | present in the header; not documented |
 
-All tags except the last are described in the change log [AutoDoc OpenGLES2.doc]. The code of version 3.3 agrees with the description of `OGLES2_CCT_SHARE_WITH` [RE ogles2.library 3.3, `CreateContextWithParams`].
+**Use the functions that end in 2.** `aglCreateContext2()`, `aglCreateContextTags2()`, `aglSetParams2()` and `aglSetParamsTags2()` are current. The header renamed the old ones to `aglCreateContext_AVOID` and so on, so that old source fails to compile rather than misbehave.
 
-**Use the functions that end in 2.** `aglCreateContext2()`, `aglCreateContextTags2()`, `aglSetParams2()` and `aglSetParamsTags2()` are current. The header renamed the old ones to `aglCreateContext_AVOID` and so on, so that old source fails to compile rather than misbehave [SDK interfaces/ogles2.h].
+### The Error Code Stays 0
 
-### The error code is not an error code
+`aglCreateContext2(ULONG *errcode, struct TagItem *tags)` suggests a detailed answer. There is none. In version 3.3 the function never writes through its first parameter, and 2.11 behaves the same way; success and failure differ only in the returned pointer. On a machine without a Nova card the call fails, and the code is still 0.[^errcode] So initialize the variable, print it for information, and decide by the pointer.
 
-`aglCreateContext2(ULONG *errcode, struct TagItem *tags)` suggests a detailed answer. In version 3.3 there is none. The disassembled function never stores the first parameter and never writes through it; success and failure differ only in the returned pointer [RE ogles2.library 3.3, `OGLES2_aglCreateContext2`]. Both 2.11 and 3.3 behave this way in a test: the call failed on a machine without a Nova card, and the code was still 0 [Live]. So initialize the variable, print it for information, and decide by the pointer.
+### Making It Current
 
-### Making it current
+A context must be current before any `gl*` call. Without one, the result is undefined in versions before 3.3; since 3.3 every `gl*` call checks for a context first. The first context you create becomes current by itself, but if another one was current, it stays so. Do not rely on either rule, and call `aglMakeCurrent()`.
 
-A context must be current before any `gl*` call. Without one, the result is undefined in versions before 3.3; since 3.3 every `gl*` call checks for a context first [AutoDoc OpenGLES2.doc, history]. The first context you create becomes current by itself. If another one was current, it stays so [RE ogles2.library 3.3, `CreateContextWithParams`]. Do not rely on either rule, but call `aglMakeCurrent()`.
-
-`aglMakeCurrent(NULL)` does nothing in version 3.3: it returns before touching the current context [RE]. Code that uses it to "release" a context for another task, as with EGL, has no effect. The current context belongs to the interface, not to the task; keep all GL calls in one task.
+`aglMakeCurrent(NULL)` does nothing in version 3.3: it returns before touching the current context. Code that uses it to "release" a context for another task, as with EGL, has no effect. The current context belongs to the interface, not to the task; keep all GL calls in one task.[^current]
 
 ```mermaid
 sequenceDiagram
@@ -245,20 +246,20 @@ out:
 }
 ```
 
-It compiles without warnings against SDK 54.25. It was run with ogles2.library 2.11 and 3.3 on the emulated machine used here, which has no card supported by Nova. There it opens the window, prints `no context (code 0)` and ends [Live]. **The rendering part has never been executed here.** On a working system, the first lines show the version string, which in version 3.3 has the form "OpenGL ES 2.0 3.3 on top of Warp3D Nova" [RE string table of ogles2.library 3.3].
+> [!NOTE]
+> The rendering part was not tried, because the emulated machine has no card supported by Nova. There the program opens the window, prints `no context (code 0)` and ends, with ogles2.library 2.11 and 3.3.
 
-Points worth noticing:
+On a working system, the first lines show the version string, which in version 3.3 has the form "OpenGL ES 2.0 3.3 on top of Warp3D Nova".[^program]
 
-- `OGLES2Base` and `IOGLES2` are defined in the program, since `proto/ogles2.h` declares them `extern`. With the static inline headers (`__USE_INLINE__`), the calls could be written as plain `glClear()`.
-- Shader source uses `#version 100`, the version of OpenGL ES 2.
-- There is no `glViewport()` call. The specification sets the initial viewport to the window size. After a resize it does not, unless `OGLES2_CCT_RESIZE_VIEWPORT` is set.
-- Destroying the context frees all GL objects.
+`OGLES2Base` and `IOGLES2` are defined in the program, since `proto/ogles2.h` declares them `extern`. With the static inline headers (`__USE_INLINE__`), the calls could be written as plain `glClear()`. The shader source uses `#version 100`, the version of OpenGL ES 2.
 
-### Porting code that uses `<GLES2/gl2.h>`
+There is no `glViewport()` call. The specification sets the initial viewport to the window size. After a resize it does not, unless `OGLES2_CCT_RESIZE_VIEWPORT` is set. Nor does the program delete its GL objects, because destroying the context frees them all.
 
-The cross-compiler image, not SDK 54.25 itself ([Image and Installer](../12_toolchain/sdk_layout.md#image-and-installer)), has the standard headers below the directory `ogles2` of the clib4 includes, with an adapted `gl2platform.h` [SDK]. With that directory in the include path, foreign code compiles unchanged; only context creation and the event loop need work. The OpenGL ES 3 headers next to them are there **for convenience only**. They let source compile that includes them but uses ES 2 functions; the functions of ES 3 do not exist in the library [AutoDoc OpenGLES2.doc].
+### Porting Code That Uses `<GLES2/gl2.h>`
 
-To load functions by name, use `aglGetProcAddress()`.
+The cross-compiler image, not SDK 54.25 itself ([Image and Installer](../12_toolchain/sdk_layout.md#image-and-installer)), has the standard headers below the directory `ogles2` of the clib4 includes, with an adapted `gl2platform.h`. With that directory in the include path, foreign code compiles unchanged; only context creation and the event loop need work. To load functions by name, use `aglGetProcAddress()`.
+
+Do not be misled by the OpenGL ES 3 headers next to them, which are there **for convenience only**. They let source compile that includes them but uses ES 2 functions; the functions of ES 3 do not exist in the library.[^es3]
 
 ---
 
@@ -273,13 +274,13 @@ IOGLES2->aglSetParamsTags2(OGLES2_CCT_BITMAP, new_bitmap, TAG_DONE);
 IOGLES2->aglSetParamsTags2(OGLES2_CCT_WINDOW, win, TAG_DONE);
 ```
 
-This is how a program switches between window and full screen while textures and shaders survive. The condition is that both are on the **same GPU** [AutoDoc OpenGLES2.doc]. If the user drags the program to a screen on another card, you must create a new context and load everything again.
+This is how a program switches between window and full screen while textures and shaders survive. The condition is that both are on the **same GPU**. If the user drags the program to a screen on another card, you must create a new context and load everything again.
 
 ---
 
 ## Extensions
 
-The table compares the extension strings found in the two library files [RE string tables]. Query `GL_EXTENSIONS` at run time all the same.
+Query `GL_EXTENSIONS` at run time. This is what to expect from the two versions:[^extensions]
 
 | Extension | 2.11 | 3.3 | Use |
 |---|---|---|---|
@@ -296,7 +297,7 @@ The table compares the extension strings found in the two library files [RE stri
 | `GL_OES_vertex_type_10_10_10_2` | no | yes | packed normals |
 | `GL_AOS4_texture_format_RGB332` and relatives | no | yes | AmigaOS-specific packed formats |
 
-Two functions go beyond ES 2 without an extension string: `glPolygonMode()` and `glProvokingVertex()` are in the interface [SDK interfaces/ogles2.h]. The string `GL_ARB_provoking_vertex` announces the second one.
+Two functions go beyond ES 2: `glPolygonMode()` and `glProvokingVertex()` are in the interface. Only the second one is announced, by the string `GL_ARB_provoking_vertex`.
 
 **Binary shaders.** `glShaderBinary()` accepts SPIR-V with the format `GL_SHADER_BINARY_FORMAT_SPIR_V`. This skips the GLSL stage. The files are the ones described in [Nova Shaders and Resources](nova_shaders_and_resources.md).
 
@@ -304,12 +305,13 @@ Two functions go beyond ES 2 without an extension string: `glPolygonMode()` and 
 
 ## Performance
 
-- **Use buffer objects.** Drawing from client memory works, but every change of the data is an upload. The author measured a scene of 1,024 balls without buffer objects: 3.3 frames per second before the hashing was added in version 1.11 and 12.5 to 16 after it, on his own unnamed machine [AutoDoc OpenGLES2.doc]. Static data belongs in `GL_STATIC_DRAW` buffers.
-- **Batch.** The log names the number of Nova submissions as one of the main costs. `glFinish()` and `glReadPixels()` in the middle of a frame need the finished picture so far, so they force an early submission [Inferred].
-- **Avoid formats that are converted.** `GL_RGB` data is expanded by the CPU at every upload. Store RGBA or BGRA.
-- **Compile once.** With `GL_OES_get_program_binary` you can keep linked programs. They contain SPIR-V, not GPU code, so they save only the GLSL step. Version 3.3 changed the format [AutoDoc OpenGLES2.doc], so keep the source as a fallback for the time after an update.
+**Use buffer objects.** Drawing from client memory works, but every change of the data is an upload. The author measured a scene of 1,024 balls without buffer objects: 3.3 frames per second before the hashing was added in version 1.11 and 12.5 to 16 after it, on his own unnamed machine. Static data belongs in `GL_STATIC_DRAW` buffers.
 
-No measurements were made here.
+**Batch.** The change log names the number of Nova submissions as one of the main costs. `glFinish()` and `glReadPixels()` in the middle of a frame need the finished picture so far, so they should force an early submission.
+
+**Avoid formats that are converted.** `GL_RGB` data is expanded by the CPU at every upload. Store RGBA or BGRA.
+
+**Compile once.** With `GL_OES_get_program_binary` you can keep linked programs. They contain SPIR-V, not GPU code, so they save only the GLSL step. Version 3.3 changed the format, so keep the source as a fallback for the time after an update.[^performance]
 
 ---
 
@@ -327,21 +329,23 @@ No measurements were made here.
 
 ## Pitfalls
 
-### 1. Including the wrong `gl.h`
+### 1. Including the Wrong `gl.h`
 
-Wrong: include `<GL/gl.h>` and link against ogles2. Why: that header belongs to MiniGL, GL4ES or Mesa, depending on the path, and declares functions that ES 2 does not have, such as `glBegin()`. Right: `<proto/ogles2.h>` or `<GLES2/gl2.h>` from the `ogles2` directory.
+**Wrong**: include `<GL/gl.h>` and link against ogles2.
 
-### 2. Missing precision in fragment shaders
+**Why it fails**: that header belongs to MiniGL, GL4ES or Mesa, depending on the path, and declares functions that ES 2 does not have, such as `glBegin()`.
+
+**Right**: `<proto/ogles2.h>` or `<GLES2/gl2.h>` from the `ogles2` directory.
+
+### 2. Missing Precision in Fragment Shaders
 
 Desktop shaders have no `precision` statement. In ES 2, a fragment shader without a default for `float` is an error. Add `precision mediump float;`, or `highp` where it is needed.
 
-### 3. A resized window shows a cropped or small picture
+### 3. A Resized Window Shows a Cropped or Small Picture
 
 The library adjusted the viewport by itself until 1.19. That was against the specification and was removed; the tag `OGLES2_CCT_RESIZE_VIEWPORT` brings it back. Set the tag, or call `glViewport()` from your `IDCMP_NEWSIZE` handler.
 
-### 4. Reading success from the error code
-
-Wrong:
+### 4. Reading Success From the Error Code
 
 ```c fragment
 /* err may stay 0 although no context was created */
@@ -350,34 +354,38 @@ if (err == 0)
     start_rendering(ctx);
 ```
 
-Why: see above, the code stays 0 when the creation fails. Right: test `ctx != NULL`.
+**Why it fails**: the code stays 0 when the creation fails.
 
-### 5. Textures with odd sizes turn blurry or sharp unexpectedly
+**Right**: test `ctx != NULL`.
 
-Early versions switched the filter to a non-mipmapped one if a texture whose sides are no power of two was used with a mipmap filter, because Nova drew garbage at that time. Nova fixed this in 1.51 [AutoDoc Warp3D Nova Readme]. The change log never says that the workaround was dropped; 3.0 only adds `GL_OES_texture_npot` to the extension string and states that such textures had always worked [AutoDoc OpenGLES2.doc]. In strict ES 2, such textures allow neither mipmaps nor repeat. Use power-of-two sizes unless `GL_OES_texture_npot` is present.
+### 5. Textures With Odd Sizes Turn Blurry or Sharp Unexpectedly
 
-### 6. Opening the library on an unsupported card
+Early versions switched the filter to a non-mipmapped one if a texture whose sides are no power of two was used with a mipmap filter, because Nova drew garbage at that time. Nova fixed this in 1.51. The change log of ogles2 never says that the workaround was dropped; 3.0 only adds `GL_OES_texture_npot` to the extension string and states that such textures had always worked. In strict ES 2, such textures allow neither mipmaps nor repeat. Use power-of-two sizes unless `GL_OES_texture_npot` is present.[^npot]
+
+### 6. Opening the Library on an Unsupported Card
 
 `OpenLibrary()` succeeds on every machine. The first call that knows the hardware is the creation of the context. Do it early, before you load a hundred megabytes of data.
 
 ---
 
-## For Programmers from Other Systems
+## For Programmers From Other Systems
 
-- **From Linux or Android:** `aglCreateContextTags2()` replaces display, config, surface and context of EGL. There is one surface for each context. There is no `eglMakeCurrent()` with a second task.
-- **From WebGL 1:** the shaders can be used as they are. Typed arrays become plain C arrays; the byte order is that of the CPU, the library converts.
-- **From MiniGL or OpenGL 1.x:** nothing of the fixed pipeline is left. Matrix stack, lighting, fog and immediate mode are yours to write, or use GL4ES.
+From Linux or Android: `aglCreateContextTags2()` replaces display, config, surface and context of EGL. There is one surface for each context, and there is no `eglMakeCurrent()` with a second task.
+
+From WebGL 1: the shaders can be used as they are. Typed arrays become plain C arrays; the byte order is that of the CPU, the library converts.
+
+From MiniGL or OpenGL 1.x: nothing of the fixed pipeline is left. Matrix stack, lighting, fog and immediate mode are yours to write, or use GL4ES.
 
 ---
 
 ## References
 
 - Cross-compiler image, not in the installer of SDK 54.25: `ogles2/ogles2_defs.h`, `interfaces/ogles2.h`, `proto/ogles2.h`
-- `OpenGLES2.doc` on the system volume: introduction and change log up to version 1.22; the copy in Enhancer Software 2.2 goes up to 3.3
+- `OpenGLES2.doc` as installed with version 2.11: introduction and change log up to version 1.22; the copy in Enhancer Software 2.2 goes up to 3.3
 - `Readme` of Warp3D Nova 1.58 and 54.16
 - Disassembly of ogles2.library 3.3 from Enhancer Software 2.2
-- [OpenGL ES 2.0 specification, Khronos](https://registry.khronos.org/OpenGL/specs/es/2.0/es_full_spec_2.0.pdf) [Web]
-- [GL4ES](https://github.com/ptitSeb/gl4es) [Web]
+- [OpenGL ES 2.0 specification, Khronos](https://registry.khronos.org/OpenGL/specs/es/2.0/es_full_spec_2.0.pdf)
+- [GL4ES](https://github.com/ptitSeb/gl4es)
 
 ## See Also
 
@@ -385,3 +393,13 @@ Early versions switched the filter to a non-mipmapped one if a texture whose sid
 - [Warp3D Nova](warp3d_nova.md): the layer below
 - [Nova Shaders and Resources](nova_shaders_and_resources.md): GLSL and SPIR-V in detail
 - [MiniGL](minigl.md): OpenGL 1.x for older cards
+
+[^adds]: Change log in `OpenGLES2.doc`, also for the compiler. The row about `glUniform*()` is our conclusion from the Nova interface.
+[^tags]: Change log in `OpenGLES2.doc` and `ogles2/ogles2_defs.h`. The disassembly of version 3.3 (`CreateContextWithParams`) agrees with the description of `OGLES2_CCT_SHARE_WITH`. The renamed functions are in `interfaces/ogles2.h`.
+[^errcode]: Read in the disassembly of version 3.3 (`OGLES2_aglCreateContext2`), and observed with 2.11 and 3.3.
+[^current]: The check since 3.3 is in the change log of `OpenGLES2.doc`; which context becomes current, and the effect of NULL, were read in the disassembly of version 3.3 (`CreateContextWithParams`, `aglMakeCurrent`).
+[^program]: Compiled without warnings against SDK 54.25. The version string was read in the library file of version 3.3.
+[^es3]: Described in `OpenGLES2.doc`, like the condition of the same GPU in the next section.
+[^extensions]: Extension strings found in the two library files; the functions are in `interfaces/ogles2.h`.
+[^performance]: Change log in `OpenGLES2.doc`. That `glFinish()` and `glReadPixels()` force a submission is our conclusion. No measurements were made here.
+[^npot]: Readme of Warp3D Nova for the correction, change log in `OpenGLES2.doc` for the rest.

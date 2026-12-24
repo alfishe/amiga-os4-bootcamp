@@ -1,21 +1,22 @@
 [← Home](../README.md) · [Exec](README.md)
 
-# ExecBase and Structures — Offsets, Sizes, Live Values
+# ExecBase and Structures — Sizes, Offsets and Live Values
 
-> **Type**: reference
-> **Applies to**: AmigaOS 4.1 FE; offsets from the headers of SDK 54.25, live values from exec 53.89 (debug kernel) on the emulated X5000. Offsets and sizes of the example program are the same with 54.30 and 54.57
+<!-- type: reference -->
 
-## Overview
+> **Applies to**: AmigaOS 4.1 FE; offsets from the headers of SDK 54.25, live values from exec 53.89 (debug kernel) on the emulated X5000
 
-This article lists the byte offsets of the exec structures that you meet in a crash log, a memory dump or a disassembly. The headers give names and order but no offsets, and the packing makes manual counting unreliable. All offsets and sizes were computed with `offsetof()` and `sizeof()` by `ppc-amigaos-gcc` 11 with the headers of SDK 54.25 and printed by a program that ran on AmigaOS 4.1; selected fields were checked against known values in memory `[SDK]` `[Live]`. In programs use the field names or, better, the functions. The mechanisms are explained in [Tasks and Scheduling](tasks_and_scheduling.md), [Libraries and Interfaces](libraries_and_interfaces.md) and [Synchronization](synchronization.md).
+You have a memory dump of a task that does not run. Offset 0x16 holds `0x00000010`, and that one word tells the story: the task sleeps and waits for a lock. With the right offsets, a crash log or a disassembly gives away most of what the system was doing.
+
+The headers do not give you those offsets. They have names and order, and the packing makes manual counting unreliable. So the tables below were computed by the compiler and checked on a running system.[^offsets] They are for reading dumps. In programs use the field names or, better, the functions, which [Tasks and Scheduling](tasks_and_scheduling.md), [Libraries and Interfaces](libraries_and_interfaces.md) and [Synchronization](synchronization.md) explain.
 
 ---
 
-## Packing
+## The Layout Is Still That of the 68k
 
 Most exec headers contain `#pragma pack(2)`, so a 32-bit field may start at any even address. This is the 68k layout, and it is the reason that 68k programs can read the same structures. Four structures that are new in OS 4 use the default PowerPC alignment: `ExtendedLibrary`, `InterfaceData`, `Interface` and `ExceptionContext`.
 
-The tables below were also computed from the headers of the 3.2 NDK, with the same compiler and 2-byte packing. **Every field that exists in both sets has the same offset**, 124 of 124 compared values, among them all of `Task`, `Process`, `MsgPort`, `SignalSemaphore`, `IOStdReq` and `Resident`. Only these differ:
+If you know the offsets of AmigaOS 3.2 by heart, you can go on using them. **Every field that exists in both systems has the same offset**, among them all of `Task`, `Process`, `MsgPort`, `SignalSemaphore`, `IOStdReq` and `Resident`.[^ndk] Only these differ:
 
 | Structure | 3.2 | OS 4 |
 |---|---|---|
@@ -24,7 +25,7 @@ The tables below were also computed from the headers of the 3.2 NDK, with the sa
 | `Task` +34 | `tc_TrapAlloc`, `tc_TrapAble` | `tc_ETask`, a pointer |
 | `Library` +15 | padding byte | `lib_ABIVersion` |
 
-Equal offsets do not mean equal contents; see the "Live" columns.
+Equal offsets do not mean equal contents. The "Live" columns below show what is in the fields today.
 
 | Structure | Size | Alignment |
 |---|---|---|
@@ -58,9 +59,9 @@ Sizes such as 34 and 46 are not multiples of 4. If you put your own data behind 
 
 ## ExecBase
 
-`SysBase` points to it. The structure begins with a `struct Library`, so offsets 0 to 33 are in the [Library](#library-and-extendedlibrary) table. In the examined system it was at `0x022E7CB2`; the address differs between kernels, and address 4 of the 68k is not the way to get it.
+`SysBase` points to it. In the examined system it was at `0x022E7CB2`; the address differs between kernels, and address 4 of the 68k is not the way to get it. The structure begins with a `struct Library`, so offsets 0 to 33 are in the [Library](#library-and-extendedlibrary) table.
 
-"Obsolete" marks fields that the header wraps in `FieldIsObsolete()`.
+"Obsolete" marks fields that the header wraps in `FieldIsObsolete()`.[^execbase]
 
 | Offset | Hex | Size | Field | Live value or meaning |
 |---|---|---|---|---|
@@ -111,18 +112,18 @@ Sizes such as 34 and 46 are not multiples of 4. If you put your own data behind 
 | 628 | 0x274 | 4 | `ex_MemHandler` | private |
 | 632 | 0x278 | 4 | `MainInterface` | equals `IExec`; the first field of the V50 part |
 | 636 | 0x27C | 4 | `Private01` | |
-| 640 | 0x280 | 4 | `Private02` | 1,250,000 = quantum in ticks of the time base, 50 ms `[RE]`. Not 50 ms on every machine, see [Tasks and Scheduling](tasks_and_scheduling.md#the-quantum-is-50-ms) |
-| 648 | 0x288 | 4 | `Private04` | page backend (x5000-emu, `docs/os4-internals.md` §3.2) |
-| 652 | 0x28C | 4 | `Private05` | VM area structure (same source) |
+| 640 | 0x280 | 4 | `Private02` | 1,250,000 = quantum in ticks of the time base, 50 ms. Not 50 ms on every machine, see [Tasks and Scheduling](tasks_and_scheduling.md#the-quantum-is-50-ms) |
+| 648 | 0x288 | 4 | `Private04` | page backend |
+| 652 | 0x28C | 4 | `Private05` | VM area structure |
 | 656 | 0x290 | 14 | `Private06` | a list |
 | 670 | 0x29E | 4 | `Private07` | |
-| 674 | 0x2A2 | 4 | `EmuWS` | emulator workspace of the running context; exec exchanges it around interrupts `[RE]` |
+| 674 | 0x2A2 | 4 | `EmuWS` | emulator workspace of the running context; exec exchanges it around interrupts |
 
-The kernel keeps more data behind offset 678 `[SDK]`: "there are more additions, but you don't need to know what it is".
+The kernel keeps more data behind offset 678. The header's comment on this: "there are more additions, but you don't need to know what it is".
 
 ### SysFlags
 
-The header calls them "misc internal system flags". Meaning in exec 53.89 `[RE]`, values as `1 << n`:
+The header calls them "misc internal system flags". These are the ones whose meaning we know from the code of exec 53.89, with values as `1 << n`:
 
 | Bit | Value | Meaning |
 |---|---|---|
@@ -130,28 +131,32 @@ The header calls them "misc internal system flags". Meaning in exec 53.89 `[RE]`
 | 13 | 0x2000 | a soft interrupt is queued |
 | 14 | 0x4000 | the quantum has expired |
 
-A value of 0x0001 or 0x4001 that *stays* in a dump, together with a `TDNestCnt` of 0 or more, shows a task that sits in `Forbid()`. With an `IDNestCnt` of 0 or more it sits in `Disable()`: the switch waits for the end of both ([Tasks and Scheduling](tasks_and_scheduling.md#how-the-next-task-is-chosen)) `[RE]`.
+A value of 0x0001 or 0x4001 that *stays* in a dump, together with a `TDNestCnt` of 0 or more, shows a task that sits in `Forbid()`. With an `IDNestCnt` of 0 or more it sits in `Disable()`: the switch waits for the end of both ([Tasks and Scheduling](tasks_and_scheduling.md#how-the-next-task-is-chosen)).[^sysflags]
 
 ### AttnFlags
 
-| Bits set in 0xC013 | Name `[SDK]` `exec/execbase.h` |
+68k programs see a 68020 with FPU, plus two bits that say "a PowerPC not in the list":[^attn]
+
+| Bits set in 0xC013 | Name |
 |---|---|
 | 0, 1 | `AFB_68010`, `AFB_68020` |
 | 4 | `AFB_68881` |
 | 14 | `AFB_OTHER`: a PowerPC not in the list |
 | 15 | `AFB_PRIVATE` |
 
-68k programs see a 68020 with FPU. The bits 8 to 13 name old PowerPC types and are 0 on a P5020. Native code asks `GetCPUInfoTags()`.
+The bits 8 to 13 name old PowerPC types and are 0 on a P5020. Native code asks `GetCPUInfoTags()`.
 
 ---
 
 ## Task and Process
 
+`tc_SigWait` is usually the first field to look at: it says what a sleeping task waits for. `tc_State` tells whether it sleeps at all.[^task]
+
 | Offset | Hex | Size | Field | Note |
 |---|---|---|---|---|
 | 0 | 0x00 | 14 | `tc_Node` | type 1 = task, 13 = process; priority at +9, name at +10 |
 | 14 | 0x0E | 1 | `tc_Flags` | 0x08 `TF_ETASK` set (live), 0x20 `TF_EXCEPT` = exception pending |
-| 15 | 0x0F | 1 | `tc_State` | 1 added, 2 running, 3 ready, 4 waiting, 5 exception, 6 removed, 7 crashed, 8 suspended `[SDK]` `exec/tasks.h` |
+| 15 | 0x0F | 1 | `tc_State` | 1 added, 2 running, 3 ready, 4 waiting, 5 exception, 6 removed, 7 crashed, 8 suspended |
 | 16 | 0x10 | 1 | `tc_IDNestCnt` | saved counter of a task that is not running |
 | 17 | 0x11 | 1 | `tc_TDNestCnt` | same |
 | 18 | 0x12 | 4 | `tc_SigAlloc` | |
@@ -162,7 +167,7 @@ A value of 0x0001 or 0x4001 that *stays* in a dump, together with a `TDNestCnt` 
 | 38 | 0x26 | 4 | `tc_ExceptData` | |
 | 42 | 0x2A | 4 | `tc_ExceptCode` | |
 | 46 | 0x2E | 4 | `tc_TrapData` | |
-| 50 | 0x32 | 4 | `tc_TrapCode` | not used by `SetTaskTrap()`, which has a private table `[RE]` |
+| 50 | 0x32 | 4 | `tc_TrapCode` | not used by `SetTaskTrap()`, which has a private table |
 | 54 | 0x36 | 4 | `tc_SPReg` | saved stack pointer; stale while the task runs |
 | 58 | 0x3A | 4 | `tc_SPLower` | |
 | 62 | 0x3E | 4 | `tc_SPUpper` | |
@@ -192,7 +197,7 @@ A value of 0x0001 or 0x4001 that *stays* in a dump, together with a `TDNestCnt` 
 | 28 | 4 | `lib_Sum` | |
 | 32 | 2 | `lib_OpenCnt` | 0 |
 
-A native library has a `struct ExtendedLibrary` at `base + lib_PosSize`. The place is not documented; it was verified for `utility.library`, where `Parent` pointed back to the base `[Live]`.
+A native library has a `struct ExtendedLibrary` at `base + lib_PosSize`. The place is not documented. It is right for `utility.library`, where `Parent` points back to the base:[^extlib]
 
 | Offset | Size | Field | utility.library live |
 |---|---|---|---|
@@ -223,7 +228,7 @@ Every interface pointer (`IExec`, `IDOS`) points to this structure, and the meth
 | 60 | 0x3C | 16 | `Obtain`, `Release`, `Expunge`, `Clone` | |
 | 76 | 0x4C | | first own method | |
 
-The difference in `PositiveSize` is 72 bytes, or 18 methods that a current header offers and exec 53.89 does not have; 54.30 lacks the last 6 `[Live]`. Calling one of them jumps through whatever lies behind the table. Test the version first ([Libraries and Interfaces](libraries_and_interfaces.md)).
+Watch `PositiveSize`. A current header offers 72 bytes, or 18 methods, that exec 53.89 does not have; 54.30 lacks the last 6. Calling one of them jumps through whatever lies behind the table. Test the version first ([Libraries and Interfaces](libraries_and_interfaces.md)).[^iface]
 
 Some method offsets that help when reading a disassembly (`lwz r9,offset(r3)` with `r3` = `IExec`): `Signal` 292, `Wait` 296, `ObtainSemaphore` 368, `AllocVecTags` 936, `MutexObtain` 1012.
 
@@ -231,7 +236,7 @@ Some method offsets that help when reading a disassembly (`lwz r9,offset(r3)` wi
 
 ## Resident
 
-The tag that announces a module. The kernel finds it by the word 0x4AFC followed by a pointer to itself.
+The tag that announces a module. The kernel finds it by the word 0x4AFC followed by a pointer to itself.[^resident]
 
 | Offset | Size | Field | timer.device live |
 |---|---|---|---|
@@ -244,7 +249,7 @@ The tag that announces a module. The kernel finds it by the word 0x4AFC followed
 | 13 | 1 | `rt_Pri` | 64 |
 | 14 | 4 | `rt_Name` | "timer.device" |
 | 18 | 4 | `rt_IdString` | "timer.device 53.2 (17.9.2014)" |
-| 22 | 4 | `rt_Init` | `0x01C1F3C0`, a PowerPC function. Without `RTF_NATIVE` it would be 68k code `[SDK]` |
+| 22 | 4 | `rt_Init` | `0x01C1F3C0`, a PowerPC function. Without `RTF_NATIVE` it would be 68k code |
 
 ---
 
@@ -263,9 +268,11 @@ The tag that announces a module. The kernel finds it by the word 0x4AFC followed
 
 An empty list is recognized by `lh_TailPred` pointing to the list itself. A free semaphore has `ss_QueueCount` −1 and `ss_Owner` 0.
 
-Node types most often seen in dumps `[SDK]` `exec/nodes.h`: 1 task, 2 68k interrupt server, 3 device, 4 port, 5 message pending, 6 message without reply port, 7 message replied, 8 resource, 9 library, 13 process, 15 semaphore, 20 native interrupt, 21 queued native soft interrupt, 25 interface, 28 vector port of a file system.
+Node types most often seen in dumps: 1 task, 2 68k interrupt server, 3 device, 4 port, 5 message pending, 6 message without reply port, 7 message replied, 8 resource, 9 library, 13 process, 15 semaphore, 20 native interrupt, 21 queued native soft interrupt, 25 interface, 28 vector port of a file system.[^nodes]
 
 ## ExceptionContext
+
+The register dump that a crash leaves behind. [Interrupts and Exceptions](interrupts_and_exceptions.md#the-context) says which registers are valid in it.
 
 | Offset | Hex | Size | Field |
 |---|---|---|---|
@@ -290,7 +297,7 @@ Node types most often seen in dumps `[SDK]` `exec/nodes.h`: 1 task, 2 68k interr
 
 ## Program: Check Your System
 
-The program compares fields with facts that are known in another way. It is useful on another kernel version before you trust these tables. Run on the emulated X5000 `[Live]`; `IExec` and `SysBase` come from the startup code.
+Before you trust these tables on another kernel version, run this program there. It compares fields with facts that are known in another way. `IExec` and `SysBase` come from the startup code.[^program]
 
 ```c
 #include <stddef.h>
@@ -377,6 +384,8 @@ The private structures behind `tc_ETask`, the mutex object and everything behind
 
 ## Fields That Have a Function
 
+Reading a field directly ties a program to today's kernel. For most of them there is a call:
+
 | Instead of reading | Call |
 |---|---|
 | `ThisTask` | `FindTask(NULL)` |
@@ -391,7 +400,6 @@ The private structures behind `tc_ETask`, the mutex object and everything behind
 - SDK 54.25: `exec/execbase.h`, `exec/tasks.h`, `exec/libraries.h`, `exec/interfaces.h`, `exec/resident.h`, `exec/nodes.h`, `exec/lists.h`, `exec/ports.h`, `exec/io.h`, `exec/semaphores.h`, `exec/interrupts.h`, `dos/dosextens.h`
 - NDK 3.2, C headers of the same names, for the comparison of the layout
 - SDK 54.25 autodocs: `exec.doc` (`GetSystemInfo`, `GetCPUInfo`, `GetTaskAttrs`)
-- exec 53.89 kernel.debug, disassembly (`SysFlags`, quantum, trap table)
 - x5000-emu, `docs/os4-internals.md` §3 (structures in memory dumps)
 
 ## See Also
@@ -401,3 +409,15 @@ The private structures behind `tc_ETask`, the mutex object and everything behind
 - [Interrupts and Exceptions](interrupts_and_exceptions.md)
 - [Module Versions](../15_references/module_versions.md)
 - [Interface Catalog](../15_references/interface_catalog.md)
+
+[^offsets]: `offsetof()` and `sizeof()` of `ppc-amigaos-gcc` 11 with the headers of SDK 54.25, printed by a program that ran on AmigaOS 4.1; selected fields were compared with known values in memory.
+[^ndk]: Computed from the headers of the 3.2 NDK with the same compiler and 2-byte packing: 124 of 124 compared values are equal.
+[^execbase]: Fields and offsets from `exec/execbase.h`, values from the running system. `Private02` and `EmuWS` were identified in the disassembly of exec 53.89, `Private04` and `Private05` in x5000-emu, `docs/os4-internals.md` §3.2.
+[^sysflags]: Disassembly of exec 53.89.
+[^attn]: Names from `exec/execbase.h`, value from the emulated X5000.
+[^task]: States from `exec/tasks.h`, the process fields from `dos/dosextens.h`. The private trap table was read in the disassembly of exec 53.89.
+[^extlib]: Checked on the emulated X5000 for utility.library only. The example program repeats the check.
+[^iface]: Sizes read from the running kernels 53.89, 54.30 and 54.57.
+[^resident]: `exec/resident.h`; the values are from the running system.
+[^nodes]: Numbers from `exec/nodes.h`.
+[^program]: The output is from the emulated X5000 with 53.89. Offsets and sizes are the same with 54.30 and 54.57.

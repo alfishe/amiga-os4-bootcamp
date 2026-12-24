@@ -1,21 +1,20 @@
 [← Home](../README.md) · [Hardware](README.md)
 
-# AmigaOS 4 on Classic PowerPC Cards — Two Processors, Custom Chips, Zorro
+# AmigaOS 4 on Classic PowerPC Cards
 
-> **Type**: concept
-> **Applies to**: AmigaOS 4.0 for Classic (kernel 52.15) to 4.1 FE Update 3 (kernel 54.57) on BlizzardPPC and CyberStormPPC. `[Live]` in this article means an **emulated** Amiga 4000 with CyberStormPPC, 604e and AGA chips, running the files of the FE disc for Classic with the debug kernel 53.70, and with the kernels 53.89 and 54.57 where named. The system was unpacked, not installed. The BlizzardPPC was not run
+<!-- type: concept -->
 
-## Overview
+> **Applies to**: AmigaOS 4.0 for Classic (kernel 52.15) to 4.1 FE Update 3 (kernel 54.57) on BlizzardPPC and CyberStormPPC
 
-An Amiga 4000 with a CyberStormPPC board has two processors, for example a 68060 and a PowerPC 604e. Start a 68k program under AmigaOS 4 on this machine, and the 68060 does not run it. The PowerPC does, in emulation, while the real 68k processor is held in reset. The first instructions of the PowerPC kernel switched it off `[RE]`.
+An Amiga 4000 with a CyberStormPPC board has two processors, for example a 68060 and a PowerPC 604e. Start a 68k program under AmigaOS 4 on this machine, and the 68060 does not run it. The PowerPC does, in emulation, while the real 68k processor is held in reset. The PowerPC kernel switched it off with its first instructions.
 
-The board was made for the opposite arrangement. Under AmigaOS 3.x the 68k stays in charge and the PowerPC is a second processor for selected tasks. AmigaOS 4 is a PowerPC system and has no use for a second instruction set on the same bus. But the machine cannot start without the 68k: it wakes up first, runs the Kickstart ROM, and is the only one that can load the new system. So the start is a hand-over, and it begins with a complete start of AmigaOS 3.x.
+The board was made for the opposite arrangement. Under AmigaOS 3.x the 68k stays in charge, and the PowerPC is a second processor for selected tasks. AmigaOS 4 is a PowerPC system and has no use for a second instruction set on the same bus. But the machine cannot start without the 68k: it wakes up first, runs the Kickstart ROM, and is the only one that can load the new system. Every cold start of AmigaOS 4 therefore begins with a complete start of AmigaOS 3.x.
 
-After the hand-over the PowerPC inherits a computer built around other parts: custom chips with their own memory, six interrupt levels of the 68000, a Zorro bus. The kernel for this platform is mostly the same as the one for the AmigaOne machines, with another hardware layer below. This article describes that layer: how the PowerPC takes over, what the memory classes mean, how interrupts and time work, what the buses can do, and where the limits are.
+The first half of this page follows that start until the PowerPC is alone. The second half is about what it then finds as memory, because a large Zorro memory board does not do what its owner expects. How programs and drivers reach the custom chips, the Zorro boards and the PCI cards is told in [Hardware Access on a Classic Amiga](classic_hardware_access.md).
 
-The boards and their dates are in [Hardware Platforms](../00_overview/hardware_platforms.md#classic-amigas-with-powerpc-cards). A comparison with the machines designed for PowerPC is easier to read with [AmigaOne X5000](amigaone_x5000.md) at hand. Programming of the custom chips themselves is a subject of [amiga-bootcamp](https://github.com/alfishe/amiga-bootcamp).
+All observations come from an **emulated** Amiga 4000 with CyberStormPPC and from the code of the kernels. No real board was measured, and the BlizzardPPC is known from code only.[^emu]
 
-## The Machine the Kernel Finds
+## What Is in the Machine
 
 ```mermaid
 flowchart LR
@@ -31,34 +30,25 @@ flowchart LR
     Z --- P["PCI bus board:<br/>Mediator, Prometheus"]
 ```
 
-*Blocks as the kernels and drivers treat them `[RE]`. On an Amiga 1200, a Mediator is attached without Zorro slots; the kernel has a separate driver for it.*
+*Blocks as the kernels and drivers treat them. On an Amiga 1200, a Mediator is attached without Zorro slots; the kernel has a separate driver for it.*
 
-| | BlizzardPPC | CyberStormPPC |
-|---|---|---|
-| Computer | Amiga 1200 | Amiga 3000, 4000, 4000T |
-| PowerPC | 603e, 16 KB + 16 KB level 1 cache | 604e, 32 KB + 32 KB level 1 cache |
-| Memory on the board, width | 32 bits | 64 bits |
-| Start address of this memory | 0x10000000 or higher | 0x08000000 |
-| Kernel says | `BlizzardPPC/A1200` | `CyberStormPPC/A3000`, `/A4000`, `/A4000T` |
-| Machine type | 1 | 2 |
+The PowerPC and its fast memory sit together on the accelerator board, and AmigaOS 4 lives there. Everything that makes the computer an Amiga is on the other side of the mainboard bus: the custom chips with their own memory, the CIAs (Complex Interface Adapters, chips for timers and ports), the IDE port, the Zorro slots. The kernel for this platform is mostly the same as the one for the AmigaOne machines, with another hardware layer below.
 
-*Computer, processor and memory width: `[Web]` ([PowerUP](https://en.wikipedia.org/wiki/PowerUP_(accelerator))). Caches: `[Web]` ([PowerPC 600](https://en.wikipedia.org/wiki/PowerPC_600)). Addresses and names: `[RE]` (BootLoader 53.2, kernels 53.16 and 53.70). Machine types: `[SDK]` `expansion/expansion.h`.*
-
-The kernel has no firmware to ask. It distinguishes the two boards by the address at which it was loaded: above 0x10000000 means Blizzard. It finds the computer model by searching the old Kickstart ROM for strings such as "A3000 bonus" and "NCR scsi.device" `[RE]` (kernel 53.16, `HAL_bIsBlizzard` and the code after it).
+There are two boards. The BlizzardPPC with a 603e fits the Amiga 1200, and the CyberStormPPC with a 604e fits the Amiga 3000, 4000 and 4000T. [The Two Boards Compared](#the-two-boards-compared) has the details that matter to a kernel; dates and models are in [Hardware Platforms](../00_overview/hardware_platforms.md#classic-amigas-with-powerpc-cards).
 
 ## From the 68k to the PowerPC
 
 ### The Same Script Runs Twice
 
-`S:Startup-Sequence` of an installed system begins like this `[RE]` (version 53.11, FE disc for Classic; the version 53.12 of FE Update 2 has only the second and third command):
+`S:Startup-Sequence` of an installed system begins like this (version 53.11; the version 53.12 of FE Update 2 has only the second and third command):
 
-```text
+```sh
 C:ATA3.driver QUIET
 C:BootLoader
 SetPatch QUIET WAITFORVALIDATE ADDCHIPRAM=2
 ```
 
-At power-on the Kickstart 3.x in ROM starts, mounts the AmigaOS 4 partition, and executes this script on the 68k. `BootLoader` is a 68k program. It loads the Kickstart modules of AmigaOS 4, prepares the memory, and resets the computer. The PowerPC kernel starts, mounts the same partition, and executes the same script again. This time `BootLoader` finds a running AmigaOS 4 and does nothing `[RE]` (`BootLoader.doc`, FE Update 1 archive), and `SetPatch` starts the rest of the system.
+At power-on the Kickstart 3.x in ROM starts, mounts the AmigaOS 4 partition, and executes this script on the 68k. `BootLoader` is a 68k program. It loads the Kickstart modules of AmigaOS 4, prepares the memory, and resets the computer. The PowerPC kernel starts, mounts the same partition, and executes the same script again. This time `BootLoader` finds a running AmigaOS 4 and does nothing, and `SetPatch` starts the rest of the system.[^twice]
 
 ```mermaid
 flowchart LR
@@ -82,17 +72,15 @@ flowchart LR
     S -.->|"second run"| N
 ```
 
-*Sources as in the text above. Dotted: the script is read from the partition, once by each processor. Its first command, `ATA3.driver`, is left out in the second run. Between the reset by `BootLoader` and the start of the kernel lie more steps, see [The Hand-Over in Phases](#the-hand-over-in-phases).*
+*Dotted: the script is read from the partition, once by each processor. Its first command, `ATA3.driver`, is left out in the second run. The steps between the reset by `BootLoader` and the start of the kernel follow in the next section.*
 
-Three consequences follow:
+Because both systems read the boot partition, both must be able to. The FE installation notes want it within the first 4 GiB of the disk, and a file system that comes from the partition table must have a version that the 68k can run. A disk on a PCI controller cannot start the machine at all: its driver is PowerPC code, and at that time only the 68k runs.
 
-- **The boot partition must be readable by both systems.** The FE installation notes want it within the first 4 GiB of the disk, and a file system that comes from the partition table must have a version that the 68k can run `[RE]` (installation documents on the disc).
-- **A disk on a PCI controller cannot start the machine.** Its driver is PowerPC code, and at that time only the 68k runs `[RE]` (Classic FAQ 3.4 on the disc).
-- **A warm reset does not repeat all this.** The Kickstart image stays in memory, and the machine returns to AmigaOS 4 directly `[RE]` (`BootLoader.doc`).
+A warm reset does not repeat all this. The Kickstart image stays in memory, and the machine returns to AmigaOS 4 directly.
 
 ### The Hand-Over in Phases
 
-This is the sequence of BootLoader 53.2 (FE Update 1) and kernel 53.16 (4.1 Update 2). The two did not ship together; the kernel was chosen because it has symbols. The accesses to the same registers were found in the kernels 52.15, 53.70, 53.89 and 54.57 `[RE]`.
+The difficult moment is the change of processors. The 68k prepares everything the PowerPC needs, but the computer has to be reset before the PowerPC can start, and the 68k must still be in control after that reset. This is how BootLoader 53.2 and kernel 53.16 do it; the kernels from 52.15 to 54.57 access the same registers.[^phases]
 
 ```mermaid
 sequenceDiagram
@@ -122,15 +110,121 @@ sequenceDiagram
 ```
 
 1. **Load.** BootLoader chooses a Kicklayout by model, for example `KickLayout-A1200`, and reads the modules. It arranges them from the start of the accelerator memory: 8 MB for the hash table of the memory management unit (MMU), then kernel code, constants, data. The top 512 KB are reserved for a copy of the ROM.
-2. **Point of no return.** With interrupts masked and the MMU of the 68k off, it unlocks the shadow memory of the board, copies the ROM there, and replaces the code at the reset entry with 124 bytes of its own. This is why the "MapROM" option of the board must be off: it uses the same facility.
-3. **Reset vector.** It copies a short PowerPC program, the function `reset_vector` of the kernel file, to 0xFFF00100, where a PowerPC begins after a reset, moves the kernel to its final address, and resets the computer.
-4. **Last work of the 68k.** The 68k starts from the patched ROM. It sets the interrupt registers of the board, releases the PowerPC from reset, and executes `stop #0x271F` in an endless loop.
-5. **First work of the PowerPC.** The reset vector checks that the first word of the kernel is 0x60000000, a `nop`. If it is not, it changes the screen color and resets the machine.
-6. **Take-over.** The kernel puts the 68k into reset, turns off all DMA and interrupts of the custom chips, sets up address translation, and continues with the cold start that all platforms share, see [Kernel Cold Start](../02_boot/kernel_coldstart.md).
+2. **Patch the ROM.** With interrupts masked and the MMU of the 68k off, BootLoader unlocks the shadow memory of the board, copies the ROM there, and replaces the code at the reset entry with 124 bytes of its own. From here on there is no way back. The "MapROM" option of the board must be off because it uses the same shadow memory.
+3. **Place the kernel and reset.** BootLoader copies a short PowerPC program, the function `reset_vector` of the kernel file, to 0xFFF00100, where a PowerPC begins after a reset. It moves the kernel to its final address and resets the computer.
+4. **Release the PowerPC.** The 68k starts again, now from the patched ROM. It sets the interrupt registers of the board, releases the PowerPC from reset, and executes `stop #0x271F` in an endless loop.
+5. **Check the kernel.** The reset vector tests whether the first word of the kernel is 0x60000000, a `nop`. If it is not, it changes the screen color and resets the machine.
+6. **Take over.** The kernel puts the 68k into reset, turns off all DMA and interrupts of the custom chips, and sets up address translation. It continues with the cold start that all platforms share, see [Kernel Cold Start](../02_boot/kernel_coldstart.md).
 
-BootLoader writes another background color to 0xDFF180 before each step. If the machine stops, the color tells where: a serial console does not exist at this point.
+If the machine stops on the way, the background color of the screen tells where. BootLoader writes another color to 0xDFF180 before each step, because a serial console does not exist at this point. The registers of the board are listed in [Registers of the Accelerator Boards](#registers-of-the-accelerator-boards).
 
-**The board registers.** The boards have byte registers at 0xF60000. Neither the SDK nor the OS documentation describes them. The names below are those of the NetBSD port for these boards `[Web]` ([p5reg.h](https://github.com/NetBSD/src/blob/trunk/sys/arch/amigappc/amigappc/p5reg.h)); the accesses are `[RE]`. In these registers, the highest bit of the written byte says whether the other bits are set or cleared.
+### How the Kernel Finds Out Where It Runs
+
+There is no firmware for the PowerPC here that the kernel could ask about the hardware, so it looks for clues. The board follows from the address at which the kernel was loaded: above 0x10000000 means Blizzard. For the computer model, the kernel searches the old Kickstart ROM for strings such as "A3000 bonus" and "NCR scsi.device".[^boards]
+
+The clock rate has to be measured. The kernel lets timer A of the CIA-A run for one twentieth of a second and counts the ticks of the PowerPC time base in this interval. The clock of the CPU follows from tables with the multipliers of the 603 and the 604.[^timebase]
+
+A program sees none of this if it uses the frequency that `ReadEClock()` returns. Do not expect the 709,379 Hz of a PAL Amiga because the machine is one, nor the 25 MHz of the X5000.
+
+## Memory After the Start
+
+On the X5000 all memory is equal. A Classic Amiga has four kinds, which differ in speed and in who can reach them:
+
+| Memory | Who can reach it | What AmigaOS 4 does with it |
+|---|---|---|
+| **Accelerator RAM** | PowerPC | system memory: kernel, page table, all ordinary allocations |
+| **Mainboard fast RAM** | PowerPC over the mainboard bus | with the option `NORAMPAGER`: system memory. Without it: [nothing](#mainboard-memory-is-idle-by-default) |
+| **Zorro III RAM** | PowerPC over Zorro | store of the RAM pager; with `NORAMPAGER`: system memory |
+| **Chip RAM**, up to 2 MB | custom chips and PowerPC | real `MEMF_CHIP`, separate from everything else |
+
+The default favors the memory next to the processor. AmigaOS 4 runs in the accelerator memory alone, uses Zorro III memory only as a place to swap to, and ignores fast memory on the mainboard. The kernel option `NORAMPAGER` turns both into system memory; this works since FE Update 1 (kernel 53.89).[^classes]
+
+In the running system, real memory, virtual ranges and registers lie mixed in one address space. The virtual ranges have no memory of their own, and the Zorro board appears twice:
+
+<img src="assets/classic_address_map.svg" width="960" alt="Vertical address map from 0x00000000 to 0xC0000000: chip RAM, registers, mainboard and accelerator RAM, two virtual ranges backed by accelerator RAM, the Zorro III board at 0x40000000 and again at 0x80000000, kernel heap">
+
+*The space from chip RAM at the bottom to the kernel heap at the top, on the emulated Amiga 4000 with exec 53.70. The exact ranges and their attributes are in [Address Map of the Running System](#address-map-of-the-running-system).*
+
+### Slow Memory as Swap Space
+
+You add a Zorro memory board, and `AvailMem()` does not grow. The kernel walks the list of configured boards, takes those marked as memory, and gives them to the RAM pager. When the fast memory is exhausted, pages move to the board and come back on a page fault. This happens before anything is written to a swap partition, and the command `memstat` lists the paging devices. Here is its output while a program uses 200 MB:[^pager]
+
+```text
+Zorro RAM pager @0x40000000     Pages:    65536  Free:    30894
+Pager on device cybppc.device/0  Pages:   170928  Free:   170928
+```
+
+The Zorro pager is half full and the disk pager untouched. Without the Zorro pager, 34,385 pages went to the swap partition instead.
+
+The detour through the pager pays off because the Zorro bus is slow. A program with data in Zorro memory waits for the bus on every access that misses the cache. A paged system transfers 4 KB once and then works at full speed. The cost appears when more memory is in active use than the accelerator holds: then pages move all the time.
+
+The swapped pages are not protected. The pager uses a second mapping of the board at 0x80000000 with a write-through cache. Its attributes, 0x81, allow programs to read and write, and the first mapping at 0x40000000 is open as well. So the swapped pages of other programs are as exposed as the heap. The mechanism on the side of the kernel is in [Virtual Memory and Pager](../03_exec/virtual_memory_pager.md#paging).
+
+### Mainboard Memory Is Idle by Default
+
+Our emulated machine had 64 MB on the mainboard, and they did nothing. `AvailMem()` counted 135,249,888 bytes, which is the accelerator and the chip RAM. Even a program that filled 200 MB, more than the accelerator holds, left the mainboard memory unchanged.[^idle]
+
+`NORAMPAGER` adds this memory and the Zorro memory to the system, as AmigaOS 3.x did. The documentation calls the result noticeably slower as soon as the memory is used, and names one reason to do it: old software that does not get along with the pager. The option also needs a kernel that knows how:[^norampager]
+
+| Kernel | Without the option | With `NORAMPAGER` |
+|---|---|---|
+| 53.70 | mainboard idle, Zorro is swap | probably both idle, see below |
+| 53.89 | mainboard idle, Zorro is swap | both are system memory: 470,794,208 bytes installed |
+| 54.57 | mainboard idle, Zorro is swap | not tested |
+
+With the debug kernel 53.89 for Classic, the log confirms the option:
+
+```text
+Adding mainboard RAM from 0x04000000 to 0x07FFFFFF to systemmemory!
+Adding Zorro RAM to SYSTEM memory!
+```
+
+The release kernel does not contain these messages, so their absence there means nothing; look at the amount of installed memory instead. The kernel 53.70 knows the word `NORAMPAGER`, but even its debug version lacks the messages. On the Final Edition disc without FE Update 1 the option therefore seems only to take the fast swap space away. That is our conclusion and was not tried.
+
+### When 4 GiB of Addresses Are Not Enough
+
+The 32-bit address space has to hold the accelerator memory, Zorro III space from 0x40000000 to 0x7FFFFFFF, the PCI window of a bus board, and all virtual areas of the system. The publisher's FAQ warns that a graphics card with 256 MB behind a Mediator together with large Zorro memory boards can exhaust the space, and advises smaller windows. The X5000 solves the same problem in another way: devices are at physical addresses above 4 GiB and only windows are visible, see [Address Map](address_map.md).[^space]
+
+### Page Zero
+
+The first three pages stay unmapped. A program that reads through a NULL pointer crashes, as on all AmigaOS 4 machines; a read of the longword at address 4 is emulated and gives the pointer to ExecBase. The kernel option `AllowBasePageAccess` gives access to these pages. It exists because the ROM code of one expansion board, the Elbox FastATA 4000, needs it.[^zero]
+
+## Pitfalls
+
+### Assuming a 68k Processor Is There
+
+A program for the PowerUP or WarpOS kernels of the 3.x time expects two processors that divide the work. Under AmigaOS 4 the 68k code of such a program runs in emulation on the PowerPC, one after the other with everything else. Whether the libraries of these kernels exist for AmigaOS 4 in some form is outside this article.
+
+### What 3.x Programmers Get Wrong
+
+- **"More Zorro memory, more free memory."** Without `NORAMPAGER` it is swap space and does not appear in the free memory. Mainboard memory is not used at all.
+- **"The accelerator menu has settings for the 68060, so they matter."** They matter until `BootLoader` runs.
+
+Mistakes with chip memory and hardware registers are in [the companion article](classic_hardware_access.md#pitfalls).
+
+### What Linux Programmers Get Wrong
+
+- **There is no device tree and no firmware call.** The kernel recognizes the board by addresses and by strings in the ROM.
+- **A port to a second machine is not a second kernel configuration.** Each machine has its own kernel file; programs and libraries are common.
+
+## Tables for Looking Things Up
+
+### The Two Boards Compared
+
+The names in the last two rows are what a program gets from `GetMachineInfoTags()`.[^boards]
+
+| | BlizzardPPC | CyberStormPPC |
+|---|---|---|
+| Computer | Amiga 1200 | Amiga 3000, 4000, 4000T |
+| PowerPC | 603e, 16 KB + 16 KB level 1 cache | 604e, 32 KB + 32 KB level 1 cache |
+| Memory on the board, width | 32 bits | 64 bits |
+| Start address of this memory | 0x10000000 or higher | 0x08000000 |
+| Kernel says | `BlizzardPPC/A1200` | `CyberStormPPC/A3000`, `/A4000`, `/A4000T` |
+| Machine type | 1 | 2 |
+
+### Registers of the Accelerator Boards
+
+The boards have byte registers at 0xF60000. Neither the SDK nor the OS documentation describes them; the names below are those of the NetBSD port for these boards. The highest bit of the written byte says whether the other bits are set or cleared.[^registers]
 
 | Address | Name | Use by AmigaOS 4 |
 |---|---|---|
@@ -141,20 +235,9 @@ BootLoader writes another background color to 0xDFF180 before each step. If the 
 | 0xF60030 | IPL_EMU | current interrupt level |
 | 0xF60038 | INT_LVL | which levels reach the PowerPC |
 
-## Memory Classes
+### Address Map of the Running System
 
-On the X5000 all memory is equal. On a Classic Amiga, four kinds of memory differ in speed and in who can reach them.
-
-| Memory | Who can reach it | What AmigaOS 4 does with it |
-|---|---|---|
-| **Accelerator RAM** | PowerPC | system memory: kernel, page table, all ordinary allocations |
-| **Mainboard fast RAM** | PowerPC over the mainboard bus | with the option `NORAMPAGER`: system memory. Without it: [nothing](#mainboard-memory-is-idle-by-default) |
-| **Zorro III RAM** | PowerPC over Zorro | store of the RAM pager; with `NORAMPAGER`: system memory |
-| **Chip RAM**, up to 2 MB | custom chips and PowerPC | real `MEMF_CHIP`, separate from everything else |
-
-*`[RE]` kernels 53.16, 53.89 and 54.57; `BootLoader.doc` of FE Update 1. System memory from mainboard and Zorro III RAM exists since FE Update 1 (kernel 53.89).*
-
-The map of the running system `[Live]` (53.70; 128 MB on the accelerator, 64 MB on the mainboard, 256 MB on a Zorro III board, 2 MB chip RAM):
+The machine had 128 MB on the accelerator, 64 MB on the mainboard, 256 MB on a Zorro III board and 2 MB of chip RAM.[^map]
 
 | Range | Content | Attributes, access by a program |
 |---|---|---|
@@ -171,119 +254,11 @@ The map of the running system `[Live]` (53.70; 128 MB on the accelerator, 64 MB 
 | 0x80000000–0x8FFFFFFF | the Zorro III board again, for the [RAM pager](#slow-memory-as-swap-space) | 0x81: read and write, write-through cache |
 | 0xC0000000–0xC7FFFFFF | kernel heap | supervisor |
 
-Real memory, virtual ranges and registers lie mixed in this one space. The virtual ranges have no memory of their own, and the Zorro board appears twice:
+The copy of the ROM is in the top 512 KB of the accelerator memory, at 0x0FF80000, as BootLoader reports with its option `VERBOSE`.
 
-<img src="assets/classic_address_map.svg" width="960" alt="Vertical address map from 0x00000000 to 0xC0000000: chip RAM, registers, mainboard and accelerator RAM, two virtual ranges backed by accelerator RAM, the Zorro III board at 0x40000000 and again at 0x80000000, kernel heap">
+### What the Kernel Reports About the Processor
 
-*Emulated Amiga 4000 with CyberStormPPC, exec 53.70 `[Live]`; numbers as in the table.*
-
-The copy of the ROM is in the top 512 KB of the accelerator memory, at 0x0FF80000, as BootLoader reports with its option `VERBOSE` `[Live]`.
-
-### Mainboard Memory Is Idle by Default
-
-The 64 MB on the mainboard did nothing. `AvailMem()` counted 135,249,888 bytes, which is the accelerator and the chip RAM. A program filled 200 MB, more than the accelerator holds, and compared checksums of the mainboard memory before and after: unchanged (53.70, 53.89). `memstat` lists no pager for it (53.70, 53.89, 54.57) `[Live]`.
-
-`NORAMPAGER` is what adds it, and only with a kernel that knows how:
-
-| Kernel | Without the option | With `NORAMPAGER` |
-|---|---|---|
-| 53.70 | mainboard idle, Zorro is swap | probably both idle: the kernel knows the word, but lacks the log messages of 53.89 for adding either memory `[RE]` `[Inferred]` |
-| 53.89 | mainboard idle, Zorro is swap | both are system memory: 470,794,208 bytes installed |
-| 54.57 | mainboard idle, Zorro is swap | not tested |
-
-The other cells: `[Live]`. The log of 53.89 says `Adding mainboard RAM from 0x04000000 to 0x07FFFFFF to systemmemory!` and `Adding Zorro RAM to SYSTEM memory!`. On the Final Edition disc without FE Update 1 the option therefore seems only to take the fast swap space away `[Inferred]`.
-
-### Slow Memory as Swap Space
-
-Adding a Zorro memory board does not make `AvailMem()` larger. The kernel walks the list of configured boards, takes those marked as memory, and gives them to the RAM pager: when the fast memory is exhausted, pages move to the board and come back on a page fault `[RE]` (kernel 53.16, `zorram_pager_backend_init`; Classic FAQ). The publisher's FAQ says that this happens before anything is written to a swap partition, and that the command `memstat` lists the paging devices `[RE]` (Classic FAQ). The running system confirms both `[Live]`: while a program used 200 MB, 34,932 of 65,536 pages of the Zorro pager were taken and the disk pager still had all of its pages free; every word was read back correctly. Without the Zorro pager, 34,385 pages went to the swap partition instead.
-
-```text
-Zorro RAM pager @0x40000000     Pages:    65536  Free:    30894
-Pager on device cybppc.device/0  Pages:   170928  Free:   170928
-```
-
-*Output of `memstat` during the same test with kernel 53.89.* The pager uses a second mapping of the board at 0x80000000 with a write-through cache. Its attributes, 0x81, allow programs to read and write, and a program could read there `[Live]`. The first mapping is open as well: a program read at 0x40000000 and wrote at 0x4FFFFFF0 without an exception `[Live]` (53.70). So the swapped pages of other programs are as unprotected as the heap.
-
-The trade-off is a good example of virtual memory that pays off. A program with data in Zorro memory pays the slow bus on every access that misses the cache. A paged system pays 4 KB of transfer once and then works at full speed. The cost appears when more memory is in active use than the accelerator holds: then pages move all the time.
-
-`NORAMPAGER` selects the older behavior. The documentation calls the result noticeably slower as soon as the memory is used, and names one reason to do it: old software that does not get along with the pager `[RE]` (`BootLoader.doc`). The mechanism on the side of the kernel is in [Virtual Memory and Pager](../03_exec/virtual_memory_pager.md#paging).
-
-### Chip Memory Is Real Here
-
-The kernel maps chip RAM from 0x3000 with the same virtual and physical address and adds it as a memory list of its own, "chip memory", with the attributes 0x703 (`MEMF_PUBLIC`, `MEMF_CHIP`, `MEMF_LOCAL`, `MEMF_24BITDMA`, `MEMF_KICK`) and priority −20 `[RE]` (kernel 53.16). The running system has this list as the only one: 0x3020 to 0x200000, 2,084,832 bytes, mapped without a cache `[Live]`. Only this memory works for Paula, the blitter, the display of the custom chips and the floppy controller. `AllocMem()` returns it with the caches inhibited `[AutoDoc]` `exec.doc/AllocMem`, so CPU access is slow for two reasons: the bus and the missing cache. `MEMF_CHIP` is therefore not obsolete on this platform, although it is everywhere else: the autodoc makes it mandatory for data of the custom chips and turns it into `MEMF_SHARED` on other machines `[AutoDoc]` `exec.doc/AllocMem`.
-
-What the calls do on a Classic system `[Live]` (53.70, 53.89, 54.57):
-
-| Call | Result |
-|---|---|
-| `AllocMem(n, MEMF_CHIP)`, also with `MEMF_FAST` added | chip memory, `TypeOfMem()` 0x0703 |
-| `AllocVecTags(n, AVT_Type, MEMF_CHIP, ...)` | **NULL**, as on every other machine (53.70) |
-| `AllocMem(n, MEMF_24BITDMA)`, `MEMF_LOCAL` | ordinary memory, although chip memory has both flags |
-| `TypeOfMem()` of ordinary memory | 0x180D: the bit of `MEMF_CHIP` is clear. On the X5000, Pegasos II and Sam460ex it is 0x180F |
-
-So the modern allocator has no chip memory. The old call is the only way, which is why the example below uses it.
-
-The first three pages stay unmapped. A program that reads through a NULL pointer crashes, as on all AmigaOS 4 machines; a read of the longword at address 4 is emulated and gives the pointer to ExecBase `[Live]`. The option `AllowBasePageAccess` gives access to them. It exists because the ROM code of one expansion board, the Elbox FastATA 4000, needs it `[RE]` (`BootLoader.doc`).
-
-### One Address Space for Too Much
-
-The 32-bit address space has to hold the accelerator memory, Zorro III space from 0x40000000 to 0x7FFFFFFF `[SDK]` `expansion/configregs.h`, the PCI window of a bus board, and all virtual areas of the system. The FAQ warns that a graphics card with 256 MB behind a Mediator together with large Zorro memory boards can exhaust the space, and advises smaller windows `[RE]` (Classic FAQ). The X5000 solves the same problem in another way: devices are at physical addresses above 4 GiB and only windows are visible, see [Address Map](address_map.md).
-
-## Interrupts and Time
-
-**Interrupts are those of an Amiga.** An external interrupt of the PowerPC leads the kernel to 0xF60030 for the current level, 1 to 6, and then to the custom chip registers INTENAR and INTREQR for the source. The handler calls the interrupt vectors in `ExecBase`: serial port, disk, soft interrupt, `PORTS`, copper, vertical blank, blitter, four audio channels, `EXTER` `[RE]` (kernel 53.16, `HAL_GetIRQ`, `HAL_InterruptHandler`). On the X5000 the first 16 numbers are kept free for this scheme, and only the vertical blank is imitated by a timer; see [Interrupts and Exceptions](../03_exec/interrupts_and_exceptions.md#interrupt-numbers). In the running system `ciaa.resource`, `cybppc.device` and a server named "AT-IDE" shared the number 3 `[Live]`.
-
-**A 68k server is possible.** Many drivers for Zorro boards are 68k code. The kernel tests whether the code of a server is native. If it is not, it runs the server in the emulator inside the interrupt, with the register contents that a 68k server expects: `A0` = 0xDFF000, `A1` = data, `A5` = code, `A6` = `SysBase` `[RE]` (kernel 53.16, `HAL_InvokeVector`). This happens on every start: the server "AT-IDE" of the IDE driver and the vectors of `disk.resource` (1 and 12) and graphics.library (6) were 68k code, those of `ciaa.resource`, `cybppc.device` and `audio.device` were native `[Live]`.
-
-**`Disable()` goes over the mainboard bus.** On other machines, `Disable()` changes one bit in a processor register. The Classic kernel first writes 0x4000 to INTENA at 0xDFF09A and orders the store with `eieio` and `sync`, then clears that bit; `Enable()` writes 0xC000 `[RE]` (kernel 53.16, `HAL_Disable`, `HAL_Enable`). An outermost pair costs two accesses to the custom chips, whatever the clock rate of the CPU is; a nested `Disable()` writes again, a nested `Enable()` does not. INTENAR shows it `[Live]` (53.70, 53.89, 54.57): 0x602C before, 0x202C after `Disable()` and until the outermost `Enable()`; `Forbid()` leaves 0x602C. The time was not measured. The rule "do not use `Disable()` as a cheap lock" has here a second reason; [Synchronization](../03_exec/synchronization.md) lists the alternatives.
-
-**The time base is measured.** No firmware reports the bus clock. The kernel lets timer A of the CIA-A run for one twentieth of a second and counts the ticks of the PowerPC time base in this interval. The clock of the CPU follows from tables with the multipliers of the 603 and the 604 `[RE]` (kernel 53.16, `HAL_CalibrateTimeBase`). A program sees none of this if it uses the frequency that `ReadEClock()` returns. Do not expect the 709,379 Hz of a PAL Amiga because the machine is one, nor the 25 MHz of the X5000.
-
-## Drivers: Native, 68k, Patched
-
-The Kickstart of the FE disc for Classic has the same dos, graphics, Intuition and USB stack modules as the Pegasos II and Sam460ex discs of 2014 `[RE]`, see [The Three Discs of 2014](../16_updates/final_edition_and_update1.md#the-three-discs-of-2014-are-not-the-same). Below them, old drivers survive as 68k code in HUNK files and run in emulation, also during boot:
-
-| Device | Module on the FE disc | Code |
-|---|---|---|
-| On-board IDE of the A1200 | `scsi.device` 52.5 (2007) with a patch `scsi.device_ppc` 1.4 (2010) | 68k + PowerPC |
-| On-board IDE of the A4000 and A4000T | `scsi.device` 52.5 (2007); the patch is not on this disc | 68k |
-| Floppy | `trackdisk.device` 52.3, `disk.resource` 52.1 | 68k |
-| PCMCIA slot of the A1200 | `card.resource` 52.1, `carddisk.device` 52.2 | 68k |
-| Display of the custom chips | `graphics68k.kmod` 52.1 | 68k |
-| Zorro graphics cards (CyberVision, Picasso, Piccolo and others) | 12 card and 8 chip drivers of 2007 | 68k |
-| Serial port | `serial.device` 52.1 | 68k |
-| Paula through AHI | `paula.audio` 4.33 | 68k |
-| Paula through `audio.device` | `audio.device` 53.2 | PowerPC |
-| Parallel port | `parallel.device` 52.1 | PowerPC |
-| SCSI of the CyberStorm | `cybppc.device` 53.2 | PowerPC |
-| CyberVision PPC, BlizzardVision PPC | `CVisionPPC.card` 2.9, `3DLabsPermedia2.chip` 7.33 | PowerPC |
-| PCI graphics cards | `PCIGraphics.card` 53.9, `ATIRadeon.chip` 53.28, `3dfxVoodoo.chip` 7.27 | PowerPC |
-| PCI SATA and IDE cards | four `sii…ide.device` 53.20 | PowerPC |
-| USB on the clock port | `highway.usbhcd` 1.7 (2004), the only host driver | PowerPC |
-
-*`[RE]`: file formats and version strings of the disc. The table lists what is present, not what was tested.*
-
-The mixture works because the system emulates the processor and not the machine ([68k Code and Petunia](../04_executables/petunia_68k.md)): a 68k driver that writes to 0xDFF000 or to a Zorro board reaches the real hardware here. On an X5000 the same driver file could be loaded and would find nothing `[Inferred]`.
-
-**The IDE driver needed a patch for paging.** The 68k driver was written when an address was an address. For swapping, version 1.4 of the PowerPC patch came with 4.1 Update 4, for the A1200, A4000 and A4000T `[RE]`; see [4.0 to Update 6](../16_updates/os40_to_update6.md#update-4-december-2011). The FE disc has it only in the drawer and the Kicklayout of the A1200 `[RE]`; why the other two lost it is not stated. The FAQ restricts swap partitions to `cybppc.device` and the `sii` drivers `[RE]` (Classic FAQ, 2014), so the two sources disagree. Which one is right for the IDE port was not tested; a partition at `cybppc.device` worked as swap space `[Live]`.
-
-### Graphics
-
-Three paths exist side by side:
-
-1. **Custom chips.** Planar bitmaps in chip memory, displayed by the Amiga chips. graphics.library calls the 68k module for these functions. The blitter can be switched off in favor of CPU routines with `GCTRL_SetDisableAmigaBlitter`; the default leaves it on `[AutoDoc]` `graphics.doc/GraphicsControlTagList`.
-2. **Zorro and local bus cards**, with the 68k drivers of Picasso96 or the driver for the Permedia 2.
-3. **PCI cards** behind a bus board, with the same drivers as on an AmigaOne. Only a Radeon accelerates compositing here `[RE]` (Classic FAQ); `CompositeTags()` has a software path for the rest. There is no `RadeonHD.chip` on the disc.
-
-A PCI graphics card has a BIOS (Basic Input/Output System) written for x86 processors, and no PC firmware has executed it. The Kickstart contains `x86emu.resource`, and the kernel uses it to run the initialization of the card `[RE]`.
-
-### Sound
-
-Paula has two roads. `audio.device` 53.2 accesses the registers at 0xDFF000 itself. On a machine without custom chips, a later version (53.3) first asks for the feature string and passes the sound to AHI (Audio Hardware Interface) `[RE]`; see [audio.device without Paula](../09_devices/ahi_audio.md#audiodevice-without-paula). For AHI programs, Paula is one more card: the mode file `PAULA` offers 8-bit modes and calibrated 14-bit modes, made from pairs of 8-bit channels `[RE]`. A PCI sound card with the ESS Solo-1 chip is the other supported choice, through a driver in `Storage` `[RE]`.
-
-## Processor and Kernel as a Program Sees Them
-
-`[Live]` with exec 53.70 on the emulated 604e:
+Answers of exec 53.70 on the emulated 604e. Clock rates are missing on purpose: `GetCPUInfoTags()` gave another number at each start, because the emulated clock follows the host.[^emu]
 
 | Question | Answer |
 |---|---|
@@ -295,239 +270,44 @@ Paula has two roads. `audio.device` 53.2 accesses the registers at 0xDFF000 itse
 | Trap handlers | [work for all classes](../17_powerpc/exceptions_and_privilege.md#the-program-exception), unlike on the X5000 |
 | Performance monitor | present, but [`CounterGet()` ends in an exception](../17_powerpc/performance.md#rules-of-the-resource) |
 
-Clock rates are missing here on purpose: `GetCPUInfoTags()` gave another number at each start, because the emulated clock follows the host.
-
-## Buses
-
-| Bus | Reached through | Publisher's statement of 2014 |
-|---|---|---|
-| On-board IDE | mainboard bus | PIO (programmed I/O) mode 0 |
-| Zorro III | mainboard bus | – |
-| Mediator, Prometheus | Zorro III, or the slot of the A1200 | about 8 to 10 MB/s, limited by Zorro III |
-| G-REX 1200 | local connector of the BlizzardPPC | up to 25 MB/s |
-| G-REX 4000 | local connector of the CyberStormPPC | 40 to 50 MB/s "in theory" |
-
-*Speeds: Classic FAQ on the FE disc, a claim and not a measurement `[RE]`. For comparison: the slots of the X5000 are described in [PCI Express on the X5000](pcie.md).*
-
-These numbers explain the shape of the system. A 1024 × 768 picture with 32 bits has 3 MB. At 10 MB/s, sending it once takes 0.3 seconds `[Inferred]`, by division. Everything that keeps pixels on the graphics card is therefore worth much more here than on a modern machine, and a program that redraws a full screen from main memory reaches about three frames per second.
-
-**PCI windows that move.** Behind the Mediator of the A1200 only a part of the PCI space is visible at once. The kernel registers an area named "Mediator Window Slider" with a fault handler of its own. An access outside the current window raises a data exception; the handler writes the new window position to the bus board, changes the segment mapping, and reports the fault as handled, so that the instruction can repeat `[RE]` (kernel 53.16, `Med1200_DataFault`; the area is also in 54.57). For drivers the whole PCI space seems present. The price is an exception each time an access changes to another window, which is the reason to work on one region at a time and not alternate between two distant ones `[Inferred]`.
-
-**PCI interrupts share one line.** The interrupt functions for the Mediator, the Prometheus and the Firestorm, another bus board, all return the constant 3 (`PORTS`) `[RE]` (kernel 53.16). Every server on this chain is called for each interrupt of any card, so a driver must check its own device first and quickly return 0. The rule is the same as in [PCI drivers](../14_driver_development/pci_drivers.md); here it is hit all the time.
-
-**The G-REX is experimental.** Kernel 53.70 has a driver, enabled by the kernel option `GREX`; the kernels of 4.1 Updates 3 to 5 do not have the option. Without the driver, a G-REX in the local slot can stop the start: the detection of the CyberVision PPC and BlizzardVision PPC crashes with it, and the option `IgnoreCVPPC` skips that code `[RE]` (`BootLoader.doc`). According to the FAQ no documentation of the board's setup was available, and only the Voodoo 3 and a network card with the RTL8029 are supported on it `[RE]`.
-
-## Example: Asking About the Machine
-
-One binary runs on all AmigaOS 4 machines. This program shows how to decide about custom chips and Zorro boards without guessing. It uses the feature string of expansion.library, compares whole words, and allocates chip memory only if there are chips.
-
-```c
-#include <exec/exec.h>
-#include <expansion/expansion.h>
-#include <libraries/configregs.h>
-#include <libraries/configvars.h>
-#include <proto/exec.h>
-#include <proto/expansion.h>
-
-#include <stdio.h>
-#include <string.h>
-
-/* The feature string is a list of words with spaces between them. */
-static BOOL has_feature(CONST_STRPTR list, CONST_STRPTR word)
-{
-    size_t len = strlen(word);
-    const char *p = list;
-
-    while ((p = strstr(p, word)) != NULL)
-    {
-        BOOL starts = (p == list) || (p[-1] == ' ');
-        BOOL ends = (p[len] == '\0') || (p[len] == ' ');
-
-        if (starts && ends)
-            return TRUE;
-        p += len;
-    }
-    return FALSE;
-}
-
-int main(void)
-{
-    struct Library *ExpansionBase;
-    struct ExpansionIFace *IExpansion;
-    int rc = 20;
-
-    ExpansionBase = IExec->OpenLibrary("expansion.library", 50);
-    if (ExpansionBase == NULL)
-    {
-        printf("expansion.library V50 is missing\n");
-        return rc;
-    }
-
-    IExpansion = (struct ExpansionIFace *)
-        IExec->GetInterface(ExpansionBase, "main", 1, NULL);
-    if (IExpansion != NULL)
-    {
-        uint32 machine = MACHINETYPE_UNKNOWN;
-        CONST_STRPTR name = "unknown", features = "";
-        struct ConfigDev *cd = NULL;
-        uint32 boards = 0;
-
-        IExpansion->GetMachineInfoTags(
-            GMIT_Machine,       &machine,
-            GMIT_MachineString, &name,
-            GMIT_Extensions,    &features,
-            TAG_DONE);
-        printf("%s (type %lu)\nfeatures: %s\n", name, machine, features);
-
-        if (has_feature(features, "classic.customchips"))
-        {
-            /* Paula, blitter and copper read only this memory.
-               AllocMem() is marked as deprecated, but it is the call
-               for which MEMF_CHIP is documented. */
-            APTR chip = IExec->AllocMem(1024, MEMF_CHIP | MEMF_CLEAR);
-
-            printf("custom chips: %s\n", chip ? "chip memory allocated"
-                                              : "no chip memory left");
-            if (chip != NULL)
-                IExec->FreeMem(chip, 1024);
-        }
-        else
-            printf("no custom chips: do not touch 0xDFF000 or 0xBFE001\n");
-
-        while ((cd = IExpansion->FindConfigDev(cd, -1, -1)) != NULL)
-        {
-            printf("Zorro board %u/%u at %p, %lu bytes%s\n",
-                   cd->cd_Rom.er_Manufacturer, cd->cd_Rom.er_Product,
-                   cd->cd_BoardAddr, (uint32)cd->cd_BoardSize,
-                   (cd->cd_Rom.er_Type & ERTF_MEMLIST) ? ", memory" : "");
-            boards++;
-        }
-        printf("%lu Zorro boards\n", boards);
-        IExec->DropInterface((struct Interface *)IExpansion);
-        rc = 0;
-    }
-
-    IExec->CloseLibrary(ExpansionBase);
-    return rc;
-}
-```
-
-On the Classic system with 53.70 `[Live]`:
-
-```text
-CyberStormPPC/A4000 (type 2)
-features: bus.zorro bus.pci classic.aga classic.ecs classic.ocs classic.customchips
-custom chips: chip memory allocated
-Zorro board 6502/1 at 0xe90000, 65536 bytes
-Zorro board 2011/83 at 0x40000000, 268435456 bytes, memory
-2 Zorro boards
-```
-
-Board 6502/1 belongs to the emulator. The machine has no PCI bus, and the string says `bus.pci` all the same. On the X5000 with exec 54.30 `[Live]`:
-
-```text
-AmigaOne X5000/20 (type 9)
-features: bus.pci bus.pcie
-no custom chips: do not touch 0xDFF000 or 0xBFE001
-0 Zorro boards
-```
-
-The feature string of a Classic machine is a constant of the kernel `[RE]` (kernels 53.70 and 54.57):
-
-| Machine | String |
-|---|---|
-| A1200, A4000, A4000T | `bus.zorro bus.pci classic.aga classic.ecs classic.ocs classic.customchips` |
-| A3000 | `bus.zorro bus.pci classic.ecs classic.ocs classic.customchips` |
-
-Two details matter. The kernels 52.15 and 53.16 have only the first string, so an A3000 with these versions claims to have AGA. And `bus.pci` is always present, also without a bus board: look for a card with `FindDevice()` instead.
-
-## When to Write Code for This Platform
-
-| Task | Approach on a Classic machine | Portable to PowerPC-only machines |
-|---|---|---|
-| Application with a window | nothing special: Intuition, graphics.library, ReAction | yes |
-| Sound | AHI; the user chooses Paula or a card | yes |
-| Fast graphics | bitmaps in video memory, compositing with a software path | yes |
-| Copper effects, sprites, audio modulation | custom chips, after the test for `classic.customchips` | no |
-| Zorro board driver | expansion.library, interrupt server on `INTB_PORTS` | no |
-| PCI card driver | the same interfaces as on an AmigaOne, short interrupt server | yes, if it does not assume a fast bus |
-| Moving work to the 68k processor | not possible: it is in reset | – |
-
-For most programs the correct number of lines for Classic machines is zero. What helps is modest use of memory and of the bus.
-
-## Pitfalls
-
-### 1. Testing for Chips With the 3.x Methods
-
-```c fragment
-/* WRONG: all three are true on an AmigaOne X5000 */
-if (IExec->AvailMem(MEMF_CHIP) > 0) ...
-if (IExec->TypeOfMem(buffer) & MEMF_CHIP) ...
-if (GfxBase->ChipRevBits0 & GFXF_AA_ALICE) ...
-```
-
-On the emulated X5000 with exec 54.30, `AvailMem(MEMF_CHIP | MEMF_TOTAL)` returned 2,147,479,552. `TypeOfMem()` gave 0x180F for a block from `AllocMem()`, with the bit of `MEMF_CHIP` set. `ChipRevBits0` was 0x1F, the value of a complete AGA chip set `[Live]`. These answers keep old programs running. They say nothing about the hardware: `ChipRevBits0` was 0x1F on the emulated Pegasos II, Sam460ex and Classic too `[Live]`.
-
-Right: look for the word `classic.customchips` in `GMIT_Extensions`, as in the example `[AutoDoc]` `expansion.doc/GetMachineInfo`. The same autodoc warns against the shortcut through the machine type: an extension or an emulation may provide the chips on another machine.
-
-### 2. Handing Ordinary Memory to a Custom Chip
-
-```c fragment
-/* WRONG on Classic: MEMF_SHARED is accelerator memory */
-UBYTE *sample = IExec->AllocVecTags(size, AVT_Type, MEMF_SHARED, TAG_DONE);
-```
-
-The chips cannot address this memory. A chip that uses the lower address bits reads whatever is in chip RAM there `[Inferred]`. The program worked on the developer's X5000, because its `audio.device` copies the data to AHI and accepts any memory.
-
-Right: use AHI, which owns the buffers. For direct use of `audio.device` on a Classic machine, allocate with `MEMF_CHIP`.
-
-### 3. Assuming a 68k Processor Is There
-
-A program for the PowerUP or WarpOS kernels of the 3.x time expects two processors that divide the work. Under AmigaOS 4 the 68k code of such a program runs in emulation on the PowerPC, one after the other with everything else. Whether the libraries of these kernels exist for AmigaOS 4 in some form is outside this article.
-
-### 4. Reading Performance From the X5000
-
-A loop that reads back pixels, a lock with `Disable()`, a table of 200 MB: all three pass a test on an X5000. On a Classic machine the first waits for Zorro, the second for the custom chips, and the third is larger than the memory. The FE needs only 128 MB `[Web]` ([Hyperion](https://www.hyperion-entertainment.com/index.php/where-to-buy/direct-downloads/174-amigaos-41-final-edition-for-classic)).
-
-### What 3.x Programmers Get Wrong
-
-- **"The hardware is the same, so my hardware tricks work."** The registers are there, but the system uses virtual memory. The address of an ordinary buffer is not a physical address, `Forbid()` does not reserve the blitter, and code that depends on 68k timing runs in a translator.
-- **"More Zorro memory, more free memory."** Without `NORAMPAGER` it is swap space and does not appear in the free memory. Mainboard memory is not used at all.
-- **"The registers are protected now."** They are not: a program could read 0xDFF000 and 0xBFE000, and the attributes of these pages allow writing too `[Live]`.
-- **"The accelerator menu has settings for the 68060, so they matter."** They matter until `BootLoader` runs.
-
-### What Linux Programmers Get Wrong
-
-- **There is no device tree and no firmware call.** The kernel recognizes the board by addresses and by strings in the ROM.
-- **A port to a second machine is not a second kernel configuration.** Each machine has its own kernel file; programs and libraries are common.
-
 ## Unknown or Not Tested
 
-- **No real board and no speed.** Speeds are statements of the publisher. The live results come from an emulator with its own bus model, so what depends on electrical details, on the caches or on the second processor was not tested. The emulated machine has no PCI bus, no USB and no card of another graphics chip.
+- **Speed and electrical details.** The emulator has its own bus model, so what depends on electrical details, on the caches or on the second processor was not tested.
 - **The BlizzardPPC**, the A1200 and the A3000: read from code only.
 - **The newer kernels in their own surroundings.** 53.89 and 54.57 ran with the other modules of the Final Edition disc. In this mixture 53.89 passed the test with 200 MB; with 54.57 two of three such runs ended in a crash when memory became short. Whether the kernel, the mixture or the emulator is the reason is open.
-- **SCSI on the BlizzardPPC** has no driver according to the FAQ; the same holds for the on-board SCSI of the A4000T and the Fastlane Z3. For the on-board SCSI of the A3000 the Kicklayout has only a line that is commented out, and the disc has no such file `[RE]`.
-- **`BindDrivers`**, which starts the drivers of Zorro boards from the start script, did not work correctly on Classic machines for a long time; FE Update 3 states the repair `[RE]` (ChangeLog). Which boards were affected is not said.
 - **A defect of the memory allocator** affected the BlizzardPPC between the kernels 53.80 and 54.28, as the change log of FE Update 2 says. What went wrong was not examined; see [Known Regressions](../16_updates/regressions.md).
-- **Why the 68k cannot be used as a helper** is not stated by the publisher. That the kernel holds it in reset is a finding; that a shared bus makes cooperation expensive is a plausible reason `[Inferred]`.
+- **Why the 68k cannot be used as a helper** is not stated by the publisher. That the kernel holds it in reset is a finding; that a shared bus makes cooperation expensive is only a plausible reason.
 
 ## References
 
-- FE disc for Classic (53.71), 4.1 Update 2 disc for Classic, 4.0 disc for Classic: Kickstart modules, Kicklayouts, `S:Startup-Sequence`, installation documents, Classic FAQ 3.4 `[RE]`
-- FE Update 1 archive: `BootLoader` 53.2, `BootLoader.doc`, kernel 53.89; FE Update 2 and 3 archives: change logs, kernels `[RE]`
-- Kernels for Classic 52.15, 53.16 (with symbols), 53.70, 53.89, 54.57: disassembly `[RE]`
-- SDK 54.25: `expansion/expansion.h`, `expansion/configregs.h`, `exec/memory.h`, `graphics/gfxbase.h`; autodocs `expansion.doc/GetMachineInfo`, `exec.doc/AllocMem`, `graphics.doc/GraphicsControlTagList`
-- NetBSD: [p5reg.h](https://github.com/NetBSD/src/blob/trunk/sys/arch/amigappc/amigappc/p5reg.h), names of the board registers `[Web]`
-- Linux 2.6.16: [amigappc.h](https://github.com/torvalds/linux/blob/v2.6.16/include/asm-ppc/amigappc.h), the same registers `[Web]`
-- Wikipedia: [PowerUP](https://en.wikipedia.org/wiki/PowerUP_(accelerator)), [PowerPC 600](https://en.wikipedia.org/wiki/PowerPC_600) `[Web]`
+- FE disc for Classic (53.71), 4.1 Update 2 disc for Classic, 4.0 disc for Classic: Kickstart modules, Kicklayouts, `S:Startup-Sequence`, installation documents, Classic FAQ 3.4
+- FE Update 1 archive: `BootLoader` 53.2, `BootLoader.doc`, kernel 53.89; FE Update 2 and 3 archives: change logs, kernels
+- Kernels for Classic 52.15, 53.16 (with symbols), 53.70, 53.89, 54.57: disassembly
+- SDK 54.25: `expansion/expansion.h`, `expansion/configregs.h`
+- NetBSD: [p5reg.h](https://github.com/NetBSD/src/blob/trunk/sys/arch/amigappc/amigappc/p5reg.h), names of the board registers
+- Linux 2.6.16: [amigappc.h](https://github.com/torvalds/linux/blob/v2.6.16/include/asm-ppc/amigappc.h), the same registers
+- Wikipedia: [PowerUP](https://en.wikipedia.org/wiki/PowerUP_(accelerator)), [PowerPC 600](https://en.wikipedia.org/wiki/PowerPC_600)
 
 ## See Also
 
-- [Hardware Platforms](../00_overview/hardware_platforms.md): all machines, dates and supported releases
+- [Hardware Access on a Classic Amiga](classic_hardware_access.md): chip memory, interrupts, drivers and buses
+- [Classic and Native](../00_overview/classic_and_native.md): the comparison by subsystem
 - [Kicklayout and Loader](../02_boot/kicklayout_and_loader.md): the same step on machines with firmware
+- [AmigaOne X5000](amigaone_x5000.md): the contrast, a machine designed for PowerPC
 - [68k Code and Petunia](../04_executables/petunia_68k.md): what happens to 68k programs and drivers
-- [Virtual Memory and Pager](../03_exec/virtual_memory_pager.md): paging
 - [Memory Management Unit](../17_powerpc/mmu.md): the hash table of these processors
 - [Cores Compared](../17_powerpc/cores_compared.md): 603e and 604e beside the other cores
-- [Classic and Native](../00_overview/classic_and_native.md): the comparison by subsystem
-- [Interrupts and Timers of the X5000](interrupts_and_timers.md): the same subject on a machine designed for PowerPC
+
+[^emu]: Amiga 4000 with CyberStormPPC, 604e and AGA chips, running the unpacked, not installed, files of the FE disc for Classic with the debug kernel 53.70, and with the kernels 53.89 and 54.57 where named. "The running system" means this machine. Functions of the kernel were read mostly in 53.16, which has symbols.
+[^boards]: Computer, processor and memory width: [PowerUP](https://en.wikipedia.org/wiki/PowerUP_(accelerator)). Caches: [PowerPC 600](https://en.wikipedia.org/wiki/PowerPC_600). Addresses and names: BootLoader 53.2, kernels 53.16 and 53.70. Machine types: `expansion/expansion.h`. The detection is in `HAL_bIsBlizzard` of kernel 53.16 and the code after it.
+[^twice]: Script of the FE disc for Classic; `BootLoader.doc` in the FE Update 1 archive, also for the warm reset; the limits for boot partitions and PCI controllers from the installation documents and the Classic FAQ 3.4 on the disc.
+[^phases]: Disassembly; the "MapROM" option also in `BootLoader.doc`. BootLoader 53.2 belongs to FE Update 1 and kernel 53.16 to 4.1 Update 2; the two did not ship together, and the kernel was chosen for its symbols. The register accesses were checked in 52.15, 53.70, 53.89 and 54.57.
+[^timebase]: `HAL_CalibrateTimeBase` in kernel 53.16.
+[^registers]: Names from [p5reg.h](https://github.com/NetBSD/src/blob/trunk/sys/arch/amigappc/amigappc/p5reg.h), accesses from the disassembly.
+[^classes]: Kernels 53.16, 53.89 and 54.57; `BootLoader.doc` and change log of FE Update 1.
+[^map]: Read in the running system with exec 53.70.
+[^idle]: Checksums of the mainboard memory before and after, with 53.70 and 53.89. `memstat` lists no pager for it in 53.70, 53.89 and 54.57.
+[^norampager]: Slowness and purpose: `BootLoader.doc` of FE Update 1. The first two columns and the size with 53.89 were seen in the running system. The messages are in the debug kernels 53.89, 54.30 and 54.57 for Classic; the release kernels of the same versions and both kernels 53.70 do not contain them.
+[^pager]: The walk through the boards is `zorram_pager_backend_init` in kernel 53.16; order and `memstat` are described in the Classic FAQ. Output with kernel 53.89: 34,642 of 65,536 pages of the Zorro pager were taken, and every word was read back correctly. Reads at both mappings and a write at 0x4FFFFFF0 raised no exception (53.70).
+[^space]: Zorro III range from `expansion/configregs.h`, warning from the Classic FAQ.
+[^zero]: The emulated read at address 4 was seen in the running system. `AllowBasePageAccess`: `BootLoader.doc`.

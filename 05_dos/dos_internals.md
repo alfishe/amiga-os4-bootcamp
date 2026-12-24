@@ -1,19 +1,16 @@
 [← Home](../README.md) · [DOS](README.md)
 
-# Inside dos.library — Servers, Lists, Process Cleanup, Asynchronous I/O
+# Inside dos.library
 
-> **Type**: concept
-> **Applies to**: AmigaOS 4.1 FE Update 2 (dos.library 54.112, exec 54.30); differences to Update 1 (dos.library 53.158, exec 53.89) are marked. Measured on the emulated AmigaOne X5000
+<!-- type: concept -->
 
-## Overview
+> **Applies to**: AmigaOS 4.1 FE Update 2 (dos.library 54.112); differences to Update 1 (53.158) are marked
 
-Update 2 brings `WaitForChildExit()`, a function that waits until a child process has ended. Start a child, call the function at once, and it returns immediately: `FALSE`, `ERROR_OBJECT_NOT_FOUND`. The child has not even begun to run `[Live]`, dos 54.112. The function does what its code says. It searches the list of processes, and a new process is entered into that list by itself, as its first act.
+Update 2 brings `WaitForChildExit()`, a function that waits until a child process has ended. Start a child, call the function at once, and it returns immediately: `FALSE`, `ERROR_OBJECT_NOT_FOUND`. The child has not even begun to run. The function does what its code says: it searches the list of processes, and a new process enters that list by itself, as its first act.[^opening]
 
-Many surprises of dos.library are of this kind. The library has no central loop and no kernel mode. Most of its code runs in the process that called it, on shared lists that are protected by semaphores. A handful of small server processes do the rest, some of them deliberately slowly. Whoever knows which part runs where can explain why a volume appears half a second late, why a program needs six seconds to disappear, and which part of the system stops when one process dies at the wrong moment.
+Many surprises of dos.library are of this kind. The library has no central loop and no kernel mode. Most of its code runs in the process that called it, on shared lists protected by semaphores, and a handful of small server processes do the rest, some of them deliberately slowly. Once you know which part runs where, you can explain why a volume appears half a second late, why a program needs six seconds to disappear, and what stops when one process dies at the wrong moment.
 
-The way from a name to a file system, packets and vector ports are the subject of [Handlers and File Systems](handlers_and_filesystems.md). The use of child processes is explained in [Processes](processes.md). This article shows what lies behind both.
-
-The statements marked `[RE]` come from the disassembly of dos.library 54.112, which still contains its symbol names. They hold for real hardware too, because the same binary runs there. Times are those of the emulator.
+How to use child processes is the subject of [Processes](processes.md); how a name leads to a file system is told in [Handlers and File Systems](handlers_and_filesystems.md). Here is what lies behind both.
 
 ## Who Runs What
 
@@ -43,16 +40,16 @@ flowchart LR
     F -->|"UnLock() after a dismount"| K
 ```
 
-When the resident `dos.library.ppc` starts, a function builds the library in this order `[RE]`:
+When the resident `dos.library.ppc` starts, it builds itself in this order:[^init]
 
 1. Ten private semaphores and the two public ones, `DosCliProc` and `DosResident`.
 2. The device `timer.device`, then the interfaces of DOS itself, the timer and utility.library.
 3. The Kickstart modules `con-handler`, `filesystem` and `shell` are looked up and turned into segment lists, so that no disk is needed for them.
-4. The four server processes. Their process IDs are therefore 1 to 4 on every system `[Live]`, 53.158 and 54.112.
+4. The four server processes. This is why their process IDs are 1 to 4.
 5. The interfaces of intuition.library, elf.library and hunk.library.
 6. The process `Initial CLI`, which gets the boot node in a message. The creating task then removes itself.
 
-What happens next is described in [From Kernel to Workbench](../02_boot/dos_boot.md).
+[From Kernel to Workbench](../02_boot/dos_boot.md) continues the story from there.
 
 ### The Server Processes
 
@@ -63,51 +60,39 @@ What happens next is described in [From Kernel to Workbench](../02_boot/dos_boot
 | `dos_signal_server` | 3 | −5 | two signals | tells interested processes that the DosList or the process list has changed |
 | `dos_filedir_notify` | 4 | 5 | a message for every change | compares the changed name with all active requests of `StartNotify()` |
 
-`[RE]`, `[Live]`. They carry the flag `PRF_SERVERPROCESS` in `pr_Flags`. Version 53.158 has a fifth one, `dos_appdir_server` with priority −120, because `APPDIR:` was a part of dos.library there. In Update 2 a separate module, `appdir-handler` 54.17, has taken over, and its process `appdir envarc manager` carries the same flag `[Live]`.
+All of them carry the flag `PRF_SERVERPROCESS` in `pr_Flags`. Version 53.158 has a fifth, `dos_appdir_server` with priority −120, because `APPDIR:` was a part of dos.library there. In Update 2 a separate module, `appdir-handler` 54.17, has taken over, and its process `appdir envarc manager` carries the same flag.[^servers]
 
-**`dos_filedir_notify`** does not watch any disk. The DOS functions that change an object report it: `Delete()`, `Rename()`, `CreateDir()`, `MakeLink()`, `SetComment()`, `SetDate()`, `SetProtection()`, the functions for owners, and `Close()`. Close distinguishes a file that was written from one that was not `[RE]`. The caller only posts a message and continues. A change that a program makes with a hand-made packet does not pass through these functions, so this server learns nothing of it `[Inferred]`. For the use see [Examining Objects](examining_objects.md#notification).
+**`dos_filedir_notify`** does not watch any disk. The DOS functions that change an object report it: `Delete()`, `Rename()`, `CreateDir()`, `MakeLink()`, `SetComment()`, `SetDate()`, `SetProtection()`, the functions for owners, and `Close()`, which tells a file that was written from one that was not. The caller only posts a message and continues. A change that a program makes with a hand-made packet bypasses these functions, so by our reading the server never learns of it. [Examining Objects](examining_objects.md#notification) shows how to use notification.
 
-**`dos_lock_handler`** knows five packet types and answers all others with `ERROR_ACTION_NOT_KNOWN` `[RE]`: `ACTION_COLLECT` (3001) takes over an object, `ACTION_FREE_LOCK`, `ACTION_END` and `ACTION_REMOVE_NOTIFY` end its life, `ACTION_INHIBIT` holds the other packets back until it is taken back. For each object that is handed over, DOS rewrites the port in it. That is the whole trick behind "the volume is gone, and the program still closes its file without a crash".
+**`dos_lock_handler`** is the reason why a program can still close its file after the volume has gone. For each object that a dismounted file system leaves behind, DOS rewrites the port in it, and from then on the packets go to this server. It knows five types and answers all others with `ERROR_ACTION_NOT_KNOWN`: `ACTION_COLLECT` (3001) takes over an object, `ACTION_FREE_LOCK`, `ACTION_END` and `ACTION_REMOVE_NOTIFY` end its life, and `ACTION_INHIBIT` holds the other packets back until it is revoked.
 
 ## The DosList and Its Lock
 
-Devices, volumes and assigns are nodes in one list. `LockDosList()` protects it in two ways at once `[RE]`:
+Devices, volumes and assigns are nodes in one list. `LockDosList()` protects it in two ways at once: it calls `Forbid()`, and it takes a semaphore, shared for `LDF_READ` and exclusive for `LDF_WRITE`. It returns with both in force. The autodoc mentions this only in passing, in the entry of another function: the locking functions "currently imply a Forbid()".[^doslist]
 
-1. It calls `Forbid()`.
-2. It takes a semaphore, shared for `LDF_READ`, exclusive for `LDF_WRITE`.
+So task switching is off while you hold the lock, and a long loop over the list stops every other task, including the desktop. A DOS call inside the loop does not help. It waits, waiting ends the `Forbid()`, and the others run again, but the semaphore stays with you, and whoever needs the list now hangs on it.
 
-It returns with both in force. In the test the nesting counter of exec was −1 before the call, 0 after it, and −1 after `UnLockDosList()` `[Live]`, both versions. The autodoc mentions this in passing: the locking functions "currently imply a Forbid()" `[AutoDoc: dos.doc/NonBlockingModifyDosEntry]`.
+The flags promise more than they deliver as well. `LDF_DEVICES`, `LDF_VOLUMES` and `LDF_ASSIGNS` all select the **same** semaphore; they only filter the search, so asking for "only assigns" buys no parallelism. And `AttemptLockDosList()` always tries for exclusive access. It fails as soon as anybody reads, even with `LDF_READ`, in a situation where `LockDosList()` with the same flags gets the lock in less than 0.2 ms.
 
-What follows from that:
-
-| Fact | Consequence |
-|---|---|
-| `LDF_DEVICES`, `LDF_VOLUMES` and `LDF_ASSIGNS` select the **same** semaphore | asking for "only assigns" gives no more parallelism; the flags filter the search |
-| Task switching is off while you hold the lock | a long loop over the list stops every other task, including the desktop |
-| `Wait()` ends the `Forbid()`, the semaphore stays | a DOS call inside the loop lets others run, and those who need the list now hang on the semaphore |
-| `AttemptLockDosList()` always tries for exclusive access | it fails as soon as anybody reads, even with `LDF_READ` |
-
-The last row was measured with a second process that held a read lock: `AttemptLockDosList(LDF_ALL | LDF_READ)` returned `NULL`, while `LockDosList()` with the same flags succeeded in less than 0.2 ms `[Live]`, both versions.
-
-A walk through the list is therefore the wrong tool in an application. `AllocDosObjectTags(DOS_VOLUMELIST, …)` returns a snapshot that you can read without any lock (V53.52) `[SDK: dos/dos.h]`.
+A walk through the list is therefore the wrong tool in an application. `AllocDosObjectTags(DOS_VOLUMELIST, …)` (V53.52) returns a snapshot that you can read without any lock.
 
 ### Changing the List Without a Deadlock
 
-A file system that waits for the list can stop the machine: the holder of the list sends it a packet and waits as well. For this case V51 has `NonBlockingModifyDosEntry()`. Its name promises more than the code keeps `[RE]`, 54.112:
+A file system that waits for the list can stop the machine: the holder of the list sends it a packet and waits as well. For this case V51 has `NonBlockingModifyDosEntry()`. Its name promises more than the code keeps:[^nbmd]
 
 1. Try `AttemptLockDosList()`. If that works, change the list and return.
 2. **Lower** the priority of the caller to −30 and try ten times more, with a pause of 5 ticks (0.1 s) after each attempt. Then restore the priority.
-3. Give up on the lock and go on under `Forbid()`:
-   - **Add or remove**: look for a name conflict, or for the node, in the list as it is now. If this check fails, return `FALSE`. Otherwise send a message to `dos_nbmd_process` and return success. This process waits for the lock, works through **all** waiting messages under one lock, and frees them.
-   - **Rename**: change the name directly, **without the lock**. A reader that sleeps while it holds the list can find a different name afterward.
+3. Give up on the lock and go on under `Forbid()`. To *add or remove* a node, look for a name conflict, or for the node, in the list as it is now. If this check fails, return `FALSE`; otherwise send a message to `dos_nbmd_process` and return success. That process waits for the lock, works through **all** waiting messages under one lock, and frees them. To *rename*, change the name directly, **without the lock**. A reader that sleeps while it holds the list can find a different name afterward.
 
-With a reader that held the list for 1.5 seconds, the call returned after 1002 ms, and the entry appeared later `[Live]`, 54.112. In 53.158 the same test took 1.6 s, until the reader had gone. So "non-blocking" means "does not wait forever". A handler that calls the function from its own process answers no packets during this second. And with priority −30 it gets the processor only when nothing else wants to run: beside a program that calculates at priority 0, the second can become as long as the calculation `[Inferred]`. A volume that appears late or a handler that is dead for a while on a busy system fits this pattern; it was not observed here.
+So "non-blocking" means "does not wait forever". With a reader that held the list for 1.5 seconds, the call returned (all times here are emulated) after 1002 ms, and the entry appeared later. In 53.158 the same call took 1.6 s, until the reader had gone.
 
-For add and remove, the success of step 3 means "accepted". The result of the change itself is not reported `[RE]`: the server does not look at the return value of `AddDosEntry()`.
+A handler that calls the function from its own process answers no packets during this second. At priority −30 it also gets the processor only when nothing else wants to run, so beside a program that calculates at priority 0 the second can become as long as the calculation. We conclude this from the code and have not seen it happen, but a volume that appears late, or a handler that is dead for a while on a busy system, would fit.
+
+For add and remove, success in step 3 means only "accepted". The server does not look at the return value of `AddDosEntry()`, so nobody hears about a change that failed.
 
 ### Change Signals Come in Steps of Half a Second
 
-A process can ask to be signaled with `NotifyDosListChange()` and `NotifyProcListChange()`. Every change sends a signal to `dos_signal_server`. This process sleeps for 25 ticks **before** each `Wait()` and then runs through the process list `[RE]`:
+A process can ask to be signaled with `NotifyDosListChange()` and `NotifyProcListChange()`. Every change sends a signal to `dos_signal_server`, and this process sleeps for 25 ticks **before** each `Wait()`, then runs through the process list. One change in a quiet system is reported at once. A burst is reported twice per second:[^signals]
 
 ```text
 signal at 20 ms, after change 2
@@ -117,17 +102,17 @@ signal at 1514 ms, after change 76
 80 changes in 1615 ms gave 4 signals
 ```
 
-`[Live]`, 54.112; 53.158 gave the same pattern. One change in a quiet system is reported at once, a burst is reported twice per second. The signal carries no count and no name. A program must compare the whole list each time, and it must not treat a quiet half second as "no change".
+The signal carries no count and no name. Compare the whole list each time, and do not take a quiet half second for "no change".
 
 ## The Life of a Process
 
-`CreateNewProcTags()` allocates and fills the `struct Process`, opens the default streams, and adds the task. The rest happens in the context of the new process. A function named `Begin_Process()` enters it into the process list, calls `NP_EntryCode`, and calls your function on the user stack with `NewStackRunTags()` `[RE]`.
+`CreateNewProcTags()` allocates and fills the `struct Process`, opens the default streams, and adds the task. The rest happens in the context of the new process. A function named `Begin_Process()` enters it into the process list, calls `NP_EntryCode`, and calls your function on the user stack with `NewStackRunTags()`.[^life]
 
-The list uses the public semaphore `DosCliProc`: exclusive for entering and leaving, shared for `ProcessScan()`. **No process can start or end while someone holds it.** A hook of `ProcessScan()` that never returns, or a crash in it, stops the creation of every further process, thus also every new command `[Inferred]` from the code.
+The list is protected by the public semaphore `DosCliProc`: exclusive for entering and leaving, shared for `ProcessScan()`. **No process can start or end while someone holds it.** From this follows, though we did not provoke it, that a hook of `ProcessScan()` that crashes or never returns stops the creation of every further process, and with it every new command.
 
 ### The Order of the Cleanup
 
-When your function returns, `CleanupProcess()` runs. The order in 54.112 `[RE]`:
+When your function returns, `CleanupProcess()` takes the process apart:
 
 | Step | Action |
 |---|---|
@@ -142,27 +127,23 @@ When your function returns, `CleanupProcess()` runs. The order in 54.112 `[RE]`:
 | 9 | Death message, then death signal |
 | 10 | Workbench message is replied; the task ends |
 
-The bars show what still exists at each step:
-
 <img src="assets/process_cleanup.svg" width="900" alt="Bars over the ten cleanup steps: the process leaves the list at step 4, its streams close at step 5, it waits for children at step 7, its code stays until step 8, the death message comes at step 9 and the task ends at step 10; from step 5 to 8 the process is invisible but still busy">
 
-*Source: `CleanupProcess()` in dos.library 54.112 `[RE]`. The axis is the order of the steps, not time.*
+*What still exists at each step. From step 5 to step 8 the process is invisible but still busy. The axis is the order of the steps, not time.*
 
-Steps 1 and 10 also explain what a program sees that starts another one with a Workbench message: the reply is the very last action, after the code is gone.
-
-Between steps 4 and 9 the process is invisible, but still busy with files and locks. For the parent there are thus two different ends. One is "not in the list any more", the other is "the death message has arrived". Only the second one says that the streams are closed.
+For the parent there are thus two different ends. One is "not in the list any more", the other is "the death message has arrived", and only the second says that the streams are closed. A program that starts another one with a Workbench message sees the latest end of all: the reply is the very last action, after the code is gone.
 
 ### Waiting for Children Has a Coarse Clock
 
-Step 7 concerns children that were created with `NP_Child`. The parent looks into the list, sleeps for 1 second, looks again, then twelve times with pauses of 5 seconds. After about a minute it opens a requester, "Parent process has tried to exit before all children have", and continues to look every 10 seconds `[RE]`.
+Step 7 concerns children that were created with `NP_Child`. The parent looks into the list, sleeps for 1 second, looks again, then twelve times with pauses of 5 seconds. After about a minute it opens a requester, "Parent process has tried to exit before all children have", and continues to look every 10 seconds.
 
-A test confirmed the grid. The child of a process ended 1.9 s after its parent had returned from its function. The death message of the parent came after **6.0 s**: 1 s + 5 s `[Live]`, both versions. A program that seems to hang for exactly six seconds when it is closed has probably left a child behind.
+The grid is easy to notice from outside. When a child ended 1.9 s after its parent had returned, the death message of the parent came after **6.0 s**: 1 s + 5 s.[^six] A program that seems to hang for exactly six seconds when you close it has probably left a child behind.
 
 ### WaitForChildExit() and CheckForChildExit()
 
-Both are real functions in 54.112 and stubs in 53.158 (see [Interface Catalog](../15_references/interface_catalog.md)). From 54.94 to 54.106 `WaitForChildExit()` accepted only 0, for "all children", as its argument `[AutoDoc: dos.doc/WaitForChildExit]`. `CheckForChildExit()` calls `ProcessScan()` with a hook that looks for a process that was started as a child (`NP_Child`) and whose `pr_ParentID` is yours. `WaitForChildExit()` repeats that until nothing is found. Between two checks it first pauses for 10 ticks with `Delay()` and then sleeps in `Wait(0x100)` until the process list changes `[RE]`.
+Both are real functions in 54.112 and stubs in 53.158 (see [Interface Catalog](../15_references/interface_catalog.md)). `CheckForChildExit()` calls `ProcessScan()` with a hook that looks for a process that was started as a child (`NP_Child`) and whose `pr_ParentID` is yours. `WaitForChildExit()` repeats that until nothing is found. Between two checks it pauses for 10 ticks with `Delay()` and then sleeps in `Wait(0x100)` until the process list changes. From 54.94 to 54.106 it accepted only 0, for "all children", as its argument.[^wfce]
 
-**The wait has a gap before 54.120, and it is 0.2 seconds wide.** The autodoc says in its BUGS section that a child that ends between the check and the `Wait()` is missed, and that the parent then sleeps until some other process starts or ends `[AutoDoc: dos.doc/WaitForChildExit]`. It calls this "remotely possible". But the pause of 10 ticks lies in exactly this place, and in 54.112 a child that ends during the pause is missed nearly every time. In this test the process list was quiet, the parent told its child to end, and another process ended 3.5 s later `[Live]`, emulated Pegasos II and Sam460ex with the same result:
+**Before 54.120 this wait has a gap, and the gap is 0.2 seconds wide.** The autodoc admits that a child that ends between the check and the `Wait()` is missed, and that the parent then sleeps until some other process starts or ends. It calls this "remotely possible". But the pause of 10 ticks lies in exactly this place, and in 54.112 a child that ends during the pause is missed nearly every time. In the following test, an unrelated process ended after 3.5 s, on an otherwise quiet system:[^gap]
 
 | Child ended after | `WaitForChildExit()` returned after |
 |---|---|
@@ -171,27 +152,24 @@ Both are real functions in 54.112 and stubs in 53.158 (see [Interface Catalog](.
 
 <img src="assets/child_exit_gap.svg" width="900" alt="Two time lanes of WaitForChildExit(). Upper lane: the child ends within the pause of 0.2 s after the check, and the parent sleeps until another process ends at 3.5 s. Lower lane: the child ends after the pause, and the call returns after 0.25, 0.4 or 0.8 s">
 
-*Source: the measurements above `[Live]`, dos 54.112 on the emulated Pegasos II and Sam460ex; the pause and the sleep are from the code `[RE]`. The time between 1.1 s and 3.5 s is shortened.*
+*Upper lane: the child ends within the pause and nobody wakes the parent. Lower lane: it ends after the pause, and all is well. The time between 1.1 s and 3.5 s is shortened.*
 
-In a second series on three machines, eight of nine calls hung in this way. The change signal probably gets lost inside `Delay()` `[Inferred]`. Without another process the parent hangs without a limit. So do not call this function in versions before 54.120. Ask with `CheckForChildExit()` in a loop with a short `Delay()`, as the example below does, or wait for the death message.
+Without that other process the parent hangs without a limit. So do not call `WaitForChildExit()` in versions before 54.120. Ask with `CheckForChildExit()` in a loop with a short `Delay()`, as the example below does, or wait for the death message.
 
-| Situation | Measured in 54.112 `[Live]` |
+The second trap is the one from the beginning. Before 54.121 a process was registered in the context of the child, so `CreateNewProc()` could return earlier. In 54.112 that is the normal case, not an exception:[^early]
+
+| Situation | Time in 54.112, emulated |
 |---|---|
 | Called directly after `CreateNewProcTags()` | returns `FALSE`, error 205, **without waiting** |
-| Time until a new child is in the list | 4 to 46 ms; the parent was polling at the same priority |
+| Until a new child is in the list | 4 to 46 ms; the parent was polling at the same priority |
 | Return after the child has ended, outside the gap | 1 to 460 ms later: the wake-up comes from `dos_signal_server` in its half-second steps |
 | For comparison: the death message | 1.3 to 1.5 ms later |
 
-The autodoc confirms the reason: before 54.121 a process was registered in the context of the child, so `CreateNewProc()` could return earlier `[AutoDoc: dos.doc/CreateNewProc]`. In 54.112 that is the normal case, not an exception.
-
-Two rules for both functions:
-
-1. Let the child signal the parent as its first action, and wait for this signal. A child that can signal has already passed the entry into the list.
-2. Use the death message when you need a result or a fast answer. It works in both versions. If you use both, still take the message from the port before you leave: when the child is no longer found, it may not have arrived, because it comes five steps later.
+Let the child signal the parent as its first action, and wait for this signal; a child that can signal has already passed the entry into the list. When you need a result or a fast answer, use the death message, which works in both versions. If you use both, still take the message from the port before you leave. When the child is no longer found, the message may not have arrived, because it comes five steps later.
 
 ## Asynchronous I/O
 
-`AsyncIO()` reads, writes or copies in the background and reports by message, hook, flag or counter. There is no asynchronous path into the file system behind it. It is a process that calls `Read()` and `Write()` for you `[RE]`:
+`AsyncIO()` reads, writes or copies in the background and reports by message, hook, flag or counter. There is no asynchronous path into the file system behind it, only a process that calls `Read()` and `Write()` for you:[^async]
 
 ```mermaid
 sequenceDiagram
@@ -213,18 +191,17 @@ sequenceDiagram
     Note over A: ends 10 s later
 ```
 
-What this design means in practice:
+**There is one process per file handle**; for a copy it belongs to the *write* handle. Requests for the same handle are served in order and never overlap. Four requests of 1 MiB for one file came back in the order in which they were sent, all from one process.
 
-- **One process per file handle.** For a copy it belongs to the *write* handle. Requests for the same handle are served in order and never overlap. Four requests of 1 MiB for one file came back in the order in which they were sent, all from one process `[Live]`.
-- **The process stays** until the file is closed or a request is aborted. Then it still sleeps for 500 ticks before it frees its port. It was seen in the process list for 10.1 s after `Close()` `[Live]`. Who copies a thousand small files this way has a thousand sleeping processes for a while.
-- **It costs a process creation per file.** Twenty files of 4 KiB on `RAM:` took 4.8 ms with `Write()` and 65 ms with `AsyncIOTags()` `[Live, emulated]`.
-- **The counter goes down late.** `AIO_NotifyCounter` is decremented when your reply has arrived at the process, not when the I/O has ended. With the first of four messages in hand, but not yet replied, it still showed 4 `[Live]`.
+**The process stays** until the file is closed or a request is aborted, and then sleeps for another 500 ticks before it frees its port. It was still in the process list 10.1 s after `Close()`. Copy a thousand small files this way, and you have a thousand sleeping processes for a while. You also pay for creating each of them: twenty files of 4 KiB on `RAM:` took 4.8 ms with `Write()` and 65 ms with `AsyncIOTags()` in the emulator.
+
+**The counter goes down late.** `AIO_NotifyCounter` is decremented when your reply has arrived at the process, not when the I/O has ended. With the first of four messages in hand, but not yet replied, it still showed 4.
 
 ### Abort
 
-`AIO_AbortFileHandle` sets a flag in the port of the process and forgets the port, so the next request starts a new process. The call returns "true" and sets `IoErr()` to 304 (`ERROR_BREAK`). For a handle without such a process it returns `FALSE` with the same error code `[RE]`, `[Live]`.
+`AIO_AbortFileHandle` sets a flag in the port of the process and forgets the port, so the next request starts a new process. The call returns "true" and sets `IoErr()` to 304 (`ERROR_BREAK`). For a handle without such a process it returns `FALSE` with the same error code.
 
-The flag is read between two steps, not during one. With four requests in the queue and the second one running `[Live]`:
+The flag is read between two steps, not during one. Here four requests are in the queue and the second one is running:[^abort]
 
 ```text
 abort at 304 ms ret -1 ioerr 304
@@ -234,13 +211,13 @@ req 2 at 406 ms result -1 ioerr 304
 req 3 at 406 ms result -1 ioerr 304
 ```
 
-Every request is reported, the aborted ones too. The notification must be collected after an abort as after a success.
+Every request is reported, the aborted ones too, so collect the notifications after an abort exactly as after a success.
 
-`Close()` on a handle with running requests sends the same abort and then closes the file **at once**. Nothing in the code waits for the process, which may be inside `Write()` with this handle `[RE]`. The autodoc forbids it for a good reason; the result was not tried here.
+`Close()` on a handle with running requests sends the same abort and then closes the file **at once**. Nothing in the code waits for the process, which may be inside `Write()` with this handle. The autodoc forbids it, for good reason; we did not try what happens.
 
 ## Complete Example
 
-The program copies a file with `AsyncIOTags()`. At the same time a child adds up the bytes of the source. It shows the version check, the start signal that makes `CheckForChildExit()` reliable, the abort with Ctrl-C and the order of the cleanup. The interfaces come from `-lauto`.
+The program copies a file with `AsyncIOTags()` while a child adds up the bytes of the source. It shows the version check, the start signal that makes `CheckForChildExit()` reliable, the abort with Ctrl-C and the order of the cleanup. The interfaces come from `-lauto`.
 
 ```c
 /* asynccopy: copy a file in the background while a child sums the source */
@@ -370,7 +347,7 @@ int main(int argc, char **argv)
 }
 ```
 
-Run in both systems `[Live]`:
+On the two versions it prints:[^example]
 
 ```text
 > asynccopy SYS:Kickstart/kernel.debug          (54.112)
@@ -381,10 +358,7 @@ child had ended before, sum 0x051adae6 over 1247240 bytes
 needs dos.library 54.107, this is 53.158
 ```
 
-- The buffer, the port and both file handles live until the message has arrived. There is no way out of `copy()` before that.
-- The version check is not decoration. In 53.158 the slot of `AsyncIO()` exists and leads to a stub.
-- `job` is on the stack of `main()`. That is allowed only because the loop with `CheckForChildExit()` stands before every return that follows the creation of the child.
-- The files are closed after the last request has been answered.
+The buffer, the port and both file handles must live until the message has arrived, so there is no way out of `copy()` before that, and the files are closed only after the last request has been answered. `job` may be on the stack of `main()` only because the loop with `CheckForChildExit()` stands before every return that follows the creation of the child. Do not drop the version check either: in 53.158 the slot of `AsyncIO()` exists and leads to a stub.
 
 ## When to Use What
 
@@ -401,7 +375,7 @@ needs dos.library 54.107, this is 53.158
 
 ## Where the Whole System Can Stop
 
-These are the points of dos.library at which one process blocks others. The mechanism is read from the code of 54.112. That a crash at such a point really happens on a given machine is a different question, and none of these cases was provoked here.
+At a few points of dos.library one process can block all the others. The table is read from the code of 54.112; we did not provoke any of these cases.
 
 | Process stops or dies | What hangs then | How it looks |
 |---|---|---|
@@ -411,7 +385,7 @@ These are the points of dos.library at which one process blocks others. The mech
 | a handler that does not reply | each program that uses this one volume | waits without a time limit in `DoPkt()` |
 | between steps 4 and 9 of the cleanup | the parent, if it waits for the message | the process is missing in the list, but its task exists |
 
-Exec does not release the semaphores of a dead task. In a test a child took a semaphore and ended; afterward `AttemptSemaphore()` failed, and the owner field still held the address of the task that no longer existed `[Live]`, both versions. For a diagnosis on a hung machine, look at what the stopped tasks wait for: many tasks in `ObtainSemaphore()` called from `LockDosList()` point to the first row, and the owner in the semaphore is the culprit, if its task still exists. [Live Inspection](../13_diagnostics/live_inspection.md) shows how to get such lists.
+Exec does not release the semaphores of a dead task. When a child took a semaphore and ended, `AttemptSemaphore()` failed from then on, and the owner field still held the address of the task that no longer existed.[^dead] On a hung machine, look at what the stopped tasks wait for. Many tasks in `ObtainSemaphore()` called from `LockDosList()` point to the first row, and the owner in the semaphore is the culprit, if its task still exists. The article on [live inspection](../13_diagnostics/live_inspection.md) shows how to get such lists.
 
 ## Pitfalls
 
@@ -466,23 +440,21 @@ IDOS->UnLockDosList(LDF_VOLUMES | LDF_READ);
 
 ## What 3.x and Linux Programmers Get Wrong
 
-- **The DosList lock looks like a semaphore and is more.** Here it means `Forbid()` plus a semaphore that every path lookup may need. Keep it short.
-- **`waitpid()` has no equivalent that is free of races.** The process list knows no zombies: who has left the list leaves no result behind. The result comes only with the death message.
-- **`AsyncIO()` is not `io_uring`.** It creates one thread per file and queues calls. It makes a program responsive; it does not raise the throughput of one file system by overlapping requests.
-- **A server process is not a kernel thread.** It can be starved by a busy task of higher priority. `dos_signal_server` runs with priority −5 and reports nothing while a program calculates at priority 0 `[Inferred]`.
+Coming from 3.x, you may take the DosList lock for a semaphore. Here it is `Forbid()` plus a semaphore that every path lookup may need, so keep it short.
+
+Coming from Linux, you will look for `waitpid()` and find nothing equivalent that is free of races. The process list knows no zombies: who has left the list leaves no result behind, and the result comes only with the death message. `AsyncIO()` is no `io_uring` either. It creates one thread per file and queues calls, which makes a program responsive but does not raise the throughput of a file system by overlapping requests.
+
+And a server process is not a kernel thread. A busy task of higher priority can starve it. `dos_signal_server` runs at −5, so we expect no change reports at all while a program calculates at priority 0.
 
 ## What Is Not Known
 
-- What `Close()` with a running request does to the asynchronous process in the end.
-- Whether later versions report the result of a change made by `dos_nbmd_process`.
-- Most of the behavior of 54.121 and newer. Measured was only that 54.136 waits correctly directly after `CreateNewProcTags()` ([Processes](processes.md#how-a-process-ends)); the closing of the gap in 54.120 is taken from the autodoc.
+What `Close()` with a running request finally does to the asynchronous process is open, and so is whether later versions report the result of a change made by `dos_nbmd_process`. Of 54.121 and newer we checked only that 54.136 waits correctly directly after `CreateNewProcTags()` ([Processes](processes.md#how-a-process-ends)). That the gap is closed in 54.120 is the word of the autodoc.
 
 ## References
 
 - SDK 54.25: `dos/dos.h`, `dos/dosextens.h` (`struct Process`, `struct AsyncInfoMsg`, `PRB_…`, `LDF_…`), `dos/dostags.h`
 - AutoDocs: `dos.doc` (`AsyncIO`, `WaitForChildExit`, `CheckForChildExit`, `CreateNewProc`, `NonBlockingModifyDosEntry`, `LockDosList`, `AttemptLockDosList`, `NotifyDosListChange`, `ProcessScan`), `dos.dospackets.doc` (`ACTION_COLLECT`, `ACTION_SHUTDOWN`)
-- `[RE]` dos.library 54.112 (4.1.2021): functions `init_doslibrary_PPC`, `internalLockDosList`, `J_NonBlockingModifyDosEntry`, `NBMD_process`, `Async_signal_server_process`, `LockCollectorProcess`, `Begin_Process`, `CleanupProcess`, `J_WaitForChildExit`, `J_AsyncIO`, `asyncio_process`, `J_Close`
-- Guest runs on both updates: lock tests, signal timing, process life times, asynchronous requests, the example `[Live]`
+- Disassembly of dos.library 54.112 (4.1.2021): functions `init_doslibrary_PPC`, `internalLockDosList`, `J_NonBlockingModifyDosEntry`, `NBMD_process`, `Async_signal_server_process`, `LockCollectorProcess`, `Begin_Process`, `CleanupProcess`, `J_WaitForChildExit`, `J_AsyncIO`, `asyncio_process`, `J_Close`
 
 ## See Also
 
@@ -491,3 +463,19 @@ IDOS->UnLockDosList(LDF_VOLUMES | LDF_READ);
 - [dos.library Overview](dos_overview.md)
 - [Synchronization](../03_exec/synchronization.md)
 - [Known Defects](../13_diagnostics/known_defects.md)
+
+[^opening]: Result observed with dos.library 54.112 and exec 54.30. What this article says about the inner workings of the library is read from the disassembly of 54.112, which still contains its symbol names; the same binary runs on real machines. Behavior and times were measured on the emulated AmigaOne X5000 with 54.112 and with 53.158 (exec 53.89), so the times are those of the emulator.
+[^init]: Function `init_doslibrary_PPC`. The process IDs were the same on running systems with 53.158 and 54.112.
+[^servers]: Names, priorities and flags seen in the process list of both versions; the work of each server from its code. That hand-made packets go unnoticed is our conclusion.
+[^doslist]: The quotation is from `dos.doc/NonBlockingModifyDosEntry`, the two steps from `internalLockDosList`. On both versions the nesting counter of exec was −1 before the call, 0 after it, and −1 after `UnLockDosList()`. The two lock functions were compared while a second process held a read lock: `AttemptLockDosList(LDF_ALL | LDF_READ)` returned `NULL`. The snapshot: `dos/dos.h`.
+[^nbmd]: `J_NonBlockingModifyDosEntry` and `NBMD_process` in 54.112; both times measured.
+[^signals]: The delay is in `Async_signal_server_process`. The log is from 54.112; 53.158 gave the same pattern.
+[^life]: This section: `Begin_Process` and `CleanupProcess` in 54.112.
+[^six]: Measured on both versions; the pauses are in the code of `CleanupProcess`.
+[^wfce]: Code of 54.112; the restricted argument from `dos.doc/WaitForChildExit`.
+[^gap]: Measured on the emulated Pegasos II and Sam460ex with dos.library 54.112, same result on both; pause and sleep are from the code. In a second series on three machines, eight of nine calls hung in this way. The change signal probably gets lost inside `Delay()`, which is our conclusion. The autodoc describes the gap in the BUGS section of `WaitForChildExit`.
+[^early]: `dos.doc/CreateNewProc` for the change in 54.121; the times are measured.
+[^async]: `J_AsyncIO`, `asyncio_process` and `J_Close` in 54.112. Order, life time and counter were also observed on the running system.
+[^abort]: The log is from 54.112; the return values are also visible in the code.
+[^example]: Run on the emulated X5000 with 54.112 and 53.158.
+[^dead]: Tried on both versions.

@@ -24,17 +24,18 @@ This knowledge base covers **AmigaOS 4 and the PowerPC processors it runs on**: 
 
 ## Evidence
 
-Every non-obvious technical claim must be traceable. Put the tag at the end of the sentence, the table caption or the paragraph.
+Every non-obvious technical claim must be traceable, and no reader should trip over the proof. **Sources go into footnotes, in plain words. The text itself carries no tags, no lists of module versions and no test protocol.**
 
-| Tag | Meaning | Minimum citation |
-|---|---|---|
-| `[SDK]` | Read in an SDK header or example | header path, e.g. `exec/interfaces.h` |
-| `[AutoDoc]` | Stated by an autodoc | file and function, e.g. `exec.doc/AllocVecTagList` |
-| `[Live]` | Observed in a running AmigaOS 4.1 FE guest | what was measured, module version |
-| `[RE]` | Derived from disassembly or a binary dump | module, version, offset |
-| `[Manual]` | Processor manual or data sheet of the manufacturer | document, revision, section or table |
-| `[Web]` | Published source | link in References |
-| `[Inferred]` | A conclusion, not an observation | the reasoning, in the text |
+```markdown
+Freed memory is not cleared, so a stale pointer often keeps working for a while.[^stale]
+
+[^stale]: Read back after `FreeVec()` on the emulated X5000, exec 53.89 and 54.30. The autodoc promises nothing: `exec.doc/FreeVec`.
+```
+
+- One footnote per paragraph or table is normal; it may name several sources and say which statement each one supports. A second one in the same paragraph only when a claim is surprising or disputed.
+- Definitions stand together at the end of the file, after "See Also". Names are short words, not numbers.
+- A footnote says how we know: SDK header (path), autodoc (file and function), measured on a running system (which system, module version, what was measured), disassembly (module, version, offset), processor manual (document, section), published source (link or entry in References), or our own conclusion (with the reasoning).
+- **What changes the reader's decision stays in the text**: "only on emulated machines", "our conclusion, not documented", "54.30 and later". Say it once, where it matters, in an ordinary sentence.
 
 Rules:
 
@@ -77,32 +78,48 @@ State the minimum version where an API is newer than V50, e.g. "V53.12+", exactl
 
 ---
 
+## Writing for a Reader
+
+The reader is a curious programmer with a real question and little patience. Correct and unreadable is a defect.
+
+1. **Open with something worth knowing**: a surprise, a failure, a question the reader has had. Then answer it. No announcement of what the article will do.
+2. **Explain before you enumerate.** A table holds data to look up; it never introduces a subject and never replaces an explanation. Two tables in a row need prose between them that says what to notice.
+3. **One thought per paragraph**, two to five sentences, in an order where each follows from the one before. Vary the length of sentences. Connect them: "because", "so", "but".
+4. **Say why it matters** to somebody who writes, ports or debugs a program. A number without a consequence belongs in a table or a footnote, or goes.
+5. **Headings make a statement or ask a question** that the section answers: "Why private memory is not private", not "Memory Types: Details". Title Case is kept.
+6. **Our own work is not the subject.** How we tested, which tool counted, which image was patched: footnote.
+7. **Cut** repetition of a table in prose, defensive disclaimers, "Two things need explaining", "The consequences are:", triads for rhythm, bold on every second phrase, lists whose items are half sentences.
+8. **Tell the story where there is one**: why the design came about, what went wrong, who has to live with it. Only facts from sources; never invent color.
+9. Section indexes and the front page say in one sentence of at most 25 words what the reader will be able to do or understand, not a list of keywords. The link text is the title, not the file name.
+
+Read the opening aloud. If it could stand in front of any other article, write it again.
+
+---
+
 ## Article Skeleton
 
-Line 1 is the breadcrumb, then the title, then the type and applicability block:
+Line 1 is the breadcrumb, then the title, the type (a comment for the gate, invisible to readers) and what the text applies to:
 
 ```markdown
 [← Home](../README.md) · [Exec](README.md)
 
-# Memory — AllocVecTagList, Memory Types, Virtual Memory
+# Memory — Why `MEMF_ANY` Always Fails
 
-> **Type**: concept
-> **Applies to**: AmigaOS 4.1 FE (exec 53.x); differences in 54.x are marked
+<!-- type: concept -->
+
+> **Applies to**: AmigaOS 4.1 FE; what changed in exec 54 is marked
+
+The opening follows directly, without a heading.
 ```
 
 | Type | For | Must contain |
 |---|---|---|
-| `concept` | Subsystems, architecture | Overview, mechanism with at least one Mermaid diagram, API or structures, example, pitfalls, references |
-| `reference` | Catalogs, tables, formats | Overview of 2–4 sentences, tables, references |
-| `guide` | Step-by-step tasks | Overview, prerequisites, steps, a complete example, troubleshooting, references |
-| `history` | History, versions, platforms | Overview, dated facts with sources, references |
+| `concept` | Subsystems, architecture | Opening, mechanism with at least one Mermaid diagram, API or structures, example, pitfalls, references |
+| `reference` | Catalogs, tables, formats | Opening of 2–4 sentences, tables, references |
+| `guide` | Step-by-step tasks | Opening, prerequisites, steps, a complete example, troubleshooting, references |
+| `history` | History, versions, platforms | Opening, dated facts with sources, references |
 
-Section names that the gate looks for: `## Overview`, `## Pitfalls` (or `## Troubleshooting`), `## References`, `## See Also`. Other headings are free.
-
-### Overview
-
-- **concept / guide / history**: open with the concrete problem or surprise, then the mechanism, then the consequence. Short paragraphs.
-- **reference**: one paragraph. What it is, which header or library, where the context is explained. No story.
+Section names that the gate looks for: `## Pitfalls` (or `## Troubleshooting`), `## References`, `## See Also`. Other headings are free.
 
 ### Content expectations for `concept`
 
@@ -168,7 +185,7 @@ SVG rules:
 - Catppuccin Mocha palette on its dark canvas `#1e1e2e`, as in the sister bases: panels `#313244`, blocks `#45475a`, borders `#585b70`, text `#cdd6f4`, secondary text `#a6adc8`; yellow `#f9e2af` for a source, green `#a6e3a1` for a destination or "works", red `#f38ba8` for danger, blue `#89b4fa`, sky `#89dceb`, mauve `#cba6f7`, peach `#fab387` and teal `#94e2d5` to tell groups apart. Color is never the only carrier of a meaning.
 - Font stack `'Menlo','Consolas','Courier New',monospace`, nothing below 11 px, width at most 1000.
 - Sizes are proportional, or the picture says "not to scale".
-- Every number in a picture stands in the article with its evidence tag; the line below the picture names source and machine.
+- Every number in a picture stands in the article with its source. The line below the picture says what to see in it; source and machine go into a footnote.
 - Self-contained: no scripts, no external files, no embedded bitmaps.
 - Look at the rendered picture (`tools/kb_svg.py --png DIR`) before you call it done.
 
@@ -190,7 +207,7 @@ An article is **done** only when gates 1–5 pass.
 
 | Gate | What | How |
 |---|---|---|
-| 1. Lint | Skeleton, links, anchors, index, orphans, notation, privacy | `python3 tools/kb_lint.py` |
+| 1. Lint | Skeleton, footnotes, stock phrases, links, anchors, index, orphans, notation, privacy | `python3 tools/kb_lint.py` |
 | 2. Symbols | Every `IFoo->Method`, SDK quote and SDK constant exists | `python3 tools/kb_symbols.py` |
 | 3. Diagrams | Every Mermaid block renders; every illustration is readable, self-contained and used | `python3 tools/kb_mermaid.py`, `python3 tools/kb_svg.py` |
 | 4. Code | Every ` ```c ` block compiles | `python3 tools/kb_compile.py` |
@@ -207,13 +224,14 @@ The reviewer opens the cited sources. A review that did not open them is not a r
 | Criterion | 0 | 1 | 2 |
 |---|---|---|---|
 | **Accuracy** | A false statement remains | Imprecise in places | Sampled claims (at least 10) all match their sources |
-| **Evidence** | Claims without tags | Gaps | Every non-obvious claim traceable |
+| **Evidence** | Claims without a source | Gaps | Every non-obvious claim traceable, none of it in the way |
 | **OS 4 focus** | 3.x facts presented as OS 4 | Unmarked mixtures | Clean, differences explicit |
 | **Usefulness** | Restates the header | Explains | A developer can act on it |
 | **Depth** | Stub | Adequate | Mechanism, trade-offs, failure modes |
-| **Clarity** | Confusing | Readable | Precise and compact |
+| **Readability** | A log or a pile of tables | Understandable with effort | Reads in one go; prose leads, tables serve |
+| **Interest** | Could open any article | Dutiful | The opening makes you want the answer, and the text gives it |
 
-Pass: **Accuracy 2**, no zeros, total at least 10 of 12. Findings are classed:
+Pass: **Accuracy 2, Readability 2**, no zeros, total at least 12 of 14. Findings are classed:
 
 - **blocker**: false statement, invented API, code that cannot work, leaked private data;
 - **major**: missing evidence, missing failure mode, misleading simplification;
@@ -228,12 +246,18 @@ Blockers and majors are fixed and the changed passages checked again before the 
 1. Read [README.md](README.md) (documentation map) and the section README. Do not duplicate: link.
 2. Take the article from [PLAN.md](PLAN.md); it lists scope and primary sources.
 3. Read the primary sources first: SDK header, autodoc, live data. Then the web: [wiki.amigaos.net](https://wiki.amigaos.net/), os4coding.net, the Hyperion forum. Forum posts are leads, not proof.
-4. Write. Tag evidence while writing, not afterwards.
+4. Write. Add the footnotes while writing, not afterwards.
 5. Run `tools/check.sh <file>`.
 6. Update the section README and the root documentation map with a **descriptive** entry.
 7. Independent review, fixes, status update in PLAN.md.
 
 Planning state lives in PLAN.md only. Do not add per-article notes, decision logs or analysis files.
+
+---
+
+## Temporary Files
+
+**Nothing on the system disk.** Downloads, extracted archives, disk images, builds, logs, pictures for a check: everything goes to `scratch/<purpose>/`, which git ignores. Never the system's temporary directory, the home directory or the session folder of an agent. Source `tools/env.sh` first in every shell; the gates redirect themselves. Whoever creates a scratch folder deletes it when its purpose is done and names in the report what stays and why.
 
 ---
 

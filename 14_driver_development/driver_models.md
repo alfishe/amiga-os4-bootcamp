@@ -1,23 +1,24 @@
 [← Home](../README.md) · [Driver Development](README.md)
 
-# Driver Models by Device Class
+# Driver Models — Which Kind of Module Your Hardware Needs
 
-> **Type**: concept
-> **Applies to**: AmigaOS 4.1 Final Edition; measured on Update 1 components for the AmigaOne X5000 (kernel 53.89) in the QEMU X5000 machine. Classic Amiga, Pegasos II and Sam460ex are named where they were compared
+<!-- type: concept -->
 
-## Overview
+> **Applies to**: AmigaOS 4.1 Final Edition, mainly the drivers of an AmigaOne X5000 with FE Update 1. Classic Amiga, Pegasos II and Sam460ex are named where they differ
 
-AmigaOS 4 has no driver framework in the sense of the Linux device model. There is no bus core that matches a table of IDs and calls `probe()`, no common driver structure and no device tree of bound hardware. Instead each device class has its own contract, and only some of those contracts are Exec devices. A SATA driver is an Exec device; a graphics driver is a library that ends in `.chip`; an audio driver is a library that another device opens; a USB function driver is a library that runs as a process; a joystick driver is a library that is read from a timer interrupt.
+Put a new PCI card into an AmigaOS 4 machine, copy its driver to `DEVS:`, reboot, and nothing happens. No part of the system walks the PCI bus, matches IDs and opens drivers. There is no common driver structure, no device tree of bound hardware, and nobody calls a `probe()` as in Linux. Only USB matches devices with drivers by itself.
 
-So the first question for a new driver is not "how do I write an AmigaOS 4 driver" but "which of the contracts do I implement, and who will call me". This article answers that for every class. Other articles then build one of each: [an Exec device](exec_device_skeleton.md), [a PCI driver core](pci_drivers.md), [an AHI driver](audio_drivers.md) and [a USB function driver](usb_function_driver.md).
+Each class of hardware has its own contract instead, and only some of these contracts are Exec devices. A SATA driver is an Exec device. A graphics driver is a library that ends in `.chip`, an audio driver a library that another device opens. A USB function driver is a library that runs as a process, and a joystick driver a library that is read from a timer interrupt. So the first question for a new driver is which contract it has to fulfill, and who will call it.
 
-What all classes share is small, and it is the whole common layer:
+What all classes share is small:[^common]
 
-1. Every native driver is an ELF module with a **resident tag** and at least one **interface**. A device exports a manager interface called `__device`, a library exports `__library` [SDK: `exec/interfaces.h`] [Live]. On a Classic Amiga some 68k drivers remain, without interfaces: `trackdisk.device` 52.3, `scsi.device` 52.5 and `paula.audio` 4.33 [Live].
-2. Hardware on PCI is found through the `pci` interface of expansion.library. Hardware inside the P5020 is not enumerated at all; the driver knows the address [AutoDoc: `expansion.doc`] [RE: x5000-emu, `docs/x5000-peripherals.md`].
-3. Interrupts go through one call, `IExec->AddIntServer()`, for PCI cards and on-chip units alike [AutoDoc: `exec.doc/AddIntServer`].
+1. Every native driver is an ELF module with a **resident tag** and at least one **interface**. A device exports a manager interface called `__device`, a library exports `__library`. On a Classic Amiga some 68k drivers remain, without interfaces: `trackdisk.device` 52.3, `scsi.device` 52.5 and `paula.audio` 4.33.
+2. Hardware on PCI is found through the `pci` interface of expansion.library. Hardware inside the P5020 is not enumerated at all; the driver knows the address.
+3. Interrupts go through one call, `IExec->AddIntServer()`, for PCI cards and on-chip units alike.
 
-## Architecture
+Four of the contracts are built step by step in other articles: [an Exec device](exec_device_skeleton.md), [a PCI driver core](pci_drivers.md), [an AHI driver](audio_drivers.md) and [a USB function driver](usb_function_driver.md).
+
+## Who Calls Whom
 
 ```mermaid
 flowchart TB
@@ -47,9 +48,9 @@ flowchart TB
     SATA & CHIP & AUD & ETH & HCD --> K
 ```
 
-The arrows show who calls whom, unless their label says something else. `usbsys.device` is in the middle of its class: it calls the host controller driver below it and starts the function drivers, which send their transfers back through it. `massstorage.usbfd` closes a loop: it creates `usbdisk.device` and needs mounter.library, so a USB disk appears to DOS as one more block device [RE: strings of `massstorage.usbfd` 53.83]. Its transfers go through the USB stack and not to a controller of its own: the task of `massstorage.usbfd` holds the claim on the interface ([The USB Stack](../09_devices/usb_stack.md)).
+The arrows show who calls whom, unless their label says something else. USB is the odd one. `usbsys.device` sits in the middle of its class: it calls the host controller driver below it and starts the function drivers, which send their transfers back through it. `massstorage.usbfd` closes a loop, because it creates `usbdisk.device` and needs mounter.library, so a USB disk appears to DOS as one more block device. Its transfers go through the USB stack and not to a controller of its own ([The USB Stack](../09_devices/usb_stack.md)).
 
-### The four module kinds
+### The Four Module Kinds
 
 | Kind | Exported interface | Called by | Runs in | Classes |
 |---|---|---|---|---|
@@ -58,11 +59,11 @@ The arrows show who calls whom, unless their label says something else. `usbsys.
 | Library started as a program | `main` with `USBFDRunFunction()` or `USBFDRunInterface()` | USB stack | its own process | USB function |
 | Handler | DOS packets or a vector port | dos.library | its own process or the caller's | file systems, port handler |
 
-A fifth kind, the **resource**, is no driver interface but a lookup by name: `IExec->OpenResource()` returns a pointer and there is no open count, no close and no common structure behind it [AutoDoc: `exec.doc/OpenResource`]. On the running system most entries of the resource list do not have a valid library version, because they are not libraries [Live].
+A fifth kind, the **resource**, is no driver interface but a lookup by name: `IExec->OpenResource()` returns a pointer and there is no open count, no close and no common structure behind it. Do not look for a library version in one, because most resources are not libraries.
 
-### `__device`: the native device contract
+### `__device`: A Library With Two More Methods
 
-The size of a native interface shows how the device contract relates to the library contract. On the X5000 system, the `__library` interface of every library is 92 bytes and the `__device` interface of every device is 100 bytes [Live]. An interface has a 60-byte header, so these are 8 and 10 methods. The two extra ones are the last two here:
+The size of a native interface shows how close a device is to a library. The `__library` interface of every library is 92 bytes and the `__device` interface of every device is 100 bytes. An interface has a 60-byte header, so these are 8 and 10 methods. The two extra ones are the last two here:[^common]
 
 ```c sdk=exec/interfaces.h
 struct DeviceManagerInterface
@@ -81,15 +82,9 @@ struct DeviceManagerInterface
 
 (The excerpt leaves out `Obtain`, `Release`, `Expunge`, `Clone`, `LibExpunge` and `GetInterface`, which a library has too.)
 
-A device may add interfaces of its own next to `__device`. That split is the best guide to the character of a class [Live]:
+A device may add interfaces of its own next to `__device`, and whether it does tells you much about its character. Drivers for a piece of hardware are plain command devices and export nothing else: `p5020sata.device`, `p50x0_eth.device`, `rtl8139.device`, `serial.device`, `keyboard.device`. The devices that also have a `main` interface are system services: `timer.device`, `input.device`, `console.device`, `clipboard.device`, `ramdrive.device`, `ahi.device`, `usbsys.device`, `diskimage.device`, `printtofile.device`. The one exception is the USB host controller driver, `*.usbhcd`, whose `main` interface manages endpoints.
 
-| Exports only `__device` | Exports `__device` and `main` |
-|---|---|
-| `p5020sata.device`, `p50x0_eth.device`, `rtl8139.device`, `serial.device`, `keyboard.device` | `timer.device`, `input.device`, `console.device`, `clipboard.device`, `ramdrive.device`, `ahi.device`, `usbsys.device`, `*.usbhcd`, `diskimage.device`, `printtofile.device` |
-
-Drivers for a piece of hardware are plain command devices. The devices that have methods are system services, with one exception: the USB host controller drivers, whose `main` interface manages endpoints.
-
-## Who loads a driver, and when
+## Who Loads a Driver, and When
 
 The time of loading decides what a driver may use. The bold arrow is the border: to the left of it there is no DOS, no process and no file.
 
@@ -120,15 +115,15 @@ flowchart LR
     L2 --> L3 --> L4
 ```
 
-*Order and priorities: kernel 53.89 on the emulated X5000 [Live], see [Resident Modules](../02_boot/resident_modules.md) and [Startup to Workbench](../02_boot/startup_to_workbench.md). In FE Update 3 `ehci.usbhcd` has −45. The mounter finds the partitions on the left side; their file systems start on the right side.*
+*The mounter finds the partitions on the left side; their file systems start on the right side. In FE Update 3 `ehci.usbhcd` has −45. More in [Resident Modules](../02_boot/resident_modules.md) and [Startup to Workbench](../02_boot/startup_to_workbench.md).*
 
-**From the Kickstart.** The module is listed in the kicklayout. amigaboot reads the file, and `Kickstart/loader` links it into memory before the kernel starts. Its resident tag is initialized before dos.library exists. The boot log shows it plainly: `p5020sata.device` prints `Library "dos.library" not found` and carries on [Live]. Such a driver cannot read a preferences file, cannot start a process and must run from what is in the kicklayout. See [kicklayout and loader](../02_boot/kicklayout_and_loader.md) and [resident modules](../02_boot/resident_modules.md).
+**From the Kickstart.** The module is listed in the kicklayout. amigaboot reads the file, and `Kickstart/loader` links it into memory before the kernel starts. Its resident tag is initialized before dos.library exists; `p5020sata.device` prints `Library "dos.library" not found` to the boot log and carries on. Such a driver cannot read a preferences file, cannot start a process and must run from what is in the [kicklayout](../02_boot/kicklayout_and_loader.md).[^loading]
 
 **From disk during startup.** The network device and the audio drivers are loaded by the software that uses them, in the startup scripts.
 
-**On demand.** `IExec->OpenDevice()` finds a device in `DEVS:` when no module of that name is in memory. A name with a path works too: `Networks/rtl8139.device` was loaded and initialized by a plain `OpenDevice()` [Live]. The device list that a system shows is therefore a record of what was used, not of what exists.
+**On demand.** `IExec->OpenDevice()` finds a device in `DEVS:` when no module of that name is in memory. A name with a path works too: a plain `OpenDevice()` loads and initializes `Networks/rtl8139.device`. The device list that a system shows is therefore a record of what was used, not of what exists.
 
-### Loading per class
+The same for each class, to look up:
 
 | Class | Module | Opened by | When |
 |---|---|---|---|
@@ -147,35 +142,35 @@ flowchart LR
 | Printer | `printer.device`, then a file in `DEVS:Printers` | `PRT:` or a program | first use |
 | Resources | resident module | nobody: `OpenResource()` only looks it up | cold start |
 
-Sources: boot log and lists of the running system [Live]; `usbresource.doc` and `usbfd.doc` for USB [AutoDoc]; [3D overview](../07_3d/3d_overview.md) for the 3D files.
+## The Classes One by One
 
-## The classes one by one
+Each section describes the contract of one class and how its drivers find their hardware. Read the one that you need.
 
-### Block devices
+### Block Devices
 
-The class contract is the trackdisk command set, extended by 64-bit commands and SCSI pass-through. The device answers the new style device query, and the answer is the most reliable description of what it can do. `p5020sata.device` 54.69 reports device type 5 (trackdisk) and these commands [Live]:
+The class contract is the trackdisk command set, extended by 64-bit commands and SCSI pass-through. The device answers the new style device query, and the answer is the most reliable description of what it can do. `p5020sata.device` 54.69 reports device type 5 (trackdisk) and these commands:[^block]
 
 | Group | Commands |
 |---|---|
 | Classic | `CMD_READ` 2, `CMD_WRITE` 3, `CMD_UPDATE` 4, `CMD_CLEAR` 5, `TD_MOTOR` 9, `TD_FORMAT` 0x0B, `TD_CHANGENUM` 0x0D, `TD_CHANGESTATE` 0x0E, `TD_PROTSTATUS` 0x0F, `TD_ADDCHANGEINT` 0x14, `TD_REMCHANGEINT` 0x15, `TD_GETGEOMETRY` 0x16 |
 | SCSI | `HD_SCSICMD` 0x1C |
 | 64-bit | `NSCMD_TD_READ64` 0xC000, `NSCMD_TD_WRITE64` 0xC001, `NSCMD_TD_FORMAT64` 0xC003 |
-| Mounter | `NSCMD_TD_GETGEOMETRY64` 0xA004, `NSCMD_TD_CHANGEUNIT` 0xA005 [SDK: `libraries/mounter.h`] |
-| Not named in the headers read here | 0x1D, 0x1E |
+| Mounter | `NSCMD_TD_GETGEOMETRY64` 0xA004, `NSCMD_TD_CHANGEUNIT` 0xA005 |
+| Not named in the SDK headers | 0x1D, 0x1E |
 
-`HD_SCSICMD` is what makes one driver serve disks and optical drives: a file system for CDs sends SCSI commands through it. The driver looks for no PCI device; the two SATA controllers are on the P5020 and their addresses are constants [RE: x5000-emu, `docs/x5000-peripherals.md` §9].
+`HD_SCSICMD` is what makes one driver serve disks and optical drives: a file system for CDs sends SCSI commands through it. The driver looks for no PCI device; the two SATA controllers are on the P5020 and their addresses are constants.
 
-Each port has a task at priority 12, `p5020sata.device Port 0` and `Port 1`, and each has an interrupt server named `SATA Interrupt Handler` on virtual interrupts 84 and 85 [Live]. The driver uses `StartDMA()` and `GetDMAList()` to turn the caller's buffer into physical segments [RE: `p5020sata.device.kmod` 54.69, interface call offsets 672 and 680]. From FE Update 2 on, the driver is called `p50x0sata.device` ([Drivers and Network History](../16_updates/drivers_network_history.md)). The older PCI IDE drivers (`sii3112ide.device`, `sii3114ide.device`, `it8212ide.device`) contain no such calls [RE: same scan]. How a driver announces its units is in [DOS boot](../02_boot/dos_boot.md).
+Each port has a task at priority 12, `p5020sata.device Port 0` and `Port 1`, and each has an interrupt server named `SATA Interrupt Handler` on virtual interrupts 84 and 85. The driver uses `StartDMA()` and `GetDMAList()` to turn the caller's buffer into physical segments, while we found no such calls in the older PCI IDE drivers (`sii3112ide.device`, `sii3114ide.device`, `it8212ide.device`). From FE Update 2 on, the driver is called `p50x0sata.device` ([Drivers and Network History](../16_updates/drivers_network_history.md)). How a driver announces its units is in [DOS Boot](../02_boot/dos_boot.md).
 
-### Optical drives
+### Optical Drives
 
-There is no optical driver class. An ATAPI drive is a unit of the SATA, IDE or USB mass storage driver, and `CDFileSystem` works on that unit. On the test system `CDFileSystem` 53.4 runs as two processes, `ICD0` and `ICD1`, on units of `diskimage.device`, which presents an image file as a drive [Live]. A `cd.device` does not exist: `OpenDevice("cd.device", 0, ...)` fails with `IOERR_OPENFAIL` (−1) [Live].
+There is no optical driver class. An ATAPI drive is a unit of the SATA, IDE or USB mass storage driver, and `CDFileSystem` works on that unit. It works just as well on `diskimage.device`, which presents an image file as a drive. A `cd.device` does not exist: `OpenDevice("cd.device", 0, ...)` fails with `IOERR_OPENFAIL` (−1).
 
-### File systems
+### File Systems
 
-A file system is a program that dos.library starts as a process, one per mounted volume. The task list shows `ADH0/SmartFilesystem 1.293`, `IDF0/FastFileSystem 53.2` and `ICD0/CDFileSystem 53.4`, all with a priority set by the mount entry [Live]. SmartFilesystem 1.293 is a part of [Enhancer Software](../16_updates/enhancer_software.md), not of AmigaOS.
+A file system is a program that dos.library starts as a process, one per mounted volume. A task list shows for example `ADH0/SmartFilesystem 1.293`, `IDF0/FastFileSystem 53.2` and `ICD0/CDFileSystem 53.4`, each with a priority set by the mount entry. (SmartFilesystem 1.293 is a part of [Enhancer Software](../16_updates/enhancer_software.md), not of AmigaOS.)
 
-The contract exists in two forms. The old one is DOS packets on a message port, the same as in AmigaOS 3.x. The new one, since dos.library 53.95, is the **vector port**: a message port followed by a table of functions.
+The contract exists in two forms. The old one is DOS packets on a message port, the same as in AmigaOS 3.x. The new one, since dos.library 53.95, is the **vector port**: a message port followed by a table of functions.[^fs]
 
 ```c sdk=dos/filehandler.h
 struct FileSystemVectorPort
@@ -185,29 +180,35 @@ struct FileSystemVectorPort
 };
 ```
 
-dos.library checks the port before each call. When it is a valid vector port and the entry for this function is not `NULL`, DOS calls the function directly in the context of the calling process; otherwise it falls back to a packet [SDK: `dos/filehandler.h`] [AutoDoc: `dos.dospackets.doc`]. A file system can thus move over function by function. The direct call saves two task switches per operation, and it costs the file system its implicit serialization: with packets one process handled one request at a time, with vectors any number of callers can be inside the code. The autodoc requires a semaphore or mutex around shared data [AutoDoc: `dos.dospackets.doc`]. A file system never touches interrupts or DMA. It passes the caller's buffer down to the block device in `io_Data`.
+dos.library checks the port before each call. When it is a valid vector port and the entry for this function is not `NULL`, DOS calls the function directly in the context of the calling process; otherwise it falls back to a packet. A file system can thus move over function by function.
 
-### Graphics: card and chip
+The direct call saves two task switches per operation, but it costs the file system its implicit serialization. With packets one process handled one request at a time; with vectors any number of callers can be inside the code, so the autodoc requires a semaphore or mutex around shared data. A file system never touches interrupts or DMA. It passes the caller's buffer down to the block device in `io_Data`.
 
-Both modules are libraries with private `main` interfaces: `PCIGraphics.card` 84 bytes (6 methods), `ATIRadeon.chip` 80 bytes (5 methods) [Live]. The interfaces are only the entrance. The real contract is a Picasso96 `BoardInfo` structure that graphics.library allocates and the chip driver fills with function pointers: set the palette, pan, fill, blit [RE: x5000-emu, `docs/graphics-drivers.md` §1]. The SDK does not document it.
+### Graphics: Card and Chip
 
-The board is found through the `pci` interface. The driver maps nothing itself: it reads the base address of the memory and register windows from the resource ranges. On the test system it installed `VBInt PCIGraphics.card (0)`, a server at priority 100, on virtual interrupt 56, for the vertical blank [Live]. `ATIRadeon.chip` uploads command processor microcode and draws by writing command packets into a FIFO window in the register space. It has no ring buffer in main memory, so the CPU carries every command to the card [RE: x5000-emu, `docs/graphics-drivers.md` §7.1]. Drivers for newer cards use a ring that the card reads by itself; see [graphics drivers](../06_graphics/graphics_drivers.md).
+Both modules are libraries with private `main` interfaces, `PCIGraphics.card` with 84 bytes (6 methods) and `ATIRadeon.chip` with 80 bytes (5 methods). The interfaces are only the entrance. The real contract is a Picasso96 `BoardInfo` structure that graphics.library allocates and the chip driver fills with function pointers: set the palette, pan, fill, blit. The SDK does not document it.[^gfx]
+
+The board is found through the `pci` interface. The driver maps nothing itself: it reads the base address of the memory and register windows from the resource ranges. For the vertical blank it installs a server named `VBInt PCIGraphics.card (0)`, at priority 100, on virtual interrupt 56 of the examined machine.
+
+`ATIRadeon.chip` uploads command processor microcode and draws by writing command packets into a FIFO window in the register space. It has no ring buffer in main memory, so the CPU carries every command to the card. Drivers for newer cards use a ring that the card reads by itself; see [Graphics Drivers](../06_graphics/graphics_drivers.md).
 
 ### Warp3D and Warp3D Nova
 
-Both APIs repeat the pattern of a front library and private driver libraries. The front library finds out which board is in use and opens the driver for that chip family. The interfaces between them are not in the SDK. A 3D driver works on a chip that the 2D driver already owns; the arrangement for sharing the command processor and interrupts is not documented. On the R200 the 3D commands were seen going through the FIFO code of `ATIRadeon.chip` [RE: x5000-emu, `docs/qemu-patches.md` §3.152]; for the Radeon HD and RX resource managers see [graphics drivers](../06_graphics/graphics_drivers.md#sharing-the-gpu-with-3d). [Warp3D](../07_3d/warp3d.md) and [Warp3D Nova](../07_3d/warp3d_nova.md) cover the APIs above.
+Both APIs repeat the pattern of a front library and private driver libraries. The front library finds out which board is in use and opens the driver for that chip family. The interfaces between them are not in the SDK.
+
+A 3D driver works on a chip that the 2D driver already owns, and how they share the command processor and the interrupts is not documented. On the R200 the 3D commands were seen going through the FIFO code of `ATIRadeon.chip`; for the Radeon HD and RX resource managers see [Graphics Drivers](../06_graphics/graphics_drivers.md#sharing-the-gpu-with-3d). [Warp3D](../07_3d/warp3d.md) and [Warp3D Nova](../07_3d/warp3d_nova.md) cover the APIs above.
 
 ### Audio
 
-The driver is a library whose `main` interface has the `AHIsub_` functions, documented for third parties: `AHIsub_AllocAudio()`, `AHIsub_Start()`, `AHIsub_Update()`, `AHIsub_Stop()`, `AHIsub_GetAttr()`, `AHIsub_HardwareControl()` and a few more [AutoDoc: `ahi_sub.doc`]. The driver tells AHI in the return value of `AHIsub_AllocAudio()` how much it wants to do itself. With `AHISF_MIXING` AHI mixes the channels in software and calls back into its mixer through a hook in the control structure.
+The driver is a library whose `main` interface has the `AHIsub_` functions, documented for third parties: `AHIsub_AllocAudio()`, `AHIsub_Start()`, `AHIsub_Update()`, `AHIsub_Stop()`, `AHIsub_GetAttr()`, `AHIsub_HardwareControl()` and a few more. The driver tells AHI in the return value of `AHIsub_AllocAudio()` how much it wants to do itself. With `AHISF_MIXING` AHI mixes the channels in software and calls back into its mixer through a hook in the control structure.[^audio]
 
-The hardware is found by **library initialization failing or not**. The first program that opens `ahi.device`, on a stock system the start sound, makes AHI read the mode files in `DEVS:AudioModes`, and each file causes its driver to be opened ([AHI](../09_devices/ahi_audio.md)). The driver looks for its PCI IDs during its library init and gives up when there is no card. In the log this reads as a series of `Initializing native autoinit fm801.audio` followed by `Library "fm801.audio" not found` [Live]. With an emulated ES1370 added to the machine, `sb128.audio` printed `SB128 found!`, installed an interrupt server on virtual interrupt 57 and stayed loaded [Live]. The scan comes before the first sound is played.
+The hardware is found by **library initialization failing or not**. The first program that opens `ahi.device`, on a stock system the start sound, makes AHI read the mode files in `DEVS:AudioModes`, and each file causes its driver to be opened ([AHI](../09_devices/ahi_audio.md)). The driver looks for its PCI IDs during its library init and gives up when there is no card. In the log this reads as a series of `Initializing native autoinit fm801.audio` followed by `Library "fm801.audio" not found`. With an ES1370 in the machine, `sb128.audio` prints `SB128 found!`, installs an interrupt server on virtual interrupt 57 and stays loaded.
 
-The autodoc asks drivers not to mix in the hardware interrupt but to signal a task or cause a software interrupt, and it warns that the driver must clear the CPU caches when the card reads the buffer by DMA [AutoDoc: `ahi_sub.doc/AHIsub_Start`].
+The autodoc asks drivers not to mix in the hardware interrupt but to signal a task or cause a software interrupt. It also warns that the driver must clear the CPU caches when the card reads the buffer by DMA.
 
 ### Network
 
-A network driver is a SANA-II device: `CMD_READ` and `CMD_WRITE` for packets, and a set of `S2_` commands for address, multicast and link state. The stack passes copy functions as tags at open time, so the driver does not have to know the buffer format of the stack [SDK: `devices/sana2.h`, `S2_CopyToBuff`, `S2_CopyFromBuff`]. Those of Roadshow are 68k code; a hook for native calls follows with the command `S2_SANA2HOOK`, see [SANA-II Drivers](../10_networking/sana2_drivers.md).
+A network driver is a SANA-II device: `CMD_READ` and `CMD_WRITE` for packets, and a set of `S2_` commands for address, multicast and link state. The stack passes copy functions as tags at open time (`S2_CopyToBuff`, `S2_CopyFromBuff`), so the driver does not have to know the buffer format of the stack. Those of Roadshow are 68k code; a hook for native calls follows with the command `S2_SANA2HOOK`, see [SANA-II Drivers](../10_networking/sana2_drivers.md).[^net]
 
 The interface file names the device; nothing is probed:
 
@@ -217,46 +218,48 @@ hardwaretype=Ethernet
 configure=dhcp
 ```
 
-Drivers differ in how much of the new style convention they follow. `rtl8139.device` 53.5 answers `NSCMD_DEVICEQUERY` with type 7 (SANA-II) and lists the extensions `S2_ADDMULTICASTADDRESSES` 0xC000, `S2_DELMULTICASTADDRESSES` 0xC001 and `S2_SANA2HOOK` 0xC008. `p50x0_eth.device` 52.6, which belongs to [Enhancer Software](../16_updates/enhancer_software.md), rejects the query with `IOERR_NOCMD` (−3) [Live]. The on-chip driver runs a task `P50x0 Ethernet` at priority 20 and has servers on virtual interrupts 112 and 19 [Live].
+Drivers differ in how much of the new style convention they follow. `rtl8139.device` 53.5 answers `NSCMD_DEVICEQUERY` with type 7 (SANA-II) and lists the extensions `S2_ADDMULTICASTADDRESSES` 0xC000, `S2_DELMULTICASTADDRESSES` 0xC001 and `S2_SANA2HOOK` 0xC008. `p50x0_eth.device` 52.6, which belongs to [Enhancer Software](../16_updates/enhancer_software.md), rejects the query with `IOERR_NOCMD` (−3). It runs a task `P50x0 Ethernet` at priority 20 and has servers on virtual interrupts 112 and 19.
 
-### USB host controllers
+### USB Host Controllers
 
-A host controller driver (HCD) is an Exec device with two halves. The `main` interface (`struct USBHCDIFace`) manages functions and endpoints: initialize the root hub, add a function, add and remove an endpoint. The transfers themselves are `CMD_READ` and `CMD_WRITE` requests with an extended IORequest [AutoDoc: `usbhcd.doc`]. All three HCDs of the X5000 system export a `main` interface of the same size, 120 bytes [Live].
+A host controller driver (HCD) is an Exec device with two halves. The `main` interface (`struct USBHCDIFace`, 120 bytes in all three HCDs of the X5000) manages functions and endpoints: initialize the root hub, add a function, add and remove an endpoint. The transfers themselves are `CMD_READ` and `CMD_WRITE` requests with an extended IORequest.[^usb]
 
-`ehci.usbhcd` serves the two controllers inside the P5020 and also PCI cards. It recognizes the machine first (`[EHCI] Found P50xx CPU` in the log), then starts one task per controller at priority 15 and one interrupt server each, on 60 and 61 [Live]. An HCD opened by a program returned error −6 (`IOERR_UNITBUSY`): a unit belongs to the USB stack [Live].
+`ehci.usbhcd` serves the two controllers inside the P5020 and also PCI cards. It recognizes the machine first (`[EHCI] Found P50xx CPU` in the log), then starts one task per controller at priority 15 and one interrupt server each, on 60 and 61. A unit belongs to the USB stack; a program that opens it gets error −6 (`IOERR_UNITBUSY`).
 
-### USB function drivers
+### USB Function Drivers
 
-A function driver is a library with a `main` interface of 8 methods, and the stack runs one of them, `USBFDRunFunction()` or `USBFDRunInterface()`, on a new process. It matches descriptors, not addresses. The driver sees neither interrupts nor DMA: it allocates endpoints from the stack and sends requests with ordinary buffers. [The USB stack](../09_devices/usb_stack.md) has the details.
+A function driver is a library with a `main` interface of 8 methods, and the stack runs one of them, `USBFDRunFunction()` or `USBFDRunInterface()`, on a new process. It matches descriptors, not addresses. The driver sees neither interrupts nor DMA: it allocates endpoints from the stack and sends requests with ordinary buffers. [The USB Stack](../09_devices/usb_stack.md) has the details.
 
 ### Input
 
-Input has three separate models:
+Input has three separate models:[^input]
 
-- `keyboard.device` is an Exec device inherited from the classic system and still opened by `input.device`. Its strings name `ps2.resource`, `psc.resource` and `cw_keyboard.device` as hardware sources [RE: `keyboard.device.kmod` 53.12]. None of them exists on the X5000 [Live], so the device is present there and has no hardware behind it [Inferred].
-- USB keyboards and mice are USB functions. `bootkeyboard.usbfd` and `bootmouse.usbfd` serve them until `hid.usbfd` can be loaded from disk; after that two tasks, `HID Keyboard` and `HID Mouse`, run at priority 10 [Live].
-- Joysticks and gamepads belong to AmigaInput.library, whose drivers are libraries with `AINS_InitDriver()`, `AINS_TestUnit()`, `AINS_Read()`, `AINS_Read_KBD()`, `AINS_SetEventMode()` and `AINS_CleanUp()`. The driver may have to install a timer interrupt itself, and `AINS_Read()` returns the state sampled there [AutoDoc: `AI_Driver.doc`]. None of these drivers is in memory until a program uses the library [Live].
+- `keyboard.device` is an Exec device inherited from the classic system and still opened by `input.device`. It knows `ps2.resource`, `psc.resource` and `cw_keyboard.device` as hardware sources. None of them exists on the X5000, so there it seems to have no hardware behind it.
+- USB keyboards and mice are USB functions. `bootkeyboard.usbfd` and `bootmouse.usbfd` serve them until `hid.usbfd` can be loaded from disk; after that two tasks, `HID Keyboard` and `HID Mouse`, run at priority 10.
+- Joysticks and gamepads belong to AmigaInput.library, whose drivers are libraries with `AINS_InitDriver()`, `AINS_TestUnit()`, `AINS_Read()`, `AINS_Read_KBD()`, `AINS_SetEventMode()` and `AINS_CleanUp()`. The driver may have to install a timer interrupt itself, and `AINS_Read()` returns the state sampled there. None of these drivers is in memory until a program uses the library.
 
-`gameport.device` does not exist on the X5000 and the Sam460ex. Version 52.1 opens on a Pegasos II and on a Classic Amiga [Live].
+`gameport.device` does not exist on the X5000 and the Sam460ex. Version 52.1 opens on a Pegasos II and on a Classic Amiga.
 
 ### Serial
 
-`serial.device` 54.1 is a plain Exec device from `DEVS:`. It contains a table of machines with their UART addresses instead of finding hardware [RE: x5000-emu, `docs/x5000-peripherals.md` §3.4]. It is also the clearest case of claiming hardware late: opening unit 1 added a server on virtual interrupt 53, and closing it removed the server again, both visible in the kernel log [Live]. `parallel.device` does not exist on the X5000 and the Sam460ex; it opens on a Pegasos II (53.1) and on a Classic Amiga (52.1) [Live].
+`serial.device` 54.1 is a plain Exec device from `DEVS:`. It contains a table of machines with their UART addresses instead of finding hardware. It is also the clearest case of claiming hardware late: opening unit 1 adds a server on virtual interrupt 53, and closing it removes the server again. `parallel.device` does not exist on the X5000 and the Sam460ex; it opens on a Pegasos II (53.1) and on a Classic Amiga (52.1).[^serial]
 
 ### Printers
 
-Printing has two layers. `printer.device` formats text and graphics with a driver from `DEVS:Printers`, then writes to a port device such as `usbprinter.device` or `printtofile.device`. The printer driver is not a library: it is a loadable file with a table of functions. In the tested installation `Generic` and `PostScript` are PowerPC ELF files, while `File` is still a 68k Hunk file and thus runs under emulation [Live].
+Printing has two layers. `printer.device` formats text and graphics with a driver from `DEVS:Printers`, then writes to a port device such as `usbprinter.device` or `printtofile.device`. The printer driver is not a library: it is a loadable file with a table of functions. In the examined installation `Generic` and `PostScript` are PowerPC ELF files, while `File` is still a 68k Hunk file and thus runs under emulation.
 
 ### Resources
 
-Resources give access to small shared pieces of hardware. The tested system has `i2c.resource`, `battclock.resource`, `kerneltiming.resource` and others [Live]. Because `OpenResource()` returns a naked pointer, each resource documents its own use. `i2c.resource` returns an interface pointer per bus, with a lock that keeps a transaction together [AutoDoc: `i2cres.doc`]. `fsldma.resource`, the interface to the DMA engines of the P5020, is documented in the SDK for the X5000 but was not in the resource list of the tested system with FE Update 1 [AutoDoc: `fsldmares.doc`] [Live]. The X5000 kernels of FE Update 2 and 3 contain it ([Kernel and DOS History](../16_updates/kernel_dos_history.md)).
+Resources give access to small shared pieces of hardware, such as `i2c.resource`, `battclock.resource` and `kerneltiming.resource`. Because `OpenResource()` returns a naked pointer, each resource documents its own use. `i2c.resource` returns an interface pointer per bus, with a lock that keeps a transaction together.[^resources]
 
-## Interrupts, DMA and buffers compared
+`fsldma.resource`, the interface to the DMA engines of the P5020, is documented in the SDK for the X5000, but FE Update 1 does not have it. The X5000 kernels of FE Update 2 and 3 contain it ([Kernel and DOS History](../16_updates/kernel_dos_history.md)).
+
+## Interrupts, DMA and Buffers Compared
 
 | Class | Finds hardware by | Interrupt server | Who moves the data | Buffer handling |
 |---|---|---|---|---|
 | Block (on-chip) | constant address | one per port, 84 and 85 | controller DMA | `StartDMA()` list of the caller's buffer |
-| Block (PCI IDE) | PCI ID | `MapInterrupt()` result | controller DMA or PIO | `CacheClearE()` calls [RE: scan of call offset 492] |
+| Block (PCI IDE) | PCI ID | `MapInterrupt()` result | controller DMA or PIO | `CacheClearE()` calls |
 | File system | mount entry | none | block device | passes the caller's pointer down |
 | Graphics | PCI ID table | 56 (vertical blank) | CPU into video memory and into the command FIFO (`ATIRadeon.chip`) | cache-inhibited windows; the register window is guarded too |
 | 3D | front library | not documented | the card | resources in video memory |
@@ -267,28 +270,28 @@ Resources give access to small shared pieces of hardware. The tested system has 
 | AmigaInput | PCI or USB | timer interrupt | CPU | none |
 | Serial | table of machines | 52 or 53, only while open | CPU, from the FIFO | not traced |
 
-The numbers are the *virtual* interrupt numbers that `AddIntServer()` takes. Two cards may share one number: with an RTL8139 and an ES1370 on the second PCIe controller, a combination that only the emulator allows, `MapInterrupt()` returned 57 for both, and the servers were chained [Live]. Every PCI server must therefore test its own chip first.
+The numbers are the *virtual* interrupt numbers that `AddIntServer()` takes, on an X5000. Two cards may share one number: with an RTL8139 and an ES1370 on the second PCIe controller, a combination that only the emulator allows, `MapInterrupt()` returned 57 for both, and the servers were chained. **Every PCI server must therefore test its own chip first.**
 
-The DMA column hides the most important difference between old and new drivers. Memory is not physically contiguous for a program in general, so a driver must translate the buffer page by page. The current API for it is `StartDMA()`, `GetDMAList()` and `EndDMA()`. Of all drivers in the tested installation only `p5020sata.device`, `p50x0_eth.device` and `eth3com.device` contain calls at the offsets of all three functions [RE: scan of the call offsets 672, 676 and 680 in each module]. How each of the others gets its physical addresses was not traced; the old way is a private contiguous buffer or a translation through the MMU interface. A new driver should follow the three, not the majority. [PCI drivers](pci_drivers.md) shows how.
+The column on buffers hides the most important difference between old and new drivers. Memory is not physically contiguous for a program in general, so a driver must translate the buffer page by page. The current API for it is `StartDMA()`, `GetDMAList()` and `EndDMA()`. But in the whole FE Update 1 installation only `p5020sata.device`, `p50x0_eth.device` and `eth3com.device` seem to use all three. The old way is a private contiguous buffer or a translation through the MMU interface; which of the two each of the others takes, we have not traced. A new driver should follow the three, not the majority. [PCI Drivers](pci_drivers.md) shows how.[^dma]
 
-## What changed against AmigaOS 3.x
+## What Changed Against AmigaOS 3.x
 
-The table describes machines designed for PowerPC. On a Classic Amiga the chips and Zorro boards are still there, and so are their drivers: `trackdisk.device`, `scsi.device`, `gameport.device`, `parallel.device`, and an `audio.device` 53.2 that programs Paula [Live]. See [Classic Amigas](../01_hardware/classic_powerpc.md).
+The layers are the same as those of a well-equipped AmigaOS 3.x system with a graphics card. What disappeared is the custom chipset below them, and with it `trackdisk.device` for real floppies, `gameport.device`, `parallel.device` and `cd.device` on the X5000.
 
 | Topic | AmigaOS 3.x | AmigaOS 4 |
 |---|---|---|
 | Autoconfiguration | Zorro boards, `FindConfigDev()` | PCI scan by the kernel, `pci` interface |
 | Device entry | register-based vectors at negative offsets | `__device` interface with `Self` |
 | Interrupts | `INTB_PORTS`, Paula level | source of the machine's interrupt controller (MPIC on the X5000), number from `MapInterrupt()` |
-| DMA address | `CachePreDMA()` | `StartDMA()`; `CachePreDMA()` is obsolete since V50 [AutoDoc: `exec.doc/CachePreDMA`] |
+| DMA address | `CachePreDMA()` | `StartDMA()`; `CachePreDMA()` is obsolete since V50 |
 | Graphics | Picasso96 card and chip files as an add-on | the same architecture inside the system |
-| Audio | audio.device on Paula, AHI as an add-on | AHI is the system; `audio.device` 53.3 calls itself a "simple AHI wrapper" in its version text [RE: file strings] |
+| Audio | audio.device on Paula, AHI as an add-on | AHI is the system; `audio.device` 53.3 calls itself a "simple AHI wrapper" in its version text |
 | USB | third-party stacks | part of the Kickstart |
 | Hardware banging | common | no chipset to bang; other hardware belongs to its driver |
 
-The layers are the same as those of a well-equipped AmigaOS 3.x system with a graphics card. What disappeared is the custom chipset below them, and with it `trackdisk.device` for real floppies, `gameport.device`, `parallel.device` and `cd.device` on the X5000. All of these returned an open error there [Live].
+This describes machines designed for PowerPC. On a Classic Amiga the chips and Zorro boards are still there, and so are their drivers: `trackdisk.device`, `scsi.device`, `gameport.device`, `parallel.device`, and an `audio.device` 53.2 that programs Paula. See [Hardware Access on a Classic Amiga](../01_hardware/classic_hardware_access.md#old-drivers-run-in-emulation).
 
-## Worked Example: A Driver Inventory
+## A Complete Example: Which Drivers Are in Memory?
 
 This program lists the driver modules in memory. It copies the facts between `Forbid()` and `Permit()` and prints afterwards, because output waits and a wait would break the exclusion.
 
@@ -359,7 +362,7 @@ int main(void)
 }
 ```
 
-It was run in the emulated X5000. An excerpt of the output [Live]:
+An excerpt of its output on the emulated X5000:
 
 ```text
 device  timer.device              53.2   open=118 native
@@ -393,23 +396,23 @@ An Exec device is the right default when several tasks must share the hardware, 
 
 ## Pitfalls
 
-### Expecting a probe callback
+### Expecting a Probe Callback
 
-*Wrong*: installing a PCI driver in `DEVS:` and waiting for the system to notice the card. *Why*: nothing walks the PCI devices and opens drivers. Only USB has automatic matching. *Right*: hook into the loader of the class: a kicklayout entry, a mode file, an interface file.
+A PCI driver in `DEVS:` waits forever for the system to notice its card, because nothing walks the PCI devices and opens drivers. Hook into the loader of the class instead: a kicklayout entry, a mode file, an interface file.
 
-### Relying on DOS in a Kickstart driver
+### Relying on DOS in a Kickstart Driver
 
-*Wrong*: opening dos.library in the init function and failing without it. *Why*: storage, graphics and USB host drivers are initialized before DOS exists. *Right*: treat dos.library as optional and use Exec tasks, not processes, for units.
+Storage, graphics and USB host drivers are initialized before DOS exists. If your init function opens dos.library and fails without it, the driver never starts. Treat dos.library as optional and use Exec tasks, not processes, for units.
 
-### Testing for a device with FindName
+### Testing for a Device With FindName
 
-*Wrong*: searching the device list for `serial.device` to see if the machine has a serial port. *Why*: disk-based devices appear only after the first open. *Right*: call `OpenDevice()` and handle the error.
+Searching the device list for `serial.device` does not tell you whether the machine has a serial port, because disk-based devices appear only after the first open. Call `OpenDevice()` and handle the error.
 
-### Assuming the new style query always works
+### Assuming the New Style Query Always Works
 
-*Wrong*: treating a failed `NSCMD_DEVICEQUERY` as "not a usable device". *Why*: `p50x0_eth.device` rejects it and works, and `usbsys.device` answers it only in a request from `USBAllocRequest()` ([Device Model](../09_devices/device_model.md#new-style-devices)). *Right*: use the query to find *additional* commands, and keep the class's base set as the fallback.
+A failed `NSCMD_DEVICEQUERY` does not mean "not a usable device". `p50x0_eth.device` rejects it and works, and `usbsys.device` answers it only in a request from `USBAllocRequest()` ([Device Model](../09_devices/device_model.md#new-style-devices)). Use the query to find *additional* commands, and keep the class's base set as the fallback.
 
-### What Linux programmers get wrong
+### What Linux Programmers Get Wrong
 
 There is no `devm_` cleanup and no driver core reference that keeps a module loaded. If a driver is expunged with its interrupt server still installed, the next interrupt jumps into freed memory. A driver releases everything in the reverse order, and `Expunge` must refuse while something is active.
 
@@ -418,7 +421,6 @@ There is no `devm_` cleanup and no driver core reference that keeps a module loa
 - SDK 54.25: `exec/interfaces.h`, `exec/devices.h`, `dos/filehandler.h`, `libraries/ahi_sub.h`, `devices/newstyle.h`
 - AutoDocs: `exec.doc`, `dos.dospackets.doc`, `expansion.doc`, `usbhcd.doc`, `usbfd.doc`, `usbresource.doc`, `ahi_sub.doc`, `AI_Driver.doc`, `i2cres.doc`, `fsldmares.doc`
 - x5000-emu, `docs/x5000-peripherals.md` §2, §3.4, §9, §10; `docs/graphics-drivers.md` §1; `docs/audio.md`; `research/drivers/README.md`
-- Live measurements: inventory program above, device queries, interrupt servers from the debug kernel log, boot with an RTL8139 and an ES1370 added
 
 ## See Also
 
@@ -429,3 +431,16 @@ There is no `devm_` cleanup and no driver core reference that keeps a module loa
 - [3D overview](../07_3d/3d_overview.md): the 3D driver files
 - [Block storage](../09_devices/block_storage.md), [AHI audio](../09_devices/ahi_audio.md), [graphics drivers](../06_graphics/graphics_drivers.md): the three largest classes in depth
 - [Audio drivers](audio_drivers.md): an AHI driver step by step
+
+[^common]: `exec/interfaces.h`, `expansion.doc`, `exec.doc/AddIntServer` and `exec.doc/OpenResource`. The fixed addresses are listed in x5000-emu, `docs/x5000-peripherals.md`. Interface names and sizes, the resource list and the second interfaces of devices come from the emulated X5000 (kernel 53.89), the 68k drivers from an emulated Classic Amiga.
+[^loading]: Boot log and module lists of the emulated X5000, kernel 53.89. The USB rows of the table follow `usbresource.doc` and `usbfd.doc`; the 3D files are described in the [3D overview](../07_3d/3d_overview.md).
+[^block]: Query, tasks and interrupt servers on the emulated X5000; the mounter commands are defined in `libraries/mounter.h`. Addresses from x5000-emu, `docs/x5000-peripherals.md` §9. The DMA calls were found as interface call offsets 672 and 680 in `p5020sata.device.kmod` 54.69 and looked for in the IDE drivers in the same way.
+[^fs]: `dos/filehandler.h` and `dos.dospackets.doc`.
+[^gfx]: Interface sizes and the interrupt server from the emulated X5000. `BoardInfo` and the FIFO from x5000-emu, `docs/graphics-drivers.md` §1 and §7.1; the 3D commands on the R200 from `docs/qemu-patches.md` §3.152.
+[^audio]: `ahi_sub.doc`, for the interrupt and cache rules under `AHIsub_Start`. The log lines come from the emulated X5000, without and with an emulated ES1370.
+[^net]: Tags and commands from `devices/sana2.h`; the answers to the query, the task and the interrupts from the emulated X5000.
+[^usb]: Structure of the interface from `usbhcd.doc`; the size, the tasks, the interrupts and the refused open from the emulated X5000.
+[^input]: The hardware sources are strings in `keyboard.device.kmod` 53.12. Tasks and loaded modules from the emulated X5000. The driver functions are described in `AI_Driver.doc`. `gameport.device` was opened on four emulated machines.
+[^serial]: The table of machines from x5000-emu, `docs/x5000-peripherals.md` §3.4; the interrupt server from the kernel log of the emulated X5000. `parallel.device` was opened on four emulated machines.
+[^resources]: `i2cres.doc` and `fsldmares.doc`, compared with the resource list of the emulated X5000 with FE Update 1.
+[^dma]: Interrupts from the kernel log of the emulated X5000. For DMA every driver module was searched for calls at the interface offsets 672, 676 and 680, and for `CacheClearE()` at 492. `CachePreDMA()` is declared obsolete since V50 in `exec.doc/CachePreDMA`; the "AHI wrapper" is a text in the file of audio.device 53.3.

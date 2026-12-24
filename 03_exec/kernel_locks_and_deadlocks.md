@@ -1,88 +1,60 @@
 [← Home](../README.md) · [Exec](README.md)
 
-# Kernel Locks and Deadlocks — Lock Order, Two Known Hangs, Candidates
+# Kernel Locks and Deadlocks — When `AvailMem()` Never Returns
 
-> **Type**: concept
-> **Applies to**: AmigaOS 4.1 FE; described from exec 54.30 (Update 2 with hotfix), differences to 53.89 are marked; the two hangs were also checked with 54.57 (Update 3)
+<!-- type: concept -->
 
-## Overview
+> **Applies to**: AmigaOS 4.1 FE; described from exec 54.30 (Update 2 with hotfix), differences to 53.89 are marked; the two hangs exist in 54.57 (Update 3) too
 
-`AvailMem()` looks like a harmless question. In exec 53.89, 54.30 and 54.57 it can wait forever, and so can `TypeOfMem()`, `FreeVec()` and `StartDMA()`. All of them take the same semaphore as `AllocVecTags()`. When the owner of that semaphore stops, the first task that touches memory stops with it, then the next one, and after a few seconds the machine shows a perfect but frozen picture with an idle processor.
+`AvailMem()` looks like a harmless question. On AmigaOS 4 it can wait forever, and so can `TypeOfMem()`, `FreeVec()` and `StartDMA()`. All of them need the same semaphore as `AllocVecTags()`. If the owner of that semaphore never releases it, the first task that touches memory stops, then the next one, and after a few seconds the machine shows a perfect but frozen picture with an idle processor.
 
-Two defects of the kernel lead there. In the first, two tasks take two kernel locks in opposite order. In the second, one task is suspended by an alert while it holds a lock. Neither needs a broken program that writes to foreign memory: in the first case, starting and ending two Shell commands is enough.
+Two defects of the kernel lead there. In the first, two tasks take two kernel locks in opposite order; starting and ending two Shell commands is enough to trigger it. In the second, a single task is suspended by an alert while it holds a lock.
 
-AmigaOS 3.x protected its memory list with `Forbid()`. That is one lock for everything, and it cannot deadlock against itself. ExecSG uses about a dozen kinds of semaphores and mutexes in its memory system. That shortens the time in which task switching is off, but it creates a new obligation: *all* code must take the locks in one order. This article lists the locks, the orders found in the code, the two proven hangs, the repair, and further places that look suspicious.
+Both defects are in the machine code, so they exist on every machine that runs these kernels. The hangs themselves were observed on an emulated X5000, whose timing differs from the hardware. How often a real board meets them is unknown.
 
-What locks are and how to use them in a program is described in [Synchronization](synchronization.md). The allocators themselves are in [Memory System Internals](memory_system_internals.md).
-
-**How to read the evidence.** The lock orders are read from the machine code, so they exist on every machine that runs these kernels. The hangs were observed in the emulated X5000. The emulator's timing differs from the hardware, so no frequency can be given for a real board.
-
----
-
-## The Locks
-
-All of them are ordinary `SignalSemaphore` structures or exec mutexes. A semaphore nests: its owner can take it again. Offsets are decimal unless marked `[RE]` exec 54.30:
-
-| Lock | Where | Protects |
-|---|---|---|
-| **VM area lock** | structure at ExecBase + 652, there + 32 | the list of areas, and in practice every allocation |
-| memory mutex | ExecBase + 2384 | nothing in addition; only taken under the VM area lock by `AllocVecTagList()` |
-| pool list mutex | ExecBase + 2380 | the list of memory pools |
-| cache lock | each slab cache + 14 | slabs and free slots of one size |
-| **backend lock** | page backend + 14 | the pool of physical pages |
-| area lock | each VM area + 20 | allocation of addresses in this area |
-| resource map lock | each resource map + 44 | free lists and boundary tags |
-| page hash lock | each area + 176 | the table from address to page descriptor |
-| **page lock** | ExecBase + 2410 (0x96A) | the four lists of pages |
-| struct allocator lock | each struct allocator + 24 | page descriptors, boundary tags, tree nodes |
-
-None of them has a name. To identify one in a hung system, compare the address with ExecBase and with the areas. The area lock and the resource map lock of one area are 0x100 bytes apart.
-
-### Who Takes the VM Area Lock
-
-A search of the kernel for code that loads the address of this lock and obtains it gives this list for 53.89 and 54.30 `[RE]`:
-
-`AllocVecTagList`, `FreeMem` (also reached through `FreeVec`), `AvailMem`, `TypeOfMem`, `LockMem`, `UnlockMem`, `CachePreDMA`, `CachePostDMA`, `StartDMA`, `EndDMA`, `GetDMAList`, the paging code, and a few internal helpers.
-
-Disk drivers use `StartDMA()`, so file access stops as well. The crash reporter uses `TypeOfMem()` or a relative of it to describe the registers, so it stops in the middle of the report `[Inferred]` from the place where the log ends.
-
----
-
-## The Order in Which They Are Taken
-
-An `AllocVecTags()` that needs a new slab passes through most of the locks:
-
-```mermaid
-flowchart TB
-    VM["VM area lock"] --> CA["cache lock"]
-    CA --> BE["backend lock<br/>held while the slab grows"]
-    BE --> PL["page lock"]
-    BE --> AR["area lock"]
-    AR --> RM["resource map lock"]
-    AR --> PH["page hash lock"]
-    RM --> SA["struct allocator lock"]
-    PH --> SA
-    PL -.->|"get, refill, PageMap"| BE
-    PL -.->|"PageDrop: put"| SA
-    SA -.->|"refill: PageGet"| PL
-    SA -.->|"refill: PageGet"| AR
-    SA -.->|"refill: PageMap"| BE
-```
-
-An arrow means: the first lock is held while the second is requested. The solid arrows alone have no circle. The dotted arrows are the problem: together with the others they close circles. Three of them start at the struct allocator lock, because the refill of an allocator runs with this lock held: its `PageGet` takes the page lock and the area lock of the heap it allocates from, its `PageMap` takes the backend lock `[RE]`. Each of the pairs page and backend, page and allocator, allocator and backend has already stopped a system, see [Hang 1](#hang-1-page-lock-against-backend-lock). The candidate C5 [below](#in-the-kernel) is not drawn. A circle in this graph is a *possible* deadlock. It becomes a real one when two tasks are on different sides of it at the same moment, and nothing else keeps them apart.
-
-The outer lock often does keep them apart. As long as both tasks come through `AllocVecTagList()`, the VM area lock lets only one of them in, and the order below does not matter. The trouble comes from callers that use the page layer directly: `NewStackRun()`, task creation, the refill of a struct allocator, extended memory objects.
+If you have a frozen system in front of you and want to identify a lock, go to the [lookup part](#lookup-identifying-a-lock) at the end. How to use locks in a program of your own is the subject of [Synchronization](synchronization.md).
 
 ---
 
 ## Hang 1: Page Lock Against Backend Lock
 
-| Function | Holds | Then wants |
-|---|---|---|
-| `PageGet`: fetches a page descriptor; if few are left, the refill calls `PageMap` | page lock | backend lock |
-| `PageUnmap` | backend lock | page lock, once per page |
+The Shell runs each command with `NewStackRun()`, which maps memory for a stack when the command starts and unmaps it when the command ends. Both operations go through the *page layer*, the part of the kernel that manages memory in pages of 4 KiB. It needs two locks for this work:
 
-The code of `PageUnmap` in 54.30 takes the backend lock for the whole operation and the page lock inside the loop `[RE]`:
+- the **page lock** protects the lists of page descriptors, the kernel's records about single pages;
+- the **backend lock** protects the pool of physical pages.
+
+Mapping takes the page lock first, unmapping takes the backend lock first. Suppose one Shell starts a command at the moment when another command ends:
+
+```mermaid
+sequenceDiagram
+    participant S as Shell Process<br/>starts a command
+    participant P as page lock
+    participant B as backend lock
+    participant C as Background CLI<br/>its command has ended
+    C->>B: PageUnmap: obtain
+    B-->>C: granted
+    S->>P: PageGet: obtain
+    P-->>S: granted
+    S->>B: PageMap: obtain, waits
+    C->>P: PageUnmap, next page: obtain, waits
+    Note over S,C: each waits for the lock the other one holds
+```
+
+1. The Background CLI unmaps the old stack. `PageUnmap` takes the backend lock and keeps it for the whole operation.
+2. The Shell Process allocates the new stack. `PageGet` takes the page lock to fetch a page descriptor.
+3. Few descriptors are left, so `PageGet` has to refill the supply. The refill calls `PageMap`, which requests the backend lock and waits for the Background CLI.
+4. The Background CLI reaches the next page in its loop and requests the page lock, which the Shell Process holds.
+
+Neither task can go on, and a semaphore has no time limit. In a hung system the lock owners show the circle:[^owners]
+
+```text
+60a16e20 Background CLI               -> sem 022d861c nest=1 queue=1 owner 5d168ab0 Shell Process
+5d168ab0 Shell Process                -> sem 021730b6 nest=1 queue=1 owner 60a16e20 Background CLI
+```
+
+Two waiting tasks alone would not freeze the machine. But the Shell Process also held a third lock, the **VM area lock**, which every allocation needs. Workbench and other programs queued up for it. The process of a console window waited for a graphics lock, input.device waited for a lock of that process, and the keyboard and mouse tasks waited for input.device.[^victims]
+
+The order can be read directly in the code of `PageUnmap`. It takes the backend lock before the loop and the page lock once per page inside it:
 
 ```asm
 ; PageUnmap, exec 54.30 stock kernel, link addresses
@@ -94,31 +66,26 @@ The code of `PageUnmap` in 54.30 takes the backend lock for the whole operation 
 0104d810  lwz   r9,896(r31)     ; PageBackendUnlock
 ```
 
-A Shell runs each command with `NewStackRun()`, which maps a stack at the start and unmaps it at the end. If one Shell starts a command while another command ends, the two tasks can each get their first lock. The lock owners in a hung guest with the stock 53.89 kernel (x5000-emu, `docs/os4-pager-deadlock.md` §2.3) `[Live]`:
+### Two More Circles in the Same Layer
 
-```text
-60a16e20 Background CLI               -> sem 022d861c nest=1 queue=1 owner 5d168ab0 Shell Process
-5d168ab0 Shell Process                -> sem 021730b6 nest=1 queue=1 owner 60a16e20 Background CLI
-```
+The page layer keeps its small records, such as page descriptors, in *struct allocators*. Each of them is a list of free records with a lock of its own. When the list runs short, the allocator refills it with a fresh page, and to get that page it calls the page layer while it still holds its lock. This leads to two more pairs of locks that are taken in both orders.
 
-A second circle in the same layer runs over a struct allocator. `get` takes the allocator lock, finds too few descriptors, and calls `PageGet`, which takes the page lock. `PageDrop` holds the page lock and returns descriptors with `put`, which takes the allocator lock. This one was seen once, with the debug kernel (§3 of the same document) `[Live]`.
+**Allocator lock and page lock.** One task calls the allocator's `get`, which takes the allocator lock, finds too few descriptors and calls `PageGet`, which takes the page lock. Another task is in `PageDrop`, holds the page lock and returns descriptors with `put`, which takes the allocator lock. This hang was seen once, with the debug kernel.
 
-**The third pair, seen with 54.57.** In the debug kernel of FE Update 3, without any patch, the same allocator lock met the *backend* lock. The owners were read from the memory of the hung guest `[Live]`, the code from the kernel `[RE]`:
+**Allocator lock and backend lock.** This one showed up in the debug kernel of FE Update 3:[^third]
 
 | Task | Holds | Waits for |
 |---|---|---|
-| a program that writes to `RAM:`, in the function that allocates pages for an extended memory object (stock 54.57, 0x010652E4 and 0x01065324) | backend lock | allocator lock |
+| a program that writes to `RAM:`, in the function that allocates pages for an extended memory object | backend lock | allocator lock |
 | the task that starts a new process: the allocator is empty, the refill calls `PageMap` | allocator lock | backend lock |
 
-53.89 and 54.30 have both orders in their code, too. FE Update 3 did not change the lock orders of `PageGet`, `PageMap` and `PageUnmap` `[RE]`.
-
-The counts of hung and clean boots are in [Known Defects](../13_diagnostics/known_defects.md#k1-deadlock-in-the-pager).
+53.89 and 54.30 have both of these orders in their code, too, and FE Update 3 did not change the lock orders of `PageGet`, `PageMap` and `PageUnmap`. The counts of hung and clean boots are in [Known Defects](../13_diagnostics/known_defects.md#k1-deadlock-in-the-pager).
 
 ---
 
 ## Hang 2: An Alert Under a Lock
 
-Here only one task is involved, and there is no circle.
+Here only one task is involved, and there is no circle. A program calls `FreeVec()` with a wrong address: it lies in a heap, but no page belongs to it.
 
 ```mermaid
 sequenceDiagram
@@ -137,9 +104,12 @@ sequenceDiagram
     deactivate L
 ```
 
-The wrong address lies in a heap, but no page belongs to it. `FreeMem()`, which does the work of `FreeVec()`, takes the VM area lock and calls the page-free function, and this function raises the alert. `Alert()` suspends the task so that the user can decide what to do with it, and the task sleeps **with the lock**. The bar shows how long the lock is held: to the end. The first victim is the reporter itself.
+1. `FreeMem()`, which does the work of `FreeVec()`, takes the VM area lock and calls the function that frees pages.
+2. This function finds no page descriptor for the address and raises an alert.
+3. `Alert()` suspends the task, so that the user can decide what to do with it. The task sleeps **with the lock**. In the diagram, the bar shows how long the lock is held: to the end.
+4. The crash reporter, `reaper.task`, starts its report and soon needs the VM area lock itself. It is the first victim. Every task that allocates or frees memory follows.
 
-Both page-free functions have this error, in 53.89, 54.30 and 54.57 `[RE]`; a freeze of this kind was seen with 54.57, too `[Live]`. With a program that made such a free, the stock kernel froze and the serial log ended here `[Live]` (x5000-emu, `docs/os4-defects.md` §2):
+In a test with such a free, the stock kernel froze, and the serial log ended in the middle of the report:[^alert]
 
 ```text
 Kernel command line: serial
@@ -147,24 +117,55 @@ Kernel command line: serial
 Registers pointing to code:
 ```
 
-The difference to hang 1 is visible in the lock owners: five tasks wait for the same lock, and its owner is in no task list, because suspended tasks are kept elsewhere.
+The lock owners tell this hang from the first one. Five tasks waited for the same lock, and its owner was in no task list, because suspended tasks are kept elsewhere. The kernel has two functions that free pages, and both have the error, in 53.89, 54.30 and 54.57.
+
+---
+
+## Why the Locks Collide
+
+AmigaOS 3.x could not hang this way. It protected its memory list with `Forbid()`, one lock for everything, which cannot deadlock against itself. ExecSG uses about a dozen kinds of semaphores and mutexes in its memory system. Task switching is off for less time, but now *all* code must take the locks in one order, and it does not.
+
+The normal order is easiest to see in an `AllocVecTags()` call. It takes the VM area lock and then the lock of a *slab cache*, which hands out blocks of one size ([Memory System Internals](memory_system_internals.md) explains the allocators). If the cache is empty, it needs a new slab, and the call goes down into the page layer: the pool of physical pages, a range of addresses, and the records for both. The solid arrows show this way down. An arrow means that the first lock is held while the second is requested.[^graph]
+
+```mermaid
+flowchart TB
+    VM["VM area lock"] --> CA["cache lock"]
+    CA --> BE["backend lock<br/>held while the slab grows"]
+    BE --> PL["page lock"]
+    BE --> AR["area lock"]
+    AR --> RM["resource map lock"]
+    AR --> PH["page hash lock"]
+    RM --> SA["struct allocator lock"]
+    PH --> SA
+    PL -.->|"get, refill, PageMap"| BE
+    PL -.->|"PageDrop: put"| SA
+    SA -.->|"refill: PageGet"| PL
+    SA -.->|"refill: PageGet"| AR
+    SA -.->|"refill: PageMap"| BE
+```
+
+The solid arrows alone have no circle. The dotted ones close circles together with the others. Three of them start at the struct allocator lock, because the refill runs with this lock held: its `PageGet` takes the page lock and the area lock of the heap it allocates from, its `PageMap` takes the backend lock.
+
+A circle in this graph is a *possible* deadlock. It becomes a real one when two tasks are on different sides of it at the same moment, and nothing else keeps them apart. Three pairs have already stopped a system: page and backend, page and allocator, allocator and backend.
+
+Often the outermost lock does keep the tasks apart. As long as both come through `AllocVecTagList()`, the VM area lock lets only one of them in, and the order below does not matter. The trouble comes from callers that use the page layer directly: `NewStackRun()`, task creation, the refill of a struct allocator, extended memory objects.
 
 ---
 
 ## How a Hang Looks From Outside
 
-Kernel, interrupts and scheduler are alive. That is why the symptoms look like something else.
+Kernel, interrupts and scheduler are alive, and so the symptoms point to something else: the keyboard, the USB stack, the graphics card.
 
 | Observation | Explanation |
 |---|---|
 | Keyboard and mouse are dead, USB devices keep their lights | input.device waits for a graphics lock, whose owner waits for memory. The USB tasks sleep as usual |
 | The pointer may move for a while, menus do not open | the first victims are the tasks that allocate; others follow when they need memory |
-| Sound goes on for a moment, then stops or repeats | the player runs until it needs a new buffer `[Inferred]` |
+| Sound goes on for a moment, then stops or repeats | probably the player runs until it needs a new buffer |
 | Nothing in the log for hang 1 | no code notices the deadlock. A semaphore has no time limit |
-| The log ends in a report for hang 2 | see above |
+| The log ends in a report for hang 2 | the reporter needs the lock itself |
 | A processor load of zero | idle.task runs. Every victim waits for signal bit 4, `SIGF_SINGLE` |
 
-The list of a hung guest shows the pattern (excerpt) `[Live]` exec 53.89. `wait=00000010` is `SIGF_SINGLE`:
+The task list of a hung system shows the pattern (excerpt, exec 53.89). `wait=00000010` is `SIGF_SINGLE`, the signal of the locks:
 
 ```text
 -- running
@@ -176,76 +177,21 @@ The list of a hung guest shows the pattern (excerpt) `[Live]` exec 53.89. `wait=
 6ff4a4e0 task      20 wait     wait=00000010 recvd=80000000 alloc=8000ffff sp=6fef3e70  input.device
 ```
 
-On an emulator this list is read from the host: [Live Inspection](../13_diagnostics/live_inspection.md). On a real board there is no such view. [Diagnosing Hangs](../13_diagnostics/diagnosing_hangs.md) describes what the debug output can tell instead.
+On an emulator this list is read from the host: [Looking Inside a Running System](../13_diagnostics/live_inspection.md). On a real board there is no such view. [Diagnosing Hangs](../13_diagnostics/diagnosing_hangs.md) describes what the debug output can tell instead.
 
 ---
 
-## The Repair
+## What a Program Can Do
 
-The kernel patch of the x5000-emu project uses the standard cure: **one order for everybody**. The page lock becomes the outermost lock of the page layer.
+You cannot remove the defects, but you can reduce the number of moments in which they can strike. Each allocation, each new process and each command is such a moment.
 
-- Two small helper functions were placed in free space of the kernel file. `lock2` takes the page lock and then the lock that was asked for. `unlock2` releases in reverse order.
-- Every obtain and release of the backend, area, resource map, page hash and struct allocator locks goes through them. No other instruction changes.
-- For hang 2, a third helper releases the VM area lock around the `Alert()` call and takes it again afterwards.
-
-This works because semaphores nest: code that already owns the page lock simply takes it a second time. The price is less parallel work. Two tasks can no longer be in different parts of the page layer at once. On one processor core that costs little `[Inferred]`; it was not measured.
-
-The history of the patch is a lesson in itself (x5000-emu, `docs/os4-pager-deadlock.md` §7, §10):
-
-| Step | Result |
-|---|---|
-| Backend lock reordered | hang 1 gone in 20 boots of the stock kernel; the debug kernel then hung on the allocator circle |
-| Allocator locks added | 24 clean cold boots of 54.30, then **a new hang**: `put` now took the page lock while its caller held the resource map lock |
-| Area and resource map locks added | no circle with a page layer lock found by a lock checker; 28 clean boots |
-| Page hash lock added | also safe for callers outside the kernel |
-
-A partial reordering moved the deadlock to another pair. Clean boots alone did not find that; a tool that records *orders* instead of waiting for a collision did.
-
-**Status.** The patch was tested in the emulator only, on 53.89 and 54.30. It has not been tried on a real X5000. There is no patch for 54.57.
-
----
-
-## Candidates
-
-The following places were found by reading the 54.30 code and in the reports of the lock checker (x5000-emu, `tools/os4-lockdep`). "Both versions" means 53.89 and 54.30. **Only C1 has been seen to stop a system, once.** The others are possibilities. They are listed so that someone who meets a freeze that is neither hang 1 nor hang 2 knows where to look.
-
-### In the Kernel
-
-| # | Place | What could happen | What is needed |
-|---|---|---|---|
-| C1 | The function that frees addresses in a resource map calls `Alert(0x01000011)` for a wrong size and `Alert(0x01000009)` for a range that is already free, both with the resource map lock held. Both versions `[RE]` | as hang 2, first for the page layer, then for all | damaged kernel data; a normal wrong `FreeVec()` does not get there. **Seen once**, see below |
-| C2 | When a slab grows and no page is left, `PageMap` reaps other caches while it holds the backend lock. Reaping takes their cache locks. Another task that grows one of those caches holds the cache lock and wants the backend lock. Both versions `[RE]` | a circle | memory exhausted, and a second task outside `AllocVecTagList()`, for example one that creates a task |
-| C3 | Low-memory handlers, and with them the expunge code of libraries, run with the VM area lock held. In 54.30, `PageMap` can also call them, with the backend lock held if a slab is growing, and in that case even if the caller gave `AVT_NoExpunge` `[RE]` | a handler that waits for another task may wait for a victim | memory exhausted, and a handler or expunge vector that waits |
-| C4 | Locking a page that is swapped out suspends the caller until the pager has loaded it, with area lock and VM area lock held. Both versions `[RE]` | the pager must not need either lock before it is done | paging in use; no swapped page was ever seen |
-| C5 | `PageDrop` holds the area lock and calls `PageUnmap`, which takes the backend lock, if a page is still mapped. A growing slab takes the two in the other order. Both versions `[RE]` | a circle | a caller that drops pages without unmapping them; the normal free paths unmap first |
-
-**C1 was seen with 53.89.** A test program grew a file in `RAM:` until no memory was left. The debug kernel reported a wrong block size in a resource map and raised the alert; then the report broke off as in hang 2, and the guest stood still `[Live]`:
-
-```text
-[rmap_free_nc] *** Warning: Freed block 0x0200F490 doesn't match allocation size
-[rmap_free_nc]              0x00004000 given, but is reall 0x00008000
-[_impl_Alert] Alert (0x01000011) called from 0x01856AB8
-[_impl_SuspendTask] Suspending self (Background CLI)
-```
-
-What damaged the map was not traced. The same kernel has the defect [K7](../13_diagnostics/known_defects.md#k7-extended-memory-when-no-page-is-left), which overwrites physical page 0 in this situation. The practical rule is the same: do not fill the memory through `RAM:`.
-
-C2 to C4 have a common condition: memory is short or paging is active. A machine with 2 GiB and more rarely gets there. A freeze that only comes after memory has run out would fit.
-
-### Outside the Kernel
-
-The lock checker reported 31 pairs of locks taken in both orders during a boot of 54.30 with some work in the Shell, none of them in the page layer `[Live]` (debug kernel, patched). The addresses were assigned to modules for this article by comparing the code in memory with the module files. Two groups matter, with 20 and 6 pairs; of the other five, three are locks of graphics.library and intuition.library during startup and two are in newlib.library.
-
-**File handles and environment variables: probably harmless.** 20 of the 31 pairs consist of one fixed lock and many different ones. The fixed lock belongs to env-handler. The others are the optional locks inside dos.library file handles: the code checks for the word "FILE" in the object before it takes the lock at offset 64 `[RE]`. A program holds the lock of its handle while it calls the handler of `ENV:`; the handler holds its own lock while it closes a file that *it* has opened. These are two different handles. They look like one because the memory of a closed handle is used again at the same address (last freed, first reused). The checker compares addresses, not lifetimes `[Inferred]`.
-
-**Windows and layers: open.** Locks of intuition.library and of graphics.library (the layer functions) were taken in both orders:
-
-| First task | Second task |
-|---|---|
-| input.device holds a layer lock and requests an Intuition lock | input.device or Workbench holds the Intuition lock and requests the layer lock |
-| a window process holds layer locks and requests the Intuition lock | Workbench holds the Intuition lock and requests one of these layer locks |
-
-Within one task the order does not matter. Between two tasks it does, unless a third lock always lies outside both. The checker found no such lock for these pairs in at least one direction `[Live]`. The autodoc recommends that programs make no Intuition calls while a layer is locked, because Intuition blocks on operations with windows and menus of that screen `[AutoDoc]` `layers.doc/LockLayer`. Whether the system breaks its own rule here, or whether the checker missed a guard, was not resolved. A freeze of this kind would look different: programs without windows would keep running, and memory could still be allocated.
+| Situation | Do | Avoid |
+|---|---|---|
+| Large temporary buffers | allocate once, reuse | allocate and free in every pass |
+| Many short jobs | a worker task that waits for messages | a new process per job |
+| Many small objects | item pool or memory pool | `AllocVecTags()` per object |
+| An optional cache | `AVT_NoExpunge, TRUE` and `AVT_Wait, FALSE` | waiting for memory in a time-critical task |
+| Own locks | a fixed order, written down | calling system functions that allocate while you hold a lock that a low-memory handler needs |
 
 ---
 
@@ -291,31 +237,38 @@ int main(void)
 }
 ```
 
-On the idle emulated system it printed the same line with 53.89 and 54.30 `[Live]`:
+On an idle system it prints:[^probe]
 
 ```text
 memory lock busy in 0 of 100 samples, longest run 0
 ```
 
-With a second task that allocated and freed 1 MiB in a loop, the result was 99 of 100 busy with 54.30 and 97 of 100 with 53.89, and the system was healthy `[Live]`. **Busy is therefore not the same as dead.** Such a loop keeps the lock almost all the time, because pages are mapped and cleared under it. Only a lock that stays busy for many seconds while nothing works points to a hang. The number also shows how much one program can slow down all others.
+**Busy is not the same as dead.** With a second task that allocated and freed 1 MiB in a loop, 99 of 100 samples were busy with 54.30 and 97 of 100 with 53.89, on a healthy system. Such a loop keeps the lock almost all the time, because pages are mapped and cleared under it. Only a lock that stays busy for many seconds while nothing works points to a hang. The number also shows how much one program can slow down all others.
 
-`AVT_Wait` covers only this one lock. The call can still wait if a slab has to grow and the backend lock is taken, and `FreeVec()` always waits `[RE]`.
-
-The program is a probe, not a watchdog: during a real hang it cannot be loaded any more. A version that is started early and reports over the serial port is in [Diagnosing Hangs](../13_diagnostics/diagnosing_hangs.md#step-2-start-a-heartbeat).
+`AVT_Wait` covers only this one lock. The call can still wait if a slab has to grow and the backend lock is taken, and `FreeVec()` always waits. During a real hang the program cannot be loaded any more; a version that is started early and reports over the serial port is in [Diagnosing Hangs](../13_diagnostics/diagnosing_hangs.md#step-2-start-a-heartbeat).
 
 ---
 
-## What a Program Can Do
+## The Repair
 
-| Situation | Do | Avoid |
-|---|---|---|
-| Large temporary buffers | allocate once, reuse | allocate and free in every pass |
-| Many short jobs | a worker task that waits for messages | a new process per job |
-| Many small objects | item pool or memory pool | `AllocVecTags()` per object |
-| An optional cache | `AVT_NoExpunge, TRUE` and `AVT_Wait, FALSE` | waiting for memory in a time-critical task |
-| Own locks | a fixed order, written down | calling system functions that allocate while you hold a lock that a low-memory handler needs |
+The x5000-emu project has a kernel patch that uses the standard cure: **one order for everybody**. The page lock becomes the outermost lock of the page layer, so a task that needs any other lock of this layer takes the page lock first.
 
-None of this removes the defects. It reduces the number of moments in which they can strike.
+Two small helper functions sit in free space of the kernel file. `lock2` takes the page lock and then the lock that was asked for; `unlock2` releases in reverse order. Every obtain and release of the backend, area, resource map, page hash and struct allocator locks goes through them, and no other instruction changes. For hang 2, a third helper releases the VM area lock around the `Alert()` call and takes it again afterwards.
+
+This works because semaphores nest: code that already owns the page lock simply takes it a second time. The price is less parallel work, since two tasks can no longer be in different parts of the page layer at once. On one processor core that should cost little; it was not measured.
+
+It took four steps to get there:[^repair]
+
+| Step | Result |
+|---|---|
+| Backend lock reordered | hang 1 gone in 20 boots of the stock kernel; the debug kernel then hung on the allocator circle |
+| Allocator locks added | 24 clean cold boots of 54.30, then **a new hang**: `put` now took the page lock while its caller held the resource map lock |
+| Area and resource map locks added | no circle with a page layer lock found by a lock checker; 28 clean boots |
+| Page hash lock added | also safe for callers outside the kernel |
+
+The second step had only moved the deadlock to another pair, and 24 clean boots did not show it. What found it was a lock checker, a tool that records the *orders* in which locks are taken instead of waiting for a collision.
+
+The patch was tested in the emulator only, on 53.89 and 54.30. It has not been tried on a real X5000, and there is none for 54.57.
 
 ---
 
@@ -323,7 +276,7 @@ None of this removes the defects. It reduces the number of moments in which they
 
 ### 1. "It Hangs in My Program, So It Is My Lock"
 
-The program that shows the hang is usually a victim. In all inspected cases the tasks in the circle were the Shell and command processes, not the program on the screen `[Live]`.
+The program that shows the hang is usually a victim. In the hangs we inspected, the tasks in the circle were mostly the Shell and command processes, once also `ramlib`, the process that loads libraries for everybody.
 
 ### 2. "A Memory Query Is Safe Everywhere"
 
@@ -336,7 +289,7 @@ p = IExec->AllocVecTags(largest, AVT_Type, MEMF_PRIVATE, TAG_DONE);
 IExec->Permit();
 ```
 
-The pair is not atomic, the wait is possible twice, and the block that takes all memory starts the handlers of candidate C3. Allocate what you need and handle NULL.
+The pair is not atomic, the wait is possible twice, and the block that takes all memory starts the low-memory handlers with the lock held (candidate C3 [below](#in-the-kernel)). Allocate what you need and handle NULL.
 
 ### 3. "The Debug Kernel Will Show the Deadlock"
 
@@ -356,19 +309,84 @@ The stock 54.30 kernel boots cleanly most of the time. A test of a rare race nee
 
 ---
 
-## Unknown or Not Tested
+## Lookup: Identifying a Lock
 
-- Frequency of either hang on real hardware.
-- Whether the candidates C2 to C5 have ever caused a freeze.
-- The candidates in 54.57. Only the two hangs were compared there.
-- Locks of file systems and of the network stack were not examined.
+The locks of the memory system are ordinary `SignalSemaphore` structures or exec mutexes. A semaphore nests: its owner can take it again. None of them has a name. To identify one in a hung system, compare the address with ExecBase and with the areas. The three in bold are the main actors in the hangs. Offsets are decimal unless marked.[^locks]
+
+| Lock | Where | Protects |
+|---|---|---|
+| **VM area lock** | structure at ExecBase + 652, there + 32 | the list of areas, and in practice every allocation |
+| memory mutex | ExecBase + 2384 | nothing in addition; only taken under the VM area lock by `AllocVecTagList()` |
+| pool list mutex | ExecBase + 2380 | the list of memory pools |
+| cache lock | each slab cache + 14 | slabs and free slots of one size |
+| **backend lock** | page backend + 14 | the pool of physical pages |
+| area lock | each VM area + 20 | allocation of addresses in this area |
+| resource map lock | each resource map + 44 | free lists and boundary tags |
+| page hash lock | each area + 176 | the table from address to page descriptor |
+| **page lock** | ExecBase + 2410 (0x96A) | the four lists of pages |
+| struct allocator lock | each struct allocator + 24 | page descriptors, boundary tags, tree nodes |
+
+The area lock and the resource map lock of one area are 0x100 bytes apart.
+
+### Who Takes the VM Area Lock
+
+These functions can wait for it:[^vmusers]
+
+`AllocVecTagList`, `FreeMem` (also reached through `FreeVec`), `AvailMem`, `TypeOfMem`, `LockMem`, `UnlockMem`, `CachePreDMA`, `CachePostDMA`, `StartDMA`, `EndDMA`, `GetDMAList`, the paging code, and a few internal helpers.
+
+Disk drivers use `StartDMA()`, so file access stops as well. The crash reporter seems to use `TypeOfMem()` or a relative of it to describe the registers, because its report breaks off exactly there.
 
 ---
+
+## Lookup: Freezes That Are Neither Hang 1 nor Hang 2
+
+These places were found by reading the 54.30 code and with the lock checker of x5000-emu. **Only C1 has been seen to stop a system, once.** The others are possibilities.
+
+### In the Kernel
+
+All of them are in 53.89 and in 54.30, except what C3 says about 54.30; 54.57 was not examined for them.[^candidates]
+
+| # | Place | What could happen | What is needed |
+|---|---|---|---|
+| C1 | The function that frees addresses in a resource map calls `Alert(0x01000011)` for a wrong size and `Alert(0x01000009)` for a range that is already free, both with the resource map lock held | as hang 2, first for the page layer, then for all | damaged kernel data; a normal wrong `FreeVec()` does not get there |
+| C2 | When a slab grows and no page is left, `PageMap` reaps other caches while it holds the backend lock. Reaping takes their cache locks. Another task that grows one of those caches holds the cache lock and wants the backend lock | a circle | memory exhausted, and a second task outside `AllocVecTagList()`, for example one that creates a task |
+| C3 | Low-memory handlers, and with them the expunge code of libraries, run with the VM area lock held. In 54.30, `PageMap` can also call them, with the backend lock held if a slab is growing, and in that case even if the caller gave `AVT_NoExpunge` | a handler that waits for another task may wait for a victim | memory exhausted, and a handler or expunge vector that waits |
+| C4 | Locking a page that is swapped out suspends the caller until the pager has loaded it, with area lock and VM area lock held | the pager must not need either lock before it is done | paging in use; no swapped page was ever seen |
+| C5 | `PageDrop` holds the area lock and calls `PageUnmap`, which takes the backend lock, if a page is still mapped. A growing slab takes the two in the other order | a circle, not drawn in the [graph](#why-the-locks-collide) | a caller that drops pages without unmapping them; the normal free paths unmap first |
+
+C1 struck when a test program under 53.89 grew a file in `RAM:` until no memory was left. The debug kernel reported a wrong block size in a resource map and raised the alert; then the report broke off as in hang 2, and the system stood still:
+
+```text
+[rmap_free_nc] *** Warning: Freed block 0x0200F490 doesn't match allocation size
+[rmap_free_nc]              0x00004000 given, but is reall 0x00008000
+[_impl_Alert] Alert (0x01000011) called from 0x01856AB8
+[_impl_SuspendTask] Suspending self (Background CLI)
+```
+
+What damaged the map was not traced. The same kernel has the defect [K7](../13_diagnostics/known_defects.md#k7-extended-memory-when-no-page-is-left), which overwrites physical page 0 in this situation. The practical rule is the same: do not fill the memory through `RAM:`.
+
+C2 to C4 need a machine that is short of memory or paging. With 2 GiB and more that is rare, but a freeze that only comes after memory has run out would fit.
+
+### Outside the Kernel
+
+During a boot of 54.30 with some work in the Shell, the lock checker reported 31 pairs of locks taken in both orders, none of them in the page layer of the patched kernel. Two groups matter, with 20 and 6 pairs.[^checker] The locks of file systems and of the network stack were not examined.
+
+**File handles and environment variables (20 pairs): probably harmless.** Each pair consists of one fixed lock, which belongs to env-handler, and one of many optional locks inside dos.library file handles. A program holds the lock of its handle while it calls the handler of `ENV:`, and the handler holds its own lock while it closes a file that *it* has opened. These are two different handles. They look like one because the memory of a closed handle is used again at the same address, and the checker compares addresses, not lifetimes.
+
+**Windows and layers (6 pairs): open.** Locks of intuition.library and of graphics.library (the layer functions) were taken in both orders:
+
+| First task | Second task |
+|---|---|
+| input.device holds a layer lock and requests an Intuition lock | input.device or Workbench holds the Intuition lock and requests the layer lock |
+| a window process holds layer locks and requests the Intuition lock | Workbench holds the Intuition lock and requests one of these layer locks |
+
+Within one task the order does not matter. Between two tasks it does, unless a third lock always lies outside both, and for these pairs the checker found no such lock in at least one direction. The autodoc recommends that programs make no Intuition calls while a layer is locked, because Intuition blocks on operations with windows and menus of that screen.[^layers] Whether the system breaks its own rule here, or whether the checker missed a guard, is not resolved.
+
+A freeze of this kind would look different from the two hangs: programs without windows would keep running, and memory could still be allocated.
 
 ## References
 
 - SDK 54.25: `exec/semaphores.h`, `exec/exectags.h`, `exec/alerts.h`; autodocs `exec.doc` (`AllocVecTagList`, `ObtainSemaphore`, `AddMemHandler`)
-- Disassembly of the kernels 53.89 and 54.30, for the two hangs also 54.57; of dos.library, env-handler, intuition.library and graphics.library of Update 2 `[RE]`
 - x5000-emu, `docs/os4-pager-deadlock.md` (analysis, patch, test runs), `docs/os4-defects.md` §2, reports of `tools/os4-lockdep` for 54.30
 
 ## See Also
@@ -378,3 +396,16 @@ The stock 54.30 kernel boots cleanly most of the time. A test of a rare race nee
 - [Virtual Memory and Pager](virtual_memory_pager.md)
 - [Known Defects](../13_diagnostics/known_defects.md)
 - [Diagnosing Hangs](../13_diagnostics/diagnosing_hangs.md)
+
+[^owners]: Stock 53.89 kernel on a hung emulated X5000: x5000-emu, `docs/os4-pager-deadlock.md` §2.2 and §2.3. The circle of page lock and allocator lock is in §3 of the same document.
+[^victims]: The same document, §2.3 and, for the VM area lock, `docs/os4-defects.md` §2.2. The victims were read in another run than the owner list above, with the same circle.
+[^third]: Lock owners read from the memory of the hung emulated X5000, kernel without any patch; the code from the kernel, in the stock 54.57 at 0x010652E4 and 0x01065324. The orders in 53.89, 54.30 and 54.57 were compared in the disassembly.
+[^alert]: x5000-emu, `docs/os4-defects.md` §2, emulated X5000. The error was read in the code of all three versions; a freeze of this kind was also seen with 54.57.
+[^graph]: Disassembly of exec 54.30.
+[^repair]: x5000-emu, `docs/os4-pager-deadlock.md` §7 and §10.
+[^locks]: Disassembly of exec 54.30.
+[^vmusers]: From a search of the kernels 53.89 and 54.30 for code that loads the address of this lock and obtains it. That the crash reporter needs the lock is our conclusion from the place where the log ends.
+[^candidates]: Read in the disassembly of both versions. C1 was seen on the emulated X5000.
+[^checker]: Reports of `tools/os4-lockdep` in x5000-emu, debug kernel 54.30, patched. We assigned the addresses to modules by comparing the code in memory with the module files. Of the other five pairs, three are locks of graphics.library and intuition.library during startup and two are in newlib.library. The lock of a file handle is at offset 64; the code checks for the word "FILE" in the object before it takes it. That a reused address explains the 20 pairs is our conclusion (last freed, first reused).
+[^layers]: Recommended in `layers.doc/LockLayer`.
+[^probe]: Emulated X5000, the same line with 53.89 and 54.30. What `AVT_Wait` does not cover was read in the code.

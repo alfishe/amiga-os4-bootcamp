@@ -1,34 +1,35 @@
 [← Home](../README.md) · [Graphics](README.md)
 
-# Acceleration — Which Engine Does Which Call
+# Acceleration — Which Calls Run on the Graphics Chip
 
-> **Type**: concept
+<!-- type: concept -->
+
 > **Applies to**: AmigaOS 4.1 FE (graphics.library 54.x); the measured table is for ATIRadeon.chip 53.29
 
-## Overview
+Two calls blend a sprite over a background. `BltBitMapTagList()` with `BLITA_UseSrcAlpha` and `CompositeTags()` with `COMPOSITE_Src_Over_Dest` give the same colors, on the same bitmaps in the same video memory (VRAM). On an X5000 with a Radeon 9000, the second one runs on the graphics chip. The first one runs on the CPU, which has to fetch every pixel of the destination back across the bus before it can blend.
 
-"The driver is accelerated" says little about a program. On the test system `RectFill()`, `BltBitMap()` and `Draw()` ran on the graphics chip. `Text()`, `WritePixelArray()`, `BitMapScale()` and every blit with alpha through `BltBitMapTagList()` ran on the CPU, on the same bitmap in the same video memory [Live]. A program that blends with the wrong one of two equivalent functions gets the CPU, and the CPU has to read the destination across the bus.
-
-Up to four workers can execute a graphics call: the 2D engine of the graphics processing unit (GPU), its 3D engine, the CPU, and on some machines a DMA (direct memory access) engine on the processor chip. AmigaOS does not tell you which one was used, because the software path always gives a result. This article shows how the decision is made, which calls ended where, and how to stay on the fast path.
+Nothing tells you which of the two you got. The software path always gives a result, so a program that takes it does not look broken, only slow. The dividing line is not where intuition puts it, either: with the driver measured here, `RectFill()`, `BltBitMap()` and `Draw()` reach the hardware, while `Text()`, `WritePixelArray()` and `BitMapScale()` do not.[^measured]
 
 ---
 
-## The Four Workers
+## Who Does the Work
+
+A graphics call can end up with four different workers. The graphics processing unit (GPU) has a 2D engine for fills and copies and a 3D engine for textured rectangles. The CPU can do everything. Some processor chips also carry a DMA engine (direct memory access) that copies long runs of memory without the CPU.
 
 | Worker | Reads and writes | Good at | Used by AmigaOS for |
 |---|---|---|---|
 | **2D engine** | VRAM only | Solid fill, copy with raster operation, lines, one-bit patterns | Classic graphics.library calls, final copy to the front buffer |
 | **3D engine** | VRAM only | Textured rectangles, scaling, blending | `CompositeTags()`, window composition, Warp3D |
 | **CPU** | System RAM fast, VRAM slowly | Everything | Fallback, text, uploads, conversion |
-| **DMA engine of the SoC** | System RAM and PCI | Long linear copies | Some machines; on the X5000 not used by graphics.library 54.226 and 54.248, prepared in 54.256 |
+| **DMA engine of the SoC** | System RAM and PCI | Long linear copies | Some machines; on the X5000 not used by graphics.library 54.226 and 54.248, used from 54.256 on if the hardware is there |
 
-[Live] [RE: graphics.library.kmod 54.226, strings]
+The second column decides most cases. Neither engine of the GPU gets at your bitmap in system RAM, and the CPU gets at VRAM only slowly.[^workers]
 
-On chips without a 2D engine the driver emulates the first row with shaders: RadeonRX.chip uses nine of them [RE: RadeonRX.chip 2.11, x5000-emu `research/radeon-polaris`]. For the application the result is the same.
+On chips without a 2D engine the driver stands in for it. RadeonRX.chip does the work of the first row with nine small shaders, and a program sees no difference.[^rx]
 
 ---
 
-## How the Decision Is Made
+## How a Call Ends Up on the CPU
 
 ```mermaid
 flowchart TD
@@ -44,18 +45,15 @@ flowchart TD
     H -- yes --> HW["chip driver writes<br/>commands to the FIFO"]
 ```
 
-[RE: x5000-emu, `docs/amigaos-compositing.md` §5.1] [Live] [Web 1]
+The driver model is built on optional functions: whatever a chip driver leaves out, the CPU does. A missing function is therefore no error and leaves no trace. ATIRadeon.chip, for example, installs nothing for area patterns and for planar-to-chunky blits, so a patterned `RectFill()` is CPU work while a plain one is not.[^decision]
 
-Two points in this picture explain most performance surprises:
-
-1. **A missing function is not an error.** The driver model is built on optional functions with CPU defaults [Web 1]. ATIRadeon.chip does not install functions for area patterns and for planar-to-chunky blits, so these are CPU work on this card [RE: ATIRadeon.chip 53.29, x5000-emu, `docs/amigaos-compositing.md` §5.1].
-2. **The CPU path must wait.** Before the CPU touches VRAM, all queued GPU work has to be finished. One software operation between hardware operations therefore costs more than its own time: it empties the pipeline [Inferred: from the `WaitBlitter` function in the driver table and the lock semantics].
+A fallback also costs more than its own time. Before the CPU may touch VRAM, everything that is queued for the GPU has to be finished. One software call between hardware calls empties the pipeline, and the GPU idles until the CPU is done. This is our conclusion from the driver interface, not a measurement.[^pipeline]
 
 ---
 
-## Measured: Call by Call
+## Which Call Went Where
 
-Method: before each call another operation put a known value into the raster operation register of the 2D engine and into the color offset register of the 3D engine. After the call the registers were read again. A change identifies the engine, no change means the CPU did the work. Each call was repeated four times with the same result. Bitmaps were 64 × 64, 32-bit ARGB, in VRAM.
+This is the result for one driver, ATIRadeon.chip 53.29, with 64 × 64 bitmaps in 32-bit ARGB in VRAM:
 
 | Call | Worker | Note |
 |---|---|---|
@@ -78,46 +76,44 @@ Method: before each call another operation put a known value into the raster ope
 | `BitMapScale()` | **CPU** | Use `CompositeTags()` |
 | `CompositeTags()`, supported formats | 3D | |
 
-[Live: graphics.library 54.226, ATIRadeon.chip 53.29, emulated card]
+The pattern behind the table: this driver's 2D engine takes one color or one copy at a time. Anything that converts, blends or scales goes to the CPU, unless you ask for it through `CompositeTags()`.[^measured]
 
-The table describes one driver. Without a 3D engine the last row changes, too: the example below composited no format in hardware on an emulated Pegasos II, an emulated Sam460ex with its SM502 and an emulated Classic with AGA [Live]. RadeonHD and RadeonRX install other functions, and later graphics.library versions may choose differently. The test does not show how the CPU did its work, and it does not measure time.
+Other drivers draw the line elsewhere. RadeonHD and RadeonRX install other functions, and later versions of graphics.library may choose differently. Without a usable 3D engine even the last row changes: the example below composited no format in hardware on an emulated Pegasos II, an emulated Sam460ex with its SM502 and an emulated Classic with AGA.
 
 ---
 
 ## CompositeTags() Is the Modern Blitter
 
-For everything except plain copies, fills and lines, `CompositeTags()` (V53) is the call with the best chance of hardware support: it scales, filters, blends, tints and maps triangles in one step. What it needs:
+For everything except plain copies, fills and lines, `CompositeTags()` (V53) has the best chance of hardware support. It scales, filters, blends, tints and maps triangles in one step. In return it is particular about what you hand it.
 
-- Source and destination are not `BMATags_UserPrivate`.
-- The formats are in the driver's lists. As source, the Radeon 9000 driver took 8-bit CLUT, 8-bit alpha, 15- and 16-bit formats and all four 32-bit orders. As destination, it took the 15- and 16-bit formats and ARGB, ABGR and BGRA, but not RGBA, CLUT or alpha. All 24-bit and YUV formats were refused [Live].
-- `COMPFLAG_IgnoreDestAlpha` when the destination has no useful alpha. The autodoc names the reason: the R200 driver then needs no temporary texture [AutoDoc graphics.doc/CompositeTagList].
+Neither bitmap may be `BMATags_UserPrivate`, and both formats must be in the driver's lists. As a source, the Radeon 9000 driver took 8-bit CLUT, 8-bit alpha, the 15- and 16-bit formats and all four 32-bit orders. As a destination, it took the 15- and 16-bit formats and ARGB, ABGR and BGRA, but not RGBA, CLUT or alpha. It refused all 24-bit and YUV formats.
 
-`COMPSRC_SOLIDCOLOR` as a source was refused by the hardware path of this driver [Live]. For a blended fill, use a small bitmap of one color as the source and scale it.
+Set `COMPFLAG_IgnoreDestAlpha` when the destination has no useful alpha: it saves the driver for R200 chips a temporary texture. For a blended fill, use a small bitmap of one color as the source and scale it, because this driver refused `COMPSRC_SOLIDCOLOR` in hardware.[^composite]
 
-Details of operators and alpha are in [Compositing](compositing.md).
+Operators and alpha rules are the subject of [Compositing](compositing.md).
 
 ---
 
 ## DMA and Vector Units
 
-graphics.library contains code for particular processors, chosen at start-up.
+At start-up graphics.library looks at the processor and picks code made for it. What you gain depends on the machine:
 
-| Machine or CPU | Special path | Evidence |
-|---|---|---|
-| X5000 (P5020, P5040) | "P50XX optimizations". No DMA in 54.226 and 54.248. **54.256 (FE Update 3) copies with the DMA controller** if exec is 54.46 or later and `fsldma.resource` is present | log line at start-up; `GCTRL_GetUseDMA` returned FALSE with all three, with 54.256 because the emulator has no such controller [Live]; code of 54.256 [RE] |
-| X1000 (PA6T) | DMA copies through `pasemi_dma.resource`, AltiVec | strings [RE: graphics.library.kmod 54.226] |
-| Sam440, Sam460 (PPC440ep, PPC460ex) | Own optimized paths. Hyperion names the on-chip DMA engines of machines since the Sam440 as one purpose of the new library [Web 3]; which calls use them was not examined | log strings [RE: graphics.library.kmod 54.226]; `GCTRL_GetUseDMA` returned TRUE on an emulated Sam460ex with 54.248 [Live] |
-| G4 and other AltiVec CPUs | AltiVec copy and conversion | string "AltiVec/VMX enabled" [RE: graphics.library.kmod 54.226]; `GCTRL_GetUseAltiVec` returned TRUE on an emulated Pegasos II with a G4 and 54.248 [Live] |
+| Machine or CPU | Special path |
+|---|---|
+| X5000 (P5020, P5040) | "P50XX optimizations". No DMA in 54.226 and 54.248. **54.256 (FE Update 3) copies with the DMA controller** if exec is 54.46 or later and `fsldma.resource` is present |
+| X1000 (PA6T) | DMA copies through `pasemi_dma.resource`, AltiVec |
+| Sam440, Sam460 (PPC440ep, PPC460ex) | Own optimized paths; DMA was on when asked on an emulated Sam460ex. Hyperion names the on-chip DMA engines of machines since the Sam440 as one purpose of the new library; which calls use them was not examined |
+| G4 and other AltiVec CPUs | AltiVec copy and conversion |
 
-The DMA path is switched off in one direction for cards behind certain bridges: a log string says that copies from VRAM to RAM are disabled for the PEX8112 bridge and for the Radeon 7000 [RE: graphics.library.kmod 54.226, strings].
+On some cards the DMA path works in one direction only: copies from VRAM to RAM are disabled behind the PEX8112 bridge and for the Radeon 7000.[^dma]
 
-The X5000 has DMA channels too. The SDK documents `fsldma.resource` for the P5020, P5040 and P1022 with a function `CopyMemDMA()` [AutoDoc fsldmares.doc]. graphics.library 54.226 contains no reference to it, and the resource was not present on the test system [RE: strings] [Live]. The X5000 kernel of FE Update 2 contains the resource, but graphics.library 54.248 still names only the PA6T engine [Live] [RE: strings]. graphics.library 54.256 of FE Update 3 has a resident "GFX FSL DMA" and the messages "gfx FSL DMA enabled" and "not available"; its message asks for kernel 54.41, but the code requires 54.46 [Live: resident list] [RE]. The announcement of the update speaks only of "DMA operation on supported hardware" in the new kernels [Web 2]. Copies from RAM to video memory use DMA from 4096 bytes on, copies back from 256 bytes on; smaller ones and every failure go to the CPU [RE]. The mechanism is in [Graphics and GUI History](../16_updates/graphics_gui_history.md#the-dma-path-of-graphicslibrary-54256). Whether it is faster on a board was not tested: the emulator has no such DMA engine.
+On the X5000, DMA came late. The processor has DMA channels, and the SDK documents `fsldma.resource` for the P5020, P5040 and P1022 with a function `CopyMemDMA()`. But graphics.library 54.226 does not know the resource. The X5000 kernel of FE Update 2 contains it, and graphics.library 54.248 still asks only for the PA6T engine. The two came together in FE Update 3. Since then, copies from RAM to video memory use DMA from 4096 bytes on and copies back from 256 bytes on; smaller ones and every failure go to the CPU. The log message asks for kernel 54.41, while the code requires 54.46.[^fsldma] Whether this is faster on a board is not known here, because the emulator has no such DMA engine. [Graphics and GUI History](../16_updates/graphics_gui_history.md#how-graphicslibrary-54256-copies-with-dma) describes the mechanism.
 
-GPU-initiated transfers are the other possibility: the card reads system memory by itself. The RadeonHD 2.22 driver contains the message that GART, the address table needed for this, is "not supported by memory manager yet" [RE: RadeonHD.chip 2.22, strings]. RadeonHD.chip 3.7 still contains that message, and a second one, "GART based copies not implemented" [RE: RadeonHD.chip 3.7, strings]. RadeonRX.chip 2.11 does have GART code, together with a message that it disables GART when the "platform doesn't have full memory coherence" [RE: RadeonRX.chip 2.11, strings]. Which machines that excludes was not tested. With the installed driver, an upload is a CPU loop over the aperture, unless the platform path above applies.
+The other way to relieve the CPU would be to let the card fetch the data. For that the GPU needs an address table for system memory, the GART. RadeonHD.chip has carried the message that GART is "not supported by memory manager yet" from 2.22 to 3.7, and 3.7 adds "GART based copies not implemented". RadeonRX.chip 2.11 does have GART code, but disables it when the "platform doesn't have full memory coherence"; which machines that excludes was not tested.[^gart] So unless one of the platform paths above applies, an upload is a CPU loop over the window through which the card shows its memory, the aperture.
 
-### Reading the current settings
+### Reading the Current Settings
 
-The program prints the acceleration settings and tests which source formats the installed driver composites in hardware. It links with `-lauto` and was run on the test system.
+This program prints the acceleration settings and tests which source formats the installed driver composites in hardware. Link it with `-lauto`.
 
 ```c
 #include <proto/exec.h>
@@ -174,9 +170,9 @@ int main(void)
 }
 ```
 
-Output on the test system: DMA off, AltiVec off; CLUT, ARGB, RGB565 and ALPHA8 in hardware; RGB24 and YUV420P refused with error 3 [Live].
+On the emulated X5000 with a Radeon 9000 it reports DMA off and AltiVec off; CLUT, ARGB, RGB565 and ALPHA8 in hardware; RGB24 and YUV420P refused with error 3.[^example]
 
-`GraphicsControlTags()` can also change these settings. They are the user's global preferences: the autodoc asks applications to read them only.
+`GraphicsControlTags()` can also change these settings. They are the user's global preferences, and the autodoc asks applications to read them only.
 
 ---
 
@@ -192,7 +188,7 @@ Output on the test system: DMA off, AltiVec off; CLUT, ARGB, RGB565 and ALPHA8 i
 | Screenshot | One large `ReadPixelArray()` | `ReadPixelColor()` in a loop |
 | Many texts | Draw once into an off-screen bitmap, blit it | `Text()` every frame |
 
-[Inferred: from the measured table and the uncached aperture]
+These recommendations follow from the measured table and from the cost of reading VRAM; they were not timed one by one.[^fast]
 
 ---
 
@@ -218,25 +214,25 @@ uint32 err = IGraphics->CompositeTags(COMPOSITE_Src_Over_Dest, sprite, target,
 
 `COMPFLAG_HardwareOnly` makes the slow path visible as an error code. Remove it in the released program, or handle the error.
 
-### Mixing engines in a loop
+### Mixing Engines in a Loop
 
 A loop that alternates a hardware fill with `Text()` or a lock makes the CPU wait for the GPU in each round. Sort the work: first all fills and blits, then all CPU drawing.
 
-### Freeing a bitmap that the GPU still reads
+### Freeing a Bitmap That the GPU Still Reads
 
-Drawing calls return before the chip has finished. `WaitBlit()` does not help: it waits only for the blitter of the custom chips. It tests a flag in the library base and returns at once when the flag is 0 [RE: graphics.library 54.226 and 54.248, `WaitBlit`]; on the test system it was 0 [Live]. The autodoc demands `WaitBlit()` before `FreeBitMap()` for standard Amiga bitmaps [AutoDoc graphics.doc/FreeBitMap]. The examples in this section call it for that case; for a bitmap on a card it does nothing.
+Drawing calls return before the chip has finished, so it seems natural to call `WaitBlit()` before freeing. For a bitmap on a card that does nothing. `WaitBlit()` waits only for the blitter of the custom chips; it tests a flag in the library base and returns at once when the flag is 0, as it was on the emulated X5000. The autodoc demands the call before `FreeBitMap()` for standard Amiga bitmaps, and the examples in this section make it for that case.[^waitblit]
 
-`FreeBitMap()` itself does wait for the card, although the autodoc does not say so: for a bitmap on a board, graphics.library 54.248 takes the lock of the board and calls the driver's function "wait for the blitter" (`BoardInfo` +354) before it releases the memory [RE: graphics.library 54.248, `FreeBitMap` 0x01035644]. Other versions were not checked. To be independent of the version, lock and unlock the bitmap with `LockBitMapTags()` and `UnlockBitMap()` first: a lock [waits for the GPU](framebuffers_and_vram.md#locking) [Inferred].
+What saves you is `FreeBitMap()`, which does wait for the card although the autodoc does not say so. In graphics.library 54.248 it takes the lock of the board and calls the driver's function "wait for the blitter" before it releases the memory.[^freebitmap] Other versions were not checked. To be independent of the version, lock and unlock the bitmap with `LockBitMapTags()` and `UnlockBitMap()` first: a lock [waits for the GPU](framebuffers_and_vram.md#locking).
 
-### Trusting timings from an emulator
+### Trusting Timings from an Emulator
 
 An emulated card executes a blit on the host's processor. The ratio between CPU and GPU work on real hardware cannot be derived from it. Measure on the target machine.
 
-### What a 3.x programmer will get wrong
+### What a 3.x Programmer Will Get Wrong
 
-`OwnBlitter()`, `BlitMode` tricks and blitter interrupts do nothing useful for a PCI card. `GfxBase` has no chip revision that says how fast the card is. And "use the CPU, it is faster than the blitter" is wrong in general: it was true for chip RAM on a fast 68k CPU, while over PCI Express the CPU loses on every operation that reads VRAM.
+`OwnBlitter()`, `BlitMode` tricks and blitter interrupts do nothing useful for a PCI card. `GfxBase` has no chip revision that says how fast the card is. And "use the CPU, it is faster than the blitter" was true for chip RAM on a fast 68k CPU. Over PCI Express the CPU loses on every operation that reads VRAM.
 
-### What a Linux programmer will get wrong
+### What a Linux Programmer Will Get Wrong
 
 There is no command buffer that you fill and submit for 2D. Each call goes to the driver at once, and batching is your job. `CompositeTags()` with a vertex array is the only 2D call that takes many primitives.
 
@@ -244,9 +240,9 @@ There is no command buffer that you fill and submit for 2D. Each call goes to th
 
 ## References
 
-- [Web 1] Individual Computers, "P96 Driver Development" (68k version of the same driver model): <https://wiki.icomp.de/wiki/P96_Driver_Development>
-- [Web 2] Hyperion Entertainment, "Update 3 for AmigaOS 4.1 Final Edition", October 18, 2025: <https://hyperion-entertainment.com/index.php/news/36-amigaos-4x/325-update-3-for-amigaos-41-final-edition-available>
-- [Web 3] Hyperion Entertainment, "AmigaOS 4.1 Final Edition", October 27, 2014: <https://www.hyperion-entertainment.com/index.php/news/36-amigaos-4x/157-amigaos-41-final-edition>
+- Individual Computers, "P96 Driver Development" (68k version of the same driver model): <https://wiki.icomp.de/wiki/P96_Driver_Development>
+- Hyperion Entertainment, "Update 3 for AmigaOS 4.1 Final Edition", October 18, 2025: <https://hyperion-entertainment.com/index.php/news/36-amigaos-4x/325-update-3-for-amigaos-41-final-edition-available>
+- Hyperion Entertainment, "AmigaOS 4.1 Final Edition", October 27, 2014: <https://www.hyperion-entertainment.com/index.php/news/36-amigaos-4x/157-amigaos-41-final-edition>
 - SDK 54.25: `graphics/blitattr.h`, `graphics/composite.h`, `graphics/control.h`, `resources/fsldma.h`
 - SDK autodocs: `graphics.doc` (`CompositeTagList`, `GraphicsControlTagList`, `BltBitMapTagList`), `fsldmares.doc`
 - x5000-emu, `docs/amigaos-compositing.md` §5, `research/radeon-polaris`
@@ -258,3 +254,17 @@ There is no command buffer that you fill and submit for 2D. Each call goes to th
 - [Graphics Drivers](graphics_drivers.md) — the function table behind the decision
 - [Graphics Stack](graphics_stack.md)
 - [Warp3D Nova](../07_3d/warp3d_nova.md) — when 2D calls are not enough
+
+[^measured]: Measured on the emulated X5000 with graphics.library 54.226, ATIRadeon.chip 53.29 and an emulated Radeon 9000. Before each call another operation put a known value into the raster operation register of the 2D engine and into the color offset register of the 3D engine; afterwards the registers were read again. A change identifies the engine, no change means the CPU did the work. Each call was repeated four times with the same result. The test shows neither how the CPU did its work nor how long it took. The failures without a 3D engine come from the example program on the other emulated systems.
+[^workers]: Use of the engines measured as described under the table of calls; the DMA row from the strings and code of `graphics.library.kmod` 54.226, 54.248 and 54.256.
+[^rx]: Disassembly of RadeonRX.chip 2.11; x5000-emu, `research/radeon-polaris`.
+[^decision]: Driver model with CPU defaults: "P96 Driver Development", see References. The path of a call and the functions that ATIRadeon.chip 53.29 leaves out: x5000-emu, `docs/amigaos-compositing.md` §5.1, from disassembly and register traces.
+[^pipeline]: Concluded from the `WaitBlitter` function in the driver table and from the meaning of a bitmap lock.
+[^composite]: Formats, refusals and `COMPSRC_SOLIDCOLOR` tried with ATIRadeon.chip 53.29 on an emulated Radeon 9000. The remark on the R200 is in `graphics.doc/CompositeTagList`.
+[^dma]: X5000: log line at start-up; `GCTRL_GetUseDMA` returned FALSE with 54.226, 54.248 and 54.256, with the last one because the emulator has no such controller; condition read in the code of 54.256. X1000, Sam, AltiVec and the PEX8112 exception: strings in `graphics.library.kmod` 54.226. `GCTRL_GetUseDMA` returned TRUE on an emulated Sam460ex and `GCTRL_GetUseAltiVec` TRUE on an emulated Pegasos II with a G4, both with 54.248. Hyperion's statement: announcement of the Final Edition, see References.
+[^fsldma]: `fsldmares.doc`; strings of graphics.library 54.226 and 54.248; resource lists of the emulated X5000 (absent with FE Update 1, present in the kernel of FE Update 2). 54.256 has a resident "GFX FSL DMA" and the messages "gfx FSL DMA enabled" and "not available"; limits and kernel version read in its code. The announcement of Update 3 speaks only of "DMA operation on supported hardware" in the new kernels.
+[^gart]: Strings in RadeonHD.chip 2.22 and 3.7 and RadeonRX.chip 2.11.
+[^example]: Run with graphics.library 54.226 and ATIRadeon.chip 53.29.
+[^fast]: Our conclusion from the table "Which Call Went Where" and from the uncached aperture.
+[^waitblit]: Disassembly of `WaitBlit` in graphics.library 54.226 and 54.248; the flag was read on the running system. The demand is in `graphics.doc/FreeBitMap`.
+[^freebitmap]: Disassembly of graphics.library 54.248, `FreeBitMap` at 0x01035644; the driver function is at `BoardInfo` +354. That a lock is a safe substitute is our conclusion from its documented waiting.

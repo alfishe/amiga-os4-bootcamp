@@ -1,15 +1,14 @@
 [← Home](../README.md) · [3D Graphics](README.md)
 
-# Nova Shaders and Resources — From GLSL to a Textured Quad
+# Nova Shaders and Resources
 
-> **Type**: guide
+<!-- type: guide -->
+
 > **Applies to**: AmigaOS 4.1 FE; Warp3DNova.library 1.68 and later; Radeon Southern Islands and Polaris
 
-## Overview
+Before Warp3D Nova draws a single textured triangle, it wants a shader pipeline, vertices in a vertex buffer object (VBO), constants in a data buffer object (DBO), a texture, a sampler for it, and a frame buffer to draw into. Miss one, or describe it in the wrong order, and you may get an error code from the draw call, or a black window and no error at all. Here they are built in the order in which you would write the code, for one example: a textured, tinted quad.
 
-A draw call in Warp3D Nova needs six things: a shader pipeline, vertices in a vertex buffer object (VBO), constants in a data buffer object (DBO), a texture with a sampler, and a frame buffer to draw into. This guide builds each of them in the order in which you would write the code, with one consistent example: a textured, tinted quad.
-
-Nova is part of A-EON's [Enhancer Software](../16_updates/enhancer_software.md), not of AmigaOS. You need a context and a bound frame buffer first. Both are made in [Warp3D Nova](warp3d_nova.md), together with the rules for `Submit()` and `WaitDone()`; this guide does not repeat them.
+You need a context and a bound frame buffer first. Both are made in [Warp3D Nova](warp3d_nova.md), which also has the rules for `Submit()` and `WaitDone()`. Nova itself is part of A-EON's [Enhancer Software](../16_updates/enhancer_software.md), not of AmigaOS.
 
 ```mermaid
 graph LR
@@ -26,16 +25,13 @@ graph LR
 ```
 
 > [!IMPORTANT]
-> The shaders in this article were compiled and disassembled on a development host, and the C code was compiled without warnings against the Nova headers. Nothing was rendered: the emulated machine used for this knowledge base has no card that Nova supports. Statements about run-time behavior come from the documentation and are tagged.
+> The code compiles, but nothing here was rendered, because no card that Nova supports was available. What happens at run time is taken from the documentation.[^status]
 
 ---
 
 ## Step 1: Write the Shaders
 
-Nova takes SPIR-V, an intermediate binary format. You normally write GLSL (OpenGL Shading Language) and compile it during your build. Two rules make life easy:
-
-- Use `#version 310 es` (or 430 and later) so that you can write `layout(location = n)` on uniforms.
-- **Give every input, output and uniform a location, and every sampler a binding.** These numbers are the contract between the shader and your C code.
+Nova takes SPIR-V, an intermediate binary format. You normally write GLSL (OpenGL Shading Language) and compile it during your build. Use `#version 310 es` (or 430 and later), so that you can write `layout(location = n)` on uniforms, and then **give every input, output and uniform a location, and every sampler a binding.** These numbers are the contract between the shader and your C code.
 
 The vertex shader `tex.vert`:
 
@@ -75,9 +71,9 @@ void main() {
 }
 ```
 
-Why numbers instead of names? The GLSL compiler writes variables without a location in the order in which the code **uses** them, not in the order of declaration [AutoDoc Warp3DNova.doc]. This was confirmed with a small test: a vertex shader that declares `first` before `second` but reads `second` first produced a SPIR-V file with `second` in front. A C structure that mirrors the declarations would then put the wrong bytes into each variable.
+Why numbers instead of names? The GLSL compiler writes variables without a location in the order in which the code **uses** them, not in the order of declaration. A vertex shader that declares `first` before `second` but reads `second` first produces a SPIR-V file with `second` in front. A C structure that mirrors the declarations would then put the wrong bytes into each variable.[^order]
 
-If you must use shaders without locations, ask for the position by name with `ShaderGetOffset()`. It returns a byte offset for uniforms, an index for everything else, and `(uint32)~0` for failure [AutoDoc Warp3DNova.doc/ShaderGetOffset].
+If you must use shaders without locations, ask for the position by name with `ShaderGetOffset()`. It returns a byte offset for uniforms, an index for everything else, and `(uint32)~0` for failure.
 
 ### Compile to SPIR-V
 
@@ -89,9 +85,9 @@ glslangValidator -G -o tex.frag.spv tex.frag
 `-G` selects SPIR-V for OpenGL semantics; `-V` would produce the Vulkan variant, which numbers resources differently. The file extension tells the tool the shader stage. The Nova developer package contains a PowerPC build of the tool; any current host version works, too, since SPIR-V files are the same everywhere.
 
 > [!WARNING]
-> **A current glslangValidator rejects the shaders of the Nova examples.** Version 16.7.0 was tried. The desktop shaders with `#version 130` and `#version 140` fail with "Desktop shaders for OpenGL SPIR-V require version 330 or higher", and `texturecube.vert` fails because its outputs have no location. The tool from the Nova package is older and more tolerant. Either use that one, or add locations as above. The option `--aml` assigns locations automatically, but then you are back to asking for each offset.
+> **A current glslangValidator rejects the shaders of the Nova examples.** With version 16.7.0, the desktop shaders with `#version 130` and `#version 140` fail with "Desktop shaders for OpenGL SPIR-V require version 330 or higher", and `texturecube.vert` fails because its outputs have no location. The tool from the Nova package is older and more tolerant. Either use that one, or add locations as above. The option `--aml` assigns locations automatically, but then you are back to asking for each offset.
 
-A second caution: the driver implements a **subset** of SPIR-V, and newer compilers can emit instructions that older drivers do not know. `OpSelect` was added in 1.48 for exactly this reason [AutoDoc Warp3D Nova Readme]. Test each shader with the oldest Nova version you support.
+The driver implements only a **subset** of SPIR-V, and newer compilers can emit instructions that older drivers do not know. `OpSelect` was added in 1.48 for exactly this reason. Test each shader with the oldest Nova version you support.[^spirv]
 
 ---
 
@@ -101,7 +97,7 @@ A second caution: the driver implements a **subset** of SPIR-V, and newer compil
 
 A **pipeline** joins one vertex and one fragment shader. The outputs of the first must match the inputs of the second by location; a mismatch gives `W3DNEC_SHADERSINCOMPATIBLE`.
 
-Ask for the log always, not only after a failure. `W3DNTag_Log` returns a string or NULL, it can be filled even on success, and you must free it with `DestroyShaderLog()`. `W3DNTag_LogLevel` sets the detail; `W3DNLL_DISASSEMBLY` shows the generated GPU code if the driver supports it [AutoDoc Warp3DNova.doc/CompileShader]. The Autodoc spells the tag `W3DNTag_logLevel`; the header has the capital L.
+Ask for the log always, not only after a failure. `W3DNTag_Log` returns a string or NULL, it can be filled even on success, and you must free it with `DestroyShaderLog()`. `W3DNTag_LogLevel` sets the detail; `W3DNLL_DISASSEMBLY` shows the generated GPU code if the driver supports it. The autodoc spells the tag `W3DNTag_logLevel`; the header has the capital L.[^compile]
 
 ---
 
@@ -113,17 +109,17 @@ The example needs 104 bytes: four vertices of 20 bytes, then six 32-bit indices.
 
 <img src="assets/nova_vbo_layout.svg" width="980" alt="104 bytes of a vertex buffer: four vertices with x, y, z, u, v, then six indices; array 0 takes x, y, z with stride 20, array 1 takes u, v from offset 12 with stride 20, array 2 takes the indices from offset 80">
 
-*Computed from `struct vertex` and `make_geometry()` in the [complete unit](#the-complete-unit).*
+*Two arrays interleaved in the vertices, the third behind them. The numbers come from `struct vertex` and `make_geometry()` in the [complete unit](#the-complete-unit).*
 
 `BindVertexAttribArray(rso, 0, vbo, 0)` connects array 0 to shader location 0, and `BindVertexAttribArray(rso, 1, vbo, 1)` array 1 to location 1. Array 2 is not bound; it is an argument of `DrawElements()`.
 
-**Order matters: `VBOSetArray()` before `VBOLock()`.** The CPU is big-endian and the GPU little-endian. The driver swaps the data when you unlock, and it takes the element size from the array description [AutoDoc Warp3DNova.doc/VBOLock]. If you describe the layout afterwards, the driver cannot know how to swap.
+**Order matters: `VBOSetArray()` before `VBOLock()`.** The CPU is big-endian and the GPU little-endian. The driver swaps the data when you unlock, and it takes the element size from the array description. If you describe the layout afterwards, the driver cannot know how to swap.
 
-This also explains a limit of older drivers: up to 1.58, arrays with elements of different size (8, 16 and 32 bits) cannot share a VBO [AutoDoc Warp3D Nova Readme, known limitations of 1.58]. Version 1.59 removed the limit, and corrections of it followed until 1.64 [AutoDoc Warp3D Nova Readme for 54.16]. The example uses 32-bit indices next to float vertices, which works with every version. For 16-bit indices, create a second VBO if older drivers matter.
+This also explains a limit of older drivers: up to 1.58, arrays with elements of different size (8, 16 and 32 bits) cannot share a VBO. Version 1.59 removed the limit, and corrections of it followed until 1.64. The example uses 32-bit indices next to float vertices, which works with every version. For 16-bit indices, create a second VBO if older drivers matter.
 
-`VBOLock(&err, vbo, readOffset, readSize)` returns a `W3DN_BufferLock`. The two numbers name the part you want to **read**. Pass 0 and 0 when you overwrite the data: the driver then skips a slow copy from video memory. The buffer pointer always points to the start of the VBO, whatever offset you give, and it is valid only until the unlock.
+`VBOLock(&err, vbo, readOffset, readSize)` returns a `W3DN_BufferLock`. The two numbers name the part you want to **read**. Pass 0 and 0 when you overwrite the data: the driver then skips a slow copy from video memory. The buffer pointer always points to the start of the VBO, whatever offset you give, and it is valid only until the unlock. `BufferUnlock(lock, writeOffset, writeSize)` names the part you **wrote**, and only that part is guaranteed to reach the GPU.[^vbo]
 
-`BufferUnlock(lock, writeOffset, writeSize)` names the part you **wrote**. Only that part is guaranteed to reach the GPU.
+The usage hint tells the driver how often the contents change:
 
 | Usage hint | Meaning |
 |---|---|
@@ -136,19 +132,18 @@ This also explains a limit of older drivers: up to 1.58, arrays with elements of
 
 ## Step 4: Constants in a Data Buffer
 
-Uniforms are not set one by one. They live in a block of memory, and **the block looks like a C structure** with the fields in the order of their locations [AutoDoc Warp3DNova.doc]. For `tex.vert` this is:
+Uniforms are not set one by one. They live in a block of memory, and **the block looks like a C structure** with the fields in the order of their locations. For `tex.vert` this is:
 
 ```c fragment
 /* taken from the complete unit below */
 struct uniforms { float mvp[16]; float tint[4]; };   /* mirrors tex.vert */
 ```
 
-The rest follows the pattern of the VBO: create with `CreateDataBufferObjectTags()`, describe with `DBOSetBufferTags()`, then lock, write, unlock, and bind with `BindShaderDataBuffer()` for the vertex or the fragment stage. One DBO can hold several buffers, for example one for each stage, at offsets that you choose.
+The rest follows the pattern of the VBO: create with `CreateDataBufferObjectTags()`, describe with `DBOSetBufferTags()`, then lock, write, unlock, and bind with `BindShaderDataBuffer()` for the vertex or the fragment stage. One DBO can hold several buffers, for example one for each stage, at offsets that you choose. Use 32-bit types only, no `bool`.
 
-- Use 32-bit types only, no `bool` [AutoDoc Warp3D Nova Readme].
-- GLSL matrices are stored by columns: element `[12]` to `[14]` of `mvp` is the translation. Transposing by accident is the usual reason for a distorted picture.
-- Compare `ShaderGetTotalStorage()` with the size of your structure at start-up. This finds a structure that has not been updated after a shader change.
-- Do not leave gaps in the locations. The documentation says that locations set the **order** of the variables, not their byte offsets, and it does not say what happens to a variable that the shader never uses. glslangValidator 16.7.0 keeps an unused uniform in the file. If in doubt, compare `ShaderGetOffset()` with `offsetof()` for each field.
+Two mistakes are common here. GLSL matrices are stored by columns, so element `[12]` to `[14]` of `mvp` is the translation; transposing by accident is the usual reason for a distorted picture. And a structure is easily forgotten after a shader change. Compare `ShaderGetTotalStorage()` with its size at start-up to find that.
+
+Do not leave gaps in the locations. The documentation says that locations set the **order** of the variables, not their byte offsets, and it does not say what happens to a variable that the shader never uses. glslangValidator 16.7.0 keeps an unused uniform in the file. If in doubt, compare `ShaderGetOffset()` with `offsetof()` for each field.[^dbo]
 
 ---
 
@@ -156,7 +151,7 @@ The rest follows the pattern of the VBO: create with `CreateDataBufferObjectTags
 
 Nova separates the **image** (texture) from the **way it is read** (sampler). One texture can be read filtered and unfiltered in the same shader.
 
-**Format.** The type of a texture is the pair of pixel format and element format, for example `W3DNPF_RGBA` with `W3DNEF_UINT8`. Bytes are in the order R, G, B, A **in memory**, on every machine [AutoDoc Warp3DNova.doc/CreateTexture]. AmigaOS bitmaps are usually ARGB. There is no ARGB pixel format; instead you rotate the channels when the shader reads them:
+**Format.** The type of a texture is the pair of pixel format and element format, for example `W3DNPF_RGBA` with `W3DNEF_UINT8`. Bytes are in the order R, G, B, A **in memory**, on every machine. AmigaOS bitmaps are usually ARGB, and there is no ARGB pixel format. Instead you rotate the channels when the shader reads them:
 
 | Byte in memory | Contains | Format calls it | So set |
 |---|---|---|---|
@@ -165,13 +160,13 @@ Nova separates the **image** (texture) from the **way it is read** (sampler). On
 | 2 | green | blue | `SWIZZLE_G` = `W3DN_SWIZZLE_BLUE` |
 | 3 | blue | alpha | `SWIZZLE_B` = `W3DN_SWIZZLE_ALPHA` |
 
-Not every combination works on every GPU. RGB with 8 bits per channel is not supported by Southern Islands [AutoDoc OpenGLES2.doc]. Query with `W3DN_GetTexFmtInfo()`.
+Not every combination works on every GPU. RGB with 8 bits per channel is not supported by Southern Islands. Query with `W3DN_GetTexFmtInfo()`.
 
-**Mipmaps.** Create the texture with `mipmapped` set to TRUE, upload level 0, and call `TexGenMipMaps(tex, 0, 1000)`; a large last level means "down to the smallest". The feature is `W3DN_Q_MIPMAPGENERATION`. Since 1.58, floating-point textures cannot be mipmapped [AutoDoc Warp3D Nova Readme].
+**Mipmaps.** Create the texture with `mipmapped` set to TRUE, upload level 0, and call `TexGenMipMaps(tex, 0, 1000)`; a large last level means "down to the smallest". The feature is `W3DN_Q_MIPMAPGENERATION`. Since 1.58, floating-point textures cannot be mipmapped.
 
 **Sampler defaults** are nearest filtering and repeat. A NULL texture reads as plain white, which is handy: the same shader draws untextured objects. A mipmap filter such as `W3DN_LINEAR_MIPMAP_LINEAR` needs a mipmapped texture.
 
-**Bitmaps as textures.** `BindBitMapAsTexture()` reads an ordinary bitmap without a copy, if `W3DN_Q_BITMAPASTEXTURE` is supported. The bitmap must be in video memory of the same card, and you must unbind it before you free it.
+**Bitmaps as textures.** `BindBitMapAsTexture()` reads an ordinary bitmap without a copy, if `W3DN_Q_BITMAPASTEXTURE` is supported. The bitmap must be in video memory of the same card, and you must unbind it before you free it.[^tex]
 
 ---
 
@@ -377,9 +372,9 @@ void quad_destroy(W3DN_Context *ctx, struct quad *q)
 
 `quad_create()` may leave a half-built object behind; `quad_destroy()` accepts that, since every pointer starts as NULL. `Destroy()` on the context would also free everything, but explicit release keeps a long-running program from growing.
 
-**The unit has one DBO, so it allows one quad for each submission.** A second `quad_draw()` before `Submit()` would overwrite the constants of the first, because the draw is only queued; a call in the next frame without a wait would overwrite data that the GPU may still read. For several objects or for parallel frames, create one DBO for each, or one DBO with several buffers, and rotate them. The Autodoc recommends two or three copies for data that changes often [AutoDoc Warp3DNova.doc/BindShaderDataBuffer].
+**The unit has one DBO, so it allows one quad for each submission.** A second `quad_draw()` before `Submit()` would overwrite the constants of the first, because the draw is only queued; a call in the next frame without a wait would overwrite data that the GPU may still read. For several objects or for parallel frames, create one DBO for each, or one DBO with several buffers, and rotate them. The autodoc recommends two or three copies for data that changes often.
 
-The attribute numbers do double duty here: array 0 in the VBO feeds location 0, array 1 feeds location 1. They are different number spaces, and `BindVertexAttribArray(rso, attribute, vbo, array)` connects them. The SDK's own HelloTriangle had both swapped until version 1.33 [AutoDoc Warp3D Nova Readme].
+The attribute numbers do double duty here: array 0 in the VBO feeds location 0, array 1 feeds location 1. They are different number spaces, and `BindVertexAttribArray(rso, attribute, vbo, array)` connects them. If you mix them up, you are in good company: the SDK's own HelloTriangle had both swapped until version 1.33.[^unit]
 
 ---
 
@@ -424,13 +419,11 @@ flowchart LR
     D2 --> B["bitmap"]
 ```
 
-The texture is the output of the first pass and an input of the second. A separate RSO for each pass keeps the two sets of state apart, so nothing has to be restored. The RenderToTex example of the SDK does it with one RSO and rebinds the frame buffer twice for each frame; both are valid.
+The texture is the output of the first pass and an input of the second. A separate RSO (render state object) for each pass keeps the two sets of state apart, so nothing has to be restored. The RenderToTex example of the SDK does it with one RSO and rebinds the frame buffer twice for each frame; both are valid.
 
-Rules for the target:
+Never read a texture while it is the render target. Bind something else to its unit first. All attachments should have the same size; otherwise the smallest one limits the drawing.
 
-- Never read a texture while it is the render target. Bind something else to its unit first.
-- All attachments should have the same size; otherwise the smallest one limits the drawing [AutoDoc Warp3DNova.doc/FBBindBuffer].
-- For a depth texture, create it with `W3DNPF_DEPTH` (needs `W3DN_Q_DEPTHTEXTURE`) and attach it with `W3DNTag_Texture`. The buffer from `W3DNTag_AllocDepthStencil` is private and cannot be read.
+If you want to read the depth values, create a texture with `W3DNPF_DEPTH` (needs `W3DN_Q_DEPTHTEXTURE`) and attach it with `W3DNTag_Texture`. The buffer from `W3DNTag_AllocDepthStencil` is private and cannot be read.[^rtt]
 
 ---
 
@@ -450,9 +443,7 @@ Rules for the target:
 
 ## Pitfalls
 
-### 1. Describing the layout after writing the data
-
-Wrong:
+### 1. Describing the Layout After Writing the Data
 
 ```c fragment
 /* the driver cannot know what to swap */
@@ -462,25 +453,27 @@ ctx->BufferUnlock(lock, 0, size);
 ctx->VBOSetArray(vbo, 0, W3DNEF_FLOAT, FALSE, 3, stride, 0, count);
 ```
 
-Why: byte swapping happens while the data is transferred. Right: `VBOSetArray()` and `DBOSetBufferTags()` first, then lock and write.
+**Why it fails**: byte swapping happens while the data is transferred.
 
-### 2. Packed byte colors in the vertex array
+**Right**: `VBOSetArray()` and `DBOSetBufferTags()` first, then lock and write.
 
-OpenGL programs like to store a vertex color as four bytes next to float positions. Up to Nova 1.58, that breaks the rule about equal element sizes within one VBO. It may not work even in a VBO of its own: the author of ogles2.library noted in August 2018 that Nova did not support vertex attributes with unsigned byte elements, and added a conversion [AutoDoc OpenGLES2.doc]. Whether later versions do is not documented in the files available here. Use four floats.
+### 2. Packed Byte Colors in the Vertex Array
 
-### 3. Assuming zNear equal to zFar is an error, or that it is fine
+OpenGL programs like to store a vertex color as four bytes next to float positions. Up to Nova 1.58, that breaks the rule about equal element sizes within one VBO. It may not work even in a VBO of its own: the author of ogles2.library noted in August 2018 that Nova did not support vertex attributes with unsigned byte elements, and added a conversion. The readme does not say whether later versions do. Use four floats.
 
-The Autodoc of `SetViewport()` calls equal values illegal. The change log says that W3DN_SI accepts them since 1.49, because Quake III uses them. Avoid them in new code, and do not depend on the rejection.
+### 3. Setting zNear Equal to zFar
 
-### 4. Destroying objects that are still in use
+The autodoc of `SetViewport()` calls equal values illegal. The change log says that W3DN_SI accepts them since 1.49, because Quake III uses them. Avoid them in new code, and do not depend on the rejection.
 
-`DestroyTexture()` right after `Submit()` can free memory that the GPU is about to read. The Autodoc makes it your responsibility that the texture is no longer in use [AutoDoc Warp3DNova.doc/DestroyTexture]. The change log says that W3DN_SI got safety code in 1.28, so that destroying items still in the pipeline does not crash [AutoDoc Warp3D Nova Readme]; it promises nothing about the picture or about other drivers. Wait for the last submit ID, unbind, then destroy.
+### 4. Destroying Objects That Are Still in Use
 
-### 5. Ignoring the row length when uploading
+`DestroyTexture()` right after `Submit()` can free memory that the GPU is about to read. The autodoc makes it your responsibility that the texture is no longer in use. The change log says that W3DN_SI got safety code in 1.28, so that destroying items still in the pipeline does not crash; it promises nothing about the picture or about other drivers. Wait for the last submit ID, unbind, then destroy.[^pitfalls]
+
+### 5. Ignoring the Row Length When Uploading
 
 `TexUpdateImage()` takes the bytes in one source row. Image loaders and bitmaps often pad rows. Passing `width * 4` for a padded image gives a sheared picture.
 
-### 6. Loading shaders from a plain task
+### 6. Loading Shaders From a Plain Task
 
 `W3DNTag_FileName` works only in a DOS process. A rendering task made with exec functions must receive the SPIR-V data in memory and use `W3DNTag_DataBuffer`.
 
@@ -491,11 +484,22 @@ The Autodoc of `SetViewport()` calls equal values illegal. The change log says t
 - Warp3D Nova SDK: `Warp3DNova/Context.h`, `Warp3DNova/Warp3DNova.h`; Autodoc `Warp3DNova.doc`; examples TextureCube, RenderToTex, DepthCube, BitMapCube, ShaderInfo
 - `Readme` of Warp3D Nova 1.58 and 54.16: known limitations and change log
 - `OpenGLES2.doc`: notes on texture formats of Southern Islands
-- [glslang, Khronos reference compiler](https://github.com/KhronosGroup/glslang) [Web]
-- [OpenGL ES Shading Language 3.10](https://registry.khronos.org/OpenGL/specs/es/3.1/GLSL_ES_Specification_3.10.pdf): layout qualifiers [Web]
+- [glslang, Khronos reference compiler](https://github.com/KhronosGroup/glslang)
+- [OpenGL ES Shading Language 3.10](https://registry.khronos.org/OpenGL/specs/es/3.1/GLSL_ES_Specification_3.10.pdf): layout qualifiers
 
 ## See Also
 
 - [Warp3D Nova](warp3d_nova.md): contexts, render states, submission, errors
 - [OpenGL ES 2](opengl_es2.md): the same work with GLSL at run time
 - [3D Graphics Overview](3d_overview.md): which cards can run this
+
+[^status]: The shaders were compiled and disassembled on a development host, the C code was compiled without warnings against the Nova headers.
+[^order]: Stated in `Warp3DNova.doc` and confirmed by compiling such a shader. `ShaderGetOffset()` has its own entry there.
+[^spirv]: Known limitations and change log in the Warp3D Nova readme. The error messages come from our own attempt.
+[^compile]: `Warp3DNova.doc/CompileShader`, compared with `Warp3DNova/Warp3DNova.h`.
+[^vbo]: `Warp3DNova.doc/VBOLock`. Mixed element sizes: known limitations of 1.58 and change log for 54.16, both in the readme.
+[^dbo]: `Warp3DNova.doc`; the restriction to 32-bit types is in the readme, the unused uniform was tried with the compiler.
+[^tex]: `Warp3DNova.doc/CreateTexture` for the byte order; `OpenGLES2.doc` for RGB on Southern Islands; the readme for floating-point textures.
+[^unit]: `Warp3DNova.doc/BindShaderDataBuffer` for the copies, change log in the readme for HelloTriangle.
+[^rtt]: `Warp3DNova.doc/FBBindBuffer` for the sizes of the attachments.
+[^pitfalls]: Byte colors: `OpenGLES2.doc`. Equal depth values: `Warp3DNova.doc/SetViewport` and the readme. Destroying: `Warp3DNova.doc/DestroyTexture` and the readme.

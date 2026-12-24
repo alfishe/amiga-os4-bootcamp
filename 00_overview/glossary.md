@@ -1,13 +1,14 @@
 [← Home](../README.md) · [Overview](README.md)
 
-# Glossary — Terms and Abbreviations
+# Glossary — Terms, Abbreviations and False Friends
 
-> **Type**: reference
-> **Applies to**: AmigaOS 4.0 to 4.1 Final Edition; numbers from emulated machines, named where they differ
+<!-- type: reference -->
 
-## Overview
+> **Applies to**: AmigaOS 4.0 to 4.1 Final Edition
 
-This page defines the terms that the articles of this knowledge base use without explaining them each time, in alphabetical order. A definition here is a short form: the linked article has the mechanism and the evidence, and only facts that go beyond a definition carry a tag of their own. Words with a different meaning on AmigaOS 3.x or on Linux are collected in [False Friends](#false-friends).
+Some words of AmigaOS 4 mislead you precisely because you know them. A shared object is not shared: each program gets a copy of its own. Private memory is not protected from anybody. A Kickstart ROM is a drawer full of files. Words like these, which mean something else on AmigaOS 3.x or on Linux, stand together under [False Friends](#false-friends), and it pays to read that table once from top to bottom.
+
+The rest is for looking up: the terms that the articles use without explaining them each time, in alphabetical order. The definitions are short, and the linked article has the mechanism and the sources.
 
 ## A to C
 
@@ -49,7 +50,7 @@ This page defines the terms that the articles of this knowledge base use without
 | **DSI** | Data Storage Interrupt: the exception after an access to an address that is not mapped or not allowed | [Crash Logs](../13_diagnostics/crash_logs.md) |
 | **EA** | Effective address: the address that a program uses, before translation by the MMU | [PCI Express](../01_hardware/pcie.md#the-three-address-spaces) |
 | **e5500** | Processor core of the X5000, 64-bit by design, used in 32-bit mode | [PowerPC](../01_hardware/powerpc_for_os4.md) |
-| **E-clock** | Clock behind `ReadEClock()`. About 0.7 MHz on a 68k Amiga. On OS 4 the time base: 25 MHz on the X5000, 33.3 MHz on the Pegasos II, 1150 MHz on the Sam460ex, all emulated `[Live]` | [timer.device](../09_devices/timer_device.md) |
+| **E-clock** | Clock behind `ReadEClock()`. About 0.7 MHz on a 68k Amiga. On OS 4 the time base: 25 MHz on the X5000, 33.3 MHz on the Pegasos II, 1150 MHz on the Sam460ex, all emulated[^clock] | [timer.device](../09_devices/timer_device.md) |
 | **EmuTrap** | The stub through which emulated 68k code enters a native function | [Petunia](../04_executables/petunia_68k.md#from-68k-to-native-the-emutrap) |
 | **Endpoint** | Address inside a USB device that data goes to | [USB Stack](../09_devices/usb_stack.md) |
 | **Enhancer Software** | Separately sold package of A-EON Technology, not a part of AmigaOS. Contains RadeonHD.chip, RadeonRX.chip, Warp3D Nova and ogles2.library, and replaces commands, classes and datatypes of the system | [Enhancer Software](../16_updates/enhancer_software.md) |
@@ -83,7 +84,7 @@ This page defines the terms that the articles of this knowledge base use without
 | **Item pool** | Allocator for many objects of one size | [Memory](../03_exec/memory.md#pools) |
 | **Kernel debug output** | Text of kernel and drivers, sent to the serial port or a memory buffer | [Kernel Debug Output](../13_diagnostics/kernel_debug_output.md) |
 | **Kicklayout** | Text file that lists the Kickstart modules to load | [Kicklayout and Loader](../02_boot/kicklayout_and_loader.md#the-kicklayout-file) |
-| **Kickstart** | The kernel and the modules that the loader brings into memory. On OS 4 files on the disk, not a ROM | [Boot Overview](../02_boot/boot_overview.md) |
+| **Kickstart** | The kernel and the modules that the loader brings into memory. On OS 4 files on the disk, not a ROM | [From Power-On to Workbench](../02_boot/boot_overview.md) |
 
 ## L to P
 
@@ -92,7 +93,7 @@ This page defines the terms that the articles of this knowledge base use without
 | **`-lauto`** | Linker option that opens the usual libraries and interfaces at program start; for programs, not for libraries | [For 3.x Programmers](os4_for_3x_programmers.md#step-1-get-it-to-compile) |
 | **Loader** | `Kickstart/loader`: relocates the modules and starts the kernel | [Kicklayout and Loader](../02_boot/kicklayout_and_loader.md#what-the-loader-does) |
 | **LVO** | Library vector offset: the negative offset of a function in a 68k library. Native code does not use it | [Libraries and Interfaces](../03_exec/libraries_and_interfaces.md) |
-| **`MEMF_SHARED`, `MEMF_PRIVATE`, `MEMF_EXECUTABLE`** | The three memory types of `AllocVecTags()` | [Memory](../03_exec/memory.md#the-three-types) |
+| **`MEMF_SHARED`, `MEMF_PRIVATE`, `MEMF_EXECUTABLE`** | The three memory types of `AllocVecTags()` | [Memory](../03_exec/memory.md#three-types-two-heaps) |
 | **MiniGL** | OpenGL 1.x subset on top of Warp3D | [MiniGL](../07_3d/minigl.md) |
 | **Mounter** | `mounter.library`: reads partition tables and creates the DOS devices | [Disks and Partitions](../09_devices/disks_and_partitions.md) |
 | **MPIC** | Interrupt controller in the P5020 | [Interrupts and Timers](../01_hardware/interrupts_and_timers.md) |
@@ -110,7 +111,7 @@ This page defines the terms that the articles of this knowledge base use without
 | **Petunia** | The translating 68k emulator; a second one interprets | [Petunia](../04_executables/petunia_68k.md#two-emulators) |
 | **PEX1, PEX2** | The two PCI Express controllers of the X5000 in use | [PCI Express](../01_hardware/pcie.md) |
 | **Picasso96, P96** | Graphics system for cards on 3.x, and the origin of the OS 4 driver model. Its API is deprecated for new code | [Graphics Evolution](../06_graphics/graphics_evolution.md) |
-| **PID** | Process identifier, a number that stays valid as a question when the process has gone | [Processes](../05_dos/processes.md) |
+| **PID** | Process identifier; unlike a pointer, it is safe to ask about after the process has ended | [Processes](../05_dos/processes.md) |
 | **Planar** | One bit per pixel in each of several bitplanes | [Graphics Evolution](../06_graphics/graphics_evolution.md) |
 | **Process** | Task with DOS context: current directory, streams, `IoErr()` | [Processes](../05_dos/processes.md#task-process-shell-process) |
 
@@ -118,7 +119,7 @@ This page defines the terms that the articles of this knowledge base use without
 
 | Term | Meaning | More |
 |---|---|---|
-| **Quantum** | Time after which a task of equal priority gets its turn: 50 ms on the X5000, the Pegasos II and Classic, 29 ms on the emulated Sam460ex `[Live]` | [Tasks and Scheduling](../03_exec/tasks_and_scheduling.md#the-quantum-is-50-ms) |
+| **Quantum** | Time after which a task of equal priority gets its turn: 50 ms on the X5000, the Pegasos II and Classic, 29 ms on the emulated Sam460ex[^clock] | [Tasks and Scheduling](../03_exec/tasks_and_scheduling.md#the-quantum-is-50-ms) |
 | **Quick I/O** | Device operation done inside the call, without a message | [Device Model](../09_devices/device_model.md) |
 | **RadeonHD, RadeonRX, ATIRadeon** | Chip drivers for three generations of Radeon cards | [Graphics Drivers](../06_graphics/graphics_drivers.md#chip-drivers) |
 | **RastPort** | Drawing state: bitmap, layer, pens, font, mode | [Bitmaps and RastPorts](../06_graphics/bitmaps_and_rastports.md#two-objects) |
@@ -164,13 +165,15 @@ This page defines the terms that the articles of this knowledge base use without
 
 ## False Friends
 
+If you come from Linux, start with *library*, *shared object* and *shared memory*; if you come from 3.x, with *Kickstart ROM* and *chip memory*. *Nova* is in the list because its name suggests an upgrade of Warp3D, and it is a different interface.
+
 | Word | Elsewhere | On AmigaOS 4 |
 |---|---|---|
 | **Kickstart ROM** | A chip (classic Amiga) | Files in `SYS:Kickstart` |
 | **Library** | Code linked by name (Linux) | A module opened at run time, one copy for all programs, with interfaces |
 | **Shared object** | One copy of code for all (Linux) | A copy for each program |
 | **Shared memory** | Must be requested and mapped (Linux) | The normal case: all tasks use one address space |
-| **Private memory** | Protected from others (Linux) | A statement of intent; exec 53.89 does not enforce it, see [Memory](../03_exec/memory.md#why-private-memory-is-not-private) `[Live]` |
+| **Private memory** | Protected from others (Linux) | A statement of intent; the kernel does not enforce it, see [Memory](../03_exec/memory.md#why-private-memory-is-not-private)[^private] |
 | **Chip memory** | Memory of the custom chips (3.x) | Real memory on a Classic Amiga; elsewhere accepted as a flag without a meaning |
 | **Interface** | Network interface; abstract type | The function table of a library. Also a group of endpoints in USB, and a network interface in Roadshow |
 | **Handler** | A signal or interrupt function | First of all a DOS process or its code; interrupt functions are called servers |
@@ -178,27 +181,17 @@ This page defines the terms that the articles of this knowledge base use without
 | **Device** | A file in `/dev` | An exec module that takes IORequests, or a DOS name with a colon. `ahi.device` is the first, `DH0:` the second |
 | **Nova** | – | Warp3D Nova shares only the name with Warp3D |
 
-## Evidence Tags
-
-| Tag | Read it as |
-|---|---|
-| `[SDK]` | In a header or example of the SDK |
-| `[AutoDoc]` | In the function documentation of the SDK |
-| `[Live]` | Measured in a running system |
-| `[RE]` | Read from disassembly or a binary |
-| `[Manual]` | In a processor manual or data sheet of the manufacturer |
-| `[Web]` | From a published page, linked in the references |
-| `[Inferred]` | A conclusion; the reasoning is in the text |
-
-What each kind of source can and cannot prove is described in [Sources](../15_references/sources.md).
-
 ## References
 
-- The linked articles, which cite the sources of each statement
-- SDK 54.25: `exec/interfaces.h`, `exec/exectags.h`, `exec/resident.h`, `utility/tagitem.h`
+- The linked articles, which cite the sources of each statement; [Sources](../15_references/sources.md) says what each kind of source can prove
+- The headers of the SDK for the names of structures and constants[^sdk]
 
 ## See Also
 
 - [AmigaOS 4 for 3.x Programmers](os4_for_3x_programmers.md)
 - [Sources](../15_references/sources.md)
 - [Interface Catalog](../15_references/interface_catalog.md)
+
+[^clock]: Read on the emulated machines, for the time slice also on an emulated Classic Amiga; the linked articles have the measurements.
+[^private]: Read in the disassembly of exec 53.89. In 54.30 and 54.57 shared and private blocks still have the same access rights.
+[^sdk]: `exec/interfaces.h`, `exec/exectags.h`, `exec/resident.h` and `utility/tagitem.h` of SDK 54.25.

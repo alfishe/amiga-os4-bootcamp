@@ -1,25 +1,20 @@
 [← Home](../README.md) · [Networking](README.md)
 
-# bsdsocket.library — Sockets, Per-Process State and the Event Loop
+# bsdsocket.library — Your Sockets Belong to a Library Base
 
-> **Type**: concept
+<!-- type: concept -->
+
 > **Applies to**: AmigaOS 4.1 FE with bsdsocket.library 4.307 (Roadshow); other versions are marked
 
-## Overview
+A server written for Linux is ported in an afternoon. The accept loop works. Then each connection is moved into a worker process, as one would use a thread, and `recv()` in the worker fails with error 13, "Permission denied". The socket is fine. The worker used the library base of its parent, and on AmigaOS a socket descriptor belongs neither to the system nor to the program. It belongs to a *library base*, and the base belongs to one process.
 
-A server written for Linux is ported in an afternoon. The accept loop works. Then each connection is moved into a worker process, as one would use a thread, and every socket call in the worker fails with error 13, "Permission denied". The socket is fine. The worker used the library base of its parent, and on AmigaOS the socket descriptors do not belong to the system or to the program: they belong to a *library base*, and the base belongs to one process.
+No kernel here knows about sockets. bsdsocket.library is an ordinary shared library that contains a complete TCP/IP stack, and the base that `OpenLibrary()` returns is a private object with a descriptor table, an error number and signal masks. That explains most of what surprises a newcomer. A descriptor means nothing to dos.library, and another process needs a hand-over call to get it. Closing the library closes the sockets; *not* closing it leaves them open after the program has ended. And because a process can only sleep in one place, waiting for the network and waiting for Exec signals is a single call, `WaitSelect()`.
 
-That is the central idea of this library. There is no kernel that knows about sockets. bsdsocket.library is an ordinary shared library that contains a complete TCP/IP stack, and the base that `OpenLibrary()` returns is a private object with a descriptor table, an error number and signal masks. Everything unusual follows from this:
-
-- A descriptor means nothing to dos.library, and another process needs a hand-over call to get it.
-- Closing the library closes the sockets. *Not* closing it leaves them open after the program has ended.
-- Waiting for the network and waiting for Exec signals is one call, `WaitSelect()`, because a process can only sleep in one place.
-
-The stack on AmigaOS 4 is **Roadshow** by Olaf Barthel, derived from the 4.4BSD-Lite2 network code, with the programming interface of AmiTCP 4 plus extensions `[Web]` Roadshow documentation, `roadshow.doc` §1. It speaks IPv4 only: the autodoc lists `AF_INET` alone `[AutoDoc]` `bsdsocket.doc/-networking-`, and of the families 0 to 31 `socket()` accepted only `AF_INET` (2) for streams and datagrams `[Live]`. The one other family is `AF_ROUTE` (17), which takes only raw sockets and carries routing messages, not network traffic `[Live]` `[AutoDoc]` `bsdsocket.doc/-route-`.
+The stack on AmigaOS 4 is **Roadshow** by Olaf Barthel, derived from the 4.4BSD-Lite2 network code, with the programming interface of AmiTCP 4 plus extensions. It speaks IPv4 only. Besides `AF_INET` there is one other family, `AF_ROUTE` (17), which takes only raw sockets and carries routing messages, not network traffic.[^stack]
 
 ---
 
-## Architecture
+## Four Processes and a Private Base
 
 ```mermaid
 flowchart TB
@@ -38,18 +33,18 @@ flowchart TB
     ST -->|"queued I/O requests"| DR["SANA-II driver<br/>p50x0_eth.device"]
 ```
 
-A program can use both interfaces, but they do not share descriptors; what is known about the way through newlib.library is in [newlib Sockets](#newlib-sockets).
+A program can use both interfaces, but they do not share descriptors; what is known about the way through newlib.library is in [newlib Sockets](#newlib-hides-the-rule).
 
-The library is loaded from `LIBS:` when something opens it first. On the test system the first opener appears before the Workbench, and the network driver is loaded a little later by `AddNetInterface` in `S:Network-Startup` `[Live]`. The library starts four processes, all at priority 0 `[Live]`:
+The library is loaded from `LIBS:` when something opens it first. On an X5000 that happened before the Workbench appeared, and the network driver followed a little later, loaded by `AddNetInterface` in `S:Network-Startup`. The library starts four processes, all at priority 0. Their names tell most of what they do:[^processes]
 
-| Process | Task, judging by its name and the documentation |
+| Process | Task |
 |---|---|
-| `TCP/IP Control` | owns a public message port of the same name; the stack's own process `[Inferred]` |
-| `TCP/IP Configuration` | rereads files in `DEVS:Internet` when they change, runs DHCP `[Inferred]` |
+| `TCP/IP Control` | owns a public message port of the same name; apparently the stack's own process |
+| `TCP/IP Configuration` | probably rereads files in `DEVS:Internet` when they change, and runs DHCP |
 | `TCP/IP Superserver` | starts servers named in `DEVS:Internet/servers`, like `inetd` |
 | `TCP/IP Log` | shows and records log messages |
 
-`TCP:` is a DOS device added when the library starts. `TCP:host/port` opens a connection, `TCP:port` accepts one, and any program that can read a file can use it `[Web]` Roadshow documentation, `tcp-handler.doc`.
+`TCP:` is a DOS device added when the library starts. `TCP:host/port` opens a connection, `TCP:port` accepts one, and any program that can read a file can use it.
 
 Interfaces, drivers and the files in `DEVS:NetInterfaces` are the subject of [SANA-II Drivers](sana2_drivers.md).
 
@@ -57,9 +52,9 @@ Interfaces, drivers and the files in `DEVS:NetInterfaces` are the subject of [SA
 
 ## The Library Base Is the State
 
-### One Base per Process
+### One Base per Process, Not per Opener
 
-The autodoc says that every `OpenLibrary()` returns a base crafted for the opener `[AutoDoc]` `bsdsocket.doc/OpenLibrary`. Measured, the unit is the **process**, not the call `[Live]`:
+The autodoc says that every `OpenLibrary()` returns a base crafted for the opener. In fact the unit is the **process**, not the call:[^base]
 
 | Test | Result with 4.307 |
 |---|---|
@@ -69,13 +64,13 @@ The autodoc says that every `OpenLibrary()` returns a base crafted for the opene
 | `gethostbyname("localhost")` in the same way | works: the check is not in every function |
 | The same after `SBTC_CAN_SHARE_LIBRARY_BASES` was set to 1 | works |
 
-The private base is not the entry that a library list shows; that one is a public template `[Live]`. A base is small, below 500 bytes, unless the resolver is used `[AutoDoc]` `bsdsocket.doc/OpenLibrary`. Opening the library and getting the interface took 0.2 and 0.5 ms in two runs (emulated) `[Live]`. A plain Exec task must not use the library: the autodoc says that tasks are prevented from calling it, and that it may not even open. Not tested here.
+So if your process opens the library twice, treat it as one object. A link library or a plug-in in your process shares your descriptor numbers, your `errno` pointer and your break mask.
 
-A process that opens the library twice must therefore treat it as one object. A link library or a plug-in in your process shares your descriptor numbers, your `errno` pointer and your break mask.
+One base per worker is affordable. The autodoc calls reopening costly and advises to use it sparingly, but it also puts a base below 500 bytes unless the resolver is used, and under emulation opening one took less than a millisecond. A plain Exec task must not use the library: the autodoc says that tasks are prevented from calling it, and that it may not even open.
 
 ### What a Base Contains
 
-| State | Set or read with | Default in 4.307 `[Live]` |
+| State | Set or read with | Default in 4.307 |
 |---|---|---|
 | Descriptor table | `SBTC_DTABLESIZE` | 256 entries |
 | Error number | `Errno()`, or `SBTC_ERRNO` | — |
@@ -96,27 +91,27 @@ All of these go through one call, `SocketBaseTags()`. Each tag code is wrapped i
 
 The return value is 0, or the index of the first tag that failed. `SBTM_GETREF()` and `SBTM_SETVAL()` are the two forms used in practice.
 
-Other options with the same call change the **whole stack**: IP forwarding, time to live, UDP checksums, the answer to ping, the log file `[AutoDoc]` `bsdsocket.doc/SocketBaseTagList`. There is no protection; any program can set them.
+Be careful with the rest of the tag list. Other options of the same call change the **whole stack**: IP forwarding, time to live, UDP checksums, the answer to ping, the log file. There is no protection; any program can set them.[^tags]
 
 ### Is the Network Up?
 
-A successful `OpenLibrary()` proves nothing about a connection. Query `SBTC_SYSTEM_STATUS`. The configured test system returned 0x3D `[Live]`: interfaces (0x01), broadcast interfaces (0x04), resolver (0x08), routes (0x10) and default route (0x20), but no point-to-point interface (0x02). To learn about address changes, set `SBTC_SIG_ADDRESS_CHANGE_MASK`; the signal does not say what changed `[AutoDoc]`.
+A successful `OpenLibrary()` proves nothing about a connection. Query `SBTC_SYSTEM_STATUS`, which returns a set of bits. A configured system with Ethernet answers 0x3D: interfaces (0x01), broadcast interfaces (0x04), resolver (0x08), routes (0x10) and default route (0x20), but no point-to-point interface (0x02). To learn about address changes, set `SBTC_SIG_ADDRESS_CHANGE_MASK`; the signal does not say what changed.[^tags]
 
 ---
 
 ## Errors, Ctrl-C and Blocking Calls
 
-Functions return −1 and store a code. The codes are BSD numbers and match newlib's `errno.h` where they were compared: 9 `EBADF`, 24 `EMFILE`, 32 `EPIPE`, 35 `EWOULDBLOCK`, 36 `EINPROGRESS`, 61 `ECONNREFUSED` `[Live]` `[SDK]`. With `ISocket` they do **not** arrive in `errno` unless you link the variable. Read `Errno()` at once, or link:
+Functions return −1 and store a code. The codes are BSD numbers, the same as in newlib's `errno.h`: 9 `EBADF`, 24 `EMFILE`, 32 `EPIPE`, 35 `EWOULDBLOCK`, 36 `EINPROGRESS`, 61 `ECONNREFUSED`. With `ISocket` they do **not** arrive in `errno` unless you link the variable. Read `Errno()` at once, or link:
 
 ```c fragment
 ISocket->SocketBaseTags(SBTM_SETVAL(SBTC_ERRNOPTR(sizeof(errno))), &errno, TAG_END);
 ```
 
-There is no `SIGPIPE`. Writing to a connection that the peer has closed succeeded once, then returned −1 with `EPIPE` `[Live]`.
+There is no `SIGPIPE`. Writing to a connection that the peer has closed can succeed once, and then returns −1 with `EPIPE`.[^errors]
 
-A blocking call returns −1 with `EINTR` when the break signal arrives, and the signal **stays set** so that the program can see it. A `recv()` that waited for a datagram behaved this way `[Live]`. A call that does not have to wait ignores the signal `[AutoDoc]`; `socket()` with a pending Ctrl-C succeeded `[Live]`. If you want a different abort signal, for example one that a parent process sends, put it into `SBTC_BREAKMASK`.
+A blocking call returns −1 with `EINTR` when the break signal arrives, and the signal **stays set** so that the program can see it. A call that does not have to wait ignores the signal. If you want a different abort signal, for example one that a parent process sends, put it into `SBTC_BREAKMASK`.
 
-One trap belongs to the C library, not to the stack. newlib tests Ctrl-C in its output functions. The first version of a test program for this article left `WaitSelect()` correctly with `EINTR` and was ended by newlib at the next `printf()`, before it had closed the library `[Live]`. Call `signal(SIGINT, SIG_IGN)` when the program handles the signal itself.
+One trap belongs to the C library, not to the stack. newlib tests Ctrl-C in its output functions. A program can leave `WaitSelect()` correctly with `EINTR` and be ended by newlib at the next `printf()`, before it has closed the library. Call `signal(SIGINT, SIG_IGN)` when the program handles the signal itself.
 
 ---
 
@@ -138,7 +133,7 @@ sequenceDiagram
     L->>P: returns 1, rd = ready descriptors
 ```
 
-Measured with 4.307 `[Live]`:
+What it returns when several things happen at once:[^waitselect]
 
 | Situation | Return | `*signals` afterward |
 |---|---|---|
@@ -152,13 +147,13 @@ Measured with 4.307 `[Live]`:
 
 After −1 the descriptor sets are not modified, so every bit you set is still set. Testing them would report all sockets as ready.
 
-A timeout of 200 ms came back after 181 and 183 ms in two runs (emulated) `[Live]`. Treat the timeout as approximate, and do not build a clock from it. `WaitSelect()` needs about 4000 bytes of stack `[AutoDoc]`.
+Treat the timeout as approximate and do not build a clock from it: 200 ms came back after 181 and 183 ms in two runs under emulation. `WaitSelect()` needs about 4000 bytes of stack.
 
-### Socket Events
+### Socket Events Report Changes, Not States
 
 The alternative needs no descriptor sets. Allocate a signal, set it with `SBTC_SIGEVENTMASK`, and select events per socket with `setsockopt(fd, SOL_SOCKET, SO_EVENTMASK, ...)`. When the signal arrives, call `GetSocketEvents()` until it returns −1; each call names a socket and its event bits. The signal can be part of a normal `Wait()`.
 
-A test over the loopback interface shows how the events behave `[Live]`:
+The price is a stricter protocol. Look at the third row, observed over the loopback interface:[^events]
 
 | Action | Events |
 |---|---|
@@ -167,7 +162,7 @@ A test over the loopback interface shows how the events behave `[Live]`:
 | Read 2 of the 5 bytes | **nothing**, though 3 bytes are left |
 | Peer closes | 0x48 = `FD_CLOSE`, `FD_READ` |
 
-Three consequences. An event reports a change, not a state, so read until `EWOULDBLOCK`. `FD_READ` can arrive without data, so the socket must be non-blocking. And an accepted socket does not inherit the event mask of the listener; set it again.
+Nobody reminds you of the 3 bytes. So read until `EWOULDBLOCK`. Since `FD_READ` can also arrive without data, the socket must be non-blocking. And an accepted socket does not inherit the event mask of the listener; set it again.
 
 ### Which One
 
@@ -176,21 +171,15 @@ Three consequences. An event reports a change, not a state, so read until `EWOUL
 | Client with one connection, no window | blocking calls; Ctrl-C works by itself |
 | Server, or a window plus some sockets | `WaitSelect()` with the window signals in the mask |
 | Large existing `Wait()` loop, ReAction or MUI program | socket events, or a network process that sends messages |
-| Ported POSIX code | newlib `select()`, or its extension `waitselect()` with a signal mask `[SDK]` `sys/select.h` |
+| Ported POSIX code | newlib `select()`, or its extension `waitselect()` with a signal mask (`sys/select.h`) |
 
 ---
 
 ## Several Processes
 
-Three designs work, in order of preference.
+If one process with one loop can do the job, stay there: no hand-over, no shared state.
 
-1. **One process, one loop.** No hand-over, no shared state.
-2. **One base per process, sockets handed over.** The owner calls `ReleaseSocket(fd, UNIQUE_ID)` and gets a number. It passes the number to the worker, which calls `ObtainSocket(id, AF_INET, SOCK_STREAM, 0)` on its own base. In a test the descriptor became invalid in the sender (`EBADF`), the receiver got it as its descriptor 0, data sent in between was not lost, and a second `ObtainSocket()` with the same number failed `[Live]`. `ReleaseCopyOfSocket()` keeps the original open. A released socket that nobody picks up is owned by nobody, so handle the case that the worker does not start `[Inferred]`. Both calls return −1 on failure: `ReleaseSocket()` with `ENOMEM`, `EBADF`, or `EINVAL` if you chose a number yourself that must be unique and is already in use, `ObtainSocket()` for example with `EBADF` if no socket has this number, or `EMFILE` if the table of the worker is full `[AutoDoc]` `bsdsocket.doc/ReleaseSocket`, `bsdsocket.doc/ObtainSocket`. The [diagram](#the-hand-over) shows the steps.
-3. **A shared base.** `SBTC_CAN_SHARE_LIBRARY_BASES` allows calls from any process. There is still one error number for all, and signals go only to the process that configured them `[AutoDoc]`. `SBTC_ERROR_HOOK` is called in the context of the caller and can deliver errors per process.
-
-### The Hand-Over
-
-What travels between the processes is the number, never a descriptor:
+If you need workers, give each its own base and hand the sockets over. The owner calls `ReleaseSocket(fd, UNIQUE_ID)` and gets a number. It passes the number to the worker, which calls `ObtainSocket(id, AF_INET, SOCK_STREAM, 0)` on its own base. What travels between the processes is the number, never a descriptor:[^handover]
 
 ```mermaid
 sequenceDiagram
@@ -215,19 +204,23 @@ sequenceDiagram
     S-->>W: the data
 ```
 
+The descriptor becomes invalid in the sender (`EBADF`), and data sent in between is not lost. A second `ObtainSocket()` with the same number fails. `ReleaseCopyOfSocket()` keeps the original open.
+
+A released socket that nobody picks up is owned by nobody, so handle the case that the worker does not start. Both calls return −1 on failure. `ReleaseSocket()` fails with `ENOMEM`, `EBADF`, or `EINVAL` if you chose a number yourself that must be unique and is already in use; `ObtainSocket()` for example with `EBADF` if no socket has this number, or `EMFILE` if the table of the worker is full.
+
+The third way is a shared base. `SBTC_CAN_SHARE_LIBRARY_BASES` allows calls from any process, but there is still one error number for all, and signals go only to the process that configured them. `SBTC_ERROR_HOOK` is called in the context of the caller and can deliver errors per process.
+
 ### Servers on Demand
 
-Servers can also be started on demand. The superserver runs the program named in `DEVS:Internet/servers`; the program tests `ProcessIsServer(NULL)` and takes its connection with `ObtainServerSocket()` `[AutoDoc]`.
+A server need not run all the time. The superserver runs the program named in `DEVS:Internet/servers`; the program tests `ProcessIsServer(NULL)` and takes its connection with `ObtainServerSocket()`.
 
 ---
 
-## newlib Sockets
+## newlib Hides the Rule
 
-newlib offers `socket()`, `select()`, `gethostbyname()` and the rest without opening anything. These functions are entry points into newlib.library, which uses bsdsocket.library `[Inferred]` from a linker stub that only jumps to a slot of newlib.library, and from the results below. Measured `[Live]` newlib 53.36, repeated with 53.62:
+newlib offers `socket()`, `select()`, `gethostbyname()` and the rest without opening anything, and there the design that failed at the beginning of this article is allowed: a child process can use the parent's descriptor and create its own without preparation. These functions are entry points into newlib.library, which in turn seems to use bsdsocket.library.[^newlib]
 
-- newlib has **its own numbers**. After standard input, output and error, the first socket was 3, while the first number from `ISocket` in the same process was a different one. `getsockname()` on the other kind failed in both directions. Never pass a descriptor from one API to the other.
-- `read()`, `write()` and `close()` work on newlib sockets. With `ISocket` use `recv()`, `send()` and `CloseSocket()`.
-- A child process could use the parent's descriptor and create its own without preparation. newlib hides the rule about bases.
+The catch is that newlib has **its own numbers**. After standard input, output and error, the first socket is 3, while `ISocket` in the same process counts differently, and neither side knows the numbers of the other. Never pass a descriptor from one API to the other. `read()`, `write()` and `close()` work on newlib sockets; with `ISocket` use `recv()`, `send()` and `CloseSocket()`.
 
 | | `ISocket` | newlib |
 |---|---|---|
@@ -238,11 +231,11 @@ newlib offers `socket()`, `select()`, `gethostbyname()` and the rest without ope
 
 ---
 
-## Version Gaps
+## Functions That Exist and Do Nothing
 
-A header newer than the library is a real risk here. The SDK interface header dates from 2016 or later, the library of the test system from 2012.
+A header newer than the library is a real risk here. The SDK interface header dates from 2016 or later; the library up to FE Update 2, version 4.307, is from 2012. The gap has a nasty form, because the missing functions do not crash. They return 0, and for `getaddrinfo()` that means success:[^gaps]
 
-| Function | In the SDK | On the test system `[Live]` |
+| Function | In the SDK | With 4.307 |
 |---|---|---|
 | `getaddrinfo()`, `freeaddrinfo()`, `gai_strerror()`, `getnameinfo()`, `gethostbyname_r()`, `gethostbyaddr_r()` of `ISocket` | declared, documented | the slots exist and point to the same code as `Reserved1()`. It returns 0, so `getaddrinfo()` reports **success** and leaves the list NULL |
 | newlib `getaddrinfo()` | declared | linking it makes the program refuse to start: "requires newlib.library 53.49 or newer!" (newlib 53.36). With 53.62 of FE Update 2 the program starts, and the call returns −11 with the text "no reentrant resolve functions" |
@@ -256,25 +249,25 @@ if (ISocket->SocketBaseTags(SBTM_GETREF(SBTC_HAVE_GETHOSTADDR_R_API), &have, TAG
     have = 0;            /* 4.307 does not know the tag and returns 1 */
 ```
 
-**From 4.370 (FE Update 3) on the six functions have code**, and the query above returns 0 and TRUE `[Live]`. `getaddrinfo()` has limits there `[Live]`:
+**From 4.370 (FE Update 3) on the six functions have code**, and the query above returns 0 and TRUE. `getaddrinfo()` still has limits there:
 
 | Call with 4.370 | Result |
 |---|---|
 | port "80", `ai_socktype` `SOCK_STREAM` | right address and port |
 | "http" or an unknown service, `SOCK_STREAM` | 0 for success, but port 0 |
-| "80" or a service, socket type 0 or no hints | −8, `EAI_SERVICE`; for a number the autodoc says so `[AutoDoc]` `bsdsocket.doc/getaddrinfo` |
+| "80" or a service, socket type 0 or no hints | −8, `EAI_SERVICE`; for a number the autodoc says so |
 
-So set the socket type and pass the port as a number, or take it from `getservbyname()`. See [N3](../13_diagnostics/known_defects.md#n3-service-names-in-getaddrinfo).
+So set the socket type and pass the port as a number, or take it from `getservbyname()`. See [N3](../13_diagnostics/known_defects.md#n3-service-names-in-getaddrinfo). On older systems use `gethostbyname()`, and copy the result before the next call, because it points to static storage.
 
-The other groups have tags too: routing, interface, monitoring, DNS, server and kernel memory functions all answered "supported" `[Live]`. The gap is known outside: in August 2022 a contributor to curl wrote in a pull request that `getaddrinfo()` "appears to be broken" on AmigaOS 4.x `[Web]`. With `gethostbyname()` copy the result before the next call, because it points to static storage `[AutoDoc]`.
+The other groups have tags too: routing, interface, monitoring, DNS, server and kernel memory functions all answer "supported" in 4.307.
 
-One default differs from its documentation: the autodoc says that names are translated from ISO 8859-1 for international domains (`IDNCS_ISO_8859_LATIN_1`, 1). The test system returned 0, `IDNCS_ASCII`, no translation `[Live]`.
+One default differs from its documentation. The autodoc says that names are translated from ISO 8859-1 for international domains (`IDNCS_ISO_8859_LATIN_1`, 1), but 4.307 returned 0, `IDNCS_ASCII`, no translation.
 
 ---
 
 ## Complete Example
 
-An echo server for up to 16 clients in one loop. A child process with its own base tests it over the loopback interface; its end, reported by dos.library as a signal, stops the server. The program was run on the emulated X5000, Pegasos II and Sam460ex and printed `echo correct` `[Live]`. Build with `ppc-amigaos-gcc -mcrt=newlib echo.c -lauto`.
+An echo server for up to 16 clients in one loop. A child process with its own base tests it over the loopback interface; its end, reported by dos.library as a signal, stops the server. Build with `ppc-amigaos-gcc -mcrt=newlib echo.c -lauto`. If all goes well, it prints `echo correct`.[^example]
 
 ```c
 #include <proto/exec.h>
@@ -486,7 +479,9 @@ int main(void)
 }
 ```
 
-The points to copy: sets and mask are rebuilt before each call; a socket is in the write set only while there is something to send, otherwise the loop would spin; the client sockets are non-blocking, so one slow client cannot stop the others; and the child opens its own library. One simplification: the server closes a connection as soon as `recv()` returns 0, and drops what it has not yet sent back. A server whose clients use `shutdown()` must first empty its buffer.
+Four things in it are worth copying. Sets and mask are rebuilt before each call. A socket is in the write set only while there is something to send, otherwise the loop would spin. The client sockets are non-blocking, so one slow client cannot stop the others. And the child opens its own library.
+
+One simplification: the server closes a connection as soon as `recv()` returns 0, and drops what it has not yet sent back. A server whose clients use `shutdown()` must first empty its buffer.
 
 ---
 
@@ -501,9 +496,9 @@ if (error)
     exit(20);            /* wrong: base and sockets stay */
 ```
 
-AmigaOS does not track resources, so the base and its sockets survive the program. Listening ports stay in use. Worse, the library finds a base by the address of the process, and addresses are reused. In a test, one program ended without closing. A later, unrelated program ran in a process at the same address, got the old base back, and its first `socket()` failed because the descriptor table was still full `[Live]`. A shell command runs in the process of the shell, so there the next command inherits the state with certainty `[Inferred]`.
+AmigaOS does not track resources, so the base and its sockets survive the program. Listening ports stay in use. Worse, the library finds a base by the address of the process, and addresses are reused. A later, unrelated program can run in a process at the same address, get the old base back, and fail at its first `socket()` because the descriptor table is still full. A shell command runs in the process of the shell, so there the next command must inherit the state every time.[^leak]
 
-Use one exit path that every error reaches, and close the library there. `-lauto` adds a destructor that closes it `[SDK]` `libauto.a`; it does not run when the program crashes.
+Use one exit path that every error reaches, and close the library there. `-lauto` adds a destructor that closes it; it does not run when the program crashes.
 
 ### 2. Passing a Descriptor to a Worker
 
@@ -536,7 +531,7 @@ Right, and that is why a forgotten `htons()` is invisible here and breaks the pr
 | Sockets are files | only inside newlib, not for dos.library |
 | Threads share descriptors | only with a shared base or through newlib |
 | The system cleans up after a crash | it does not |
-| `SIGPIPE`, `poll()`, `epoll`, Unix domain sockets | not in `ISocket` `[SDK]` `interfaces/bsdsocket.h`; network traffic is `AF_INET` only |
+| `SIGPIPE`, `poll()`, `epoll`, Unix domain sockets | not in `ISocket`; network traffic is `AF_INET` only |
 | IPv6 | no |
 
 ---
@@ -555,3 +550,16 @@ Right, and that is why a forgotten `htons()` is invisible here and breaks the pr
 - [Tasks and Scheduling](../03_exec/tasks_and_scheduling.md) — signals, ending a child safely
 - [Libraries and Interfaces](../03_exec/libraries_and_interfaces.md) — per-opener bases and interfaces
 - [Interface Catalog](../15_references/interface_catalog.md) — stub slots and how to test for them
+
+[^stack]: Origin: `roadshow.doc` §1 in the Roadshow documentation. Families: `bsdsocket.doc/-networking-` lists `AF_INET` alone, `bsdsocket.doc/-route-` describes the other. Of the families 0 to 31, `socket()` accepted only `AF_INET` (2) for streams and datagrams on the emulated X5000.
+[^processes]: Read in the running system on the emulated X5000. The tasks of the first two are concluded from their names, the others are documented; `TCP:` from `tcp-handler.doc`.
+[^base]: Tried with 4.307 on the emulated X5000; the statement about tasks was not tried. Opening the library and getting the interface took 0.2 and 0.5 ms in two runs, which are emulated times. The base in a library list is a public template, not one of the private bases. Size, cost and rules: `bsdsocket.doc/OpenLibrary`.
+[^tags]: `bsdsocket.doc/SocketBaseTagList`; defaults and the status 0x3D read with 4.307 on the emulated X5000.
+[^errors]: Codes compared between SDK headers and results on the emulated X5000. The interrupted call was a `recv()` that waited for a datagram; `socket()` succeeded with a pending Ctrl-C, as the autodoc says.
+[^waitselect]: Measured with 4.307 on the emulated X5000; stack size from `bsdsocket.doc/WaitSelect`.
+[^events]: Tried with 4.307 on the emulated X5000; the protocol is in `bsdsocket.doc/GetSocketEvents`.
+[^handover]: Tried on the emulated X5000, where the receiver got the socket as its descriptor 0. Error codes and the rules of the shared base from `bsdsocket.doc/ReleaseSocket`, `bsdsocket.doc/ObtainSocket` and `bsdsocket.doc/SocketBaseTagList`; servers from `bsdsocket.doc/ObtainServerSocket`.
+[^newlib]: Tried with newlib 53.36 and 53.62; `getsockname()` on the other kind of descriptor failed in both directions. The way through bsdsocket.library is our conclusion from these results and from a linker stub that only jumps to a slot of newlib.library.
+[^gaps]: Slots and calls tried on the emulated X5000 with 4.307 and 4.370; `bsdsocket.doc/getaddrinfo`. In August 2022 a contributor to curl also found that `getaddrinfo()` "appears to be broken" on AmigaOS 4.x: [pull request 9265](https://github.com/curl/curl/pull/9265).
+[^example]: It was run on the emulated X5000, Pegasos II and Sam460ex.
+[^leak]: Seen in a test on the emulated X5000 with two unrelated programs; the case of the shell is our conclusion. The destructor is in `libauto.a` of the SDK.

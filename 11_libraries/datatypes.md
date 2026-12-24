@@ -1,17 +1,16 @@
 [← Home](../README.md) · [Libraries](README.md)
 
-# DataTypes — Loading Files by Content, Alpha, Writing a Class
+# DataTypes — Loading Pictures and Sounds, Writing a Class
 
-> **Type**: concept
-> **Applies to**: AmigaOS 4.1 FE; datatypes.library 54.6, picture.datatype 53.7, sound.datatype 54.6 and wav.datatype 54.4 (both from [Enhancer Software](../16_updates/enhancer_software.md); AmigaOS has 53.6 or 53.7 and 53.5), measured on the emulated X5000. Checked again with FE Update 2 (picture.datatype 53.10) on the emulated X5000, Pegasos II and Sam460ex; differences are marked
+<!-- type: concept -->
 
-## Overview
+> **Applies to**: AmigaOS 4.1 FE; picture.datatype 53.7 and 53.10 behave differently, and sound depends on whether the classes come from AmigaOS or from Enhancer Software
 
 A program opens a PNG file with an alpha channel through datatypes, takes the finished bitmap from the object, and draws it. The transparent corners are black. The file is right, the decoder is right, and `PDTA_AlphaChannel` says TRUE. But the bitmap comes out of the *layout* step, and layout may already have blended the picture with a background. Whether it does depends on the version and on the screen. The alpha channel was safe one step earlier.
 
-That is the pattern of this system. The interface is that of AmigaOS 3.x: all 15 functions of 3.1 and all 8 of 3.5/3.9 exist under their names, and there are 8 new methods ([API Coverage](../15_references/os3_api_coverage.md)). It is a **full equivalent of 3.x**. The defaults are from 1994 too. Without further tags a true-color picture becomes a planar bitmap with 8 planes. What OS 4 added is in the classes: alpha (V52.3), scaling, 16-bit and 32-bit samples (V53.2), and native recognition code.
+The interface is that of AmigaOS 3.x. All 15 functions of 3.1 and all 8 of 3.5/3.9 exist under their names, and 8 methods are new ([API Coverage](../15_references/os3_api_coverage.md)). The defaults are from 1994 too: without further tags a true-color picture becomes a planar bitmap with 8 planes. What OS 4 added is in the classes, for example alpha (V52.3) and samples of 16 and 32 bits (V53.2).
 
-Use datatypes to get data from any format the user has installed. For full control over one format link its library instead.
+Datatypes are the right tool when a program shall open any format for which the user has installed a decoder. For full control over one format link its library instead.
 
 ---
 
@@ -28,11 +27,11 @@ flowchart TB
     P --> A["Your program: read pixels, or add the object to a window"]
 ```
 
-- A **descriptor** says how to recognize a format and which class handles it. The files in `DEVS:DataTypes` are loaded by `C:AddDataTypes` in the `Startup-Sequence`.
-- A **class** is a shared library with one job: return a class for BOOPSI, the object system of intuition.library. Its `main` interface has the single method `ObtainEngine()` `[SDK]` `interfaces/dtclass.h`.
-- A **group class** (`picture`, `sound`, `text`, `animation`) is the common superclass of a kind of data. It does everything that is not decoding.
+A **descriptor** says how to recognize a format and which class handles it. The files in `DEVS:DataTypes` are loaded by `C:AddDataTypes` in the `Startup-Sequence`.
 
-The chain in the diagram was read from the live system by following `cl_Super` from `ObtainEngine()`: `png.datatype`, `picture.datatype`, `datatypesclass`, `gadgetclass`, `rootclass`. For sound it is `wav.datatype`, `sound.datatype`, `datatypesclass` and so on `[Live]`. So every loaded picture **is a gadget**.
+A **class** is a shared library with one job: return a class for BOOPSI, the object system of intuition.library. Its `main` interface has the single method `ObtainEngine()`. Above the decoder classes stand the **group classes** (`picture`, `sound`, `text`, `animation`), each the common superclass of a kind of data, which do everything that is not decoding.
+
+Follow the chain upwards from `png.datatype` and you pass `picture.datatype` and `datatypesclass` and arrive at `gadgetclass`. For sound it is `wav.datatype`, `sound.datatype`, `datatypesclass` and so on. Every loaded picture **is a gadget**.[^chain]
 
 ---
 
@@ -57,10 +56,10 @@ struct DataTypeHeader
 ```
 
 1. The library determines the basic type: binary, ASCII, IFF, or other (directories).
-2. It tries the descriptors in this order: with a function and nothing else, with a function and a mask or pattern, without a function. Within a group the higher priority and then the longer mask come first `[AutoDoc]` `datatypes.doc/ObtainDataTypeA`. The mask covers the first 64 bytes at most.
+2. It tries the descriptors in this order: with a function and nothing else, with a function and a mask or pattern, without a function. Within a group the higher priority and then the longer mask come first. The mask covers the first 64 bytes at most.
 3. If nothing matches, one of the built-in types is the answer: `ascii`, `binary`, `iff` or `directory`.
 
-The measured system had 22 types, 18 from files and these four `[Live]`. Fresh installations of Update 2 on the Pegasos II and Sam460ex have 17, without HTML, MOD and icons `[Live]`. Examples:
+A system has around twenty types, for example these:[^recognition]
 
 | Type | Group | Pattern | Mask | Own code |
 |---|---|---|---|---|
@@ -73,7 +72,7 @@ The measured system had 22 types, 18 from files and these four `[Live]`. Fresh i
 
 The content decides for most formats, so a PNG file without `.png` is recognized. Icons and modules are recognized by name only.
 
-**The recognition code** is a complete executable in the chunk `DTCD` of the descriptor, called with a `struct DTHookContext`. Of the 18 descriptors seven have one: six in ELF and one, HTML, still in the 68k HUNK format `[Live]`. Both processors work. For native code the context has additional fields: opened interfaces (V50) and `dthc_ExData` (V54), and `dthc_FIB` is deprecated `[SDK]` `datatypes/datatypes.h`.
+The last column is about code inside the descriptor. If a mask is not enough, the chunk `DTCD` holds a complete executable, called with a `struct DTHookContext`. Seven of the 18 descriptors on our system have one, and the one for HTML is still in the 68k HUNK format. Both processors work. For native code the context has additional fields: opened interfaces (V50) and `dthc_ExData` (V54), and `dthc_FIB` is deprecated.
 
 ---
 
@@ -82,7 +81,7 @@ The content decides for most formats, so a PNG file without `.png` is recognized
 `NewDTObject()` runs all of this in your process, with your priority, and returns when the picture is decoded:
 
 1. Recognition, or a check of the group you demand with `DTA_GroupID`.
-2. `OpenLibrary()` for the class. The first JPEG took 33 ms, including the load of a 167 KB library; the 125 × 125 PNG, whose class was in memory, took 2 to 4 ms `[Live, emulated]`.
+2. `OpenLibrary()` for the class. This can be the slow part: in the emulator the first JPEG took 33 ms, including the load of a 167 KB library, and a 125 × 125 PNG, whose class was in memory, 2 to 4 ms.
 3. `OM_NEW` of the decoder: fill in the `BitMapHeader`, set the colors, send lines with `PDTM_WRITEPIXELARRAY`.
 
 After that the pixels are inside the object in the format of the file. Now there are two ways out, and only one of them is safe for alpha:
@@ -103,13 +102,11 @@ flowchart TD
 
 ### Way 1: Read the Pixels
 
-`PDTM_READPIXELARRAY` copies a rectangle in the format you ask for: `PBPAFMT_RGB`, `PBPAFMT_RGBA`, `PBPAFMT_ARGB`, `PBPAFMT_LUT8`, `PBPAFMT_GREY8`. No layout, no screen and no window are needed, and **alpha is intact**. The document requires `PDTA_DestMode, PMODE_V43` for this method `[AutoDoc]` `picture_dtc.doc`. picture.datatype 53.7 also answered without it `[Live]`, but do not rely on that. This is the way for textures, compositing, icons and every program with its own drawing.
+`PDTM_READPIXELARRAY` copies a rectangle in the format you ask for: `PBPAFMT_RGB`, `PBPAFMT_RGBA`, `PBPAFMT_ARGB`, `PBPAFMT_LUT8`, `PBPAFMT_GREY8`. No layout, no screen and no window are needed, and **alpha is intact**. Set `PDTA_DestMode, PMODE_V43`; the autodoc requires it for this method, although version 53.7 also answers without it. This is the way for textures, compositing, icons and every program with its own drawing.[^readpixel]
 
 ### Way 2: Layout
 
-`GM_LAYOUT`, or `DTM_PROCLAYOUT` in your own process, makes a bitmap for the screen, available as `PDTA_DestBitMap`. This happens automatically when the object is in a window.
-
-What happens to a transparent PNG on both ways `[Live]`, picture.datatype 53.7:
+`GM_LAYOUT`, or `DTM_PROCLAYOUT` in your own process, makes a bitmap for the screen, available as `PDTA_DestBitMap`. This happens automatically when the object is in a window. Two pixels of a transparent PNG show what it does in picture.datatype 53.7:[^layout]
 
 | Pixel of the test picture | corner, transparent | edge, almost opaque |
 |---|---|---|
@@ -118,11 +115,9 @@ What happens to a transparent PNG on both ways `[Live]`, picture.datatype 53.7:
 | `DrawDTObject()` into a blue window | `FF000000` | `FFEDAEAE` |
 | object as a gadget in a window | `FFCFCFCF` | `FFF2B4B4` |
 
-- In a window the background is the window color, here gray `CFCFCF`. It is not what was drawn in the window before: the test had filled it with blue.
-- Outside a window the background is black.
-- In both cases the result is opaque. The alpha channel cannot be recovered from it.
+In a window the background is the window color, here gray `CFCFCF`, and not what was drawn in the window before. Outside a window it is black. In both cases the result is opaque, and the alpha channel cannot be recovered from it.
 
-picture.datatype 53.10 behaves differently, and the pixel format decides `[Live]`:
+picture.datatype 53.10 behaves differently, and the pixel format of the screen decides:
 
 | System, format of the screen | `PDTA_DestBitMap` without `PDTA_Screen` | with `PDTA_Screen` |
 |---|---|---|
@@ -130,22 +125,24 @@ picture.datatype 53.10 behaves differently, and the pixel format decides `[Live]
 | Pegasos II, 24-bit | ARGB bitmap, alpha intact | 24-bit bitmap, blended with black |
 | Sam460ex, 16-bit | not a true-color bitmap, no usable pixels | 16-bit bitmap, blended with black |
 
-As a gadget in a window, the picture stood on the gray of the window on the X5000, and on black on the other two. With an ARGB screen, `DrawDTObject()` in this version even wrote the pixel `00000000` into the window instead of blending it. A program that needs alpha must not depend on any of this: read the pixels.
+As a gadget in a window, the picture stood on the gray of the window on the X5000, and on black on the other two. With an ARGB screen, `DrawDTObject()` in this version even wrote the pixel `00000000` into the window instead of blending it.
 
 <img src="assets/transparent_pixel_layout.svg" width="900" alt="Swatches of one transparent corner pixel. Version 53.7: transparent in the file, opaque black in the bitmap of the layout and after DrawDTObject(), opaque gray in a gadget. Version 53.10: alpha intact on the X5000, blended with black on the Pegasos II and the Sam460ex when PDTA_Screen is given, no usable pixels on the Sam460ex without it">
 
-*Source: the two tables and the text above `[Live]`, picture.datatype 53.7 on the emulated X5000, 53.10 on the emulated X5000, Pegasos II and Sam460ex.*
+*One transparent pixel, and what becomes of it by version, screen and way. Only the pixel read from the object is the same everywhere.*
+
+A program that needs alpha must not depend on any of this: read the pixels.
 
 ### The 1994 Default
 
-`PDTA_DestMode` decides what layout may produce. The default is `PMODE_V42` `[AutoDoc]` `picture_dtc.doc`. Measured with the same 32-bit PNG `[Live]`:
+`PDTA_DestMode` decides what layout may produce, and the default is `PMODE_V42`. For the same 32-bit PNG that means:[^destmode]
 
 | `PDTA_DestMode` | Bitmap after layout | Reported depth of the object | Layout time, emulated |
 |---|---|---|---|
 | `PMODE_V42`, default | planar, 8 planes | 8 | 5.7 ms |
 | `PMODE_V43` | 32-bit ARGB | 32 | 0.6 to 2.0 ms |
 
-Set `PMODE_V43` in every new program. It only promises that you do not look at the memory layout of the bitmap. The default is the same in 53.10 `[Live]`.
+Set `PMODE_V43` in every new program. It only promises that you do not look at the memory layout of the bitmap.
 
 ---
 
@@ -249,34 +246,34 @@ int main(int argc, char **argv)
 }
 ```
 
-Runs on the test system `[Live]`:
+Called with a PNG and with a JPEG, it prints:[^example1]
 
 ```text
 125 x 125, alpha yes, top center 0xf9f3b3b3
 32 x 32, alpha no, top center 0xffe0e7ed
 ```
 
-The first is a PNG, the second a JPEG. For pictures without alpha the class sets the alpha byte to 0xFF. With `S:Startup-Sequence` as argument `NewDTObject()` fails with `IoErr()` 212, `ERROR_OBJECT_WRONG_TYPE`. Without `DTA_GroupID` it would have returned a text object, and the first picture attribute would have read nonsense.
+For pictures without alpha the class sets the alpha byte to 0xFF. With `S:Startup-Sequence` as argument `NewDTObject()` fails with `IoErr()` 212, `ERROR_OBJECT_WRONG_TYPE`. Without `DTA_GroupID` it would have returned a text object, and the first picture attribute would have read nonsense.
 
 ---
 
 ## Other Services of a Picture Object
 
-**Memory as source.** `DTA_SourceType, DTST_MEMORY` with `DTA_SourceAddress` and `DTA_SourceSize` decodes a block, for example a download. The block can be freed as soon as `NewDTObject()` returns; the picture was still correct afterward `[Live]`, PNG only. A class that loads later, such as a streaming sound, may need the data longer.
+**A download needs no file.** `DTA_SourceType, DTST_MEMORY` with `DTA_SourceAddress` and `DTA_SourceSize` decodes a block of memory. A PNG block could be freed as soon as `NewDTObject()` had returned. A class that loads later, such as a streaming sound, may need the data longer.[^services]
 
-**Scaling.** `PDTM_SCALE` changes the pixels in the object; `PDTA_ScaleQuality, 1` selects the better algorithm. The header and the alpha channel follow `[Live]`. The document allows it only before the first layout. In the test it also returned TRUE after a layout, and the pixel data had the new size.
+**Scaling** comes free as well. `PDTM_SCALE` changes the pixels in the object, the header and the alpha channel follow, and `PDTA_ScaleQuality, 1` selects the better algorithm. The autodoc allows it only before the first layout.
 
-**Saving.** `SaveDTObject()` with `DTWM_IFF` writes ILBM, with `DTWM_RAW` the format of the class, if it can write. The PNG with alpha was saved both ways and read back identical in the compared pixels: 14 KB as PNG, 50 KB as ILBM `[Live]`. The 32-bit ILBM keeps alpha here; whether other programs read it was not tested.
+**Saving** goes through `SaveDTObject()`: with `DTWM_IFF` it writes ILBM, with `DTWM_RAW` the format of the class, if it can write. A PNG with alpha came back with the same pixels both ways, 14 KB as PNG and 50 KB as ILBM. Whether other programs read alpha from the 32-bit ILBM was not tested.
 
-**Direct access.** `PDTM_OBTAINPIXELARRAY` is marked V54. picture.datatype 53.7 and 53.10 return 0 `[Live]`, so `PDTM_READPIXELARRAY` remains necessary as a fallback.
+`PDTM_OBTAINPIXELARRAY` promises direct access to the pixels. It is marked V54, and picture.datatype 53.7 and 53.10 return 0, so `PDTM_READPIXELARRAY` remains necessary as a fallback.
 
-**Damage.** A PNG file cut in half gave a valid object and no error `[Live]`. Datatypes tell you that a file was recognized, not that it is complete.
+One thing you do not get is a check of the file. A PNG cut in half gave a valid object and no error. Datatypes tell you that a file was recognized, not that it is complete.
 
 ---
 
 ## The Object as a Gadget
 
-`AddDTObject()` puts the object into a window. Layout then runs outside your process, and the object reports with `IDCMP_IDCMPUPDATE` messages if you set `ICA_TARGET, ICTARGET_IDCMP`. The messages for the test picture, in this order `[Live]`:
+`AddDTObject()` puts the object into a window. Layout then runs outside your process, and the object reports with `IDCMP_IDCMPUPDATE` messages if you set `ICA_TARGET, ICTARGET_IDCMP`. For a picture they arrive in this order:[^gadget]
 
 | Message | Tags | Meaning |
 |---|---|---|
@@ -291,12 +288,11 @@ At `DTA_Sync` call `RefreshDTObject()`. Without that call nothing appears. Remov
 
 ## Sound
 
-A sound object has two independent uses.
+To **play** a sound object, send it `DTM_TRIGGER` with `STM_PLAY` and `STM_STOP`; `SDTA_SignalTask` together with `SDTA_SignalBitMask` tells the end. The class uses AHI if it is available. We have not tested playback. For the layers below see [AHI Audio](../09_devices/ahi_audio.md).
 
-- **Play it.** `DTM_TRIGGER` with `STM_PLAY` and `STM_STOP`; `SDTA_SignalTask` together with `SDTA_SignalBitMask` tells the end. The class uses AHI if it is available `[AutoDoc]` `sound_dtc.doc`. Playback was not tested here. For the layers below see [AHI Audio](../09_devices/ahi_audio.md).
-- **Get the samples.** This is only possible for classes that load the whole sound. Classes that stream have no sample to give. The wav.datatype of AmigaOS loads, the one of Enhancer Software streams.
+To **get the samples** is harder. It is only possible for classes that load the whole sound; classes that stream have no sample to give. The wav.datatype of AmigaOS loads, the one of [Enhancer Software](../16_updates/enhancer_software.md) streams, and a program finds one or the other under the same name.[^soundplay]
 
-The attributes were measured with small sounds in memory, without playing. First the classes of **AmigaOS**, sound.datatype 53.7 and wav.datatype 53.5 on the emulated Pegasos II and Sam460ex `[Live]`:
+The classes of **AmigaOS** give you the samples, with odd numbers beside them:[^aossound]
 
 | Source | `SDTA_SampleLength` | `SDTA_SamplesPerSec` | Samples |
 |---|---|---|---|
@@ -305,10 +301,9 @@ The attributes were measured with small sounds in memory, without playing. First
 | WAV, 16 bit mono, 40,000 samples, 44,100 Hz | **80000**, the number of bytes | **28603** | `SDTA_Sample`, converted to big-endian |
 | WAV, 16 bit stereo, 20,000 samples per channel, 44,100 Hz | **40000**, bytes per channel | **28603** | `SDTA_LeftSample`, `SDTA_RightSample`; `SDTA_Sample` is NULL |
 
-- The rate stops at 28,603 Hz. That is the clock of the Amiga sound chip, 3,546,895 Hz, divided by the period 124, its smallest value `[Inferred]`. The field `vh_SamplesPerSec` of `SDTA_VoiceHeader` has the right rate for the WAV sounds, for example 44,100.
-- `SDTA_ReplayPeriod` was wrong for all four sounds, for example 0.34 s instead of 0.73 s for the 8SVX file.
+`SDTA_SampleLength` counts samples for 8-bit sounds and bytes for 16-bit ones. The rate stops at 28,603 Hz. We take this for a limit from another age: the clock of the Amiga sound chip, 3,546,895 Hz, divided by the period 124, its smallest value. The field `vh_SamplesPerSec` of `SDTA_VoiceHeader` has the right rate for the WAV sounds, for example 44,100. `SDTA_ReplayPeriod` was wrong for all four, for example 0.34 s instead of 0.73 s for the 8SVX file.
 
-Now the classes of **Enhancer Software**, sound.datatype 54.6 and wav.datatype 54.4 `[Live]`:
+With the classes of **Enhancer Software** the duration is right, and nearly everything else about a WAV file is not:
 
 | Source | `SDTA_SampleLength` | `SDTA_SamplesPerSec` | `SDTA_ReplayPeriod` | `SDTA_Sample` |
 |---|---|---|---|---|
@@ -316,18 +311,18 @@ Now the classes of **Enhancer Software**, sound.datatype 54.6 and wav.datatype 5
 | WAV, 8 bit mono, 8000 samples, 22,050 Hz | **0** | **11025** | 0.36 s | a pointer to **other data** |
 | WAV, 16 bit mono, 40,000 samples, 44,100 Hz | **0** | **11025** | 0.91 s | a pointer to **other data** |
 
-`wav.datatype` 54.4 streams. The document promises that such a class returns NULL for the sample pointers and correct values for length and rate. This version does neither; only the duration is right. With the later wav.datatype 54.14 above the sound.datatype 53.7 of FE Update 2, `NewDTObject()` fails for WAV files with `IoErr()` 236; with sound.datatype 54.14 it works `[Live]`.
+The autodoc promises that a class that streams returns NULL for the sample pointers and correct values for length and rate. `wav.datatype` 54.4 does neither. Mixing the two families is worse: with the later wav.datatype 54.14 above the sound.datatype 53.7 of FE Update 2, `NewDTObject()` fails for WAV files with `IoErr()` 236; with sound.datatype 54.14 it works.
 
-Therefore: check `SDTA_SampleLength` first, and if it is 0, do not touch `SDTA_Sample`. Length and rate mean different things in the two families. A program that needs exact WAV samples should read the file itself.
+Therefore check `SDTA_SampleLength` first, and if it is 0, do not touch `SDTA_Sample`. A program that needs exact WAV samples should read the file itself.
 
 ---
 
 ## Writing a Class
 
-A decoder class is small, because the superclass does the rest. Its core is `OM_NEW`:
+A decoder class is small, because the superclass does the rest. Its core is `OM_NEW`:[^newclass]
 
 1. Call the superclass. It opens the source and stores the handle in `DTA_Handle`.
-2. Check `DTA_SourceType`. `DTST_RAM` asks for an empty object. For `DTST_FILE` the handle is a DOS file handle. `DTST_MEMORY` arrives as `DTST_FILE` as well, so do not try to reopen the file by name `[AutoDoc]` `datatypes.doc/NewDTObjectA`. For `DTST_CLIPBOARD` it is an IFF handle.
+2. Check `DTA_SourceType`. `DTST_RAM` asks for an empty object. For `DTST_FILE` the handle is a DOS file handle. `DTST_MEMORY` arrives as `DTST_FILE` as well, so do not try to reopen the file by name. For `DTST_CLIPBOARD` it is an IFF handle.
 3. Fill in the `BitMapHeader` of the superclass. `bmh_Masking = mskHasAlpha` announces alpha.
 4. Set the nominal size, a name and `PDTA_SourceMode, PMODE_V43`, all before the first pixel.
 5. Send the pixels.
@@ -494,7 +489,7 @@ int main(void)
 }
 ```
 
-Output `[Live]`:
+It prints:
 
 ```text
 64 x 32, alpha 1, pixel 40,10 = 0xa0ff8000
@@ -506,9 +501,9 @@ Reading pixels, scaling, saving as ILBM and display in a window come from `pictu
 
 ### From Private to Public
 
-To let all programs use the format, three things are added. This part follows from the headers and the installed classes; it was not built for this article.
+To let all programs use the format, you add a library, a descriptor and its activation. The following is taken from the headers and the installed classes; we have not built it.
 
-- **A library** `Classes:DataTypes/rawa.datatype` that opens `datatypes/picture.datatype`, calls `MakeClass("rawa.datatype", PICTUREDTCLASS, …)` and `AddClass()` at the start, and exports this `main` interface:
+The library `Classes:DataTypes/rawa.datatype` opens `datatypes/picture.datatype`, calls `MakeClass("rawa.datatype", PICTUREDTCLASS, …)` and `AddClass()` at the start, and exports this `main` interface:
 
 ```c sdk=interfaces/dtclass.h
 struct DTClassIFace
@@ -523,9 +518,9 @@ struct DTClassIFace
 };
 ```
 
-  [Writing a Library](../04_executables/writing_a_library.md) has the complete frame. The library must refuse to be removed while `FreeClass()` fails, because objects still exist.
-- **A descriptor** `DEVS:DataTypes/RAWA` with group `pict`, base name `rawa`, and the mask `R`, `A`, `W`, `A`. The mask is an array of 16-bit words, one per byte of the file; −1 stands for any value.
-- **Activation** with `AddDataTypes REFRESH` or a restart.
+[Writing a Library](../04_executables/writing_a_library.md) has the complete frame. The library must refuse to be removed while `FreeClass()` fails, because objects still exist.
+
+The descriptor `DEVS:DataTypes/RAWA` has the group `pict`, the base name `rawa`, and the mask `R`, `A`, `W`, `A`. The mask is an array of 16-bit words, one per byte of the file; −1 stands for any value. `AddDataTypes REFRESH` or a restart makes it known.
 
 ---
 
@@ -544,7 +539,7 @@ struct DTClassIFace
 
 ## Pitfalls
 
-### 1. Bitmap Instead of Pixels
+### Bitmap Instead of Pixels
 
 ```c fragment
 /* Wrong for compositing: alpha is already used up */
@@ -552,26 +547,26 @@ IDataTypes->DoDTMethod(o, NULL, NULL, DTM_PROCLAYOUT, NULL, TRUE);
 IDataTypes->GetDTAttrs(o, PDTA_DestBitMap, &bm, TAG_DONE);
 ```
 
-Right: example 1.
+Read the pixels, as in example 1.
 
-### 2. Missing `PDTA_DestMode`
+### Missing `PDTA_DestMode`
 
-The picture has few colors and is slow. See the table above.
+The picture has few colors and is slow, because you got the 8 planes of [the 1994 default](#the-1994-default).
 
-### 3. Attributes in Short Variables
+### Attributes in Short Variables
 
 ```c fragment
 uint16 rate;                            /* wrong, although the document says uint16 */
 IDataTypes->GetDTAttrs(o, SDTA_SamplesPerSec, &rate, TAG_DONE);
 ```
 
-`OM_GET` stores 32 bits. In the test `SDTA_SamplesPerSec` overwrote a full `uint32` `[Live]`. The short variable gets the upper half, 0, and its neighbor on the stack is destroyed. Always pass `uint32` and initialize it: an unknown attribute leaves it untouched, and the return value of `GetDTAttrs()` counts the known ones.
+`OM_GET` stores 32 bits. The short variable gets the upper half, 0, and its neighbor on the stack is destroyed. Always pass `uint32` and initialize it: an unknown attribute leaves it untouched, and the return value of `GetDTAttrs()` counts the known ones.[^short]
 
-### 4. `DisposeObject()`
+### `DisposeObject()`
 
 A datatype object holds a class library and a source handle. Only `DisposeDTObject()` releases them.
 
-### 5. A Requester in a Background Job
+### A Requester in a Background Job
 
 Recognition and classes use DOS. A name on an unknown volume opens a requester and blocks the program. Set `IDOS->SetProcWindow((APTR)-1)` first if nobody can answer.
 
@@ -579,15 +574,13 @@ Recognition and classes use DOS. A name on an unknown volume opens a requester a
 
 ## What Programmers Get Wrong
 
-- **3.x:** a class library is an ELF library with interfaces. `ObtainInfoEngine()` as a function of the library base is now `ObtainEngine()` of the interface. The recognition function may stay 68k code; one shipped descriptor does it.
-- **3.x:** `PDTA_BitMap` with a planar bitmap still works for old classes. New classes use pixel arrays.
-- **Linux:** this is not libmagic plus gdk-pixbuf in user libraries. The descriptors are a global list in memory, and a change of the files needs `AddDataTypes`.
+A 3.x class does not survive as it is. A class library is now an ELF library with interfaces, and `ObtainInfoEngine()` as a function of the library base became `ObtainEngine()` of the interface. The recognition function may stay 68k code. `PDTA_BitMap` with a planar bitmap still works for old classes; new classes use pixel arrays.
+
+From Linux you may expect libmagic plus gdk-pixbuf, both in user libraries. Here the descriptors are a global list in memory, and a change of the files needs `AddDataTypes`.
 
 ## Unknown or Not Tested
 
-- Playback of sounds, `text.datatype`, `animation.datatype`, multi-picture files (`PDTA_WhichPicture`).
-- Whether later versions of picture.datatype than 53.10 change the handling of alpha again.
-- Behavior of other PNG or WAV classes than the versions named here.
+Besides playback, we have not looked at `text.datatype`, `animation.datatype` and multi-picture files (`PDTA_WhichPicture`). Picture classes later than 53.10 may handle alpha differently again, and so may PNG or WAV classes of other versions.
 
 ## References
 
@@ -601,3 +594,16 @@ Recognition and classes use DOS. A name on an unknown volume opens a requester a
 - [AHI Audio](../09_devices/ahi_audio.md)
 - [Writing a Library](../04_executables/writing_a_library.md)
 - [utility.library](utility_library.md)
+
+[^chain]: The chain was read on the emulated X5000 by following `cl_Super` from `ObtainEngine()`; above `gadgetclass` is `rootclass`. The interface: `interfaces/dtclass.h`. Library: datatypes.library 54.6.
+[^recognition]: Order and mask: `datatypes.doc/ObtainDataTypeA`. The types were listed on the emulated X5000 with FE Update 1: 18 from files and the four built-in ones. Fresh installations of Update 2 on the Pegasos II and Sam460ex have 17, without HTML, MOD and icons. Six of the seven pieces of code are ELF. Fields of the context: `datatypes/datatypes.h`.
+[^readpixel]: `picture_dtc.doc`; the call without the tag was tried on the emulated X5000.
+[^layout]: 53.7 was measured on the emulated X5000; the test had filled the window with blue before. 53.10, of FE Update 2, was measured on the emulated X5000, Pegasos II and Sam460ex.
+[^destmode]: Default: `picture_dtc.doc`. The values are from picture.datatype 53.7 on the emulated X5000, so the times are not those of a real machine. The default is the same in 53.10.
+[^example1]: Run on the emulated X5000. The times under "From File to Pixels" are from the same system.
+[^services]: Memory, scaling, saving and the damaged file were tried on the emulated X5000 with picture.datatype 53.7. After a layout `PDTM_SCALE` also returned TRUE, and the pixel data had the new size.
+[^gadget]: Messages recorded for the test picture on the emulated X5000.
+[^soundplay]: `sound_dtc.doc` for the methods and AHI; which class streams was measured, see the two tables.
+[^aossound]: Small sounds in memory, without playing. AmigaOS: sound.datatype 53.7 and wav.datatype 53.5 on the emulated Pegasos II and Sam460ex; other installations have sound.datatype 53.6. Enhancer Software: sound.datatype 54.6 and wav.datatype 54.4 on the emulated X5000.
+[^newclass]: The handle for `DTST_MEMORY`: `datatypes.doc/NewDTObjectA`. The example was run on the emulated X5000.
+[^short]: On the emulated X5000 `SDTA_SamplesPerSec` overwrote a full `uint32`.

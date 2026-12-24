@@ -1,19 +1,14 @@
 [← Home](../README.md) · [Libraries](README.md)
 
-# Scripting — ARexx Ports and Python 2.5
+# Scripting — ARexx Ports and Python
 
-> **Type**: guide
-> **Applies to**: AmigaOS 4.1 FE; arexx.class 53.5, rexxsyslib.library 53.4, Python 2.5.6; results from the emulated X5000; the C example also with arexx.class 53.6 on the emulated Pegasos II
+<!-- type: guide -->
 
-## Overview
+> **Applies to**: AmigaOS 4.1 FE; arexx.class 53.5, rexxsyslib.library 53.4, Python 2.5.6
 
-An AmigaOS program with an ARexx port can be controlled by any script, by any other program and even by a program on the other side of the language border: Python on AmigaOS 4 speaks the same protocol. The language is from 1987, its interpreter is still 68k code that runs under [Petunia](../04_executables/petunia_68k.md), and an empty loop in it was 20 to 90 times slower than in Python. None of this matters much, because the port is the important part. Commands are **text**, so a caller needs no header, no interface and no knowledge of processors.
+ARexx is a language from 1987. Its interpreter is still 68k code that runs under [Petunia](../04_executables/petunia_68k.md), and in our emulator an empty loop in it was 20 to 90 times slower than in Python. It is still worth supporting because of its message port. Commands are **text**, so a caller needs no header, no interface and no knowledge of processors. A program with an ARexx port can be controlled by any script, by any other program, and by Python, which speaks the same protocol on AmigaOS 4.
 
-What AmigaOS 4 adds to 3.x:
-
-- **arexx.class** gives a native program a complete port with a command table and argument templates in about 20 lines. Its autodoc still mentions V40, so the class is older than AmigaOS 4; here it is always present and native.
-- **Python 2.5.6** belongs to the system, with modules for ARexx, requesters, catalogs and icons.
-- **rexxsyslib.library** has all 16 functions of 3.x, the six from V45 included. There are no new ones, and `GetRexxBufferFromMsg()` of 3.2 is missing ([API Coverage](../15_references/os3_api_coverage.md)).
+Opening such a port is little work. **arexx.class** gives a native program a complete one, with a command table and argument templates, in about 20 lines. Python 2.5.6 belongs to the system, with modules for ARexx, requesters, catalogs and icons. Below that, rexxsyslib.library has all 16 functions of 3.x, the six from V45 included, and no new ones; `GetRexxBufferFromMsg()` of 3.2 is missing ([API Coverage](../15_references/os3_api_coverage.md)).[^classage]
 
 ---
 
@@ -47,7 +42,7 @@ sequenceDiagram
     S-->>P: reply to the first message: AREXX_ReplyHook
 ```
 
-A `struct RexxMsg` is an Exec message with 16 argument slots, an action code and two results. The two results have different meanings, and this causes most errors:
+A `struct RexxMsg` is an Exec message with 16 argument slots, an action code and two results. What the second result means depends on the first, and this causes most errors:
 
 | Case | `rm_Result1` | `rm_Result2` | In the script |
 |---|---|---|---|
@@ -63,9 +58,9 @@ The script waits until you reply. A program that does not look at its port, beca
 
 ## Step 1: Choose Names
 
-- **Port**: the name of the program in capitals. arexx.class converts it. Without `AREXX_NoSlot` the class appends a number: `MYPROG.1`, `MYPROG.2`. This is right for programs that can run several times. With `AREXX_NoSlot, TRUE` the second instance gets `RXERR_PORT_ALREADY_EXISTS` (3) `[AutoDoc]` `arexx_cl.doc`.
-- **Commands**: capitals, a verb first. Every program should know `QUIT`, `VERSION` and `HELP`; this is a convention, the class does not provide them.
-- **Templates**: as for a Shell command, see `ReadArgs()`. `/N` gives a pointer to an `int32`, `/S` a truth value, `/F` the rest of the line.
+The **port** has the name of the program in capitals; arexx.class converts it. Without `AREXX_NoSlot` the class appends a number: `MYPROG.1`, `MYPROG.2`. This is right for programs that can run several times. With `AREXX_NoSlot, TRUE` the second instance gets `RXERR_PORT_ALREADY_EXISTS` (3).
+
+**Commands** are in capitals, a verb first. Every program should know `QUIT`, `VERSION` and `HELP`; this is a convention, the class does not provide them. Their **templates** are those of a Shell command, see `ReadArgs()`. `/N` gives a pointer to an `int32`, `/S` a truth value, `/F` the rest of the line.[^names]
 
 ## Step 2: The Command Table
 
@@ -87,9 +82,9 @@ struct ARexxCmd
 
 (The excerpt leaves out a comment of the header.) The class **writes** into the table: the last four fields are filled before and read after the call of your function. Therefore the table must not be `const`. The comment about registers A0 and A1 in the header is from the 68k version; a native function gets normal C arguments, as the example shows.
 
-`ac_Result` must point to memory that is still valid after your function returns, so a local array is wrong. The class copies the string for the reply `[Inferred]`: a reply needs an argument string, and the SDK example returns constants.
+`ac_Result` must point to memory that is still valid after your function returns, so a local array is wrong. It need not live longer than the reply, because the class seems to copy the string.[^copy]
 
-The second argument of your function, the `struct RexxMsg *`, may be NULL. Test it before you use it, for example to set variables `[AutoDoc]` `arexx_cl.doc`.
+The second argument of your function, the `struct RexxMsg *`, may be NULL. Test it before you use it, for example to set variables.
 
 ## Step 3: The Event Loop
 
@@ -249,7 +244,7 @@ int main(void)
 }
 ```
 
-Output `[Live]`; the script writes directly to the console, so its lines come first:
+The script writes directly to the console, so its lines come first:[^example]
 
 ```text
 sum is 19
@@ -261,12 +256,13 @@ macro finished, result "3"
 counter 19
 ```
 
-What it shows:
+`ADD much` never reached `cmd_add()`. The class called `ReadArgs()`, which refused, and replied with 10.
 
-- `ADD much` never reached `cmd_add()`. The class called `ReadArgs()`, which refused, and replied with 10.
-- `NOSUCH` is not in the table. The class replied with 20 **and** sent the word to the ARexx server, which looked for a script of that name. This is the mechanism that makes macros look like commands. Its answer, 5 with error 1 ("program not found"), arrives in the hook.
-- **The order of the last replies is not fixed.** In a second run the macro ended before the answer for `NOSUCH` `[Live]`. So look into `rm_Args[0]` to see what a reply belongs to. If the macro ends first, the program ends while the other answer is still on its way. `DisposeObject()` should wait for it, as it did for a running macro (see [Unknown or Not Tested](#unknown-or-not-tested)) `[Inferred]`.
-- `exit 3` arrives as the *string* `"3"` with severity 0. With `exit 10` a script would therefore not report a failure but the result `"10"` `[Inferred]`. `rx` behaves in the same way: for a script with `exit 10` it returned 0 to the Shell `[Live]`. The host must read the string, or the script must report by a command.
+`NOSUCH` is not in the table. The class replied with 20 **and** sent the word to the ARexx server, which looked for a script of that name. This is the mechanism that makes macros look like commands. Its answer, 5 with error 1 ("program not found"), arrives in the hook.
+
+**The order of the last replies is not fixed.** In a second run the macro ended before the answer for `NOSUCH`. So look into `rm_Args[0]` to see what a reply belongs to. If the macro ends first, the program ends while the other answer is still on its way. We expect `DisposeObject()` to wait for it, as it did for a running macro (see [Unknown or Not Tested](#unknown-or-not-tested)).
+
+`exit 3` arrives as the *string* `"3"` with severity 0. So a script cannot report a failure with `exit 10`; the host would get the result `"10"`. `rx` behaves in the same way: for a script with `exit 10` it returned 0 to the Shell. The host must read the string, or the script must report by a command.
 
 ---
 
@@ -285,15 +281,13 @@ if (rm != NULL) {
 }
 ```
 
-This function does **not** request a result string. A script with `return b a`, which returns text, therefore ended with severity 10 and error 47, "Arithmetic conversion error": without the flag `RXFF_RESULT` only a number may be returned `[Live]`. For a string, build the message with `CreateRexxMsg()`, `FillRexxMsg()` and `rm_Action = RXCOMM | RXFF_RESULT`, and send it to the port `REXX`. The library itself has a 68k part and a native part, `rexxsyslib.l.main` 53.3; a native program sees only the interface.
+This function does **not** request a result string. A script with `return b a`, which returns text, therefore ended with severity 10 and error 47, "Arithmetic conversion error": without the flag `RXFF_RESULT` only a number may be returned. For a string, build the message with `CreateRexxMsg()`, `FillRexxMsg()` and `rm_Action = RXCOMM | RXFF_RESULT`, and send it to the port `REXX`. The library itself has a 68k part and a native part, `rexxsyslib.l.main` 53.3; a native program sees only the interface.[^launch]
 
 ---
 
 ## Python
 
-`python script.py` starts Python 2.5.6 of 2014 `[Live]`. It is a complete port for its time: `os`, `socket`, `threading`, `urllib2`, `xml.dom.minidom`, `zlib` and `hashlib` can be imported. Not present are `json`, `ssl`, `sqlite3`, `ctypes`, `curses` and `Tkinter` `[Live]`; the first two came with Python 2.6 anyway.
-
-The additional modules:
+`python script.py` starts Python 2.5.6 of 2014. It is a complete port for its time: `os`, `socket`, `threading`, `urllib2`, `xml.dom.minidom`, `zlib` and `hashlib` can be imported. Not present are `json`, `ssl`, `sqlite3`, `ctypes`, `curses` and `Tkinter`; the first two came with Python 2.6 anyway. In exchange there are modules for the Amiga:[^python]
 
 | Module | Content | Note |
 |---|---|---|
@@ -305,7 +299,7 @@ The additional modules:
 
 ### Python as a Client
 
-`dorexx(port, command, scope)` returns three values, severity, error and result. Measured `[Live]`:
+`dorexx(port, command, scope)` returns three values, severity, error and result:
 
 | Call | Return value |
 |---|---|
@@ -313,6 +307,8 @@ The additional modules:
 | `dorexx('WORKBENCH', 'GETATTR APPLICATION.SCREEN')` | `(0, None, 'Workbench')` |
 | `dorexx('WORKBENCH', 'NOSUCH')` | `(10, 209, None)` |
 | `dorexx('NOPORT', 'X')` | exception `LookupError` |
+
+The first call shows a useful trick: the port `REXX` runs any line of ARexx, so Python can use function libraries that exist only for ARexx.
 
 With a dictionary as the third argument, a host can set variables. Stems become nested dictionaries:
 
@@ -323,11 +319,9 @@ arexx.dorexx('WORKBENCH', 'GETATTR WINDOWS STEM W', d)
 print d      # {'W': {'COUNT': '1', '0': 'root', 'ACTIVE': '', 'LASTACTIVE': ''}}
 ```
 
-The first call of the table shows a useful trick: the port `REXX` runs any line of ARexx, so Python can use function libraries that exist only for ARexx.
-
 ### Python as a Host
 
-This host stores values for other programs. It was run together with the ARexx script below it.
+This host stores values for other programs, and the ARexx script below it uses them:
 
 ```python
 # kbhost.py - an ARexx host with a small command set
@@ -377,8 +371,6 @@ say 'missing' rc
 'QUIT'
 ```
 
-Output `[Live]`:
-
 ```text
 get 0 light blue
   9 *-* 'GET size';
@@ -386,18 +378,17 @@ get 0 light blue
 missing 10
 ```
 
-(The number 9 is from the tested script, which had two more `say` lines.)
+The two lines in the middle are from ARexx itself. It reported the command because of the severity 10, and the script went on. (The number 9 is from the tested script, which had two more `say` lines.)
 
-- The two lines in the middle are from ARexx itself. It reported the command because of the severity 10. The script went on.
-- **`msg.error(n)` loses its argument.** `error(5)` and `error(20)` both arrived as severity 10 with error 0 `[Live]`. If the caller must know the reason, use `reply()` with a text such as `ERROR not found`.
-- `Port('KBPY')` does not fail if the name exists. It becomes `KBPY.1`. Check `port.name`.
-- The time for `wait()` is in microseconds.
+**`msg.error(n)` loses its argument.** `error(5)` and `error(20)` both arrived as severity 10 with error 0. If the caller must know the reason, use `reply()` with a text such as `ERROR not found`. Note also that `Port('KBPY')` does not fail if the name exists. It becomes `KBPY.1`, so check `port.name`. The time for `wait()` is in microseconds.
 
 ### What Does Not Work
 
-- **`subprocess`** can be imported, but `call()` and `Popen()` end with `IOError: [Errno 78] Function not implemented`, because `fcntl()` has no such command `[Live]`. Use `os.popen(command).read()`, which works. `os.system()` works too and returns the DOS return code itself, 20 for a failed `List`, not the shifted value of Unix `[Live]`.
-- `os.path.join('RAM:', 'a', 'b')` gives `RAM:a/b` correctly. A component that starts with `/` is **not** absolute as on Unix; on AmigaOS it means the parent directory.
-- This Python is from 2014 at the latest and has no TLS module. Do not read untrusted data from the network with it `[Inferred]`.
+**`subprocess`** can be imported, but `call()` and `Popen()` end with `IOError: [Errno 78] Function not implemented`, because `fcntl()` has no such command. Use `os.popen(command).read()`, which works. `os.system()` works too and returns the DOS return code itself, 20 for a failed `List`, not the shifted value of Unix.
+
+`os.path.join('RAM:', 'a', 'b')` gives `RAM:a/b` correctly. A component that starts with `/` is **not** absolute as on Unix; on AmigaOS it means the parent directory.
+
+This Python is from 2014 at the latest and has no TLS module. Do not read untrusted data from the network with it.
 
 ---
 
@@ -408,11 +399,11 @@ missing 10
 | Connect two programs with ports | ARexx: `address` changes the partner in one line |
 | Macro inside your program | ARexx: started by `AM_EXECUTE`, finds the port by itself |
 | Process files, text, XML, network | Python |
-| Speed | Python: 100,000 empty loops in 0.02 s; ARexx 1.6 s in six runs, 0.36 s in an earlier one (emulated) `[Live]` |
+| Speed | Python: 100,000 empty loops in 0.02 s; ARexx 1.6 s in six runs, 0.36 s in an earlier one (emulated) |
 | Precise decimal arithmetic | ARexx: `numeric digits` |
 | Must run without the user's preparation | both are on the system disk |
 
-A new program should offer an **ARexx port** in either case, because both languages reach it.
+A new program should offer an **ARexx port** in either case, because both languages reach it.[^speed]
 
 ---
 
@@ -420,7 +411,7 @@ A new program should offer an **ARexx port** in either case, because both langua
 
 | Symptom | Cause | Solution |
 |---|---|---|
-| `rx file` returns 5 and prints nothing | the first line is not a comment | start with `/* ... */` `[Live]` |
+| `rx file` returns 5 and prints nothing | the first line is not a comment | start with `/* ... */` |
 | `RESULT` is the word RESULT | no `options results` | add it |
 | Error 13, "Host environment not found" | program not started, or its port has a number | `WaitForPort`, or `show('P')` for the list |
 | The script stops at a command forever | the host does not reply | the host must call `AM_HANDLEEVENT`; never open a modal requester in a command function |
@@ -430,7 +421,7 @@ A new program should offer an **ARexx port** in either case, because both langua
 
 ### A Script Is Not a Shell Command
 
-`rx` passes one line to ARexx, and quotes have a meaning there. Measured `[Live]`:
+`rx` passes one line to ARexx, and quotes have a meaning there:[^rx]
 
 | Command | Result |
 |---|---|
@@ -445,9 +436,9 @@ So a name in quotes works only without arguments. Use names without spaces for m
 
 ## Unknown or Not Tested
 
-- What happens when a macro sends a command to a program that is already in `DisposeObject()`. With a macro that only waited two seconds, `DisposeObject()` of arexx.class 53.5 blocked until the macro had ended, and the reply hook was not called `[Live]`. End your macros first, or wait for the hook.
-- The behavior of `asl` in Python: it needs a user.
-- Whether native ARexx function libraries (with an interface instead of an offset) are possible. The function `ADDLIB()` takes an offset, `-30`, which is a jump table entry; locale.library still provides one for this purpose `[AutoDoc]` `locale.doc`.
+What happens when a macro sends a command to a program that is already in `DisposeObject()`? With a macro that only waited two seconds, `DisposeObject()` blocked until the macro had ended, and the reply hook was not called. End your macros first, or wait for the hook.
+
+The requesters of the module `asl` need a user and were not tried. Whether native ARexx function libraries (with an interface instead of an offset) are possible is open. The function `ADDLIB()` takes an offset, `-30`, which is a jump table entry; locale.library still provides one for this purpose.[^open]
 
 ## References
 
@@ -461,3 +452,13 @@ So a name in quotes works only without arguments. Use names without spaces for m
 - [application.library](../08_gui/application_library.md): messages between programs without ARexx
 - [ReAction classes](../08_gui/reaction_class_catalog.md)
 - [Locale and Character Sets](locale_and_charsets.md)
+
+[^classage]: The autodoc of arexx.class still mentions V40, so the class is older than AmigaOS 4; here it is always present and native. Unless a footnote says otherwise, results are from the emulated X5000.
+[^names]: `arexx_cl.doc`, also for the NULL message in step 2.
+[^copy]: Our conclusion: a reply needs an argument string, and the SDK example returns constants.
+[^example]: Run on the emulated X5000, and with arexx.class 53.6 on the emulated Pegasos II. That `exit 10` reaches a host as a string is concluded from `exit 3`; the return code of `rx` was observed.
+[^launch]: Script and library version tried on the emulated X5000.
+[^python]: Imports and calls tried on the emulated X5000. The modules are described in `SYS:Documentation/Python/AmigaPython.txt`.
+[^speed]: Loops timed on the emulated X5000. The advice about untrusted data above is ours.
+[^rx]: Each line was typed in a Shell on the emulated X5000.
+[^open]: `DisposeObject()` was tried with arexx.class 53.5. The jump table entry: `locale.doc`.

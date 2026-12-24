@@ -1,13 +1,14 @@
 [← Home](../README.md) · [Hardware](README.md)
 
-# Address Map of the X5000 — Boot, Run Time, Physical, Registers
+# Address Map of the X5000 — What a Pointer Tells You
 
-> **Type**: reference
+<!-- type: reference -->
+
 > **Applies to**: AmigaOne X5000/20 with AmigaOS 4.1 FE, exec 53.89 debug kernel; run-time values from the emulated board with 2 GiB and one Radeon 9000
 
-## Overview
+A crash log says 0x7FBDA5B0, and that number alone tells you that the fault lies in code loaded from disk, not in the kernel. The first digit of an address on the X5000 is enough to tell a program from its data, a graphics card from a kernel structure. The tables below give the map before the kernel starts, in the running system, on the physical side, and inside the register window of the P5020. How the kernel manages these ranges is explained in [Virtual Memory and the Pager](../03_exec/virtual_memory_pager.md), the third address space, that of the PCI bus, in [PCI Express on the X5000](pcie.md).
 
-This page lists what lies at which address: before the kernel starts, in the running system, on the physical side, and inside the register window of the P5020. Use it to classify a pointer in a crash log or a register address in a driver. How the kernel manages these ranges is explained in [Virtual Memory and the Pager](../03_exec/virtual_memory_pager.md), the third address space, that of the PCI bus, in [PCI Express on the X5000](pcie.md). EA is the effective address that a program uses, PA the physical address with 36 bits; an underscore separates the upper four bits, as in 0xF_FE000000.
+EA is the effective address that a program uses, PA the physical address with 36 bits. An underscore separates the upper four bits, as in 0xF_FE000000.
 
 ## Reading a Pointer
 
@@ -24,9 +25,7 @@ This page lists what lies at which address: before the kernel starts, in the run
 | 0xFExxxxxx | register of the system-on-chip (SoC) | |
 | 0xDEADBEEF, 0xABADCAFE and similar | a fill pattern of the debug kernel, not an address | use of freed or uninitialized memory |
 
-Ranges: `[Live]` exec 53.89. Fill patterns: [Kernel Cold Start](../02_boot/kernel_coldstart.md).
-
-A small program shows the classification at work. Its table is valid for this machine and this kernel only.
+A small program shows the classification at work. Its table is valid for this machine and this kernel only.[^pointer]
 
 ```c
 #include <proto/exec.h>
@@ -91,7 +90,7 @@ int main(void)
 }
 ```
 
-Output on the emulated X5000 with exec 53.89 `[Live]`:
+Output on the emulated X5000 with exec 53.89:
 
 ```text
 main()                 0x7FBDA5B0  heap: code loaded from disk
@@ -105,11 +104,11 @@ IExec->AllocVecTags    0x01824C68  kernel and Kickstart code
 IDOS->Delay            0x01960468  kernel and Kickstart code
 ```
 
-With exec 54.30 on the same board, ExecBase was at 0x023AECC2 and the program said `nothing known`: the Kickstart data of that system ends at 0x0246FFFF `[Live]`. The other lines fell into the same ranges, also on the emulated Pegasos II and Sam460ex. A Classic Amiga uses quite different ranges, see [Kernel Cold Start](../02_boot/kernel_coldstart.md#on-other-machines).
+A new kernel shifts the borders. With exec 54.30 on the same board, ExecBase was at 0x023AECC2 and the program said `nothing known`: the Kickstart data of that system ends at 0x0246FFFF. The other lines fell into the same ranges, also on the emulated Pegasos II and Sam460ex. A Classic Amiga uses quite different ranges, see [Kernel Cold Start](../02_boot/kernel_coldstart.md#on-other-machines).
 
-## Effective Addresses at the Handoff
+## What U-Boot Hands Over
 
-U-Boot leaves this map to the boot loader and the kernel `[RE]` (x5000-emu, `docs/os4-boot-chain.md` §2.1, from the U-Boot sources of the board).
+U-Boot leaves this map to the boot loader and the kernel:[^handoff]
 
 | EA | PA | Size | Content |
 |---|---|---|---|
@@ -128,6 +127,8 @@ The kernel does not keep the map as it is. In its own map, EA 0xE0000000 belongs
 
 ### Low Memory During the Boot
 
+The Kickstart is built in low memory, where the effective address equals the physical one. Two of these areas are used for something else later; see [Kicklayout and Loader](../02_boot/kicklayout_and_loader.md).
+
 | EA = PA | Content | Until |
 |---|---|---|
 | 0x00000000 to 0x00002FFF | exception vectors | stays |
@@ -137,13 +138,9 @@ The kernel does not keep the map as it is. In its own map, EA 0xE0000000 belongs
 | 0x02000000 | their constants, then their data | stays |
 | up to 0x02400000 (stock kernel), 0x023A0000 (debug kernel) | end of the data | stays |
 
-`[RE]` (x5000-emu, `docs/os4-boot-chain.md` §5.9, §6.8). See [Kicklayout and Loader](../02_boot/kicklayout_and_loader.md).
-
 ## Effective Addresses at Run Time
 
-### Nodes
-
-The kernel divides the address space once, before the memory allocator starts. The log lines `[Live]`:
+The kernel divides the address space once, before the memory allocator starts, and says so in its log:
 
 ```text
 [HAL_GetMemoryMap] Node 1 (IO area, IO): 0x80000000 - 0xFFFFFFFF
@@ -155,7 +152,7 @@ The fourth, "Node 0", is the kernel memory below 0x10000000.
 
 ### What Is Really Mapped
 
-The kernel's page table has one entry for each page of 4 KiB. All its valid entries were read in a running system and joined into runs with equal rights `[Live]`:
+A range is only a reservation. The kernel's page table, with one entry for each page of 4 KiB, shows what is behind it. These are all its valid entries in a running system, joined into runs with equal rights:[^mapped]
 
 | EA | PA | Pages | Rights | Cache | Content |
 |---|---|---|---|---|---|
@@ -170,23 +167,28 @@ The kernel's page table has one entry for each page of 4 KiB. All its valid entr
 | 0xF8000000–0xF801FFFF | 0xF_F8000000 | 32 | 0x0F | inhibited, guarded | PCI I/O space of both controllers |
 | 0xFE114000–0xFF113FFF | 0x0_FE114000 | 4,096 | 0x0F | inhibited, guarded | see the remark below |
 
-Rights are bits with the value `1<<n`: 0x01 supervisor read, 0x02 user read, 0x04 supervisor write, 0x08 user write, 0x10 supervisor execute, 0x20 user execute.
-
-The picture joins this table with the physical side, which is listed under [Physical Addresses](#physical-addresses):
+Rights are bits with the value `1<<n`: 0x01 supervisor read, 0x02 user read, 0x04 supervisor write, 0x08 user write, 0x10 supervisor execute, 0x20 user execute. The numbers of heap pages change with every program that starts. The other rows are fixed by the kernel and by the cards in the machine.
 
 <img src="assets/x5000_address_spaces.svg" width="960" alt="Effective addresses on the left, 36-bit physical addresses on the right: page table and Kickstart are mapped one to one, heap, code and kernel heap are scattered over RAM pages, PCI Express windows and SoC registers come from above 4 GiB">
 
-*Emulated X5000 with 2 GiB, exec 53.89 debug kernel `[Live]`; TLB1 entries `[RE]`. The mapping at 0xFE114000 is an error of the kernel and is left out, see the remarks.*
+*The same map with the physical side, which is listed under [Physical Addresses](#physical-addresses). Low addresses are mapped one to one, the heap is scattered over RAM, and the devices come from above 4 GiB. The faulty mapping at 0xFE114000 is left out.*
 
-Remarks:
+**Page 0 is not mapped.** The entries for 0x0000 to 0x2FFF are invalid, so an access through a NULL pointer is caught. The log shows that the kernel maps this range at first, for the vectors.
 
-- **The numbers of heap pages change** with every program that starts. The other rows are fixed by the kernel and by the cards in the machine.
-- **Page 0 is not mapped.** The entries for 0x0000 to 0x2FFF are invalid, so an access through a NULL pointer is caught. The log shows that the kernel maps this range at first, for the vectors.
-- **SoC registers are missing in the table.** The window at 0xFE000000 is translated by one large entry of 16 MiB in the CPU (TLB1), which the kernel writes at start-up. The same is done for the page table and for Kickstart code and data, with entries of 64 KiB to 4 MiB; for them the page table has entries too, but the CPU does not need to ask it `[RE]` (x5000-emu, `docs/os4-boot-chain.md` §2.2).
-- **Where both exist, TLB1 decides.** The page table allows user programs to read the page table (0x07). The TLB1 entry for that range is supervisor only. Reads by a program at 0x01000000 and 0x017FFFFC raised a data storage exception, vector 0x300 `[Live]` (53.89, 54.30). In 54.57 the kernel gives the TLB1 entry the right to read for programs too `[RE]`; a read was not tested there. See [MMU](../17_powerpc/mmu.md#tlb1-what-is-mapped-for-good). The opposite holds for the Kickstart constants from 0x02000000 on: the page table says read-only (0x03), the TLB1 entries allow writing, and a program could store there `[Live]`.
-- **One mapping is wrong.** The kernel log contains `Trying to map 0xFE114000 to 0xFE114000, length 0x1000000`, at the time when bootsd.resource starts. The physical address lacks its upper four bits, and the length is 16 MiB for a block of 4 KiB. The error has no effect as long as the large TLB1 entry covers the block `[Inferred]`. A driver that copies this call for a block outside CCSR gets a mapping to nowhere. See [PCI Express](pcie.md) for the 36-bit problem.
+### Where the Table Is Not the Truth
+
+The SoC registers do not appear in the page table at all. The window at 0xFE000000 is translated by one large entry of 16 MiB in the CPU (TLB1), which the kernel writes at start-up. It does the same for the page table and for Kickstart code and data, with entries of 64 KiB to 4 MiB. For them the page table has entries too, but the CPU does not need to ask it.
+
+Where both exist, TLB1 decides, and that changes the rights in both directions:[^tlb]
+
+- The page table allows user programs to read the page table itself (0x07), but its TLB1 entry is supervisor only. In 53.89 and 54.30, a program that reads there gets a data storage exception, vector 0x300. The code of 54.57 gives the TLB1 entry the right to read for programs too; we did not try a read there. See [MMU](../17_powerpc/mmu.md#tlb1-what-is-mapped-for-good).
+- The page table marks the Kickstart constants from 0x02000000 on as read-only (0x03), but the TLB1 entries allow writing, and a program can store there.
+
+The last entry of the table, at 0xFE114000, is a mistake of the system. The kernel log contains `Trying to map 0xFE114000 to 0xFE114000, length 0x1000000`, at the time when bootsd.resource starts. The physical address lacks its upper four bits, and the length is 16 MiB for a block of 4 KiB. As far as we can tell, the error has no effect as long as the large TLB1 entry covers the block. A driver that copies this call for a block outside CCSR gets a mapping to nowhere. See [PCI Express](pcie.md) for the 36-bit problem.
 
 ### Address Ranges Without Memory Behind Them
+
+Three ranges exist only to catch old programs that reach for Amiga hardware. They are reserved in the kernel's resource map and have a fault handler of their own; see [Virtual Memory and the Pager](../03_exec/virtual_memory_pager.md).
 
 | EA | Use |
 |---|---|
@@ -194,9 +196,9 @@ Remarks:
 | 0x00DA0000–0x00DFFFFF | the same for the custom chips |
 | 0x00F80000–0x00FFFFFF | the same for the Kickstart ROM |
 
-These ranges are reserved in the kernel's resource map and have a fault handler of their own; see [Virtual Memory and the Pager](../03_exec/virtual_memory_pager.md).
-
 ## Physical Addresses
+
+Only main memory lies below 4 GiB, so a 32-bit physical address, for example from `GetPhysicalAddress()`, cannot name a device. And EA 0x80000000 and above belongs to devices and the kernel heap, so RAM beyond 2 GiB has no fixed effective address. The kernel uses it only when the boot option `moremem` is given.[^physical]
 
 | PA | Size | Content |
 |---|---|---|
@@ -211,13 +213,9 @@ These ranges are reserved in the kernel's resource map and have a fault handler 
 | 0xF_F8000000 | 3 × 64 KiB | PCIe I/O windows |
 | 0xF_FE000000 | 16 MiB | CCSR |
 
-`[RE]` (x5000-emu, `docs/os4-boot-chain.md` §2.1; `docs/x5000-peripherals.md` §13).
-
-Two limits follow. Only main memory lies below 4 GiB, so a 32-bit physical address, for example from `GetPhysicalAddress()`, cannot name a device. And EA 0x80000000 and above belongs to devices and the kernel heap, so RAM beyond 2 GiB has no fixed effective address. The kernel uses it only when the boot option `moremem` is given (x5000-emu, `docs/os4-boot-chain.md` §6.6) `[RE]`.
-
 ## Registers of the SoC (CCSR)
 
-EA = 0xFE000000 + offset. "User" is the AmigaOS component that accesses the block; the details are in [AmigaOne X5000](amigaone_x5000.md).
+EA = 0xFE000000 + offset. "User" is the AmigaOS component that accesses the block; the details are in [AmigaOne X5000](amigaone_x5000.md). Watch the byte order: SATA is little-endian, most of its neighbors are big-endian.[^ccsr]
 
 | Offset | Block | Byte order | User |
 |---|---|---|---|
@@ -246,9 +244,11 @@ EA = 0xFE000000 + offset. "User" is the AmigaOS component that accesses the bloc
 | 0x400000 | Frame Manager 1 | big | `p50x0_eth.device` |
 | 0x500000 | Frame Manager 2, P5040 only | big | `p50x0_eth.device` |
 
-Offsets and users: `[RE]` (x5000-emu, `docs/x5000-peripherals.md` §1.2, §3). The blocks are in the physical order of the chip's manual; the gaps are not listed. On the emulated board an unknown register reads as 0 and swallows writes. The real chip may behave differently.
+The blocks are in the physical order of the chip's manual; the gaps are not listed. On the emulated board an unknown register reads as 0 and swallows writes. The real chip may behave differently.
 
 ### Interrupt Controller
+
+**Never read the acknowledge register**: the read itself takes the pending interrupt away from the kernel. The meaning of the sources is in [Interrupts and Timers](interrupts_and_timers.md).
 
 | Offset | Registers |
 |---|---|
@@ -260,8 +260,6 @@ Offsets and users: `[RE]` (x5000-emu, `docs/x5000-peripherals.md` §1.2, §3). T
 | 0x050200 + 0x20 × n | internal interrupts, same layout |
 | 0x060000 + 0x1000 × c | per-CPU registers of core c |
 
-`[RE]` (x5000-emu, `docs/x5000-peripherals.md` §2). **Never read the acknowledge register**: the read itself takes the pending interrupt away from the kernel. The meaning of the sources is in [Interrupts and Timers](interrupts_and_timers.md).
-
 ## Rules for Drivers
 
 - Take the address of a PCI card from `GetResourceRange()`. Constants such as 0x88000000 depend on the cards in the machine.
@@ -271,7 +269,7 @@ Offsets and users: `[RE]` (x5000-emu, `docs/x5000-peripherals.md` §1.2, §3). T
 
 ## References
 
-- Boot log and page table of the emulated X5000, exec 53.89 debug kernel `[Live]`
+- Boot log and page table of the emulated X5000, exec 53.89 debug kernel
 - x5000-emu, `docs/os4-boot-chain.md` §2, §5.9, §6.8; `docs/x5000-peripherals.md` §1.2, §2, §13; `docs/os4-internals.md` §2
 - SDK 54.25: `exec/memory.h`; autodoc `exec.doc` (section `MMU`)
 
@@ -282,3 +280,10 @@ Offsets and users: `[RE]` (x5000-emu, `docs/x5000-peripherals.md` §1.2, §3). T
 - [PCI Express on the X5000](pcie.md): bus addresses and byte order
 - [Kernel Cold Start](../02_boot/kernel_coldstart.md): when the map is built
 - [AmigaOne X5000](amigaone_x5000.md): the devices behind the registers
+
+[^pointer]: Ranges observed with exec 53.89 on the emulated X5000. Fill patterns: [Kernel Cold Start](../02_boot/kernel_coldstart.md).
+[^handoff]: From the U-Boot sources of the board; x5000-emu, `docs/os4-boot-chain.md` §2.1. The table of low memory comes from §5.9 and §6.8 of the same document.
+[^mapped]: Page table of the emulated X5000 with 2 GiB, exec 53.89 debug kernel.
+[^tlb]: TLB1 entries from the disassembly (x5000-emu, `docs/os4-boot-chain.md` §2.2). Tried from a program: reads at 0x01000000 and 0x017FFFFC with 53.89 and 54.30, and a store to the constants.
+[^physical]: x5000-emu, `docs/os4-boot-chain.md` §2.1 and §6.6, `docs/x5000-peripherals.md` §13.
+[^ccsr]: Offsets and users from the disassembly of kernel and drivers; x5000-emu, `docs/x5000-peripherals.md` §1.2 and §3. Interrupt controller: §2.

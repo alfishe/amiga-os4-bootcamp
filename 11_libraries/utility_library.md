@@ -1,17 +1,16 @@
 [← Home](../README.md) · [Libraries](README.md)
 
-# utility.library — Tags, Hooks, Strings, UTF-8, Sorted Containers
+# utility.library — Tags, Hooks, Strings and Sorted Containers
 
-> **Type**: concept
-> **Applies to**: AmigaOS 4.1 FE; utility.library 54.1, measured on the emulated X5000; marked checks with 54.2 (FE Update 2) on the emulated X5000 and Pegasos II
+<!-- type: concept -->
 
-## Overview
+> **Applies to**: AmigaOS 4.1 FE; utility.library 54.1 and 54.2 (FE Update 2)
 
-Three bounded string functions of this library look alike, and their results count differently. `Strlcpy()` returns the length without the final NUL, `SNPrintf()` returns it with the NUL. The test for "was it cut?" is `>=` for one and `>` for the other. A program that gets this wrong works until a string has exactly the size of the buffer.
+Copy "abcdef" into a buffer of 4 bytes. `Strlcpy()` returns 6, `SNPrintf()` returns 7, and both leave "abc". One counts the final NUL and the other does not, so the test for "was it cut?" is `>=` for one and `>` for the other. A program that gets this wrong works until a string has exactly the size of the buffer.
 
-Such details matter because utility.library is under everything. It is linked into the kernel, starts before all disk-based modules, and had 121 openers on an idle desktop `[Live]`. Tag lists and hook calls all over the system pass through its functions. It is also the only C-library-like service for code that has no C library: shared libraries, devices, handlers.
+Such details matter because utility.library is under everything. It is linked into the kernel, starts before all disk-based modules, and had 121 openers on an idle desktop. Tag lists and hook calls all over the system pass through its functions. It is also the only C-library-like service for code that has no C library: shared libraries, devices, handlers.[^openers]
 
-**Compared with 3.x** it is not a full equivalent by name, but nothing useful is lost. Of 38 functions of 3.1, 32 have the same name. The six missing ones are the 32-bit and 64-bit multiply and divide routines, which existed because the 68000 had no such instructions. C operators replace them. OS 4 added 37 methods ([API Coverage](../15_references/os3_api_coverage.md)). For tags and hooks this article describes only what differs or surprises. The new part is strings, UTF-8, containers and small services.
+If you know the library from 3.x, little is missing. Of 38 functions of 3.1, 32 have the same name. The six missing ones are the 32-bit and 64-bit multiply and divide routines, which existed because the 68000 had no such instructions; C operators replace them. OS 4 added 37 methods ([API Coverage](../15_references/os3_api_coverage.md)), most of them for strings, UTF-8 and sorted containers. On tags and hooks you find here only what differs or surprises.
 
 ---
 
@@ -28,16 +27,15 @@ flowchart TB
     K --> R["RawDoFmt() of exec: all formatted output"]
 ```
 
-The interface has a peculiarity that the autodoc only hints at. When locale.library starts, it replaces four methods of `IUtility` for the whole system. A walk over all slots showed exactly `Stricmp`, `Strnicmp`, `ToLower` and `ToUpper` pointing into `LIBS:locale.library`; all others point into the kernel `[Live]`. The mechanism is `SetMethod()`, see [Libraries and Interfaces](../03_exec/libraries_and_interfaces.md). Two consequences:
+When locale.library starts, it replaces four methods of `IUtility` for the whole system: `Stricmp`, `Strnicmp`, `ToLower` and `ToUpper`. All others stay in the kernel. The mechanism is `SetMethod()`, see [Libraries and Interfaces](../03_exec/libraries_and_interfaces.md).
 
-- The result of `Stricmp()` depends on the language of the user, and it changes during the boot `[AutoDoc]` `utility.doc/Stricmp`. Do not build a file format or a protocol on this order.
-- The functions work with single bytes of the system character set, never with UTF-8. `ToUpper(0xE4)` gives `0xC4`, ä to Ä in ISO-8859-1 `[Live]`.
+So the result of `Stricmp()` depends on the language of the user, and it changes during the boot. Do not build a file format or a protocol on this order. The four functions also work with single bytes of the system character set, never with UTF-8: `ToUpper(0xE4)` gives `0xC4`, ä to Ä in ISO-8859-1.[^replaced]
 
 ---
 
 ## Tags
 
-A tag list is an array of `struct TagItem`, two 32-bit words each. The control tags are resolved by the functions, not by you `[SDK]` `utility/tagitem.h`:
+A tag list is an array of `struct TagItem`, two 32-bit words each. The control tags are resolved by the functions, not by you:[^tags]
 
 | Tag | Value | Effect |
 |---|---|---|
@@ -46,20 +44,15 @@ A tag list is an array of `struct TagItem`, two 32-bit words each. The control t
 | `TAG_MORE` | 2 | go on at the array in `ti_Data`; this array ends here |
 | `TAG_SKIP` | 3 | skip this item and the next `ti_Data` items |
 
-What the functions do with them, measured `[Live]`:
+`NextTagItem()` hides all four, and it is the only correct way to walk a list. `CloneTagItems()` gives a flat copy: control tags resolved, chained lists appended, duplicates kept. `CloneTagItems(NULL)` gives an empty list and not NULL.
 
-- `NextTagItem()` hides all four. It is the only correct way to walk a list.
-- `CloneTagItems()` gives a flat copy: control tags resolved, chained lists appended, duplicates kept. `CloneTagItems(NULL)` gives an empty list and not NULL.
-- `GetTagData()` returns the **first** match. If a caller chains its defaults behind the tags of the user with `TAG_MORE`, the user wins.
-- `AllocateTagItems(n)` gives exactly `n` slots. The word behind them is foreign memory, so `n` must include the place for `TAG_DONE`.
+`GetTagData()` returns the **first** match. If a caller chains its defaults behind the tags of the user with `TAG_MORE`, the user wins. The lookup is a linear search, so for a method with many attributes walk the list once with `NextTagItem()` and a `switch` instead of calling `GetTagData()` for each attribute.
 
-A lookup is a linear search. Finding the sixth item of a list with chaining took 105 ns `[Live, emulated]`. For a method with many attributes walk the list once with `NextTagItem()` and a `switch` instead of calling `GetTagData()` for each attribute.
-
-`ti_Data` has 32 bits. A 64-bit value goes in by pointer, or as two tags.
+Watch the sizes. `AllocateTagItems(n)` gives exactly `n` slots. The word behind them is foreign memory, so `n` must include the place for `TAG_DONE`. And `ti_Data` has 32 bits: a 64-bit value goes in by pointer, or as two tags.
 
 ### Tables Instead of Code
 
-`PackStructureTags()` copies tags to the fields of a structure, driven by a table from the macros in `utility/pack.h`. It truncates without a message: a tag value of 70,000 for a `PKCTRL_UWORD` field arrived as 4464 `[Live]`. The table has 13 bits for the offset of a field and 10 bits for the distance of a tag from its base `[SDK]` `utility/pack.h`, so a structure beyond 8 KB cannot be described.
+`PackStructureTags()` copies tags to the fields of a structure, driven by a table from the macros in `utility/pack.h`. It truncates without a message: a tag value of 70,000 for a `PKCTRL_UWORD` field arrived as 4464. The table has 13 bits for the offset of a field and 10 bits for the distance of a tag from its base, so a structure beyond 8 KB cannot be described.
 
 ---
 
@@ -77,18 +70,17 @@ struct Hook
 };
 ```
 
-What changed is the calling side. On 3.x, `h_Entry` was jumped to with the arguments in `a0`, `a2` and `a1`, and a small assembler stub moved them to the stack for C. On OS 4:
+The structure is that of 3.x; the calling side changed. There, `h_Entry` was jumped to with the arguments in `a0`, `a2` and `a1`, and a small assembler stub moved them to the stack for C. On OS 4 you write a normal C function `uint32 f(struct Hook *, APTR object, APTR message)` and put it into `h_Entry`. No stub, and no `h_SubEntry` trick.
 
-- **You write** a normal C function `uint32 f(struct Hook *, APTR object, APTR message)` and put it into `h_Entry`. No stub, and no `h_SubEntry` trick.
-- **You call** with `CallHookPkt()` and never through the pointer, because the entry can be 68k code. The function asks exec what kind of memory the address belongs to and starts the emulator if necessary `[AutoDoc]` `utility.doc/CallHookPkt`. Details in [68k Code and Petunia](../04_executables/petunia_68k.md#function-pointers-from-both-worlds).
+You call it with `CallHookPkt()` and never through the pointer, because the entry can be 68k code. The function asks exec what kind of memory the address belongs to and starts the emulator if necessary. Details are in [68k Code and Petunia](../04_executables/petunia_68k.md#function-pointers-from-both-worlds). `CallHook()` is the variant that takes the message as arguments and builds it on the stack.
 
-| Call of a function that returns at once | Time `[Live, emulated]` |
+The check is cheap, the change of worlds is not. For a function that returns at once, the emulator needed:[^hooks]
+
+| Call | Time |
 |---|---|
 | directly through a pointer | 7 ns |
 | `CallHookPkt()`, native entry | 29 ns |
 | `CallHookPkt()`, 68k entry | 745 ns |
-
-`CallHook()` is the variant that takes the message as arguments and builds it on the stack.
 
 ---
 
@@ -100,11 +92,13 @@ What changed is the calling side. On 3.x, `h_Entry` was jumped to with the argum
 | `SNPrintf()`, `VSNPrintf()` | length it would have had, **with** NUL | `result > size` |
 | `ASPrintf()`, `VASPrintf()` | new string, release with `IExec->FreeVec()` | never; NULL if no memory |
 
-The table is from `utility.doc` and was confirmed: "abcdef" into 4 bytes gave 6 from `Strlcpy()` and 7 from `SNPrintf()`, with "abc" in the buffer both times `[Live]`.
+### Measuring a Length
 
-**Measuring a length.** The autodoc says that a NULL buffer for `SNPrintf()` still gives the size. In 54.1 and 54.2 this is only true with a buffer size above zero: `SNPrintf(NULL, 0, "%s", "abc")` returned 0, and `SNPrintf(NULL, 100, "%s", "abc")` returned 4 `[Live]`. The C idiom `snprintf(NULL, 0, …)` therefore fails here. `ASPrintf()` avoids the question.
+The C idiom `snprintf(NULL, 0, …)` fails here. The autodoc says that a NULL buffer for `SNPrintf()` still gives the size, but this is only true with a buffer size above zero: `SNPrintf(NULL, 0, "%s", "abc")` returns 0, and `SNPrintf(NULL, 100, "%s", "abc")` returns 4. `ASPrintf()` avoids the question.[^strings]
 
-**The format is that of `RawDoFmt()`, not of C.** Without `l`, integers are 16 bits wide, and the arguments are read from memory in sequence. One wrong size shifts everything after it `[Live]`:
+### The Format Is Not That of C
+
+The format is that of `RawDoFmt()`. Without `l`, integers are 16 bits wide, and the arguments are read from memory in sequence. One wrong size shifts everything after it:[^format]
 
 | Format and arguments | Output |
 |---|---|
@@ -114,25 +108,25 @@ The table is from `utility.doc` and was confirmed: "abcdef" into 4 bytes gave 6 
 | `"%05ld"` with −42 | `-0042` |
 | `"%f"` with 1.5 | `f`: floating point is not supported |
 
-The first line in detail: 70000 is `0x00011170`, and `%d` takes only the upper half, `0x0001`.
+In the first line, 70000 is `0x00011170`, and `%d` takes only the upper half, `0x0001`. The lower half is left over for the next format:
 
 <img src="assets/rawdofmt_shift.svg" width="760" alt="The bytes 00 01 11 70 of the argument 70000 and the next argument. Two formats %ld take four bytes each and print the right values. A format %d takes only two bytes and prints 1, and the next %ld reads half of each argument">
 
-*Source: result of the first two lines of the table `[Live]`; the default of 16 bits is from `exec.doc/RawDoFmt` `[AutoDoc]`, the reading of the following format is derived `[Inferred]`.*
-
-The document gives `ll` "since 54.1" `[AutoDoc]` `exec.doc/RawDoFmt`. It worked here with exec 53.89, where locale.library has replaced `RawDoFmt()`; before locale.library is loaded this was not tested.
+*After one `%d`, every following format reads two bytes too early.*
 
 Always write `%ld`, `%lu`, `%lx`, and `%lc` for characters. A compiler cannot check this: its warnings follow the rules of C.
 
-**Memory.** `SetMem()`, `ClearMem()` and `MoveMem()` are `memset()` and `memmove()`. `MoveMem()` has source and destination in the order of `CopyMem()`, the reverse of C, and handles overlapping areas in both directions `[Live]`. There is no speed to gain over newlib: 1 MB took 102 to 108 µs to clear with either, and 333 to 341 µs to copy with `memcpy()`, `CopyMem()` or `MoveMem()` `[Live, emulated]`. They can use cache instructions and get slow on memory that is not cacheable, such as device registers and apertures `[AutoDoc]` `utility.doc/SetMem`.
+### Memory
+
+`SetMem()`, `ClearMem()` and `MoveMem()` are `memset()` and `memmove()`. `MoveMem()` has source and destination in the order of `CopyMem()`, the reverse of C, and handles overlapping areas in both directions. In the emulator they were no faster than newlib. They can use cache instructions and get slow on memory that is not cacheable, such as device registers and apertures.[^memory]
 
 ---
 
 ## UTF-8
 
-Version 54 has eleven functions to convert, count, validate and compare Unicode text. They work with UTF-8 strings and with arrays of `int32`, called UCS-4 here. Their case tables come from Unicode and not from locale.library `[AutoDoc]` `utility.doc/UTF8Stricmp`. They are tools for a program that handles UTF-8 itself, for example text from the network. The system does not speak UTF-8: the character set of file names, fonts and gadgets is another subject.
+Version 54 has eleven functions to convert, count, validate and compare Unicode text. They work with UTF-8 strings and with arrays of `int32`, called UCS-4 here. Their case tables come from Unicode and not from locale.library. They are tools for a program that handles UTF-8 itself, for example text from the network. The system does not speak UTF-8; its [character sets](locale_and_charsets.md) are another subject.
 
-Measured behavior `[Live]`:
+Results to know before you rely on them:[^utf8]
 
 | Input | Result |
 |---|---|
@@ -143,7 +137,7 @@ Measured behavior `[Live]`:
 | `UTF8toUCS4()` into a buffer that is too small | −2, and what fits is stored with a terminator |
 | `61 E4 62` with `UTF_INVALID_SUBST_FFFD` | `61 FFFD`: the valid `b` is **swallowed** |
 
-The last line is important for repair of bad text. The lead byte `E4` promises three bytes, and the decoder consumed the valid character after it. For text that may be ISO-8859-1, test the whole string with `UTF8Count(s, TRUE)` first and decide then. Do not repair it with the substitution flag.
+The last line matters when you want to repair bad text. The lead byte `E4` promises three bytes, and the decoder consumed the valid character after it. For text that may be ISO-8859-1, test the whole string with `UTF8Count(s, TRUE)` first and decide then. Do not repair it with the substitution flag.
 
 Buffer sizes are in **bytes** on both sides. For a string of `n` characters, UCS-4 needs `(n + 1) * 4` bytes and UTF-8 at most `4 * n + 1`.
 
@@ -151,7 +145,7 @@ Buffer sizes are in **bytes** on both sides. For a string of `n` characters, UCS
 
 ## Sorted Containers: Skip List and Splay Tree
 
-Both hold nodes sorted by a key. You supply a hook that compares two keys. The library allocates the nodes.
+Both hold nodes sorted by a key. You supply a hook that compares two keys. The library allocates the nodes.[^containers]
 
 | | Skip list | Splay tree |
 |---|---|---|
@@ -160,9 +154,9 @@ Both hold nodes sorted by a key. You supply a hook that compares two keys. The l
 | Walk in order | `GetFirstSkipNode()`, `GetNextSkipNode()` | not possible with the public methods |
 | Duplicate key | **accepted** in 54.1 and 54.2, see below | refused, `st_Error` is `INSERTNODE_DUPLICATE_KEY` |
 | Find | does not reorganize the list | **changes the tree** |
-| Safe from | 50 | 53.2 for creation, 53.5 for `RemoveSplayNode()` `[AutoDoc]` |
+| Safe from | 50 | 53.2 for creation, 53.5 for `RemoveSplayNode()` |
 
-Cost with random 8-character keys and a `strcmp()` hook, per operation `[Live, emulated]`:
+Which one is faster depends on what you ask for. With 10,000 nodes, random 8-character keys and a `strcmp()` hook, one operation took this long in the emulator:
 
 | 10,000 nodes | Insert | Find any | Find among 5 hot keys |
 |---|---|---|---|
@@ -171,35 +165,41 @@ Cost with random 8-character keys and a `strcmp()` hook, per operation `[Live, e
 | skip list, `max_levels` 16 | 3.1 µs | 1.6 µs, 25 comparisons | — |
 | splay tree | 3.5 µs | 2.7 µs, 44 comparisons | 0.4 µs, 7 comparisons |
 
-How to read it:
+**`max_levels` is a limit on the size of the list.** With 4 levels and 1000 nodes a search needs 29 to 49 comparisons, with 10,000 nodes 301 to 336: it degrades to a linear search. Use about log2 of the largest expected size. More costs little. The document allows 1 to 32 and calls values below 4 "practically useless".
 
-- **`max_levels` is a limit on the size of the list.** With 4 levels and 1000 nodes a search needed 29 to 49 comparisons in several runs (the shortcuts are random), with 10,000 nodes 301 to 336 `[Live]`. It degrades to a linear search. Use about log2 of the largest expected size. More costs little. The document allows 1 to 32 and calls values below 4 "practically useless" `[AutoDoc]` `utility.doc/CreateSkipList`.
-- **The splay tree pays for reorganization** and wins when the same few keys are asked again and again. That is a cache.
-- Neither has a lock. For the splay tree **a search is a write**: `FindSplayNode()` needs exclusive access `[AutoDoc]` `utility.doc/CreateSplayTree`. A shared semaphore would corrupt it. The `const` in its prototype is misleading. For the skip list the document says nothing about several readers at the same time, and this was not tested: use exclusive access there too, unless you accept the risk.
+The splay tree pays for its reorganization and wins when the same few keys are asked again and again. That is a cache.
+
+Neither has a lock, and for the splay tree **a search is a write**: `FindSplayNode()` needs exclusive access. A shared semaphore would corrupt it, and the `const` in its prototype is misleading. For the skip list the document says nothing about several readers at the same time. Use exclusive access there too, unless you accept the risk.
 
 ### Duplicate Keys
 
-The autodoc says that keys of a skip list must be unique and that a duplicate "will be treated as an error". Versions 54.1 and 54.2 do not do that. Two inserts of the key "k" gave two nodes and `sl_Error` 0. The walk showed both, `FindSkipNode()` found the first, and `RemoveSkipNode()` had to be called twice `[Live]`. Search before you insert if you need unique keys, and do not rely on duplicates: another version may follow the document.
+The autodoc says that keys of a skip list must be unique and that a duplicate "will be treated as an error". Versions 54.1 and 54.2 do not do that. Two inserts of the key "k" gave two nodes and `sl_Error` 0. The walk showed both, `FindSkipNode()` found the first, and `RemoveSkipNode()` had to be called twice. Search before you insert if you need unique keys, and do not rely on duplicates: another version may follow the document.
 
-exec has a third container, an AVL tree with nodes in your own memory (`IExec->AVL_AddNode()` and others). For a plain exec list, `SortList()` and `SortMinList()` exist from V54.2. FE Update 2 has 54.2, and the two slots are there `[Live]`. The interface of 54.1 **ends** before them. A call would run into foreign memory. Test the version of `UtilityBase` first, as shown in [Interface Catalog](../15_references/interface_catalog.md).
+### Other Containers
+
+exec has an AVL tree with nodes in your own memory (`IExec->AVL_AddNode()` and others). For a plain exec list, `SortList()` and `SortMinList()` exist from V54.2, which FE Update 2 has. The interface of 54.1 **ends** before them, and a call would run into foreign memory. Test the version of `UtilityBase` first, as shown in [Interface Catalog](../15_references/interface_catalog.md).
 
 ---
 
 ## Small Services
 
-- **Dates.** `Amiga2Date()` and `Date2Amiga()` convert seconds since 1 January 1978, unsigned. The end is 7 February 2114, 06:28:15 `[Live]`. `CheckDate()` returns 0 for a bad date, and also for the valid date 1 January 1978, 00:00:00. It rejected 29 February 2100 and hour 24, but accepted the year 2200 with a result that had overflowed `[Live]`. Check the year yourself.
-- **`Random()`.** The state is in your own `struct RandomState`, so tasks do not disturb each other. Two traps `[Live]`: a state of 0, 0 gives 2147483647 forever. And two seeds that are near each other give first numbers that are near each other: the seeds (1500000000, 5) and (1500000001, 5) began with 1941154288 and 1941202559. If you seed with the time, as recommended, discard the first value. Not for keys or passwords `[AutoDoc]`.
-- **SHA-1.** `MessageDigest_SHA_Init()`, `_Update()`, `_Final()`; "abc" gave the published value `a9993e36…9cd0d89d` `[Live]`. SHA-1 is broken against deliberate collisions. It is good enough to detect damage. For security use AmiSSL.
-- **`GetUniqueID()`** counts up from the start of the system and can be called in interrupts.
-- **Named objects** are a registry of counted objects, by default without case. The root namespace is public. On the idle desktop it had three entries, `DataTypesList`, `IPrefs_SwapMouseButtons` and `IPrefs_ScrollWheelMultiplier` `[Live]`. `FindNamedObject()` increases a count, `ReleaseNamedObject()` decreases it. For memory shared between programs exec offers named memory, for exclusion named semaphores: see [Synchronization](../03_exec/synchronization.md).
+**Dates.** `Amiga2Date()` and `Date2Amiga()` convert seconds since 1 January 1978, unsigned. The end is 7 February 2114, 06:28:15. `CheckDate()` returns 0 for a bad date, and also for the valid date 1 January 1978, 00:00:00. It rejects 29 February 2100 and hour 24, but accepts the year 2200 with a result that has overflowed. Check the year yourself.
+
+**`Random()`** keeps its state in your own `struct RandomState`, so tasks do not disturb each other. A state of 0, 0 gives 2147483647 forever. Two seeds that are near each other give first numbers that are near each other: the seeds (1500000000, 5) and (1500000001, 5) began with 1941154288 and 1941202559. If you seed with the time, as recommended, discard the first value. Do not use it for keys or passwords.
+
+**SHA-1** comes as `MessageDigest_SHA_Init()`, `_Update()`, `_Final()`; "abc" gives the published value `a9993e36…9cd0d89d`. SHA-1 is broken against deliberate collisions. It is good enough to detect damage. For security use AmiSSL.
+
+**`GetUniqueID()`** counts up from the start of the system and can be called in interrupts.
+
+**Named objects** are a registry of counted objects, by default without case. The root namespace is public; on an idle desktop you find `DataTypesList`, `IPrefs_SwapMouseButtons` and `IPrefs_ScrollWheelMultiplier` in it. `FindNamedObject()` increases a count, `ReleaseNamedObject()` decreases it. For memory shared between programs exec offers named memory, for exclusion named semaphores: see [Synchronization](../03_exec/synchronization.md).[^small]
 
 ---
 
 ## Complete Example: A Sorted Registry With Tags
 
-Notes sorted by name, without regard to case. It shows a hook, a tag function of your own with `VARARGS68K`, a skip list with extended nodes, dates, and both kinds of truncation test. `IUtility` is opened by the startup code of newlib. In a library do it by hand with `OpenLibrary("utility.library", 53)` and `GetInterface()`.
+Notes sorted by name, without regard to case. The program uses a hook, a tag function of its own with `VARARGS68K`, a skip list with extended nodes, dates, and both kinds of truncation test. `IUtility` is opened by the startup code of newlib. In a library do it by hand with `OpenLibrary("utility.library", 53)` and `GetInterface()`.
 
-The list stores only the **pointer** to the key, and the key must stay valid as long as the node. The example inserts with a temporary key and then sets `sn_Key` to an equal copy inside the node. The autodoc says "You may not change the keys", because a change of the order damages the list `[AutoDoc]` `utility.doc/InsertSkipNode`. Here the order cannot change, because the old and the new key are equal, and it worked `[Live]`. But it is outside the letter of the document. If you want to stay inside it, allocate the key string yourself before the insert and free it after the node is removed.
+The list stores only the **pointer** to the key, and the key must stay valid as long as the node. The example inserts with a temporary key and then sets `sn_Key` to an equal copy inside the node. This works, but it is outside the letter of the document, which says "You may not change the keys", because a change of the order damages the list. Here the order cannot change, because the old and the new key are equal. If you want to stay inside the rule, allocate the key string yourself before the insert and free it after the node is removed.[^key]
 
 ```c
 #include <stdarg.h>
@@ -303,8 +303,6 @@ int main(void)
 }
 ```
 
-Output on the running system `[Live]`:
-
 ```text
 DRIVER: rejected
 Boot     2026-12-25 prio -1
@@ -332,7 +330,7 @@ pager    2026-12-24 prio 0
 
 ## Pitfalls
 
-### 1. One Test for Both Kinds of Result
+### One Test for Both Kinds of Result
 
 ```c fragment
 /* Wrong: SNPrintf() returns 8 for 7 characters, so a text that just fits is reported as cut */
@@ -343,11 +341,11 @@ if (IUtility->SNPrintf(buf, sizeof(buf), "%s", name) > (LONG)sizeof(buf))
 
 The reverse mistake, `>` with `Strlcpy()`, does harm: it misses the loss of one character.
 
-### 2. Calling `h_Entry`
+### Calling `h_Entry`
 
 `hook->h_Entry(hook, obj, msg)` works in every test with native programs and crashes with the first 68k client.
 
-### 3. A Key on the Stack
+### A Key on the Stack
 
 ```c fragment
 /* Wrong: the list keeps the pointer, the array is gone after the return */
@@ -358,28 +356,25 @@ return IUtility->InsertSkipNode(list, key, sizeof(struct Note));
 
 The next search compares with whatever is on the stack. The list looks unsorted, or the hook crashes.
 
-### 4. `sizeof` of the Extra Data Only
+### `sizeof` of the Extra Data Only
 
-`InsertSkipNode()` wants the size of the whole extended node, `InsertSplayNode()` the size of the extra data. Four bytes for a skip node gave NULL and `INSERTNODE_TOO_SHORT` `[Live]`. A size between `sizeof(struct SkipNode)` and the real structure is accepted, and the program then writes beyond the node.
+`InsertSkipNode()` wants the size of the whole extended node, `InsertSplayNode()` the size of the extra data. Four bytes for a skip node give NULL and `INSERTNODE_TOO_SHORT`. A size between `sizeof(struct SkipNode)` and the real structure is accepted, and the program then writes beyond the node.
 
-### 5. Reading New Nodes
+### Reading New Nodes
 
-The extra space is not cleared: fresh nodes contained old data `[Live]`. Set every field.
+The extra space is not cleared, and fresh nodes contain old data. Set every field.[^nodes]
 
 ---
 
 ## What Programmers From Other Systems Get Wrong
 
-- **POSIX:** `SNPrintf()` is not `snprintf()`: 16-bit `%d`, NUL counted, no `%f`, no size query with length 0. `MoveMem()` has the arguments in reverse.
-- **POSIX:** the epoch is 1 January 1978 and the count is unsigned.
-- **3.x:** a hook function with register arguments (`__reg`, `__asm`) becomes a plain C function with the order hook, object, message.
-- **3.x:** `UMult32()` and the other math routines are gone from the interface. 68k programs were not tested.
+`SNPrintf()` is not the `snprintf()` of POSIX: 16-bit `%d`, NUL counted, no `%f`, no size query with length 0. `MoveMem()` has the arguments in reverse. The epoch is 1 January 1978, and the count is unsigned.
+
+In 3.x sources, a hook function with register arguments (`__reg`, `__asm`) becomes a plain C function with the order hook, object, message. `UMult32()` and the other math routines are gone from the interface. 68k programs that call them were not tested.
 
 ## Unknown or Not Tested
 
-- Whether versions after 54.2 refuse duplicate keys in a skip list.
-- Behavior of the four locale-dependent methods with languages other than English.
-- Timing on real hardware.
+All times are from an emulator, and none is known for real hardware. The four methods that locale.library replaces were tried with English only. Whether versions after 54.2 refuse duplicate keys in a skip list is open.
 
 ## References
 
@@ -393,3 +388,16 @@ The extra space is not cleared: fresh nodes contained old data `[Live]`. Set eve
 - [Writing a Library](../04_executables/writing_a_library.md)
 - [68k Code and Petunia](../04_executables/petunia_68k.md)
 - [AmigaOS 3.x API Coverage](../15_references/os3_api_coverage.md)
+
+[^openers]: Counted on the emulated X5000 with 54.1. The two results for "abcdef" were measured there too, and agree with `utility.doc`.
+[^replaced]: All slots of the interface were checked on the emulated X5000: these four point into `LIBS:locale.library`, the others into the kernel. The autodoc only hints at it, in `utility.doc/Stricmp`.
+[^tags]: `utility/tagitem.h`; the behavior of the functions was measured with 54.1. Finding the sixth item of a list with chaining took 105 ns in the emulator. Bits of the pack table: `utility/pack.h`.
+[^hooks]: Emulated X5000, so only the ratios are of interest. How the entry is recognized: `utility.doc/CallHookPkt`.
+[^strings]: Table: `utility.doc`. `SNPrintf()` with NULL was measured with 54.1 and 54.2.
+[^format]: Measured on the emulated X5000; the default of 16 bits is in `exec.doc/RawDoFmt`. What the format after the `%d` reads, as drawn in the picture, is derived. The document gives `ll` "since 54.1". It worked with exec 53.89, where locale.library has replaced `RawDoFmt()`; before locale.library is loaded this was not tested.
+[^memory]: Emulated X5000: 1 MB took 102 to 108 µs to clear with either, and 333 to 341 µs to copy with `memcpy()`, `CopyMem()` or `MoveMem()`. Slow memory: `utility.doc/SetMem`.
+[^utf8]: Measured on the emulated X5000. Case tables: `utility.doc/UTF8Stricmp`.
+[^containers]: Versions, limits and access rules: `utility.doc`, under `CreateSkipList` and `CreateSplayTree`. Times and comparisons were measured on the emulated X5000; the comparisons vary from run to run because the shortcuts are random. Duplicate keys were tried with 54.1 and 54.2, the latter on the emulated X5000 and Pegasos II.
+[^small]: `utility.doc`; dates, random numbers, the digest and the three named objects were checked on the emulated X5000.
+[^key]: `utility.doc/InsertSkipNode`. The example was run on the emulated X5000.
+[^nodes]: Both pitfalls with nodes were seen on the emulated X5000.

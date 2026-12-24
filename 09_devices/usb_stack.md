@@ -1,17 +1,16 @@
 [← Home](../README.md) · [Devices](README.md)
 
-# The USB Stack
+# The USB Stack — How Drivers Are Found, Started and Replaced
 
-> **Type**: concept
-> **Applies to**: AmigaOS 4.1 Final Edition; measured with usbsys.device 53.14 and ehci.usbhcd 53.24 in the QEMU X5000 machine. The SDK 54.25 describes a later stack; differences are marked
+<!-- type: concept -->
 
-## Overview
+> **Applies to**: AmigaOS 4.1 Final Edition; most of it was examined with usbsys.device 53.14 (FE Update 1) on an emulated X5000. Later stacks can do more, see [Versions](#versions)
 
-On AmigaOS 4 the mouse, the keyboard and possibly the boot disk are USB devices. The stack must therefore work in the boot menu, before dos.library exists, when there is no file system to load a driver from and no process to run one in. It must then change over to the drivers on disk without losing the devices that the user is touching.
+On AmigaOS 4 the mouse, the keyboard and possibly the boot disk are USB devices. So the USB stack must work in the boot menu, before dos.library exists, when there is no file system to load a driver from and no process to run one in. Later it has to change over to the drivers on disk, without losing the devices that the user is touching.
 
-This requirement explains most of the design. There are two registries for drivers, one in memory and one on disk. There are two sets of drivers for mouse and keyboard, small ones for the boot and a full one for later. And there is a resident whose only job is to hold back the boot until the bus has been searched.
+Most of the design follows from this. The stack has two registries for drivers, one in memory and one on disk. It has two sets of drivers for mouse and keyboard, small ones for the boot and a full one for later. And one resident has no other job than to hold back the boot until the bus has been searched.
 
-AmigaOS 3.x had no USB in the system; third parties supplied stacks with their own driver interfaces. The AmigaOS 4 stack is part of the Kickstart, and its interfaces are documented in the SDK. This article describes the parts and their work together. [Writing a USB function driver](../14_driver_development/usb_function_driver.md) builds a driver.
+AmigaOS 3.x had no USB in the system; third parties supplied stacks with their own driver interfaces. In OS 4 the stack is part of the Kickstart, and its interfaces are documented in the SDK. If you want to use them for a driver of your own, continue with [Writing a USB Function Driver](../14_driver_development/usb_function_driver.md).
 
 ## The Parts
 
@@ -38,11 +37,11 @@ flowchart TB
 | `*.fdclass` | text file | tells the stack which FD handles which descriptors |
 | `USBCtrl` | command | starts, stops and restarts the stack |
 
-In USB terms a **function** is one attached device. It has one or more **interfaces**, each a logical unit such as "keyboard" or "storage". An interface has **endpoints**, the addresses that data goes to. A keyboard with a built-in pointing device is one function with two interfaces and needs two drivers. AmigaOS uses these terms strictly, and a USB "interface" has nothing to do with an AmigaOS library interface.
+The words need care, because "interface" now has two meanings. In USB terms a **function** is one attached device. It has one or more **interfaces**, each a logical unit such as "keyboard" or "storage", which have nothing to do with the interfaces of AmigaOS libraries. An interface has **endpoints**, the addresses that data goes to. A keyboard with a built-in pointing device is one function with two interfaces and needs two drivers.
 
-### Tasks
+### Many Small Tasks
 
-The stack is spread over many small tasks. The names tell where a request is `[Live]`:
+Each driver instance has a process or task of its own. A driver may therefore block in `DoIO()` or `Wait()` without harm to others, and a crashed driver stops only its device. In a task list the names tell you where a request is:[^tasks]
 
 | Task | Priority | Role |
 |---|---|---|
@@ -52,8 +51,6 @@ The stack is spread over many small tasks. The names tell where a request is `[L
 | `USB Fkt Init` | — | short-lived: initializes one newly attached function |
 | `USB FD ifc start`, `USB FD fkt start` | — | runs one function driver; it carries the name of the driver while that runs |
 | `hid.usbfd`, `hub.usbfd` | 10, 0 | drivers that stay |
-
-Each driver instance has a process or task of its own. A driver may therefore block in `DoIO()` or `Wait()` without harm to others, and a crashed driver stops only its device.
 
 ## From the Reset to the Desktop
 
@@ -81,21 +78,21 @@ sequenceDiagram
     F->>F: weakly bound boot drivers leave
 ```
 
-**1. Registration.** The FDs and HCDs in the Kickstart are residents with priority −46. They add themselves to usbresource.library with `USBResRegisterFD()` and `USBResRegisterHCD()`. The developer guide of the SDK reserves the priorities −46 and −47 for this step. At that point usbresource.library is already there and the stack is not yet running `[SDK: Documentation/Developer Info/USB/FunctionDriverGuide.pdf]`.
+**1. Registration.** The function drivers (FDs) and host controller drivers (HCDs) in the Kickstart are residents with priority −46. They add themselves to usbresource.library with `USBResRegisterFD()` and `USBResRegisterHCD()`. At that point usbresource.library is already there and the stack is not yet running. The developer guide of the SDK reserves the priorities −46 and −47 for this step.
 
 **2. Start of the stack.** `usbsys.device` has priority −48. It opens the registered HCDs and initializes their root hubs. A root hub is the set of ports at the controller itself, and it is handled by the ordinary `hub.usbfd`.
 
-**3. Waiting.** The resident `USB boot point delay` with priority −49 holds the boot until the drivers report that they run. A hub driver reports only after it has added everything behind it, so the last report means that the tree is complete `[AutoDoc: usbsys.doc/USBIfcDriverRunning]`. A timeout ends the wait: the module contains the message "Boot delay timed out before USB bus was enumerated" `[RE: strings of usbsys.device 53.14]`.
+**3. Waiting.** The resident `USB boot point delay` with priority −49 holds the boot until the drivers report that they run. A hub driver reports only after it has added everything behind it, so the last report means that the tree is complete. A timeout ends the wait in any case, with the message "Boot delay timed out before USB bus was enumerated".
 
-**4. Full boot.** DOS alone does not trigger this step. `S:Startup-Sequence` runs `USBCtrl START`, after `IPrefs`, and in the log `USB stack Process` appears at that point `[Live]`. It is the part of the stack that can read files. Until then only the drivers from memory work, for example in a boot without startup sequence `[Inferred]`. The boot drivers for keyboard and mouse are registered with *weak binding* (`USBA_FD_WeakBinding`) `[RE: tag value in bootkeyboard.usbfd 52.3 and bootmouse.usbfd 53.3]`, which means "end me when the stack is fully booted" `[SDK: usb/system.h]`. In the log both change their priority, their tasks end, and `hid.usbfd` is loaded from `DEVS:USB/fd` `[Live]`.
+**4. Full boot.** The arrival of DOS alone does not trigger this step. `S:Startup-Sequence` runs `USBCtrl START`, after `IPrefs`, and only then does `USB stack Process` appear, the part of the stack that can read files. Without a startup sequence you should be left with the drivers from memory.
+
+The changeover itself is a matter of one tag. The boot drivers for keyboard and mouse are registered with *weak binding* (`USBA_FD_WeakBinding`), which means "end me when the stack is fully booted". Their tasks end, `hid.usbfd` is loaded from `DEVS:USB/fd`, and it takes over the devices.[^boot]
 
 For [resident modules](../02_boot/resident_modules.md) and the later steps see the boot section.
 
 ## How a Driver Is Chosen
 
-When a hub reports a new device, the stack reads its descriptors and searches both registries.
-
-A descriptor file on disk is a short text. This is the one of the HID driver (keyboards, mice and other human interface devices):
+When a hub reports a new device, the stack reads its descriptors and searches both registries. An entry on disk is a short text file. This is the one of the HID driver (keyboards, mice and other human interface devices):
 
 ```text
 FUNCTIONDRIVER
@@ -106,17 +103,13 @@ PRI       5
 DRIVER    "hid.usbfd"
 ```
 
-The rules `[AutoDoc: usbfd.doc/--descriptor--]`:
+A keyword that is missing matches everything. `CLASS` alone takes every device of the class; `VENDOR` with `PRODUCT` takes one model. The driver with the highest `PRI` (0 to 255) is asked first, and "asked" is meant literally: the stack starts the driver, and the driver may refuse with `USBERR_UNSUPPORTED`. Then the next one gets its turn.[^choice]
 
-- A keyword that is missing matches everything. `CLASS` alone takes every device of the class; `VENDOR` with `PRODUCT` takes one model.
-- The driver with the highest `PRI` (0 to 255) is asked first.
-- "Asked" is meant literally: the stack starts the driver, and the driver may refuse with `USBERR_UNSUPPORTED`. Then the next one gets its turn.
+So you can take a device away from the system. A USB stick normally goes to `massstorage.usbfd`, with priority 5. After an example driver had been registered for the stick's vendor and product with priority 10, the same stick went to the example driver.
 
-Measured with an emulated USB stick: normally `massstorage.usbfd` takes it, with priority 5. After an example driver had been registered for the stick's vendor and product with priority 10, the same stick went to the example driver `[Live]`.
+**The files are read only when the stack starts.** A new `.fdclass` file in `DEVS:USB/fdclasses` has no effect on a device that is plugged in afterwards. It takes a `USBCtrl RESTART`, which asks the user for permission in a requester. A program that wants to add a driver without a restart must call `USBResRegisterFD()`, and that works at once. For HCDs there is no such way: they are opened only while the stack boots.
 
-**When are the files read?** Only when the stack starts. A new `.fdclass` file in `DEVS:USB/fdclasses` had no effect on a device that was plugged in afterwards. After `USBCtrl RESTART`, which asks the user for permission in a requester, the new driver was used `[Live]`. A program that wants to add a driver without a restart must call `USBResRegisterFD()`, and that works at once `[Live]`. For HCDs the documentation is explicit: they are opened only while the stack boots `[AutoDoc: usbresource.doc/USBResRegisterHCDA]`.
-
-### What is installed
+### What Is Installed, and What Is Missing
 
 | Descriptor file | Class | Priority |
 |---|---|---|
@@ -127,7 +120,7 @@ Measured with an emulated USB stick: normally `massstorage.usbfd` takes it, with
 | `camdmidi` | 1, subclass 3 | 0 |
 | `hub` | 9 | 0 |
 
-There is no descriptor for a printer class, for USB audio streaming, for video or for Bluetooth in the tested installation `[Live]`. `usbprinter.device` exists, but it is an Exec device that somebody has to open. Opening it without a printer did not return within 20 seconds `[Live]`.
+There is no descriptor for a printer class, for USB audio streaming, for video or for Bluetooth in the examined FE Update 1 installation. `usbprinter.device` exists, but it is an Exec device that somebody has to open, and opening it without a printer did not return within 20 seconds.
 
 ## Raw and Claimed Objects
 
@@ -142,7 +135,7 @@ A USB device can disappear at any time, also in the middle of a function call. T
 
 The same pair exists for functions. While one of the references is held, the memory stays valid even if the device is gone; only the transfers fail, with `USBERR_DETACHED` (−11). A claimer can give a message port and receives a notification when the device leaves.
 
-`USBFindInterface()` returns a locked reference, and it needs the previous one to find the next. So the previous one may be unlocked only *after* the next call `[SDK: FunctionDriverGuide.pdf]`.
+One trap is in the search. `USBFindInterface()` returns a locked reference, and it needs the previous one to find the next. So the previous one may be unlocked only *after* the next call.[^guide]
 
 ## A Transfer
 
@@ -170,19 +163,19 @@ sequenceDiagram
 | Interrupt | keyboard, hub state | data only; the controller polls at the interval of the endpoint |
 | Isochronous | audio, video | several transfer setups per request; stack 53.17 or later |
 
-`USBIOReq` structures must come from `USBAllocRequest()`. The stack keeps private data beside them to take back requests when a device disappears `[SDK: FunctionDriverGuide.pdf]`. There is no quick I/O: every request is queued.
+`USBIOReq` structures must come from `USBAllocRequest()`. The stack keeps private data beside them to take back requests when a device disappears. There is no quick I/O: every request is queued.
 
-### Buffers and DMA
+### Who Protects the Edges of the Buffer?
 
-A function driver passes an ordinary pointer. Mapping it for the controller is the job of the HCD. The controller transfers directly to memory, and a CPU cache line that contains both the edge of the buffer and unrelated data would be damaged by that. So the HCD must copy the edges, or all, through a buffer of its own, unless the caller promises that the memory around the buffer is safe. That promise is the flag `USBIOF_BUFFER_CACHEALIGNED` in `io_UsbFlags` `[SDK: usb/system.h]`. It exists since stack 53.18. The stack of the tested system is older.
+A function driver passes an ordinary pointer. Mapping it for the controller is the job of the HCD. The controller transfers directly to memory, and a CPU cache line that contains both the edge of the buffer and unrelated data would be damaged by that. So the HCD must copy the edges, or all, through a buffer of its own, unless the caller promises that the memory around the buffer is safe. That promise is the flag `USBIOF_BUFFER_CACHEALIGNED` in `io_UsbFlags`, which exists since stack 53.18.
 
-### Byte order
+### Byte Order Is Your Problem
 
-USB is little-endian and the stack converts nothing, because it does not know which bytes form a number `[AutoDoc: usbsys.doc/--overview--]`. Descriptor fields of 16 bits need `LE_WORD()` from `usb/usb.h`.
+USB is little-endian and the stack converts nothing, because it does not know which bytes form a number. Descriptor fields of 16 bits need `LE_WORD()` from `usb/usb.h`.
 
 ## Host Controllers
 
-An HCD is an Exec device with the suffix `.usbhcd`. Its `main` interface tells it about the bus (`USBHCInitRootHub()`, `USBHCAddFunction()`, `USBHCAddEndPoint()`), and `CMD_READ` and `CMD_WRITE` carry the data `[AutoDoc: usbhcd.doc]`. The stack opens it exclusively: a second `OpenDevice()` returned `IOERR_UNITBUSY` (−6) `[Live]`.
+An HCD is an Exec device with the suffix `.usbhcd`. Its `main` interface tells it about the bus (`USBHCInitRootHub()`, `USBHCAddFunction()`, `USBHCAddEndPoint()`), and `CMD_READ` and `CMD_WRITE` carry the data. The stack opens it exclusively, so a second `OpenDevice()` returns `IOERR_UNITBUSY` (−6).[^hcd]
 
 | HCD | Hardware on the X5000 | State |
 |---|---|---|
@@ -190,24 +183,28 @@ An HCD is an Exec device with the suffix `.usbhcd`. Its `main` interface tells i
 | `ohci.usbhcd` 53.21 | only with a PCI card | loaded, not opened |
 | `uhci.usbhcd` 53.13 | only with a PCI card | loaded, not opened |
 
-Other machines use other drivers of the same set. The emulated Pegasos II runs `uhci.usbhcd` with two units and the Sam460ex `ehci.usbhcd`; the Classic installation has only `highway.usbhcd` 1.7, for the clock port `[Live]`.
+Other machines use other drivers of the same set. A Pegasos II runs `uhci.usbhcd` with two units and a Sam460ex `ehci.usbhcd`; the Classic installation has only `highway.usbhcd` 1.7, for the clock port.
 
-On the X5000, the on-chip controllers are at 0xFE210100 and 0xFE211100, with the virtual interrupts 60 and 61. The driver has this knowledge in its code, next to a branch for another machine `[RE: x5000-emu, docs/x5000-peripherals.md §8.3]`. They are EHCI-compatible (USB 2.0, 480 Mbit/s) with extra registers of the chip vendor around the standard ones. There is no driver for xHCI, the USB 3 standard, in this installation `[Live]`; the constant `USB_SPEED_SUPER` in the SDK shows that the interface has room for it.
+On the X5000, the on-chip controllers are at 0xFE210100 and 0xFE211100, with the virtual interrupts 60 and 61. The driver has this knowledge in its code, next to a branch for another machine. The controllers are EHCI-compatible (USB 2.0, 480 Mbit/s), with extra registers of the chip vendor around the standard ones. A driver for xHCI, the USB 3 standard, is not installed; the constant `USB_SPEED_SUPER` in the SDK shows that the interface has room for it.
 
-Because PC boards use a companion controller for slow devices and the P5020 does not, a full-speed keyboard here runs on the EHCI driver. The transaction translator that this needs is either in a hub or in the controller itself; how `ehci.usbhcd` programs the internal one was not traced.
+PC boards use a companion controller for slow devices. The P5020 has none, so a full-speed keyboard here runs on the EHCI driver. The transaction translator that this needs is either in a hub or in the controller itself; how `ehci.usbhcd` programs the internal one is not known to us.
 
 ## Versions
 
-The SDK is ahead of the installed system. usbsys.device 53.14 exports a `main` interface of 324 bytes, that is 66 methods `[Live]`. The header of SDK 54.25 declares 76 `[SDK: interfaces/usbsys.h]`. The last ten are missing: `USBGetEndPointAttrs()`, `USBGetFrameNumber()`, and the functions for isochronous transfers and tracing. The interface version is 1 in both cases, so `GetInterface()` succeeds, and a call to a missing method jumps to whatever lies behind the table.
+Call a new method of an old `usbsys.device`, and your program jumps to whatever lies behind the function table. The `main` interface has grown at its end from update to update, but its version number is 1 in all of them, so `GetInterface()` always succeeds. FE Update 1 has 66 methods, while the header of SDK 54.25 declares 76.[^versions]
 
 | | FE Update 1, X5000 | FE Update 2 | FE Update 3 |
 |---|---|---|---|
 | `usbsys.device` | 53.14 | 53.22 | 53.31 |
-| `main`: size, methods | 324, 66 | 356, 74 | 364, 76 `[Live]` |
+| `main`: size, methods | 324, 66 | 356, 74 | 364, 76 |
 | New at the end | – | `USBGetEndPointAttrs()`, `USBGetFrameNumber()`, isochronous functions | `USBTraceIoHcdA()`, `USBTraceIoHcd()` |
-| `ehci.usbhcd` | 53.24 | 53.26, no isochronous code visible | 53.42, descriptors for isochronous transfers `[RE]` |
+| `ehci.usbhcd` | 53.24 | 53.26, no isochronous code visible | 53.42, descriptors for isochronous transfers |
 
-So the functions for isochronous transfers exist from FE Update 2 on, but on an EHCI controller the transfers need FE Update 3 `[Inferred]`; they were not tested. **`usbsys.device` 53.31 crashes at each start if a file in `DEVS:USB/fdclasses` has a very long line**, for example a third-party icon. Keep only driver descriptions there. 53.22 only reported an error for the same file `[RE]` `[Live]`.
+The functions for isochronous transfers thus exist from FE Update 2 on. On an EHCI controller the transfers themselves seem to need FE Update 3; that is our conclusion from the code, we did not run any.
+
+FE Update 3 brought a problem of its own: **`usbsys.device` 53.31 crashes at each start if a file in `DEVS:USB/fdclasses` has a very long line**, for example a third-party icon. Keep only driver descriptions there. 53.22 only reported an error for the same file.
+
+Fields and keywords have their own minimum versions. Check `lib_Version` and `lib_Revision` of `io_Device` before you use one of them.
 
 | Feature | Needs usbsys.device |
 |---|---|
@@ -217,9 +214,7 @@ So the functions for isochronous transfers exist from FE Update 2 on, but on an 
 | `io_UsbFlags`, frame numbers | 53.18 |
 | `PRODUCTS` in descriptor files | 53.30 |
 
-Sources: comments in `usb/system.h` `[SDK]` and `usbfd.doc` `[AutoDoc]`. Check `lib_Version` and `lib_Revision` of `io_Device` before you use one of them.
-
-## Listing the Bus
+## A Complete Example: List the Bus
 
 The program prints the tree of functions with their endpoints, and then the driver of each interface. It only reads, and it can run while all devices are in use.
 
@@ -372,7 +367,7 @@ int main(void)
 }
 ```
 
-Output with a stick plugged in while the system ran `[Live]`:
+Output of an emulated X5000 with a stick plugged in while the system ran:
 
 ```text
 usbsys.device 53.14, full boot, 2 host controller drivers
@@ -403,12 +398,9 @@ class 03/01/02 driven by hid.usbfd                QEMU USB Mouse
 class 08/06/50 driven by MassStorage Device Task  QEMU USB HARDDRIVE
 ```
 
-Reading it:
+The root hubs have no vendor ID, because the HCD invents their descriptors so that a hub driver can treat them like a real hub. They report full speed, although the controllers can do high speed.
 
-- The root hubs have no vendor ID. The HCD invents their descriptors, so that a hub driver can treat them like a real hub.
-- The two root hubs report full speed, although the controllers can do high speed.
-- `massstorage.usbfd` is not named as the owner of the stick. It started a `MassStorage Device Task` and returned; the library is not open any more, and the task holds the claim.
-- With the stick, `usbdisk.device` 53.83 appeared in the device list. It answers trackdisk commands, SCSI and 64-bit access like the SATA driver `[Live]`. From here on a USB disk is an ordinary [block device](../14_driver_development/driver_models.md).
+Look for `massstorage.usbfd` as the owner of the stick, and you will not find it. It started a `MassStorage Device Task` and returned; the library is not open any more, and the task holds the claim. At the same time `usbdisk.device` 53.83 appeared in the device list. It answers trackdisk commands, SCSI and 64-bit access like the SATA driver, and from here on a USB disk is an ordinary [block device](../14_driver_development/driver_models.md).
 
 ## When to Use What
 
@@ -423,23 +415,23 @@ Reading it:
 
 ## Pitfalls
 
-### Assuming that the interface version tells about methods
+### Assuming That the Interface Version Tells About Methods
 
-*Wrong*: `GetInterface(base, "main", 1, NULL)` and then `USBGetFrameNumber()`. *Why*: the interface grew without a new version number. *Right*: compare the version and revision of the device with the table above.
+`GetInterface(base, "main", 1, NULL)` followed by `USBGetFrameNumber()` calls a method that FE Update 1 does not have. Compare the version and revision of the device with the tables above.
 
-### Allocating the request yourself
+### Allocating the Request Yourself
 
-*Wrong*: `ASOT_IOREQUEST` with the size of `struct USBIOReq`, for transfers. *Why*: the stack looks for private data beside it and rejects the request; 53.14 has the message "you MUST use USBAllocRequest()" `[RE: strings]`, and `io_Error` is −15, `USBERR_BADARGS` `[Live]` 53.14, 53.22. *Right*: use an ordinary request to *open* the device, and `USBAllocRequest()` for each transfer.
+An `ASOT_IOREQUEST` with the size of `struct USBIOReq` is good enough to *open* the device, but not for transfers. The stack looks for private data beside it and rejects the request with −15, `USBERR_BADARGS`; its own message says "you MUST use USBAllocRequest()".[^badargs]
 
-### Holding on to a device that has gone
+### Holding On to a Device That Has Gone
 
-*Wrong*: ignoring the detach notification. *Why*: the claim keeps the structures of the stack in memory, and the port of the hub stays connected with a dead function. *Right*: reply to the notification, stop the I/O, declaim.
+If you ignore the detach notification, your claim keeps the structures of the stack in memory, and the port of the hub stays connected with a dead function. Reply to the notification, stop the I/O, declaim.
 
-### Expecting all drivers to see the same truth
+### Expecting All Drivers to See the Same Truth
 
-A timeout can arrive before the detach message. The guide of the stack says that `USBERR_TIMEOUT` or `USBERR_XFERFAIL` may appear in place of `USBERR_DETACHED` while the stack does not know yet `[SDK: FunctionDriverGuide.pdf]`. Treat a series of errors as a hint and wait for the notification.
+A timeout can arrive before the detach message. The guide of the stack says that `USBERR_TIMEOUT` or `USBERR_XFERFAIL` may appear in place of `USBERR_DETACHED` while the stack does not know yet. Treat a series of errors as a hint and wait for the notification.
 
-### What Linux programmers get wrong
+### What Linux Programmers Get Wrong
 
 There are no URBs with completion callbacks in interrupt context. A request returns as a message, and a driver is a sequential program with a process of its own. There is also no `libusb` layer and no need for one: a normal program can claim an interface through the same API as a driver.
 
@@ -447,7 +439,6 @@ There are no URBs with completion callbacks in interrupt context. A request retu
 
 - SDK 54.25: `usb/system.h`, `usb/usb.h`, `interfaces/usbsys.h`; `usbsys.doc`, `usbfd.doc`, `usbhcd.doc`, `usbresource.doc`; `Documentation/Developer Info/USB/FunctionDriverGuide.pdf` version 0.5
 - x5000-emu, `docs/x5000-peripherals.md` §8
-- Live measurements: the program above, boot log, task list, hot-plug of an emulated stick, restart of the stack
 
 ## See Also
 
@@ -458,3 +449,11 @@ There are no URBs with completion callbacks in interrupt context. A request retu
 - [DOS boot](../02_boot/dos_boot.md): how a USB disk becomes a boot device
 - [Resident modules](../02_boot/resident_modules.md): the priorities around −46
 - [Module versions](../15_references/module_versions.md): versions of all USB modules
+
+[^tasks]: Task list of the emulated X5000, usbsys.device 53.14.
+[^boot]: Steps and priorities from `Documentation/Developer Info/USB/FunctionDriverGuide.pdf` in the SDK, `usbsys.doc/USBIfcDriverRunning` and the boot log of the emulated X5000. The timeout is known only from its message in usbsys.device 53.14. The weak binding tag was read in bootkeyboard.usbfd 52.3 and bootmouse.usbfd 53.3, its meaning in `usb/system.h`. What a boot without startup sequence leaves is our conclusion.
+[^choice]: Rules from `usbfd.doc/--descriptor--`; the rule for HCDs from `usbresource.doc/USBResRegisterHCDA`. The stick, the late `.fdclass` file, the restart and the registration from a program were tried on the emulated X5000, and the installed files listed there.
+[^guide]: `FunctionDriverGuide.pdf`, also for `USBAllocRequest()` and the errors before a detach message. The alignment flag is described in `usb/system.h`, the byte order in `usbsys.doc/--overview--`.
+[^hcd]: Methods from `usbhcd.doc`. Drivers, units and the refused second open from the emulated X5000, Pegasos II, Sam460ex and Classic Amiga. Addresses and interrupts from x5000-emu, `docs/x5000-peripherals.md` §8.3.
+[^versions]: Interface sizes measured on the emulated X5000 and compared with `interfaces/usbsys.h`; the remarks on `ehci.usbhcd` come from the disassembly. The crash was seen on the emulated X5000 and traced in the code. The minimum versions of single features stand in the comments of `usb/system.h` and in `usbfd.doc`.
+[^badargs]: Error seen with usbsys.device 53.14 and 53.22, the message found among the strings of 53.14.

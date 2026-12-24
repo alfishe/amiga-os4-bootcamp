@@ -1,17 +1,16 @@
 [← Home](../README.md) · [Hardware](README.md)
 
-# PowerPC for AmigaOS 4 — CPU Families, FPU, Vector Units, Caches
+# PowerPC for AmigaOS 4 — One Name, Several Targets
 
-> **Type**: concept
+<!-- type: concept -->
+
 > **Applies to**: AmigaOS 4.1 FE, all PowerPC models; measured with exec 53.89 on the emulated AmigaOne X5000; other machines and versions where marked
 
-## Overview
-
-Compile a program with `-mcpu=e5500` for the e5500 core of the AmigaOne X5000, and it can compute wrong numbers without crashing. The option allows GCC to use the 64-bit registers of that core. AmigaOS is a 32-bit system and saves only the lower half of each register when it interrupts a task. In a test, a 64-bit value kept in one register had lost its upper half in 126 of 20,000 rounds `[Live]`.
+Compile a program with `-mcpu=e5500` for the e5500 core of the AmigaOne X5000, and it can compute wrong numbers without crashing. The option allows GCC to use the 64-bit registers of that core. AmigaOS is a 32-bit system and saves only the lower half of each register when it interrupts a task. In a test, a 64-bit value kept in one register had lost its upper half in 126 of 20,000 rounds.[^lost]
 
 "PowerPC" is therefore not one target. The machines that run AmigaOS 4 range from the 603e to 64-bit e5500 cores. They share the 32-bit user instruction set, and differ in four things a program can notice: the floating-point unit, the vector unit, the cache line size, and the set of optional instructions. One binary runs on all of them only if it uses the common part, asks the system about the rest, and selects its fast paths at run time.
 
-This article explains what is common, what differs, how to ask, and which compiler options are safe. Register use and calling rules are in [PowerPC ABI](../04_executables/ppc_abi.md); the machines are listed in [Hardware Platforms](../00_overview/hardware_platforms.md).
+Register use and calling rules are a separate subject, see [PowerPC ABI](../04_executables/ppc_abi.md); the machines are listed in [Hardware Platforms](../00_overview/hardware_platforms.md).
 
 ## The Model a Program Sees
 
@@ -29,12 +28,9 @@ flowchart TD
     X --> G["Anything else:<br/>exception, crash report"]
 ```
 
-- **32-bit, always.** Pointers, `long` and the saved registers have 32 bits, also on the e5500 and the PA6T, which are 64-bit cores.
-- **Big-endian, always.** PCI devices are little-endian; see [PCI Express on the X5000](pcie.md).
-- **User mode.** Programs cannot execute supervisor instructions. The time base is an exception: `mftb` and `mftbu` work in user mode `[Live]`.
-- **One CPU.** `GCIT_NumberOfCPUs` was 1 on the X5000, whose P5020 has two cores `[Live]`. See [Tasks and Scheduling](../03_exec/tasks_and_scheduling.md).
+Whatever the core can do, a program sees a **32-bit** machine. Pointers, `long` and the saved registers have 32 bits, also on the e5500 and the PA6T, which are 64-bit cores. It is always **big-endian**, while PCI devices are little-endian; see [PCI Express on the X5000](pcie.md). It has **one CPU**: `GCIT_NumberOfCPUs` is 1 on the X5000, whose P5020 has two cores, see [Tasks and Scheduling](../03_exec/tasks_and_scheduling.md). And programs run in **user mode**, where supervisor instructions are forbidden. Reading the time base is allowed: `mftb` and `mftbu` work.
 
-AmigaOS 3.x described the CPU with the bits of `ExecBase->AttnFlags`. `GetCPUInfo()` replaces that mechanism `[AutoDoc]` `exec.doc/GetCPUInfo`. The field still exists, but its low bits describe the 68k processor and FPU that [Petunia](../04_executables/petunia_68k.md) offers to old programs, and only a few high bits name PowerPC families `[SDK]` `exec/execbase.h`.
+AmigaOS 3.x described the CPU with the bits of `ExecBase->AttnFlags`. `GetCPUInfo()` replaces that mechanism. The field still exists, but its low bits describe the 68k processor and FPU that [Petunia](../04_executables/petunia_68k.md) offers to old programs, and only a few high bits name PowerPC families.[^attn]
 
 ## Families
 
@@ -63,15 +59,13 @@ The kernel sorts CPUs into families. The numbers are in an enumeration:
 | `E5500` | P50XX | AmigaOne X5000 | 64-bit core, no vector unit |
 | `E500` | P10XX | A1222 | **no classic FPU**; SPE instead |
 
-Families and models: `[SDK]` `exec/exectags.h`, `[AutoDoc]` `exec.doc/GetCPUInfo`. Machines, FPU of the 440EP and 460EX, and the A1222: `[Web]`, details in [Hardware Platforms](../00_overview/hardware_platforms.md). A constant in the header does not prove that a machine with this CPU ran AmigaOS 4: no supported machine with a 405 was found.
-
-The autodoc describes only the first three families and sends the reader to the header for the others.
+A constant in the header does not prove that a machine with this CPU ran AmigaOS 4: no supported machine with a 405 was found. The autodoc describes only the first three families and sends the reader to the header for the others.[^families]
 
 ## Asking the System
 
 `GetCPUInfo()` takes a tag list. The data of each tag is a **pointer to the variable** that receives the answer. Three values are 64 bits wide: `GCIT_FrontsideSpeed`, `GCIT_ProcessorSpeed` and `GCIT_TimeBaseSpeed`. A `uint32` variable there means that the call overwrites the next four bytes too.
 
-Answers of the emulated X5000, exec 53.89 `[Live]`:
+The emulated X5000 answers like this:
 
 | Tag | Type | Answer | Remark |
 |---|---|---|---|
@@ -93,12 +87,9 @@ Answers of the emulated X5000, exec 53.89 `[Live]`:
 | `GCIT_CPUPageSize`, `GCIT_ExecPageSize` | `uint32` | 0x1000 | bit mask: bit *n* (value `1<<n`) = pages of 2^n bytes |
 | `GCIT_CurrentCPUNum` | `uint32` | variable not changed | V54.48+ |
 
-Four consequences:
+The last row shows why you should **initialize every variable**: a tag that the kernel does not know is skipped without an error. For a version, use the string and not the number, since the two disagree on this system. Do not compare model strings either. Their style differs from machine to machine: `Motorola MPC 7447/7457 Apollo` on the Pegasos II, `AMCC PPC460EX` on the Sam460ex, `604e` on Classic.
 
-- **Initialize every variable.** A tag that the kernel does not know is skipped without an error, as the last row shows.
-- **Use the string, not the number, for a version.** The two disagree on this system.
-- **Compare no model strings.** They differ in style from machine to machine: `Motorola MPC 7447/7457 Apollo` on the Pegasos II and `AMCC PPC460EX` on the Sam460ex (54.30), `604e` on Classic (53.70) `[Live]`.
-- **A zero is an answer about the kernel, not about the chip.** The zero for the level 3 cache does not mean that there is none: the data sheet of the P5020 lists a 2 MiB CoreNet platform cache `[Manual]`, and the boot log shows the kernel reading its control register, `cpccsr0 = 0x00000000` `[Live]`. On the emulator this register is a plain value; what a real board reports was not measured.
+And a zero is an answer about the kernel, not about the chip. The P5020 does have a level 3 cache, a 2 MiB CoreNet platform cache, and the boot log shows the kernel reading its control register. The kernel still reports 0, at least on the emulator, where this register is a plain value; what a real board reports was not measured.[^answers]
 
 The machine has its own query, `IExpansion->GetMachineInfo()`. Its answers for the X5000 are in [AmigaOne X5000](amigaone_x5000.md). Do not derive CPU features from the machine type.
 
@@ -106,27 +97,29 @@ The machine has its own query, `IExpansion->GetMachineInfo()`. Its answers for t
 
 Interface calls pass `float` and `double` in the registers `f1` to `f8`, so the classic FPU is part of the ABI. All supported CPUs except the e500 have one.
 
-**Optional instructions.** Not every FPU has every instruction. The e5500 lacks, among others, `fsqrt`, `fre`, `frsqrtes`, `fcpsgn`, and the rounding instructions `frim`, `frin`, `frip` and `friz`; executing one raises an illegal-instruction exception `[Manual]` (e5500 manual, Table 3-1). The kernel 53.89 does not emulate them: in a test, `fsqrt`, `fre`, `frsqrtes`, `frim` and `fcpsgn` all reached the trap handler of the task `[Live]`. Its handler for illegal instructions recognizes `lswi`, `lswx`, `stswi` and `stswx`, and treats every other instruction as a program error `[RE]` (`kernel.debug` 53.89, 0x01003110 to 0x01003154).
+### Not Every FPU Has Every Instruction
 
-The four emulated string instructions show the opposite case. They belong to the PowerPC user instruction set, and the e500 line of cores, including the e5500, leaves them out. `usbsys.device` executes two at each start, and the kernel completes them in software `[RE]` (x5000-emu, `docs/debugging-boot.md` §10.8). The program works, slower than intended, and nobody is told.
+The e5500 lacks, among others, `fsqrt`, `fre`, `frsqrtes`, `fcpsgn`, and the rounding instructions `frim`, `frin`, `frip` and `friz`. Executing one raises an illegal-instruction exception, and the kernel does not help: it treats the instruction as a program error.[^fpu]
 
-**The A1222.** Its e500v2 cores have no floating-point registers. They calculate in the general registers with the Signal Processing Engine (SPE), whose instructions are incompatible with the classic FPU. AmigaOS runs ordinary programs there with emulation: a fast translator, called LTE by its users, and a slower compatible emulator for programs that the translator cannot handle. One published comparison with the FPU of the Sam460LE gives 11% to 83% of its speed for the fast path and around 1% for the slow one `[Web]` (Intuition Base; not tested here). Code compiled for the SPE is fast but has a different ABI, because its floating-point arguments travel in general registers. A library can therefore use SPE code only inside, behind functions with the normal ABI `[Web]` (Kea Sigma Delta). GCC 11.5.0 for AmigaOS cannot produce it: the option `-mspe` is rejected `[RE]`.
+It does help with four others. `lswi`, `lswx`, `stswi` and `stswx` belong to the PowerPC user instruction set, but the e500 line of cores, including the e5500, leaves them out. The kernel completes them in software. `usbsys.device` executes two at each start. The program works, slower than intended, and nobody is told.
+
+### The A1222 Has No Classic FPU
+
+Its e500v2 cores have no floating-point registers. They calculate in the general registers with the Signal Processing Engine (SPE), whose instructions are incompatible with the classic FPU. AmigaOS runs ordinary programs there with emulation: a fast translator, called LTE by its users, and a slower compatible emulator for programs that the translator cannot handle. One published comparison with the FPU of the Sam460LE gives 11% to 83% of its speed for the fast path and around 1% for the slow one; we have not measured it.[^spe]
+
+Code compiled for the SPE is fast but has a different ABI, because its floating-point arguments travel in general registers. A library can therefore use SPE code only inside, behind functions with the normal ABI. GCC 11.5.0 for AmigaOS cannot produce it: the option `-mspe` is rejected.
 
 ## Vector Units
 
-AltiVec exists on the G4 and, in a compatible form, on the PA6T. `GCIT_VectorUnit` returns `VECTORTYPE_ALTIVEC` for an AltiVec unit `[AutoDoc]` `exec.doc/GetCPUInfo`. On the emulated Pegasos II with a G4 it did, and `GCIT_Extensions` was `performancemonitor altivec` `[Live]` (54.30). The kernel for the PA6T contains the same value `[RE]`, see [Floating Point and Vectors](../17_powerpc/floating_point_and_vectors.md#what-a-program-can-ask). The header has no constant for the SPE of the e500 `[SDK]` `exec/exectags.h`.
+AltiVec exists on the G4 and, in a compatible form, on the PA6T. `GCIT_VectorUnit` returns `VECTORTYPE_ALTIVEC` for an AltiVec unit. On the emulated Pegasos II with a G4 it did, and `GCIT_Extensions` was `performancemonitor altivec`. The kernel for the PA6T contains the same value, see [Floating Point and Vectors](../17_powerpc/floating_point_and_vectors.md#what-a-program-can-ask). The header has no constant for the SPE of the e500.[^altivec]
 
-An AltiVec instruction on an X5000 is an illegal instruction. This decides how to build:
-
-- Put vector code in **its own source file**, compiled with `-maltivec`, and keep the rest free of it. With the option on, the compiler may use vector registers wherever it likes, also in code that runs before your check.
-- Ask once, store a function pointer, and call through it.
-- Always have the scalar version.
+An AltiVec instruction on an X5000 is an illegal instruction, and this decides how to build. Put vector code in **its own source file**, compiled with `-maltivec`, and keep the rest free of it. With the option on, the compiler may use vector registers wherever it likes, also in code that runs before your check. Ask once, store a function pointer, and call through it. Always have the scalar version.
 
 The system does the same: graphics.library contains AltiVec routines for the G4 and selects other code on the X5000, see [Acceleration](../06_graphics/acceleration.md). exec saves vector registers only for tasks that use the unit, and of these only the registers whose bit is set in `VRSAVE`: see [VRSAVE Is Not Optional](../17_powerpc/floating_point_and_vectors.md#vrsave-is-not-optional).
 
 ## 64-Bit Cores in a 32-Bit System
 
-The e5500 runs AmigaOS in its 32-bit mode. The mode changes how addresses and condition bits are computed. It does not disable the 64-bit instructions, and instructions that set a 64-bit register still affect all 64 bits `[Manual]` (e5500 manual, §2.7.1 and §3.2). So `ld`, `std` and `mulld` work. The trouble begins at the next interrupt:
+The e5500 runs AmigaOS in its 32-bit mode. The mode changes how addresses and condition bits are computed. It does not disable the 64-bit instructions, and instructions that set a 64-bit register still affect all 64 bits. So `ld`, `std` and `mulld` work. The trouble begins at the next interrupt:
 
 ```c sdk=exec/interrupts.h
     uint32  Flags;    /* Flags, describing the context (READ-ONLY)*/
@@ -136,9 +129,13 @@ The e5500 runs AmigaOS in its 32-bit mode. The mode changes how addresses and co
     uint32  gpr[32];  /* r0 - r31 */
 ```
 
-The context has 32 bits for each general register, and the exception code of the kernel stores and reloads them with `stw` and `lwz` `[RE]` (`kernel.debug` 53.89, 0x01003184 and following). `lwz` clears the upper half.
+The context has 32 bits for each general register, and the exception code of the kernel stores and reloads them with `stw` and `lwz`. `lwz` clears the upper half.[^context]
 
-The test kept 0x00001234_00005678 in `r14` during a loop of 131,072 steps and then looked at both halves. It ran 20,000 rounds in the emulator:
+<img src="assets/r14_upper_half.svg" width="900" alt="Register r14 as two halves in three stages: before the interrupt 0x00001234 and 0x00005678; the field gpr[14] of the context holds only the lower half; after the interrupt the upper half is zero">
+
+*One register before, during and after an interrupt.*
+
+The test from the beginning of this page kept 0x00001234_00005678 in `r14` during a loop of 131,072 steps and then looked at both halves. It ran 20,000 rounds in the emulator:
 
 ```text
 short: lost 0 of 1
@@ -146,15 +143,9 @@ iteration 190: hi=00000000 lo=00005678
 long: lost 126 of 20000
 ```
 
-exec 54.30 does the same: 108 of 20,000 rounds lost the upper half `[Live]`. The lower half always survived.
+A single short run looks correct, which is what makes the error hard to find. exec 54.30 does the same: 108 of 20,000 rounds lost the upper half. The lower half always survived.
 
-<img src="assets/r14_upper_half.svg" width="900" alt="Register r14 as two halves in three stages: before the interrupt 0x00001234 and 0x00005678; the field gpr[14] of the context holds only the lower half; after the interrupt the upper half is zero">
-
-*Values of the test on the emulated X5000, exec 53.89 `[Live]`; the way through `stw` and `lwz`: exception code of the same kernel `[RE]`.*
-
-A single short run looks correct, which is what makes the error hard to find `[Live]`.
-
-The compiler does not protect you. GCC 11.5.0 was asked for assembler output of the same small functions with different options `[RE]`:
+The compiler does not protect you. This is what GCC 11.5.0 makes of the same small functions with different options:
 
 | Option | `long long` multiplication | `long long` to `double` | `a ? b : c` | Safe on AmigaOS |
 |---|---|---|---|---|
@@ -168,7 +159,7 @@ With `-mcpu=e5500`, GCC also copied a 16-byte structure with `ld` and `std`. Cod
 
 ## Caches
 
-The size of a cache line is the difference that breaks programs. The kernel reported 64 bytes on the X5000, and `dcbz` cleared 64 bytes there `[Live]`. The 604e, G3, G4, 440, 460EX and e500v2 have 32 `[Web]` (CPU definitions of QEMU, `target/ppc/cpu_init.c`). A loop written for those CPUs, with one `dcbz` for every 32 bytes, clears memory behind the end of the buffer on the X5000. `GCIT_CacheLineSize` also gives the alignment that `CacheClearE()` uses `[AutoDoc]` `exec.doc/GetCPUInfo`.
+The size of a cache line is the difference that breaks programs. It is 64 bytes on the X5000, and `dcbz` clears 64 bytes there. The 604e, G3, G4, 440, 460EX and e500v2 have 32. A loop written for those CPUs, with one `dcbz` for every 32 bytes, clears memory behind the end of the buffer on the X5000. `GCIT_CacheLineSize` also gives the alignment that `CacheClearE()` uses.[^lines]
 
 What the cache calls do on each machine is in [Caches and DMA](../17_powerpc/caches_and_dma.md). A program meets the caches in two situations:
 
@@ -177,13 +168,15 @@ What the cache calls do on each machine is in [Caches and DMA](../17_powerpc/cac
 | Code written to memory, then executed | The new instructions are in the data cache, the CPU fetches old ones | `CacheClearE(addr, length, CACRF_ClearD \| CACRF_ClearI)`; [never `ClearI` alone](../13_diagnostics/known_defects.md#k11-cachecleare-for-generated-code) |
 | A device reads or writes memory (DMA) | The device may see old data, or the CPU may see old data afterwards | `StartDMA()` and `EndDMA()`, see [Memory](../03_exec/memory.md) |
 
-`LoadSeg()`, `MakeLibrary()` and `SetFunction()` flush the caches themselves `[AutoDoc]` `exec.doc/CacheClearE`. `CacheClearU()` flushes everything and costs accordingly; the autodoc recommends the version with an address. `CacheControl()` switches caches for the **whole system**, never for one task.
+`LoadSeg()`, `MakeLibrary()` and `SetFunction()` flush the caches themselves. `CacheClearU()` flushes everything and costs accordingly; the autodoc recommends the version with an address. `CacheControl()` switches caches for the **whole system**, never for one task.
 
-`CachePreDMA()` and `CachePostDMA()` have been obsolete since V50. Their autodoc adds a rule that is new compared with 3.x: memory is virtual, so a driver must expect that one buffer is several physical pieces `[AutoDoc]` `exec.doc/CachePreDMA`.
+`CachePreDMA()` and `CachePostDMA()` have been obsolete since V50. Their autodoc adds a rule that is new compared with 3.x: memory is virtual, so a driver must expect that one buffer is several physical pieces.
 
 ## Alignment
 
-The e5500 completes a misaligned integer load or store in hardware. It costs nothing extra inside an aligned doubleword, and one access per three cycles when it crosses the border. The following accesses raise an alignment exception instead `[Manual]` (e5500 manual, §3.4.3.2 and §4.9.7):
+System structures use 2-byte packing, and a file format may put a floating-point number at any offset. On the e5500, reading a `double` in place then costs a trip through an exception handler for each access, and reading a **`float`** in place ends the program. That is our conclusion from the manual and the code of the kernel, because the emulator hides the problem: it completes misaligned accesses without a visible exception. Copy the bytes with `memcpy()` into an aligned variable first.
+
+Integers are harmless. The e5500 completes a misaligned integer load or store in hardware. It costs nothing extra inside an aligned doubleword, and one access per three cycles when it crosses the border. These accesses raise an alignment exception instead:[^align]
 
 | Access | Requirement |
 |---|---|
@@ -193,7 +186,7 @@ The e5500 completes a misaligned integer load or store in hardware. It costs not
 | `ldarx`, `stdcx.` (64-bit) | doubleword aligned; must not be emulated |
 | `dcbz` | page must be cached, copy-back |
 
-The kernel emulates only a part of these. Its alignment handler looks up the primary opcode in a table (`kernel.debug` 53.89, handler at 0x0105FCF4, table at 0x010D99C4) `[RE]`:
+The kernel emulates only a part of them:[^alignkernel]
 
 | Instruction | Kernel 53.89 |
 |---|---|
@@ -203,9 +196,7 @@ The kernel emulates only a part of these. Its alignment handler looks up the pri
 | `lmw`, `stmw` | no entry in the table: failure |
 | `dcbz` | clears **32 bytes**, whatever the line size is |
 
-After a failure the exception goes to the trap handler of the task, and without one the program has crashed. A misaligned `lwarx` in a test arrived there with the vector 0x600 `[Live]`. For the emulated instructions a kernel message says: "Execution will continue, but may be slowed down due to emulation." The debug command `alignment` with `warn` or `nowarn` switches it `[RE]` (strings in `kernel.debug` 53.89).
-
-The first row of the manual's list is the one that matters. System structures use 2-byte packing, and a file format may put a floating-point number at any offset. On the e5500, reading a `double` in place then costs a trip through an exception handler for each access, and reading a **`float`** in place ends the program `[Inferred]` from the manual and the table above. Copy the bytes with `memcpy()` into an aligned variable first. The emulator hides the problem: QEMU completed misaligned `lwz`, `lfs` and `lfd` without a visible exception `[Live]`.
+After a failure the exception goes to the trap handler of the task, and without one the program has crashed. For the emulated instructions a kernel message says: "Execution will continue, but may be slowed down due to emulation." The debug command `alignment` with `warn` or `nowarn` switches it.
 
 ## Example: Ask Once, Then Choose
 
@@ -290,7 +281,7 @@ int main(void)
 }
 ```
 
-Output on the emulated X5000 `[Live]`:
+Output on the emulated X5000:
 
 ```text
 Freescale P50XX (E5500 core), family 7, 1 CPU, 2000 MHz, time base 25000000 Hz
@@ -308,12 +299,12 @@ The example shows the method, not a speed-up. Whether `dcbz` beats `memset()` wa
 | Tuned instruction order for one CPU, still portable | default instruction set, `-mtune=` | none needed |
 | AltiVec inner loop | one extra file with `-maltivec` | `GCIT_VectorUnit` |
 | Fast code for the e5500 | one extra file with `-mcpu=e500mc` | `GCIT_Family == CPUFAMILY_E5500` |
-| SPE code for the A1222 | GCC 5 to 7 with SPE support `[Web]` | `GCIT_Family == CPUFAMILY_E500` |
+| SPE code for the A1222 | GCC 5 to 7 with SPE support | `GCIT_Family == CPUFAMILY_E500` |
 | 64-bit integers in registers | not possible on AmigaOS 4 | |
 
 ## Pitfalls
 
-### Assuming a 32-byte cache line
+### Assuming a 32-Byte Cache Line
 
 ```c fragment
 /* Wrong: excerpt, clears beyond the buffer when a line has 64 bytes */
@@ -323,11 +314,11 @@ for (i = 0; i < size; i += 32)
 
 <img src="assets/dcbz_line_size.svg" width="900" alt="A 96-byte buffer cleared by three dcbz: with 32-byte lines exactly the buffer, with 64-byte lines also the 32 bytes behind it">
 
-*Drawn from the definition of `dcbz` for a buffer of 96 bytes; the line sizes are under [Caches](#caches).*
+*The same three instructions with both line sizes, for a buffer of 96 bytes.*
 
 If the buffer starts on a 64-byte border and `size` is an odd multiple of 32, the last `dcbz` clears 32 bytes behind the end. With 96 bytes, that is the range from +96 to +127. Use `GCIT_CacheLineSize` as in the example, and require a size that is a multiple of it.
 
-### Passing a 32-bit variable for a 64-bit answer
+### Passing a 32-Bit Variable for a 64-Bit Answer
 
 ```c fragment
 /* Wrong: excerpt, the kernel writes 8 bytes */
@@ -337,15 +328,15 @@ IExec->GetCPUInfoTags(GCIT_ProcessorSpeed, &mhz, TAG_DONE);
 
 The compiler does not warn, because the tag list has no types. Memory next to the variable is overwritten, and `mhz` holds the upper half, which is 0. Declare it as `uint64`.
 
-### Testing the family to find a feature
+### Testing the Family to Find a Feature
 
 `family == CPUFAMILY_74XX` misses the X1000, which also has a vector unit. Ask for the feature: `GCIT_VectorUnit`. Compare families only for instructions that no tag describes, and treat an unknown family as the plain case, because new constants have been added over time.
 
-### Generated code without a cache flush
+### Generated Code Without a Cache Flush
 
 It works on an emulator, and it often works on hardware, until the line happens to be in the instruction cache. Call `CacheClearE()` with both `CACRF_ClearD` and `CACRF_ClearI`, and allocate the memory as `MEMF_EXECUTABLE`; see [Memory](../03_exec/memory.md).
 
-### Measuring speed in an emulator
+### Measuring Speed in an Emulator
 
 The emulator reports 2000 MHz because the simulated firmware says so. Instruction timings, cache effects and alignment costs are not those of the board.
 
@@ -374,3 +365,15 @@ The emulator reports 2000 MHz because the simulated firmware says so. Instructio
 - [AmigaOne X5000](amigaone_x5000.md): the board around the e5500
 - [Interrupts and Timers](interrupts_and_timers.md): time base and decrementer
 - [Petunia](../04_executables/petunia_68k.md): the 68k CPU that old programs see
+
+[^lost]: Emulated X5000, exec 53.89; the test is described under [64-Bit Cores in a 32-Bit System](#64-bit-cores-in-a-32-bit-system). The numbers for 54.30 below come from the same machine.
+[^attn]: `exec.doc/GetCPUInfo` and `exec/execbase.h`. The number of CPUs and the use of `mftb` were tried on the emulated X5000.
+[^families]: Families and models from `exec/exectags.h` and `exec.doc/GetCPUInfo`. For the machines, the FPU of the 440EP and 460EX, and the A1222, the published sources are in [Hardware Platforms](../00_overview/hardware_platforms.md).
+[^answers]: Emulated X5000 with exec 53.89, Pegasos II and Sam460ex with 54.30, Classic with 53.70. The platform cache is in the data sheet of the P5020; the log line is `cpccsr0 = 0x00000000`.
+[^fpu]: Missing instructions: *e5500 Core Reference Manual*, Table 3-1. In a test with kernel 53.89, `fsqrt`, `fre`, `frsqrtes`, `frim` and `fcpsgn` all reached the trap handler of the task. The four emulated instructions were read in `kernel.debug` 53.89, 0x01003110 to 0x01003154; the case of `usbsys.device` is in x5000-emu, `docs/debugging-boot.md` §10.8.
+[^spe]: Speeds: [Intuition Base](https://intuitionbase.com/articles/a1222-plus-amiga-one-plus). ABI and compiler versions: [Kea Sigma Delta](https://keasigmadelta.com/?p=8295). The rejected option was tried.
+[^altivec]: `exec.doc/GetCPUInfo` and `exec/exectags.h`; Pegasos II with exec 54.30.
+[^context]: Behavior of the 32-bit mode: *e5500 Core Reference Manual*, §2.7.1 and §3.2. Exception code: `kernel.debug` 53.89, 0x01003184 and following. The compiler table below comes from the assembler output of GCC 11.5.0.
+[^lines]: X5000: reported by the kernel and tried with `dcbz` in the emulator. Other CPUs: definitions in QEMU, [`target/ppc/cpu_init.c`](https://gitlab.com/qemu-project/qemu/-/blob/master/target/ppc/cpu_init.c). Rules for the calls: `exec.doc`, entries `GetCPUInfo`, `CacheClearE`, `CacheClearU`, `CacheControl` and `CachePreDMA`.
+[^align]: *e5500 Core Reference Manual*, §3.4.3.2 and §4.9.7. QEMU completed misaligned `lwz`, `lfs` and `lfd` without an exception.
+[^alignkernel]: Handler at 0x0105FCF4 and table of primary opcodes at 0x010D99C4 in `kernel.debug` 53.89; message and debug command are strings in the same file. A misaligned `lwarx` in a test arrived at the trap handler with the vector 0x600.

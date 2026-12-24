@@ -1,21 +1,20 @@
 [← Home](../README.md) · [3D Graphics](README.md)
 
-# Warp3D Nova — Contexts, Buffers, Submission and Errors
+# Warp3D Nova
 
-> **Type**: concept
+<!-- type: concept -->
+
 > **Applies to**: AmigaOS 4.1 FE; Warp3DNova.library 1.68 with the 1.7x SDK headers; Radeon Southern Islands and Polaris
 
-## Overview
+The name suggests an update of [Warp3D](warp3d.md). It is not one: the two share no function, no structure and no driver. Warp3D takes a triangle and draws it. Nova takes programs. You supply a vertex shader and a fragment shader as SPIR-V binaries, put vertices and constants into **buffer objects**, describe everything else in **state objects**, and record draw calls into a queue. Nothing happens until you **submit** the queue to the GPU (Graphics Processing Unit).
 
-Warp3D Nova is the native 3D API for graphics cards that have programmable shaders. It has no fixed pipeline. You supply a vertex shader and a fragment shader as SPIR-V binaries, put vertices and constants into **buffer objects**, describe everything else in **state objects**, record draw calls into a queue, and **submit** the queue to the GPU (Graphics Processing Unit).
+This is the native 3D API for graphics cards with programmable shaders, and it hides little. It tells you when the GPU has finished, but it will not stop you from overwriting a buffer that is still being read. Like its wrapper [OpenGL ES 2](opengl_es2.md), which hides most of this, it belongs to A-EON's [Enhancer Software](../16_updates/enhancer_software.md) and not to AmigaOS.
 
-The name suggests an update of [Warp3D](warp3d.md). It is not one: the two share no function, no structure and no driver. It is also not a part of AmigaOS, but of A-EON's [Enhancer Software](../16_updates/enhancer_software.md).
-
-This article explains the object model, one frame from start to end, the synchronization rules and the error model. Shaders, buffers and textures are treated step by step in [Nova Shaders and Resources](nova_shaders_and_resources.md). If you do not need this level, [OpenGL ES 2](opengl_es2.md) runs on top of Nova and hides most of it.
+Objects, frames, synchronization and errors come first. [Nova Shaders and Resources](nova_shaders_and_resources.md) then builds shaders, buffers and textures step by step.
 
 ---
 
-## Architecture
+## The Library and Its Drivers
 
 ```mermaid
 graph TD
@@ -28,9 +27,9 @@ graph TD
     K --> G["GPU"]
 ```
 
-**Warp3DNova.library is small.** It finds the graphics card, opens the matching driver and hands out contexts; the 1.68 file is 28 KB long. The drivers in `LIBS:Warp3DNova/` are 3.5 MB each and contain the shader compiler [RE module sizes and SPIR-V parser classes of W3DN_SI.library]. `W3DN_SI` serves Southern Islands; `W3DN_GCN` serves Polaris and was added with version 1.56 in July 2018 [AutoDoc Warp3D Nova Readme].
+Warp3DNova.library finds the graphics card, opens the matching driver and hands out contexts; the 1.68 file is 28 KB long. The drivers in `LIBS:Warp3DNova/` are about a hundred times larger, because they contain the shader compiler. `W3DN_SI` serves Southern Islands; `W3DN_GCN` serves Polaris and was added with version 1.56 in July 2018.[^sizes]
 
-### Two calling conventions in one API
+### Two Calling Conventions in One API
 
 The library has an ordinary interface, `struct Warp3DNovaIFace`, `"main"` version 1. The context is not an interface. It is a C structure full of function pointers, and you call `context->Clear(...)`. The first argument, the context itself, does **not** appear in the call: the pointers are declared `APICALL`, and the compiler passes the pointer in front of the arrow, as it does for every AmigaOS 4 interface.
 
@@ -46,7 +45,7 @@ So the call is `context->Destroy()`, not `context->Destroy(context)`. Compilers 
 
 ## Finding a GPU and Creating a Context
 
-`W3DN_GetGPUsList()`, `W3DN_GetScreenModeList()`, `W3DN_BestModeID()` and `W3DN_CreateContext()` share one set of tags. Each tag narrows the search [AutoDoc Warp3DNova.doc/W3DN_GetGPUsList]:
+`W3DN_GetGPUsList()`, `W3DN_GetScreenModeList()`, `W3DN_BestModeID()` and `W3DN_CreateContext()` share one set of tags. Each tag narrows the search:[^gpus]
 
 | Tag | Meaning |
 |---|---|
@@ -59,13 +58,13 @@ So the call is `context->Destroy()`, not `context->Destroy(context)`. Compilers 
 | `W3DNTag_GPU` | for `W3DN_GetScreenModeList()` and `W3DN_CreateContext()`: one entry of the GPU list |
 | `W3DNTag_DriverType` | context only: `W3DN_DRIVER_BEST`, `W3DN_DRIVER_HARDWARE`, `W3DN_DRIVER_SOFTWARE` |
 
-Ask for features **when creating the context**. The library then refuses a GPU that cannot do what you need, and you have one place to handle that, not twenty. No software driver was found on the reference volume, so `W3DN_DRIVER_BEST` amounts to a hardware driver there [RE directory contents].
+Ask for features **when creating the context**. The library then refuses a GPU that cannot do what you need, and you have one place to handle that, not twenty. Do not count on software rendering as a fallback: the examined installation contained no software driver, so `W3DN_DRIVER_BEST` amounts to a hardware driver.
 
-`W3DN_BestModeID()` returned an 8-bit mode before version 1.71 [AutoDoc Warp3DNova.doc/W3DN_BestModeID]. Version 1.68 of the reference volume has that bug; check the depth of the mode you get.
+Check the depth of the mode that `W3DN_BestModeID()` gives you. Before version 1.71 it returned an 8-bit mode, and 1.68 still has that bug.
 
 ---
 
-## The Object Model
+## Render State Objects
 
 ```mermaid
 graph TD
@@ -80,11 +79,11 @@ graph TD
     M["Master RSO"] -.->|"frame buffer, viewport, scissor"| RSO
 ```
 
-**State is an object, not a global.** In OpenGL one part of a program breaks another by leaving a state behind. In Nova every function that sets or uses state takes a render state object as its first parameter. NULL stands for the **default RSO** that each context has. Small programs use NULL everywhere; larger ones create one RSO for each material or pass, set it up once, and select it by passing it to the draw call.
+In OpenGL one part of a program breaks another by leaving a state behind. In Nova every function that sets or uses state takes a **render state object** (RSO) as its first parameter. NULL stands for the default RSO that each context has. Small programs use NULL everywhere; larger ones create one RSO for each material or pass, set it up once, and select it by passing it to the draw call.
 
-**A master RSO** shares the frame buffer, the viewport and the scissor. After `RSOSetMaster(rso, master)` these three come from the master, and the RSO's own values are ignored. A resized window then costs one update instead of fifty. To name the default RSO as a source or master, pass `W3DN_DEFAULT_RSO`, since NULL already means "no master" [SDK Warp3DNova/Context.h].
+**A master RSO** shares the frame buffer, the viewport and the scissor. After `RSOSetMaster(rso, master)` these three come from the master, and the RSO's own values are ignored. A resized window then costs one update instead of fifty. To name the default RSO as a source or master, pass `W3DN_DEFAULT_RSO`, since NULL already means "no master".
 
-**Threads.** Several tasks may render through one context if each uses its own RSOs; no semaphore is needed for the state [AutoDoc Warp3DNova.doc]. This is about state only. The documentation does not promise an order between queues filled by different tasks, and it was not tested here.
+**Threads.** Several tasks may render through one context if each uses its own RSOs; no semaphore is needed for the state. This is about state only. The documentation does not promise an order between queues filled by different tasks, and it was not tested here.[^rso]
 
 **Frame buffer objects.** The default frame buffer object exists but is empty. Attach a color target and, if needed, a depth buffer with `FBBindBuffer()`:
 
@@ -96,12 +95,11 @@ graph TD
 
 The allocated depth buffer takes its size from the attached color buffer. Bind the color first, and bind both again after a resize. `FBGetStatus()` tells whether the combination is usable.
 
-### Defaults that surprise
+### Defaults That Surprise
 
-- Depth **test** is off, depth **write** is on. Culling and stencil are off.
-- The default viewport is a **2D mode**: no clipping, and the vertex shader outputs pixels. A 3D program must call `SetViewport()`.
-- The origin is the **top left** corner, unlike OpenGL. Pass `y = height` and a negative height to get OpenGL's orientation [AutoDoc Warp3DNova.doc/SetViewport].
-- The scissor limits `Clear()`, too.
+The default viewport is a **2D mode**: no clipping, and the vertex shader outputs pixels. A 3D program must call `SetViewport()`. The origin is the **top left** corner, unlike OpenGL; pass `y = height` and a negative height to get OpenGL's orientation.
+
+Depth **test** is off, but depth **write** is on. Culling and stencil are off. And the scissor limits `Clear()`, too.[^defaults]
 
 ---
 
@@ -244,7 +242,8 @@ out:
 }
 ```
 
-It compiles without warnings against the Nova headers and SDK 54.25. It was run on the emulated X5000 of this knowledge base, which has an R200 class card. Nova has no driver for that, and the program ends with `context: no driver (5)`, which is `W3DNEC_NODRIVER`, with Nova 1.68 and with 54.16 [Live]. **The part after the context has never been executed here.**
+> [!NOTE]
+> The part after the context has never been executed here. The emulated machine has an R200 class card, for which Nova has no driver, and the program ends with `context: no driver (5)`, which is `W3DNEC_NODRIVER`, with Nova 1.68 and with 54.16.[^program]
 
 ---
 
@@ -259,14 +258,9 @@ Draw calls go into a queue in the driver. Nothing reaches the GPU before `Submit
 | `WaitDone(id, timeout)` | waits; the timeout is in microseconds, 0 means forever |
 | `WaitIdle(timeout)` | submits what is queued and waits until the GPU is idle |
 
-An empty queue is not a failure. `Submit()` then sets `W3DNEC_QUEUEEMPTY` and returns the ID of the previous submission [AutoDoc Warp3DNova.doc/Submit]. Test the ID, not the error code, to decide about success.
+An empty queue is not a failure. `Submit()` then sets `W3DNEC_QUEUEEMPTY` and returns the ID of the previous submission. Test the ID, not the error code, to decide about success.
 
-**What needs a wait:**
-
-- The CPU reads something the GPU wrote, such as the bitmap in the example.
-- The CPU overwrites a buffer that a submitted draw call still reads. The API does not protect you here: "in use" is your knowledge. Either wait, or keep two or three copies of every dynamic buffer and rotate them.
-
-**What needs none:** a hardware blit from the back buffer after `Submit()`. The GPU executes both in order, as the HelloTriangle example of the SDK notes. If graphics.library performs the blit with the CPU, this does not hold.
+You need a wait when the CPU reads something the GPU wrote, such as the bitmap in the example. You also need one before the CPU overwrites a buffer that a submitted draw call still reads. The API does not protect you here: "in use" is your knowledge. Either wait, or keep two or three copies of every dynamic buffer and rotate them.
 
 ```mermaid
 stateDiagram-v2
@@ -277,11 +271,13 @@ stateDiagram-v2
     InFlight --> Free: IsDone / WaitDone
 ```
 
-Use one submission for each frame or pass. The author of ogles2.library names the number of submissions as one of Nova's main costs [AutoDoc OpenGLES2.doc]. For the same reason do not call `WaitDone()` directly after every `Submit()`: CPU and GPU then take turns, and neither is busy for the whole frame. With two or three buffers in rotation, the CPU writes the next frame while the GPU still draws the present one:
+You need no wait for a hardware blit from the back buffer after `Submit()`, because the GPU executes both in order. If graphics.library performs the blit with the CPU, this does not hold.[^submit]
+
+Use one submission for each frame or pass; the author of ogles2.library names the number of submissions as one of Nova's main costs. For the same reason do not call `WaitDone()` directly after every `Submit()`: CPU and GPU then take turns, and neither is busy for the whole frame. With two or three buffers in rotation, the CPU writes the next frame while the GPU still draws the present one:
 
 <img src="assets/submit_turns_or_overlap.svg" width="980" alt="Two timing charts. With WaitDone directly after each Submit, the CPU waits while the GPU draws and the GPU idles while the CPU writes. With buffers A, B and C in rotation, the CPU writes frame 2 into B while the GPU draws frame 1 from A, and so on; both lanes stay filled">
 
-*Drawn from the rules in this section [AutoDoc Warp3DNova.doc/WaitDone, IsDone]. Qualitative: no times were measured, not to scale.*
+*Taking turns above, overlapping below. The picture shows the principle: no times were measured, and it is not to scale.*[^turns]
 
 ---
 
@@ -301,26 +297,17 @@ Functions that create something return a pointer and write a code through their 
 | `W3DNEC_SHADERERRORS` | SPIR-V was not accepted; read the log |
 | `W3DNEC_TIMEOUT` | `WaitDone()` gave up; the work may still finish |
 
-The causes in the second column combine the comments in the header with the function descriptions [SDK Warp3DNova/Warp3DNova.h]. Not all have been provoked here.
-
-Check **every** draw call in debug builds. Mistakes in the setup, such as a missing buffer, are reported there and not where the mistake was made. For more information, the developer versions of the libraries write messages to the serial debug output; the Enhancer package contains `.debug` files for the library and both drivers [RE file list of Enhancer Software 2.2].
+Check **every** draw call in debug builds. Mistakes in the setup, such as a missing buffer, are reported there and not where the mistake was made. For more information, the developer versions of the libraries write messages to the serial debug output; the Enhancer package contains `.debug` files for the library and both drivers.[^errors]
 
 ---
 
-## Limits to Know
+## Limits and Versions
 
-| Limit | Source |
-|---|---|
-| Before 1.59: arrays with different element sizes cannot be mixed in one VBO. Follow-up corrections until 1.64 | Readme for 1.58, known issues; Readme for 54.16, change log |
-| A DBO holds 32-bit data only | Readme for 1.58 and 54.16 |
-| No boolean uniforms; only a subset of SPIR-V is supported | Readme for 1.58 and 54.16 |
-| Vertex attributes shorter than four components are filled with (0, 0, 0, 1) since 1.47 | Readme change log |
-| No RGB textures with 8 bits for each channel on Southern Islands | [AutoDoc OpenGLES2.doc] |
-| Freezes and corruption on RX 570/580 before 1.84, and in 54.1 to 54.3 | Readme for 54.16, change log |
+Both drivers implement only a subset of SPIR-V, and there are no boolean uniforms. A data buffer object (DBO) holds 32-bit data only. Southern Islands has no RGB textures with 8 bits for each channel. Vertex attributes shorter than four components are filled with (0, 0, 0, 1) since 1.47.
 
-The first four come from the readme that is installed with Nova [AutoDoc Warp3D Nova Readme], in the versions for 1.58 and for 54.16. The newer one lists the second and third as limits of both drivers, W3DN_SI and W3DN_GCN, and no longer has the first.
+Older versions had two more problems worth knowing. Before 1.59, arrays with different element sizes could not be mixed in one vertex buffer object (VBO), and follow-up corrections came until 1.64. On an RX 570 or 580, versions before 1.84, and again 54.1 to 54.3, cause freezes and corruption.[^limits]
 
-Version numbers jump: the 1.x series ends with 1.85, which was announced in June 2021 [Web 1], and the edition in Enhancer Software 2.2 is 54.16 [RE module version strings]. The two lines overlap: 54.1 (3.3.2021) is older than 1.85 (28.4.2021) [AutoDoc Warp3D Nova Readme for 54.16]. The versions release by release: [Enhancer Software](../16_updates/enhancer_software.md). `OpenLibrary("Warp3DNova.library", 1)` accepts all of them. For a fix that came with 1.71, test `lib_Version > 1 || lib_Revision >= 71`. For the correction for RX 570/580, 54.1 to 54.3 must fail the test too.
+Testing for a version takes care, because the numbers jump. The 1.x series ends with 1.85, and the edition in Enhancer Software 2.2 is 54.16. The two lines overlap: 54.1 (3.3.2021) is older than 1.85 (28.4.2021, announced in June). `OpenLibrary("Warp3DNova.library", 1)` accepts all of them. For a fix that came with 1.71, test `lib_Version > 1 || lib_Revision >= 71`. For the correction for RX 570/580, 54.1 to 54.3 must fail the test too. [Enhancer Software](../16_updates/enhancer_software.md) lists the versions release by release.[^versions]
 
 ---
 
@@ -336,44 +323,46 @@ Version numbers jump: the 1.x series ends with 1.85, which was announced in June
 
 ## Pitfalls
 
-### 1. Passing the context as a parameter
-
-Wrong:
+### 1. Passing the Context as a Parameter
 
 ```c fragment
 /* the prototype in the header shows "self", the call must not */
 context->Destroy(context);          /* too many arguments */
 ```
 
-Why: `APICALL` adds the pointer. Right: `context->Destroy();`.
+**Why it fails**: `APICALL` adds the pointer.
 
-### 2. A tag list without `TAG_DONE`
+**Right**: `context->Destroy();`.
+
+### 2. A Tag List Without `TAG_DONE`
 
 `FBBindBufferTags()`, `DBOSetBufferTags()` and `CompileShaderTags()` all end in "...". The compiler cannot see a missing terminator, and the function then reads tags from the stack. The SDK readme mentions that its own examples had this mistake. Look here first if a call works in one build and fails in another.
 
-### 3. Overwriting a buffer that is in flight
+### 3. Overwriting a Buffer That Is in Flight
 
 The program writes new matrices into the same DBO each frame without a wait. It works while the GPU is faster than the CPU, then objects jump in complex scenes. Use a ring of buffers and check `IsDone()` before you reuse one.
 
-### 4. Nothing appears, no error
+### 4. Nothing Appears, No Error
 
-Check in this order: is `SetViewport()` called (the default is pixel coordinates)? Is the picture upside down and your culling removes everything? Is the depth test on while the depth buffer was never cleared? Did you call `Submit()`?
+Is `SetViewport()` called? The default is pixel coordinates. Is the picture upside down, so that your culling removes everything? Is the depth test on while the depth buffer was never cleared? Did you call `Submit()`? Check in this order.
 
-### 5. The depth buffer has the old size
+### 5. The Depth Buffer Has the Old Size
 
 After a resize only the color bitmap was rebound. The private depth buffer keeps the old dimensions. Bind `W3DN_FB_DEPTH_STENCIL` with `W3DNTag_AllocDepthStencil` again.
 
-### 6. Names in the Autodoc that do not exist
+### 6. Names in the Autodoc That Do Not Exist
 
-The introduction of the Autodoc mentions `CreateTextureSampler()`, `UnlockBuffer()` and `DestroyContext()`. The methods are `CreateTexSampler()`, `BufferUnlock()` and `Destroy()` [SDK Warp3DNova/Context.h]. The Autodoc example for `BufferUnlock()` also passes wrong arguments; the correct form is `BufferUnlock(lock, writeOffset, writeSize)`. When both differ, the header is right.
+The introduction of the autodoc mentions `CreateTextureSampler()`, `UnlockBuffer()` and `DestroyContext()`. The methods are `CreateTexSampler()`, `BufferUnlock()` and `Destroy()`. Its example for `BufferUnlock()` also passes wrong arguments; the correct form is `BufferUnlock(lock, writeOffset, writeSize)`. When both differ, the header is right.[^names]
 
 ---
 
-## For Programmers from Other Systems
+## For Programmers From Other Systems
 
-- **OpenGL:** an RSO is a vertex array object, a program binding and most of the global state in one. There is no `glGetError()`, and `NULL` is a valid object, the default one.
-- **Vulkan:** SPIR-V and submission look familiar. Missing are command buffer objects, descriptor sets, barriers, memory allocation and queues to choose from. The driver tracks video memory for you, but not whether a buffer is in use.
-- **Warp3D:** there is no hardware lock. You never freeze the system, but you must know when the GPU is finished.
+If you come from OpenGL, read an RSO as a vertex array object, a program binding and most of the global state in one. There is no `glGetError()`, and `NULL` is a valid object, the default one.
+
+If you come from Vulkan, SPIR-V and submission look familiar. Missing are command buffer objects, descriptor sets, barriers, memory allocation and queues to choose from. The driver tracks video memory for you, but not whether a buffer is in use.
+
+If you come from Warp3D, you will not find a hardware lock. You never freeze the system, but you must know when the GPU is finished.
 
 ---
 
@@ -381,8 +370,8 @@ The introduction of the Autodoc mentions `CreateTextureSampler()`, `UnlockBuffer
 
 - Warp3D Nova SDK: `Warp3DNova/Warp3DNova.h`, `Warp3DNova/Context.h`, `interfaces/Warp3DNova.h`; Autodoc `Warp3DNova.doc`; examples HelloTriangle, Gears, RenderToTex
 - `Readme` and `W3DN_SI_Readme` of the Warp3D Nova documentation (Hans de Ruiter, A-EON Technology)
-- [Web 1] [Warp3D Nova 1.85, amiga-news.de, June 2021](https://amiga-news.de/en/news/AN-2021-06-00030-EN.html)
-- [Warp3D Nova, wiki.amiga.org](https://wiki.amiga.org/index.php/Warp3D_Nova): list of supported cards [Web]
+- [Warp3D Nova 1.85, amiga-news.de, June 2021](https://amiga-news.de/en/news/AN-2021-06-00030-EN.html)
+- [Warp3D Nova, wiki.amiga.org](https://wiki.amiga.org/index.php/Warp3D_Nova): list of supported cards
 - [SPIR-V specification, Khronos](https://registry.khronos.org/SPIR-V/)
 
 ## See Also
@@ -391,3 +380,15 @@ The introduction of the Autodoc mentions `CreateTextureSampler()`, `UnlockBuffer
 - [OpenGL ES 2](opengl_es2.md): the wrapper over Nova
 - [3D Graphics Overview](3d_overview.md): cards, drivers and alternatives
 - [Warp3D](warp3d.md): the older API
+
+[^sizes]: Sizes of version 1.68: 3.5 MB for each driver on the examined system, 2.7 MB in beta 29 of Enhancer Software 2.0, which is another build with the same version number. The classes of a SPIR-V parser are visible in W3DN_SI.library. Polaris support: change log in the Warp3D Nova readme.
+[^gpus]: `Warp3DNova.doc/W3DN_GetGPUsList` and `W3DN_BestModeID`.
+[^rso]: `Warp3DNova.doc` for the render states and threads, `Warp3DNova/Context.h` for the default RSO as master.
+[^defaults]: `Warp3DNova.doc`, for the viewport and its orientation the entry `SetViewport`.
+[^program]: Compiled without warnings against the Nova headers and SDK 54.25, run on the emulated X5000.
+[^submit]: `Warp3DNova.doc/Submit`; the order of draw and blit is noted in the HelloTriangle example of the SDK.
+[^turns]: Drawn from the rules in `Warp3DNova.doc/WaitDone` and `IsDone`. The remark on submissions is in `OpenGLES2.doc`.
+[^errors]: Codes from `Warp3DNova/Warp3DNova.h`. The causes combine its comments with the function descriptions; not all have been provoked here. The `.debug` files are in Enhancer Software 2.2.
+[^limits]: Warp3D Nova readme in the versions for 1.58 and 54.16, with known issues and change log. The newer one lists the limits on 32-bit data, boolean uniforms and SPIR-V for both drivers, W3DN_SI and W3DN_GCN. RGB textures: `OpenGLES2.doc`.
+[^versions]: Dates from the readme for 54.16, the announcement of 1.85 from amiga-news.de (see References).
+[^names]: `Warp3DNova.doc` compared with `Warp3DNova/Context.h`.

@@ -1,25 +1,24 @@
 [← Home](../README.md) · [PowerPC](README.md)
 
-# Instruction Set — Reading a Disassembly, Writing Inline Assembly
+# Instruction Set — Reading Disassembly, Writing Inline Assembly
 
-> **Type**: concept
-> **Applies to**: AmigaOS 4.1 FE on all PowerPC models, 32-bit user code; measured with exec 54.30 on the emulated AmigaOne X5000, GCC 11.5.0, binutils of the same tool chain
+<!-- type: concept -->
 
-## Overview
+> **Applies to**: AmigaOS 4.1 FE on all PowerPC models, 32-bit user code; compiler output is from GCC 11.5.0
 
-A small program was generated for this article: 300 functions with some arithmetic and one line of inline assembly, `addi %0,%1,4`, which adds 4 to a register. The constraint for the input was `"r"`, "any general register". 296 functions were right. In the other 4 the compiler had put the input into `r0` `[RE]`, and the instruction returned 4 instead of the input plus 4 `[Live]`. No warning, no crash.
+Take one line of inline assembly, `addi %0,%1,4`, which adds 4 to a register. Tell GCC that the input may be in `"r"`, any general register. We put this line into 300 generated functions, and 296 of them were right. In the other 4 the compiler had put the input into `r0`, and the instruction returned 4 instead of the input plus 4, without a warning or a crash.[^r0]
 
-The reason is a rule of the instruction set: in `addi` and in the address of every load and store, the register number 0 in the base position does not mean `r0`. It means the constant zero `[Manual]` (e5500 Core Reference Manual Rev. 4, §3.4.2, for addresses; EREF 2.0, description of `addi`). The disassembler knows that and shows the wrong instruction as `li r0,4`, "load 4". So the same rule decides whether a listing makes sense to you and whether your own assembly works.
+The reason is a rule of the instruction set. In `addi` and in the address of every load and store, the register number 0 in the base position does not mean `r0`. It means the constant zero. The disassembler knows that and shows the wrong instruction as `li r0,4`, "load 4". So the same rule decides whether a listing makes sense to you and whether your own assembly works.
 
-This article explains the few rules of that kind, the instructions that system modules really consist of, one function of the kernel line by line, and how to give GCC an assembly statement that it cannot misunderstand. Which register carries which argument is in [PowerPC ABI](../04_executables/ppc_abi.md); finding out *what* a stripped file calls is in [Reverse Engineering ELF Files](../13_diagnostics/reverse_engineering_elf.md).
+There are only a few rules of that kind. With them you can read a kernel function line by line, as we do below with `Enqueue()`, and give GCC an assembly statement that it cannot misunderstand. Which register carries which argument is in [PowerPC ABI](../04_executables/ppc_abi.md); finding out *what* a stripped file calls is in [Reverse Engineering ELF Files](../13_diagnostics/reverse_engineering_elf.md).
 
-**Bit numbers.** PowerPC manuals number bits from the most significant end: bit 0 is the sign bit of a 32-bit register. The manuals of 64-bit cores and EREF 2.0 count the same 32 bits as 32 to 63. This article uses 0 to 31. AmigaOS headers count with `1<<n` from the other end.
+One warning before you open a manual: PowerPC manuals number bits from the most significant end. Bit 0 is the sign bit of a 32-bit register, and the manuals of 64-bit cores and EREF 2.0 count the same 32 bits as 32 to 63. Here they are 0 to 31. AmigaOS headers count with `1<<n` from the other end.
 
 ---
 
 ## Every Instruction Is One Longword
 
-An instruction has 32 bits and is aligned to 4 bytes. The six highest bits are the primary opcode; what follows depends on the form `[Manual]` (EREF 2.0, Appendix B, instruction listings).
+An instruction has 32 bits and is aligned to 4 bytes. The six highest bits are the primary opcode; what follows depends on the form:[^forms]
 
 ```text
 bit   0      6      11     16                    31
@@ -36,7 +35,7 @@ I    │opcode│  24-bit displacement        │AA│ LK │  b  bl
      └──────┴─────────────────────────────┴──┴────┘
 ```
 
-Four consequences explain most of what looks odd in a listing:
+These forms explain most of what looks odd in a listing. A constant has at most 16 bits, a branch has a limited reach, and calculations take their operands from registers:
 
 | Consequence | What you see |
 |---|---|
@@ -45,7 +44,7 @@ Four consequences explain most of what looks odd in a listing:
 | `bl` reaches ±32 MiB, a conditional branch ±32 KiB | far targets and pointers go through `CTR`: `mtctr`, `bctrl` |
 | Three operands | the result does not have to destroy an input: `add r9,r3,r4` |
 
-**The signed half.** The immediate of `addi`, `lwz` and `stw` is signed, that of `ori` is not. A pair `lis` + `addi` for the address 0x010A8020 is therefore `lis r9,0x010B` and `addi r9,r9,-32736`: the lower half counts as negative, and the upper half is one higher. The assembler writes `@ha` ("high adjusted") for this and the relocation is called `R_PPC_ADDR16_HA`. With `ori` no adjustment is needed. objdump prints immediates in decimal: `lis r3,4660` is 0x1234.
+The first row needs care when you read it back. The immediate of `addi`, `lwz` and `stw` is signed, that of `ori` is not. A pair `lis` + `addi` for the address 0x010A8020 is therefore `lis r9,0x010B` and `addi r9,r9,-32736`: the lower half counts as negative, and the upper half is one higher. The assembler writes `@ha` ("high adjusted") for this and the relocation is called `R_PPC_ADDR16_HA`. With `ori` no adjustment is needed. objdump prints immediates in decimal: `lis r3,4660` is 0x1234.
 
 ---
 
@@ -62,7 +61,9 @@ A program in user mode sees 32 general registers, 32 floating-point registers, a
 
 No instruction reads the program counter directly, and no register is a stack pointer in hardware: `r1` is one only by agreement.
 
-**CR is eight flag registers.** Each field has the bits `LT`, `GT`, `EQ` and `SO`:
+### Eight Sets of Flags
+
+Each field of CR has the bits `LT`, `GT`, `EQ` and `SO`:
 
 ```text
 bit   0    4    8    12   16   20   24   28  31
@@ -73,17 +74,21 @@ bit   0    4    8    12   16   20   24   28  31
        └ set by integer instructions with a dot, and by stwcx.
 ```
 
-A compare names its field, `cmpwi cr7,r9,0`; without a name it is CR0. The branch names it again: `beq cr7,target`. Between the two any number of instructions can stand, because **loads, moves and plain arithmetic do not change CR**. Only the form with a dot does: `mr.`, `andi.`, `add.`. AltiVec compares with a dot set CR6 `[Manual]` (EREF 2.0, §4.6). In the 68k almost every instruction overwrites the condition codes, so a test has to stand directly before its branch. Here it usually does not, and in a listing you look upwards for the last compare *of the same field*.
+A compare names its field, `cmpwi cr7,r9,0`; without a name it is CR0. The branch names it again: `beq cr7,target`. Between the two any number of instructions can stand, because **loads, moves and plain arithmetic do not change CR**. Only the form with a dot does: `mr.`, `andi.`, `add.`. AltiVec compares with a dot set CR6. In the 68k almost every instruction overwrites the condition codes, so a test has to stand directly before its branch. Here it usually does not, and in a listing you look upwards for the last compare *of the same field*.[^cr]
 
 `cmpwi` and `cmpw` compare signed, `cmplwi` and `cmplw` ("logical") unsigned. The branch does not know the difference; the compare tells you the C type.
 
-The hints `+` and `-` behind a branch are guesses of the compiler about its direction. The e5500 ignores them and predicts from the history of the branch `[Manual]` (e5500 Core Reference Manual Rev. 4, §3.4.5.1). For the reader they are useful, but only if the disassembler knows the encoding. An older one uses a single bit, whose meaning depends on the direction of the branch; the newer one uses two bits and can also say "no hint" (EREF 2.0, Table 4-27 and §C.4.3) `[Manual]`. The X5000 kernels 54.30, stock and debug, use the newer one; `dos.library` 54.112 contains no hints `[RE]`. For the X5000 kernel `ppc-amigaos-objdump` selects the older reading on its own: it prints `beq-` for 0x41820000, which has no hint at all, and turns a `bne+` at the end of a loop into `bne-`. In the stock kernel 54.30 it shows 6188 branches with `-`; with `-M e5500` 1373 remain `[RE]`. **Read hints in these files only in a listing made with `-M e5500` or `-M power4`.**
+### Branch Hints, and Why objdump Gets Them Wrong
+
+The hints `+` and `-` behind a branch are guesses of the compiler about its direction. The e5500 ignores them and predicts from the history of the branch. For the reader they are useful, but only if the disassembler knows the encoding, and there are two. The older one uses a single bit, whose meaning depends on the direction of the branch; the newer one uses two bits and can also say "no hint".
+
+The X5000 kernels use the newer one, and `ppc-amigaos-objdump` selects the older reading for them on its own. It prints `beq-` for 0x41820000, which has no hint at all, and turns a `bne+` at the end of a loop into `bne-`. In the stock kernel 54.30 it shows 6188 branches with `-`; with `-M e5500` 1373 remain. **Read hints in these files only in a listing made with `-M e5500` or `-M power4`.**[^hints]
 
 ---
 
 ## What Modules Consist Of
 
-Counted in four modules of FE Update 2, the stock X5000 kernel (exec 54.30), `dos.library` 54.112, `intuition.library` 54.28 and `graphics.library` 54.248: 580,952 instructions `[RE]`. Twenty mnemonics make up 76% of them, fifty 94%.
+You do not have to learn the whole instruction set to read OS 4. In the kernel, `dos.library`, `intuition.library` and `graphics.library` together, twenty mnemonics make up 76% of the 580,952 instructions, fifty 94%:[^count]
 
 | Group | Share | Mnemonics |
 |---|---|---|
@@ -97,13 +102,9 @@ Counted in four modules of FE Update 2, the stock X5000 kernel (exec 54.30), `do
 | Compare | 6.0% | `cmpwi`, `cmpw`, `cmplwi`, `cmplw` |
 | Special registers and CR bits | 5.0% | `mtctr`, `mtlr`, `mflr`, `crset`, `mtcrf` |
 
-The count is a linear disassembly of the code sections, so a few tables between the functions are counted as instructions. For the X5000 kernel the tool chain selects the e500 decoder on its own and leaves 2562 words, mostly loads and stores of the FPU, as `.long`; with `-M e5500` 24 remain. That is 0.4% of the total and moves no row of the table by more.
+Calls through a pointer (`bctrl`, 2.4%) are more frequent than direct calls (`bl`, 2.0%), because every call to another module goes through its [interface](../03_exec/libraries_and_interfaces.md). The system call instruction `sc` occurs 8 times in the kernel and nowhere else. A Linux program enters its kernel with it; an OS 4 program calls `IExec` functions with `bctrl` and enters them in user mode.
 
-What the numbers say about OS 4:
-
-- **Calls through a pointer (`bctrl`, 2.4%) are more frequent than direct calls (`bl`, 2.0%).** That is the price and the mark of [interfaces](../03_exec/libraries_and_interfaces.md).
-- **`isel` does not occur** in any of the four, although the kernel file is for the X5000 only and its CPU has the instruction. It does not occur in the kernels for the other six machines either, stock and debug, 53.89 to 54.57 `[RE]`. Outside the kernel this is a necessity: the same `dos.library` file runs on CPUs without `isel`.
-- **`sc`, the system call instruction, occurs 8 times in the kernel and nowhere else.** A Linux program is full of ways into the kernel; an OS 4 program calls `IExec` functions with `bctrl` and enters them in user mode `[Inferred]`.
+One instruction is missing. `isel` selects between two registers without a branch, and it occurs in none of the four modules, although the kernel file is for the X5000 only and its CPU has the instruction. The kernels for the other six machines do not have it either. Outside the kernel this is a necessity: the same `dos.library` file runs on CPUs without `isel`.
 
 ### Loads and Stores
 
@@ -122,7 +123,7 @@ There is no signed byte load. `lbz` followed by `extsb` means `signed char` or `
 
 ### `rlwinm`, the Universal Bit Instruction
 
-`rlwinm rA,rS,SH,MB,ME` rotates `rS` left by `SH`, then keeps the bits `MB` to `ME` and clears the others. All shifts by a constant are this one instruction, and the assembler shows short names for common cases `[Manual]` (EREF 2.0, Appendix C.3):
+`rlwinm rA,rS,SH,MB,ME` rotates `rS` left by `SH`, then keeps the bits `MB` to `ME` and clears the others. All shifts by a constant are this one instruction, except the signed shift to the right (`srawi`), and the assembler shows short names for common cases:[^rlwinm]
 
 | Written | Is | C |
 |---|---|---|
@@ -133,17 +134,15 @@ There is no signed byte load. `lbz` followed by `extsb` means `signed char` or `
 | – | `rlwinm r3,r3,27,24,31` | `(x >> 5) & 0xFF` |
 | `insrwi r3,r4,8,16` | `rlwimi r3,r4,8,16,23` | replaces bits: `x = (x & ~0xFF00) \| ((y & 0xFF) << 8)` |
 
-To read one: `ME` = 31 means "a field, right-aligned", and its width is 32 − `MB`. The start is 32 − `SH` bits from the right end. The last two rows are what GCC made of the C expression on the right `[RE]`. `objdump -M raw` prints the middle column. If `MB` is greater than `ME`, the mask wraps around: it keeps the bits from `MB` to 31 and from 0 to `ME` `[Manual]` (EREF 2.0, Table 5-3).
-
-The picture follows each bit through the fifth and the first row of the table:
+To read one: `ME` = 31 means "a field, right-aligned", and its width is 32 − `MB`. The start is 32 − `SH` bits from the right end. `objdump -M raw` prints the middle column. If `MB` is greater than `ME`, the mask wraps around: it keeps the bits from `MB` to 31 and from 0 to `ME`.
 
 <img src="assets/rlwinm_rotate_mask.svg" width="1000" alt="Three rows of 32 bits: source bits 19 to 26 move to positions 24 to 31 by a rotation left by 27, then the mask clears positions 0 to 23. Below, slwi by 2: source bits 2 to 31 move to positions 0 to 29">
 
-*Drawn from the definition of `rlwinm` (EREF 2.0, §5, and Appendix C.3 for `slwi`) `[Manual]`; it holds for all cores.*
+*The fifth and the first row of the table, bit by bit: what the rotation moves, and what the mask then throws away.*
 
 ### Sequences That Are One Operation
 
-Output of GCC 11.5.0 with `-O2` `[RE]`:
+Some groups of instructions make sense only as a whole. GCC with `-O2` writes these:[^sequences]
 
 | Listing | C |
 |---|---|
@@ -159,7 +158,7 @@ Output of GCC 11.5.0 with `-O2` `[RE]`:
 
 ## One Function, Line by Line
 
-`Enqueue()` inserts a node into a list by priority. In the debug kernel 54.30 the method first writes a trace message and then calls the function that does the work (link address 0x0103A520). Its core `[RE]` (`kernel.debug`, exec 54.30, 0x0103A548 to 0x0103A58C), disassembled with `-M e5500`, with labels instead of addresses:
+`Enqueue()` inserts a node into a list by priority. This is the core of the function in the debug kernel 54.30, with labels instead of addresses:[^enqueue]
 
 ```asm
         lwz     r8,0(r30)        #  1
@@ -185,7 +184,7 @@ Output of GCC 11.5.0 with `-O2` `[RE]`:
 Read it in this order:
 
 1. **Which registers live longer than a call?** `r30` and `r31` are used but never set here. They belong to the callee-saved group, so the start of the function, between `stwu` and line 1, saved their old values with `stw` and copied the arguments into them: `or. r30,r3,r3`, which also tests for 0, and `mr r31,r4`. The method is `Enqueue(list, node)`: `r30` = list, `r31` = node.
-2. **Which offsets?** 0, 4 and 9 behind a pointer. In `exec/nodes.h` that is `ln_Succ`, `ln_Pred` and `ln_Pri` `[SDK]`. Offset 0 of the list is `lh_Head`.
+2. **Which offsets?** 0, 4 and 9 behind a pointer. In `exec/nodes.h` that is `ln_Succ`, `ln_Pred` and `ln_Pri`. Offset 0 of the list is `lh_Head`.
 3. **Types.** Lines 3 to 6 load bytes and extend the sign: `ln_Pri` is an `int8`. Line 7 compares signed. The condition of a branch comes from the last compare that wrote the same CR field, here CR7.
 4. **The loop.** Line 12 jumps back, so 3 to 12 are the loop. Line 2 enters it in the middle, at the test: that is a `while`, not a `do`.
 5. **Two copies of one variable.** `r7` is the successor of `r8`. Line 9 moves on.
@@ -203,7 +202,9 @@ s->ln_Pred = node;                                       /* 16 */
 node->ln_Pred->ln_Succ = node;                           /* 17, 18 */
 ```
 
-The listing answers questions that no document has to answer. The loop ends only when the existing priority is *lower*, so a new node goes behind its equals. No lock is taken: the caller must protect the list. And line 17 loads what line 15 has just stored; the compiler could not know that `s->ln_Pred` and the node do not overlap.
+Compiled with GCC 11.5.0, this C gives the same loop with other registers and CR0 in place of CR7.
+
+The listing confirms what the autodoc promises. The loop ends only when the existing priority is *lower*, so a new node goes behind its equals, and no lock is taken: the caller must protect the list. It also shows something that no document mentions. Line 17 loads what line 15 has just stored; the compiler could not know that `s->ln_Pred` and the node do not overlap.
 
 ```mermaid
 flowchart TD
@@ -215,19 +216,17 @@ flowchart TD
     C -->|"blt: lower priority found"| I
 ```
 
-*Control flow of the listing, `[RE]` exec 54.30: a loop that is entered at its test and has two exits to the same place. `s` is `r8`.*
-
-The last step in practice: the C above, compiled with GCC 11.5.0, gives the same loop with other registers and CR0 in place of CR7 `[RE]`.
+The control flow shows what steps 4 and 5 found: a loop that is entered at its test and has two exits to the same place. `s` is `r8`.
 
 ### Start and End of a Function
 
-`stwu r1,-n(r1)`, `mflr r0`, `stw r0,n+4(r1)` begin a frame; `lwz r0`, `mtlr r0`, `addi r1,r1,n`, `blr` end it. Do not expect the pieces in one block. The function that searches a name for `FindName()` in the same kernel tests for an empty list first, and executes `mflr` only after that branch, six instructions into the code (0x0103A974) `[RE]`. Such a function has two ends, and a branch between them. GCC calls this shrink-wrapping: the fast path does not pay for the frame.
+`stwu r1,-n(r1)`, `mflr r0`, `stw r0,n+4(r1)` begin a frame; `lwz r0`, `mtlr r0`, `addi r1,r1,n`, `blr` end it. Do not expect the pieces in one block. The function that searches a name for `FindName()` tests for an empty list first, and executes `mflr` only after that branch, six instructions into the code. Such a function has two ends, and a branch between them. GCC calls this shrink-wrapping: the fast path does not pay for the frame.[^frames]
 
 Three more shapes:
 
 - **`b` to another function as the last instruction** is a tail call. The callee returns directly to your caller, and your function is missing in a stack trace.
 - **`bctr` without `l`** is a `switch`, or a tail call through a pointer.
-- **`lwz r9,10(r31)`**, an offset that is no multiple of 4, is normal here: `ln_Name` has offset 10, because system structures keep their 68k layout. The stock kernel has 428 loads of this kind `[RE]`. The e5500 performs them in hardware `[Manual]` (e5500 Core Reference Manual Rev. 4, §4.9.7); see [Alignment](../01_hardware/powerpc_for_os4.md#alignment) for the accesses that fail.
+- **`lwz r9,10(r31)`**, an offset that is no multiple of 4, is normal here: `ln_Name` has offset 10, because system structures keep their 68k layout. The stock kernel has 428 loads of this kind, and the e5500 performs them in hardware; see [Alignment](../01_hardware/powerpc_for_os4.md#alignment) for the accesses that fail.
 
 ### Two Dialects
 
@@ -238,17 +237,19 @@ Three more shapes:
 | Unknown instruction | `.long 0x...` | `<unknown>` |
 | AltiVec, SPE | `-M altivec`, `-M e500` | depends on the target option |
 
-`.long` in the middle of code means data, or an instruction for which the disassembler was not switched on. In `petunia.library` 107,305 of 150,507 words decode as `.long`: most of that code section is tables `[RE]` `[Inferred]`.
+`.long` in the middle of code means data, or an instruction for which the disassembler was not switched on. In `petunia.library` 107,305 of 150,507 words decode as `.long`; most of that code section must be tables.[^petunia]
 
 ---
 
 ## Inline Assembly
 
-### When
+### When You Do Not Need It
+
+A builtin is better than an assembly statement, because the compiler can schedule it, combine it and calculate it at compile time. The first five rows of this table need no assembly:[^builtins]
 
 | Task | Use |
 |---|---|
-| Byte order | `__builtin_bswap32(*p)`: GCC makes `lwbrx` of it `[RE]` |
+| Byte order | `__builtin_bswap32(*p)`: GCC makes `lwbrx` of it |
 | Leading zeros | `__builtin_clz()`: `cntlzw` |
 | Upper half of a product, 64-bit sums | plain C with `uint64`: `mulhwu`, `addc`, `adde` |
 | Time base | `__builtin_ppc_get_timebase()`: the loop with `mftbu` |
@@ -256,8 +257,6 @@ Three more shapes:
 | Rounding mode, FPU status | [Floating Point and Vectors](floating_point_and_vectors.md) |
 | Cache instructions, `sync`, `eieio`, device registers, carry chains | inline assembly |
 | More than about ten instructions | a separate `.s` file with a normal function |
-
-The first five rows were checked in the output of GCC 11.5.0 `[RE]`. A builtin is better than an assembly statement, because the compiler can schedule it, combine it and calculate it at compile time.
 
 ### The Contract
 
@@ -277,6 +276,8 @@ GCC does not read the template. It believes the three lists. Everything the stat
 | `I`, `K` | constant for a signed, unsigned 16-bit immediate |
 | `=` `+` `&` | written only; read and written; written **before all inputs were read** |
 
+The third list names what the template destroys besides its outputs:
+
 | Clobber | Needed when the template contains |
 |---|---|
 | `"cr0"` | any instruction with a dot, `cmpwi` without a field, `stwcx.` |
@@ -290,7 +291,7 @@ GCC does not read the template. It believes the three lists. Everything the stat
 
 ### What Happens Without It
 
-For each kind of mistake 300 random functions were generated twice, once with the correct lists and once with the mistake. Both versions ran with eight sets of arguments, and the results were compared `[Live]`:
+The experiment from the opening, repeated for each kind of mistake with 300 random functions:[^mistakes]
 
 | Mistake | Wrong functions of 300 |
 |---|---|
@@ -299,11 +300,11 @@ For each kind of mistake 300 random functions were generated twice, once with th
 | `"r"` instead of `"b"` for `rA` | 4 |
 | Clobber `"xer"` missing with `addic` | 0 |
 
-The generator placed the statement between two uses of the same comparison, so the first number is high on purpose. The point is the third and the fourth row. A mistake that shows in 1% of the functions passes every test of the function in which you made it, and shows after an unrelated change. The zero in the last row is luck with this compiler, not a permission: GCC 11.5.0 kept each carry pair together.
+The first number is high on purpose, because the statement was placed between two uses of the same comparison. The third row is the dangerous one. A mistake that shows in 1% of the functions will probably pass the test of the function in which you made it, and appear after an unrelated change. The zero in the last row does not permit anything: GCC 11.5.0 happened to keep each carry pair together.
 
 ### Example
 
-Complete, run with the same output on the emulated X5000, Pegasos II and Sam460ex (54.30) and on an emulated Classic system `[Live]`:
+The program is complete, and its output was the same on all four kinds of machine we could run it on:[^example]
 
 ```c
 #include <exec/types.h>
@@ -409,7 +410,7 @@ Points to copy from `checksum()`:
 
 The common part of the instruction set, everything in the tables above, exists in every CPU that runs OS 4, with one exception: the A1222 has no FPU instructions ([SPE](floating_point_and_vectors.md#spe-the-a1222)). The rest needs a decision at run time, see [PowerPC for AmigaOS 4](../01_hardware/powerpc_for_os4.md).
 
-| Instruction | e5500 `[Manual]` | Remark |
+| Instruction | On the e5500 | Remark |
 |---|---|---|
 | `isel` | yes | the assembler rejects it for the 603, 604, 750, 7450 and accepts it for 440, 464, 476, e500, e500mc, e5500 |
 | `popcntw`, `cmpb`, `prtyw` | yes | rejected for 60x, 7xx, 74xx, 440, e500 |
@@ -418,7 +419,7 @@ The common part of the instruction set, everything in the tables above, exists i
 | `fsqrt`, `fre`, `frim`, `frin`, `frip`, `friz` | **no** | illegal instruction, see [Floating Point and Vectors](floating_point_and_vectors.md) |
 | `eieio`, `mbar` | yes, the same encoding | the assembler accepts one name or the other, depending on `-m` |
 
-"The assembler" is `ppc-amigaos-as` with the matching `-m` option `[RE]`. **Acceptance proves nothing about the chip.** The same assembler takes `fsqrt` with `-me5500`, although the manual of the core lists it as unsupported (Table 3-1). Only a rejection is a useful hint.
+**That the assembler accepts an instruction proves nothing about the chip.** `ppc-amigaos-as` takes `fsqrt` with `-me5500`, although the manual of the core lists it as unsupported. Only a rejection is a useful hint.[^optional]
 
 ---
 
@@ -431,7 +432,7 @@ The common part of the instruction set, everything in the tables above, exists i
 __asm__ volatile ("bl other" : : : "lr", "ctr", "memory", "r0", "r3" /* ... */);
 ```
 
-`"lr"` makes GCC save the link register. But GCC still believes that the function calls nobody, so it creates no stack frame. The generated code was `mflr r0`, `stw r0,4(r1)`, `bl other` `[RE]`. The called function stores *its* return address into 4(`r1`) as well, the same longword. After the return, `lwz r0,4(r1)` loads the address behind the `bl`, and `blr` jumps there again, for ever. Call functions from C.
+`"lr"` makes GCC save the link register. But GCC still believes that the function calls nobody, so it creates no stack frame. The generated code was `mflr r0`, `stw r0,4(r1)`, `bl other`. The called function stores *its* return address into 4(`r1`) as well, the same longword. After the return, `lwz r0,4(r1)` loads the address behind the `bl`, and `blr` jumps there again, for ever. Call functions from C.
 
 ### Pushing Something on the Stack
 
@@ -444,7 +445,7 @@ There is no `-(sp)`. Below `r1` nothing is reserved, and at 0(`r1`) and 4(`r1`) 
 __asm__ ("cmpwi %1,3" : "=@cceq" (equal) : "r" (a));
 ```
 
-This is the syntax for flag outputs on x86 and Arm. GCC 11.5.0 for AmigaOS accepts it and reads the letters as constraints: `c` is the count register. The generated code is `cmpwi r3,3` and `mfctr r3` `[RE]`. In a test both 3 and 4 gave 0x01843E8C, the address of the exec method that had been called last `[Live]`. Turn the condition into a number inside the template, as `is_zero()` does, or compare in C.
+This is the syntax for flag outputs on x86 and Arm. GCC 11.5.0 for AmigaOS accepts it and reads the letters as constraints: `c` is the count register. The generated code is `cmpwi r3,3` and `mfctr r3`. In a test both 3 and 4 gave 0x01843E8C, the address of the exec method that had been called last. Turn the condition into a number inside the template, as `is_zero()` does, or compare in C.[^pitfalls]
 
 ### Device Registers With a Plain Pointer
 
@@ -456,7 +457,7 @@ This is the syntax for flag outputs on x86 and Arm. GCC 11.5.0 for AmigaOS accep
 
 ### Inventing a No-Operation
 
-Write `nop`, which is `ori r0,r0,0`. Other instructions without a visible effect can be hints to the processor and make the program slower `[Manual]` (EREF 2.0, §4.5.2.1).
+Write `nop`, which is `ori r0,r0,0`. Other instructions without a visible effect can be hints to the processor and make the program slower.
 
 ---
 
@@ -469,10 +470,7 @@ Write `nop`, which is `ori r0,r0,0`. Other instructions without a visible effect
 - **The stack.** `bl` does not push anything. A function without calls may never touch the stack.
 - **Self-modifying code** needs a cache flush; see [PowerPC for AmigaOS 4](../01_hardware/powerpc_for_os4.md#caches).
 
-## What Is Not Known
-
-- Which compiler version built each system module; the frequency table mixes them.
-- Timing. All run-time tests here ran in an emulator and compared results, not speed.
+Nothing here says how fast an instruction is, because all tests ran in an emulator and compared results. For speed see [Performance](performance.md).
 
 ## References
 
@@ -492,3 +490,19 @@ Write `nop`, which is `ori r0,r0,0`. Other instructions without a visible effect
 - [Cores Compared](cores_compared.md): latencies and optional units
 - [Performance](performance.md): compiler options and loops
 - [Crash Logs](../13_diagnostics/crash_logs.md): registers and addresses in a report
+
+[^r0]: Generated functions compiled with GCC 11.5.0 and run on the emulated X5000, exec 54.30; `r0` seen in the listing. The rule: e5500 Core Reference Manual Rev. 4, §3.4.2, for addresses; EREF 2.0, description of `addi`.
+[^forms]: EREF 2.0, Appendix B, instruction listings.
+[^cr]: EREF 2.0, §4.6.
+[^hints]: e5500: e5500 Core Reference Manual Rev. 4, §3.4.5.1. Encodings: EREF 2.0, Table 4-27 and §C.4.3. Counted in the kernels 54.30, stock and debug; `dos.library` 54.112 contains no hints.
+[^count]: FE Update 2: stock X5000 kernel (exec 54.30), `dos.library` 54.112, `intuition.library` 54.28, `graphics.library` 54.248. A linear disassembly of the code sections, so a few tables between the functions are counted as instructions, and the modules may come from different compiler versions. For the kernel the tool chain selects the e500 decoder on its own and leaves 2562 words, mostly loads and stores of the FPU, as `.long`; with `-M e5500` 24 remain. That is 0.4% of the total and moves no row by more. `isel` was searched in the kernels of all seven machines, stock and debug, 53.89 to 54.57. How OS 4 programs enter the kernel is our conclusion from the count of `sc` and from the interfaces.
+[^rlwinm]: EREF 2.0, §5 for the definition, Table 5-3 for the wrapped mask, Appendix C.3 for the short names. The last two rows are what GCC made of the C expression on the right. The picture is drawn from the definition and holds for all cores.
+[^sequences]: Output of GCC 11.5.0.
+[^enqueue]: `kernel.debug`, exec 54.30, 0x0103A548 to 0x0103A58C, disassembled with `-M e5500`. In this kernel the method first writes a trace message and then calls the function that does the work (link address 0x0103A520). Offsets: `exec/nodes.h`. Order of equal priorities and the missing lock: `exec.doc/Enqueue`.
+[^frames]: The search function is at 0x0103A974 in the debug kernel 54.30. Misaligned loads in hardware: e5500 Core Reference Manual Rev. 4, §4.9.7.
+[^petunia]: Counted with objdump; that the words are tables is our conclusion.
+[^builtins]: Checked in the output of GCC 11.5.0.
+[^mistakes]: Each function was generated twice, once with the correct lists and once with the mistake. Both versions ran with eight sets of arguments on the emulated X5000, and the results were compared.
+[^example]: Emulated X5000, Pegasos II and Sam460ex with exec 54.30, and an emulated Classic system.
+[^optional]: e5500 Core Reference Manual Rev. 4, Table 3-1, for the second column; `ppc-amigaos-as` with the matching `-m` option for the third.
+[^pitfalls]: Compiler output of both fragments from GCC 11.5.0; the wrong flag output was also run on the emulated X5000. No-operations that are hints: EREF 2.0, §4.5.2.1.

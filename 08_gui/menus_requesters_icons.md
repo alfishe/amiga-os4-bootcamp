@@ -1,17 +1,16 @@
 [← Home](../README.md) · [User Interface](README.md)
 
-# Menus, Requesters and Icons — menuclass, requester.class, asl, icon.library
+# Menus, Requesters and Icons — Old Calls and New Objects
 
-> **Type**: concept
-> **Applies to**: AmigaOS 4.1 FE; menu objects from V54. Measured on intuition.library 54.26, requester.class 53.18, icon.library 53.16
+<!-- type: concept -->
 
-## Overview
+> **Applies to**: AmigaOS 4.1 FE; menu objects from V54. Behavior checked on intuition.library 54.26, requester.class 53.18, icon.library 53.16
 
-In a 3.x program, moving the menu item "Save" one line down silently breaks the event handler. Intuition reports a menu *number* that is computed from the position: menu 0, item 3, sub-item 31. Every inserted line changes the numbers of the lines below it.
+In a 3.x program, moving the menu item "Save" one line down silently breaks the event handler. Intuition reports a menu *number* that is computed from the position: menu 0, item 3, sub-item 31, where 31 means "none". Every inserted line changes the numbers of the lines below it.
 
-menuclass (V54) replaces positions by **IDs that the program chooses**. It also removes the other limits of `struct Menu`: 31 menus, 63 items, one level of sub-items, no way to hide an entry `[SDK intuition/intuition.h: MENUNUM(), ITEMNUM(), SUBNUM()]`. The old structures still work, and most existing programs use them.
+menuclass (V54) replaces positions by **IDs that the program chooses**. It also removes the other limits of `struct Menu`: 31 menus, 63 items, one level of sub-items, no way to hide an entry. The old structures still work, and most existing programs use them.[^limits]
 
-The same pattern repeats for the two other subjects of this page. The old way stays, the new way is an object:
+Requesters and icons went the same way. The old calls stay, and next to them stands an object or a new format that can do more:
 
 | Subject | Full equivalent of 3.x | New in AmigaOS 4 |
 |---|---|---|
@@ -20,13 +19,11 @@ The same pattern repeats for the two other subjects of this page. The old way st
 | File, font, mode selection | asl.library with tags | `StayOnTop` tags (V53.34), charset and outline options for fonts (V50) |
 | Icons | `struct DiskObject`, tool types, `GetIconTagList()` | True-color images with alpha (V51), scaling (V51), icon modules |
 
-`[AutoDoc menu_cl.doc, requester_cl.doc, asl.doc, icon.doc]`
-
 ---
 
 ## Menus
 
-### Mechanism
+### From the Right Button to Your Action
 
 ```mermaid
 flowchart TD
@@ -42,14 +39,15 @@ flowchart TD
     NEXT -->|"NO_MENU_ID"| END["Finished"]
 ```
 
-1. A menu is a tree of objects of one class. `MA_Type` is `T_ROOT`, `T_MENU` or `T_ITEM`. Depth and number of items are not limited.
-2. The root goes to the window: `WINDOW_MenuStrip` with window.class, `WA_MenuStrip` with Intuition.
-3. The user can pick several items before the menu closes. One event therefore stands for a **chain** of selections. `MM_NEXTSELECT` walks through it.
-4. Changing an attribute works while the menu is attached. For nearly all operations the class synchronizes with Intuition and computes the layout again; `ClearMenuStrip()` before each change is no longer needed `[AutoDoc menu_cl.doc]`.
+A menu is a tree of objects of one class. `MA_Type` is `T_ROOT`, `T_MENU` or `T_ITEM`, and depth and number of items are not limited. The root goes to the window: `WINDOW_MenuStrip` with window.class, `WA_MenuStrip` with Intuition.
 
-### Building the tree
+The user can pick several items before the menu closes. One event therefore stands for a **chain** of selections, and `MM_NEXTSELECT` walks through it.
 
-`MM_NEWMENU` builds a tree from one tag list. `NM_Menu` and `NM_Item` start an entry, and the `MA_` tags after it belong to that entry. `NM_SubItems` with `SI_BEGIN` and `SI_END` encloses a deeper level. The result is 0 after an error in the structure, for example an `SI_END` too many `[Live]`.
+Changing an attribute works while the menu is attached. For nearly all operations the class synchronizes with Intuition and computes the layout again, so `ClearMenuStrip()` before each change is no longer needed.[^menu]
+
+### Building the Tree
+
+`MM_NEWMENU` builds a tree from one tag list. `NM_Menu` and `NM_Item` start an entry, and the `MA_` tags after it belong to that entry. `NM_SubItems` with `SI_BEGIN` and `SI_END` encloses a deeper level. The result is 0 after an error in the structure, for example an `SI_END` too many.
 
 | Attribute | Meaning |
 |---|---|
@@ -63,20 +61,15 @@ flowchart TD
 | `MA_StringHook`, `MA_Catalog`, `MA_MinStringID`, `MA_MaxStringID` | Labels as catalog numbers |
 | `MA_CharSet` | Character set of the label |
 
-`[SDK intuition/menuclass.h]` `[AutoDoc menu_cl.doc]`
-
-`MA_MX` still uses positions. Moving an item in a mutual-exclusion group means changing the masks.
+One place still counts positions: `MA_MX`. Moving an item in a mutual-exclusion group means changing the masks.
 
 `MM_SETSTATE` and `MM_GETSTATE` address items by ID and combine `MS_CHECKED` and `MS_DISABLED`. `MM_FINDID` gives the object for all other changes.
 
-### Context menus
+### Context Menus
 
-A context menu is a tree with exactly one menu. There are two ways to attach it:
+A context menu is a tree with exactly one menu. For a gadget, attach it with `GA_ContextMenu` (V54). For a window, set `WA_ContextMenuHook`. The hook is called when the menu is about to open. It sets `Menu`, or NULL for the normal strip, and optionally `Context`, a value that comes back with the event.
 
-- `WA_ContextMenuHook` for a window. The hook is called when the menu is about to open. It sets `Menu`, or NULL for the normal strip, and optionally `Context`, a value that comes back with the event.
-- `GA_ContextMenu` for a gadget (V54).
-
-A menu event tells its origin in a tag list: `IMTAG_MenuType` and `IMTAG_MenuContext`. window.class copies them to `WINDOW_MenuType`, `WINDOW_MenuContext` and `WINDOW_MenuAddress` `[SDK intuition/intuition.h, classes/window.h]`.
+A menu event tells its origin in a tag list: `IMTAG_MenuType` and `IMTAG_MenuContext`. window.class copies them to `WINDOW_MenuType`, `WINDOW_MenuContext` and `WINDOW_MenuAddress`.[^context]
 
 A user who presses the right button over the window no longer sees the normal menu if the hook always returns one. Return NULL where nothing specific exists.
 
@@ -84,7 +77,7 @@ A user who presses the right button over the window no longer sees the normal me
 
 ## Requesters
 
-### Which one
+### Which One
 
 | Need | Use |
 |---|---|
@@ -97,7 +90,7 @@ A user who presses the right button over the window no longer sees the normal me
 
 ### requester.class
 
-Create an object with `REQ_Type`, then send `RM_OPENREQ`. The call returns when the user has answered.
+Create an object with `REQ_Type`, then send `RM_OPENREQ`. The call returns when the user has answered.[^requester]
 
 | Type | Result |
 |---|---|
@@ -105,24 +98,17 @@ Create an object with `REQ_Type`, then send `RM_OPENREQ`. The call returns when 
 | `REQTYPE_STRING`, `REQTYPE_INTEGER` | TRUE or FALSE. The text is in `REQS_Buffer`, the number in `REQI_Number` |
 | all | -1 after `REQ_TimeOutSecs`, or after an event from the mask given with `REQ_IDCMP_Ptr`, of which currently only `IDCMP_DISKINSERTED` is supported; 0 also when it could not open |
 
-`[AutoDoc requester_cl.doc]`
+With a single button, OK is the last one: the result is 0, the same value as for "could not be opened". Do not take it for a refusal.
 
-With a single button, OK is the last one: the result is 0, the same value as for "could not be opened". Do not take it for a refusal. Useful attributes since V50:
+Useful attributes since V50 are `REQ_Image` (`REQIMAGE_INFO`, `REQIMAGE_WARNING`, `REQIMAGE_ERROR`, `REQIMAGE_QUESTION`, `REQIMAGE_INSERTDISK` or an own image) and `REQS_Invisible` for password input. `REQ_Inactive` (V51.8) opens the requester without taking the activation. Use it for one that the user does not expect; otherwise the next key press answers it.
 
-- `REQ_Image`: `REQIMAGE_INFO`, `REQIMAGE_WARNING`, `REQIMAGE_ERROR`, `REQIMAGE_QUESTION`, `REQIMAGE_INSERTDISK` or an own image.
-- `REQ_Inactive` (V51.8): does not take the activation. Use it for a requester that the user does not expect; otherwise the next key press answers it.
-- `REQS_Invisible`: password input.
-
-The body text understands escape sequences for bold, italic and centering. The digit codes for pens must not be written as `"\33"` followed by a digit, because C reads up to three octal digits `[AutoDoc requester_cl.doc]`.
+The body text understands escape sequences for bold, italic and centering. The digit codes for pens must not be written as `"\33"` followed by a digit, because C reads up to three octal digits.
 
 ### asl.library
 
 The functions are those of 3.x, all from V36: `AllocAslRequest()`, `AslRequest()`, `FreeAslRequest()`. The three functions for file requesters only, `AllocFileRequest()`, `RequestFile()` and `FreeFileRequest()`, have the prefix `OBSOLETE_` now ([API coverage](../15_references/os3_api_coverage.md)). Read `fr_Drawer` and `fr_File`, join them with `IDOS->AddPart()`, and do not write to them.
 
-Two tags prevent the usual complaints:
-
-- `ASLFR_SleepWindow` blocks the parent window while the requester is open.
-- `ASLFR_StayOnTop` (V53.34) keeps the requester in front. Without it, the user can push it behind the blocked parent and sees a program that does not react `[AutoDoc asl.doc]`.
+A requester that slips behind its window makes a program look dead. Two tags prevent this. `ASLFR_SleepWindow` blocks the parent window while the requester is open, and `ASLFR_StayOnTop` (V53.34) keeps the requester in front. With the first alone, the user can push the requester behind the blocked parent and sees a program that does not react.[^asl]
 
 ---
 
@@ -302,7 +288,7 @@ int main(void)
 }
 ```
 
-It was run with injected keys and mouse events: Right Amiga + G twice, + O, the entry Fill of the context menu, Right Amiga + B with Return in the requester, Right Amiga + Q `[Live]`.
+Press Right Amiga + G twice, + O, choose Fill in the context menu, press Right Amiga + B with Return in the requester, then Right Amiga + Q:[^example]
 
 ```text
 menu ID 2
@@ -322,7 +308,7 @@ The same handler processes both menus, because the IDs differ and `WINDOW_MenuAd
 
 ## Icons
 
-### The model
+### The Old Structure, New Images
 
 The interface of 3.5 is complete: `GetIconTagList()`, `DrawIconState()`, `LayoutIcon()`, `IconControl()`, `PutIconTagList()`. `struct DiskObject` holds type, position, default tool and tool types as before. Tool types are read with `FindToolType()` and `MatchToolValue()`. The image is no longer in the structure in a form that you may interpret: ask `IconControl()`.
 
@@ -332,33 +318,31 @@ The interface of 3.5 is complete: `GetIconTagList()`, `DrawIconState()`, `Layout
 | Palette | `IDFMT_PALETTEMAPPED` | V44, also NewIcons |
 | True color with alpha | `IDFMT_DIRECTMAPPED` | V51 |
 
-`[SDK workbench/icon.h]`
+True-color icons are still native `.info` files. A normal `DiskObject` comes first, then an IFF `FORM ICON`; the 32-bit images are in `ARGB` chunks, which hold a 10-byte prefix and then what looks like a zlib stream. Most icons of a current system are of this kind: of 1,729 files on one system disk, 1,510 have `ARGB` chunks, 64 only palette images, 12 are NewIcons and 143 are planar.[^formats]
 
-True-color icons are still native `.info` files. A normal `DiskObject` comes first, then an IFF `FORM ICON`; the 32-bit images are in `ARGB` chunks, which hold a 10-byte prefix and then what looks like a zlib stream `[RE: Prefs.info of the system, bytes 78 9C at offset 10 of the chunk data]`. Of 1,729 icon files on the examined system disk, 1,510 have `ARGB` chunks, 64 only palette images, 12 are NewIcons and 143 are planar. All are native files `[Live: file scan]`.
+### PNG Icons Do Not Load
 
-### PNG icons
+Some other Amiga systems and icon collections use PNG files with the extension `.info`. icon.library does not load them: `GetIconTagList()` returns NULL with error 212, `ERROR_OBJECT_WRONG_TYPE`, for one PNG image as well as for two in a row, the form called "dual PNG".[^png]
 
-Some other Amiga systems and icon collections use PNG files with the extension `.info`. icon.library 53.16 and 54.6 did not load a PNG file: `GetIconTagList()` returned NULL with error 212, `ERROR_OBJECT_WRONG_TYPE`. The result was the same for one PNG image and for two in a row, the form called "dual PNG" `[Live]`.
+Other formats need an **icon module**, a library in `LIBS:IconModules` that icon.library opens at system start (V51.15). The system we examined has none, and we did not look for a PNG module from a third party. So ship native icons with your program.
 
-Other formats need an **icon module**, a library in `LIBS:IconModules` that icon.library opens at system start (V51.15) `[AutoDoc iconmodule.doc]`. The examined system has none `[Live]`. Whether a PNG module is available from a third party was not researched here. So ship native icons with your program.
-
-`ICONGETA_FileFormat` returns the format name; for native files it is `"Amiga"` `[Live]`.
+`ICONGETA_FileFormat` returns the format name; for native files it is `"Amiga"`.
 
 ### Size
 
-Icons can have any size, and the user can choose a display size. With `ICONGETA_Width`, `ICONGETA_Height` and `ICONGETA_ForceScaling`, the library scales while loading; ~0 for one side keeps the proportions. A 64 × 64 icon requested with width 24 came back as 24 × 24 `[Live]`.
+Icons can have any size, and the user can choose a display size. With `ICONGETA_Width`, `ICONGETA_Height` and `ICONGETA_ForceScaling`, the library scales while loading; ~0 for one side keeps the proportions. A 64 × 64 icon requested with width 24 comes back as 24 × 24.
 
-Scaling at load time **replaces** the original image. If you change a tool type and save this icon, the small version goes to disk. For display only, scale in `DrawIconState()` with `ICONDRAWA_Width` and `ICONDRAWA_Height` `[AutoDoc icon.doc/GetIconTagList]`.
+Scaling at load time **replaces** the original image. If you change a tool type and save this icon, the small version goes to disk. For display only, scale in `DrawIconState()` with `ICONDRAWA_Width` and `ICONDRAWA_Height`.[^scale]
 
-### Default icons
+### Default Icons
 
-With `ICONGETA_FailIfUnavailable` FALSE you get a default icon for a file without its own. `ICONGETA_IsDefaultIcon` tells the difference. Do not save such an icon back by accident. If the file itself does not exist, the result is still NULL, with error 205 `[Live]`.
+With `ICONGETA_FailIfUnavailable` FALSE you get a default icon for a file without its own. `ICONGETA_IsDefaultIcon` tells the difference. Do not save such an icon back by accident. If the file itself does not exist, the result is still NULL, with error 205.
 
 ---
 
 ## Pitfalls
 
-### Handling only the first selection
+### Handling Only the First Selection
 
 ```c fragment
 /* Fragment: wrong. Reads one ID and loses the rest of the chain. */
@@ -369,30 +353,30 @@ case WMHI_MENUPICK:
 
 The loop in `menu_event()` is right. It must also survive that an action disposes or replaces the menu: leave the loop then.
 
-### Mixing the two kinds of menu
+### Mixing the Two Kinds of Menu
 
 `ItemAddress()`, `ITEMNUM()` and `result & WMHI_MENUMASK` belong to `struct Menu`. With a menuclass tree they mean nothing. A program that must also run before V54 needs the old menus: test the version of intuition.library, and create menuclass objects only from V54. The SDK example asks for 54.6.
 
-### Disposing the menu first
+### Disposing the Menu First
 
 window.class does not own the menu objects. While the window is open, Intuition uses them. Dispose the window object first, as in the example. The same holds for the hook and the context menu.
 
-### Work in the context menu hook
+### Work in the Context Menu Hook
 
-Intuition calls the hook while it is opening the menus. Choose a prepared menu there. Do not build trees, load images or call DOS `[Inferred: input processing waits for the result]`.
+Intuition calls the hook while it is opening the menus, and input processing very probably waits for the result. Choose a prepared menu there. Do not build trees, load images or call DOS.[^hook]
 
-### Planar icons and IconControl()
+### Planar Icons and IconControl()
 
-For a planar icon, `ICONCTRLA_GetWidth` failed, and `IconControl()` stopped at this first tag: it reported 0 processed tags, and all following variables kept their old values `[Live]`. Initialize them, compare the returned count with the number of tags, and use `do_Gadget.Width` as the fallback.
+For a planar icon, `ICONCTRLA_GetWidth` fails, and `IconControl()` stops at this first tag: it reports 0 processed tags, and all following variables keep their old values.[^planar] Initialize them, compare the returned count with the number of tags, and use `do_Gadget.Width` as the fallback.
 
-### A requester nobody sees
+### A Requester Nobody Sees
 
 A DOS call on a missing volume opens a requester on the default public screen. In a program with its own screen this looks like a freeze. Set the window with `IDOS->SetProcWindow()`, or -1 to suppress it.
 
-### What a 3.x programmer will get wrong
+### What a 3.x Programmer Will Get Wrong
 
 - Calling `LayoutMenus()` or `ResetMenuStrip()` for menuclass trees: not needed.
-- Expecting 4-color icons to be the normal case, or reading `GadgetRender` as `struct Image`. With `ICONGETA_UseFriendBitMap` it is a BOOPSI object `[AutoDoc icon.doc/GetIconTagList]`.
+- Expecting 4-color icons to be the normal case, or reading `GadgetRender` as `struct Image`. With `ICONGETA_UseFriendBitMap` it is a BOOPSI object.
 
 ---
 
@@ -409,3 +393,15 @@ A DOS call on a missing volume opens a requester on the default public screen. I
 - [Intuition in AmigaOS 4](intuition_os4.md)
 - [application.library](application_library.md)
 - [Processes](../05_dos/processes.md)
+
+[^limits]: The limits follow from `MENUNUM()`, `ITEMNUM()` and `SUBNUM()` in `intuition/intuition.h`. The table is from `menu_cl.doc`, `requester_cl.doc`, `asl.doc` and `icon.doc`.
+[^menu]: `intuition/menuclass.h` and `menu_cl.doc`, also for the attributes below. The error with `SI_END` was tested.
+[^context]: `intuition/intuition.h` and `classes/window.h`.
+[^requester]: Results, attributes and escape sequences: `requester_cl.doc`.
+[^asl]: Documented in `asl.doc`.
+[^example]: Run on the emulated X5000 with injected keys and mouse events.
+[^formats]: Formats from `workbench/icon.h`. The chunk was read in `Prefs.info` of the system, where the bytes 78 9C stand at offset 10 of the chunk data. The files were counted on the system disk of the emulated X5000.
+[^png]: Tried with icon.library 53.16 and 54.6. Icon modules are described in `iconmodule.doc`.
+[^scale]: Documented in `icon.doc/GetIconTagList`, as is `ICONGETA_UseFriendBitMap`; the scaled size and the error 205 were tested.
+[^hook]: That input processing waits is our conclusion from the place of the call.
+[^planar]: Tested with icon.library 53.16.

@@ -2,11 +2,11 @@
 
 # Libraries
 
-Shared services for applications.
+These four libraries take work off a program that wants to live with others: it can open any picture the user has a decoder for, speak the user's language, and take orders from a script. Their interfaces go back to AmigaOS 3.x, and so do some of their defaults. A picture still arrives in 8 bitplanes and an integer still prints with 16 bits, unless you ask for more.
 
-| File | Topic |
+| Article | What you find there |
 |---|---|
-| [utility_library.md](utility_library.md) | What is under every call: tags, hooks from two processors, bounded strings and their two ways to count, UTF-8 functions, skip lists and splay trees measured, dates, random numbers |
-| [datatypes.md](datatypes.md) | Files recognized by content: descriptors and classes, where the alpha channel gets lost and how to keep it, `PMODE_V43`, sound attributes that differ between class versions, a tested decoder class |
-| [locale_and_charsets.md](locale_and_charsets.md) | One 8-bit character set per system: catalogs and their conversion measured, the crash when a catalog is requested in UTF-8, sorting, fonts per character set, converting to and from UTF-8 |
-| [scripting_arexx_python.md](scripting_arexx_python.md) | Controlling programs by text commands: an ARexx port with arexx.class, starting macros, reading replies, the Amiga modules of Python 2.5, Python as an ARexx host, what does not work |
+| [utility.library — Tags, Hooks, Strings and Sorted Containers](utility_library.md) | How to format, cut, compare and sort text in code that has no C library, and where the results surprise. |
+| [DataTypes — Loading Pictures and Sounds, Writing a Class](datatypes.md) | How to load any picture without losing its transparency, get at sound samples, and write a decoder class. |
+| [Locale and Character Sets — Catalogs, 8-Bit Text and UTF-8](locale_and_charsets.md) | How to translate a program, exchange UTF-8 with the world, and avoid the catalog request that crashes. |
+| [Scripting — ARexx Ports and Python](scripting_arexx_python.md) | How to give a program an ARexx port and control others from ARexx or Python, with the parts that fail. |

@@ -1,20 +1,18 @@
 [← Home](../README.md) · [Boot Sequence](README.md)
 
-# Boot Overview
+# From Power-On to Workbench — A Kickstart Without a ROM
 
-> **Type**: concept
-> **Applies to**: AmigaOS 4.1 FE (AmigaOne X5000, exec 53.89, loader 53.8, amigaboot 53.21)
+<!-- type: concept -->
 
-## Overview
+> **Applies to**: AmigaOS 4.1 FE on the AmigaOne X5000; other machines are compared below
 
-Replace one file on an Amiga hard disk, `Kickstart/kernel`, and the next reset runs a different kernel. No ROM is flashed and no installer runs. There is no Kickstart ROM on an AmigaOne: about fifty separate files, nearly all of them ELF, are read from the boot partition at every power-on and linked into a ROM-like image in RAM `[RE]`.
+Replace one file on the hard disk, `Kickstart/kernel`, and the next reset runs a different kernel. Nothing is flashed and no installer runs, because an AmigaOne has no Kickstart ROM. About fifty separate files, nearly all of them ELF programs, are read from the boot partition at every power-on and linked into a ROM-like image in RAM.[^chain]
 
-That moves a problem that 3.x never had to the front of the boot. Something must read files from a partitioned disk before AmigaOS exists. Something else must link the files. Neither can use exec, dos or an AmigaOS driver. AmigaOS 4 on the X5000 solves this with a chain of programs. Each one runs in the state its predecessor left, does one job, and passes a few registers and memory structures on.
+That creates a problem that 3.x never had. Something must read files from a partitioned disk before AmigaOS exists, and something else must link them, and neither can use exec, dos or an AmigaOS driver. The X5000 solves it with a chain of programs. Each one runs in the state that its predecessor left behind, does one job, and passes on a few registers and memory structures.
 
-Two consequences follow for anybody who works on the system:
+If your machine does not start, the chain is good news: the failure belongs to one program, and the programs fail differently. U-Boot has a prompt, the loader stops in an endless loop, the kernel writes to a serial port. Find out first which of them was running.
 
-- **A failure belongs to one stage, and the stages fail differently.** U-Boot has a prompt, the loader stops in an endless loop, the kernel writes to a serial port. The first step of any diagnosis is to find out which program was running.
-- **A driver for the boot disk is needed up to three times**: in U-Boot for amigaboot, in the Kickstart for dos.library, and on disk for everything else. A controller that Workbench can use is not necessarily one the machine can boot from.
+If you write a disk driver, the chain is less pleasant. The controller of the boot disk needs a driver up to three times: in U-Boot, so that amigaboot can read the Kickstart; in the Kickstart, so that dos.library can mount the boot volume; and on disk for everything else. A controller that works perfectly under Workbench may still be one the machine cannot boot from.
 
 ```mermaid
 flowchart LR
@@ -32,11 +30,11 @@ flowchart LR
     DD -->|"mounts more<br/>volumes"| C2["Controller 2: visible in<br/>Workbench, not bootable"]
 ```
 
-*Three places for a disk driver. That amigaboot reaches only disks with a driver in U-Boot is a conclusion from its use of the UBootAPI table `[Inferred]`; see [Firmware and amigaboot](firmware_and_amigaboot.md).*
+*Three places for a disk driver. That amigaboot reaches only disks with a driver in U-Boot is our conclusion: its only access to disks is a table of functions that U-Boot offers. See [Firmware and amigaboot](firmware_and_amigaboot.md).*
 
-The observations below come from an emulated X5000 that enters the chain at the loader, with the debug kernel. Statements about U-Boot and amigaboot come from a disassembly of a real boot card. The tags say which is which.
+## Seven Stages, Two Owners
 
-## The Stages
+The first three stages belong to the board. Stage 0 is part of the processor, and the next two live on a microSD card inside the case. That card has no file system and no disk tool shows it, so it is easily forgotten.[^card] Stages 3 to 6 belong to the installation, which is why two partitions can hold two complete and different Kickstarts.
 
 | Stage | Program | Stored on | Started by | Ends when |
 |---|---|---|---|---|
@@ -47,8 +45,6 @@ The observations below come from an emulated X5000 that enters the chain at the 
 | 4 | `Kickstart/kernel` 53.89 | boot partition | the loader | multitasking is on |
 | 5 | Kickstart modules (46 other files in the examined list, 54 on the X5000 disc) | boot partition | exec, by priority | `strap` hands over to dos.library |
 | 6 | dos.library, `S:Startup-Sequence`, Workbench | boot partition | `strap` | the user stops it |
-
-Stages 0 to 2 belong to the board, not to the operating system. Stage 0 is part of the processor. Stages 1 and 2 live on a microSD card inside the case, which has no file system and does not appear in a disk tool `[RE]`. Stages 3 to 6 belong to the installation, so two partitions can hold two complete and different Kickstarts.
 
 ```mermaid
 flowchart TB
@@ -67,9 +63,9 @@ flowchart TB
     KS -->|"dos.library runs"| SY["Boot partition, the rest:<br/>S:Startup-Sequence, LIBS:, C:"]
 ```
 
-One detail in the diagram surprises most readers. amigaboot loads **all** Kickstart files but understands none of them. It copies them into RAM as raw bytes, builds a list, and jumps to byte 0 of the file named by the `EXEC` line `[RE]`. The ELF parsing happens in the loader. This split lets a new loader or a new file format ship with the operating system, without a firmware update.
+Look at the arrow from the card to the boot partition. amigaboot loads **all** Kickstart files and understands none of them: it copies them into RAM as raw bytes, builds a list, and jumps to byte 0 of the file that the `EXEC` line names. Only the loader knows what an ELF file is. Thanks to this split, a new loader or a new file format can ship with the operating system, without a firmware update.
 
-## The Time Line
+## What Each Stage Leaves Behind
 
 ```mermaid
 sequenceDiagram
@@ -91,18 +87,16 @@ sequenceDiagram
     D->>D: Initial CLI runs S:Startup-Sequence
 ```
 
-What each phase leaves for the next:
+1. **Firmware.** RAM works, the MMU maps it one to one, PCI Express is enumerated and the cards have their addresses. AmigaOS relies on all of that and never repeats it. See [Firmware and amigaboot](firmware_and_amigaboot.md).
+2. **amigaboot.** The Kickstart files sit in the top 64 MiB of usable RAM, described by an Exec-style list.
+3. **Loader.** The modules have been taken apart and sorted into three areas: code from 0x01800000, read-only data from 0x02000000, and the data behind it. A module table at 0x3200 describes them. See [Kicklayout and Loader](kicklayout_and_loader.md).
+4. **Kernel.** There is a new page table, there are memory lists, an ExecBase, a list of residents, and at the end the first tasks. See [Kernel Cold Start](kernel_coldstart.md).
+5. **Residents.** 58 modules start in the COLDSTART pass of the observed system and bring up graphics, USB, SATA and the file systems. See [Resident Modules](resident_modules.md).
+6. **DOS.** The boot volume is mounted, 9 more residents start, and the first shell runs the Startup-Sequence. See [The DOS Boot](dos_boot.md).[^leaves]
 
-1. **Firmware.** RAM works, the MMU maps it one to one, PCI Express is enumerated and the base address registers are assigned. AmigaOS relies on all of that and never repeats it `[RE]`. See [Firmware and amigaboot](firmware_and_amigaboot.md).
-2. **amigaboot.** The Kickstart files sit in the top 64 MiB of usable RAM, described by an Exec-style list `[RE]`.
-3. **Loader.** Code, read-only data and data of all modules are collected in three areas: code from 0x01800000, read-only data from 0x02000000, and the data behind it. A module table at 0x3200 describes them `[RE]`. See [Kicklayout and Loader](kicklayout_and_loader.md).
-4. **Kernel.** New page table, memory lists, ExecBase, the list of residents, and at the end the first tasks. See [Kernel Cold Start](kernel_coldstart.md).
-5. **Residents.** 58 modules start in the COLDSTART pass of the observed system. They bring up graphics, USB, SATA and the file systems `[Live]`. See [Resident Modules](resident_modules.md).
-6. **DOS.** The boot volume is mounted, 9 more residents start, and the first shell runs the Startup-Sequence `[Live]`. See [The DOS Boot](dos_boot.md).
+## How Far Did It Get? Reading the Serial Log
 
-## Milestones in the Serial Log
-
-The debug kernel reports every step on the serial port. These lines mark the transitions, in the order in which they appeared `[Live]`:
+The debug kernel reports every step on the serial port. These lines mark the transitions, in the order in which they appear:[^log]
 
 | Line in the log (shortened) | Meaning |
 |---|---|
@@ -116,11 +110,11 @@ The debug kernel reports every step on the serial port. These lines mark the tra
 | `Adding Task ..., Initial CLI` | the first shell process exists |
 | `BootCli process started, initial doslib create task now ending` | the cold start task removes itself. With dos 54.x: `"Initial CLI" process started, doslib creation task now ending.` |
 
-If the last line on the port comes from the loader, no kernel ran. If there is no output at all, check the command line first: without the word `serial` in the firmware variable `os4_commandline` the kernel sends nothing to the port `[RE]` and writes its debug output to a memory buffer, which `C:DumpDebugBuffer` shows after the boot `[Web]`.
+If the last line on the port comes from the loader, no kernel ran. If there is no output at all, look at the command line before you suspect the kernel. Without the word `serial` in the firmware variable `os4_commandline`, the kernel sends nothing to the port. It writes its debug output to a memory buffer instead, which `C:DumpDebugBuffer` shows after the boot.[^serial]
 
 ## On Other Machines
 
-The order of the stages from the kernel on is common to all machines that were started: the same milestones appear in the same order in the logs of the emulated Pegasos II, Sam460ex and Classic Amiga. The way to the kernel and the addresses differ `[Live]` `[RE]` (logs, Kicklayouts of the discs):
+From the kernel on, the story is the same everywhere: the emulated Pegasos II, Sam460ex and Classic Amiga print the same milestones in the same order. What differs is the way to the kernel. The Pegasos II has Open Firmware and a loader of its own, and on a Classic Amiga a 68k program under the old Kickstart starts the kernel directly.[^machines]
 
 | | X5000 | Sam460ex | Pegasos II | Classic A4000 |
 |---|---|---|---|---|
@@ -130,7 +124,7 @@ The order of the stages from the kernel on is common to all machines that were s
 | `MODULE` lines on the FE disc | 55 | 59 | 55 | 82 |
 | Residents in the system examined | 87 (53.89), 97 (54.30) | 96 (54.30) | 95 (54.30) | 119 (53.70) |
 
-The emulated Pegasos II starts with substitutes for firmware and `amigaboot.of`, so its first two stages are known from the disc and the documentation only. Addresses: [Kernel Cold Start](kernel_coldstart.md#on-other-machines). The Classic start: [Classic PowerPC Cards](../01_hardware/classic_powerpc.md).
+The addresses are compared in [Kernel Cold Start](kernel_coldstart.md#on-other-machines), and [Classic PowerPC Cards](../01_hardware/classic_powerpc.md) follows the hand-over from the 68k.
 
 ## Where Classic Knowledge Misleads
 
@@ -145,9 +139,9 @@ The emulated Pegasos II starts with substitutes for firmware and `amigaboot.of`,
 | Boot code of a disk | 68k code in the boot block | only if the partition declares boot blocks; otherwise dos.library is started directly |
 | Early Startup Control | both mouse buttons | both mouse buttons or Help, but also a separate U-Boot menu |
 
-The lower half of the table is deliberately conservative. RomTags, priorities, `strap`, boot nodes and `S:Startup-Sequence` still work like in the ROM Kernel Manuals. The part below exec was replaced, the part above it was kept, because third-party software depends on it `[Inferred]`.
+The last three rows sound familiar on purpose. RomTags, priorities, `strap`, boot nodes and `S:Startup-Sequence` still work as in the ROM Kernel Manuals. The part below exec was replaced and the part above it was kept, in our view because third-party software depends on it.
 
-A Linux programmer expects one kernel image, a device tree and an initial RAM disk. The nearest equivalents are the linked Kickstart image, a kernel **built for one board** instead of a device tree, and the module list. amigaboot does pass a flattened device tree (FDT), but it contains only a `/memory` node `[RE]`.
+If you come from Linux, you expect one kernel image, a device tree and an initial RAM disk. The nearest equivalents are the linked Kickstart image, a kernel **built for one board** instead of a device tree, and the module list. amigaboot does pass a flattened device tree (FDT), but all it contains is a `/memory` node.
 
 ## Example: Report How the System Was Started
 
@@ -194,7 +188,7 @@ int main(void)
 }
 ```
 
-The program was compiled and run in the emulated X5000 `[Live]`:
+On the emulated X5000 it prints:
 
 ```text
 exec.library 53.89
@@ -202,7 +196,7 @@ exec.library 53.89
 SYS: is ADH0:
 ```
 
-One module can carry two pass flags, and one without any of them starts on demand, so the three counts need not add up to the total. Here 16 residents have no pass flag and one has two.
+The three counts need not add up to the total. A module can belong to two passes, as one does here, and 16 others belong to none: they start on demand.
 
 ## Which Stage Do You Need to Change?
 
@@ -218,41 +212,28 @@ Put code into the Kickstart only when it must run before the boot volume is moun
 
 ## Pitfalls
 
-### 1. A backup without the boot card
+### A Disk Backup Does Not Contain the Firmware
 
-**Wrong**: image the hard disk, then rewrite or replace the card and assume that the machine boots.
+You image the hard disk, the card dies, you write a new one, and the machine does not boot. U-Boot, its variables and amigaboot exist only on the card. Without the saved variables, U-Boot falls back to built-in defaults that know nothing about AmigaOS and, as far as the default environment in the binary shows, try to load a Linux kernel over the network. Image both, the disk and the card.
 
-**Why**: U-Boot, its variables and amigaboot exist only on the card. Without the saved variables the built-in defaults know nothing about AmigaOS and try to load a Linux kernel over the network `[Inferred]`, a conclusion from the default environment in the U-Boot binary.
+### No Serial Output Does Not Prove a Dead Kernel
 
-**Right**: image both the disk and the card.
+There is no output, so you replace the kernel, and nothing changes. The loader reports an error and then loops forever, and the serial log can be switched off; both look like a dead kernel. Capture the serial port from power-on. U-Boot, amigaboot, loader and kernel each have a banner or a message style of their own.
 
-### 2. Debugging the wrong stage
+### Timing the Boot in an Emulator
 
-**Wrong**: "The kernel hangs, there is no output", so the kernel is swapped.
-
-**Why**: the loader reports errors and then loops forever, and the serial log can be disabled. Both look like a dead kernel.
-
-**Right**: capture the serial port from power-on. U-Boot, amigaboot, loader and kernel each have their own banner or message style.
-
-### 3. Treating emulator time as machine time
-
-**Wrong**: use timings of an emulated boot to argue about the real board.
-
-**Why**: the direct boot of the emulator skips stages 0 to 2. Its order of events is that of the real modules, its timing is not.
-
-**Right**: use emulation for the order and the structures, a real board for durations.
+The emulated X5000 used here jumps straight to the loader and skips stages 0 to 2. The order of events is that of the real modules, the durations are not. Use emulation to learn about order and structures, and a real board to measure time.
 
 ## What Is Not Known
 
 - U-Boot in the version `2018-10-05` was released later for the board. Whether it kept the card layout of the 2016 version is not confirmed by a dump.
-- An X5000 with AmigaOS 4.1 FE Update 2 and its hotfix has exec 54.30. The stages are the same, but the addresses in this section were measured with 53.89.
+- An X5000 with FE Update 2 and its hotfix has exec 54.30. The stages are the same, but the addresses in this section were measured with 53.89.
 
 ## References
 
 - Boot log of the debug kernel 53.89 in the emulated X5000, `debuglevel=7`
 - x5000-emu, `docs/os4-boot-chain.md` §1, §5 to §7 (stages, loader, kernel)
-- x5000-emu, `docs/x5000-boot-sd.md` §3 to §7 (boot card, U-Boot, amigaboot)
-- [Debug Kernel, wiki.amigaos.net](https://wiki.amigaos.net/wiki/Debug_Kernel) `[Web]`
+- [Debug Kernel, wiki.amigaos.net](https://wiki.amigaos.net/wiki/Debug_Kernel)
 - SDK 54.25: `exec/resident.h`, `exec/execbase.h`, `dos.doc` (`DevNameFromLock`)
 
 ## See Also
@@ -263,3 +244,10 @@ Put code into the Kickstart only when it must run before the boot volume is moun
 - [Resident Modules](resident_modules.md)
 - [The DOS Boot](dos_boot.md)
 - [Module Versions](../15_references/module_versions.md)
+
+[^chain]: The stages were read from the disassembly of a real boot card (U-Boot 2014.04, amigaboot 53.21) and of loader 53.8, both described in x5000-emu, `docs/os4-boot-chain.md` and `docs/x5000-boot-sd.md`.
+[^card]: Dump of one card of 2016: no partition table, no file system.
+[^leaves]: Items 1 to 3 from the disassembly. The numbers of residents were counted on an emulated X5000 with the debug kernel 53.89, which enters the chain at the loader.
+[^log]: Log of the debug kernel 53.89 on the emulated X5000, `debuglevel=7`. Lines are shortened.
+[^serial]: The role of `serial` was read in the disassembly; the memory buffer and `C:DumpDebugBuffer` are described on the [Debug Kernel](https://wiki.amigaos.net/wiki/Debug_Kernel) page.
+[^machines]: Logs of the three emulated machines, and the Kicklayouts of the Final Edition discs. The emulated Pegasos II starts with substitutes for its firmware and for `amigaboot.of`, so its first two stages are known only from the disc and the documentation.

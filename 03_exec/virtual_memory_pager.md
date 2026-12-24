@@ -1,19 +1,16 @@
 [← Home](../README.md) · [Exec](README.md)
 
-# Virtual Memory and Pager — Page Table, Extended Memory, Paging
+# Virtual Memory and Pager — Pages, Windows and a Deadlock
 
-> **Type**: concept
+<!-- type: concept -->
+
 > **Applies to**: AmigaOS 4.1 FE (exec 53.x); differences in 54.x are marked
-
-## Overview
 
 Start a Shell command on a stock AmigaOS 4.1 FE system and, with bad luck, the mouse pointer stops. The processor is idle, the USB driver is healthy, and nothing has crashed. Two tasks were mapping and unmapping memory pages at the same moment, and each holds a lock the other one needs.
 
-This is the layer below `AllocVecTags()`: pages, mappings and pagers. Most programs never call it directly, but every program uses it, because loading code, starting a command and allocating a buffer all change the page table. The layer explains several things that look unrelated: why a pointer is not a physical address, how a program can use memory beyond its address space, what paging can and cannot do, and why exec sometimes hangs with nobody at fault but itself.
+This happens in the layer below `AllocVecTags()`: pages, mappings and pagers. Most programs never call it directly, but every program uses it, because loading code, starting a command and allocating a buffer all change the page table. The same layer is why a pointer is not a physical address, and how a program can use more memory than it has addresses for.
 
 AmigaOS 3.x had none of this. An address was a wire on the bus, memory fragmentation was permanent, and a missing megabyte stayed missing. ExecSG maps scattered physical pages to a continuous range of addresses, so physical fragmentation no longer limits a normal allocation.
-
-The structure layouts below were read from exec 53.89 on an emulated X5000. They are private: use them for debugging, never in a program.
 
 ---
 
@@ -33,20 +30,13 @@ flowchart TB
     FAULT --> VMA
 ```
 
-The path from the page table to the TLB is that of the X5000, where the kernel fills the TLB `[RE]`. The G4 of the Pegasos II searches its table in hardware `[Web]`, see [MMU](../17_powerpc/mmu.md#hash-table-machines).
+Each layer answers one question. The *VM areas* know which address ranges exist and what they are for. The *page layer* knows which physical page is behind a virtual page (in the kernel these are functions like `PageGet`, `PageMap`, `PageUnmap` and `PageDrop`). The *page backend* knows which physical pages are free (`PageBackendAlloc`, `PageBackendFree`). And a *pager* knows where the content of a page is when it is not in RAM (`PagerPageIn`, `PagerPageOut`).[^layers]
 
-| Layer | Question it answers | Evidence |
-|---|---|---|
-| VM area | Which address ranges exist, and for what? | `[Live]` list below |
-| Page layer | Which physical page is behind a virtual page? | `[RE]` `PageGet`, `PageMap`, `PageUnmap`, `PageDrop` in `kernel.debug` |
-| Page backend | Which physical pages are free? | `[RE]` `PageBackendAlloc`, `PageBackendFree` |
-| Pager | Where is the content of a page that is not in RAM? | `[RE]` `PagerPageIn`, `PagerPageOut` |
-
-The function names come from the debug strings of the kernel; the entry points are `Private...` vectors of the `main` interface (x5000-emu, `docs/os4-internals.md` §2.3) `[RE]`.
+The last step, from the page table to the TLB (Translation Lookaside Buffer), is that of the X5000, where the kernel fills the TLB. The G4 of the Pegasos II searches its table in hardware, see [MMU](../17_powerpc/mmu.md#hash-table-machines).
 
 ### VM Areas of a Running System
 
-Read from guest memory `[Live]` exec 53.89, emulated X5000 with 2 GiB:
+The address space of an X5000 with 2 GiB of RAM, as the kernel's own list describes it:[^areas]
 
 | Virtual range | Name or use | Priority |
 |---|---|---|
@@ -61,13 +51,13 @@ Read from guest memory `[Live]` exec 53.89, emulated X5000 with 2 GiB:
 | 0xE0000000–0xEFFFFFFF | kernel heap: slab caches, task contexts | |
 | 0xFE000000–0xFEFFFFFF | processor configuration space | |
 
-The primary and the executable heap have the same ranges on the emulated Pegasos II and Sam460ex (54.30). The kernel heap has it on the Pegasos II; on the Sam460ex it is 0xF0000000–0xFFFFFFFF. **Classic is different:** primary heap 0x20000000–0x3FFFFFFF, only 512 MiB; executable heap 0x10000000–0x1FFFFFFF, 256 MiB; kernel heap 0xC0000000–0xC7FFFFFF, 128 MiB `[Live]` (boot log).
+The three interceptors are a trap for old software. No memory exists at the addresses of the custom chips, but the areas have a fault handler of their own, so an access can be recognized. What the handler does with it was not examined.
 
-The three interceptors are a trap for old software. No memory exists at the addresses of the custom chips, but the areas have a fault handler of their own `[Live]` `[RE]`, so an access can be recognized. What the handler does with it was not examined.
+The Pegasos II and the Sam460ex have the same primary and executable heap. The kernel heap is also the same on the Pegasos II; on the Sam460ex it is 0xF0000000–0xFFFFFFFF. **Classic is different:** primary heap 0x20000000–0x3FFFFFFF, only 512 MiB; executable heap 0x10000000–0x1FFFFFFF, 256 MiB; kernel heap 0xC0000000–0xC7FFFFFF, 128 MiB.
 
 <img src="assets/heaps_native_and_classic.svg" width="960" alt="Two address spaces of 4 GiB to scale. X5000 and Pegasos II: primary heap of 1.5 GiB, executable heap of 256 MiB above it, kernel heap of 256 MiB at 0xE0000000. Classic: executable heap of 256 MiB, primary heap of 512 MiB above it, kernel heap of 128 MiB at 0xC0000000.">
 
-*Ranges of the three heaps `[Live]`: X5000 with exec 53.89, Pegasos II with 54.30, Classic with 53.70, all emulated. The Kickstart region below 0x10000000 is drawn in [Kernel Cold Start](../02_boot/kernel_coldstart.md).*
+*Both columns have the same scale, so the difference in the size of the heaps is real. The Kickstart region below 0x10000000 is drawn in [Kernel Cold Start](../02_boot/kernel_coldstart.md).*
 
 The primary and the executable heap together are 1.75 GiB of address space, 768 MiB on Classic, shared by all programs. This, and not the amount of RAM, is the limit on a machine with more memory.
 
@@ -75,21 +65,21 @@ The primary and the executable heap together are 1.75 GiB of address space, 768 
 
 ## The Page Table
 
-The e5500 core has no hardware that searches a page table. When the Translation Lookaside Buffer (TLB) has no entry for an address, the processor raises an exception and the kernel supplies one. ExecSG on this machine uses the simplest table that is possible: one flat array for the whole 4 GiB address space, 2^20 entries of 8 bytes, 8 MiB in total, at 0x01000000 `[Live]` (x5000-emu, `docs/os4-internals.md` §2.2).
+The e5500 core has no hardware that searches a page table. When the TLB has no entry for an address, the processor raises an exception and the kernel supplies one. ExecSG on this machine uses the simplest table that is possible: one flat array for the whole 4 GiB address space, 2^20 entries of 8 bytes, 8 MiB in total, at 0x01000000. Other machines have other tables: [MMU](../17_powerpc/mmu.md).
 
-The meaning of the bits follows from the TLB miss handler, which copies them into the MMU assist registers (MAS) `[RE]` exec 53.89, `kernel.debug` link address 0x010013F8. Bits are numbered by value, `1<<n`, not in PowerPC numbering.
+The entry for an address is at `0x01000000 + (address >> 12) * 8`. What its bits mean follows from the TLB miss handler, which copies them into the MMU assist registers (MAS):[^pte]
 
 <img src="assets/page_table_entry_bits.svg" width="980" alt="Bit fields of the two words of a page table entry. Word 0: physical page in bits 31 to 12, six rights in bits 5 to 0. Word 1: physical address bits 35 to 32 in bits 31 to 28, cache attributes W, I, M, G in bits 4 to 1, invalid in bit 0. Below each word, the bits of entries that were found.">
 
-*Fields `[RE]` exec 53.89, the TLB miss handler; examples `[Live]`, emulated X5000, from the table below. "Not examined" means that the use of these bits was not looked into.*
+*Below each word are the bits of entries that were found on a running system. Bits are numbered by value, `1<<n`, not in PowerPC numbering.*
 
-The entry for an address is at `0x01000000 + (address >> 12) * 8`. Word 0 goes to MAS3 as a whole: the physical page, address bits 31 to 12 (mask 0xFFFFF000), and the rights (mask 0x3F). Word 1 holds the physical address bits 35 to 32 (mask 0xF0000000, to MAS7), the cache attributes (mask 0x1E, to MAS2) and the invalid bit `[RE]` exec 53.89.
+Word 0 goes to MAS3 as a whole: the physical page, address bits 31 to 12 (mask 0xFFFFF000), and the rights (mask 0x3F). Word 1 holds the physical address bits 35 to 32 (mask 0xF0000000, to MAS7), the cache attributes (mask 0x1E, to MAS2) and the invalid bit.
 
 The rights are 0x01 supervisor read, 0x02 user read, 0x04 supervisor write, 0x08 user write, 0x10 supervisor execute and 0x20 user execute. In word 1, 0x10 is write-through, 0x08 cache-inhibited, 0x04 coherent, 0x02 guarded and 0x01 invalid.
 
-The handler tests the lowest bit of word 1 first. If it is set, control passes to the data storage exception at vector 0x300 and nothing is loaded into the TLB. A page can therefore keep its old physical address and rights in word 0 and still be inaccessible. [Live Inspection](../13_diagnostics/live_inspection.md#translating-by-hand) shows the walk for one address as a picture.
+The handler tests the lowest bit of word 1 first. If it is set, control passes to the data storage exception at vector 0x300 and nothing is loaded into the TLB. A page can therefore keep its old physical address and rights in word 0 and still be inaccessible. A [walk by hand](../13_diagnostics/live_inspection.md#translating-by-hand) for one address is drawn in the article on live inspection.
 
-Entries as found `[Live]`:
+These are the combinations you will meet:[^entries]
 
 | Memory | Rights | Word 1, low bits | Meaning |
 |---|---|---|---|
@@ -97,35 +87,37 @@ Entries as found `[Live]`:
 | Program code | 0x33 | 0x0 | read/execute |
 | Constants | 0x03 | 0x0 | read-only |
 | Buffer of diskcache.library | 0x05 | 0x0 | supervisor only |
-| Page table | 0x07 | 0x4 | user read-only, coherent. This entry is not used: a TLB1 entry covers the range. It is for the supervisor only up to 54.30, so a read by a program raises an exception, and allows reading in 54.57 `[RE]` ([MMU](../17_powerpc/mmu.md#tlb1-what-is-mapped-for-good)) |
+| Page table | 0x07 | 0x4 | user read-only, coherent; not used, see below |
 | PCI memory window | 0x0F | 0xC | cache-inhibited, coherent |
 | Processor configuration space | 0x0F | 0xA | cache-inhibited, guarded |
 | Page 0, guard pages | any | 0x1 | invalid |
 
-The supervisor-only entries are one block of 202 MiB (51,744 pages) in the primary heap. Its first page holds a root block of the SmartFilesystem (SFS), and its address is stored next to the base of diskcache.library `[Live]`. Programs cannot read cached disk blocks directly.
+The entry of the page table for itself has no effect, because a fixed TLB1 entry covers the range. That one is for the supervisor only up to 54.30, so a read by a program raises an exception; in 54.57 it allows reading ([MMU](../17_powerpc/mmu.md#tlb1-what-is-mapped-for-good)).
+
+The supervisor-only entries are one block of 202 MiB (51,744 pages) in the primary heap: the disk cache. Its first page holds a root block of the SmartFilesystem (SFS), and its address is stored next to the base of diskcache.library. Programs cannot read cached disk blocks directly.
 
 There is one table, and a task switch does not change it. That is the technical form of "one address space".
 
-Virtual and physical addresses have no fixed relation in the heap. Apart from the diskcache.library buffer, 59,006 heap pages were mapped in the measured system, and 54,134 of them were followed by their physical neighbor `[Live]`. Long physically contiguous runs are common right after boot, and that is why a driver that ignores fragmentation seems to work until the machine has been used for a day `[Inferred]`.
+Virtual and physical addresses have no fixed relation in the heap, but you could easily believe otherwise. Of 59,006 heap pages mapped in one system, the disk cache not counted, 54,134 were followed by their physical neighbor. Long contiguous runs are common right after boot. That is probably why a driver that ignores fragmentation seems to work until the machine has been used for a day.
 
 ### The `mmu` Interface
 
-exec.library exports `MMUIFace` with `GetMemoryAttrs()`, `SetMemoryAttrs()`, `MapMemory()`, `UnmapMemory()`, `RemapMemory()` and `GetPhysicalAddress()` `[SDK]` `interfaces/exec.h`. All are documented to need supervisor mode and carry the same warning: they are "extremely dangerous", because the architecture "is not publically documented" `[AutoDoc]` `exec.doc/MMU`. The attributes use the `MEMATTRF_` constants, not the bits of the table.
+exec.library exports `MMUIFace` with `GetMemoryAttrs()`, `SetMemoryAttrs()`, `MapMemory()`, `UnmapMemory()`, `RemapMemory()` and `GetPhysicalAddress()`. All are documented to need supervisor mode and carry the same warning: they are "extremely dangerous", because the architecture "is not publically documented". The attributes use the `MEMATTRF_` constants, not the bits of the table.
 
-`GetMemoryAttrs()` is usable for diagnostics, with these limits `[Live]` exec 53.89, 54.30 and 54.57:
+`GetMemoryAttrs()` is usable for diagnostics, but it does not always tell the truth:[^mmu]
 
 - For unmapped addresses exec 53.89 returns 0, which is also the value of `MEMATTRF_SUPER_RW`. exec 54.30 and 54.57 return the documented `MEMATTRF_NOT_MAPPED`, 0x400. Test for both.
-- For the guard pages below a process stack it reported `MEMATTRF_READ_WRITE` and a physical address, although such pages are inaccessible. It does not report the invalid bit `[Inferred]` from comparing its output with the table layout above.
+- For the guard pages below a process stack it reported `MEMATTRF_READ_WRITE` and a physical address, although such pages are inaccessible. It seems to ignore the invalid bit.
 - For 0x80000000 it returned undocumented high bits. Mask the result.
-- It disables interrupts and locks and unlocks the page in every call `[RE]` exec 53.89. Do not scan the address space with it.
+- It disables interrupts and locks and unlocks the page in every call. Do not scan the address space with it.
 
 ---
 
-## Extended Memory Objects
+## Extended Memory: More Data Than Addresses
 
-The primary heap has 1.5 GiB of addresses (512 MiB on Classic), shared by all programs. An *extended memory object* separates memory from addresses: it is a set of pages without an address, of a size given in 64 bits. The program maps a window onto it when it needs the data `[AutoDoc]` `exec.doc/ASOT_EXTMEM`.
+The primary heap has 1.5 GiB of addresses (512 MiB on Classic), shared by all programs. An *extended memory object* separates memory from addresses: it is a set of pages without an address, of a size given in 64 bits. The program maps a window onto it when it needs the data. The files of `RAM:` are such objects.
 
-The object is created with `AllocSysObjectTags(ASOT_EXTMEM, ...)`. The pointer it returns is an interface:
+You create one with `AllocSysObjectTags(ASOT_EXTMEM, ...)`. The pointer it returns is an interface:
 
 ```c sdk=exec/extmem.h
 struct ExtMemIFace
@@ -142,27 +134,29 @@ struct ExtMemIFace
 };
 ```
 
-Three policies decide when physical pages are taken:
+Three policies are documented for the moment when physical pages are taken. Do not use the third:[^policies]
 
 | `ASOEXTMEM_AllocationPolicy` | Pages are taken | Status |
 |---|---|---|
-| `EXTMEMPOLICY_IMMEDIATE` | when the object is created | works `[Live]` 54.57, debug kernel, one object mapped, written and unmapped; not tested in older kernels, whose constructor has a code path for it `[RE]` |
-| `EXTMEMPOLICY_DELAYED` (default) | when a window is first mapped | works `[Live]` 53.89, 54.30, 54.57 |
-| `EXTMEMPOLICY_ACCESS` | documented as a policy, by name on first access | **`Map()` crashes** `[RE]`, see below |
+| `EXTMEMPOLICY_IMMEDIATE` | when the object is created | works in 54.57; not tested in older kernels, whose constructor has a code path for it |
+| `EXTMEMPOLICY_DELAYED` (default) | when a window is first mapped | works in 53.89, 54.30 and 54.57 |
+| `EXTMEMPOLICY_ACCESS` | documented as a policy, by name on first access | **`Map()` crashes**, see below |
 
-"Delayed" means delayed until `Map()`, not until the first access. With a 64 MiB object, creation cost 64 KiB for the table of pages (4 bytes per page). Mapping a 4 MiB window took 4 MiB at once, and the first write took nothing more `[Live]`.
+"Delayed" means delayed until `Map()`, not until the first access. With a 64 MiB object, creation cost 64 KiB for the table of pages (4 bytes per page). Mapping a 4 MiB window took 4 MiB at once, and the first write took nothing more.
 
 ### The Access Policy Is Broken
 
-`Map()` walks the pages of the window. For a page that does not exist yet, it allocates one **only if the policy is DELAYED**; otherwise it continues with the NULL pointer and stores to offset 12 of it `[RE]` `kernel.debug` 53.89, link addresses 0x01072018–0x01072024 and 0x01071FD0. The same path is in 54.30 (0x010906B4 to 0x010904D4) and in 54.57 (0x010AF4D4 to 0x010AF2F4) `[RE]`. With 53.89, a test program that tried all three policies in turn died there: DSI exception (data storage interrupt), address 0x0000000C, inside the kernel, in supervisor mode `[Live]`. The output of the program was lost, so the policy in use at that moment is concluded from the code `[Inferred]`. With 54.57 each policy ran alone, and only `EXTMEMPOLICY_ACCESS` died, at the same address 0x0000000C `[Live]`. Use DELAYED. See [K4](../13_diagnostics/known_defects.md#k4-extended-memory-policies).
+`Map()` walks the pages of the window. For a page that does not exist yet, it allocates one **only if the policy is DELAYED**. Otherwise it continues with the NULL pointer and stores to offset 12 of it: a DSI exception (data storage interrupt), address 0x0000000C, inside the kernel, in supervisor mode. The faulty path is in 53.89, 54.30 and 54.57.[^access] Use DELAYED. See [K4](../13_diagnostics/known_defects.md#k4-extended-memory-policies).
 
 ### No Page Left: Not Checked Either
 
-If the page backend has no page, `Map()` under DELAYED and the function that allocates pages in advance store the answer 0 as the physical address of the page `[RE]` 53.89, 54.30 and 54.57. The window then shows physical address 0, where the exception vectors are, and the first write destroys them. With 54.57 this happened after a program had written about 1400 MB to `RAM:`, whose files are extended memory objects `[Live]`. `Map()` does not return NULL in this case, so a check of the result does not help. Compare the size with `AvailMem(MEMF_ANY)` first, and leave a reserve. Addresses and evidence: [K7](../13_diagnostics/known_defects.md#k7-extended-memory-when-no-page-is-left).
+If the page backend has no page, `Map()` under DELAYED and the function that allocates pages in advance store the answer 0 as the physical address of the page. The window then shows physical address 0, where the exception vectors are, and the first write destroys them. With 54.57 this happened after a program had written about 1400 MB to `RAM:`.[^nopage]
+
+`Map()` does not return NULL in this case, so a check of the result does not help. Compare the size with `AvailMem(MEMF_ANY)` first, and leave a reserve. By the same code, the attempt to fill an object larger than the installed RAM ends the system. Addresses and evidence: [K7](../13_diagnostics/known_defects.md#k7-extended-memory-when-no-page-is-left).
 
 ### Example: A 256 MiB Object Through a 1 MiB Window
 
-The program writes one word into two distant places of the object, then maps the second place again to show that the data survived. It was run on the emulated X5000 `[Live]`. `IExec` comes from the startup code.
+The program writes one word into two distant places of the object, then maps the second place again to show that the data survived. `IExec` comes from the startup code.
 
 ```c
 #include <stdio.h>
@@ -223,6 +217,8 @@ int main(void)
 }
 ```
 
+On the emulated X5000 it printed:
+
 ```text
 creation took 256 KiB, two windows 2048 KiB
 read back 0x22222222 at 0xe00000
@@ -232,31 +228,33 @@ read back 0x22222222 at 0xe00000
 
 <img src="assets/extended_memory_window.svg" width="980" alt="Three steps. Map() at offset 0 gives 1 MiB of pages a window in the address space. After Unmap() the window is gone and the pages remain. Map() at offset 200 MiB adds another 1 MiB of pages.">
 
-*The two windows of the example, policy DELAYED. Sizes from its output, emulated X5000 `[Live]`.*
+*Watch the line "memory taken": after step 2 the window is gone, and its pages still count.*[^window]
 
 ### Rules for Windows
 
-- Base address and offset must be multiples of the page size `[AutoDoc]`. Pass NULL as the base and let exec choose.
-- An address that you pass is only a wish: if it is not free, exec moves the window. With `EXTMEMF_FAIL_UNAVAIL` the call returns NULL instead `[AutoDoc]`. Always test the result, and use only the address that `Map()` returns.
-- **Do not hand a window to anything that does DMA (direct memory access).** The autodoc explicitly includes device I/O and dos.library calls like `Read()` `[AutoDoc]`. Read into a normal buffer and copy.
-- The address may lie anywhere. Windows were mapped at 0x00010000 and at 0xF8020000 `[Live]`, outside both heaps and also above 2 GiB. Code that treats a pointer as a signed integer fails here.
-- A second window onto pages that are mapped already returned NULL, both with and without `EXTMEMF_READONLY` `[Live]`. Do not use two windows as an alias of the same data.
-- `TypeOfMem()` returns 0 for a window `[Live]`.
-- `EXTMEMF_PRIVATE` is documented as not implemented `[AutoDoc]`.
+- **Do not hand a window to anything that does DMA (direct memory access).** The autodoc explicitly includes device I/O and dos.library calls like `Read()`. Read into a normal buffer and copy.
+- Base address and offset must be multiples of the page size. Pass NULL as the base and let exec choose. An address that you pass is only a wish: if it is not free, exec moves the window, or returns NULL if you gave `EXTMEMF_FAIL_UNAVAIL`. Always test the result, and use only the address that `Map()` returns.
+- The address may lie anywhere. We saw windows at 0x00010000 and at 0xF8020000, outside both heaps and also above 2 GiB. Code that treats a pointer as a signed integer fails here.
+- A second window onto pages that are mapped already returned NULL, both with and without `EXTMEMF_READONLY`. Do not use two windows as an alias of the same data.
+- `TypeOfMem()` returns 0 for a window, and `EXTMEMF_PRIVATE` is documented as not implemented.[^rules]
 
 ---
 
 ## Paging
 
-Memory that is not locked may be written to a backing store and its physical page reused. The kernel contains the complete machinery `[RE]` (strings and functions of `kernel.debug` 53.89):
+Memory that is not locked may be written to a backing store and its physical page reused. The kernel contains the complete machinery. The kernel module `pager launch` 52.1 starts a process named `pager`, and a page fault on a swapped page becomes a message to that process: "Page-in request on page ... on behalf of ...".[^paging]
 
-- The kernel module `pager launch` 52.1 starts a process named `pager`. A page fault on a swapped page becomes a message to that task: "Page-in request on page ... on behalf of ...".
-- The **disk pager** searches the drives for a pager partition ("Found pager device: %s/%d, sectors ..."). If there is none it logs "No pager device found". The word `NODISKPAGER` is a switch that disables it.
-- The **RAM pager** ("rampager") maps additional RAM as a backing store.
+There are two backing stores. The **disk pager** searches the drives for a pager partition ("Found pager device: %s/%d, sectors ...") and logs "No pager device found" if there is none; the word `NODISKPAGER` disables it. The **RAM pager** ("rampager") uses additional RAM as the store.
 
-A page fault is resolved by waiting for a message. Code that must not wait must therefore not touch pageable memory. That is why interrupt data has to be locked, and why `MEMF_SHARED` is locked by default `[AutoDoc]` `exec.doc/AllocVecTagList`.
+Whether any of this runs depends on the machine:
 
-Pages are protected from paging in these ways `[AutoDoc]`:
+- **X5000 and X1000: no.** The kernels contain the machinery, but the resident tags that start the pager process and the search for a partition are made invalid, on the X1000 from 54.30 on; in its kernel 53.89 of Update 1 they are still valid. See [Memory System Internals](memory_system_internals.md#why-the-x5000-never-pages). A pager partition should therefore have no effect there; we have not tried one.
+- **Pegasos II and Sam460ex: ready.** The process runs with 54.30, and the boot log says "No pager device found".
+- **Classic: yes.** With 53.70 and 53.89, pages moved to the RAM pager and to a swap partition and came back intact: [Slow Memory as Swap Space](../01_hardware/classic_powerpc.md#slow-memory-as-swap-space).
+
+How fast paging is, and whether paging to disk works on a machine designed for PowerPC, we do not know.
+
+A page fault is resolved by waiting for a message. Code that must not wait must therefore not touch pageable memory. That is why interrupt data has to be locked, and why `MEMF_SHARED` is locked by default. To keep a page in RAM you have these means:[^locking]
 
 | Method | Use |
 |---|---|
@@ -265,15 +263,11 @@ Pages are protected from paging in these ways `[AutoDoc]`:
 | `StartDMA()` / `EndDMA()` | a hardware transfer |
 | `CT_LockStack` for `CreateTaskTags()` | the stack of a time-critical task |
 
-**Not on every machine.** The kernels for the X5000 (53.89, 54.30, 54.57) and the X1000 (54.30, 54.57) contain this machinery, but the resident tags that start the pager process and the search for a partition are made invalid `[RE]`; in the X1000 kernel 53.89 of Update 1 they are still valid. See [Memory System Internals](memory_system_internals.md#descriptors). On this evidence a pager partition has no effect there `[Inferred]`; it was not tried. On the emulated Pegasos II and Sam460ex (54.30) the process runs, and the boot log says "No pager device found" `[Live]`.
-
-**What was observed.** On the X5000 pager.resource is initialized at boot, but the serial log contains no disk pager message, and the test programs ran with 1.6 GiB free `[Live]`. No page was seen to be swapped there. On the emulated Classic system (53.70, 53.89) pages did move, to the RAM pager and to a swap partition, and came back intact `[Live]`: [Slow Memory as Swap Space](../01_hardware/classic_powerpc.md#slow-memory-as-swap-space).
-
 ---
 
 ## The Known Deadlock
 
-The page layer is protected by several semaphores. Three matter here: a page lock, a backend lock, and one lock in each of the small allocators that supply page descriptors. The area, resource map and page hash locks also belong to the layer; the full list is in [Kernel Locks and Deadlocks](kernel_locks_and_deadlocks.md). The kernel takes the three in different orders in different functions (x5000-emu, `docs/os4-pager-deadlock.md` §1–3) `[RE]` exec 53.89 and 54.30:
+Back to the mouse pointer that stopped. The page layer is protected by several semaphores. Three matter here: a page lock, a backend lock, and one lock in each of the small allocators that supply page descriptors. Different functions of the kernel take them in different orders:[^locks]
 
 | Function | First lock | Second lock |
 |---|---|---|
@@ -282,9 +276,7 @@ The page layer is protected by several semaphores. Three matter here: a page loc
 | allocator refill, called by `get` | allocator | page |
 | `PageDrop`, calling `put` | page | allocator |
 
-`PageMap` alone takes only the backend lock. The wrong order arises because `PageGet` still holds the page lock when it calls the refill `[RE]` exec 54.30, `PageGet` at 0x0104CB18–0x0104CB5C, `PageMap` at 0x0104D118. 54.57 has the same code.
-
-The function that allocates pages for an extended memory object adds one more pair: it takes the backend lock and then the allocator lock, while a refill takes them the other way round. This pair hung 54.57 once `[Live]` `[RE]`, see [Hang 1](kernel_locks_and_deadlocks.md#hang-1-page-lock-against-backend-lock).
+`PageMap` alone takes only the backend lock. The wrong order arises because `PageGet` still holds the page lock when it calls the refill. A Shell is the typical trigger: every command runs on a stack made by `NewStackRun()`, and that stack is mapped at the start and unmapped at the end.
 
 ```mermaid
 sequenceDiagram
@@ -300,27 +292,20 @@ sequenceDiagram
     Note over P,B: every task that allocates<br/>pages now queues up behind them
 ```
 
-A Shell is the typical trigger. Every command runs on a stack made by `NewStackRun()`, and that stack is mapped at the start and unmapped at the end.
+The function that allocates pages for an extended memory object adds one more pair: it takes the backend lock and then the allocator lock, while a refill takes them the other way round. This pair hung 54.57 once, see [Hang 1](kernel_locks_and_deadlocks.md#hang-1-page-lock-against-backend-lock). The area, resource map and page hash locks also belong to the layer; [Kernel Locks and Deadlocks](kernel_locks_and_deadlocks.md) has the full list.
 
-How often it happens, all under emulation:
+How often does it happen? Only the emulator has been counted. The wrong lock order is in the code that also runs on real hardware, but the race depends on timing, and the frequency there is not known.[^rate]
 
-| Kernel | Result | Source |
-|---|---|---|
-| 53.89 unmodified | 8 of 12 test runs hung | x5000-emu, `docs/os4-pager-deadlock.md` §7 |
-| 53.89 with a patch that always takes the page lock first | 0 of 16 hung | same |
-| 54.30 unmodified | about one of 8 to 10 cold boots hung | same, §10 |
-| 54.57, debug kernel, without that patch | one hang seen, between backend lock and allocator lock; no rate measured | [Known Defects](../13_diagnostics/known_defects.md#k1-deadlock-in-the-pager) |
+| Kernel | Result |
+|---|---|
+| 53.89 unmodified | 8 of 12 test runs hung |
+| 53.89 with a patch that always takes the page lock first | 0 of 16 hung |
+| 54.30 unmodified | about one of 8 to 10 cold boots hung |
+| 54.57, debug kernel, without that patch | one hang seen, between backend lock and allocator lock; no rate measured ([K1](../13_diagnostics/known_defects.md#k1-deadlock-in-the-pager)) |
 
-The race depends on timing. The wrong lock order is in the code that also runs on real hardware; the frequency there is not known. The live measurements in this article with 53.89 and 54.30 were made with patched kernels; 54.57 ran without that patch.
+You cannot fix it, but you can stop feeding it. A program that maps and unmaps pages in a tight loop widens the window. Reuse large buffers instead of freeing and allocating them per operation, and take small blocks from item pools and memory pools. Keep worker tasks alive instead of creating one per job, and keep an extended memory window open while you work in it.
 
-**What it means for a program.** You cannot fix it, but you can stop feeding it. A program that maps and unmaps pages in a tight loop widens the window:
-
-- reuse large buffers instead of freeing and allocating them per operation;
-- use item pools and memory pools for small blocks;
-- keep worker tasks alive instead of creating one per job;
-- keep an extended memory window open while you work in it.
-
-To recognize it on a debug system: idle.task is running, Workbench and input.device both wait, and the semaphore owners form a circle.
+To recognize the deadlock on a debug system: idle.task is running, Workbench and input.device both wait, and the semaphore owners form a circle.
 
 ---
 
@@ -357,17 +342,9 @@ Do not design for paging. It needs a prepared partition, it is switched off on t
 
 ## What Programmers From Other Systems Get Wrong
 
-- **Linux**: `mmap()` of a file has no counterpart here. An extended memory object is anonymous memory with a movable window, closest to `memfd_create()` plus `mmap()`.
-- **Linux**: page faults do not grow anything on demand. Heap pages are mapped at allocation, and stacks have a fixed size.
-- **AmigaOS 3.x**: `CachePreDMA()` returned one physical address and a shortened length. The new calls return a list. MMU libraries for the 68k and tools that remap Kickstart have no equivalent.
+From **Linux**: `mmap()` of a file has no counterpart here. An extended memory object is anonymous memory with a movable window, closest to `memfd_create()` plus `mmap()`. Page faults do not grow anything on demand either. Heap pages are mapped at allocation, and stacks have a fixed size.
 
----
-
-## Unknown or Not Tested
-
-- The speed of paging, and paging to disk on a native machine.
-- The flat page table belongs to the e5500. Other machines have other tables: [MMU](../17_powerpc/mmu.md).
-- Extended memory objects larger than the installed RAM. By the code of K7 the attempt to fill one ends the system.
+From **AmigaOS 3.x**: `CachePreDMA()` returned one physical address and a shortened length, while the new calls return a list. MMU libraries for the 68k and tools that remap Kickstart have no equivalent.
 
 ---
 
@@ -383,3 +360,18 @@ Do not design for paging. It needs a prepared partition, it is switched off on t
 - [ExecSG Overview](execsg_overview.md)
 - [Tasks and Scheduling](tasks_and_scheduling.md)
 - [ELF Executables](../04_executables/elf_executables.md)
+
+[^layers]: Function names from the debug strings in `kernel.debug` 53.89; their entry points are `Private...` vectors of the `main` interface (x5000-emu, `docs/os4-internals.md` §2.3). The TLB miss path was read in the disassembly, the G4 is described in the linked article from its manual.
+[^areas]: Read from the memory of the emulated X5000 with exec 53.89. The other machines were emulated too: Pegasos II and Sam460ex with 54.30, Classic with 53.70 (boot log). The fault handlers of the interceptors were found in the disassembly and in memory.
+[^pte]: TLB miss handler in `kernel.debug` 53.89, link address 0x010013F8; place and size of the table: x5000-emu, `docs/os4-internals.md` §2.2. "Not examined" in the picture means that the use of these bits was not looked into.
+[^entries]: Entries, disk cache and page counts read on the emulated X5000 with exec 53.89; the TLB1 entry of 54.57 in the disassembly. The structures of this layer are private: use them for debugging, never in a program.
+[^mmu]: Warning and supervisor mode: `exec.doc/MMU`, with its spelling; functions: `interfaces/exec.h`. The results were measured on exec 53.89, 54.30 and 54.57; that the invalid bit is ignored is our conclusion from comparing the output with the table. The cost of a call: disassembly of 53.89.
+[^policies]: `exec.doc/ASOT_EXTMEM`, `exec/extmem.h`. Tests on the emulated X5000; `EXTMEMPOLICY_IMMEDIATE` with one object that was mapped, written and unmapped under the debug kernel 54.57. The older constructors were read in the disassembly.
+[^access]: Disassembly: `kernel.debug` 53.89 at 0x01072018–0x01072024 and 0x01071FD0, 54.30 at 0x010906B4 to 0x010904D4, 54.57 at 0x010AF4D4 to 0x010AF2F4. With 54.57 each policy was tried alone, and only this one crashed. With 53.89 a program that tried all three in turn crashed at the same address; its output was lost, so the policy is concluded from the code. 54.30 was not tried.
+[^nopage]: Read in the disassembly of 53.89, 54.30 and 54.57; the crash was seen with 54.57 on the emulated X5000.
+[^window]: Sizes from the output above, policy DELAYED.
+[^rules]: The rules come from `exec.doc/ASOT_EXTMEM`; the addresses, the refused second window and `TypeOfMem()` were observed on the emulated X5000.
+[^paging]: Strings and functions of `kernel.debug` 53.89. Resident tags read in the X5000 kernels 53.89, 54.30 and 54.57 and the X1000 kernels 53.89, 54.30 and 54.57. The behavior of the machines was observed in emulators. On the X5000, pager.resource is initialized at boot, but the log contained no disk pager message, and no page was seen to be swapped with 1.6 GiB free.
+[^locking]: `exec.doc/AllocVecTagList`, `LockMem`, `StartDMA` and `CreateTask`.
+[^locks]: x5000-emu, `docs/os4-pager-deadlock.md` §1–3, from the disassembly of exec 53.89 and 54.30; in 54.30 `PageGet` is at 0x0104CB18–0x0104CB5C and `PageMap` at 0x0104D118. 54.57 has the same code.
+[^rate]: x5000-emu, `docs/os4-pager-deadlock.md` §7 for 53.89 and §10 for 54.30. Other measurements in this article with 53.89 and 54.30 were made with the patched kernels, those with 54.57 without that patch.

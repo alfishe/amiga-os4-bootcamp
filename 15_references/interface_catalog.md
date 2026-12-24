@@ -2,42 +2,32 @@
 
 # Interface Catalog — Libraries, Interfaces, Method Counts
 
-> **Type**: reference
-> **Applies to**: AmigaOS 4.1 FE for the X5000 (FE Update 1, exec 53.89, debug kernel, emulated board), compared with SDK 54.25. Missing methods and stubs also for FE Update 2 (exec 54.30, dos 54.112) and FE Update 3 (exec 54.57, dos 54.136)
+<!-- type: reference -->
 
-## Overview
+> **Applies to**: AmigaOS 4.1 FE Update 1 for the X5000, compared with SDK 54.25; missing methods and stubs also for Updates 2 and 3
 
-This page lists every library in the exec library list of one booted AmigaOS 4.1 FE system, with the interfaces it exports and the number of method slots in each. The table is a snapshot of that system, not a list of what every AmigaOS 4 installation provides. Some modules come from [Enhancer Software](../16_updates/enhancer_software.md), among them clipview.library, diskcache.library 3.31, mpega.library, sound.datatype 54.6 and wav.datatype 54.4 `[RE]`. The table was read from guest memory with [os4probe.py](../tools/os4probe.py) `[Live]`; the mechanism behind it is explained in [Libraries and Interfaces](../03_exec/libraries_and_interfaces.md).
+An interface is a structure of function pointers, and nothing checks its length when you call through it. A program compiled against a newer header can read past the end of an older interface and jump to whatever lies there. The first half of this page lists the methods for which that happens, and those that exist but do nothing. The second half lists the 99 libraries of one running system with their interfaces and the number of method slots in each.
 
----
-
-## How to Read the Table
-
-- **ABI**: `native` is `LIBABI_MIFACE`, a multi-interface library; `68k ABI` is `LIBABI_68K` `[SDK]` `exec/libraries.h`.
-- **Interfaces**: name, interface version, and in parentheses the number of 4-byte slots after the 60-byte `InterfaceData`: `(PositiveSize - 60) / 4` `[Inferred]` from the structure in `exec/interfaces.h`. The first four slots are `Obtain`, `Release`, `Expunge`, `Clone`; many headers name the last two `Expunge_UNIMPLEMENTED` and `Clone_UNIMPLEMENTED` `[SDK]`.
-- Five slots therefore mean "one real method". For the ReAction classes that method returns the class pointer, for example `IButton->BUTTON_GetClass()` `[SDK]` `interfaces/button.h`.
-- Every native library also exports the manager interface `__library` with 8 slots (92 bytes) `[Live]`; it is left out of the table.
-- **Header**: the SDK file that declares the interface, when its name matches. A dash means no matching header in `interfaces/`, not that the interface is secret: `bsdsocket.library` and `usergroup.library` have theirs in the separate `netinclude` tree `[SDK]`.
-- Disk-based libraries are loaded on demand, so a library that nobody had opened is absent. Kickstart modules are listed even with an open count of 0. Devices and resources also export interfaces; they are not in this list.
+The [mechanism](../03_exec/libraries_and_interfaces.md) behind interfaces has its own article. The big table is a snapshot of one X5000 with Workbench started, not of what every AmigaOS 4 installation provides. Some modules in it come from [Enhancer Software](../16_updates/enhancer_software.md), among them clipview.library, diskcache.library 3.31, mpega.library, sound.datatype 54.6 and wav.datatype 54.4.[^snapshot]
 
 ---
 
 ## Methods the SDK Declares but the System Lacks
 
-An interface is a structure of function pointers. A program compiled against a newer header can read past the end of an older interface and jump to whatever lies there: there is no "missing function" error. These are the trailing methods in the SDK 54.25 headers that FE Update 1 does not have `[Live]` `[SDK]`:
+There is no "missing function" error. These are the trailing methods in the SDK 54.25 headers that FE Update 1 does not have:[^missing]
 
 | Interface | Installed module | Slots live / SDK | Missing public methods | Introduced |
 |---|---|---|---|---|
-| `ExecIFace` | exec 53.89 | 250 / 268 | `FindResidentTagList`, `FindResidentTags` | no version given `[AutoDoc]` |
-| | | | `GetSystemInfo`, `GetSystemInfoTags` | V54.27 `[AutoDoc]` |
-| | | | `SetTaskAffinity`, `SetTaskAffinityTags` | V54.48 `[AutoDoc]` |
-| `DOSIFace` | dos 53.158 | 313 / 319 | `HexToLongLong`, `StrToLongLong` | V54.134 `[AutoDoc]` |
-| `ElfIFace` | elf 53.27 | 33 / 34 | `GetSOHandles` | V53.42 `[AutoDoc]` |
-| `GraphicsIFace` | graphics 54.226 | 218 / 219 | `SetRastColor` | no version given `[AutoDoc]` |
-| `UtilityIFace` | utility 54.1 | 76 / 78 | `SortList`, `SortMinList` | V54.2 `[AutoDoc]` |
-| `USBResourceIFace` | usbresource 53.14 | 24 / 30 | `USBResAddHook`, `USBResRemoveHook` | V53.25 `[AutoDoc]` |
+| `ExecIFace` | exec 53.89 | 250 / 268 | `FindResidentTagList`, `FindResidentTags` | no version given |
+| | | | `GetSystemInfo`, `GetSystemInfoTags` | V54.27 |
+| | | | `SetTaskAffinity`, `SetTaskAffinityTags` | V54.48 |
+| `DOSIFace` | dos 53.158 | 313 / 319 | `HexToLongLong`, `StrToLongLong` | V54.134 |
+| `ElfIFace` | elf 53.27 | 33 / 34 | `GetSOHandles` | V53.42 |
+| `GraphicsIFace` | graphics 54.226 | 218 / 219 | `SetRastColor` | no version given |
+| `UtilityIFace` | utility 54.1 | 76 / 78 | `SortList`, `SortMinList` | V54.2 |
+| `USBResourceIFace` | usbresource 53.14 | 24 / 30 | `USBResAddHook`, `USBResRemoveHook` | V53.25 |
 
-The remaining difference in each row consists of private or reserved slots. **FE Update 3 has every slot of the SDK 54.25 header in all six interfaces.** FE Update 2 is in between `[Live]`, slots counted as above:
+The remaining difference in each row consists of private or reserved slots. **FE Update 3 has every slot of the SDK 54.25 header in all six interfaces.** FE Update 2 is in between:
 
 | Interface | FE Update 1 | FE Update 2 | FE Update 3 | Public methods still missing in FE Update 2 |
 |---|---|---|---|---|
@@ -48,13 +38,15 @@ The remaining difference in each row consists of private or reserved slots. **FE
 | `UtilityIFace` | 54.1: 76 | 54.2: 78 | 54.2: 78 | |
 | `USBResourceIFace` | 53.14: 24 | 53.22: 24 | 53.31: 30 | `USBResAddHook`, `USBResRemoveHook` |
 
-In FE Update 1, all other interfaces in the table with an SDK header have at least as many slots as the header declares. Three have more: `CyberGfxIFace` (47 / 44), `ChooserIFace` (14 / 12) and `ScreenBlankerIFace` (15 / 12) `[Live]` `[SDK]`.
+Watch the bold number: the interface of dos.library became *shorter* in FE Update 2. A program that found a slot on the older system may not find it on the newer one.
+
+In FE Update 1, all other interfaces of the catalog with an SDK header have at least as many slots as the header declares. Three have more: `CyberGfxIFace` (47 / 44), `ChooserIFace` (14 / 12) and `ScreenBlankerIFace` (15 / 12).
 
 ### Slots That Exist but Do Nothing
 
-A slot inside the table is not proof of a working method. In dos.library 53.158, 14 public methods point to the same function as the slots named `Reserved2_UNIMPLEMENTED` to `Reserved10_UNIMPLEMENTED` `[Live]`:
+A slot inside the table is not proof of a working method. In dos.library 53.158, 14 public methods point to the same function as the slots named `Reserved2_UNIMPLEMENTED` to `Reserved10_UNIMPLEMENTED`:[^stubs]
 
-| Slots (first = 1) | Methods | Introduced `[AutoDoc]` | dos 54.112 |
+| Slots (first = 1) | Methods | Introduced | dos 54.112 |
 |---|---|---|---|
 | 159 | `StartPart` | V54.87 | own function |
 | 259 | `DoPkt64` | V54.65 | own function |
@@ -65,21 +57,19 @@ A slot inside the table is not proof of a working method. In dos.library 53.158,
 | 312 | `RelativePath` | V54.130 | beyond the end |
 | 313 | `SubLock` | V54.132 | beyond the end |
 
-In dos.library 54.136 (FE Update 3) all 14 have a function of their own `[Live]`. This says that the slot is filled, not that each function was tested; [Kernel and DOS History](../16_updates/kernel_dos_history.md#test-in-the-running-system) has tests of some.
+What the stub does depends on the version. In 53.158 it calls `IExec->Alert()` with 0x000C8007, which is `AG_Obsolete | AO_DOSLib`. In 54.112 it is silent: `GetContext()` returned 0 and left `IoErr()` unchanged. In dos.library 54.136 (FE Update 3) all 14 have a function of their own. That says that the slot is filled, not that each function was tested; [Kernel and DOS History](../16_updates/kernel_dos_history.md#the-same-calls-under-three-versions) has tests of some.
 
-In 53.158 the shared function calls `IExec->Alert()` with 0x000C8007, which is `AG_Obsolete | AO_DOSLib` `[RE]` dos.library 53.158 `[SDK]` `exec/alerts.h`. In 54.112 it is silent: `GetContext()` returned 0 and left `IoErr()` unchanged `[Live]`. `DupCmdPathList` (slot 240, V54.81) is worse in 53.158: its slot holds the same address as `OBSOLETESeek` `[Live]`, so a call would run the old seek function with the wrong arguments `[Inferred]`. 54.112 and 54.136 have a function of its own there. For all these methods only the library version gives the right answer.
-
-The picture puts the three systems side by side. The table became shorter in FE Update 2 and longer in FE Update 3. `SubLock()`, slot 313, is a stub, then missing, then a function: in the first case a check of the size alone says "yes" and is wrong.
+`DupCmdPathList` (slot 240, V54.81) is worse in 53.158. Its slot holds the same address as `OBSOLETESeek`, so a call would run the old seek function with the wrong arguments. 54.112 and 54.136 have a function of its own there.
 
 <img src="assets/dos_interface_slots.svg" width="980" alt="dos.library has 313 slots in FE Update 1, 309 in Update 2 and 319 in Update 3; the last 12 slots are alert stubs in Update 1, partly silent stubs or missing in Update 2, and filled in Update 3">
 
-*Slots of dos 53.158, 54.112 and 54.136 on the emulated X5000 `[Live]`; names, numbers and reserved slots from `interfaces/dos.h` `[SDK]`. A filled slot does not prove that the function works. The upper bars mark only the slots of the table above and slot 240.*
+*Follow `SubLock()`, slot 313, through the three systems: a stub, then missing, then a function. On the first one a check of the size alone says "yes" and is wrong. The upper bars mark only the slots of the table above and slot 240.*[^picture]
 
-In the `main` interfaces of exec, utility, graphics, intuition, layers, elf, usbresource, expansion, icon, workbench, locale, cybergraphics, rexxsyslib, gadtools, datatypes and diskfont of FE Update 1, no public method was NULL or shared its address with another slot `[Live]`; only `Expunge`, `Clone` and slots named as reserved or obsolete were NULL.
+For all these dos methods only the library version gives the right answer. In the other central interfaces of FE Update 1 no such case turned up: no public method was NULL or shared its address with another slot in the `main` interfaces of exec, utility, graphics, intuition, layers, elf, usbresource, expansion, icon, workbench, locale, cybergraphics, rexxsyslib, gadtools, datatypes and diskfont. Only `Expunge`, `Clone` and slots named as reserved or obsolete were NULL.
 
 ### Checking at Run Time
 
-The robust test is the version of the library, as given in the autodoc. Where no version is documented, `PositiveSize` shows whether the slot exists. That is a necessary condition, not a sufficient one, as the `SubLock` lines show. The program was run on all three systems `[Live]`; the output below is from FE Update 1.
+The robust test is the version of the library, as given in the autodoc. Where no version is documented, `PositiveSize` shows whether the slot exists. That is a necessary condition, not a sufficient one, as the `SubLock` lines of this program show:
 
 ```c
 #include <stddef.h>
@@ -132,6 +122,8 @@ int main(void)
 }
 ```
 
+Output on FE Update 1:[^program]
+
 ```text
 exec  MutexObtain  : yes
 exec  GetSystemInfo: no
@@ -140,15 +132,23 @@ util  SortList     : no
 util  PositiveSize : 364, SDK struct: 372
 ```
 
-With FE Update 2 it reports `GetSystemInfo` as present and the slot of `SubLock` as missing, with FE Update 3 both as present and no stub. `SortList` is present in both, and `PositiveSize` is 372 `[Live]`.
+With FE Update 2 it reports `GetSystemInfo` as present and the slot of `SubLock` as missing, with FE Update 3 both as present and no stub. `SortList` is present in both, and `PositiveSize` is 372.
 
-`IExec` and `IDOS` are opened by the newlib startup code. Prefer the documented version when there is one. The comparison with a reserved slot is a diagnostic for this one module, not a general method.
+`IExec` and `IDOS` are opened by the newlib startup code. The comparison with a reserved slot is a diagnostic for this one module, not a general method.
 
 ---
 
 ## Libraries and Their Interfaces
 
-System state: Workbench started, network up, 99 libraries in the list `[Live]`.
+### How to Read the Table
+
+- **ABI**: `native` is `LIBABI_MIFACE`, a multi-interface library; `68k ABI` is `LIBABI_68K`.
+- **Interfaces**: name, interface version, and in parentheses the number of 4-byte slots after the 60-byte `InterfaceData`: `(PositiveSize - 60) / 4`. The first four slots are `Obtain`, `Release`, `Expunge`, `Clone`; many headers name the last two `Expunge_UNIMPLEMENTED` and `Clone_UNIMPLEMENTED`. Five slots therefore mean "one real method". For the ReAction classes that method returns the class pointer, for example `IButton->BUTTON_GetClass()`.
+- **Header**: the SDK file that declares the interface, when its name matches. A dash means no matching header in `interfaces/`, not that the interface is secret: `bsdsocket.library` and `usergroup.library` have theirs in the separate `netinclude` tree.
+
+Every native library also exports the manager interface `__library` with 8 slots (92 bytes); it is left out here. Devices and resources export interfaces, too, but are not in this list. Disk-based libraries are loaded on demand, so a library that nobody had opened is absent, while Kickstart modules are listed even with an open count of 0.[^reading]
+
+### The Catalog
 
 | Library | Version | ABI | Interfaces (slots) | Header |
 |---|---|---|---|---|
@@ -252,13 +252,9 @@ System state: Workbench started, network up, 99 libraries in the list `[Live]`.
 | xpkmaster.library | 5.2 | native | `main` v1 (25) | — |
 | z.library | 53.9 | native | `main` v1 (43) | `interfaces/z.h` |
 
-Notes:
+A few entries need a comment.[^notes] `exec.library` exports three interfaces besides the manager: `main`, `debug` (`DebugIFace`) and `mmu` (`MMUIFace`). `application.library` lists `application` and `prefsobjects` twice, as version 1 and version 2; ask for the version you were written for. `expansion.library` carries the PCI API as `pci`, and the `pci_device` interface matches `struct PCIDevice`, the type of the device objects that `IPCI->FindDevice()` returns. `mathieeedoubbas.library` and `progressbar.gadget` showed no interface except the manager.
 
-- `exec.library` exports three interfaces besides the manager: `main`, `debug` (`DebugIFace`) and `mmu` (`MMUIFace`) `[Live]` `[SDK]` `interfaces/exec.h`.
-- `application.library` lists `application` and `prefsobjects` twice, as version 1 and version 2 `[Live]`. Ask for the version you were written for.
-- `expansion.library` carries the PCI API as `pci`; the `pci_device` interface matches `struct PCIDevice`, the type of the device objects that `IPCI->FindDevice()` returns `[Live]` `[SDK]` `interfaces/expansion.h`.
-- `mathieeedoubbas.library` and `progressbar.gadget` showed no interface except the manager `[Live]`.
-- `rexxsyslib.library` was the only library in the list with the 68k ABI value `[Live]`. It has an interface all the same: `GetInterface()` returned `main` version 1 with 85 slots, the number that `RexxSysIFace` declares `[Live]` `[SDK]` `interfaces/rexxsyslib.h`. The file `LIBS:rexxsyslib.l.main` next to the 68k library probably supplies it `[Inferred]` from the name. A 68k ABI value therefore does not mean "no interface".
+`rexxsyslib.library` is the only one with the 68k ABI value, and it has an interface all the same: `GetInterface()` returned `main` version 1 with 85 slots, the number that `RexxSysIFace` declares. Judging by its name, the file `LIBS:rexxsyslib.l.main` next to the 68k library supplies it. So a 68k ABI value does not mean "no interface".
 
 ---
 
@@ -271,3 +267,11 @@ Notes:
 
 - [Module Versions](module_versions.md)
 - [Libraries and Interfaces](../03_exec/libraries_and_interfaces.md)
+
+[^snapshot]: Every library in the exec library list of the emulated X5000 with FE Update 1 (exec 53.89, debug kernel), Workbench started and network up, read from guest memory with [os4probe.py](../tools/os4probe.py). The origin of the Enhancer files was determined from the files of its packages.
+[^missing]: Slot counts read on the three systems and compared with the structures in the SDK headers, counted as described under "How to Read the Table". Versions in the last column from the autodocs of the functions; "no version given" refers to them, too.
+[^stubs]: Slot addresses compared on the running systems with dos 53.158, 54.112 and 54.136; versions from `dos.doc`. The alert was read in the disassembly of dos.library 53.158, its name is in `exec/alerts.h`. The effect of a call to `DupCmdPathList` is our conclusion.
+[^picture]: Slots of dos 53.158, 54.112 and 54.136 on the emulated X5000; names, numbers and reserved slots from `interfaces/dos.h`. A filled slot does not prove that the function works.
+[^program]: The program was run on the emulated X5000 with all three updates.
+[^reading]: `exec/libraries.h` for the ABI values, `exec/interfaces.h` for the structure from which the formula follows, `interfaces/button.h` for the example; the manager interface was read on the running system.
+[^notes]: Read on the running system and compared with `interfaces/exec.h`, `interfaces/expansion.h` and `interfaces/rexxsyslib.h`.

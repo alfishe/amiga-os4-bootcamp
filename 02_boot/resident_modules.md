@@ -1,15 +1,12 @@
 [← Home](../README.md) · [Boot Sequence](README.md)
 
-# Resident Modules
+# Resident Modules — Who Starts When, and Why
 
-> **Type**: reference
-> **Applies to**: AmigaOS 4.1 FE on the AmigaOne X5000 (exec 53.89, a kicklayout with 48 modules, among them the debug kernel and three files of Enhancer Software); totals for three other machines
+<!-- type: reference -->
 
-## Overview
+> **Applies to**: AmigaOS 4.1 FE on the AmigaOne X5000, exec 53.89 with 48 Kickstart modules; totals for three other machines
 
-A resident module is a piece of code or data that announces itself with a `struct Resident`, also called RomTag, declared in `exec/resident.h`. At boot, exec scans the Kickstart areas, collects the tags in the array `ExecBase->ResModules`, and starts them in three passes. This article lists all 87 residents of a running X5000 system in start order, with priority, flags, version and role. How the Kickstart gets into memory is described in [Kicklayout and Loader](kicklayout_and_loader.md); what happens before the first pass in [Kernel Cold Start](kernel_coldstart.md).
-
-The list was read from a running system, and the order was checked against the boot log `[Live]`. The board was emulated. The modules are the real ones, but a real board has a boot card and a Radeon HD card, so `bootsd.resource`, nonvolatile.library and the graphics drivers behave differently there.
+A driver for the boot disk that starts at priority 0, like many libraries, is started too early: nobody is there yet to hear that it has found a disk. The order of the 87 modules in an X5000 Kickstart is decided by one signed byte in a small structure, `struct Resident`, better known as RomTag. Here are all of them in the order in which exec starts them, with the rules behind that order and the priorities that suit a module of your own. How the Kickstart gets into memory is described in [Kicklayout and Loader](kicklayout_and_loader.md); what happens before the first pass in [Kernel Cold Start](kernel_coldstart.md).[^list]
 
 ## The Structure
 
@@ -31,6 +28,8 @@ struct Resident
 
 The structure is 26 bytes long. The header packs it to 2-byte alignment (`#pragma pack(2)`), as on the 68k, so the pointers after `rt_MatchWord` are not aligned to 4 bytes.
 
+`rt_Flags` decides when a module starts and what kind of code exec expects behind `rt_Init`:
+
 | Flag | Value | Meaning |
 |---|---|---|
 | `RTF_AUTOINIT` | 0x80 | `rt_Init` points to data from which exec creates a library or device |
@@ -42,6 +41,8 @@ The structure is 26 bytes long. The header packs it to 2-byte alignment (`#pragm
 
 ## The Three Passes
 
+At boot, exec scans the Kickstart areas, collects the tags in the array `ExecBase->ResModules`, and walks through the array three times. A module without a pass flag waits until somebody asks for it.
+
 ```mermaid
 flowchart LR
     S["Scan:<br/>87 RomTags"] --> A["SINGLETASK<br/>120 to 105"]
@@ -52,26 +53,26 @@ flowchart LR
     C -.-> E
 ```
 
+What a module may do depends on the pass, because each pass has more of the system beneath it:[^passes]
+
 | Pass | Runs on | Residents | May use |
 |---|---|---|---|
 | SINGLETASK | no task | 5, of which 4 start here | memory, no signals |
 | COLDSTART | `exec.task` | 58 | everything started before, no dos.library |
-| AFTERDOS | the initial CLI process `[AutoDoc]` | 9 | dos.library; disk-based libraries once `ramlib` runs |
+| AFTERDOS | the initial CLI process | 9 | dos.library; disk-based libraries once `ramlib` runs |
 | none | the caller | 16 | depends on the caller |
 
 <img src="assets/resident_priority_ladder.svg" width="980" alt="All 87 residents on a priority axis from 127 to -128, in four columns: SINGLETASK, COLDSTART, AFTERDOS and no pass flag. The COLDSTART column ends with strap at -60, after a cluster of nine disk and USB modules at -46; only the AFTERDOS residents below ramlib at -99 may use LIBS:.">
 
-*The tables of this article as a picture. The green areas are the recommended priorities for own modules, see [Choosing Flags and Priority](#choosing-flags-and-priority-for-a-new-module). Emulated X5000, exec 53.89 `[Live]`.*
+*All 87 residents by priority. The green areas are the recommended priorities for own modules, see [Choosing Flags and Priority](#choosing-flags-and-priority-for-a-new-module).*
 
-Within a pass:
+Within a pass, the **higher priority** starts first; the full range is −128 to 127. With **equal priority**, the RomTag at the **lower address** wins. That address depends on two things. The loader places modules in the order of the kicklayout, but all read-only sections come before all data sections ([picture](kicklayout_and_loader.md#what-the-loader-does)), so a RomTag in `.data` follows every equal one in `.rodata`. `p5020sata.device launch` shows it: its file stands **before** the USB modules in the kicklayout, its tag is at 0x02398B80 in the data area, and it starts after them.
 
-1. The **higher priority** starts first. The full range is −128 to 127.
-2. **Equal priority: the lower address of the RomTag** starts first. In the array of this system the rule holds without exception `[Live]`. The address depends on two things: the loader places modules in the order of the kicklayout, but all read-only sections come before all data sections ([picture](kicklayout_and_loader.md#what-the-loader-does)). A RomTag in `.data` therefore follows every equal one in `.rodata`. `p5020sata.device launch` shows it: its file stands **before** the USB modules in the kicklayout, its tag is at 0x02398B80 in the data area, and it starts after them.
-3. For two tags with the **same name**, only one stays in the array: the one with the higher version, then the higher priority, then the later one `[AutoDoc]`.
+If two tags have the **same name**, only one stays in the array: the one with the higher version, then the higher priority, then the later one.
 
-If an init function crashes, the last `Initializing` line of the boot log names it.
+When the boot stops in an init function, the last `Initializing` line of the debug kernel's log names the culprit.
 
-## SINGLETASK Pass
+## SINGLETASK Pass: Before There Are Tasks
 
 | Priority | Resident | Version | Flags | Kickstart file | Role |
 |---|---|---|---|---|---|
@@ -80,9 +81,11 @@ If an init function crashes, the last `Initializing` line of the boot log names 
 | 106 | `post reset code of timer.device` | 53.2 | 0x22 | `timer.device.kmod` | timer work right after a reset |
 | 105 | `exec.library` | 53.89 | 0x22 | `kernel` | `StartExec`: interrupts, scheduler, first task; multitasking on |
 
-One more resident carries this flag: `uhci_early_stop`, priority 102. It has both pass flags (0x23). exec.library at priority 105 does not return to this pass, so the resident starts in the next one `[Live]`.
+One more resident carries this flag: `uhci_early_stop`, priority 102. It has both pass flags (0x23). exec.library at priority 105 does not return to this pass, so the resident starts in the next one.
 
-## COLDSTART Pass
+## COLDSTART Pass: Hardware First, Then a Disk
+
+The priorities fall into groups. From 105 down to 60 come services and hardware access, from 46 to 0 the user interface and the program loaders. Everything below 0 deals with finding a disk. The range from −35 to −60 is where a driver for a boot device belongs: after the services it needs, before `strap` at −60.
 
 | Priority | Resident | Version | Flags | Kickstart file | Role |
 |---|---|---|---|---|---|
@@ -145,9 +148,9 @@ One more resident carries this flag: `uhci_early_stop`, priority 102. It has bot
 | −55 | `alert.hook` | – | 0x21 | `kernel` | displays alerts |
 | −60 | `strap` | 53.4 | 0x21 | `strap.kmod` | finds the boot node, starts dos.library |
 
-The groups are easy to see. From 105 down to 60 come services and hardware access, from 46 to 0 the user interface and the program loaders. Everything below 0 deals with finding a disk. The gap at −35 to −60 is where a driver for a boot device belongs: after the services it needs, before `strap` at −60.
+## AFTERDOS Pass: The Disk Is Readable
 
-## AFTERDOS Pass
+The line to look for is `ramlib` at −99. A resident in this pass with a higher priority cannot open libraries from disk. `newlib locale` at −127 can, and it is the first to do so in the log.
 
 | Priority | Resident | Version | Flags | Kickstart file | Role |
 |---|---|---|---|---|---|
@@ -161,9 +164,9 @@ The groups are easy to see. From 105 down to 60 come services and hardware acces
 | −110 | `ram handler` | 53.172 | 0x24 | `ram-handler.kmod` | `RAM:` handler |
 | −127 | `newlib locale` | 53.36 | 0x24 | `newlib.library.kmod` | locale part of newlib; first libraries from disk |
 
-**Sources disagree** about `ramlib`. Its autodoc describes it as the first module of this pass. In the measured system it is the sixth, after the residents with priorities 127, 120, 0, 0 and −10 `[Live]`. The practical rule stays valid: a resident in this pass with a priority above −99 cannot open libraries from disk. `newlib locale` at −127 can, and it is the first to do so in the log.
+The autodoc of `ramlib` describes it as the first module of this pass. In the running system it is the sixth, after the residents with priorities 127, 120, 0, 0 and −10.
 
-## Residents without a Pass Flag
+## Residents That Wait to Be Asked
 
 | Priority | Resident | Version | Flags | Kickstart file | Role |
 |---|---|---|---|---|---|
@@ -184,22 +187,13 @@ The groups are easy to see. From 105 down to 60 come services and hardware acces
 | −128 | `RadeonHD.chip` | 2.22 | 0xA0 | `RadeonHD.chip` | driver for Radeon HD cards; not used in the observed boot |
 | −128 | `ATIRadeon.chip` | 53.29 | 0xA0 | `ATIRadeon.chip` | driver for older Radeon cards |
 
-Exec never starts these by itself. Somebody asks for them:
+Exec never starts these by itself. `Graphics Startup` asks for `PCIGraphics.card` and `ATIRadeon.chip`, `strap` for `dos.library.ppc`, and `diskboot` for `diskboot.config`. dos.library begins its life with three `FindResident()` calls, for `filesystem`, `con-handler` and `shell`. The file system process of the first partition, SFS here, brings in `diskcache.library`, and programs of the Startup-Sequence bring in `gadtools.library` and `Picasso96API.library`.[^asked]
 
-| Resident | Started by | Evidence |
-|---|---|---|
-| `PCIGraphics.card`, `ATIRadeon.chip` | `Graphics Startup` | log lines 504 and 512, within its init `[Live]` |
-| `dos.library.ppc` | `strap` | `FindResident()` followed by its init `[Live]` |
-| `filesystem`, `con-handler`, `shell` | dos.library | three `FindResident()` calls at its start `[Live]` |
-| `diskcache.library` | the SFS process of the first partition | log `[Live]` |
-| `gadtools.library`, `Picasso96API.library` | programs of the Startup-Sequence | log `[Live]` |
-| `diskboot.config` | `diskboot` | log `[Live]` |
-
-How a library in this table comes to life depends on the time. Once `ramlib` has patched `OpenLibrary()`, a failed search in memory is followed by a search among the residents, then on disk: the log shows `Library "gadtools.library" not found`, then `Found resident module gadtools.library`, then its init `[Live]`. Before that, `OpenLibrary()` finds only libraries that are already initialized: the log has `Library "elf.library" not found` while its resident was present but had not started `[Live]`, and the caller must use `FindResident()` and `InitResident()` itself, as `strap` and `Graphics Startup` do.
+How a library in this table comes to life depends on the time. Once `ramlib` has patched `OpenLibrary()`, a failed search in memory is followed by a search among the residents, then on disk. The log shows `Library "gadtools.library" not found`, then `Found resident module gadtools.library`, then its init. Before that, `OpenLibrary()` finds only libraries that are already initialized: the log has `Library "elf.library" not found` while its resident was present but had not started. An early caller must use `FindResident()` and `InitResident()` itself, as `strap` and `Graphics Startup` do.
 
 ## On Other Machines
 
-The structure and the rules hold on all machines that were examined. The array was sorted by priority and then by RomTag address without exception on each of them `[Live]` (emulated):
+The structure and the rules hold on all machines that were examined, without a single exception in the order. The numbers differ:[^machines]
 
 | System | Total | SINGLETASK | COLDSTART | AFTERDOS | No pass flag |
 |---|---|---|---|---|---|
@@ -209,11 +203,11 @@ The structure and the rules hold on all machines that were examined. The array w
 | Sam460ex, 54.30 | 96 | 5 | 63 | 10 | 19 |
 | Classic A4000, 53.70 | 119 | 4 | 60 | 13 | 42 |
 
-- **Common part.** The four residents that start before multitasking, with priorities 120, 110, 106 and 105, and the end of the COLDSTART pass from `syscheck` (−35) to `strap` (−60) are the same everywhere, except for the disk and USB drivers.
-- **Hardware.** The difference is in the drivers: `openfirmware.resource` and `peg2ide.device` on the Pegasos II, `sam460sata.device` on the Sam460ex, `cia.resource`, `trackdisk.device`, `scsi.device` and `cybppc.device` on Classic.
-- **68k residents.** 30 of the residents on Classic have no `RTF_NATIVE`. In the X5000 list above only `dos.library` and three data modules or markers lack it.
-- **`mounter.library`** was a Kickstart module on the X5000 and on Classic, but not in the Pegasos II and Sam460ex systems. There `diskboot` adds the boot nodes.
-- **Three residents that exec cannot find.** The X5000 kernels contain `pager launch`, `pager backend init` and `page_sweeper launch` with the match word 0x0000, so they are missing from the list (54.30: 0x0107752E, 0x010775BA and 0x01077476) `[RE]`. On the other three machines they are valid and start. See [Memory System Internals](../03_exec/memory_system_internals.md#descriptors).
+The four residents that start before multitasking, with priorities 120, 110, 106 and 105, are the same everywhere. So is the end of the COLDSTART pass from `syscheck` (−35) to `strap` (−60), except for the disk and USB drivers. The difference is in the drivers: `openfirmware.resource` and `peg2ide.device` on the Pegasos II, `sam460sata.device` on the Sam460ex, `cia.resource`, `trackdisk.device`, `scsi.device` and `cybppc.device` on Classic. Classic also still has 68k residents: 30 of its modules lack `RTF_NATIVE`, while in the X5000 list above only `dos.library` and three data modules or markers do.
+
+`mounter.library` was a Kickstart module on the X5000 and on Classic, but not in the Pegasos II and Sam460ex systems. There `diskboot` adds the boot nodes.
+
+The X5000 has three residents that exec cannot find. Its kernels contain `pager launch`, `pager backend init` and `page_sweeper launch` with the match word 0x0000, so they are missing from the list (54.30: 0x0107752E, 0x010775BA and 0x01077476). On the other three machines they are valid and start. See [Memory System Internals](../03_exec/memory_system_internals.md#why-the-x5000-never-pages).
 
 ## Example: Print the List
 
@@ -255,7 +249,7 @@ int main(int argc, char **argv)
 }
 ```
 
-Output for the argument `0x04`, the AFTERDOS pass `[Live]`:
+Output for the argument `0x04`, the AFTERDOS pass:
 
 ```text
  127 A  0x24 v53  newlib stdio
@@ -269,7 +263,7 @@ Output for the argument `0x04`, the AFTERDOS pass `[Live]`:
 -127 A  0x24 v53  newlib locale
 ```
 
-To look up one module, use `FindResident(name)`. The newer `FindResidentTags()` is declared in the SDK 54.25 headers but does not exist in exec 53.89: the interface object ends before it, and calling it from a program crashes. exec 54.30 and 54.57 have it `[Live]`. See [Interface Catalog](../15_references/interface_catalog.md) for the check.
+To look up one module, use `FindResident(name)`. The newer `FindResidentTags()` is declared in the SDK 54.25 headers but does not exist in exec 53.89: the interface object ends before it, and calling it from a program crashes. exec 54.30 and 54.57 have it. See [Interface Catalog](../15_references/interface_catalog.md) for the check.
 
 ## Choosing Flags and Priority for a New Module
 
@@ -280,45 +274,35 @@ To look up one module, use `FindResident(name)`. The newer `FindResidentTags()` 
 | hardware that must be silenced early | `RTF_COLDSTART`, `RTF_NATIVE` | above 63, before `Graphics Startup` |
 | handler or service that needs dos.library | `RTF_AFTERDOS`, `RTF_NATIVE` | −100 and below |
 
-The two conventions, −120 without a class and −100 downward for `RTF_AFTERDOS`, come from the autodoc of `InitCode` `[AutoDoc]`. The system itself does not follow them everywhere: `PCIGraphics.card` has 0, `petunia.library` starts at 0.
+The two conventions, −120 without a class and −100 downward for `RTF_AFTERDOS`, come from the autodoc of `InitCode`. The system itself does not follow them everywhere: `PCIGraphics.card` has 0, `petunia.library` starts at 0.
 
 ## Pitfalls
 
-### 1. Forgetting `RTF_NATIVE`
+### Forgetting `RTF_NATIVE`
 
-**Wrong**: `.rt_Flags = RTF_COLDSTART` in a PowerPC module.
+With `.rt_Flags = RTF_COLDSTART` alone in a PowerPC module, exec takes `rt_Init` for 68k code and tries to emulate PowerPC instructions. Write `RTF_NATIVE | RTF_COLDSTART`.
 
-**Why**: exec takes `rt_Init` for 68k code and tries to emulate PowerPC instructions.
+### A Boot Disk Driver at Priority 0
 
-**Right**: `RTF_NATIVE | RTF_COLDSTART`.
+"Devices are at 0" is true for some and wrong for this one. mounter.library starts at −45, and a driver that runs earlier finds no one to announce its disk to. Use −46 like `p5020sata.device launch`, or choose the priority to control the order among drivers.
 
-### 2. A driver at priority 0 that announces its units
+### Relying on the Order of Equals
 
-**Wrong**: put a boot disk driver at 0, because "devices are at 0".
-
-**Why**: mounter.library starts at −45. A driver that runs earlier finds no one to announce its disk to.
-
-**Right**: −46 like `p5020sata.device launch`, or use the priority to control the order among drivers.
-
-### 3. Relying on the order of equals
-
-**Wrong**: two modules at −46, where the second needs the first.
-
-**Why**: their order follows from the RomTag addresses, that is, from the lines in the kicklayout, which users edit, and from the section in which the compiler put each tag.
-
-**Right**: different priorities.
+Two modules at −46, where the second needs the first, work until somebody edits the kicklayout. Their order follows from the RomTag addresses, that is, from the lines in that file and from the section in which the compiler put each tag. Give them different priorities.
 
 ## What Is Not Known
 
-- The purpose of `syscheck` and `structure allocator`.
+The purpose of `syscheck` and `structure allocator`.
 
-The tables are valid for exec 53.89. The two newer systems have more residents, 97 with exec 54.30 and 99 with 54.57 instead of 87; what is present depends on the kicklayout as well. For the modules present in all three, only two priorities differ: `env-handler` moved from 0 to −111 in Update 2, and `ehci.usbhcd` from −46 to −45 in FE Update 3 `[Live]`.
+## What Changed After 53.89
+
+The tables are valid for exec 53.89. The two newer systems have more residents, 97 with exec 54.30 and 99 with 54.57 instead of 87; what is present depends on the kicklayout as well. For the modules present in all three, only two priorities differ: `env-handler` moved from 0 to −111 in Update 2, and `ehci.usbhcd` from −46 to −45 in FE Update 3.
 
 ## References
 
-- `ExecBase->ResModules` of the running system, exec 53.89 `[Live]`
-- Boot log of the debug kernel, `debuglevel=7` `[Live]`
-- x5000-emu, `docs/os4-boot-chain.md` §7.2 and §8.4 (roles, order of an earlier run) `[RE]`
+- `ExecBase->ResModules` of the running system, exec 53.89
+- Boot log of the debug kernel, `debuglevel=7`
+- x5000-emu, `docs/os4-boot-chain.md` §7.2 and §8.4 (roles, order of an earlier run)
 - SDK 54.25: `exec/resident.h`; `exec.doc` (`InitCode`, `InitResident`, `FindResident`); `ramlib.doc`
 
 ## See Also
@@ -327,3 +311,8 @@ The tables are valid for exec 53.89. The two newer systems have more residents, 
 - [The DOS Boot](dos_boot.md)
 - [Kicklayout and Loader](kicklayout_and_loader.md)
 - [Module Versions](../15_references/module_versions.md)
+
+[^list]: Read from `ExecBase->ResModules` of an emulated X5000, exec 53.89, and checked against the boot log. The Kickstart had the debug kernel and three files of Enhancer Software among its 48 modules. A real board has a boot card and a Radeon HD card, so `bootsd.resource`, nonvolatile.library and the graphics drivers behave differently there.
+[^passes]: Counts and order from the running system, where the address rule holds without exception. The process of the AFTERDOS pass and the rule for equal names come from the autodocs (`exec.doc`, `ramlib.doc`).
+[^asked]: Log of the debug kernel. `PCIGraphics.card` and `ATIRadeon.chip` appear in lines 504 and 512, within the init of `Graphics Startup`.
+[^machines]: Emulated machines. The array was sorted by priority and then by RomTag address on each of them. The three tags with the match word 0x0000 were found in the kernel files.

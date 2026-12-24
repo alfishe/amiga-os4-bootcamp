@@ -1,24 +1,23 @@
 [← Home](../README.md) · [Driver Development](README.md)
 
-# Writing a USB Function Driver
+# Writing a USB Function Driver — One C File Instead of the SDK Template
 
-> **Type**: guide
-> **Applies to**: AmigaOS 4.1 Final Edition; the example was run with usbsys.device 53.14 in the QEMU X5000 machine with an emulated USB stick
+<!-- type: guide -->
 
-## Overview
+> **Applies to**: AmigaOS 4.1 Final Edition; the example was run with usbsys.device 53.14 on an emulated X5000 with an emulated USB stick
 
-The SDK contains a template for a USB function driver, `Examples/USB/FDTemplate`. It dates from the time before native interfaces: an assembler startup file, register parameters and a 68k jump table. A driver for the current system is much simpler, but the template does not show it, and the developer guide explains only the program variant in detail.
+The SDK contains a template for a USB function driver, `Examples/USB/FDTemplate`. Do not start from it. It dates from the time before native interfaces and brings an assembler startup file, register parameters and a 68k jump table. A driver for the current system is much simpler, but the template does not show it, and the developer guide explains only the program variant in detail.
 
-This guide builds a complete native driver as one C file. The USB stack finds it by a descriptor file, starts it when a matching device is plugged in, and hands over the device. The driver claims the interface, finds the endpoints, sends a SCSI `INQUIRY` to a USB stick by three bulk transfers, waits until the stick is unplugged and leaves cleanly. Replace the middle part with the protocol of your device.
+A complete native driver fits into one C file. The USB stack finds it by a descriptor file, starts it when a matching device is plugged in, and hands over the device. The example claims the interface, finds the endpoints, sends a SCSI `INQUIRY` to a USB stick by three bulk transfers, waits until the stick is unplugged and leaves cleanly. Replace the middle part with the protocol of your device.
 
 ## Prerequisites
 
-- [The USB stack](../09_devices/usb_stack.md): functions, interfaces, claiming, how a driver is chosen
-- [Writing a library](../04_executables/writing_a_library.md): the shell around the driver
+- [The USB Stack](../09_devices/usb_stack.md): functions, interfaces, claiming, how a driver is chosen
+- [Writing a Library](../04_executables/writing_a_library.md): the shell around the driver
 - The protocol of the device. For class devices it is a public specification; for vendor devices you must have it or find it out
 - A device that no important driver needs. The example takes a stick away from the mass storage driver
 
-### Program or driver?
+### Program or Driver?
 
 | | Self-starting | Auto-starting |
 |---|---|---|
@@ -27,9 +26,9 @@ This guide builds a complete native driver as one C file. The USB stack finds it
 | Starts | when the user runs it | when the device is plugged in |
 | Good for | scanners, programmers, tests | disks, input devices, adapters |
 
-Start with the program: errors are easier to find, and the part from `USBClaimInterface()` on is the same in both. The guide of the SDK gives the same advice [SDK: `Documentation/Developer Info/USB/FunctionDriverGuide.pdf`].
+Start with the program: errors are easier to find, and the part from `USBClaimInterface()` on is the same in both. The guide of the SDK gives the same advice.[^guide]
 
-### Interface or function?
+### Interface or Function?
 
 A driver can take a whole function or a single interface. Prefer the interface. The stack then configures the device and lets other drivers handle its other interfaces. Take the whole function only for a vendor device whose interfaces belong together.
 
@@ -51,7 +50,7 @@ sequenceDiagram
     P-->>S: return USBERR_NOERROR
 ```
 
-### Step 1: Describe the device
+### Step 1: Describe the Device
 
 `DEVS:USB/fdclasses/kbinquiry.fdclass`:
 
@@ -67,11 +66,11 @@ DRIVER    "kbinquiry.usbfd"
 STACK     16384
 ```
 
-The first line is mandatory, and `TYPE` decides which of the two entry points is called. The IDs are those of the stick in QEMU. The priority must be above the 5 of `massstorage.fdclass`, or the general driver wins. The driver itself goes to `DEVS:USB/fd` [AutoDoc: `usbfd.doc/--descriptor--`].
+The first line is mandatory, and `TYPE` decides which of the two entry points is called. The IDs are those of the stick in QEMU. The priority must be above the 5 of `massstorage.fdclass`, or the general driver wins. The driver itself goes to `DEVS:USB/fd`.[^descriptor]
 
 Set `STACK` generously. The minimum is 4 KiB, and formatted output alone can need a good part of that.
 
-### Step 2: Export the interface
+### Step 2: Export the Interface
 
 A function driver is a library whose `main` interface has four methods beside the standard ones:
 
@@ -93,11 +92,11 @@ struct USBFDIFace
 
 `USBFDGetAttrsA()` answers questions of the stack. Leave the values of unknown tags as they are. Only a driver for the boot phase must support a tag here (step 7).
 
-### Step 3: Accept or refuse
+### Step 3: Accept or Refuse
 
 The stack calls `USBFDRunInterface()` on a process that it has created for this device. The startup message contains an opened `usbsys.device`, the raw interface and its descriptor.
 
-The return value is a decision about the next driver, not a success code [AutoDoc: `usbfd.doc/USBFDRunInterface`]:
+What you return is a decision about the next driver, not a success code:
 
 | Situation | Return |
 |---|---|
@@ -109,9 +108,9 @@ The return value is a decision about the next driver, not a success code [AutoDo
 
 The function returns when the device is gone, not before. If it returns early, the stack may close and expunge the library while a task of yours still runs in its code. `massstorage.usbfd` does return early after it has started a task; that is allowed only with locking of your own.
 
-### Step 4: Claim and look
+### Step 4: Claim and Look
 
-`USBClaimInterface()` takes the raw reference, a value of your choice that comes back in notifications, and a message port. The value must not be `NULL` [AutoDoc: `usbsys.doc/USBClaimInterface`]. In the auto-starting driver you did not lock the raw interface, so do not unlock it: the autodoc pairs each unlock with a lock of your own [AutoDoc: `usbsys.doc/USBUnlockInterface`]. The example does not unlock it, and it works [Live].
+`USBClaimInterface()` takes the raw reference, a value of your choice that comes back in notifications, and a message port. The value must not be `NULL`. In the auto-starting driver you did not lock the raw interface, so do not unlock it: each unlock pairs with a lock of your own.[^claim]
 
 Then read the endpoints from the descriptors instead of assuming numbers. An endpoint is identified by its complete `ed_Address`, including bit 7 for the direction: 0x81 and 0x01 are two endpoints. The pointer from `USBGetEndPoint()` belongs to the interface and is not freed. It becomes invalid when you select another alternate setting.
 
@@ -127,7 +126,7 @@ One `struct USBIOReq` from `USBAllocRequest()` can serve all transfers of a sequ
 
 After `USBERR_STALL` (−32) an endpoint refuses further work until it is cleared with `USBEPDestall()`. A stall is a normal answer of many devices to a command they do not know.
 
-### Step 6: Leave when the device leaves
+### Step 6: Leave When the Device Leaves
 
 The stack sends a `struct USBNotifyMsg` to your port. Reply it, end all requests, declaim, return. In a driver with a request in progress, wait for both signals, and use `SendIO()` instead of `DoIO()`:
 
@@ -141,26 +140,26 @@ if (got & notifyMask)
 }
 ```
 
-### Step 7: Drivers for the boot
+### Step 7: Drivers for the Boot
 
-A driver that must work in the boot menu needs three changes [SDK: `FunctionDriverGuide.pdf`]:
+A driver that must work in the boot menu needs three changes. They come from the guide of the SDK; we have not built this variant.[^guide]
 
 1. Put it into the Kickstart with resident priority −46 or −47, and register it in its init function with `USBResRegisterFD()` instead of a descriptor file.
 2. Do not use dos.library. The driver runs on a task and not on a process.
 3. Answer `USBA_FD_SignalsRunning` with `TRUE` in `USBFDGetAttrsA()` and call `USBIfcDriverRunning()` when the device is ready. The boot waits for it.
 
-This variant was not built or tested here.
-
-### Step 8: Install and test
+### Step 8: Install and Test
 
 ```sh
 ppc-amigaos-gcc -mcrt=newlib -std=gnu99 -O2 -Wall -Wextra -nostartfiles \
     -o kbinquiry.usbfd kbinquiry.c
 ```
 
-Copy the driver to `DEVS:USB/fd` and the descriptor file to `DEVS:USB/fdclasses`. Put nothing else into the second drawer, no icons either: the stack reads every file there, and in `usbsys.device` 53.31 of FE Update 3 a line of 2051 characters or more overwrites foreign memory; a third-party icon there crashed the stack at each start [RE] [Live], see [U1](../13_diagnostics/known_defects.md#u1-long-lines-in-usb-driver-descriptions). The stack reads descriptor files only when it starts. After copying, use `USBCtrl RESTART` and confirm the requester, or reboot. All USB devices disappear for a moment, including the mouse and keyboard [Live].
+Copy the driver to `DEVS:USB/fd` and the descriptor file to `DEVS:USB/fdclasses`. **Put nothing else into the second drawer, no icons either.** The stack reads every file there, and in `usbsys.device` 53.31 of FE Update 3 a line of 2051 characters or more overwrites foreign memory; a third-party icon there crashed the stack at each start, see [U1](../13_diagnostics/known_defects.md#u1-long-lines-in-usb-driver-descriptions).[^install]
 
-For a test without a restart, register the driver from a small program. The entry works at once for the next device that is plugged in [Live]:
+The stack reads descriptor files only when it starts. After copying, use `USBCtrl RESTART` and confirm the requester, or reboot. All USB devices disappear for a moment, including the mouse and keyboard.
+
+For a test without a restart, register the driver from a small program. The entry works at once for the next device that is plugged in:
 
 ```c
 #include <exec/exec.h>
@@ -177,6 +176,8 @@ int main(void)
     LONG err = 0;
     APTR key = NULL;
 
+    if (base == NULL)
+        return 20;
     IUSBResource = (struct USBResourceIFace *)IExec->GetInterface(base, "main", 1, NULL);
     if (IUSBResource != NULL)
     {
@@ -527,7 +528,7 @@ static const struct Resident lib_res USED =
 };
 ```
 
-The log file after the stick was plugged in and pulled out again [Live]:
+The log file after the stick was plugged in and pulled out again:[^run]
 
 ```text
 claimed
@@ -537,22 +538,22 @@ waiting for detach
 detached
 ```
 
-While the stick was plugged in, the stack named `kbinquiry.usbfd` as the owner of the interface. The library had an open count of 1; after the stick was removed the count was 0 [Live]. The result was the same with both kinds of registration.
+While the stick is plugged in, the stack names `kbinquiry.usbfd` as the owner of the interface, and the library has an open count of 1. When the stick is removed the count goes back to 0.
 
 ## Troubleshooting
 
-### The driver is never started
+### The Driver Is Never Started
 
 - The stack was not restarted after the descriptor file was copied.
 - `FUNCTIONDRIVER` is not on the first line.
-- Another driver with a higher priority accepted the device. The program in [The USB stack](../09_devices/usb_stack.md) shows the owner of each interface.
-- The class is checked against the *interface*, not the function. Most functions have class 0 and say what they are in the interface descriptor. The stick reports class 00 for the function and 08/06/50 for the interface [Live].
+- Another driver with a higher priority accepted the device. The program in [The USB Stack](../09_devices/usb_stack.md) shows the owner of each interface.
+- The class is checked against the *interface*, not the function. Most functions have class 0 and say what they are in the interface descriptor. The stick reports class 00 for the function and 08/06/50 for the interface.
 
-### The driver starts and a general driver takes the device
+### The Driver Starts and a General Driver Takes the Device
 
 The return value was `USBERR_UNSUPPORTED`. The usual reason is a failed `USBClaimInterface()` or a missing library.
 
-### `DoIO()` returns `USBERR_TIMEOUT` (−35)
+### `DoIO()` Returns `USBERR_TIMEOUT` (−35)
 
 The device did not answer. Check the direction of the endpoint and the byte order of the length in the command. If the device has been pulled out, this error can come before the notification.
 
@@ -560,41 +561,40 @@ The device did not answer. Check the direction of the endpoint and the byte orde
 
 The device sent more than `io_Length`. The buffer is full and the rest is lost. Ask for a multiple of the maximum packet size.
 
-### The old version keeps running after an update
+### The Old Version Keeps Running After an Update
 
-The library is still in memory. An open count of 0 does not mean that it has been unloaded: the example stayed in the library list after the device was gone [Live]. Flush unused libraries or reboot.
+The library is still in memory. An open count of 0 does not mean that it has been unloaded; the example stays in the library list after the device is gone. Flush unused libraries or reboot.
 
 ## Pitfalls
 
-### Closing what the stack has opened
+### Closing What the Stack Has Opened
 
-*Wrong*: `CloseDevice()` on `startmsg->USBReq`, or deleting its reply port. *Why*: they belong to the stack; the header forbids both [SDK: `usb/system.h`]. *Right*: get your own interface pointer from `io_Device`, and drop only that.
+`startmsg->USBReq` and its reply port belong to the stack, and the header forbids you to close the one or delete the other. Get your own interface pointer from `io_Device`, and drop only that.
 
-### Forgetting to reply the notification
+### Forgetting to Reply the Notification
 
-*Wrong*: reading the message as a signal and leaving. *Why*: the message belongs to the stack, which tracks the replies (53.14 has a stage named "Handling FD notify replies" [RE: strings]). *Right*: `ReplyMsg()` for every message on the port, also for types that you do not know.
+The message is more than a signal to leave. It belongs to the stack, which tracks the replies. Call `ReplyMsg()` for every message on the port, also for types that you do not know.[^install]
 
-### Changing the configuration behind the stack
+### Changing the Configuration Behind the Stack
 
-*Wrong*: sending `SET_CONFIGURATION` or `SET_INTERFACE` as control transfers. *Why*: the stack has to rebuild its endpoints and forbids these two commands [SDK: `FunctionDriverGuide.pdf`]. *Right*: `USBFktSetConfiguration()` and `USBIntSetAltSetting()`.
+Do not send `SET_CONFIGURATION` or `SET_INTERFACE` as control transfers. The stack has to rebuild its endpoints and forbids these two commands. Use `USBFktSetConfiguration()` and `USBIntSetAltSetting()`.
 
-### Global data for one device
+### Global Data for One Device
 
-*Wrong*: storing the endpoint in a global variable. *Why*: the library exists once, and two sticks run two processes in the same code. *Right*: keep everything in a structure on the stack, like `struct Session` in the example.
+An endpoint in a global variable works until somebody plugs in a second stick. The library exists once, and two sticks run two processes in the same code. Keep everything in a structure on the stack, like `struct Session` in the example.
 
-### Matching too much
+### Matching Too Much
 
-*Wrong*: `CLASS 0xFF` without `VENDOR`. *Why*: 0xFF means "vendor specific", and the driver is started for every such device. *Right*: give vendor and product.
+`CLASS 0xFF` means "vendor specific". Without `VENDOR`, your driver is started for every such device. Give vendor and product.
 
-### What Linux programmers get wrong
+### What Linux Programmers Get Wrong
 
 `probe()` returns quickly in Linux and the work goes on elsewhere. Here the entry point *is* the driver, and it returns when the device is gone. There is no `disconnect()` callback; the message on the port takes its place.
 
 ## References
 
 - SDK 54.25: `interfaces/usbfd.h`, `interfaces/usbsys.h`, `usb/system.h`, `usb/usb.h`; `usbfd.doc`, `usbsys.doc`, `usbresource.doc`; `Documentation/Developer Info/USB/FunctionDriverGuide.pdf`; `Examples/USB/FDTemplate`
-- [USB Mass Storage Class, Bulk-Only Transport 1.0](https://www.usb.org/document-library/mass-storage-bulk-only-10): layout of the command and status blocks [Web]
-- Live measurements: the driver above with an emulated stick (46F4:0001), registered in memory and by descriptor file
+- [USB Mass Storage Class, Bulk-Only Transport 1.0](https://www.usb.org/document-library/mass-storage-bulk-only-10): layout of the command and status blocks
 
 ## See Also
 
@@ -602,3 +602,9 @@ The library is still in memory. An open count of 0 does not mean that it has bee
 - [Driver models by device class](driver_models.md): USB function drivers among the other models
 - [Writing a library](../04_executables/writing_a_library.md): resident tag, manager interface, expunge
 - [Exec device skeleton](exec_device_skeleton.md): when the driver should offer a device of its own
+
+[^guide]: `Documentation/Developer Info/USB/FunctionDriverGuide.pdf` in the SDK, also for the two forbidden control transfers.
+[^descriptor]: `usbfd.doc/--descriptor--`; the meaning of the return values in step 3 is in `usbfd.doc/USBFDRunInterface`.
+[^claim]: `usbsys.doc/USBClaimInterface` and `usbsys.doc/USBUnlockInterface`. The example does not unlock the raw interface, and it works.
+[^install]: The long line was found in the disassembly of usbsys.device 53.31 and the crash seen on the emulated X5000. The stack restart and the registration in memory were tried there with 53.14. That the stack tracks replies is shown by a stage named "Handling FD notify replies" in 53.14; the ban on closing its request is in `usb/system.h`.
+[^run]: Emulated X5000 with an emulated stick (46F4:0001). Registration in memory and by descriptor file gave the same result.

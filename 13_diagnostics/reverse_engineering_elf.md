@@ -2,14 +2,13 @@
 
 # Reverse Engineering ELF Files — Naming Calls Without Symbols
 
-> **Type**: guide
-> **Applies to**: AmigaOS 4 programs, libraries and Kickstart modules; examples built with GCC 11.5.0 (`-O2`, stripped) and checked with exec 53.89
+<!-- type: guide -->
 
-## Overview
+> **Applies to**: AmigaOS 4 programs, libraries and Kickstart modules; examples built with GCC 11.5.0 (`-O2`, stripped), addresses from an X5000 with exec 53.89
 
 A crash report points into a library without source code. Disassembled, it is a stream of instructions in which every call looks the same: `bctrl`, "branch to the address in the count register". No name, no import table, no string that says which function is called. On Linux the dynamic linker needs the names of imported functions, so a stripped file still has them. An OS 4 program has none, because it never asks the system for a function by name.
 
-It asks for an **interface**, and calls through a fixed position in it. That is good news: the position is public. `lwz r9,424(r3)` followed by a call *is* `IExec->OpenLibrary()` if `r3` holds IExec, on every system and in every version, because the SDK header fixes the order. Once you know which interface a register holds, all calls through it have names. This guide shows how to find that out, first in a small program written for this purpose, then in a library, then for an address from a running system.
+It asks for an **interface**, and calls through a fixed position in it. That is good news, because the position is public. `lwz r9,424(r3)` followed by a call *is* `IExec->OpenLibrary()` if `r3` holds IExec, on every system and in every version: the SDK header fixes the order. Once you know which interface a register holds, all calls through it have names. We find that out first in a small program written for this purpose, then in a library, then for an address from a running system.
 
 ---
 
@@ -38,7 +37,7 @@ Even a stripped OS 4 file keeps its **relocations**, because the loader needs th
 010000ca  00000906 R_PPC_ADDR16_HA   01010010   .sbss + 8
 ```
 
-Useful questions before reading code:
+Before you read any code, let the file answer these questions:
 
 | Question | Where |
 |---|---|
@@ -111,16 +110,16 @@ mr.    r24,r3             # result, compared with 0
 The compiler mixes the instructions of independent statements. Ignore the order and collect facts:
 
 1. **A call through an interface** is `lwz rF,OFFSET(rI)`, `mtctr rF`, `bctrl`, and `r3` holds the same value as `rI`. A call inside the program is a plain `bl`.
-2. **The offset** belongs to a method: (offset − 60) / 4 is its position in the structure, because `struct InterfaceData` has 60 bytes `[SDK]` `exec/interfaces.h`. (424 − 60) / 4 = 91, counted from 0.
+2. **The offset** belongs to a method: (offset − 60) / 4 is its position in the structure, because `struct InterfaceData` has 60 bytes. (424 − 60) / 4 = 91, counted from 0.
 3. **The arguments** start in `r4`. The string at 0x01001000 is `utility.library`, and `r5` is 53.
 
-A name, a version, a result that is tested for 0: that is `OpenLibrary("utility.library", 53)`, and the variable at 0x01010018 is `IExec`. **From now on every call through this variable has a name.**
+A name, a version, a result that is tested for 0: that is `OpenLibrary("utility.library", 53)`, and the variable at 0x01010018 is `IExec`. **From now on every call through this variable has a name.**[^pattern]
 
 <img src="assets/interface_call_pattern.svg" width="940" alt="lwz r9,24(r25) reads the variable IExec, which points to the interface; lwz r10,424(r9) reads slot 91, OpenLibrary; mtctr and bctrl jump to the address found there">
 
-*The four instructions of the listing above, GCC 11.5.0 [RE]; offsets from `exec/interfaces.h` and `interfaces/exec.h` [SDK].*
+*Two loads lead from the variable to the function: the first fetches the interface, the second the slot.*
 
-Other patterns:
+Other patterns that you will meet:
 
 | Code | Meaning |
 |---|---|
@@ -212,15 +211,11 @@ The call sites of `main()` in the stripped file:
  10001e0:  bctrl  ; ExecIFace->CloseLibrary | DOSIFace->CreateNewProcTagList
 ```
 
-With symbols in the file, all but the third line become unique, because the relocation names `IExec` or `IDOS`. In a stripped file you decide:
+With symbols in the file, all but the third line become unique, because the relocation names `IExec` or `IDOS`. In a stripped file you decide.
 
-- **By the arguments.** The third call has 5 in `r6` and two pointers. `FreeSignal()` takes one number, `SelectInput()` one file handle, `Strnicmp()` two strings and a length.
-- **By the origin.** The interface in `r30` is the result of the second call, `GetInterface()`, whose first argument is the library from the first call. So `r30` is the `main` interface of utility.library. This is the reliable way.
-- **By the result.** A `mr.` with a jump to the cleanup code means "allocation or open failed".
+The reliable way is the origin of the interface. In the third call it is in `r30`, and `r30` is the result of the second call, `GetInterface()`, whose first argument is the library from the first call. So `r30` is the `main` interface of utility.library. The arguments confirm it: the call has 5 in `r6` and two pointers, while `FreeSignal()` takes one number, `SelectInput()` one file handle, and `Strnicmp()` two strings and a length. Results help too. A `mr.` with a jump to the cleanup code means "allocation or open failed".
 
-Limits of the script: it follows no register copies and no jumps. Private slots have names like `Private1`. And the header must be new enough for the program; the order of old methods does not change.
-
-Checked: the table of the script agrees with the [Interface Catalog](../15_references/interface_catalog.md) in the number of slots, 268 for exec and 319 for DOS, and with four exec offsets verified in the running system.
+The script follows no register copies and no jumps. Private slots have names like `Private1`. And the header must be new enough for the program; the order of old methods does not change.[^script]
 
 ## Step 4: A Library
 
@@ -243,7 +238,7 @@ Follow the pointers, in the dump or in the picture of the same bytes:
 
 <img src="assets/library_tables_in_dump.svg" width="990" alt="Arrows on the hex dump: rt_Init leads to the library tags, CLT_Interfaces to the interface array, its second entry to the tags of main, and MIT_VectorTable to the function addresses">
 
-*The dump above, `kbdemo.library`, built with GCC 11.5.0 [RE]; names from `exec/resident.h`, `exec/exectags.h` and `exec/interfaces.h` [SDK].*
+*Four jumps lead from the magic word to the list of functions.*
 
 1. **0x0100106E**: `4AFC`, and the next longword is its own address. That is `rt_MatchWord` and `rt_MatchTag`. The kernel finds modules the same way.
 2. Then the end, flags 0xA0, version 1, type 9 (`NT_LIBRARY`), priority 0, name (0x01001000 = `kbdemo.library`), version string, and `rt_Init` = 0x01001088.
@@ -252,7 +247,7 @@ Follow the pointers, in the dump or in the picture of the same bytes:
 5. **0x010010BC**: `MIT_Name` = 0x01001030 `"main"`; `MIT_VectorTable` = 0x010010DC; `MIT_Version` = 1.
 6. **0x010010DC**: the functions: `Obtain` 0x01000094, `Release` 0x010000A8, two empty slots, then the library's **own methods** at 0x01000120, 0x01000330, 0x0100015C. 0xFFFFFFFF ends the table.
 
-With a header, the methods have names now. Without one, you know at least how many there are and where they begin. The tag values `CLT_...` are in `exec/exectags.h`, `MIT_...` in `exec/interfaces.h` `[SDK]`. Old tag lists for a 68k jump table (`CLT_Vector68K`) lead to 68k code or stubs in the same way.
+With a header, the methods have names now. Without one, you know at least how many there are and where they begin. The tag values `CLT_...` are in `exec/exectags.h`, `MIT_...` in `exec/interfaces.h`. Old tag lists for a 68k jump table (`CLT_Vector68K`) lead to 68k code or stubs in the same way.
 
 Devices have the same structure with type 3. Programs with a normal C start have none of this; begin at the entry point, find the call that receives `main` as an argument.
 
@@ -277,13 +272,11 @@ flowchart TB
     D2 --> L
 ```
 
-*Ranges: X5000, exec 53.89 [Live], from the [Address Map](../01_hardware/address_map.md#reading-a-pointer); a Classic Amiga uses others. Distance of the kernel code: [Relocation](../02_boot/kicklayout_and_loader.md#relocation) [RE].*
+These are the ranges of an X5000; a Classic Amiga uses others.[^ranges] The correction for code from disk is a story of its own, told with its measurements in [Crash Logs](crash_logs.md#step-4-where-module-section-offset). In short: for ip add 4, for lr and the stack trace nothing; with a 54.x kernel and "section 0" add 0x24 and 0x20.
 
-The correction for code from disk: for ip add 4, for lr and the stack trace nothing. With a 54.x kernel and "section 0" add 0x24 and 0x20. [Crash Logs](crash_logs.md#step-4-where-module-section-offset) has the measurements.
+### Disk-Based Modules
 
-### Disk-based modules
-
-A crash report gives module, section and offset; [Crash Logs](crash_logs.md) has the conversion, including the 4 bytes that are missing. If you have only an address, you need the load address of the module. For your own program it is simple: compare the printed address of a function with `nm`:
+A crash report gives module, section and offset, and with the correction you are done. If you have only an address, you need the load address of the module. For your own program it is simple: compare the printed address of a function with `nm`:
 
 ```text
 runtime 0x7FBDA520 - file 0x01000500 = 0x7EBDA020
@@ -291,11 +284,13 @@ runtime 0x7FBDA520 - file 0x01000500 = 0x7EBDA020
 
 Each section has its own difference. Code, constants and data are placed separately, so subtract the right one.
 
-### Kickstart modules
+### Kickstart Modules
 
-A Kickstart module (`dos.library.kmod`) is in most cases an ELF file of type `EXEC`, linked near 0x01000000 like a program; only `strap.kmod` and `CDFileSystem` are of type `REL`, with sections that start at 0 `[RE]`. A report prints `native kernel module Kickstart/dos.library.kmod+0x000255c8`. The offset counts from the start of `.text`: add it to the address of that section, here 0x01000074. For the return addresses in the examined reports, the instruction before the address found this way is a call `[RE]`. The kernel file is an exception: it is linked at 0x01000080, and its code runs 0x007FFF80 higher (x5000-emu, `docs/debugging-boot.md` §9.2). Module addresses change with the list of modules in the kicklayout.
+A Kickstart module (`dos.library.kmod`) is in most cases an ELF file of type `EXEC`, linked near 0x01000000 like a program; only `strap.kmod` and `CDFileSystem` are of type `REL`, with sections that start at 0. A report prints `native kernel module Kickstart/dos.library.kmod+0x000255c8`. The offset counts from the start of `.text`: add it to the address of that section, here 0x01000074. No correction is needed here.
 
-### Names for any address
+The kernel file is an exception: it is linked at 0x01000080, and its code runs 0x007FFF80 higher. Module addresses change with the list of modules in the kicklayout.[^kmod]
+
+### Names for Any Address
 
 The most productive trick needs no file. The function pointers in all interfaces of the running system are exact start addresses with public names. Sort them, and look which one lies nearest below an unknown address:
 
@@ -343,7 +338,7 @@ if __name__ == '__main__':
     main()
 ```
 
-It uses `ifnames.py` in the same directory and [os4probe.py](../tools/os4probe.py). The return addresses of sleeping tasks from [Live Inspection](live_inspection.md), plus some others `[Live]`:
+It uses `ifnames.py` in the same directory and [os4probe.py](../tools/os4probe.py). Here it names some return addresses of sleeping tasks, found as described in [Looking Inside a Running System](live_inspection.md):
 
 ```text
 $ python3 whois.py monitor.sock $SDK/include/include_h 01835bb0 01828fcc 019ca508 01988bcc
@@ -353,7 +348,7 @@ $ python3 whois.py monitor.sock $SDK/include/include_h 01835bb0 01828fcc 019ca50
 01988bcc  dos.library/main->TimedDosRequesterTags + 0x34
 ```
 
-**Trust small distances only.** `WaitIO + 0xe4` is inside `WaitIO()`: that task waits for an I/O request. `RemTask + 0xb88` is some internal function behind `RemTask()`. `UnLoadHunkTags + 0x2480` is probably not hunk.library at all: the address came from `input.device`, whose module lies behind it and has no public interface. `[Inferred]`
+**Trust small distances only.** `WaitIO + 0xe4` is inside `WaitIO()`: that task waits for an I/O request. `RemTask + 0xb88` is some internal function behind `RemTask()`. `UnLoadHunkTags + 0x2480` is probably not hunk.library at all: the address came from `input.device`, whose module lies behind it and has no public interface.
 
 The function behind an address of this kind can also be a stub that jumps to the real one. The rule of thumb is a hint, and the disassembly is the proof.
 
@@ -394,9 +389,14 @@ Interactive tools such as Ghidra and IDA read PowerPC ELF files. They were not t
 
 ## See Also
 
-- [Live Inspection](live_inspection.md)
+- [Looking Inside a Running System](live_inspection.md)
 - [Crash Logs](crash_logs.md)
 - [PowerPC ABI](../04_executables/ppc_abi.md)
 - [Writing a Library](../04_executables/writing_a_library.md)
 - [Interface Catalog](../15_references/interface_catalog.md)
 - [ExecBase and Structures](../03_exec/execbase_and_structures.md)
+
+[^pattern]: Disassembly of the sample program. Offsets and the size of `InterfaceData`: `exec/interfaces.h` and `interfaces/exec.h`.
+[^script]: Its table agrees with the [Interface Catalog](../15_references/interface_catalog.md) in the number of slots, 268 for exec and 319 for DOS, and with four exec offsets verified in a running system.
+[^ranges]: Emulated X5000 with exec 53.89, see [Address Map](../01_hardware/address_map.md#reading-a-pointer). The distance of the kernel code: [Relocation](../02_boot/kicklayout_and_loader.md#relocation).
+[^kmod]: Headers of the module files. For the return addresses in the examined reports, the instruction before the address found this way is a call. Kernel: x5000-emu, `docs/debugging-boot.md` §9.2.

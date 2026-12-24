@@ -1,17 +1,14 @@
 [← Home](../README.md) · [DOS](README.md)
 
-# Examining Objects — Directories, Links, Paths, Notification
+# Examining Objects
 
-> **Type**: concept
-> **Applies to**: AmigaOS 4.1 FE; `ExamineObject()` and `ExamineDir()` need dos.library 51.104. Measured with 53.158 on the emulated AmigaOne X5000; the marked checks also with 54.112 on the emulated X5000 and Pegasos II
+<!-- type: concept -->
 
-## Overview
+> **Applies to**: AmigaOS 4.1 FE; `ExamineObject()` and `ExamineDir()` need dos.library 51.104. Differences between 53.158 and 54.112 are marked
 
-Scan `RAM:d2` after somebody has put a link into it that points to `RAM:d2` itself. The path `RAM:d2/loop/loop/loop/…` is valid at any depth: sixty steps were accepted `[Live]`. A recursive scan that enters it never ends, and dos.library does not stop it on this file system.
+Scan `RAM:d2` after somebody has put a link into it that points to `RAM:d2` itself. The path `RAM:d2/loop/loop/loop/…` is valid at any depth; sixty steps were tried. A recursive scan that enters it never ends, and on this file system dos.library does not stop it.[^loop]
 
-Reading a directory is easy on OS 4, easier than on 3.x: one call opens a context, one call returns the next entry, one call frees everything. The hard part is to interpret what comes back. Is it a file, or a link to one? Is the string a name or a path? Is the entry still there? Has it changed since?
-
-This article covers the four things that belong together here: the examine functions, links, paths, and notification about changes.
+Reading a directory is easier on OS 4 than on 3.x: one call opens a context, one call returns the next entry, one call frees everything. The hard part is to interpret what comes back. An entry may be a file or only a link to one. The string may be a name or a whole path. And between the moment the entry was read and the moment you use it, somebody may have deleted it.
 
 ## Two Functions Instead of Five
 
@@ -20,7 +17,7 @@ This article covers the four things that belong together here: the examine funct
 | `Examine()`, `ExamineFH()` | `ExamineObjectTags()` | one object, by name, lock or file handle |
 | `ExNext()`, `ExAll()`, `ExAllEnd()` | `ObtainDirContextTags()`, `ExamineDir()`, `ReleaseDirContext()` | all entries of a directory |
 
-Why new ones: the structures of the old ones end at 107 characters for a name, 79 for a comment and 32 bits for a size `[AutoDoc: dos.obsolete.doc/OBSOLETEExamine]`. The new structure has pointers to strings and an `int64`:
+The old structures end at 107 characters for a name, 79 for a comment and 32 bits for a size. The new one has pointers to strings and an `int64`, and DOS or the file system allocates it, never the program:[^structure]
 
 ```c sdk=dos/dos.h
 struct ExamineData
@@ -33,9 +30,9 @@ struct ExamineData
     uint32           Type;        /* Entry type; use EXD_IS_ macros below.   */
 ```
 
-The other public fields are `FileSize`, `Date`, `RefCount`, `ObjectID`, `Name`, `Comment`, `Link`, `Protection`, `OwnerUID` and `OwnerGID` `[SDK: dos/dos.h]`. DOS or the file system allocates the structure, never the program.
+The other public fields are `FileSize`, `Date`, `RefCount`, `ObjectID`, `Name`, `Comment`, `Link`, `Protection`, `OwnerUID` and `OwnerGID`.
 
-### How a Scan Works
+### The First Call Reads Everything
 
 ```mermaid
 sequenceDiagram
@@ -58,30 +55,24 @@ sequenceDiagram
     Note over P,D: frees all entries, unlocks
 ```
 
-The timing shows the mechanism. With 800 files in a directory on `RAM:`, the first `ExamineDir()` took 1.8 to 2.9 ms, and all other calls together 0.2 to 0.5 ms `[Live, emulated]`. The file system had delivered the whole directory in the first step. The autodoc says that file systems "generally" do this, but may use several steps when memory is short, and that emulated scans may never do it.
+Timing gives the mechanism away. With 800 files in a directory on `RAM:` of an emulated machine, the first `ExamineDir()` took 1.8 to 2.9 ms, and all other calls together 0.2 to 0.5 ms: the file system had delivered the whole directory in the first step.[^scan] The list you walk through is therefore a snapshot, and others can delete or rename entries before you reach them. It also means that a huge directory costs its memory at once. File systems "generally" work this way, says the autodoc, but they may use several steps when memory is short.
 
-Consequences:
-
-- The list is a snapshot. Entries can be deleted or renamed by others before you reach them.
-- A huge directory costs memory at once, not step by step.
-- On a file system with packets only, DOS emulates the function with `ExAll()` or `ExNext()`. This works without a change in the program. FastFileSystem 53.2 went this way; 62 entries came back complete, but with the reference count 0 `[Live]`. The macro `EXD_IS_EMULATED()` reports it from 54.93 on; 53.158 does not set the bit.
+An old file system that knows only packets needs no change in your program, because DOS emulates the function with `ExAll()` or `ExNext()`. FastFileSystem 53.2 went this way; 62 entries came back complete, but with the reference count 0. The macro `EXD_IS_EMULATED()` reports the emulation from 54.93 on; 53.158 does not set the bit.
 
 ### Ask Only for the Fields You Need
 
-`EX_DataFields` is a mask. A field that was not requested has a harmless-looking default `[Live]`:
+`EX_DataFields` is a mask. A field that you did not request has a harmless-looking default:
 
 | Requested | Not requested, value found |
 |---|---|
 | only `EXF_TYPE` | `Name` is `"?"`, `FileSize` is −1 |
 | only `EXF_NAME` | `Type` is 0xFE: neither `EXD_IS_FILE()` nor `EXD_IS_DIRECTORY()` is true |
 
-`"?"` is a pattern character. A program that passes this name to a delete command by pattern would be in trouble, so test each new mask once.
+`"?"` is a pattern character. Pass this name to a command that deletes by pattern, and you are in trouble, so test each new mask once. Always give the mask, too: the default is the `EXF_ALL` of the V53 SDK, not that of V54.[^mask]
 
-Always give the mask. The default is the `EXF_ALL` of the V53 SDK, not that of V54 `[AutoDoc: dos.doc/ObtainDirContext]`.
+### Is It Faster Than `ExNext()`?
 
-### Is It Faster Than ExNext()?
-
-Not always. Times of the second pass in one run `[Live, emulated]`:
+Not always. These are emulator times, from the second pass in one run:[^exnext]
 
 | Directory | Entries | `ExNext()` loop | `ExamineDir()` loop |
 |---|---|---|---|
@@ -91,11 +82,11 @@ Not always. Times of the second pass in one run `[Live, emulated]`:
 | SFS (SmartFilesystem), `C:` | 170 | 155 µs | 565 µs |
 | SFS, `LIBS:` | 79 | 92 µs | 372 µs |
 
-On SmartFilesystem 1.293 the old call was faster in every run, by a factor of 4 to 19 for `C:`. The reason was not examined. These are emulator times: `ExamineDir()` on `C:` took between 0.6 and 2.9 ms in different runs, so only the order counts. Correct data is the reason for the new functions, not speed.
+On SmartFilesystem 1.293 the old call won every time, by a factor of 4 to 19 for `C:`, for an unknown reason. Use the new functions because their data is correct, not because they are fast.
 
 ## Links
 
-Two kinds exist, and they behave differently at every point `[AutoDoc: dos.doc/MakeLink, ExamineDir]`:
+Two kinds exist, and they behave differently at every point:[^links]
 
 | | Hard link | Soft link |
 |---|---|---|
@@ -109,9 +100,7 @@ Two kinds exist, and they behave differently at every point `[AutoDoc: dos.doc/M
 | `ed->Link` | the name of the target, no path | the stored path |
 | `FileSize` | size of the file; on `RAM:` −1 since ram-handler 54.24 | −1 |
 
-Which file systems support them is listed in the [File System Catalog](filesystem_catalog.md).
-
-A scan of a test directory on `RAM:` `[Live]`, ram-handler 53.172:
+The [File System Catalog](filesystem_catalog.md) says which file systems support them. In a scan of a test directory on `RAM:` (ram-handler 53.172) they look like this:
 
 ```text
 'hard'   Type 00000101  LINK file  size 5   link 'file'
@@ -120,7 +109,7 @@ A scan of a test directory on `RAM:` `[Live]`, ram-handler 53.172:
 'file'   Type 00000001  file       size 5   link ''
 ```
 
-With ram-handler 54.24 (Update 2) the line for `hard` says size −1 `[Live]`. Its code fills in a size only for the plain file type, not for the type of a hard link `[RE]`. A program that adds up sizes must therefore expect −1 for a hard link too. `ExamineObjectTags()` with the name of the link describes the target, with its size `[Live]`; opening the link and calling `GetFileSize()` works too.
+With ram-handler 54.24 (Update 2) the line for `hard` says size −1, because its code fills in a size only for the plain file type.[^hardsize] A program that adds up sizes must therefore expect −1 for a hard link too. To get the real size, call `ExamineObjectTags()` with the name of the link, which describes the target, or open the link and ask `GetFileSize()`.
 
 **Test for a link first.** The type of a soft link does not say what it points to. To find out, examine the target:
 
@@ -135,28 +124,30 @@ else
     IDOS->FreeDosObject(DOS_EXAMINEDATA, target);
 ```
 
-`ExamineObjectTags()` with a name resolves the link. In the test it returned the *target's* name, `file`, for the link `soft` `[Live]`. So the function cannot tell that a name is a link. Three ways do:
+`ExamineObjectTags()` with a name resolves the link so thoroughly that it returned the *target's* name, `file`, for the link `soft`. It cannot tell you that a name is a link. Three other ways can:
 
 1. A scan of the parent directory, as above.
-2. `LockTags(LK_Name, name, LK_ResolveSL, FALSE, TAG_DONE)` (tag from 53.117): fails with `ERROR_IS_SOFT_LINK` (233) if the last part is a soft link `[Live]`.
-3. `EX_RawStringNameInput`, from 54.54 on. In 54.112 and 54.136 it returns the link itself; in 53.158 it fails with 116 `[Live]`.
+2. `LockTags(LK_Name, name, LK_ResolveSL, FALSE, TAG_DONE)` (tag from 53.117), which fails with `ERROR_IS_SOFT_LINK` (233) if the last part is a soft link.
+3. `EX_RawStringNameInput`, from 54.54 on. In 54.112 and 54.136 it returns the link itself; in 53.158 it fails with 116.
 
-`Delete()` and `Rename()` work on the soft link itself, everything else on the target. After `Delete("RAM:d2/soft")` the file `RAM:d2/file` was still there `[Live]`.
+`Delete()` and `Rename()` work on the soft link itself, everything else on the target. After `Delete("RAM:d2/soft")` the file `RAM:d2/file` was still there.
 
 ### Hard Links on RAM:
+
+On Update 2, one line can take the file system down:
 
 ```c fragment
 /* WRONG on FE Update 2: excerpt */
 IDOS->MakeLink("RAM:link", (APTR)lock, LINK_HARD);
 ```
 
-**Why it fails**: ram-handler 54.24 crashes here. For a name directly in the root, DOS passes no directory lock (0), and `FSCreateHardLink()` reads the volume from it without a test: a DSI (data storage interrupt) at address 0x0000000C, module offset 0x4644 `[RE]`. The handler is a [vector port](handlers_and_filesystems.md#way-2-vector-ports), so the crash hits the *calling program*. It dies with the lock of the file system in its hands, and in the test the guest answered no further job until it was restarted `[Live]`, emulated X5000. Versions 53.171 and 53.172 do not have this access `[RE]`.
+**Why it fails**: ram-handler 54.24 crashes here. For a name directly in the root, DOS passes no directory lock (0), and `FSCreateHardLink()` reads the volume from it without a test, which ends in a DSI (data storage interrupt) at address 0x0000000C. The handler is a [vector port](handlers_and_filesystems.md#way-2-vector-ports), so the crash hits the *calling program*. It dies with the lock of the file system in its hands, and in the test the system did no further work until it was restarted. Versions 53.171 and 53.172 do not have this access.[^hardcrash]
 
-**Right**: create hard links in a subdirectory. `RAM:d/link` worked with 54.24 on the emulated X5000 and Pegasos II `[Live]`.
+**Right**: create hard links in a subdirectory. `RAM:d/link` works with 54.24.
 
-### The Limit of 15 Is Not a Safety Net
+### The Limit of 15 Soft Links
 
-The autodoc says that all DOS functions stop after 15 soft links in a path with `ERROR_TOO_MANY_LEVELS`. Observed `[Live]`:
+The autodoc says that all DOS functions stop after 15 soft links in a path with `ERROR_TOO_MANY_LEVELS`. FFS keeps this promise. The RAM disk does not even count correctly:[^limit15]
 
 | File system | Path with many soft links | Counter `LK_SoftLinks` |
 |---|---|---|
@@ -241,7 +232,7 @@ int main(int argc, char **argv)
 }
 ```
 
-Run on the emulated X5000 `[Live]`:
+Two results:[^example]
 
 ```text
 SYS:   894618696 bytes in 31087 files, 1485 directories, 0 links
@@ -250,21 +241,17 @@ RAM:   234357 bytes in 16 files, 3 directories, 1 links
 
 `EX_SetCurrentDir` makes the scanned directory current, and `ReleaseDirContext()` restores the old one. That is why `scan(ed->Name)` works. It is also why the contexts must be released in reverse order, and by the same process that obtained them.
 
-`ExamineDir(NULL)` is safe and leaves `IoErr()` alone. A failed `ObtainDirContextTags()` can therefore run into the loop and be handled at its end `[AutoDoc: dos.doc/ExamineDir]`.
-
-### Files Instead of a Directory
-
-The autodoc of `ObtainDirContext()` demands a directory. For a file on `RAM:` the function still succeeded, and the first `ExamineDir()` failed with `ERROR_OBJECT_WRONG_TYPE` (212) `[Live]`. The example handles both.
+`ExamineDir(NULL)` is safe and leaves `IoErr()` alone, so a failed `ObtainDirContextTags()` can run into the loop and be handled at its end. The function demands a directory, but do not rely on it to refuse a file. For a file on `RAM:` it succeeded, and only the first `ExamineDir()` failed, with `ERROR_OBJECT_WRONG_TYPE` (212). The example handles both.
 
 ### Filtering, Keeping, Sorting
 
-- `EX_MatchString` takes a pattern prepared by `ParsePatternNoCase()`. DOS then returns only matching entries; it still reads all.
-- `EX_ResetContext` starts the same context again and keeps all options that you do not change, except `EX_SetCurrentDir`: give it again with each new source, otherwise the old current directory is restored and relative names fail `[AutoDoc: dos.doc/ObtainDirContext]`.
-- An entry may be taken out of the internal list with `IExec->Remove()` and put into your own list. Then DOS does not reuse it, and you can sort the entries or change the directory at leisure. The memory still belongs to the context.
+`EX_MatchString` takes a pattern prepared by `ParsePatternNoCase()`. DOS then returns only matching entries, though it still reads all.
 
-Without `Remove()` an entry may be reused by the next call `[AutoDoc: dos.doc/ExamineDir]`.
+`EX_ResetContext` starts the same context again and keeps all options that you do not change, with one exception. Give `EX_SetCurrentDir` again with each new source, otherwise the old current directory is restored and relative names fail.
 
-**Changing the directory during the scan.** Deleting each of 800 files as soon as it was returned worked on `RAM:` `[Live]`. The autodoc calls it unwise, because it depends on the snapshot. Collect first, then change.
+An entry may be reused by the next call. To keep it, take it out of the internal list with `IExec->Remove()` and put it into your own; then you can sort the entries or change the directory at leisure. The memory still belongs to the context.[^keep]
+
+Deleting each of 800 files as soon as it was returned worked on `RAM:`, but only thanks to the snapshot, and the autodoc calls it unwise. Collect first, then change.
 
 ## Paths
 
@@ -277,22 +264,15 @@ Without `Remove()` an entry may be reused by the next call `[AutoDoc: dos.doc/Ex
 | name of an assign | all its directories | `GetDeviceProcFlags()` in a loop |
 | path | parent directory and last name | `ResolvePath()`, from 53.137, rarely needed |
 
-`[AutoDoc: dos.doc]`
-
-For the same lock the two families returned `System_Rec:C` and `ADH0:C` `[Live]`. Volume names can occur twice, device names cannot.
+The first two rows look alike and are not. For the same lock the two families returned `System_Rec:C` and `ADH0:C`. Volume names can occur twice, device names cannot.[^paths]
 
 ### Multi-Assigns Hide Entries
 
-`LIBS:` of the test system consists of two directories, `ADH0:Libs` and `ADH0:MUI/Libs` `[Live]`. Functions treat this differently:
+On an installation with MUI, `LIBS:` can consist of two directories, `ADH0:Libs` and `ADH0:MUI/Libs`. `Open("LIBS:x")` and `Lock("LIBS:x")` look into both, in order, so a program finds `muimaster.library` in the second. But `Lock("LIBS:")`, or a scan of `"LIBS:"`, sees **only the first**: 79 entries, all from `ADH0:Libs`. `Rename()` and `MakeLink()` use only the first as well.
 
-| Call | Looks into |
-|---|---|
-| `Open("LIBS:x")`, `Lock("LIBS:x")` | both, in order: `muimaster.library` was found in the second |
-| `Lock("LIBS:")`, scan of `"LIBS:"` | **only the first**: 79 entries, all from `ADH0:Libs` |
-| `MatchFirst("LIBS:mui#?")` | only the first: nothing found. With `ADO_Flags, APF_MultiAssigns` for `AllocDosObjectTags()` all parts, three matches |
-| `Rename()`, `MakeLink()` | only the first `[AutoDoc: dos.doc/MakeLink]` |
+`MatchFirst("LIBS:mui#?")` finds nothing either, unless you pass `ADO_Flags, APF_MultiAssigns` to `AllocDosObjectTags()`; then it searches all parts, and three matches appear.[^multi]
 
-A program that lists plug-ins in an assign must walk through all parts. This program prints them. It links with `-lauto`.
+A program that lists plug-ins in an assign must walk through all parts. This one prints them. It links with `-lauto`.
 
 ```c
 #include <dos/dos.h>
@@ -325,13 +305,11 @@ int main(int argc, char **argv)
 
 ## Notification
 
-`StartNotify()` tells a program that a file or directory has changed, without polling. The request names a path, and the path does not have to exist yet. A request for `RAM:nodir/sub/f` was accepted before any of the three existed, and it fired when the file was created `[Live]`.
+`StartNotify()` tells a program that a file or directory has changed, without polling. The request names a path, and the path does not have to exist yet. A request for `RAM:nodir/sub/f` was accepted before any of the three existed, and it fired when the file was created.
 
-What is new since 3.x: from 52.33 on, dos.library has a notification service of its own, the process `dos_filedir_notify`. It takes over when a file system refuses a request `[AutoDoc: dos.doc/StartNotify]`. On the test system this was the normal case. The flag `NRF_DOS_NOTIFY_ONLY`, which DOS sets if it handles the request itself, was set for `RAM:`, `ENV:` and SFS, with 54.112 for NGFS too; only FFS served requests itself `[Live]`.
+On 3.x this was the job of each file system. From 52.33 on, dos.library has a notification service of its own, the process `dos_filedir_notify`, which takes over when a file system refuses a request. This has become the normal case: `RAM:`, `ENV:` and SFS leave the work to DOS, with 54.112 NGFS too, and only FFS served requests itself. The flag `NRF_DOS_NOTIFY_ONLY` in the request tells you who does it.[^notify]
 
-This service sees changes that go through dos.library on this machine `[AutoDoc: "local file and directory notification"]`. A change by another computer on a network volume, or by a program that writes to the block device, is invisible to it `[Inferred]`.
-
-The way of a change through this service `[RE]` `[Live]`; a file system that serves requests itself, like FFS, does not take part in it:
+The service sees changes that go through dos.library on this machine. A change by another computer on a network volume, or by a program that writes to the block device, must stay invisible to it; that is our conclusion from the way it works:
 
 ```mermaid
 sequenceDiagram
@@ -357,9 +335,9 @@ sequenceDiagram
     end
 ```
 
-### What Triggers It
+### What Triggers a Notification
 
-Measured on `RAM:`, for a request on the file and one on its directory; the result was the same for both `[Live]`:
+The same events trigger a request on the file and one on its directory:[^trigger]
 
 | Event | Signal |
 |---|---|
@@ -370,7 +348,7 @@ Measured on `RAM:`, for a request on the file and one on its directory; the resu
 | rename away, rename back, delete | yes |
 | change in a subdirectory | no |
 
-So a long download is reported once, at its end. The delay between `Close()` and the signal was mostly 0.25 to 0.3 ms, to the call of a hook 0.15 to 0.25 ms `[Live, emulated]`.
+So a long download is reported once, at its end. The report itself is quick: the signal mostly came 0.25 to 0.3 ms after `Close()`, the call of a hook after 0.15 to 0.25 ms, in the emulator.
 
 ### Which Method
 
@@ -380,7 +358,7 @@ So a long download is reported once, at its end. The delay between `Close()` and
 | `NRF_SEND_MESSAGE` | several requests at one port | reply to each message that you took from the port, before `EndNotify()`; that call replies to those still queued |
 | `NRF_CALL_HOOK` | to learn name and kind of the change | runs in the process `dos_filedir_notify`, not in yours |
 
-With a hook on a directory the calls were, in order `[Live]`:
+Only the hook tells you what happened, and it has its own idea of it. With a hook on a directory the calls were, in order:
 
 ```text
 new file:       action 0 (add)     'new'
@@ -458,7 +436,7 @@ int main(int argc, char **argv)
 }
 ```
 
-Links with `-lauto`. Run with a script that created, extended and deleted the file `[Live]`:
+It links with `-lauto`. With a script that creates, extends and deletes the file, it prints:
 
 ```text
 watching RAM:T/watched (dos.library)
@@ -467,7 +445,7 @@ RAM:T/watched: 12 bytes
 RAM:T/watched: gone, error 205
 ```
 
-For variables in `ENV:` use `NotifyVar()`. Its hook runs in the process that changes the variable. It reacted to `SetVar()`, `DeleteVar()` and the command `SetEnv`, but **not** to `Echo >ENV:name` `[Live]`: that is a file operation and bypasses the variable functions.
+For variables in `ENV:` use `NotifyVar()`. Its hook runs in the process that changes the variable. It reacts to `SetVar()`, `DeleteVar()` and the command `SetEnv`, but **not** to `Echo >ENV:name`, which is a file operation and bypasses the variable functions.[^notifyvar]
 
 ## When to Use What
 
@@ -480,7 +458,7 @@ For variables in `ENV:` use `NotifyVar()`. Its hook runs in the process that cha
 | pattern given by the user, over several levels | `MatchFirst()`, `MatchNext()` |
 | react to a change | `StartNotify()`, then examine again |
 
-`MatchFirst()` still fills the old `FileInfoBlock` before 54.70: `ap_ExData` was `NULL` in 53.158, and set in 54.112 and 54.136 `[Live]`. Use the macros `AP_GET_NAME()` and `AP_GET_SIZE()`; with old versions their limits remain those of 3.x.
+`MatchFirst()` still fills the old `FileInfoBlock` before 54.70: `ap_ExData` is `NULL` in 53.158, and set in 54.112 and 54.136. Use the macros `AP_GET_NAME()` and `AP_GET_SIZE()`; with old versions their limits remain those of 3.x.
 
 ## Pitfalls
 
@@ -509,7 +487,7 @@ SaveCompleteList();
 
 **Wrong**: `if (ed->Protection & EXDF_OTR_READ)` and `if (ed->Protection & EXDF_NO_READ)` read the same way.
 
-**Why it fails**: the four bits for the owner are inverted, 1 means "forbidden", while the bits for group and others are 1 for "allowed". The V54 header renames the first group to `EXDF_NO_READ`, `EXDF_NO_WRITE`, `EXDF_NO_EXECUTE`, `EXDF_NO_DELETE` for this reason `[SDK: dos/dos.h, dos/obsolete.h]`.
+**Why it fails**: the four bits for the owner are inverted, 1 means "forbidden", while the bits for group and others are 1 for "allowed". The V54 header renames the first group to `EXDF_NO_READ`, `EXDF_NO_WRITE`, `EXDF_NO_EXECUTE`, `EXDF_NO_DELETE` for this reason.
 
 **Right**: 0 is the default and means "everything allowed" to the owner.
 
@@ -529,23 +507,18 @@ SaveCompleteList();
 
 ## What 3.x and Linux Programmers Get Wrong
 
-- **3.x**: no alignment of `FileInfoBlock`, no `Lock()` before a scan, and no copying of the structure for a recursion. Old habits here only add code.
-- **3.x**: sizes of directories and soft links are −1, not 0. Adding up `FileSize` without a test gives a wrong sum.
-- **Linux**: there are no entries `.` and `..`. `stat()` corresponds to `ExamineObjectTags()`; there is no exact `lstat()` before 54.54.
-- **Linux**: names are case-insensitive on all tested file systems. `Rename("bar", "BaR")` is legal and useful.
-- **Linux**: notification is per path, as with `inotify`, but it has no queue with the signal method, and it does not descend into subdirectories.
+Old 3.x habits mostly add code that is no longer needed: aligning a `FileInfoBlock`, calling `Lock()` before a scan, copying the structure for a recursion. One thing does need care. The size of a directory or soft link is −1, not 0, so adding up `FileSize` without a test gives a wrong sum.
+
+A Linux programmer will miss the entries `.` and `..`, which do not exist here. `stat()` corresponds to `ExamineObjectTags()`; there is no exact `lstat()` before 54.54. Names are case-insensitive on all file systems we tested, and `Rename("bar", "BaR")` is legal and useful. Notification is per path, as with `inotify`, but with the signal method it has no queue, and it does not descend into subdirectories.
 
 ## What Is Not Known
 
-- Why `ExNext()` is faster on SmartFilesystem, and whether this holds on real hardware.
-- How network file systems for OS 4 answer a notification request; none was available.
-- Behavior of a directory with more entries than fit into memory.
+Why `ExNext()` is faster on SmartFilesystem, and whether this holds on real hardware. How a particular network file system for OS 4 answers a notification request: the autodoc says that most of them do not support notification, and none was available for a test. How a directory behaves that has more entries than fit into memory.
 
 ## References
 
 - SDK 54.25: `dos/dos.h`, `dos/notify.h`, `dos/dostags.h`, `dos/dosextens.h`, `dos/anchorpath.h`, `dos/obsolete.h`
 - AutoDocs: `dos.doc` (`ObtainDirContext`, `ExamineDir`, `ExamineObject`, `MakeLink`, `LockTagList`, `ResolvePath`, `GetDeviceProcFlags`, `StartNotify`, `NotifyVar`, `MatchFirst`)
-- Guest runs: scans, links, notification on `RAM:`, `ENV:`, SFS and an FFS floppy image; all examples `[Live]`
 
 ## See Also
 
@@ -553,3 +526,20 @@ SaveCompleteList();
 - [Handlers and File Systems](handlers_and_filesystems.md)
 - [File System Catalog](filesystem_catalog.md)
 - [AmigaOS 4 for 3.x Programmers](../00_overview/os4_for_3x_programmers.md)
+
+[^loop]: Tried with ram-handler 53.172 and 54.24. All observations in this article come from the emulated AmigaOne X5000 with dos.library 53.158; where 54.112 or 54.24 is named, that version was run too, on the emulated X5000 and in part on the emulated Pegasos II.
+[^structure]: `dos/dos.h`; the old limits from `dos.obsolete.doc/OBSOLETEExamine`.
+[^scan]: Times measured on the emulated X5000. The behavior of file systems is described in `dos.doc/ExamineDir`, which adds that emulated scans may never deliver everything in one step.
+[^mask]: Defaults observed on the running system; the default mask from `dos.doc/ObtainDirContext`.
+[^exnext]: Emulated X5000, dos.library 53.158. `ExamineDir()` on `C:` took between 0.6 and 2.9 ms in different runs, so only the order counts.
+[^links]: `dos.doc/MakeLink` and `ExamineDir`; the entries for `FileSize` and the scan below were observed on the running system.
+[^hardsize]: Seen on the running system and in the disassembly of ram-handler 54.24. The three ways to detect a link, and the results of `Delete()`, were tried as well.
+[^hardcrash]: Disassembly of ram-handler 53.171, 53.172 and 54.24 (module offset 0x4644). The crash was observed on the emulated X5000; the right way was run on the emulated X5000 and Pegasos II.
+[^limit15]: `dos.doc` for the promise; the table is measured with the versions named in it.
+[^example]: Run on the emulated X5000.
+[^keep]: This section: `dos.doc/ObtainDirContext` and `ExamineDir`; deleting during the scan was tried.
+[^paths]: Functions from `dos.doc`; the two names were returned by the running system.
+[^multi]: Observed on the running system, whose `LIBS:` has these two parts. `Rename()` and `MakeLink()`: `dos.doc/MakeLink`.
+[^notify]: `dos.doc/StartNotify`, which calls the service "local file and directory notification". Who serves which file system was read from the flag on running systems. The diagram follows the disassembly of dos.library; a file system that serves requests itself, like FFS, does not take part in it.
+[^trigger]: Measured on `RAM:` with the signal and the hook method.
+[^notifyvar]: The process that runs the hook: `dos.doc/NotifyVar`. The four ways to change a variable were tried.

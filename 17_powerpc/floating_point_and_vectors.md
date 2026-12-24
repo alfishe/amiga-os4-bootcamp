@@ -1,23 +1,22 @@
 [← Home](../README.md) · [PowerPC](README.md)
 
-# Floating Point and Vectors — FPU, AltiVec, SPE, and the Choice at Run Time
+# Floating Point and Vectors — FPU, AltiVec and SPE on Every Machine
 
-> **Type**: concept
-> **Applies to**: AmigaOS 4.1 FE on all PowerPC models; measured with exec 54.30 on the emulated AmigaOne X5000, GCC 11.5.0; start of a task and AltiVec also on the emulated Pegasos II (G4) and Sam460ex with 54.30 and a Classic system with 53.70; other kernels examined as files
+<!-- type: concept -->
 
-## Overview
+> **Applies to**: AmigaOS 4.1 FE on all PowerPC models; compiler output is from GCC 11.5.0
 
-A program switches the rounding mode to "toward zero" and starts a new process. The new process, which never asked for anything, also rounds toward zero. In 22 of 40 trials the child found the rounding mode of its parent, and in the same number of trials the parent's private value in `f14` `[Live]` (X5000; the Pegasos II and the Sam460ex behave the same). The kernel does not initialize the floating-point registers of a new task: it only switches the unit on when the task uses it first, and whatever the last user left is still there.
+A program switches the rounding mode to "toward zero" and starts a new process. The new process, which never asked for anything, may now round toward zero as well. In our test this happened to 22 of 40 children, and as many found their parent's private value in register `f14`. The kernel does not initialize the floating-point registers of a new task. It only switches the unit on when the task uses it first, and whatever the last user left is still there.[^child]
 
-Floating point on OS 4 is full of such borders between processor, kernel and compiler. The same C expression uses one rounding less than on another CPU, because GCC fuses two operations. A vector register is lost at the next interrupt, because a bit in `VRSAVE` was not set. And one supported machine, the A1222, has no floating-point registers at all.
+Surprises of this kind come from the kernel, the compiler and the processor alike. GCC fuses a multiplication and an addition into one instruction, and a C expression gives another result than on a CPU without it. A vector register can lose its value at a task switch, because a bit in the register `VRSAVE` was not set. And one supported machine, the A1222, has no floating-point registers at all.
 
-This article explains the three kinds of arithmetic hardware, what the kernel does with their registers, and how to write code that gives the same result everywhere or uses the fast path where it exists. The survey of machines is in [PowerPC for AmigaOS 4](../01_hardware/powerpc_for_os4.md), argument passing in [PowerPC ABI](../04_executables/ppc_abi.md).
-
-**Bit numbers** count from the most significant bit, 0 to 31. EREF 2.0 writes the bits of the status register as 32 to 63.
+The survey of machines is in [PowerPC for AmigaOS 4](../01_hardware/powerpc_for_os4.md), argument passing in [PowerPC ABI](../04_executables/ppc_abi.md). Bit numbers count from the most significant bit, 0 to 31; EREF 2.0 writes the bits of the status register as 32 to 63.
 
 ---
 
 ## Who Has What
+
+The three newest native machines divide here: the X1000 has vectors, the X5000 has none, and the A1222 has something different from both.[^machines]
 
 | Machine | CPU family | Scalar floating point | Vector unit |
 |---|---|---|---|
@@ -29,19 +28,15 @@ This article explains the three kinds of arithmetic hardware, what the kernel do
 | A1222 | e500v2 | **no FPU**; SPE calculates in the general registers | SPE: two `float` per register |
 | Classic with BlizzardPPC, CyberStormPPC | 603e, 604e | FPU | none |
 
-Machines, families and sources: [Hardware Platforms](../00_overview/hardware_platforms.md) `[Web]`; missing units of the e5500: `[Manual]` (e5500 Core Reference Manual Rev. 4, Table 3-1). The three newest native machines divide here: the X1000 has vectors, the X5000 has none, and the A1222 has something different from both. What an operation costs on each core is in [Cores Compared](cores_compared.md).
+What an operation costs on each core is in [Cores Compared](cores_compared.md).
 
 ### What a Program Can Ask
 
-| Question | Answer |
-|---|---|
-| Is there AltiVec? | `GCIT_VectorUnit` = `VECTORTYPE_ALTIVEC` |
-| Is there a normal FPU? | no tag for it; `GCIT_Family` = `CPUFAMILY_E500` should mean no `[Inferred]`: it is the family of the A1222, the X5000 has `CPUFAMILY_E5500` |
-| Which optional FPU instructions? | no tag; leave them out |
+For AltiVec there is a proper question, `GCIT_VectorUnit` = `VECTORTYPE_ALTIVEC`. Ask for the unit and never for the family 74xx, because the X1000 is of another family; its kernel appears to report the unit too.
 
-On the emulated X5000 `GCIT_VectorUnit` is 0 and `GCIT_Extensions` empty `[Live]`. The kernels of FE Update 2 for the other machines contain the other answers `[RE]`: the kernel for the X1000 stores the value 1 beside the string `altivec` in its CPU description (0x0100C63C), and those for the AmigaOne and the Pegasos II have the string `performancemonitor altivec` for the G4 types. So the tag probably reports AltiVec on the PA6T too `[Inferred]`: a program should ask for the unit and never for the family 74xx.
+There is no tag for a normal FPU. `GCIT_Family` = `CPUFAMILY_E500` should mean that there is none: it is the family of the A1222, while the X5000 has `CPUFAMILY_E5500`. For optional FPU instructions there is no tag either, so leave them out.
 
-Four emulated systems gave these answers `[Live]`:
+These are the answers of four systems:[^ask]
 
 | Machine, exec | Model string | `GCIT_VectorUnit` | `GCIT_Extensions` |
 |---|---|---|---|
@@ -56,16 +51,16 @@ Four emulated systems gave these answers `[Live]`:
 
 ### One Register Format
 
-Each of the 32 registers `f0` to `f31` holds a 64-bit `double`, always. `lfs` expands a `float` on loading, `stfs` shortens it on storing `[Manual]` (EREF 2.0, §3.4.3.5.1). Precision is a property of the *instruction*:
+Each of the 32 registers `f0` to `f31` holds a 64-bit `double`, always. `lfs` expands a `float` on loading, `stfs` shortens it on storing. Precision is a property of the *instruction*:[^format]
 
 | Instruction | 2^24 + 1 | Rounding |
 |---|---|---|
 | `fadd` | 16777217 | to 53 bits |
 | `fadds` | 16777216 | to 24 bits, once |
 
-`[Live]`. `fadds` rounds the exact result directly to `float`; it is not an `fadd` with a second rounding. GCC selects it when all operands are `float`. A constant without `f` changes that: `a * 1.1` for a `float a` becomes `fmul` and `frsp`, `a * 1.1f` becomes one `fmuls` `[RE]`.
+`fadds` rounds the exact result directly to `float`; it is not an `fadd` with a second rounding. GCC selects it when all operands are `float`. A constant without `f` changes that: `a * 1.1` for a `float a` becomes `fmul` and `frsp`, `a * 1.1f` becomes one `fmuls`.
 
-**No move between the register files.** The classic FPU has no instruction that copies a general register to an `f` register, so conversions go through memory `[RE]`:
+The classic FPU has no instruction that copies a general register to an `f` register, so conversions between integer and floating point go through memory:
 
 | C | Generated code |
 |---|---|
@@ -73,11 +68,11 @@ Each of the 32 registers `f0` to `f31` holds a 64-bit `double`, always. `lfs` ex
 | `(double)i` | build the bit pattern 0x43300000_xxxxxxxx on the stack, `lfd`, `fsub` of a constant |
 | `(unsigned)d` | a compare with 2^31 and two paths |
 
-Store and load follow each other on the same address. In an inner loop such a conversion can cost more than the calculation `[Inferred]`; keep the counter in the type you calculate with.
+Store and load follow each other on the same address. In an inner loop such a conversion probably costs more than the calculation; keep the counter in the type you calculate with.
 
 ### FPSCR
 
-The *Floating-Point Status and Control Register* has three groups `[Manual]` (EREF 2.0, Table 3-5):
+Rounding, flags and exceptions are controlled by one register, the *Floating-Point Status and Control Register*:[^fpscr]
 
 ```text
 bit  0   1   2   3   4   5   6   7 ... 12   13  14  15 ... 19   21..23   24  25  26  27  28   29   30 31
@@ -89,11 +84,11 @@ bit  0   1   2   3   4   5   6   7 ... 12   13  14  15 ... 19   21..23   24  25 
      inexact XX
 ```
 
-`mffs f0` reads it into an `f` register, `mtfsf 0xff,f0` writes it. Each FPSCR instruction waits for all floating-point instructions before it and holds back those behind it `[Manual]` (e5500 Core Reference Manual Rev. 4, §3.4.4.1.5). Changing the mode for a single operation is therefore expensive.
+`mffs f0` reads it into an `f` register, `mtfsf 0xff,f0` writes it. Each FPSCR instruction waits for all floating-point instructions before it and holds back those behind it. Changing the mode for a single operation is therefore expensive.
 
 ### Rounding
 
-Measured by setting `RN` directly in front of the instruction `[Live]`:
+With `RN` set directly in front of the instruction, the last four hexadecimal digits of 1/3, which is 0x3FD55555_55555555 (with the sign bit for −1/3), come out like this:[^rounding]
 
 | RN | Mode | 1/3 | −1/3 | `fctiw` of 2.5 | 1 − 1 |
 |---|---|---|---|---|---|
@@ -102,11 +97,7 @@ Measured by setting `RN` directly in front of the instruction `[Live]`:
 | 2 | toward +∞ | ...55**56** | ...5555 | 3 | +0 |
 | 3 | toward −∞ | ...5555 | ...55**56** | 2 | **−0** |
 
-The table shows the last four hexadecimal digits of 0x3FD55555_55555555 (with sign bit for −1/3).
-
-- The mode acts on every arithmetic instruction, also inside library functions that expect mode 0.
-- `(int)d` uses `fctiwz`, the variant with "z", and always cuts. `rint()` follows the mode.
-- newlib has no `fenv.h`; the headers of clib2 and clib4 do `[RE]` (tool chain files). With newlib you need inline assembly, as in the [example](#example-rounding-mode-and-run-time-choice).
+The mode acts on every arithmetic instruction, also inside library functions that expect mode 0. `(int)d` is safe from it: it uses `fctiwz`, the variant with "z", and always cuts. `rint()` follows the mode. newlib has no `fenv.h`, though clib2 and clib4 do, so with newlib you need inline assembly, as in the [example](#example-rounding-mode-and-run-time-choice).
 
 ### NaN, Infinity, and What an Integer Becomes
 
@@ -122,31 +113,29 @@ The table shows the last four hexadecimal digits of 0x3FD55555_55555555 (with si
 | `fcmpu` with NaN | "unordered": LT, GT and EQ are all 0 | none |
 | `fsel` with NaN in the test | the *second* alternative | none |
 
-All rows `[Live]`, and in agreement with EREF 2.0, §3.4.3.2, §4.6.1.7.1 and the description of `fsel` `[Manual]`.
-
-Three practical points. A NaN keeps the bits of the operand that brought it in, so a self-made payload can mark its origin through a chain of additions. Converting a number that is too large saturates; the C standard calls the result undefined, so test the range first and do not rely on it. And `a > b ? a : b` returns `b` if one of them is a NaN: GCC compiles it to `fcmpu` and one branch `[RE]`, so the result depends on the order of the operands.
+A NaN keeps the bits of the operand that brought it in, so a self-made payload can mark its origin through a chain of additions. Converting a number that is too large saturates; the C standard calls the result undefined, so test the range first and do not rely on it. And `a > b ? a : b` returns `b` if one of them is a NaN: GCC compiles it to `fcmpu` and one branch, so the result depends on the order of the operands.[^nan]
 
 ### Exceptions Do Not Interrupt You
 
-Whether an enabled exception (`VE`, `ZE`, ...) becomes a trap depends on two bits in the machine state register, `FE0` and `FE1`. In a task both were 0: the register read 0x0002F030 `[Live]`. This is the "ignore exceptions mode" `[Manual]` (EREF 2.0, Table 4-25), and a program cannot change these bits in user mode. Consequences:
+A division by zero never stops a program. It gives infinity, and the flag `ZX` stays set until you clear it. Whether an enabled exception (`VE`, `ZE`, ...) becomes a trap depends on two bits in the machine state register, `FE0` and `FE1`. In a task both are 0, the "ignore exceptions mode", and a program cannot change these bits in user mode.[^noexc]
 
-- A division by zero never stops a program. It gives infinity, and the flag `ZX` stays set until you clear it.
-- To check a calculation, clear the flags before it and read them **once** after it. That is much cheaper than testing each operand.
-- Do not set the enable bits. They bring no trap, but the architecture then leaves the target register of an invalid operation or a division by zero *unchanged* `[Manual]` (EREF 2.0, §4.6.1.7): the program goes on with an old value. With `OE` an overflow delivers a number with a shifted exponent instead of ∞ (§4.6.1.7.3). The emulator does not reproduce this; with `VE` set it still delivered the NaN `[Live]`.
+You can use this. To check a calculation, clear the flags before it and read them **once** after it, which is much cheaper than testing each operand.
+
+Do not set the enable bits, though. They bring no trap, but the architecture then leaves the target register of an invalid operation or a division by zero *unchanged*: the program goes on with an old value. With `OE` an overflow delivers a number with a shifted exponent instead of ∞. The emulator does not reproduce this; with `VE` set it still delivered the NaN.
 
 A [trap handler](../03_exec/interrupts_and_exceptions.md#traps) for floating-point errors is not called under these conditions. Code in supervisor mode, or a trap handler that changes the saved MSR, can set `FE0` and `FE1`; see [Exceptions and Privilege](exceptions_and_privilege.md).
 
 ### Denormalized Numbers
 
-Numbers below 2^−1022 lose precision step by step instead of becoming 0. 1e-160 · 1e-160 gave the denormalized 9.99989e-321 with the flags `UX` and `XX` `[Live]`. The bit `NI` makes the e5500 replace denormalized operands and results by 0 `[Manual]` (e5500 Core Reference Manual Rev. 4, §3.4.4.1). The emulator ignored the bit `[Live]`, so code that depends on it cannot be tested there. The effect of `NI` differs between implementations `[Manual]` (EREF 2.0, Table 3-5): leave it 0 unless a measurement on the board shows a reason.
+Numbers below 2^−1022 lose precision step by step instead of becoming 0. 1e-160 · 1e-160 gives the denormalized 9.99989e-321 with the flags `UX` and `XX`. The bit `NI` makes the e5500 replace denormalized operands and results by 0. Its effect differs between implementations, and the emulator ignores it, so code that depends on it cannot be tested there. Leave it 0 unless a measurement on the board shows a reason.[^ni]
 
 ---
 
 ## Fused Operations
 
-`fmadd f1,f2,f3,f4` calculates f2 · f3 + f4 with **one** rounding at the end. All 106 bits of the product enter the addition `[Manual]` (e5500 Core Reference Manual Rev. 4, §3.4.4.1.2). The family has eight members: `fmadd`, `fmsub`, `fnmadd`, `fnmsub` and the `s` forms.
+`fmadd f1,f2,f3,f4` calculates f2 · f3 + f4 with **one** rounding at the end. All 106 bits of the product enter the addition. The family has eight members: `fmadd`, `fmsub`, `fnmadd`, `fnmsub` and the `s` forms.
 
-GCC uses them without being asked, from `-O2` on and with `-Os`; with `-O1` it does not `[RE]`:
+GCC uses them without being asked, from `-O2` on and with `-Os`; with `-O1` it does not:
 
 ```c
 double cross(double a, double b, double c, double d)
@@ -160,29 +149,27 @@ fmul    f3,f3,f4        # c*d, rounded
 fmsub   f1,f1,f2,f3     # a*b exact, minus the rounded c*d
 ```
 
-With a = d = 1.1 and b = c = 3.3 the mathematical result is 0. Compiled with `-O2`, the function returned 2.04e-16. With both products rounded first the result is 0 `[Live]`. Neither compiler nor CPU is wrong: the fused form is more exact, and shows the rounding error of the other product. But:
+With a = d = 1.1 and b = c = 3.3 the mathematical result is 0. Compiled with `-O2`, the function returned 2.04e-16. With both products rounded first the result is 0. Neither compiler nor CPU is wrong: the fused form is more exact, and shows the rounding error of the other product.[^fused]
 
-- `if (a*b - c*d == 0)` fails, and so can `sqrt(x*x - y*y)` for `x == y`: the argument may be a tiny negative number, and `sqrt()` of it is NaN.
-- Results differ from the 68k, from x86 without FMA, and between `-O1` and `-O2` of the same compiler.
-- A checksum over floating-point results is not portable.
+But `if (a*b - c*d == 0)` fails, and so can `sqrt(x*x - y*y)` for `x == y`: the argument may be a tiny negative number, and `sqrt()` of it is NaN. Results differ from the 68k, from x86 without FMA, and between `-O1` and `-O2` of the same compiler. A checksum over floating-point results is not portable.
 
-| Option of GCC 11.5.0, with `-O2` | `a*b - c*d` `[RE]` |
+| Option of GCC 11.5.0, with `-O2` | `a*b - c*d` |
 |---|---|
 | default (`-std=gnu..`) | fused |
 | `-ffp-contract=off` | separate |
 | `-std=c99` and other strict standards | separate |
 
-Use `-ffp-contract=off` for the files where reproducible results matter, and leave the default, which fuses, for all others. Where you *want* the exact product, call `fma()` of newlib, which is really fused: `fma(x, x, -(x*x))` gave −8.3e-19 for x = 0.1, the rounding error of the product `[Live]`.
+Use `-ffp-contract=off` for the files where reproducible results matter, and leave the default, which fuses, for all others. Where you *want* the exact product, call `fma()` of newlib, which is really fused: `fma(x, x, -(x*x))` gave −8.3e-19 for x = 0.1, the rounding error of the product.
 
 ### Instructions That Are Missing
 
-The e5500 has no `fsqrt`, `fre`, `frsqrtes`, `fcpsgn`, `frim`, `frin`, `frip`, `friz`, and no conversion to unsigned integers `[Manual]` (Table 3-1). It has `fsel`, and the estimates `fres` and `frsqrte`. GCC knows this and calls the library: `sqrt()` and `floor()` were function calls for every tested `-mcpu`, also with `-ffast-math` `[RE]`. The estimates have an accuracy that depends on the core; refine them with Newton steps, and never store the raw value in a file or compare it between machines.
+The e5500 has no `fsqrt`, `fre`, `frsqrtes`, `fcpsgn`, `frim`, `frin`, `frip`, `friz`, and no conversion to unsigned integers. It has `fsel`, and the estimates `fres` and `frsqrte`. GCC knows this and calls the library: `sqrt()` and `floor()` were function calls for every tested `-mcpu`, also with `-ffast-math`. The estimates have an accuracy that depends on the core; refine them with Newton steps, and never store the raw value in a file or compare it between machines.
 
 ---
 
 ## The Kernel and the FPU Registers
 
-The registers `f0` to `f31` and FPSCR are 264 bytes. The kernel saves them only for tasks that use them:
+The registers `f0` to `f31` and FPSCR are 264 bytes. The kernel saves them only for tasks that use them:[^lazy]
 
 ```mermaid
 sequenceDiagram
@@ -198,12 +185,9 @@ sequenceDiagram
     Note over T,K: from now on every switch saves and restores f0-f31 and FPSCR
 ```
 
-The vectors are described in [Exceptions and Privilege](exceptions_and_privilege.md#fpu-and-altivec-off-until-used). Evidence for the behavior: a fresh process had the machine state 0x0002D030 (FP = 0, no `ECF_FPU` in `Context->Flags`), and 0x0002F030 after its first floating-point instruction `[Live]`. The handler in the stock kernel 54.30 for the X5000 is 0x01005058 to 0x0100506C: it sets bit 0x2000 in `SRR1` and returns `[RE]`. The save code tests the same bit and jumps over the 32 stores if it is 0 (0x010051A8) `[RE]`.
+The vector is described in [Exceptions and Privilege](exceptions_and_privilege.md#fpu-and-altivec-off-until-used). Once a task uses the FPU, its mode is private. A parent in mode 2 and a child in mode 1 ran side by side for 20 ticks, and each found its own mode at every check.
 
-What follows:
-
-- **The mode is private to a task**, once the task uses the FPU. A parent in mode 2 and a child in mode 1 ran side by side for 20 ticks, and each found its own mode at every check `[Live]`.
-- **The start value is not defined.** The test in the overview, 40 new processes for each mode:
+What the kernel leaves open is the start. The numbers for the test from the opening, 40 new processes for each mode:
 
 | Mode set by the parent | Child saw the parent's `f14` | Child rounded in that mode |
 |---|---|---|
@@ -211,33 +195,27 @@ What follows:
 | 2 | 23 of 40 | 23 |
 | 3 | 26 of 40 | 26 |
 
-In the other cases another task had probably used the FPU in between `[Inferred]`. The numbers depend on the load of the system: a second run gave 26, 31 and 27 of 40. The code of the handler is the same, apart from the return instruction `rfid` of the X1000, in the kernels of FE Update 2 and FE Update 3 (54.57) for the X5000, X1000, AmigaOne, Pegasos II, Sam440 and Sam460, and in their 53.89 kernels, stock and debug `[RE]`. The same test with 54.30 on two of the other machines gave the parent's `f14` in 18 to 24 of 40 children on the Pegasos II and in 17 to 21 of 40 on the Sam460ex, and the mode with it `[Live]`.
+In the other cases another task had probably used the FPU in between, so the numbers depend on the load of the system. On the Pegasos II and Sam460ex the picture is the same, with 17 to 24 of 40 children, and the code of the handler does the same in all the kernels for the X5000, X1000, AmigaOne, Pegasos II, Sam440 and Sam460.[^inherit]
 
-**Classic is different, and no better.** There a new task has the FPU from the first instruction: its machine state is 0x0000F070 `[Live]` (exec 53.70, 604e). Its first registers come from the memory of the new context, which nobody clears: the code that creates a task allocates the context and sets its MSR, but writes neither the floating-point registers nor FPSCR `[RE]` (53.16, 53.70, 53.89 and 54.57). Of 200 new processes 195 started with zeros and 5 with random contents, for example FPSCR 0x7E80875E; none had the values of its parent `[Live]`. The kernels 53.89 and 54.57 gave the same picture in the same system: 196 clean starts of 200 and garbage in the rest; a second start of 53.89 gave 200 clean ones `[Live]`. A random FPSCR can contain any rounding mode and set enable bits.
+**Classic is different, and no better.** There a new task has the FPU from the first instruction. Its first registers come from the memory of the new context, which nobody clears. Of 200 new processes 195 started with zeros and 5 with random contents, for example FPSCR 0x7E80875E; none had the values of its parent. A random FPSCR can contain any rounding mode and set enable bits.[^classicfpu]
 
-**So: a program that depends on the rounding mode sets it at the start of each of its processes.** That is a complete protection for this program. A program that changes the mode restores it as soon as the calculation is done, in any case before it waits, calls foreign code or creates a process. This only makes the window for others small: if the task is interrupted in between, a new process can still inherit the mode `[Inferred]`.
+**So a program that depends on the rounding mode sets it at the start of each of its processes.** That is a complete protection for this program. To be fair to others, a program that changes the mode restores it as soon as the calculation is done, in any case before it waits, calls foreign code or creates a process. This only makes the window small: if the task is interrupted in between, a new process can still inherit the mode.
 
-- **Interrupt code must not calculate.** The registers of the interrupted task are saved only sometimes; see [Interrupts and Exceptions](../03_exec/interrupts_and_exceptions.md#writing-an-interrupt-server).
+Interrupt code must not use floating point at all. The registers of the interrupted task are saved only sometimes; see [Interrupts and Exceptions](../03_exec/interrupts_and_exceptions.md#writing-an-interrupt-server).
 
 ---
 
 ## AltiVec
 
-AltiVec adds 32 registers of 128 bits, `v0` to `v31`, separate from the FPU. One instruction works on 4 `float`, 4 longwords, 8 halfwords or 16 bytes. There is **no `double`**. The strongest instruction is `vperm`, which picks 16 arbitrary bytes out of two registers.
+AltiVec adds 32 registers of 128 bits, `v0` to `v31`, separate from the FPU. One instruction works on 4 `float`, 4 longwords, 8 halfwords or 16 bytes. There is **no `double`**. The strongest instruction is `vperm`, which picks 16 arbitrary bytes out of two registers.[^altivec]
 
-| Property | Consequence |
-|---|---|
-| `lvx` and `stvx` clear the lower four address bits `[Web]` (GCC mailing list) | an unaligned address raises no exception and loads *other* data. Align with `AVT_Alignment`, or load twice and combine with `vec_lvsl()` and `vec_perm()` |
-| No path to `r` or `f` registers | scalars enter and leave through memory |
-| `vmaddfp` exists, a plain vector multiplication does not | multiply = multiply and add; GCC adds a vector of −0.0 `[RE]` |
-| Estimates for 1/x and 1/√x only | refine them |
-| `VRSAVE`, `VSCR` | next section |
+Somebody who comes from the FPU stumbles over four things. `lvx` and `stvx` clear the lower four address bits, so an unaligned address raises no exception and loads *other* data; align with `AVT_Alignment`, or load twice and combine with `vec_lvsl()` and `vec_perm()`. There is no path to `r` or `f` registers, and scalars enter and leave through memory. `vmaddfp` exists, a plain vector multiplication does not: GCC multiplies by adding a vector of −0.0. For 1/x and 1/√x there are only estimates, which you must refine.
 
-In FE Update 2, `graphics.library` has the largest amount of it: 835 `lvx`, 690 `stvx`, 583 `vperm`, and 367 data stream instructions (`dst` family) for prefetching `[RE]` (54.248). Count with `objdump -M 7450`: without the option the tool shows part of the AltiVec instructions as SPE instructions (`ev...`), because both use primary opcode 4. `minigl.library` uses it for matrix and vertex work. newlib contains 24 vector instructions, all of them saving and restoring registers in the code of `setjmp()` and `longjmp()` `[RE]`.
+In the system itself, `graphics.library` uses the unit most: 835 `lvx`, 690 `stvx`, 583 `vperm`, and 367 data stream instructions (`dst` family) for prefetching. `minigl.library` uses it for matrix and vertex work. newlib contains 24 vector instructions, all of them saving and restoring registers in the code of `setjmp()` and `longjmp()`. If you count for yourself, use `objdump -M 7450`: without the option the tool shows part of the AltiVec instructions as SPE instructions (`ev...`), because both use primary opcode 4.
 
 ### VRSAVE Is Not Optional
 
-`VRSAVE` is a 32-bit register with one bit for each vector register; the bit for `v0` is the most significant. Linux and AIX ignore it, and the AIX documentation forbids programs to touch it `[Web]`. **The OS 4 kernel uses it.** On the AmigaOne kernel and the X1000 kernel of FE Update 2 the exception entry reads `VRSAVE` and tests bit after bit; only registers whose bit is set are stored `[RE]`:
+`VRSAVE` is a 32-bit register with one bit for each vector register; the bit for `v0` is the most significant. Linux and AIX ignore it, and the AIX documentation forbids programs to touch it. **The OS 4 kernel uses it.** The exception entry of the AmigaOne and X1000 kernels reads `VRSAVE` and tests bit after bit; only registers whose bit is set are stored:[^vrsave]
 
 ```asm
 mfvrsave r5              # AmigaOne kernel 54.30, 0x01007574
@@ -250,7 +228,7 @@ stvx     v0,r21,r20
 1:                       # the same for v1 to v31
 ```
 
-A program that uses `v5` without setting bit 5 works until an interrupt switches to another task that uses `v5` too. Then it calculates with foreign data. Two processes tested this on the emulated Pegasos II with 54.30: each kept its own value in `v20` and compared it in a loop while the other one ran `[Live]`.
+A program that uses `v5` without setting bit 5 works until an interrupt switches to another task that uses `v5` too. Then it calculates with foreign data. Two processes tried it with `v20`, each comparing its own value in a loop while the other one ran:
 
 | Bit for `v20` in `VRSAVE` | Wrong values |
 |---|---|
@@ -258,7 +236,7 @@ A program that uses `v5` without setting bit 5 works until an interrupt switches
 | not set in the child | the child lost its value 2 times |
 | not set in the parent | the parent lost its value 3 times |
 
-The program that forgets the bit damages only itself, as the course of one loss shows:
+The program that forgets the bit damages only itself. One loss, step by step:
 
 ```mermaid
 sequenceDiagram
@@ -277,14 +255,11 @@ sequenceDiagram
     Note over K,B: B loses nothing,<br/>its v20 is loaded again
 ```
 
-*Course `[Inferred]` from the entry code above `[RE]` and the test on the emulated Pegasos II, 54.30 `[Live]`. With the bit set in A too, its `v20` is stored and loaded again like that of B.*
+With the bit set in A too, its `v20` is stored and loaded again like that of B. The losses are few because the value can only change at a task switch, and that is the danger: such an error passes a short test.
 
-The numbers are small because the value can only change at a task switch: such an error passes a short test. Hence:
+With `-maltivec -mabi=altivec` GCC maintains `VRSAVE` at the start and end of each function, and you have nothing to do. Hand-written assembly, and objects or tables of instructions taken **from Linux sources**, usually do not. Add `mfvrsave`, `oris`/`ori`, `mtvrsave` and the restore.
 
-- With `-maltivec -mabi=altivec` GCC maintains `VRSAVE` at the start and end of each function `[RE]`. Nothing to do.
-- Hand-written assembly, and objects or tables of instructions taken **from Linux sources**, usually do not. Add `mfvrsave`, `oris`/`ori`, `mtvrsave` and the restore.
-
-The unit is enabled lazily like the FPU. Here the handler does load something: it sets `VSCR` to 0 `[RE]` (AmigaOne kernel, 0x0100A740 to 0x0100A77C). That is the "Java" mode, which respects denormalized numbers and can cause an extra exception for them; the mode without them is faster and less exact `[Web]` (AIX documentation). The vector registers themselves are not cleared: 40 of 40 new processes on the Pegasos II found the parent's value in `v20`, with `VRSAVE` 0 and `VSCR` 0 `[Live]`.
+The unit is enabled lazily like the FPU. Here the handler does load something: it sets `VSCR` to 0. That is the "Java" mode, which respects denormalized numbers and can cause an extra exception for them; the mode without them is faster and less exact. The vector registers themselves are not cleared: all of 40 new processes on the Pegasos II found the parent's value in `v20`.[^vscr]
 
 ### Building It
 
@@ -304,7 +279,7 @@ void axpy_altivec(float *y, const float *x, float a, uint32 n)
 }
 ```
 
-The loop is `lvx`, `lvx`, `vmaddfp`, `stvx` and the loop control; the frame contains `mfvrsave` and `mtvrsave` `[RE]`. The function was run on the emulated Pegasos II, called through the run-time choice of the example below, and gave the right result `[Live]`.
+The loop is `lvx`, `lvx`, `vmaddfp`, `stvx` and the loop control; the frame contains `mfvrsave` and `mtvrsave`.[^axpy]
 
 **A separate file is necessary.** `__attribute__((target("altivec")))` on one function stops with "target attribute or pragma changes AltiVec ABI" in GCC 11.5.0. And with `-maltivec` for the whole program the compiler may use vectors anywhere, before your check has run.
 
@@ -312,11 +287,11 @@ The loop is `lvx`, `lvx`, `vmaddfp`, `stvx` and the loop control; the frame cont
 
 ## SPE: the A1222
 
-The e500v2 core has neither `f` nor `v` registers. Its general registers are 64 bits wide for SPE instructions, and normal instructions see the lower 32 bits `[Manual]` (EREF 2.0, §2.3 and §3.3.1). `efdadd r3,r3,r4` adds two `double` values in `r3` and `r4`; `efsadd` adds `float`, `evfsadd` two pairs of them.
+The e500v2 core has neither `f` nor `v` registers. Its general registers are 64 bits wide for SPE instructions, and normal instructions see the lower 32 bits. `efdadd r3,r3,r4` adds two `double` values in `r3` and `r4`; `efsadd` adds `float`, `evfsadd` two pairs of them.
 
-**It is not the same arithmetic.** SPE operations never produce infinity, NaN or denormalized numbers in hardware. With the SPE exceptions disabled, an overflow gives the largest finite number, an underflow gives 0, and an infinity, NaN or denormalized number as *input* gives a default result. Results as in IEEE 754 need exception handlers in software `[Web]` (SPE Programming Environments Manual, §3.3.1.3 and §3.3.1.4). Which of these modes OS 4 selects is not known here.
+**It is not the same arithmetic.** SPE operations never produce infinity, NaN or denormalized numbers in hardware. With the SPE exceptions disabled, an overflow gives the largest finite number, an underflow gives 0, and an infinity, NaN or denormalized number as *input* gives a default result. Results as in IEEE 754 need exception handlers in software. Which of these modes OS 4 selects is not known here.[^spe]
 
-**And it is not the same ABI.** FE Update 3 contains three builds of newlib 53.87 with the same version number; the A1222 has one of its own. Counted in the files `[RE]`:
+**And it is not the same ABI.** FE Update 3 contains three builds of newlib 53.87 with the same version number, and one of them is for the A1222 only. The instructions in the files show how different it is:[^newlib]
 
 | Instructions | normal build | A1222 build |
 |---|---|---|
@@ -325,7 +300,7 @@ The e500v2 core has neither `f` nor `v` registers. Its general registers are 64 
 | SPE scalar (`efs...`, `efd...`) | 0 | 5269 |
 | SPE vector, load and store (`ev...`) | 0 | 6621 |
 
-A normal program passes `x` for `sin(x)` in `f1`, which does not exist. The library therefore has a small stub in front of each such function. This one belongs to a function with a `float` argument and a `float` result, so it also converts between the `double` format of `f1` and `float` `[RE]` (0x01003BA0):
+A normal program passes `x` for `sin(x)` in `f1`, which does not exist. The library therefore has a small stub in front of each such function. This one belongs to a function with a `float` argument and a `float` result, so it also converts between the `double` format of `f1` and `float`:
 
 ```asm
 mr       r12,r1
@@ -343,7 +318,7 @@ evstdd   r3,176(r12)      # result back into the emulated f1
 lwz      r1,0(r1)         # then restore LR and return
 ```
 
-Offset 176 is where `f1` lies in `struct ExceptionContext` (`fpr[0]` at 168). So the "FPU" of an A1222 is an array in memory, and special register `SPRG7`, readable in user mode, points to it `[Inferred]`.
+Offset 176 is where `f1` lies in `struct ExceptionContext` (`fpr[0]` at 168). So the "FPU" of an A1222 seems to be an array in memory, and special register `SPRG7`, readable in user mode, points to it.
 
 ```mermaid
 flowchart LR
@@ -354,16 +329,14 @@ flowchart LR
     S --> N["newlib code<br/>with SPE instructions"]
 ```
 
-Documented by the change log of FE Update 2 (stated, not verified here): elf.library 53.30 replaces FPU opcodes by code fragments when a program is loaded; exec 54.30 fixed a scheduler error that destroyed SPE registers at task switches; newlib gained the native build. In the change log of FE Update 3 only the section on exec is marked "not applicable" for the A1222; elf.library, newlib and other parts name changes for this machine, and the archive has a newlib but no kernel for it.
-
-A second, slower emulator for programs that the replacement cannot handle is reported `[Web]` ([Intuition Base](https://intuitionbase.com/articles/a1222-plus-amiga-one-plus)); the user selects it per program in the Compatibility preferences. How it works inside was not examined here, so the diagram leaves it out.
+The left half of the diagram is documented by the change log of FE Update 2 and was not verified here: elf.library 53.30 replaces FPU opcodes by code fragments when a program is loaded, exec 54.30 fixed a scheduler error that destroyed SPE registers at task switches, and newlib gained the native build. A second, slower emulator for programs that the replacement cannot handle is reported by [Intuition Base](https://intuitionbase.com/articles/a1222-plus-amiga-one-plus); the user selects it per program in the Compatibility preferences. We have not examined it, so the diagram leaves it out.[^a1222log]
 
 Advice for programs that shall run there:
 
 - Put many operations behind one library call. `sin()` or a matrix routine of a library built for the SPE pays the stub once.
 - Integers and fixed point cost nothing extra.
-- Do not generate FPU code at run time without testing: a translator that works when a file is loaded cannot see it `[Inferred]`.
-- Do not link objects with different conventions. The linker refuses it: "uses hard float, ... uses soft float" `[RE]`. The same message appears for **`-mcpu=440`** and `-mcpu=464`: GCC takes these cores for CPUs without FPU and passes `double` in `r3` and `r4`. For the Sam machines use `-mcpu=440fp` or `464fp` `[RE]`.
+- Do not generate FPU code at run time without testing: a translator that works when a file is loaded should not be able to see it.
+- Do not link objects with different conventions. The linker refuses it: "uses hard float, ... uses soft float". The same message appears for **`-mcpu=440`** and `-mcpu=464`: GCC takes these cores for CPUs without FPU and passes `double` in `r3` and `r4`. For the Sam machines use `-mcpu=440fp` or `464fp`.
 
 ---
 
@@ -385,8 +358,6 @@ flowchart TD
 | Triangles, scaling, blending | the graphics card on all: [Compositing](../06_graphics/compositing.md), [Warp3D Nova](../07_3d/warp3d_nova.md) | | |
 
 ### Example: Rounding Mode and Run-Time Choice
-
-Run on the emulated X5000, Pegasos II and Sam460ex with exec 54.30 and on an emulated Classic system `[Live]`:
 
 ```c
 #include <exec/exectags.h>
@@ -476,7 +447,7 @@ int main(void)
 scalar: 0.5 1 ... 4
 ```
 
-Replace the `NULL` pointer by the prototype of the function above when you link the AltiVec file. Writing the whole FPSCR in `fpu_begin()` also clears the flags, so a `mffs` before `fpu_end()` would show what happened in between.
+The output is the same on all four kinds of machine we could run it on. Replace the `NULL` pointer by the prototype of the function above when you link the AltiVec file. Writing the whole FPSCR in `fpu_begin()` also clears the flags, so a `mffs` before `fpu_end()` would show what happened in between.[^example]
 
 ---
 
@@ -491,7 +462,7 @@ r = a / b;
 __asm__ volatile ("mtfsf 0xff,%0" : : "d" (nearest));
 ```
 
-In a test with this code all four modes gave the same result for 1/3. GCC had moved the division behind the second statement; the same code in a small function compiles to `mtfsf`, `mtfsf`, `fdiv` `[Live]` `[RE]`. `volatile` keeps the *statements* in order, not the arithmetic between them. The empty statements `FP_FENCE()` in the example bind the operands and the result. `-frounding-math` does not promise this order either; the GCC manual calls it experimental and gives no guarantee `[Web]`, and the test compiled to the same wrong code with it `[RE]`.
+In a test with this code all four modes gave the same result for 1/3. GCC had moved the division behind the second statement; the same code in a small function compiles to `mtfsf`, `mtfsf`, `fdiv`. `volatile` keeps the *statements* in order, not the arithmetic between them. The empty statements `FP_FENCE()` in the example bind the operands and the result. `-frounding-math` does not help: the GCC manual calls it experimental and gives no guarantee, and the test compiled to the same wrong code with it.[^moved]
 
 ### `float` at an Odd Address
 
@@ -507,7 +478,7 @@ With a NaN both comparisons are false. A loop `while (error > limit)` ends at on
 
 ### `-ffast-math`
 
-It allows GCC to assume that no NaN exists. `a / 3` became a multiplication by the rounded constant 1/3 `[RE]`, whose last digit can differ. Use it for pictures, not for data that must survive.
+It allows GCC to assume that no NaN exists. `a / 3` became a multiplication by the rounded constant 1/3, whose last digit can differ. Use it for pictures, not for data that must survive.
 
 ### Testing AltiVec Code on the X5000
 
@@ -517,16 +488,13 @@ It cannot run there: the first vector instruction is illegal. A handler for ille
 
 ## What Programmers From Other Systems Get Wrong
 
-- **3.x and 68k:** the 68881 calculates with 80 bits inside. On PowerPC `double` is the widest format, and `long double` is the same 64 bits ([types](../04_executables/ppc_abi.md#types)). `mathieeedoubbas.library` still exists for 68k programs; native code uses the C library.
-- **Linux:** `VRSAVE` needs no care there. On OS 4 a forgotten bit loses a register.
-- **x86:** there is no `MXCSR` for vectors beside the FPU register. FPSCR rules the scalar unit, `VSCR` the vector unit, and AltiVec always rounds to nearest `[Inferred]` (`VSCR` has no rounding field).
+The 68881 calculates with 80 bits inside. On PowerPC `double` is the widest format, and `long double` is the same 64 bits ([types](../04_executables/ppc_abi.md#types)). `mathieeedoubbas.library` still exists for 68k programs; native code uses the C library.
+
+Linux code ignores `VRSAVE`, and on OS 4 a forgotten bit loses a register. On x86, one register, `MXCSR`, sets the rounding of vector code. Here FPSCR rules the scalar unit and `VSCR` the vector unit; `VSCR` has no rounding field, so AltiVec always rounds to nearest.
 
 ## What Is Not Known
 
-- The speed of any path. All runs here were emulated.
-- The behavior of `GCIT_VectorUnit` on the X1000 and on the A1222. Neither was run, and no kernel for the A1222 was available.
-- Which optional instructions (`fsqrt`, `frim`) the PA6T has. No manual with a list was available.
-- Whether the start contents of the FPU registers were left undefined on purpose. No document mentions them.
+All runs were emulated, so nothing here says how fast any path is. `GCIT_VectorUnit` was not read on a running X1000 or A1222, and no kernel for the A1222 was available. Which optional instructions (`fsqrt`, `frim`) the PA6T has is open, for want of a manual with a list. No document says whether the start contents of the FPU registers were left undefined on purpose.
 
 ## References
 
@@ -549,3 +517,26 @@ It cannot run there: the first vector instruction is illegal. A handler for ille
 - [PowerPC for AmigaOS 4](../01_hardware/powerpc_for_os4.md): families, `GetCPUInfo()`, alignment
 - [PowerPC ABI](../04_executables/ppc_abi.md): `f1` to `f8`, saved registers
 - [Acceleration](../06_graphics/acceleration.md): AltiVec and DMA in graphics.library
+
+[^child]: exec 54.30 on the emulated X5000. The Pegasos II and the Sam460ex, also emulated, behave the same.
+[^machines]: Machines and families: [Hardware Platforms](../00_overview/hardware_platforms.md). Missing units of the e5500: e5500 Core Reference Manual Rev. 4, Table 3-1.
+[^ask]: All four emulated. For the X1000 the kernel of FE Update 2 was read: it stores the value 1 beside the string `altivec` in its CPU description (0x0100C63C). The kernels for the AmigaOne and the Pegasos II have the string `performancemonitor altivec` for the G4 types. The meaning of the family is our conclusion.
+[^format]: EREF 2.0, §3.4.3.5.1. The two sums were calculated on the emulated X5000; instructions for the C expressions from the output of the compiler.
+[^fpscr]: Bits: EREF 2.0, Table 3-5. Serialization: e5500 Core Reference Manual Rev. 4, §3.4.4.1.5.
+[^rounding]: Measured on the emulated X5000. `fenv.h`: headers of the tool chain.
+[^nan]: All rows of the table measured on the emulated X5000, in agreement with EREF 2.0, §3.4.3.2, §4.6.1.7.1 and the description of `fsel`.
+[^noexc]: The register read 0x0002F030 in a task on the emulated X5000. The mode: EREF 2.0, Table 4-25; the effect of the enable bits: §4.6.1.7 and §4.6.1.7.3.
+[^ni]: Result and flags from the emulated X5000. `NI`: e5500 Core Reference Manual Rev. 4, §3.4.4.1; EREF 2.0, Table 3-5.
+[^fused]: The instruction: e5500 Core Reference Manual Rev. 4, §3.4.4.1.2. Options and generated code: GCC 11.5.0; results calculated on the emulated X5000. The missing instructions below: Table 3-1 of the same manual.
+[^lazy]: A fresh process had the machine state 0x0002D030 (FP = 0, no `ECF_FPU` in `Context->Flags`), and 0x0002F030 after its first floating-point instruction. The handler in the stock kernel 54.30 for the X5000 is 0x01005058 to 0x0100506C: it sets bit 0x2000 in `SRR1` and returns. The save code tests the same bit and jumps over the 32 stores if it is 0 (0x010051A8).
+[^inherit]: X5000: a second run gave 26, 31 and 27 of 40. Pegasos II 18 to 24, Sam460ex 17 to 21, all with 54.30 and emulated. The handler was compared in the kernels 53.89, FE Update 2 and FE Update 3 (54.57), stock and debug; the X1000 differs only in the return instruction `rfid`.
+[^classicfpu]: Emulated Classic system with a 604e, exec 53.70; machine state of a new task 0x0000F070. With 53.89 and 54.57 in the same system 196 of 200 starts were clean, and a second start of 53.89 gave 200 clean ones. The code that creates a task allocates the context and sets its MSR, but writes neither the floating-point registers nor FPSCR: disassembly of 53.16, 53.70, 53.89 and 54.57.
+[^altivec]: `lvx`: GCC mailing list, see References. Multiplication: compiler output. Counts: FE Update 2, `graphics.library` 54.248 and the other modules.
+[^vrsave]: Linux and AIX: IBM, AIX vector programming. Kernels of FE Update 2; the listing is from the AmigaOne. The test with `v20` ran on the emulated Pegasos II with 54.30; the course in the diagram follows from the entry code and that test.
+[^vscr]: Handler: AmigaOne kernel of FE Update 2, 0x0100A740 to 0x0100A77C. Java mode: AIX documentation. In the new processes `VRSAVE` and `VSCR` were 0.
+[^axpy]: Compiler output. The function was run on the emulated Pegasos II, called through the run-time choice of the example below, and gave the right result.
+[^spe]: Registers: EREF 2.0, §2.3 and §3.3.1. Arithmetic: SPE Programming Environments Manual, §3.3.1.3 and §3.3.1.4.
+[^newlib]: Counted in the files; the stub is at 0x01003BA0 of the A1222 build. That the register block is the emulated FPU is our reading of the code.
+[^a1222log]: In the change log of FE Update 3 only the section on exec is marked "not applicable" for the A1222; elf.library, newlib and other parts name changes for this machine, and the archive has a newlib but no kernel for it.
+[^example]: Emulated X5000, Pegasos II and Sam460ex with exec 54.30, and an emulated Classic system.
+[^moved]: Run on the emulated X5000, and read in the output of GCC 11.5.0. `-frounding-math`: GCC options for floating point, see References.

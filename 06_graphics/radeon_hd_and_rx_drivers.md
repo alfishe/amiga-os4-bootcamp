@@ -1,23 +1,20 @@
 [← Home](../README.md) · [Graphics](README.md)
 
-# RadeonHD and RadeonRX — The Chip Drivers of Current Cards
+# RadeonHD and RadeonRX — How the Drivers Work and How They Fail
 
-> **Type**: concept
+<!-- type: concept -->
+
 > **Applies to**: AmigaOS 4.1 FE; RadeonHD.chip 3.7 and 2.22, RadeonRX.chip 2.11, PCIGraphics.card 53.18
 
-## Overview
+A graphics processing unit (GPU) that hangs has two different outcomes on an X5000. With RadeonRX.chip 2.11 the serial log names the ring that hung, and after three seconds the driver attempts a soft reset. With RadeonHD.chip there is no reset, and usually no report either: the function that waits for the end of a GPU job knows no exit except success. The task that called it spins forever. If it holds the graphics lock at that moment, every other task that wants to draw stops behind it.[^hang]
 
-A graphics processing unit (GPU) that stops answering has two different outcomes on an X5000. With RadeonRX.chip 2.11 the serial log reports the ring that hung, and after three seconds the driver attempts a soft reset. With RadeonHD.chip the code has no reset, and usually no report either: the function that waits for the end of a GPU job has no exit except success, and no message. All versions examined, from 0.65 to 3.7, wait in this way. Only the wait for a completely idle chip prints a warning. The task that called it spins forever, and if it holds the graphics lock at that moment, every other task that wants to draw stops behind it.
+The two drivers are close relatives all the same. Their hardware code comes from open-source drivers written for Linux, placed under an interface from the 1990s, and they bring along what that interface never had: microcode, command rings in memory, fences, and a memory manager that moves buffers between RAM and video memory (VRAM). Most of the differences in stability and speed come from three decisions: where the rings live, how a wait ends, and who controls the clocks.
 
-Both drivers share one design. Their hardware code comes from open-source drivers written for Linux, placed under an interface from the 1990s, and they bring along what that interface never had: microcode, command rings in memory, fences, and a memory manager that moves buffers between RAM and video memory (VRAM). Most of the differences in stability and speed between the two come from three decisions: where the rings live, how a wait ends, and who controls the clocks.
-
-This article describes these mechanisms. The split into card and chip driver and the `BoardInfo` table are in [Graphics Drivers](graphics_drivers.md); what a program sees of bitmap placement is in [Framebuffers and VRAM](framebuffers_and_vram.md).
-
-**What was and was not observed.** The findings come from the release binaries, the debug builds that ship with the drivers, and their Readme files. RadeonRX.chip 2.11 was also seen running, on an emulated Polaris card of the x5000-emu project; log lines from there are marked "emulated Polaris model". No measurement on a real card was made for this article.
+**This is what the code says, not what cards were seen to do.** RadeonRX.chip 2.11 was watched running on an emulated Polaris card; nothing here was measured on a real one.[^basis]
 
 ---
 
-## Versions
+## Versions, and Where They Come From
 
 | | RadeonHD.chip | RadeonRX.chip |
 |---|---|---|
@@ -28,15 +25,17 @@ This article describes these mechanisms. The split into card and chip driver and
 | Resources for 3D and video | `RadeonHD_RM.resource` | `RadeonRX_RM.resource`, `RadeonRX_DPM.resource` |
 | Own tasks | `rhd_gc` | `rx_gc`, `rx_pm` |
 
-[RE: RadeonHD.chip 3.7 and RadeonRX.chip 2.11, version strings, `Resident` structures, strings] [RE: x5000-emu, `research/radeon-polaris/re`] The origin of RadeonHD is read from the license texts next to its Readme and from the `rhd...` function names in the binary [Inferred].
+None of these versions came with AmigaOS itself. The X5000 disc of AmigaOS 4.1 FE contains RadeonHD 0.65 (12.8.2016), the "lite" build according to its version string, and no FE update replaces it. Version 2.22 comes from Enhancer Software 1.3 to 1.5 of A-EON Technology, 3.6 and 3.7 from the betas of 2.0 and from 2.2. The 3.x versions, among other things, add GPU-only VRAM (3.1) and a fix for GPU addresses above 4 GiB (3.7).
 
-The X5000 disc of AmigaOS 4.1 FE contains RadeonHD 0.65 (12.8.2016), the "lite" build according to its version string [RE]. Version 2.22 comes from Enhancer Software 1.3 to 1.5 of A-EON Technology, 3.6 and 3.7 from the betas of 2.0 and from 2.2; no FE update replaces the driver. Of the packages examined here, only the betas of 2.0 and version 2.2 contain RadeonRX, see [Enhancer Software](../16_updates/enhancer_software.md); it had been sold since October 2018 as version 1.11, together with RadeonHD 3.6, in the "Enhancer Software Graphics Upgrade" [Web 1]. The 3.x versions, among other things, add GPU-only VRAM (3.1) and a fix for GPU addresses above 4 GiB (3.7) (RadeonHD 3.7, Readme). Later versions exist: RadeonRX 2.12 of January 2023 [Web 2], and RadeonHD 5, a separate product for Southern Islands only, with a new code base, GART and dynamic power management (5.14 in September 2022 [Web 3], 5.20 for the Sam460 in April 2024 [Web 4]). Nothing here has been checked against them.
+RadeonRX had been sold since October 2018 as version 1.11, together with RadeonHD 3.6, in the "Enhancer Software Graphics Upgrade". Of the Enhancer packages examined here, only the betas of 2.0 and version 2.2 contain it; see [Enhancer Software](../16_updates/enhancer_software.md).
+
+Later versions exist, and nothing here has been checked against them: RadeonRX 2.12 of January 2023, and RadeonHD 5, a separate product for Southern Islands only, with a new code base, GART and dynamic power management (5.14 in September 2022, 5.20 for the Sam460 in April 2024).[^versions]
 
 ---
 
 ## How the Driver Gets Hold of the Card
 
-PCIGraphics.card finds a board by an ID table and opens the chip driver by name. That table knows `RadeonHD.chip` but not `RadeonRX.chip` [RE: PCIGraphics.card 53.18, strings]. The RX driver works anyway, because it does not wait to be called.
+PCIGraphics.card finds a board by an ID table and opens the chip driver by name. That table knows `RadeonHD.chip` but not `RadeonRX.chip`. The RX driver works anyway, because it does not wait to be called.[^patch]
 
 ```mermaid
 sequenceDiagram
@@ -56,29 +55,27 @@ sequenceDiagram
     P->>P: AddIntServer()
 ```
 
-Each driver file contains two `Resident` structures. One is the library, with priority −128. The other is a small patch module of priority 65, so it runs just before the graphics start-up at 63. It scans PCI for display-class functions, puts the cards that the firmware has already initialized first, opens PCIGraphics.card and replaces two methods of its interface, `FindCard()` and `InitCard()`, at offsets 76 and 80. Cards it does not know go to the original method [RE: RadeonRX.chip 2.11, 0x010055C4, hooks at 0x01005C60 and 0x01005434; RadeonHD.chip 3.7 has the same construction].
+Each driver file contains two `Resident` structures. One is the library, with priority −128. The other is a small patch module of priority 65, so it runs just before the graphics start-up at 63. It scans PCI for display-class functions and puts the cards that the firmware has already initialized first. Then it opens PCIGraphics.card and replaces two methods of its interface, `FindCard()` and `InitCard()`, at offsets 76 and 80. Cards it does not know go to the original method, so both drivers should get along when they are installed together.
 
-Three practical consequences:
+Since nothing else loads the patch, and DOS does not exist yet, **the driver file must be in the kicklayout**. See [Kicklayout and Loader](../02_boot/kicklayout_and_loader.md).
 
-- **The driver file must be in the kicklayout.** Nothing else loads the patch, and DOS does not exist yet. See [Kicklayout and Loader](../02_boot/kicklayout_and_loader.md).
-- **Both drivers can be installed together.** Each hook claims its own cards and chains to the rest [Inferred: from the chaining].
-- **The card list survives a warm start.** It is kept as named memory (`RHDCards`, `RXCards`) [RE: both drivers, strings], as is a copy of the video BIOS. A cold start is needed to be sure that a changed card is read afresh [Inferred].
+The card list survives a warm start. It is kept as named memory (`RHDCards`, `RXCards`), as is a copy of the video BIOS. After changing a card, do a cold start to be sure that it is read afresh.
 
 ---
 
 ## Start-Up of the GPU
 
-### 1. The video BIOS as a program
+### 1. The Video BIOS as a Program
 
-The video BIOS of these cards contains tables of commands in *AtomBIOS*, a byte code. The driver contains an interpreter for it, and uses it to set modes and clocks and to find out which connectors exist. The interpreter makes the x86 option ROM usable on PowerPC without x86 emulation.
+The option ROM of a PC graphics card is made for x86, and an X5000 cannot run it. It does not have to. The video BIOS of these cards also contains tables of commands in *AtomBIOS*, a byte code, and the driver has an interpreter for it. It uses the tables to set modes and clocks and to find out which connectors exist.
 
-The image is taken from named memory `AtomBIOS:bus.dev,fn` if there is one, else it is copied from the ROM of the card, which is mapped for a moment over the VRAM window. The initialization table runs only if the card does not look initialized; the log then says whether "GPU post" was needed [RE: RadeonRX.chip 2.11, strings] [Live, emulated Polaris model: "No resident copy of the AtomBIOS found", then "GPU post is not needed"].
+The image is taken from named memory `AtomBIOS:bus.dev,fn` if there is one. Otherwise it is copied from the ROM of the card, which is mapped for a moment over the VRAM window. The initialization table runs only if the card does not look initialized; the log then says whether "GPU post" was needed.
 
-A damaged or unusual ROM is therefore fatal: RadeonHD.chip has the message "ERROR: Could not obtain the AtomBIOS", RadeonRX.chip "Couldn't get AtomBIOS", and the RadeonHD interpreter has a time limit with the message "AtomBIOS is stuck in a loop for more than %d seconds. Aborting" [RE: RadeonHD.chip 3.7 and RadeonRX.chip 2.11, strings].
+Without a readable ROM nothing works. RadeonHD.chip reports "ERROR: Could not obtain the AtomBIOS", RadeonRX.chip "Couldn't get AtomBIOS". The RadeonHD interpreter also has a time limit with the message "AtomBIOS is stuck in a loop for more than %d seconds. Aborting".[^atombios]
 
-### 2. Blocks and microcode
+### 2. Blocks and Microcode
 
-A Polaris GPU is brought up block by block. The debug build logs every step [Live, emulated Polaris model]:
+A Polaris GPU is brought up block by block. The debug build logs every step; the explanations on the right are ours:[^blocks]
 
 ```text
 add ip block number 0 <vi_common>
@@ -90,9 +87,7 @@ add ip block number 5 <gfx_v8_0>          command processors and shaders
 add ip block number 6 <uvd_v6_0>          video decoder
 ```
 
-The text on the right is added here. The memory controller starts first, because the later blocks put their data into memory that it manages.
-
-Two blocks of the Linux driver are missing: the engine for direct memory access (DMA), called SDMA, and the video encoder (VCE). Copies are done by the command processor instead [RE: x5000-emu, `research/radeon-polaris/design.md`].
+The memory controller starts first, because the later blocks put their data into memory that it manages. Two blocks of the Linux driver are missing: SDMA, the engine for direct memory access (DMA), and the video encoder (VCE). Copies are done by the command processor instead.
 
 The command processors, the memory controller and the power controller run microcode, which the driver must load after each reset:
 
@@ -103,13 +98,13 @@ The command processors, the memory controller and the power controller run micro
 | Video decoder | Not loaded by the chip driver: it has no such path | `SYS:Firmware/amdgpu/polaris1x_uvd.bin`, x = 0, 1, 2 |
 | When the video decoder starts | — | First render manager context |
 
-[RE: both drivers, strings; RadeonRX.chip Readme 1.12 and 1.18] [RE: x5000-emu, `research/radeon-polaris/design.md`]
+The video decoder is the odd one out. Its microcode is not in the kickstart part of the driver but in files under `SYS:Firmware`. If they are missing, hardware video decoding on an RX card can fail while everything else works. One more file may turn up there, `SYS:Firmware/radeon/TAHITI_uvd.bin`; which program loads it was not examined.
 
-The files under `SYS:Firmware` explain why hardware video decoding on an RX card can fail while everything else works: the kickstart part of the driver does not contain them. The examined system also has `SYS:Firmware/radeon/TAHITI_uvd.bin`; which program loads it was not examined.
+### 3. Ring Test
 
-### 3. Ring test
+When the block `gfx_v8_0` starts, the driver writes a value to a scratch register, submits a packet that changes it, and waits. The log then has "ring test on 0 succeeded in 137 usecs" for the graphics ring and the same for the eight compute rings and an internal one. The time varies from boot to boot; this one is from an emulator.
 
-When the block `gfx_v8_0` starts, the driver writes a value to a scratch register, submits a packet that changes it, and waits. The log then has "ring test on 0 succeeded in 137 usecs" for the graphics ring and the same for the eight compute rings and an internal one [Live, emulated Polaris model, debug build; the time is not a hardware value and varies from boot to boot]. The release build does not contain this message [RE: RadeonRX.chip 2.11, strings]. **This is the best single line to look for in a serial log.** It proves that the GPU fetched a command from memory and ran it.
+**This is the best single line to look for in a serial log.** It proves that the GPU fetched a command from memory and ran it. You need the debug build for it, because the release build does not contain the message.
 
 ---
 
@@ -128,11 +123,11 @@ flowchart LR
     SH --> V["VRAM"]
 ```
 
-The completion interrupt is not used for this. Both drivers poll the fence [RE: RadeonHD.chip 3.7, 0x01092BE0; RadeonRX.chip 2.11, 0x0102C918]. The interrupt server exists for the vertical blank.
+One might expect an interrupt at the end of a job. Neither driver uses it for this; both poll the fence, and the interrupt server exists for the vertical blank.[^fence]
 
-### Where the rings live
+### Where the Rings Live
 
-It is best to have rings and fences in system RAM: the CPU polls its own cache and not a register behind PCI Express. Two things are needed: the GPU's address table for system memory, called GART (graphics address remapping table), and a machine in which PCI devices see the contents of the CPU caches.
+Polling is cheap only if the CPU polls its own cache and not a register behind PCI Express. So rings and fences belong in system RAM. Two things are needed for that: the GPU's address table for system memory, called GART (graphics address remapping table), and a machine in which PCI devices see the contents of the CPU caches.[^gart]
 
 | | RadeonHD 3.7 | RadeonRX 2.11, coherent machine | RadeonRX 2.11, other machine |
 |---|---|---|---|
@@ -141,9 +136,7 @@ It is best to have rings and fences in system RAM: the CPU polls its own cache a
 | Large copies between RAM and VRAM | CPU | GPU | CPU |
 | Extra work | — | — | Flush of the card's host data path, one buffer at a time |
 
-[RE: both drivers, strings; RadeonRX.chip 2.11, 0x0101DD74–0x0101DFEC] [Live, emulated Polaris model: "PCIE GART of 3072M enabled."]
-
-RadeonRX decides by the CPU model that `GetCPUInfoTags()` returns for `GCIT_Model`: models above 17 count as coherent, except 19 [RE: RadeonRX.chip 2.11, 0x0101DD74–0x0101DFEC]. In the numbers of the header:
+RadeonRX does not test the hardware for this. It decides by the CPU model that `GetCPUInfoTags()` returns for `GCIT_Model`: models above 17 count as coherent, except 19. In the numbers of `exec/exectags.h`:
 
 | CPU | `GCIT_Model` | GART |
 |---|---|---|
@@ -152,15 +145,15 @@ RadeonRX decides by the CPU model that `GetCPUInfoTags()` returns for `GCIT_Mode
 | P50xx (X5000) | 21 | On |
 | P10xx (A1222) | 22 | On |
 
-[SDK exec/exectags.h] The exception matches the Readme: version 2.3 "disabled GART on platforms that don't have full memory coherency (e.g., Sam460). It causes freezing on those platforms". There is no switch and no test of the actual hardware; the CPU number is all that counts.
+The Sam460 earned its exception. According to the Readme, version 2.3 "disabled GART on platforms that don't have full memory coherency (e.g., Sam460). It causes freezing on those platforms". There is no switch to override the choice.
 
-While a RAM page is bound to the GART, the driver maps it cache-inhibited through the `mmu` interface and restores the old attributes afterwards. It gets the physical addresses by `StartDMA()` and `GetDMAList()` [RE: x5000-emu, `research/radeon-polaris/re`, reconstruction of 2.11]. For CPU code this means: a bitmap in system RAM can be slow to read while the GPU uses it, although `TypeOfMem()` says that it is ordinary memory [Inferred].
+While a RAM page is bound to the GART, the driver maps it cache-inhibited through the `mmu` interface and restores the old attributes afterwards. It gets the physical addresses by `StartDMA()` and `GetDMAList()`. For your code this should mean that a bitmap in system RAM can be slow to read while the GPU uses it, although `TypeOfMem()` says that it is ordinary memory.
 
 ---
 
 ## The Memory Manager
 
-The RTG (retargetable graphics) core of graphics.library knows one linear block of VRAM. Modern cards have more VRAM than the PCI window shows: the driver log for the emulated card reports 2048 MiB of VRAM behind a window of 256 MiB [Live, emulated Polaris model]. So both drivers replace the allocator of the core. Their manager has four places for a buffer:
+The RTG core (retargetable graphics) of graphics.library knows one linear block of VRAM. Modern cards have more VRAM than the PCI window shows: the emulated Polaris card has 2048 MiB behind a window of 256 MiB. So both drivers replace the allocator of the core. Their manager has four places for a buffer:
 
 | Place | CPU access | GPU access |
 |---|---|---|
@@ -169,9 +162,7 @@ The RTG (retargetable graphics) core of graphics.library knows one linear block 
 | Visible VRAM | Through the PCI window | Full speed |
 | GPU-only VRAM | None: must be copied | Full speed |
 
-[RE: x5000-emu, `research/radeon-polaris/re`; RadeonHD.chip 3.7, Readme 3.1]
-
-The labels show who copies between these places. The GPU copies directly between the two parts of VRAM. The CPU cannot reach the GPU-only part, so data on its way between there and ordinary RAM takes two copies, with a staging buffer in between:
+What matters is who copies between these places. The GPU copies directly between the two parts of VRAM. The CPU cannot reach the GPU-only part, so data on its way between there and ordinary RAM takes two copies, with a staging buffer in between:[^manager]
 
 ```mermaid
 flowchart LR
@@ -191,15 +182,13 @@ flowchart LR
     GART <-->|"GPU, any part"| VRAM
 ```
 
-[RE: RadeonHD.chip 3.7 debug build, function at 0x0109D75C, which moves a buffer; RadeonRX.chip 2.11, x5000-emu, `research/radeon-polaris/re`, reconstruction]
+When a buffer is allocated, its usage flags select an ordered list of places, and the first with space wins. If VRAM is full, the least recently used buffers are moved out. A lock on a buffer in GPU-only VRAM first moves it to a place that the CPU can reach; if that is visible VRAM, the GPU copies the buffer there directly. Memory that the GPU may still read is not freed at once but later, by the task `rx_gc` or `rhd_gc`.
 
-1. **Allocation.** The usage flags of a buffer select an ordered list of places. The first with space wins.
-2. **Eviction.** If VRAM is full, the least recently used buffers are moved out.
-3. **CPU access.** A lock on a buffer in GPU-only VRAM moves it to a place that the CPU can reach first. If that is visible VRAM, the GPU copies the buffer there directly.
-4. **Correction.** Since 2.9 RadeonRX counts real usage. A buffer that was declared "GPU only" but is locked by the CPU again and again is treated as streaming data (RadeonRX.chip Readme 2.9).
-5. **Release.** Memory that the GPU may still read is freed later by the task `rx_gc` or `rhd_gc`.
+Programs do not always tell the truth about usage, and since 2.9 RadeonRX counts. A buffer that was declared "GPU only" but is locked by the CPU again and again is treated as streaming data.
 
-Copies are the expensive part. RadeonRX with GART hands them to the command processor if a row is wider than 64 bytes and the whole copy larger than 4096 bytes [RE: x5000-emu, `research/radeon-polaris/re`, reconstruction of 2.11]. RadeonHD 3.7 has no GART: `rhdGARTInit` only prints "is not implemented yet". So the CPU does every copy between RAM and visible VRAM, staging buffers included, and the GPU copies only inside VRAM [RE: RadeonHD.chip 3.7 debug build, 0x0109F654, 0x01083980, 0x0109D75C, functions `cpuCopyToVRAM` and `gpuCopyToVRAM`]. Each driver has an AltiVec copy loop, one for the SPE (Signal Processing Engine) of the A1222, and one that uses floating-point registers [RE: x5000-emu, `research/radeon-polaris/re`] (RadeonHD, Readme 3.5; RadeonRX, Readme 1.7). The e5500 core of the X5000 has neither AltiVec nor SPE and gets the last one.
+Copies are the expensive part. RadeonRX with GART hands them to the command processor if a row is wider than 64 bytes and the whole copy larger than 4096 bytes. RadeonHD 3.7 has no GART: `rhdGARTInit` only prints "is not implemented yet". So the CPU does every copy between RAM and visible VRAM, staging buffers included, and the GPU copies only inside VRAM.
+
+How fast the CPU copies depends on its vector unit. Each driver has an AltiVec copy loop, one for the SPE (Signal Processing Engine) of the A1222, and one that uses floating-point registers. The e5500 core of the X5000 has neither AltiVec nor SPE and gets the last one.[^copies]
 
 The practical rule is the same for both: **do not make the CPU read or lock what the GPU draws.** It costs a wait for the whole GPU, then possibly a copy of the buffer.
 
@@ -207,9 +196,9 @@ The practical rule is the same for both: **do not make the CPU read or lock what
 
 ## What a Lock Costs, and What a Hang Does
 
-A buffer can only be moved or handed to the CPU when the GPU does not use it. So the lock function of the render manager takes the RTG core's board lock (`LockBoards()`). If the buffer must move, it waits until the chip is idle and moves the buffer; only then does it release the board lock [RE: RadeonHD.chip 3.7 debug build, 0x0109EC44, idle wait 0x01094600]. RadeonRX.chip 2.11 does the same [RE: x5000-emu, `research/radeon-polaris/re`, reconstruction of 2.11]. graphics.library takes the same lock at more than 50 places of its own [RE: graphics.library 54.248, callers of 0x0104F454 and 0x0104F464], so other tasks that draw stop there.
+A buffer can only be moved or handed to the CPU when the GPU does not use it. So the lock function of the render manager takes the RTG core's board lock (`LockBoards()`). If the buffer must move, it waits until the chip is idle and moves the buffer; only then does it release the board lock. graphics.library takes the same lock at more than 50 places of its own, so other tasks that draw stop there.[^boardlock]
 
-What the wait does when the GPU never finishes is the biggest difference between the drivers. The diagram follows one lock of task A, while task B only wants to draw:
+Now let the GPU never finish. The diagram follows one lock of task A, while task B only wants to draw:
 
 ```mermaid
 sequenceDiagram
@@ -242,7 +231,7 @@ sequenceDiagram
     end
 ```
 
-The bar is the time in which the driver holds the board lock. The messages are those of the idle wait; for RadeonRX they read "Wait idle timed out. GPU busy" and "GFX ring hung. Performing a GPU reset" [RE: RadeonHD.chip 3.7 debug build, 0x01093008; RadeonRX.chip 2.11, strings, and x5000-emu, `research/radeon-polaris/re`, reconstruction of 2.11]. What follows the soft reset on a real card is not known. The table compares the waits for a single fence:
+The bar is the time in which the driver holds the board lock. The messages are those of the idle wait; for RadeonRX they read "Wait idle timed out. GPU busy" and "GFX ring hung. Performing a GPU reset".[^idlewait] For a single fence, the waits compare like this:
 
 | | RadeonHD 2.22 and 3.7 | RadeonRX 2.11 |
 |---|---|---|
@@ -252,15 +241,25 @@ The bar is the time in which the driver holds the board lock. The messages are t
 | After about 3 s | Still polling | "Ring %u hung. Performing a GPU reset" |
 | Recovery | None | Soft reset, no full reset |
 
-[RE: RadeonHD.chip 3.7, 0x01092BE0; 2.22 debug build, 0x0108F7EC; RadeonRX.chip 2.11, 0x0102C918]
+### RadeonHD: an Endless Loop
 
-**RadeonHD: an endless loop.** The wait function has two polling loops, one for the case with a timeout and one without. Neither counts. Both leave only when the fence is reached. In 3.7 both the release and the debug build have this, and the function is installed in all four places that build a render manager context [RE: RadeonHD.chip 3.7 debug build, 0x01091E84]. Its name is `rhdRMCtxR6XXWaitDone`: it serves chips from the R600 on. The X1300 to X1950 (R500) also have separate 2D code; its waits were not examined. The debug build of 2.22 has the same two loops [RE: RadeonHD.chip 2.22, 0x0108F7EC], and so have the release builds of 0.65, 2.22 and 3.6: the function has 227 instructions in each of them and differs only in offsets, addresses and branch hints [RE: 0.65, 0x0107F280; 2.22, 0x01091284; 3.6, 0x01092BE0]. The visible result is a frozen display with a running CPU [Inferred: a task that polls does not stop interrupts; the pointer is moved by registers and can stay alive]. The separate wait for an idle chip starts with a limited loop: after 2,000,000 rounds of 1 µs it prints "wait idle failed. Status:" and register values, in the release build too. But if the last fence is still open after that, it calls the endless wait as well [RE: RadeonHD.chip 3.7 debug build, 0x01093008 and 0x01094600].
+The wait function has two polling loops, one for the case with a timeout and one without. Neither counts. Both leave only when the fence is reached. All five versions examined, 0.65, 2.22, 3.6 and 3.7 in the release build and 2.22 and 3.7 in the debug build, behave this way, and the function is installed in all four places that build a render manager context. Its name is `rhdRMCtxR6XXWaitDone`: it serves chips from the R600 on. The X1300 to X1950 (R500) also have separate 2D code, whose waits were not examined.[^endless]
 
-**RadeonRX: a reset that may not help.** After the message the driver runs the soft-reset steps of the Linux code, without its fallback, the full reset [RE: x5000-emu, `research/radeon-polaris/re`, reconstruction of 2.11]. Whether a real card recovers is not known. The Readme of 1.15 calls a "soft-reset" of these cards "a matter of luck", but there it means the restart of the machine, for which the driver has reset hooks. A second function, the wait for complete idleness, has a defect on its timeout path: it returns without releasing the mutex of the command processor [RE: RadeonRX.chip 2.11, 0x0102BB44 → 0x0102BAE0]. Inside the driver only the callback for a restart of the machine passes a timeout to it, so normal use does not reach this path. A 3D driver that does would block all later submissions [Inferred].
+What you would see is a frozen display with a running CPU. The pointer can stay alive, since a polling task does not stop interrupts and the pointer is moved by registers. This picture is our conclusion from the code.
 
-A single line "timed out. GPU busy" is not a hang. It also appears when one job takes longer than 0.2 s; the emulated card produced it once during start-up of Workbench in some runs, and up to 16 such lines in a row while a 3D program waited for slow drawing. The system continued [Live, emulated Polaris model].
+The separate wait for an idle chip starts with a limited loop. After 2,000,000 rounds of 1 µs it prints "wait idle failed. Status:" and register values, in the release build too. But if the last fence is still open after that, it calls the endless wait as well.
 
-### Reading the serial log
+### RadeonRX: a Reset That May Not Help
+
+After the message the driver runs the soft-reset steps of the Linux code, without its fallback, the full reset. Whether a real card recovers is not known. (The Readme of 1.15 calls a "soft-reset" of these cards "a matter of luck", but there it means the restart of the machine, for which the driver has reset hooks.)
+
+A second function, the wait for complete idleness, has a defect on its timeout path: it returns without releasing the mutex of the command processor. Inside the driver only the callback for a restart of the machine passes a timeout to it, so normal use does not reach this path. A 3D driver that does would block all later submissions.[^rxreset]
+
+A single line "timed out. GPU busy" is not a hang. It also appears when one job takes longer than 0.2 s. The emulated card produced it once during start-up of Workbench in some runs, and up to 16 such lines in a row while a 3D program waited for slow drawing. The system continued.
+
+### Reading the Serial Log
+
+For a frozen system the debug build is worth the effort. It writes to the serial port, not to the screen; see [Kernel Debug Output](../13_diagnostics/kernel_debug_output.md). Then look at the last lines:[^log]
 
 | Last lines | Meaning |
 |---|---|
@@ -274,19 +273,17 @@ A single line "timed out. GPU busy" is not a hang. It also appears when one job 
 | "wait idle failed. Status:" and registers | RadeonHD: the GPU was still busy after about 2 s |
 | Nothing, display frozen, RadeonHD | Possibly the endless wait above |
 
-[RE: both drivers, strings and code] For a frozen system the debug build is worth the effort. It writes to the serial port, not to the screen; see [Kernel Debug Output](../13_diagnostics/kernel_debug_output.md).
-
 ---
 
 ## Display, Interrupts, Power
 
-**Modes.** Both drivers set modes through AtomBIOS tables. Neither supports DisplayPort: RadeonHD says so in a message, "DisplayPort outputs are currently not supported" [RE: RadeonHD.chip 3.7, strings], and the RX port contains no code for the DisplayPort link training that a monitor needs [RE: x5000-emu, `research/radeon-polaris`]. Use HDMI or DVI. 3840 × 2160 needs a Southern Islands card or newer (RadeonHD 2.22, Readme).
+**Do not buy a card with DisplayPort only.** Both drivers set modes through AtomBIOS tables, and neither supports DisplayPort. RadeonHD says so in a message, "DisplayPort outputs are currently not supported", and the RX port contains no code for the DisplayPort link training that a monitor needs. Use HDMI or DVI. 3840 × 2160 needs a Southern Islands card or newer.[^display]
 
-**Page flip.** Showing another bitmap of the same size writes one address register. If size or format changes, the full mode set runs, and the monitor may lose the picture for a moment [RE: x5000-emu, `research/radeon-polaris/re`, reconstruction of 2.11]. The pointer is a separate hardware layer with alpha.
+Showing another bitmap of the same size writes one address register. If size or format changes, the full mode set runs, and the monitor may lose the picture for a moment. The pointer is a separate hardware layer with alpha.
 
-**Interrupts.** A PCI interrupt line of 0xFF, "not assigned", makes both drivers run without interrupts. RadeonHD 2.4 "added support for MSI (needed for Cyrus motherboards)" (RadeonHD, Readme); Cyrus is the board of the X5000. MSI are interrupts sent as a memory write. RadeonRX uses MSI only if the system has already enabled it; on the emulated machine it had not [Live, emulated Polaris model].
+A PCI interrupt line of 0xFF, "not assigned", makes both drivers run without interrupts. The alternative is MSI (message signaled interrupts), where the card sends an interrupt as a memory write. RadeonHD 2.4 "added support for MSI (needed for Cyrus motherboards)"; Cyrus is the board of the X5000. RadeonRX uses MSI only if the system has already enabled it, which was not the case on the emulated machine.
 
-**Clocks.** RadeonRX has dynamic power management since 1.4. The task `rx_pm` runs once per second at priority 100, and powers the video decoder down when it is idle [RE: x5000-emu, `research/radeon-polaris/re`, reconstruction of 2.11]. For RadeonHD no dynamic power management was found; it has a list of cards whose clocks it limits, because they were unstable (RadeonHD, Readme). Performance of an HD card therefore depends on the clocks the driver sets at start [Inferred].
+The clocks are where the two differ most in daily use. RadeonRX has dynamic power management since 1.4: the task `rx_pm` runs once per second at priority 100, and powers the video decoder down when it is idle. For RadeonHD no dynamic power management was found. It has a list of cards whose clocks it limits, because they were unstable. The performance of an HD card therefore seems to depend on the clocks that the driver sets at start.
 
 ---
 
@@ -298,12 +295,10 @@ A single line "timed out. GPU busy" is not a hang. It also appears when one job 
 | Commands | CPU fills a FIFO | Ring in VRAM | Ring in RAM or VRAM |
 | Fill and copy | 2D engine | 2D engine on R500 (X1300 to X1950), shaders from R600 on | Shaders |
 | Allocator | RTG core | Own | Own |
-| VRAM beyond the window | Not used [Inferred] | Since 3.1 | Since 1.10 |
-| Row length of a bitmap | Multiple of 128 bytes [Live] | Not examined | Multiple of 256 bytes |
+| VRAM beyond the window | Not used (concluded) | Since 3.1 | Since 1.10 |
+| Row length of a bitmap | Multiple of 128 bytes | Not examined | Multiple of 256 bytes |
 
-[RE: ATIRadeon.chip 53.29, RadeonHD.chip 3.7, RadeonRX.chip 2.11] [RE: x5000-emu, `docs/graphics-drivers.md` §7, `research/radeon-polaris`]
-
-The last row matters to programs: a 32-bit bitmap 160 pixels wide has 640 bytes of pixels per row. That is also its row length with ATIRadeon.chip, but on RadeonRX it is 768. Code that computes `width * 4` works on the first and writes a sheared picture on the second. Always take `BytesPerRow` from `LockBitMapTags()`.
+The last row matters to programs.[^compare] A 32-bit bitmap 160 pixels wide has 640 bytes of pixels per row. That is also its row length with ATIRadeon.chip, but on RadeonRX it is 768. Code that computes `width * 4` works on the first and writes a sheared picture on the second. Always take `BytesPerRow` from `LockBitMapTags()`.
 
 ---
 
@@ -353,7 +348,7 @@ int main(void)
 }
 ```
 
-It was run on the test system (Update 2), which has an emulated Radeon 9000 and therefore none of the resources [Live]:
+With an ATIRadeon card there are none of the resources, and it prints:[^example]
 
 ```text
 driver   ATIRadeon.chip 53.29
@@ -366,7 +361,7 @@ task     rx_gc                  no
 task     rx_pm                  no
 ```
 
-With a Radeon HD or RX card the resource and tasks of that driver should be listed [Inferred: from the strings and start-up code; not run on such a card].
+With a Radeon HD or RX card the resource and tasks of that driver should be listed; the program was not run on one.
 
 ---
 
@@ -384,7 +379,7 @@ With a Radeon HD or RX card the resource and tasks of that driver should be list
 
 ## Pitfalls
 
-### Computing the row length
+### Computing the Row Length
 
 ```c fragment
 /* Fragment: wrong on RadeonRX, where rows are multiples of 256 bytes. */
@@ -396,21 +391,21 @@ uint32 *pixel = (uint32 *)base + y * width + x;
 uint32 *pixel = (uint32 *)((uint8 *)base + y * bytesPerRow) + x;
 ```
 
-### Holding a bitmap lock while waiting for something else
+### Holding a Bitmap Lock While Waiting for Something Else
 
 A lock on a bitmap can hold the buffer in place, and the driver may have to wait for the GPU to grant it. Lock, copy, unlock. Do not call DOS or wait for a signal in between.
 
-### Blaming the program on top of the stack
+### Blaming the Program on Top of the Stack
 
 A crash or freeze appears in the task that happened to call the driver. The driver has no process of its own; its code runs in the caller. If the crash log shows an address inside `RadeonHD.chip.debug` or `RadeonRX.chip`, the task name says who asked, not who is at fault. See [Crash Logs](../13_diagnostics/crash_logs.md).
 
-### What a 3.x programmer will get wrong
+### What a 3.x Programmer Will Get Wrong
 
 `WaitBlit()` habits do not transfer. A finished `BltBitMap()` call means that a command was queued. Reading the target requires a lock, which waits.
 
-### What a Linux programmer will get wrong
+### What a Linux Programmer Will Get Wrong
 
-The source is amdgpu, the environment is not. No kernel validates command streams, every client shares one GPU address space, and there is no scheduler that kills a job after a timeout [RE: x5000-emu, `research/radeon-polaris/design.md`]. A 3D program with a wrong buffer address can overwrite the screen or stop the GPU for all.
+The source is amdgpu, the environment is not. No kernel validates command streams, every client shares one GPU address space, and there is no scheduler that kills a job after a timeout.[^linux] A 3D program with a wrong buffer address can overwrite the screen or stop the GPU for all.
 
 ---
 
@@ -428,10 +423,10 @@ The source is amdgpu, the environment is not. No kernel validates command stream
 - PCIGraphics.card 53.18 and 53.15, ATIRadeon.chip 53.29
 - SDK 54.25: `exec/exectags.h`, `graphics/board.h`, `interfaces/exec.h` (`mmu` interface, DMA functions)
 - x5000-emu, `research/radeon-polaris` (design, emulated card, reconstruction of RadeonRX.chip 2.11), `docs/graphics-drivers.md`
-- [Web 1] amiga-news.de, "Enhancer Software Graphics Upgrade", October 25, 2018: <https://amiga-news.de/en/news/AN-2018-10-00054-EN.html>
-- [Web 2] amiga-news.de, RadeonRX 2.12, January 11, 2023: <https://amiga-news.de/en/news/AN-2023-01-00049-EN.html>
-- [Web 3] amiga-news.de, RadeonHD V5, September 21, 2022: <https://amiga-news.de/en/news/AN-2022-09-00076-EN.html>
-- [Web 4] amiga-news.de, RadeonHD 5.20 for the Sam460, April 5, 2024: <https://amiga-news.de/en/news/AN-2024-04-00014-EN.html>
+- amiga-news.de, "Enhancer Software Graphics Upgrade", October 25, 2018: <https://amiga-news.de/en/news/AN-2018-10-00054-EN.html>
+- amiga-news.de, RadeonRX 2.12, January 11, 2023: <https://amiga-news.de/en/news/AN-2023-01-00049-EN.html>
+- amiga-news.de, RadeonHD V5, September 21, 2022: <https://amiga-news.de/en/news/AN-2022-09-00076-EN.html>
+- amiga-news.de, RadeonHD 5.20 for the Sam460, April 5, 2024: <https://amiga-news.de/en/news/AN-2024-04-00014-EN.html>
 - Amiga wiki, "RadeonHD": <https://wiki.amiga.org/radeonhd> (the page that the driver's Readme names; no claim here rests on it)
 
 ## See Also
@@ -444,3 +439,23 @@ The source is amdgpu, the environment is not. No kernel validates command stream
 - [PCI Express](../01_hardware/pcie.md) — windows, interrupts, byte order
 - [Enhancer Software](../16_updates/enhancer_software.md) — which release has which driver, stated corrections per version
 - [Known Defects](../13_diagnostics/known_defects.md)
+
+[^hang]: Read in the disassembly of both drivers; addresses in the notes to the section on hangs. Only the wait for a completely idle chip prints a warning in RadeonHD.
+[^basis]: Sources are the release binaries, the debug builds that ship with the drivers, and their Readme files. Log lines of a running RadeonRX.chip 2.11 come from the emulated Polaris card of the x5000-emu project.
+[^versions]: Version strings, `Resident` structures and strings of RadeonHD.chip 3.7 and RadeonRX.chip 2.11; x5000-emu, `research/radeon-polaris/re`. The origin of RadeonHD is concluded from the license texts next to its Readme and from the `rhd...` function names. Changes of the 3.x versions: RadeonHD 3.7, Readme. Sales and later versions: the four reports of amiga-news.de in References.
+[^patch]: Strings of PCIGraphics.card 53.18; RadeonRX.chip 2.11, 0x010055C4, with the hooks at 0x01005C60 and 0x01005434. RadeonHD.chip 3.7 has the same construction. The names of the memory blocks are strings in both drivers. That both drivers coexist, and that a cold start is needed after a change of cards, are conclusions from this code.
+[^atombios]: Strings of RadeonHD.chip 3.7 and RadeonRX.chip 2.11. On the emulated Polaris card the log says "No resident copy of the AtomBIOS found", then "GPU post is not needed".
+[^blocks]: Log of the debug build of RadeonRX.chip 2.11 on the emulated Polaris card, also for the ring test. Missing blocks and the loading of microcode: x5000-emu, `research/radeon-polaris/design.md`, strings of both drivers, and RadeonRX.chip, Readme 1.12 and 1.18. That the ring test message is absent from the release build was checked in its strings.
+[^fence]: RadeonHD.chip 3.7, 0x01092BE0; RadeonRX.chip 2.11, 0x0102C918.
+[^gart]: Strings of both drivers; the decision by CPU model in RadeonRX.chip 2.11, 0x0101DD74–0x0101DFEC; "PCIE GART of 3072M enabled." in the log on the emulated card. Mapping of the pages: reconstruction of 2.11, x5000-emu, `research/radeon-polaris/re`; its effect on CPU reads is our conclusion.
+[^manager]: RadeonHD.chip 3.7 debug build, function at 0x0109D75C, which moves a buffer, and Readme 3.1; for RadeonRX.chip 2.11 the reconstruction in x5000-emu, `research/radeon-polaris/re`, and Readme 2.9 for the counting of usage. The VRAM size is from the driver log on the emulated card.
+[^copies]: RadeonRX.chip 2.11: reconstruction, as above. RadeonHD.chip 3.7 debug build: 0x0109F654, 0x01083980, 0x0109D75C, functions `cpuCopyToVRAM` and `gpuCopyToVRAM`. Copy loops: x5000-emu, `research/radeon-polaris/re`; RadeonHD, Readme 3.5; RadeonRX, Readme 1.7.
+[^boardlock]: RadeonHD.chip 3.7 debug build, 0x0109EC44, idle wait 0x01094600; RadeonRX.chip 2.11, reconstruction; graphics.library 54.248, callers of 0x0104F454 and 0x0104F464.
+[^idlewait]: RadeonHD.chip 3.7 debug build, 0x01093008; RadeonRX.chip 2.11, strings and reconstruction. The table: RadeonHD.chip 3.7, 0x01092BE0, and 2.22 debug build, 0x0108F7EC; RadeonRX.chip 2.11, 0x0102C918. What follows the soft reset on a real card is not known.
+[^endless]: Release builds: 0.65 at 0x0107F280, 2.22 at 0x01091284, 3.6 and 3.7 at 0x01092BE0; in 0.65, 2.22 and 3.6 the function has 227 instructions each and differs only in offsets, addresses and branch hints. Debug builds: 2.22 at 0x0108F7EC; 3.7, installation at 0x01091E84, wait for an idle chip at 0x01093008 and 0x01094600.
+[^rxreset]: Reset: reconstruction of 2.11, x5000-emu, `research/radeon-polaris/re`. Mutex: RadeonRX.chip 2.11, 0x0102BB44 → 0x0102BAE0; the effect on later submissions is our conclusion. Lines without a hang: log on the emulated Polaris card.
+[^log]: Strings and code of both drivers.
+[^display]: Strings of RadeonHD.chip 3.7; RadeonHD 2.22, Readme, for the large mode, MSI and the limited clocks; x5000-emu, `research/radeon-polaris`, for RadeonRX (page flip, power management and `rx_pm` from the reconstruction of 2.11, the MSI state from the log on the emulated card).
+[^compare]: Disassembly of ATIRadeon.chip 53.29, RadeonHD.chip 3.7 and RadeonRX.chip 2.11; x5000-emu, `docs/graphics-drivers.md` §7, `research/radeon-polaris`. The row length of ATIRadeon.chip was measured.
+[^example]: Run on the emulated X5000 with FE Update 2 and an emulated Radeon 9000. What an HD or RX card would show is concluded from the strings and start-up code.
+[^linux]: Design notes of the emulated Polaris card, x5000-emu, `research/radeon-polaris/design.md`.

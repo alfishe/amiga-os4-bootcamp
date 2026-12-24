@@ -27,7 +27,14 @@ PRIVATE = [
     (re.compile(r'[\w.]+@[\w-]+\.(?:com|net|org|ru|de)\b'), 'e-mail address'),
 ]
 PLACEHOLDER = re.compile(r'\b(TODO|FIXME|TBD|XXX|lorem ipsum)\b')
-TAG = re.compile(r'\[(?:SDK|AutoDoc|Live|RE|Manual|Web|Inferred)\b[^\]]*\]')
+STOCK = re.compile(
+    r'\b(source of truth|how to trust|at a glance|deep dive|dive into|under the hood|delve|seamless\w*|'
+    r'it is (?:important|worth) (?:to note|noting)|it should be noted|in this article,? we|'
+    r'this article (?:explains|describes|covers|answers)|this reference (?:compares|lists|covers)|'
+    r'plays a (?:key|crucial|vital) role|comprehensive|treasure trove|in conclusion)\b', re.I)
+FOOTREF = re.compile(r'\[\^([\w-]+)\](?!:)')
+FOOTDEF = re.compile(r'^\[\^([\w-]+)\]:[ ]*(.*)$', re.M)
+TAG = re.compile(r'\[(?:SDK|AutoDoc|Live|RE|Manual|Web|Inferred)\b[^\]]*\](?!\()')
 
 
 def slugs(text):
@@ -78,6 +85,13 @@ def check(path, err, warn):
         elif anchor and dest.endswith('.md') and anchor not in slugs(read(dest)):
             e(n, 'no such heading: %s' % target)
 
+    for n, line in enumerate(re.sub(r'`[^`\n]*`', '', body).split('\n'), 1):
+        for src in re.findall(r'<(?:img|a)\b[^>]*?\b(?:src|href)="([^"]+)"', line):
+            if not re.match(r'https?:', src) and not os.path.exists(os.path.join(os.path.dirname(path), src.split('#')[0])):
+                e(n, 'broken link: %s' % src)
+        if re.search(r'\]\((?:/|file:|https?://github\.com/alfishe/amiga-os4)', line):
+            e(n, 'link inside this repository must be relative')
+
     for n, line in enumerate(lines, 1):
         for rx, what in PRIVATE:
             if rx.search(line):
@@ -89,6 +103,11 @@ def check(path, err, warn):
         m = BRITISH.search(line)
         if m:
             e(n, 'British spelling: %s' % m.group(0))
+        if TAG.search(line):
+            e(n, 'evidence tag in the text; put the source into a footnote')
+        m = STOCK.search(line)
+        if m:
+            e(n, 'stock phrase: %s' % m.group(0))
         if re.search(r'(?<![\w$])\$[0-9A-Fa-f]{4,8}\b', line):
             e(n, 'Motorola hex notation; use 0x')
 
@@ -98,13 +117,13 @@ def check(path, err, warn):
         e(1, 'line 1 is not the breadcrumb')
     if len(re.findall(r'^# ', body, re.M)) != 1:
         e(1, 'exactly one level-1 heading is required')
-    m = re.search(r'^> \*\*Type\*\*: (\w+)', body, re.M)
+    m = re.search(r'^<!-- type: (\w+) -->$', body, re.M)
     kind = m.group(1) if m else None
     if kind not in TYPES:
-        e(1, 'missing or unknown "> **Type**: ..." line')
+        e(1, 'missing or unknown "<!-- type: ... -->" line')
     if not re.search(r'^> \*\*Applies to\*\*: \S', body, re.M):
         e(1, 'missing "> **Applies to**: ..." line')
-    for h in ('Overview', 'References', 'See Also'):
+    for h in ('References', 'See Also'):
         if not re.search(r'^## %s\b' % h, body, re.M):
             e(1, 'missing section "## %s"' % h)
     have = {
@@ -116,9 +135,23 @@ def check(path, err, warn):
     for need in TYPES.get(kind, []):
         if not have[need]:
             e(1, 'type "%s" requires: %s' % (kind, need))
-    tags = len(TAG.findall(body))
-    if tags < 5:
-        e(1, 'only %d evidence tags' % tags)
+    opening = re.split(r'^## ', body, maxsplit=1, flags=re.M)[0]
+    opening = re.sub(r'^(?:\[← Home|# |>|<!--|\||\[\^).*$', '', opening, flags=re.M)
+    if len(opening.split()) < 40:
+        e(1, 'no opening text before the first "##" heading')
+    if re.search(r'^## Overview\b', body, re.M):
+        e(1, '"## Overview" says nothing: open without a heading')
+    defs = dict(FOOTDEF.findall(body))
+    refs = set(FOOTREF.findall(body))
+    for k in sorted(refs - set(defs)):
+        e(1, 'footnote [^%s] is not defined' % k)
+    for k in sorted(set(defs) - refs):
+        e(1, 'footnote [^%s] is never referred to' % k)
+    for k, v in sorted(defs.items()):
+        if len(v.split()) < 3:
+            e(1, 'footnote [^%s] names no source' % k)
+    if len(defs) < 3:
+        e(1, 'only %d footnotes with sources' % len(defs))
     for n, line in enumerate(body.split('\n'), 1):
         if PLACEHOLDER.search(re.sub(r'`[^`]*`', '', line)):
             e(n, 'placeholder text')

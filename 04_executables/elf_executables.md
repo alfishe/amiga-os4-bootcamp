@@ -1,27 +1,20 @@
 [← Home](../README.md) · [Executables, Linking and 68k Code](README.md)
 
-# ELF Executables
+# ELF Executables — Why Programs Keep Their Relocations
 
-> **Type**: concept
+<!-- type: concept -->
+
 > **Applies to**: AmigaOS 4.1 FE (dos 53.158, elf.library 53.27); differences in 54.x are marked
 
-## Overview
-
-Take a finished AmigaOS 4 program, remove its relocation sections with `strip -R`, and start it. On most ELF systems nothing changes, because an executable is linked for one fixed address. On AmigaOS the file still loads without any error, but every absolute address in it is wrong `[Live]`.
+Take a finished AmigaOS 4 program, remove its relocation sections with `strip -R`, and start it. On most ELF systems nothing changes, because an executable is linked for one fixed address. On AmigaOS the file still loads without any error, but every absolute address in it is wrong.[^stripped]
 
 The reason is the memory model. All programs share one address space, so two programs cannot both live at the link address 0x01000000. A 68k AmigaOS had the same problem and solved it with the HUNK format: a list of blocks, plus a list of longwords to patch. PowerPC code needs more than longword patches, since an address is split over two instructions. AmigaOS 4 therefore uses **ELF** (Executable and Linkable Format), the format of Unix systems, but keeps the Amiga habit of relocating every program at load time.
 
-The result looks like ELF to every standard tool and behaves like HUNK at run time:
-
-- The file says "executable, linked at 0x01000000". The loader ignores that address.
-- The file must carry the relocations that other systems discard at link time.
-- After loading, dos.library still hands out a *seglist*, the linked list of memory blocks that 3.x programs know. Its blocks have a new inner layout.
-
-The measurements below come from elf.library 53.27 in an emulated X5000. The loader is plain software, so real hardware should behave the same, but addresses will differ.
+The result looks like ELF to every standard tool and behaves like HUNK at run time. The file says "executable, linked at 0x01000000", and the loader ignores that address. The file must carry the relocations that other systems discard at link time. And after loading, dos.library still hands out a *seglist*, the linked list of memory blocks that 3.x programs know, though its blocks have a new inner layout.
 
 ## Who Loads What
 
-`IDOS->LoadSeg()` is the one entrance for every loadable file. It opens the file and passes it to elf.library or hunk.library `[AutoDoc dos/LoadSeg]`. The first longword tells the two formats apart `[Inferred]`.
+`IDOS->LoadSeg()` is the one entrance for every loadable file. It opens the file and passes it to elf.library or hunk.library, apparently after a look at the first longword.[^loadseg]
 
 ```mermaid
 flowchart TB
@@ -38,7 +31,7 @@ flowchart TB
     SEG2 --> EMU["68k emulator"]
 ```
 
-A test program wrote eight small files to `RAM:` and passed each to `LoadSeg()`. The files were loaded, not started `[Live]`.
+`LoadSeg()` is easy to please. We gave it eight small files, to be loaded and not started:
 
 | File | `LoadSeg()` | `IoErr()` | Segments | Remark |
 |---|---|---|---|---|
@@ -51,15 +44,13 @@ A test program wrote eight small files to `RAM:` and passed each to `LoadSeg()`.
 | Text file | 0 | 212 | | `ERROR_OBJECT_WRONG_TYPE` |
 | Missing file | 0 | 205 | | `ERROR_OBJECT_NOT_FOUND` |
 
-A seglist therefore proves only that the *container* was readable. The disassembly explains the generosity: `OpenElf()` compares the four magic bytes, the class (32-bit), the byte order (big-endian), and wants a nonzero format version. It looks at neither `e_type` nor `e_machine` before it accepts the file `[RE]`.
+A seglist therefore proves only that the *container* was readable. The code explains the generosity: `OpenElf()` compares the four magic bytes, the class (32-bit) and the byte order (big-endian), and wants a nonzero format version. It looks at neither `e_type` nor `e_machine` before it accepts the file.[^eight]
 
-### Kickstart Modules Are an Exception
-
-elf.library is itself a Kickstart module and cannot load itself. The files in `Kickstart/` are linked by the separate boot loader, which refuses 68k HUNK modules (x5000-emu, `docs/os4-boot-chain.md` §5.8) `[RE]`. See [Boot Overview](../02_boot/boot_overview.md).
+There is one place where `LoadSeg()` cannot help. elf.library is itself a Kickstart module and cannot load itself, so the files in `Kickstart/` are linked by the separate boot loader, which refuses 68k HUNK modules. See [From Power-On to Workbench](../02_boot/boot_overview.md).
 
 ## The File
 
-This is a small newlib program compiled with GCC 11.5.0 and binutils 2.40, as shown by `ppc-amigaos-readelf`:
+This is a small newlib program, as `ppc-amigaos-readelf` shows it:[^file]
 
 | Property | Value | Meaning |
 |---|---|---|
@@ -72,11 +63,11 @@ This is a small newlib program compiled with GCC 11.5.0 and binutils 2.40, as sh
 | Relocation sections | `.rela.text`, `.rela.sdata` | 70 entries in this program |
 | `__amigaos4__` | absolute symbol, value 1 | set by the linker command line |
 
-A library, a device, and a Kickstart module are normally all `ET_EXEC` files of the same kind. `LIBS:asl.library` and `dos.library.kmod` show the same structure `[RE]`. Of the 59 ELF files in the examined Kickstart directory two are relocatable objects (`ET_REL`): `strap.kmod` and `CDFileSystem` `[RE]`. Only the presence of a Resident structure makes a file a library. Shared objects (`.so`) are the one case with `ET_DYN`, see [Shared Objects](shared_objects.md).
+A library, a device, and a Kickstart module are normally all `ET_EXEC` files of the same kind; `LIBS:asl.library` and `dos.library.kmod` show the same structure. Of the 59 ELF files in one Kickstart directory only two are relocatable objects (`ET_REL`), `strap.kmod` and `CDFileSystem`. What makes a file a library is only the presence of a Resident structure. Shared objects (`.so`) are the one case with `ET_DYN`, see [Shared Objects](shared_objects.md).
 
 ### Why the Relocations Survive
 
-The GCC driver passes `-q` (`--emit-relocs`) to the linker. That option copies the relocations of all input objects into the output file `[RE]`. A function that increments a global variable shows what they are for:
+The GCC driver passes `-q` (`--emit-relocs`) to the linker. That option copies the relocations of all input objects into the output file. A function that increments a global variable shows what they are for:
 
 ```asm
 lis   r9,0x101        # R_PPC_ADDR16_HA  counter: high half, adjusted
@@ -88,7 +79,7 @@ blr
 
 The address 0x01010010 is spread over the immediate fields of three instructions. The HUNK type `HUNK_RELOC32` could patch only complete longwords. The "HA" (high adjusted) form adds 1 to the upper half when the lower half is negative as a signed number, because `lwz` sign-extends its offset.
 
-elf.library 53.27 handles these relocation types `[RE]`:
+elf.library handles these relocation types:[^types]
 
 | Type | Number | Use |
 |---|---|---|
@@ -103,15 +94,15 @@ Four AmigaOS-specific types, 210 to 213, are recognized and skipped. They descri
 
 ## How a Program Is Loaded
 
-The order below was read from the disassembly of `ElfLoadSeg()` in elf.library 53.27 and compared with memory after a load `[RE]`.
+The work is done by `ElfLoadSeg()` in elf.library, in this order:[^load]
 
 1. **Open.** `OpenElf()` reads the 52-byte ELF header, then the section header table. Section headers are used only when `e_shentsize` is 40.
-2. **Allocate.** Each program header of type `PT_LOAD` gets one block, except the one that contains `.rodata`. The sections of that program header, and sections outside every program header, are allocated one by one. Sections inside one allocated `PT_LOAD` keep their distances. The blocks themselves can be anywhere, in any order.
+2. **Allocate.** Each program header of type `PT_LOAD` gets one block, except the one that contains `.rodata`. The sections of that program header, and sections outside every program header, are allocated one by one, for a reason that is not documented. Sections inside one allocated `PT_LOAD` keep their distances. The blocks themselves can be anywhere, in any order.
 3. **Read.** Every section with the flag `SHF_ALLOC` is read to its place. `.bss` has no content in the file and is cleared.
 4. **Resolve.** If a `.dynamic` section exists, the needed shared objects are loaded first. Normal programs skip this step.
 5. **Relocate.** All `SHT_RELA` sections are read in portions of 100 entries and applied. The base of each reference is the block that holds the target section, so `.text` and `.data` can move independently.
 6. **Protect.** Executable sections that are not writable, and sections that are only allocated, become read-only through the MMU interface of exec. A constant section that the linker placed inside a writable `PT_LOAD` stays writable; elf.library only writes a debug message about it.
-7. **Hand over.** dos.library receives the seglist, registers it with `TrackSegmentList()` so that `FindTrackedAddress()` can name the program behind an address `[AutoDoc dos/LoadSeg]`, and closes the file.
+7. **Hand over.** dos.library receives the seglist, registers it with `TrackSegmentList()` so that `FindTrackedAddress()` can name the program behind an address, and closes the file.
 
 ```mermaid
 sequenceDiagram
@@ -130,11 +121,11 @@ sequenceDiagram
     D-->>D: close the file
 ```
 
-The internal error codes of elf.library (`ELF32_UNKNOWN_RELOC`, `ELF32_REQUIRED_OBJECT_MISSING` and others in `libraries/elf.h`) are visible only to a program that calls the library itself. `LoadSeg()` reduces them to a zero and `IoErr()`.
+If something goes wrong, you learn little. The internal error codes of elf.library (`ELF32_UNKNOWN_RELOC`, `ELF32_REQUIRED_OBJECT_MISSING` and others in `libraries/elf.h`) are visible only to a program that calls the library itself. `LoadSeg()` reduces them to a zero and `IoErr()`.
 
-### Memory Protection After the Load
+### Constants Are Really Constant
 
-The table shows the live state of one program's sections. `GetMemoryAttrs()` returned the attributes `[Live]`.
+After the load, each section has the access rights it asked for:[^protection]
 
 | Section | In memory | Attributes | Access |
 |---|---|---|---|
@@ -148,13 +139,11 @@ This is a real difference from 3.x. A string constant or a `const` table is in m
 
 ## The Seglist in Memory
 
-3.x programs know a segment as "a BPTR to the next segment, then code". The segments of a native program instead start with a 28-byte header. What follows the header has changed between the versions of dos.library:
+3.x programs know a segment as "a BPTR to the next segment, then code". The segments of a native program instead start with a 28-byte header, and what follows the header has changed between the versions of dos.library:
 
 <img src="assets/seglist_three_layouts.svg" width="980" alt="Three segment layouts side by side: in the old one code follows the link directly; in dos 53.158 and 54.112 the same place holds ps_Jump; in 54.112 the section image lies outside the segment">
 
-*Emulated X5000: dos 53.158 with elf.library 53.27, dos 54.112 with elf.library 53.30 `[Live]`; header from `dos/dosextens.h` `[SDK]`; reference to the image `[AutoDoc dos/GetSegListInfo]`.*
-
-The header is defined in `dos/dosextens.h`:
+*Follow the longword after the link: code in the old layout, `ps_Jump` in the other two. On the right, the content of the section has left the segment.*[^layouts]
 
 ```c sdk=dos/dosextens.h
 struct PseudoSegList
@@ -170,38 +159,39 @@ struct PseudoSegList
 };
 ```
 
-| Field | Observed value `[Live]` | Role |
+`ps_Jump` holds a compatibility trick. Its value is 0x4E714EF9, which is 68k code: a `NOP`, then the opcode of `JMP address`, and the operand of that `JMP` is the next field, `ps_Entry`. Old software that converts the BPTR and jumps to the longword after the link therefore lands at the real entry point. Native programs are started through `ps_Entry`, and `ps_Jump` only validates the segment.
+
+The other fields of a loaded program, as dos 53.158 fills them:[^fields]
+
+| Field | Observed value | Role |
 |---|---|---|
 | longword before `ps_Next` | total size of the block | as in 3.x |
-| `ps_Jump` | 0x4E714EF9 | 68k code: `NOP`, then the opcode of `JMP address` |
-| `ps_Entry` | `_start` in the first segment, a dummy function in the others | operand of that `JMP` |
+| `ps_Entry` | `_start` in the first segment, a dummy function in the others | operand of the `JMP` |
 | `ps_Ikey` | 0x7F454C46 (`PSIKEY_ELF32`) | marks a segment that came from ELF |
 | `ps_Data` in the first segment | the ELF handle | use `GSLI_ElfHandle` instead |
 
-The value in `ps_Jump` is the compatibility trick. Old software converts the BPTR and jumps to the longword after the link. As 68k code, that longword and the next form a jump to the real entry point. Native programs are started through `ps_Entry`, and `ps_Jump` only validates the segment `[AutoDoc dos/AllocSegList]`.
-
-A small program produced eight segments, and only some of them hold program sections. elf.library puts its own bookkeeping into the same list: the handle, the section headers, the program headers, and the section table `[Live]`. `UnLoadSeg()` can therefore release everything by walking one list `[Inferred]`. It also means that **the number and the order of segments say nothing about the number of sections**.
+A small program produced eight segments, and only some of them hold program sections. elf.library puts its own bookkeeping into the same list: the handle, the section headers, the program headers, and the section table. `UnLoadSeg()` can then release everything by walking one list. It also means that **the number and the order of segments say nothing about the number of sections**.
 
 > [!IMPORTANT]
-> The table and the eight segments describe dos 53.158 with elf.library 53.27. Since V54.40 the section image is no longer inside the segment, which only holds a reference to it `[AutoDoc dos/GetSegListInfo]`. With dos 54.112 and elf.library 53.30 (emulated X5000 and Pegasos II) the list has one segment of 60 bytes for each loaded section that is not empty, and `ps_Entry` is `_start` in all of them `[Live]`. Ask `GetSegListInfo()` for `GSLI_SectionData` and `GSLI_SectionSize`. These tags work in 54.112; dos 53.158 does not know them, and a query matched none `[Live]`.
+> Since V54.40 the section image is no longer inside the segment, which only holds a reference to it. With dos 54.112 and elf.library 53.30 the list has one segment of 60 bytes for each loaded section that is not empty, and `ps_Entry` is `_start` in all of them. Ask `GetSegListInfo()` for `GSLI_SectionData` and `GSLI_SectionSize`. These tags work in 54.112; dos 53.158 does not know them, and a query matched none.[^v54]
 
 ## Starting the Program
 
-`RunCommand()` and `CreateNewProc()` call the entry point `_start` with three arguments: the argument string, its length, and the exec base `[AutoDoc dos/RunCommand]`. In registers these are `r3`, `r4`, and `r5`. The C startup code sets up its library and calls `main()`.
+`RunCommand()` and `CreateNewProc()` call the entry point `_start` with three arguments: the argument string, its length, and the exec base. In registers these are `r3`, `r4`, and `r5`. The C startup code sets up its library and calls `main()`.[^run]
 
-The stack size is the largest of several requests: the caller's parameter, the `$STACK:` cookie in the file, `pr_StackSize`, the shell's default, and the minimum from the DOS preferences `[AutoDoc dos/RunCommand]`. The cookie is an ordinary string anywhere in an allocated section. A test program with `"$STACK: 65536"` made `FindSegmentStackSize()` return 65536 `[Live]`. The answer can be stale, see [pitfall 5](#5-the-cookie-of-the-previous-program).
+The stack size is the largest of several requests: the caller's parameter, the `$STACK:` cookie in the file, `pr_StackSize`, the shell's default, and the minimum from the DOS preferences. The cookie is an ordinary string anywhere in an allocated section, such as `"$STACK: 65536"`. `FindSegmentStackSize()` reads it, but the answer can be stale, see [pitfall 5](#5-the-cookie-of-the-previous-program).
 
-A program that returns -1 is reported as `RETURN_FAIL`, with `ERROR_NOT_EXECUTABLE` in `IoErr()` unless another error is already set `[AutoDoc dos/RunCommand]`. Libraries use the entry point for the opposite purpose: it must exist and return an error, in case somebody types the name of the library in a shell.
+A program that returns -1 is reported as `RETURN_FAIL`, with `ERROR_NOT_EXECUTABLE` in `IoErr()` unless another error is already set. Libraries use the entry point for the opposite purpose: it must exist and return an error, in case somebody types the name of the library in a shell.
 
 ## HUNK Files and Scripts
 
-**HUNK.** hunk.library loads 68k executables, including overlay files, and does the classic relocation. The seglist has the old form: in the test, the longword after the link was 0x70004E75, the first 68k instructions of the program. `IExec->IsNative()` returned false for that address `[Live]`. dos.library then starts the code through the emulator, which is the subject of [68k Code and Petunia](petunia_68k.md).
+68k executables, including overlay files, are loaded by hunk.library, which does the classic relocation. Their seglist has the old form: in our test file the longword after the link was 0x70004E75, the first 68k instructions of the program, and `IExec->IsNative()` returned false for that address. dos.library then starts the code through the emulator, which is the subject of [68k Code and Petunia](petunia_68k.md).
 
-**Scripts.** `LoadSeg()` does not load scripts; it returns error 212. The decision is made earlier, by the shell, from the protection bit `EXDF_SCRIPT` of the file. The two steps were tested: a one-line text file failed in `LoadSeg()`, and the same file ran through `SystemTags()` after `SetProtection()` had set the bit `[Live]`.
+Scripts never get that far. `LoadSeg()` does not load them; it returns error 212. The decision is made earlier, by the shell, from the protection bit `EXDF_SCRIPT` of the file. A one-line text file that failed in `LoadSeg()` ran through `SystemTags()` as soon as `SetProtection()` had set the bit.[^scripts]
 
 ## Example: Inspect the Running Program
 
-The program finds its own seglist, reopens the ELF handle that dos.library keeps, and lists the sections with their addresses. It needs `-lauto` to open elf.library and was run in the emulated X5000 `[Live]`.
+The program finds its own seglist, reopens the ELF handle that dos.library keeps, and lists the sections with their addresses. It needs `-lauto` to open elf.library, and it runs on the emulated X5000.
 
 ```c
 #include <proto/dos.h>
@@ -269,70 +259,53 @@ int main(void)
 
 ## Pitfalls
 
-### 1. "The Relocation Eater"
-
-**Wrong**:
+### 1. "Strip Everything the Program Does Not Need"
 
 ```sh
 ppc-amigaos-strip -R .rela.text -R .rela.sdata myprogram
 ```
 
-**Why**: the file gets smaller and `LoadSeg()` accepts it `[Live]`. The code keeps the addresses of the link, around 0x01000000, which belong to somebody else. The same happens with post-processing tools from other ELF systems that treat relocations of an `ET_EXEC` file as garbage.
+The file gets smaller and `LoadSeg()` accepts it. The code keeps the addresses of the link, around 0x01000000, which belong to somebody else. The same happens with post-processing tools from other ELF systems that treat relocations of an `ET_EXEC` file as garbage.
 
-**Right**: plain `ppc-amigaos-strip` is safe. It removes debug data and keeps the relocations and the symbols they need `[RE]`.
+Plain `ppc-amigaos-strip` is safe. It removes debug data and keeps the relocations and the symbols they need.
 
 ### 2. "Code at Segment Plus Four"
-
-**Wrong**:
 
 ```c fragment
 int32 (*entry)(void) = (int32 (*)(void))((uint32 *)BADDR(seglist) + 1);
 entry();
 ```
 
-**Why**: this was correct on 3.x. Now the address holds `ps_Jump`, which is 68k code, and the PowerPC executes its bits as something else.
-
-**Right**: use `RunCommand()` or `CreateNewProcTags()` with `NP_Seglist`. For data in the segment, use the `GSLI_` tags.
+This was correct on 3.x. Now the address holds `ps_Jump`, which is 68k code, and the PowerPC executes its bits as something else. Use `RunCommand()` or `CreateNewProcTags()` with `NP_Seglist`. For data in the segment, use the `GSLI_` tags.
 
 ### 3. "Constants You Can Edit"
-
-**Wrong**:
 
 ```c fragment
 char *path = "RAM:file.000";
 path[9] = '1';
 ```
 
-**Why**: the string is in `.rodata`. After the load the MMU protects it, and the write raises a DSI (data storage interrupt) exception. 3.x placed it in ordinary RAM, so ported code may have done this for decades.
-
-**Right**: declare an array, `char path[] = "RAM:file.000";`, or copy the string.
+The string is in `.rodata`. After the load the MMU protects it, and the write raises a DSI (data storage interrupt) exception. 3.x placed it in ordinary RAM, so ported code may have done this for decades. Declare an array, `char path[] = "RAM:file.000";`, or copy the string.
 
 ### 4. "It Loaded, so It Is a Program"
 
-**Wrong**: a plug-in loader that calls any file for which `LoadSeg()` returned a seglist.
-
-**Why**: object files and files for another CPU load as well `[Live]`.
-
-**Right**: look for something you define, for example a Resident structure (`GSLI_ResidentStruct`) or a version string. Better, make the plug-in a library.
+A plug-in loader that calls any file for which `LoadSeg()` returned a seglist will sooner or later call an object file, or a program for another CPU. Look for something you define, for example a Resident structure (`GSLI_ResidentStruct`) or a version string. Better, make the plug-in a library.
 
 ### 5. "The Cookie of the Previous Program"
 
-**Wrong**: rely on the `$STACK:` cookie alone, and trust the first test after a rebuild.
+Change the `$STACK:` cookie, rebuild, start the program again, and it may still get the old stack. `FindSegmentStackSize()` keeps the last ten results. An entry is recognized by the address of the seglist, its next pointer, and the size of its first segment, not by the content, and unloading a program does not remove it. A result is valid for 20 seconds, and each hit starts that time again.
 
-**Why**: `FindSegmentStackSize()` in dos 53.158 keeps the last ten results. The autodoc dates this cache to V54 `[AutoDoc dos/FindSegmentStackSize]`, but 53.158 already has it `[RE]`. A cached result is valid for 20 seconds, and each hit starts that time again. An entry is recognized by the address of the seglist, its next pointer, and the size of its first segment, not by the content `[RE]`. Unloading a program does not remove its entry. `RunCommand()` uses this function `[AutoDoc dos/RunCommand]`, so a program can start with the stack size of another one. In a test, segments of equal size were created and freed one after the other at the same address. The first had the cookie 77777. The next three also returned 77777, although two contained 88888 and one had no cookie at all. A segment with another size at that address gave the correct answer `[Live]`. The example above once printed `stack request: 0` for the same reason, because another program had just been at its address `[Live]`. dos 54.112 has the same weakness: the same test gave 77777 for all four `[Live]`, emulated X5000 and Pegasos II.
+`RunCommand()` uses this function, so a program can start with the stack size of another one. To see it, we created and freed segments of equal size one after the other at the same address. The first had the cookie 77777. The next three also returned 77777, although two contained 88888 and one had no cookie at all. A segment with another size at that address gave the correct answer. The example above once printed `stack request: 0` for the same reason, because another program had just been at its address. The autodoc dates this cache to V54, but dos 53.158 already has it, and 54.112 still does.[^cookie]
 
-**Right**: a program with a large stack requirement compares `tc_SPUpper` and `tc_SPLower` of its own task at the start, and runs its main work in a new process with `NP_StackSize` if the stack is too small.
+So do not rely on the cookie alone. A program with a large stack requirement compares `tc_SPUpper` and `tc_SPLower` of its own task at the start, and runs its main work in a new process with `NP_StackSize` if the stack is too small.
 
 ## What Programmers From Other Systems Get Wrong
 
-- **From 3.x**: a segment is not a hunk. There are no `MEMF_CHIP` hunks in ELF files, so graphics data must be copied or allocated at run time.
-- **From Linux**: `ET_EXEC` does not mean a fixed address, and `-fPIC` is not needed to make a program or library relocatable. Two instances of a program normally mean two complete copies, code included, unless the program was made resident.
-- **From both**: there is no `fork()` and no page-wise loading from the file. The complete program is read before its first instruction runs.
+From **3.x**: a segment is not a hunk. There are no `MEMF_CHIP` hunks in ELF files, so graphics data must be copied or allocated at run time.
 
-## What Is Not Known
+From **Linux**: `ET_EXEC` does not mean a fixed address, and `-fPIC` is not needed to make a program or library relocatable. Two instances of a program normally mean two complete copies, code included, unless the program was made resident.
 
-- Why elf.library 53.27 skips the program header with `.rodata` and allocates its sections separately is not documented.
-- The internals of the loader after elf.library 53.30 were not examined. With 53.30 the loader accepted and refused the same test files as 53.27 `[Live]`.
+There is also no `fork()` and no page-wise loading from the file. The complete program is read before its first instruction runs.
 
 ## References
 
@@ -347,5 +320,19 @@ path[9] = '1';
 - [PowerPC ABI](ppc_abi.md)
 - [Writing a Library](writing_a_library.md)
 - [68k Code and Petunia](petunia_68k.md)
-- [Boot Overview](../02_boot/boot_overview.md)
+- [From Power-On to Workbench](../02_boot/boot_overview.md)
 - [Module Versions](../15_references/module_versions.md)
+
+[^stripped]: Tried with elf.library 53.27 on the emulated X5000, like all tests in this article unless another version is named. The loader is plain software, so real hardware should behave the same, with other addresses.
+[^loadseg]: `dos.doc/LoadSeg`. That the first longword decides is our conclusion.
+[^eight]: The files were written to `RAM:` and loaded with dos 53.158; the checks of `OpenElf()` were read in the disassembly of elf.library 53.27. elf.library 53.30 accepted and refused the same files. The Kickstart loader: x5000-emu, `docs/os4-boot-chain.md` §5.8.
+[^file]: Compiled with GCC 11.5.0 and binutils 2.40. The linker options were read from the output of the compiler driver, the comparison with library and Kickstart files from the files of the system disk.
+[^types]: Disassembly of elf.library 53.27.
+[^load]: Disassembly of `ElfLoadSeg()` in elf.library 53.27, compared with memory after a load. Tracking of the seglist: `dos.doc/LoadSeg`. The loader of later versions than 53.30 was not examined.
+[^protection]: Attributes returned by `GetMemoryAttrs()` for one loaded program.
+[^layouts]: Middle: dos 53.158 with elf.library 53.27. Right: dos 54.112 with elf.library 53.30. Both on the emulated X5000. The header is that of `dos/dosextens.h`, the reference to the image is described in `dos.doc/GetSegListInfo`.
+[^fields]: Memory of the emulated X5000. The purpose of `ps_Jump`: `dos.doc/AllocSegList`. What `UnLoadSeg()` gains from the common list is our conclusion.
+[^v54]: `dos.doc/GetSegListInfo`; measured on the emulated X5000 and Pegasos II.
+[^run]: `dos.doc/RunCommand`, also for the choice of the stack size. The test program with the cookie shown made `FindSegmentStackSize()` return 65536.
+[^scripts]: Both observed with dos 53.158 on the emulated X5000.
+[^cookie]: `dos.doc/FindSegmentStackSize` and `dos.doc/RunCommand`; the cache was read in the disassembly of dos 53.158. The test gave the same results with 53.158 and, on the emulated X5000 and Pegasos II, with 54.112.

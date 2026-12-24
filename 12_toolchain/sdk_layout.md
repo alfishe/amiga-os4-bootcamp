@@ -1,21 +1,20 @@
 [← Home](../README.md) · [Toolchain](README.md)
 
-# SDK Layout — Headers, Autodocs, Libraries, Tools
+# What Is in the SDK — Headers, Autodocs, Libraries, Tools
 
-> **Type**: reference
+<!-- type: reference -->
+
 > **Applies to**: AmigaOS 4.1 SDK 54.25 (12.6.2026), as installed in a cross-compiler image, compared with the original installer archive; history from SDK 53.24 (2013) on in a section of its own
 
-## Overview
+Include `openssl/ssl.h`, link with `-lssl -lcrypto`, and the cross compiler gives you the headers of OpenSSL 4.1.0 with the code of 3.5.7. The SDK (Software Development Kit) is the only official description of the AmigaOS 4 API, and it is also a collection grown over many years, in which the same name can stand for two files and a function can exist without a word of documentation. Use this page to find out what is where, [which file wins](#which-file-wins), and where the holes are.
 
-The SDK (Software Development Kit) is the only official description of the AmigaOS 4 API: headers that the compiler reads, autodocs that explain each function, C runtimes to link against, and a large collection of ported libraries. This page says what is where, which of two files with the same name the compiler takes, and where the documentation has holes. How to use the SDK from another computer is the subject of [Cross Compiling](cross_compiling.md); the choice between the C libraries is explained in [C Runtimes](c_runtimes.md).
-
-Counts were taken from the files of one installation: the copy inside the container image `walkero/amigagccondocker:os4-gcc11`. It holds everything a cross compiler needs, but not the programs that run on the Amiga, and it adds much that Hyperion's SDK does not contain: clib4, SDL, curl, GL4ES and others. See [Image and Installer](#image-and-installer).
+If you build with the container image `walkero/amigagccondocker:os4-gcc11`, you do not have the SDK that Hyperion ships. The image lacks the programs that run on the Amiga, and it adds clib4, SDL, curl, GL4ES and others; see [Image and Installer](#image-and-installer). The counts below are those of the image.[^counts] How to use the SDK from another computer is the subject of [Cross Compiling](cross_compiling.md); the choice between the C libraries is explained in [C Runtimes](c_runtimes.md).
 
 ---
 
 ## Versions
 
-The SDK is a bundle. Each part has its own version, in text files at the top level `[SDK]`:
+The SDK is a bundle. Each part has its own version, in text files at the top level:
 
 | File | Content |
 |---|---|
@@ -30,7 +29,7 @@ These numbers describe the *interface description*, not the system you run on. A
 
 ## Top Level
 
-On an Amiga the root is the assign `SDK:`. The counts are those of the image. The lower part of the table is only in the installer archive `[SDK]`.
+On an Amiga the root is the assign `SDK:`. The lower part of the table is only in the installer archive.
 
 | Directory | Files | Content |
 |---|---|---|
@@ -44,18 +43,18 @@ On an Amiga the root is the assign `SDK:`. The counts are those of the image. Th
 | `vbcc/` | installer only | the vbcc compiler, with its own C library |
 | `C/`, `S/`, `Data/` | installer only | 34 native commands, start-up scripts, data of `FDTrans` and abc-shell |
 
-The manual contradicts itself about the versions: chapter 4 calls both 8.4.0 and 11.5.0 experimental, and two paragraphs later recommends 8.4.0 as the default because it is well tested. It says of 11.5.0 that it generates faster code `[SDK]`. GCC 6.4.0 is included for the SPE unit of the A1222; see [PowerPC for AmigaOS 4](../01_hardware/powerpc_for_os4.md#floating-point).
+Which of the native compilers should you take? The manual contradicts itself: chapter 4 calls both 8.4.0 and 11.5.0 experimental, and two paragraphs later recommends 8.4.0 as the default because it is well tested. It says of 11.5.0 that it generates faster code. GCC 6.4.0 is included for the SPE unit of the A1222; see [PowerPC for AmigaOS 4](../01_hardware/powerpc_for_os4.md#floating-point).
 
 ### Native Commands
 
-These programs are in `C/` of the SDK 54.25 installer (`base.lha`) `[SDK]`. Most are old: `gdb`, `make`, `gmake`, `sh`, `tar`, `gzip`, `distcc` and `ModList` are the same files, byte for byte, as in SDK 53.24 of 2013.
+These programs are in `C/` of the installer. Most are old: `gdb`, `make`, `gmake`, `sh`, `tar`, `gzip`, `distcc` and `ModList` are the same files, byte for byte, as in SDK 53.24 of 2013.[^commands]
 
 | Command | Purpose | Documentation |
 |---|---|---|
 | `idltool` | generates headers, stubs and a library skeleton from an interface description | `Documentation/Tools/IDLTool`; [Writing a Library](../04_executables/writing_a_library.md) |
 | `BumpRev` | counts up a version number and writes it into a header | `Documentation/Tools/BumpRev`; [Building Projects](building_projects.md) |
 | `CatComp`, `localize` | translate text catalogs | `Documentation/Tools/Locale`, `Localize` |
-| `DOSList`, `StackUse` | new in 54.25: list volumes, devices and assigns; list processes and tasks with stack size and stack used `[Inferred]` from the strings | none found |
+| `DOSList`, `StackUse` | new in 54.25: to judge by their strings, they list volumes, devices and assigns, and processes and tasks with stack size and stack used | none found |
 | `usbiotrace`, `usblogtrace` | new in 54.25: print the I/O and log events of the USB stack; they use the hooks of `usbresource.library` | `Documentation/Tools/usbiotrace`, `usblogtrace` |
 | `USBSnoop`, `FSTest`, `FSVPTool`, `MakeAudioMode` | from 53.30 on: tools for USB, file systems and AHI | only for `MakeAudioMode` |
 | `DosPatchFinder`, `FileHandleScan`, `MakeLongPath`, `RomTags`, `Scan` | from 53.34 on: tests and searches around DOS | none found |
@@ -66,13 +65,13 @@ These programs are in `C/` of the SDK 54.25 installer (`base.lha`) `[SDK]`. Most
 | `gdb` | GNU debugger 6.3 | `Documentation/Debugger`; [Debugging Programs](debugging_programs.md) |
 | `make`, `gmake`, `sh`, `tar`, `gzip`, `distcc` | ports of the GNU tools | `Documentation/Tools/Make` |
 
-`make` runs commands with the AmigaDOS shell, `gmake` with a Unix-like shell `[SDK]` (`Documentation/Tools/Make/README.AmigaOS`). A makefile written for one usually fails with the other.
+`make` runs commands with the AmigaDOS shell, `gmake` with a Unix-like shell. A makefile written for one usually fails with the other.
 
 ---
 
 ## Headers
 
-`include/include_h/` holds 1,236 header files. The same interface appears in up to six forms:
+`include/include_h/` holds 1,236 header files. The same interface appears in up to six forms, and you need only the first:
 
 | Path | Example | Content | Use it? |
 |---|---|---|---|
@@ -83,9 +82,7 @@ These programs are in `C/` of the SDK 54.25 installer (`base.lha`) `[SDK]`. Most
 | `inline/`, `pragma/`, `pragmas/` | `inline/exec.h` | 3.x register calls for GCC, SAS/C and others | no |
 | `ppcinline/` | 4 files | PowerPC calls of other systems | no |
 
-A `proto/` header picks the branch with the macro `__amigaos4__`, which the compiler defines `[SDK]` `proto/exec.h`. The old files stay so that one source can be compiled for both systems.
-
-Three macros change what `proto/` declares `[SDK]` `proto/exec.h`:
+A `proto/` header picks the branch with the macro `__amigaos4__`, which the compiler defines. The old files stay so that one source can be compiled for both systems. Three more macros change what `proto/` declares:[^proto]
 
 | Macro | Effect |
 |---|---|
@@ -97,7 +94,7 @@ The other directories hold structures and constants, sorted by subsystem as in 3
 
 ### Interface Descriptions
 
-`include/interfaces/` contains 111 XML files and their document type `library.dtd`. They are the source: `idltool` generates `proto/`, `interfaces/`, `inline4/` and `clib/` from them, as the first comment of each generated file says `[SDK]`. The XML also says something the headers do not, the register and slot of the 68k function behind each method:
+`include/interfaces/` contains 111 XML files and their document type `library.dtd`. They are the source: `idltool` generates `proto/`, `interfaces/`, `inline4/` and `clib/` from them, as the first comment of each generated file says. The XML also says something the headers do not, the register and slot of the 68k function behind each method:
 
 ```text
 <method name="AllocateTagItems" result="struct TagItem *" m68kslot="6">
@@ -105,7 +102,7 @@ The other directories hold structures and constants, sorted by subsystem as in 3
 </method>
 ```
 
-`m68kslot` counts from 0 at the first public function, which lies at −30 from the library base; every jump takes 6 bytes. The offset is therefore −30 − 6 × slot: −66 for slot 6, which is the offset that follows from the 3.x function list `utility_lib.fd` `[Inferred]`. A disassembler script for 68k programs can take its names from here.
+`m68kslot` counts from 0 at the first public function, which lies at −30 from the library base; every jump takes 6 bytes. The offset is therefore −30 − 6 × slot, or −66 for slot 6.[^slots] A disassembler script for 68k programs can take its names from here.
 
 ### Network Headers
 
@@ -115,7 +112,7 @@ The other directories hold structures and constants, sorted by subsystem as in 3
 
 ## Which File Wins
 
-The compiler driver adds the SDK directories with `-idirafter`, in this order `[RE]` (`ppc-amigaos-gcc -dumpspecs`, GCC 11.5.0):
+The compiler driver adds the SDK directories with `-idirafter`, in this order:[^order]
 
 | Order | Directory | Remark |
 |---|---|---|
@@ -129,14 +126,14 @@ The compiler driver adds the SDK directories with `-idirafter`, in this order `[
 
 Libraries are searched in a similar order: `newlib/lib`, `local/newlib/lib`, `local/common/lib`.
 
-The last place of `local/common/include` has a practical effect: a file there is invisible if the system headers have one of the same name. In the examined installation this concerns 143 files, and all 143 differ. One is `amiga_compiler.h`, harmless. The other 142 are OpenSSL:
+The last place of `local/common/include` has a practical effect: a file there is invisible if the system headers have one of the same name. In this installation that concerns 143 files, and all 143 differ. One is `amiga_compiler.h`, harmless. The other 142 are OpenSSL:
 
 | Directory | `OPENSSL_VERSION_TEXT` | Belongs to |
 |---|---|---|
 | `include/include_h/openssl` | `OpenSSL 4.1.0 23 Oct 2026` | `amissl.library` |
 | `local/common/include/openssl` | `OpenSSL 3.5.7 9 Jun 2026` | the static `libcrypto.a` and `libssl.a` in `local/*/lib` |
 
-A program that includes `openssl/ssl.h` and links with `-lssl -lcrypto` is therefore compiled with the 4.1.0 headers and linked with 3.5.7 code. This was confirmed with the compiler and all three runtimes `[RE]`. Put the matching headers first, with `-isystem`. The solid arrows show the default, in which the 3.5.7 headers are never reached; the dotted one shows what `-isystem` changes:
+This is how the program from the beginning gets 4.1.0 headers and 3.5.7 code, with all three runtimes. In the diagram, the solid arrows show the default, in which the 3.5.7 headers are never reached:
 
 ```mermaid
 flowchart LR
@@ -152,13 +149,13 @@ flowchart LR
     L2 --> P
 ```
 
-*Directories and versions of SDK 54.25 in the examined installation, runtime newlib `[RE]`.*
+The dotted arrow is the cure. Put the matching headers first, with `-isystem`:
 
 ```sh
 ppc-amigaos-gcc -isystem $SDK/local/common/include client.c -lssl -lcrypto
 ```
 
-**`-I` does not work here.** GCC ignores `-I` for a directory that is already in its list of system directories, and the driver has put this one there. The directory keeps its last place, and the program still gets 4.1.0. `-v` shows the reason: `ignoring duplicate directory ... as it is a non-system directory that duplicates a system directory` `[RE]`.
+**`-I` does not work here.** GCC ignores `-I` for a directory that is already in its list of system directories, and the driver has put this one there. The directory keeps its last place, and the program still gets 4.1.0. `-v` shows the reason: `ignoring duplicate directory ... as it is a non-system directory that duplicates a system directory`.
 
 ---
 
@@ -167,15 +164,15 @@ ppc-amigaos-gcc -isystem $SDK/local/common/include client.c -lssl -lcrypto
 | Option | File | Content |
 |---|---|---|
 | `-lauto` | `libauto.a` | opens libraries and interfaces before `main()`, on demand: 67 libraries, classes and devices, plus the `debug` interface of exec |
-| `-lamiga` | `libamiga.a` | functions of the old amiga.lib: `NewList`, `HotKey`, `CreateExtIO`. **Not** `DoMethod()` and `CoerceMethod()`: `amiga_lib.doc` describes them, but the library has only empty objects of that name and linking fails `[RE]`. Use `IIntuition->IDoMethod()` |
+| `-lamiga` | `libamiga.a` | functions of the old amiga.lib: `NewList`, `HotKey`, `CreateExtIO`. **Not** `DoMethod()` and `CoerceMethod()`, see below |
 | `-ldebug` | `libdebug.a` | `kprintf()` and its family; use `IExec->DebugPrintF()` in new code |
 | `-lunix` | `libunix.a` | Unix path names; see [C Runtimes](c_runtimes.md) |
 | `-lm` | `libm.a` | empty with newlib and clib4, needed with clib2 |
 | `-lsocket`, `-lraauto` | 8-byte files | empty archives, so that old makefiles still link |
 
-With newlib, `IExec`, `IDOS`, `IUtility` and `INewlib` exist without `-lauto`; the startup code sets them `[RE]` (`newlib/lib/crtbegin.o`).
+`amiga_lib.doc` describes `DoMethod()` and `CoerceMethod()`, but the library has only empty objects of that name, and linking fails. Use `IIntuition->IDoMethod()`.
 
-`libauto.a` calls `OpenLibrary()` with **version 0** `[RE]` (`autoinit_intuition_base.o`). It accepts every library, however old. If the library is missing, it prints `ERROR: Failed to open '...'.` and calls `abort()`. A program that needs a certain version must check `lib_Version` itself.
+`libauto.a` calls `OpenLibrary()` with **version 0**. It accepts every library, however old. If the library is missing, it prints `ERROR: Failed to open '...'.` and calls `abort()`. A program that needs a certain version must check `lib_Version` itself. With newlib, `IExec`, `IDOS`, `IUtility` and `INewlib` exist without `-lauto`; the startup code sets them.[^linklibs]
 
 ---
 
@@ -198,7 +195,7 @@ Not in the SDK, although programs use them: the autodocs of `ogles2.library` and
 
 ### Holes in the Autodocs
 
-A method can be in the header and have no autodoc. The interface headers were compared with all autodocs `[SDK]`. A method counts as documented if its name appears in a table of contents, a `NAME` line or a `SYNOPSIS`, also in its variant with another ending (`...Tags`, `...TagList`, `...A`). Slots named as private, reserved or obsolete are left out.
+A method can be in the header and have no autodoc. The holes are few in exec and DOS, and many in Intuition:[^holes]
 
 | Interface | Public methods | No autodoc | Which |
 |---|---|---|---|
@@ -220,13 +217,13 @@ Several functions share one entry, so search the **text** of an autodoc and not 
 
 ### How to Read the Version Marks
 
-`(V53.72)` behind a function or tag means that it exists since that version *of the library in question*. `exec.doc` has 46 marks `(V50)` and 20 marks `(V51)`, but only 13 for V53 and 4 for V54 `[AutoDoc]`. No mark means "always" or "nobody wrote it down". Methods added at the end of a structure are the dangerous ones, because calling a missing one jumps to a random address.
+`(V53.72)` behind a function or tag means that it exists since that version *of the library in question*. No mark means "always" or "nobody wrote it down". `exec.doc` has 46 marks `(V50)` and 20 marks `(V51)`, but only 13 for V53 and 4 for V54. Methods added at the end of a structure are the dangerous ones, because calling a missing one jumps to a random address.
 
 ---
 
 ## Local
 
-`local/` is the place for everything that is not part of the system. An update of the SDK replaces the other directories, so nothing should be added there `[SDK]` (manual, chapter 7).
+`local/` is the place for everything that is not part of the system. An update of the SDK replaces the other directories, so nothing should be added there.[^local]
 
 | Directory | Content | Link libraries (`.a`) |
 |---|---|---|
@@ -244,7 +241,7 @@ In the image the ports include SDL 2 and 3, zlib, libpng, libjpeg, freetype2, cu
 
 ## Image and Installer
 
-The image is not a plain copy of the SDK. Compared with the installer archive of 54.25 `[SDK]`:
+The image is not a plain copy of the SDK. The differences from the installer archive of 54.25:[^installer]
 
 | Part | Installer | Image |
 |---|---|---|
@@ -258,13 +255,15 @@ So "it is in the SDK" is true for a program built with the image, and can be fal
 
 ## Mixed Dates
 
-An installation can be newer than the SDK version it reports. In the examined image the version file says June 2026, but the OpenSSL headers are from October 2026 and `clib4.library` identifies itself as `2.4 (17.10.2026)`. The startup code of clib4 in the same image demands version 2.5, so a program built there does not start with the library that lies beside it. See [C Runtimes](c_runtimes.md#clib4).
+An installation can be newer than the SDK version it reports. In this image the version file says June 2026, but the OpenSSL headers are from October 2026 and `clib4.library` identifies itself as `2.4 (17.10.2026)`. The startup code of clib4 in the same image demands version 2.5, so a program built there does not start with the library that lies beside it. See [C Runtimes](c_runtimes.md#clib4).
 
 For a build that others must reproduce, note the SDK version **and** the identity of the installation, for example the digest of the container image.
 
 ---
 
 ## How the SDK Changed
+
+Between 2013 and 2026 the API grew slowly. The big jump in the number of headers at the end is mostly OpenSSL: of the 158 additional headers of 54.25, 142 are OpenSSL and 14 AmiSSL, which moved into the base package.[^history]
 
 | SDK | Version file | System headers | Interface files (`.xml`) | Autodocs | Compiler in the package |
 |---|---|---|---|---|---|
@@ -274,11 +273,9 @@ For a build that others must reproduce, note the SDK version **and** the identit
 | 54.16 | 22.8.2022 | 1,043 | 108 | 170 | GCC 6.4.0, 8.4.0, 10.3.0, 11.2.0 |
 | 54.25 | 12.6.2026 | 1,201 | 110 | 171 | GCC 6.4.0, 8.4.0, 11.5.0 |
 
-*Counted in the unpacked `base.lha`, for 53.24 with `docs.lha`, from 53.34 on with the exec archive `[SDK]`. Of the 158 additional headers of 54.25, 142 are OpenSSL and 14 AmiSSL, which moved into the base package.*
-
 ### What SDK 53.30 Changed
 
-This is the SDK for the Final Edition, and the first one that describes its new functions. Its release notes list six steps from 53.25 to 53.30 within two months of 2015. Compared with 53.24 `[SDK]`:
+This is the SDK for the Final Edition, and the first one that describes its new functions. Its release notes list six steps from 53.25 to 53.30 within two months of 2015. Compared with 53.24:
 
 | Interface | Slots | New in the header |
 |---|---|---|
@@ -298,11 +295,11 @@ Three changes break old source code:
 - **The `pixie` interface is gone** from `interfaces/graphics.h`. The release notes say so.
 - **Private names.** Nine graphics slots, for example `AddDisplayInfo` and `SetDefaultMonitor`, are called `Private1` to `Private9`. SDK 53.34 gives the old names back.
 
-For comparison, 53.34 is the SDK for FE Update 2. According to its release notes it also collects 53.31 and 53.32, the SDK parts of FE Updates 1 and 2 `[SDK]`. These came inside the update archives, whose installers write `SDK 53.31 (24.12.2015)` and `SDK 53.32 (23.12.2020)` into the version file `[RE]`; only 53.33 (10.3.2021) is called internal `[SDK]`. A function of FE Update 1, such as `GetTaskAttrs()` or `PIP_OpenTagList()`, is therefore missing in 53.30 although the SDK is called the one for the Final Edition `[SDK]`.
+Although 53.30 is called the SDK for the Final Edition, functions of FE Update 1 are missing in it, such as `GetTaskAttrs()` or `PIP_OpenTagList()`. The SDK parts of the FE Updates 1 and 2, 53.31 and 53.32, came inside the update archives, whose installers write `SDK 53.31 (24.12.2015)` and `SDK 53.32 (23.12.2020)` into the version file. According to its release notes, 53.34, the SDK for FE Update 2, collects them; only 53.33 (10.3.2021) is called internal.
 
 ### What SDK 54.25 Changed
 
-This is the SDK for FE Update 3. The headers and interface descriptions of 54.16 and 54.25 were compared slot by slot and macro by macro `[SDK]`:
+This is the SDK for FE Update 3. Slot by slot against 54.16:
 
 | Interface | Slots | New in the header |
 |---|---|---|
@@ -315,19 +312,13 @@ This is the SDK for FE Update 3. The headers and interface descriptions of 54.16
 | amissl, amisslmaster | new | moved from the AmiSSL package into the base package |
 | exec, graphics, intuition, utility `main` | 268, 219, 234, 78 | no change; bsdsocket `main` has none either |
 
-- **Tags and macros.** New are twelve tags in `dos/dostags.h`, for example `SYS_Priority`, `SYS_StackSize` and `SYS_CurrentDir`, baud rates up to 921,600 in `intuition/preferences.h`, and `usb/eventhooks.h` and `usb/usb_dev_bos.h`.
-- **Little is gone.** No public method was removed, and only two macros: `USBERR_IOERROR`, and the misspelled `USBGETSTAUS_ENDPOINT_HALT`. `MODE_UPDATE` is a new name for `MODE_READWRITE`; both have the value 1004. A file that includes `dos/obsolete.h` now gives a message at every build.
-- **Tools.** `DOSList`, `StackUse`, `usbiotrace` and `usblogtrace` came, `ListDynDep` and `AmiDock39-40PrefsConv` went, as did GCC 10. GCC 11 is 11.5.0. `idltool` is 53.38.
-- **The release notes are not exact.** They name `FSVPTool` 53.36; the file says 53.35.
+New are also twelve tags in `dos/dostags.h`, for example `SYS_Priority`, `SYS_StackSize` and `SYS_CurrentDir`, baud rates up to 921,600 in `intuition/preferences.h`, and `usb/eventhooks.h` and `usb/usb_dev_bos.h`. Little is gone: no public method, and only two macros, `USBERR_IOERROR` and the misspelled `USBGETSTAUS_ENDPOINT_HALT`. `MODE_UPDATE` is a new name for `MODE_READWRITE`; both have the value 1004. A file that includes `dos/obsolete.h` now gives a message at every build.
 
-The new DOS methods need FE Update 3. The four in reserved slots return 0 without a message on FE Update 2, and the six behind them are outside its table. The header does not warn: a call of `SubLock()` on FE Update 2 compiles and jumps to an address behind the table, see [Interface Catalog](../15_references/interface_catalog.md#methods-the-sdk-declares-but-the-system-lacks).
+Among the tools, `DOSList`, `StackUse`, `usbiotrace` and `usblogtrace` came, `ListDynDep` and `AmiDock39-40PrefsConv` went, as did GCC 10. GCC 11 is 11.5.0. `idltool` is 53.38. Do not trust the release notes to the last digit: they name `FSVPTool` 53.36, and the file says 53.35.
+
+**The new DOS methods need FE Update 3.** The four in reserved slots return 0 without a message on FE Update 2, and the six behind them are outside its table. The header does not warn: a call of `SubLock()` on FE Update 2 compiles and jumps to an address behind the table, see [Interface Catalog](../15_references/interface_catalog.md#methods-the-sdk-declares-but-the-system-lacks).
 
 ---
-
-## What Is Not Known
-
-- What `DOSList` and `StackUse` do in detail: they were not run, and no documentation was found.
-- Whether the installer copies every file as the archives have it: they were unpacked, the installer was not run.
 
 ## References
 
@@ -345,3 +336,14 @@ The new DOS methods need FE Update 3. The four in reserved slots return 0 withou
 - [Libraries and Interfaces](../03_exec/libraries_and_interfaces.md): what the structures in `interfaces/` mean at run time
 - [Interface Catalog](../15_references/interface_catalog.md)
 - [How Complete Is OS 4](../15_references/os3_api_coverage.md)
+
+[^counts]: Counted in the files of one installation, the image named here.
+[^commands]: `base.lha` of the installer archives, compared file by file. We did not run `DOSList` and `StackUse`. The two makes: `Documentation/Tools/Make/README.AmigaOS`.
+[^proto]: All of this can be read in `proto/exec.h`.
+[^slots]: The formula is our conclusion from the first offset and the size of a jump; −66 is also the offset that follows from the 3.x function list `utility_lib.fd`.
+[^order]: `ppc-amigaos-gcc -dumpspecs`, GCC 11.5.0. The effect on OpenSSL was confirmed by compiling and linking.
+[^linklibs]: Contents of the archives, `autoinit_intuition_base.o` in `libauto.a`, and the disassembly of `newlib/lib/crtbegin.o`.
+[^holes]: The interface headers were compared with all autodocs. A method counts as documented if its name appears in a table of contents, a `NAME` line or a `SYNOPSIS`, also in its variant with another ending (`...Tags`, `...TagList`, `...A`). Slots named as private, reserved or obsolete are left out.
+[^local]: `AmigaOS 4.1 SDK.pdf`, chapter 7.
+[^installer]: Compared with the unpacked archives. The installer itself was not run, so whether it copies every file as the archives have it is not known.
+[^history]: Counted in the unpacked `base.lha`, for 53.24 with `docs.lha`, from 53.34 on with the exec archive. The changes were found by comparing headers and interface descriptions; dates and reasons come from the release notes in the archives, the version lines of the updates from their `install.py`.

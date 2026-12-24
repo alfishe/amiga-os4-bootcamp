@@ -1,32 +1,26 @@
 [← Home](../README.md) · [PowerPC](README.md)
 
-# Cores Compared — Pipelines, Latencies, Caches, Kernel Files
+# Cores Compared — Pipelines, Latencies, Caches and Kernels
 
-> **Type**: reference
+<!-- type: reference -->
+
 > **Applies to**: AmigaOS 4.1 FE on all supported machines; kernel files of FE Update 3 (exec 54.57)
 
-## Overview
+On paper, an AmigaOne with a G3 at 800 MHz can beat one with a G4 at 933 MHz. If every `double` multiply-add has to wait for the one before, a step takes 5.0 nanoseconds on the G3 and 5.4 on the G4, which has the longer pipeline. With vectors of `float` the same documents put the G4 far ahead, even of a 2 GHz X5000, which has no vector unit.
 
-AmigaOS 4 runs on nine PowerPC cores and core families, from the 603e of 1995 with two 16 KB caches to the e5500, introduced in 2010, with three levels of cache `[Web]` ([PowerPC 600](https://en.wikipedia.org/wiki/PowerPC_600), [e5500](https://en.wikipedia.org/wiki/PowerPC_e5500)). This page collects their numbers from the manuals and data sheets of the manufacturers and says which kernel file serves which core. What a program should do with the differences is in [PowerPC for AmigaOS 4](../01_hardware/powerpc_for_os4.md) (with a table of [compiler options](../01_hardware/powerpc_for_os4.md#which-options-to-use)); the machines are described in [Hardware Platforms](../00_overview/hardware_platforms.md).
+AmigaOS 4 runs on nine PowerPC cores and core families, from the 603e of 1995 with two 16 KB caches to the e5500 of 2010 with three levels of cache.[^dates] The tables below hold their numbers, taken from the manuals and data sheets of the manufacturers. None of them was measured, and a "?" means that no source was found. What a program should do with the differences is in [PowerPC for AmigaOS 4](../01_hardware/powerpc_for_os4.md), together with the [compiler options](../01_hardware/powerpc_for_os4.md#which-options-to-use); the machines are described in [Hardware Platforms](../00_overview/hardware_platforms.md).
 
-How to read the tables:
-
-- **"?" means that no source was found.** Nothing is estimated.
-- **Latency** is the number of core clock cycles until the next instruction can use the result. **Throughput**, written behind a colon, is the number of cycles between two starts: `4:1` means a result after 4 cycles, a new operation every cycle.
-- The numbers hold for a hit in the first cache and no other delay.
-- Nothing here was measured. In particular nothing comes from the emulated X5000, which does not model any of it.
-
-What decides about code, on one screen:
+What matters most when you write code fits into one picture:
 
 <img src="assets/machines_code_properties.svg" width="1000" alt="Eight machines and their cores against cache line, FPU, vector unit, page table search, L2 cache and string instructions. X1000 and X5000 have 64-byte lines, only G4 machines and the X1000 have AltiVec, the A1222 has no FPU">
 
-*Collected from the tables of this article, where the sources are; software or hardware search: [Address Translation](#address-translation). The 74xx can also search by software. The L2 of the 460EX lies between the core and the processor bus. "Emulated": the X5000 kernel completes string instructions after an exception.*
+*No two columns split the machines in the same way, so ask for each property separately. "Emulated" means that the X5000 kernel completes string instructions after an exception.*[^picture]
 
 ---
 
 ## Which Kernel for Which Core
 
-A kernel is built per machine, not per core. All seven of FE Update 3 have the version 54.57 and the date 29.7.2023.
+A kernel is built per machine, not per core. FE Update 3 brings seven of them, all with the version 54.57 and the date 29.7.2023:[^kernels]
 
 | Folder in the archive | Machines | Core | CPU names in the kernel | MMU code | AltiVec code |
 |---|---|---|---|---|---|
@@ -39,19 +33,17 @@ A kernel is built per machine, not per core. All seven of FE Update 3 have the v
 | `KickstartX5000` | AmigaOne X5000/20, X5000/40 | e5500 | "P10XX (E500 core)", "P5020 (E5500 core)", "P5040 (E5500 core)" | software TLB, two arrays | no |
 | `KickstartA1222` | A1222 | e500v2 | no kernel in this archive | – | – |
 
-Folders, versions, names and code: `[RE]`, strings and disassembly of the files; "yes" means that `lvx` and `stvx` occur in the task switch code. Machines and cores: [Hardware Platforms](../00_overview/hardware_platforms.md).
+Do not read support out of the names. The Sam440 kernel knows the name of the 460EX and the reverse, and the X5000 kernel knows the e500, but the rest of each kernel is written for its board. For the same reason a kernel file cannot be moved between machines, although the version is the same everywhere. The file says where it belongs, for example "AmigaOne X5000 release".
 
-Three things that the table shows:
-
-- **A name in the kernel is not support.** The Sam440 kernel knows the name of the 460EX and the reverse; the X5000 kernel knows the e500. The rest of each kernel is written for the board.
-- **One kernel can hold several cores.** The A1 kernel has separate start-up code for the 750CXe, 750FX, 750GX and the 74xx variants, and separate second-level cache code for "745x", "750CX(e)", "750GX" and "750FX" `[RE]`.
-- **A kernel file cannot be moved between machines**, although the version string has the same number. The file says for which one it is, for example "AmigaOne X5000 release" `[RE]`.
+In the other direction, one kernel can serve several cores. The A1 kernel has separate start-up code for the 750CXe, 750FX, 750GX and the 74xx variants, and separate code for the second-level cache of "745x", "750CX(e)", "750GX" and "750FX".
 
 A program learns the core with `GetCPUInfoTags()`: `GCIT_Family`, `GCIT_Model`, `GCIT_Version`. An example is in [PowerPC for AmigaOS 4](../01_hardware/powerpc_for_os4.md#example-ask-once-then-choose).
 
 ---
 
 ## Pipeline and Execution Units
+
+The first column of numbers is a limit, not a promise. An instruction that needs the result of its neighbor waits on any of these cores, and so do two instructions that need the same single unit. Most of the cores let an instruction overtake an older one only within a short queue. The e5500, for example, dispatches in program order and issues integer instructions and loads out of order from the two lowest entries of a queue of four.[^pipeline]
 
 | Core | Instructions per cycle | Stages, short integer instruction | Order of execution | Integer units | FPU | Vector unit | Instructions in flight (completion queue) |
 |---|---|---|---|---|---|---|---|
@@ -64,11 +56,9 @@ A program learns the core with `GetCPUInfoTags()`: `GCIT_Family`, `GCIT_Model`, 
 | e500v2 | 2 | 7 | out of order | 2 simple, 1 complex | none; floating point in the complex unit | SPE, 2 × 32 bits in one register | 14 |
 | e5500 | 4 fetched, 2 completed | fetch 1, fetch 2, dispatch, issue, execute, complete, write-back | out of order | 2 simple, 1 complex | 1, fully pipelined | – | 14 |
 
-Sources `[Manual]`: MPC603e manual Rev. 1, sections 1.1.1 and 1.1.4.5; PowerPC 604e manual (3/98), section 1.1 and figure 6-4; AN2203 Rev. 2, table 2 (750, 7450); IBM 750GX manual 1.2, section 1.2; *The PowerPC 440 Core* (1999) and the data sheets of 440EP and 460EX; P.A. Semi, Hot Chips 18; e500 manual Rev. 1, chapters 1 and 4; e5500 manual Rev. 4, chapters 1 and 10. The e500 manual counts seven stages; the e5500 manual names the same ones without a number.
-
-The width is a limit, not a promise. Most of these cores let an instruction overtake an older one only within a short queue; the e5500, for example, dispatches in program order and issues integer instructions and loads out of order from the two lowest entries of a queue of four (section 10.2). An instruction that needs the result of its neighbor waits on any of them, and so do two instructions that need the same single unit.
-
 ### Branches
+
+A processor that guesses a branch wrong throws away what it has begun. The PA6T pays most for a wrong guess and has the largest tables to avoid one. Where the documents give a number for the others, a mispredicted branch costs about as much as two loads.
 
 | Core | Prediction | Lost cycles after a wrong prediction | Return addresses |
 |---|---|---|---|
@@ -81,15 +71,13 @@ The width is a limit, not a promise. Most of these cores let an instruction over
 | e500v2 | 512-entry target buffer with history | 5 | – |
 | e5500 | 512-entry target buffer with history | 5 | link stack |
 
-Sources as above. "Lost cycles" are defined differently: AN2203 and P.A. Semi give a penalty, the two e500 manuals the time until the next instruction reaches the execute stage.
-
-The PA6T pays most for a wrong guess and has the largest tables to avoid one. On all others a mispredicted branch costs about as much as one or two loads.
+The third column does not count the same thing everywhere: Motorola's guide for the G4 and P.A. Semi give a penalty, the two e500 manuals the time until the next instruction reaches the execute stage.[^pipeline]
 
 ---
 
 ## Latencies
 
-Cycles, `latency:throughput` where the source gives both.
+`4:1` means that the next instruction can use the result after 4 cycles (*latency*), and that a new operation of this kind can start every cycle (*throughput*). A single number is the latency. All values hold for a hit in the first cache and no other delay.[^latencies]
 
 | Operation | 603e | 604e | 750 | 7450 family | PA6T | e500v2 | e5500 |
 |---|---|---|---|---|---|---|---|
@@ -110,21 +98,23 @@ Cycles, `latency:throughput` where the source gives both.
 | AltiVec: complex integer | – | – | – | 4 | 6 | – | – |
 | AltiVec: floating point | – | – | – | 4 | 8 | – | – |
 
-Sources `[Manual]`: 603e, tables 6-4 to 6-6, which give the cycles per pipeline stage (`fmadd` 2-1-1, `fmadds` 1-1-1), here added up; 604e, tables 6-1 and 6-2, which differ by one cycle for the `double` divide; 750 and 7450: AN2203, tables 2, 42, 46 to 48; PA6T: Hot Chips 18, slides 17 and 18; e500v2: tables 4-2 and 4-6 to 4-8; e5500: tables 10-1, 10-2 and 10-4.
+The 440EP and 460EX are missing because the documents at hand give no latencies. Their data sheets say only that cache hits and most floating-point instructions have single-cycle throughput and that the FPU has five stages.
 
-Notes:
+For the 750, Motorola's guide contradicts itself. Two of its tables give 4 cycles for the `double` multiply and multiply-add and 3 for `float`, a third has the two lines the other way round. IBM's manual for the 750GX lists `fmadds` with 3 cycles, which supports the first two.[^an2203]
 
-- **440EP and 460EX are missing** because the documents at hand give no latencies. What they give: single-cycle throughput for cache hits and for most floating-point instructions, and five FPU stages (data sheets) `[Manual]`.
-- **AN2203 contradicts itself for the 750.** Tables 2 and 42 give 4 cycles for the `double` multiply and multiply-add and 3 for `float`; table 47 has the two lines the other way round. IBM's manual for the 750GX lists `fmadds` with 1-1-1, that is 3 cycles, which supports tables 2 and 42.
-- **e5500, integer divide.** The time depends on the operands: 4 cycles if one is 0 or the dividend is smaller than the divisor, otherwise 5 + (n + 1) / 3 for n expected result bits (table 10-1). A 64-bit divide takes up to 26 cycles, but a program on OS 4 cannot use the upper halves of the registers.
-- **e5500, floating divide.** The manual gives 7 cycles for easy dividends and 35 (`double`) or 20 (`float`) for the others.
-- **e5500, variable shift.** `slw` with the amount in a register takes 2 cycles and blocks the unit for 2, while `rlwinm` and `srawi` with a constant take 1.
-- **e5500, serializing instructions.** `mfcr` 5, `mfspr` of LR or CTR 1, `mftb` 4, `lwarx` 3 cycles; `sync` depends on the bus.
-- **e500v2, floating point** works in general registers with the instructions of SPE and embedded floating point, `efdadd` instead of `fadd`. Classic FPU instructions do not exist on this core.
+The e500v2 does its floating point in general registers, with the instructions of SPE and embedded floating point: `efdadd` instead of `fadd`. Classic FPU instructions do not exist on this core.
 
-### The same numbers in time
+On the e5500, three entries hide a condition:[^e5500]
 
-Cycles of different cores cannot be compared without the clock. Calculated from the table and the highest clock in [Hardware Platforms](../00_overview/hardware_platforms.md) `[Inferred]`:
+- **Integer divide** depends on the operands: 4 cycles if one is 0 or the dividend is smaller than the divisor, otherwise 5 + (n + 1) / 3 for n expected result bits. A 64-bit divide takes up to 26 cycles, but a program on OS 4 cannot use the upper halves of the registers.
+- **Floating divide** takes 7 cycles for easy dividends and 35 (`double`) or 20 (`float`) for the others.
+- **`slw`** with the amount in a register takes 2 cycles and blocks the unit for 2, while `rlwinm` and `srawi` with a constant take 1.
+
+Some special instructions of the same core: `mfcr` 5, `mfspr` of LR or CTR 1, `mftb` 4, `lwarx` 3 cycles; `sync` depends on the bus.
+
+### What the Cycles Mean in Nanoseconds
+
+Cycles of different cores cannot be compared without the clock. This table is calculated from the latencies and the highest clock of each machine:[^time]
 
 | Machine | Clock | Load, L1 hit | `double` multiply-add, latency | `double` multiply-adds per second, peak | `float` multiply-adds per second, peak |
 |---|---|---|---|---|---|
@@ -135,11 +125,13 @@ Cycles of different cores cannot be compared without the clock. Calculated from 
 | X1000, PA6T | 1.8 GHz | 2.2 ns | 4.4 ns | 1800 million | 7200 million (AltiVec) |
 | X5000/20, e5500 | 2.0 GHz | 1.5 ns | 3.5 ns | 2000 million | 2000 million |
 
-These are upper limits from the data sheets, one operation started per cycle and all data in the first cache. The last two rows assume, for the PA6T, that its FPU and its AltiVec float pipe start one operation per cycle, which the slides suggest and do not state. Real loops stay far below. The table is still useful for one conclusion: for code that works on `float` vectors, a G4 can beat an X5000 on paper, because the e5500 has no vector unit. The clock alone does not give the order either: for a chain of `double` multiply-adds the 750FX at 800 MHz (5.0 ns) is ahead of the 7455 at 933 MHz (5.4 ns).
+These are upper limits, with one operation started per cycle and all data in the first cache. Real loops stay far below. They do show how little the clock says alone, and that for `float` vectors a G4 can beat an X5000 on paper.
 
 ---
 
 ## Caches
+
+The line size is a matter of correctness: a loop with `dcbz` or `dcbf` that assumes 32 bytes is wrong on the X5000. Ask `GCIT_CacheLineSize`. The other columns decide how much data a loop can touch before it becomes slow.[^caches]
 
 | Core | L1 instruction, data | Associativity | Line | L2 | L2 latency | L3 |
 |---|---|---|---|---|---|---|
@@ -156,15 +148,15 @@ These are upper limits from the data sheets, one operation started per cycle and
 | e500v2 (P1022) | 32 KB, 32 KB | 8-way | 32 bytes | 256 KB | ? | – |
 | e5500 (P5020, P5040) | 32 KB, 32 KB | 8-way | **64 bytes** | 512 KB per core, 8-way | 11 cycles after the L1 access | 2 MB platform cache, shared |
 
-Sources: 603e, section 1.1.1; 604e, section 1.1; 750GX, section 1.2 `[Manual]`; 750CXe and 750FX, L2 sizes ([PowerPC 7xx](https://en.wikipedia.org/wiki/PowerPC_7xx)) `[Web]`; MPC7450 manual Rev. 3.1, sections 1.1 and 1.2 `[Manual]`; 440: *The PowerPC 440 Core*, table 3, for the associativity, and the data sheets `[Manual]`; PA6T: Hot Chips 18, slides 10, 15 and 18 `[Manual]`, line size from the step of the cache loops in the X1000 kernel 54.57 (0x0100DAA0) `[RE]`; P1022: [product page](https://nxp.com/products/P1022) `[Web]`; e5500 manual, section 5.1 and table 1-2, and the P5020 data sheet `[Manual]`; P5040: [product page](https://nxp.com/products/P5040) `[Web]`.
+The L2 of the e5500 is a victim cache for data. A line gets there when it leaves the L1 data cache; it is not copied there when it is loaded. Data therefore fills L1 and L2 one after the other, about 544 KB in all.
 
-- **The line size is a correctness matter.** A loop with `dcbz` or `dcbf` that assumes 32 bytes is wrong on the X5000. Ask `GCIT_CacheLineSize`.
-- **The L2 of the e5500 is a victim cache for data.** A line gets there when it leaves the L1 data cache, and it is not copied there when it is loaded (section 5.1). Data therefore fills L1 and L2 one after the other, about 544 KB in all.
-- **PA6T memory:** 100 cycles for a load from an open memory page, 120 from a closed one, 42 from the L1 cache of the other core (slide 18).
+For the PA6T the cost of missing both caches is known too: 100 cycles for a load from an open memory page, 120 from a closed one, 42 from the L1 cache of the other core.
 
 ---
 
 ## Address Translation
+
+On some of these cores the hardware looks up a missing translation, on the others each miss is an exception handled in software. The X5000 belongs to the second kind. The 512 entries of its TLB0, for pages of 4 KB, cover 2 MB of memory, and a program that jumps through more than that takes a miss again and again. This is one of the few costs that is *larger* on the X5000 than on an old G3, whose hardware does the search.[^mmu]
 
 | Core | Type | Entries that software sees | First level | Page table search |
 |---|---|---|---|---|
@@ -177,9 +169,7 @@ Sources: 603e, section 1.1.1; 604e, section 1.1; 750GX, section 1.2 `[Manual]`; 
 | e500v2 | Book E | TLB0: 512 for 4 KB pages, 4-way; TLB1: 16 of any size | 64 + 4 each for instructions and data | software |
 | e5500 | Book E | TLB0: 512 for 4 KB pages, 4-way; TLB1: 64 of any size | 64 + 8 each for instructions and data | software |
 
-BAT: block address translation register, a large fixed mapping. Sources `[Manual]`: feature lists named above; e500 manual, section 1.1 and chapter 12; e5500 manual, chapter 6; PA6T, slide 19. The code for each type is in the kernels as expected: `tlbld` and `tlbli` in the Classic kernel, `slbmte` in the X1000 kernel, `tlbwe` in the Sam and X5000 kernels `[RE]`.
-
-With 512 entries for 4 KB pages, TLB0 of the e5500 covers 2 MB of memory. A program that jumps through more than that takes a TLB miss again and again, and each one is an exception handled in software. This is one of the few costs that is *larger* on the X5000 than on an old G3, whose hardware does the search.
+A BAT (block address translation register) holds a large fixed mapping. How the kernels use each type is in [MMU](mmu.md).
 
 ---
 
@@ -193,16 +183,15 @@ With 512 entries for 4 KB pages, TLB0 of the e5500 covers 2 MB of memory. A prog
 | e500v2 | **no** | SPE | no | no |
 | e5500 | yes, without `fsqrt`, `fre`, `frsqrtes`, `frim` and others | no | yes, not usable under OS 4 | no, the kernel emulates them |
 
-Sources `[Manual]`: feature lists; e5500 manual, table 3-1; EREF 2.0, description of XER, for the missing string instructions of the Freescale Book E cores. Emulation: [Exceptions and Privilege](exceptions_and_privilege.md#instructions-that-the-kernel-emulates). The complete list with run-time tests: [Instruction Set](instruction_set.md#optional-instructions).
+The kernel's emulation of string instructions is described in [Exceptions and Privilege](exceptions_and_privilege.md#instructions-that-the-kernel-emulates), the complete list of optional instructions with run-time tests in [Instruction Set](instruction_set.md#optional-instructions).[^isa]
 
 ---
 
 ## What Is Not Known
 
-- Latencies of the 440 core and of its FPU. The user manual of the core was not available.
-- Integer multiply and divide of the PA6T, and the associativity of its data cache. P.A. Semi published little, and the manual was not available.
-- L2 latencies of the 750 family, the 460EX and the P1022.
-- Clocks, boards and options of single machines, for example whether an AmigaOne CPU module has an L3 cache. `GCIT_L3CacheSize` returns what the kernel found.
+The user manual of the 440 core was not available, so the latencies of the core and its FPU are missing. P.A. Semi published little about the PA6T; integer multiply, integer divide and the associativity of the data cache are open. No source gives the L2 latencies of the 750 family, the 460EX and the P1022.
+
+The tables describe chips, not single machines. Whether an AmigaOne CPU module has an L3 cache, for example, they cannot say; `GCIT_L3CacheSize` returns what the kernel found.
 
 ---
 
@@ -218,7 +207,6 @@ Sources `[Manual]`: feature lists; e5500 manual, table 3-1; EREF 2.0, descriptio
 - Freescale, *PowerPC e500 Core Family Reference Manual*, Rev. 1, 2005; *e5500 Core Reference Manual*, Rev. 4; *P5020 QorIQ Integrated Processor* data sheet; *EREF 2.0*, Rev. 0
 - NXP product pages: [P1022](https://nxp.com/products/P1022), [P5040](https://nxp.com/products/P5040)
 - Wikipedia: [PowerPC 7xx](https://en.wikipedia.org/wiki/PowerPC_7xx)
-- Kernel files of FE Update 3 (exec 54.57), stock and debug
 
 ## See Also
 
@@ -230,3 +218,15 @@ Sources `[Manual]`: feature lists; e5500 manual, table 3-1; EREF 2.0, descriptio
 - [Floating Point and Vectors](floating_point_and_vectors.md) — FPU, AltiVec and SPE
 - [Performance](performance.md) — how to use the numbers
 - [FE Update 3](../16_updates/update3.md) — the files of each kernel folder
+
+[^dates]: Years: Wikipedia, [PowerPC 600](https://en.wikipedia.org/wiki/PowerPC_600) and [e5500](https://en.wikipedia.org/wiki/PowerPC_e5500). The two times per step are calculated, see the table of nanoseconds below.
+[^picture]: Collected from the tables below, where the sources are. Page table search: the 74xx can also search by software. The L2 of the 460EX lies between the core and the processor bus.
+[^kernels]: Folders, versions, names and code: strings and disassembly of the kernel files. "Yes" under AltiVec means that `lvx` and `stvx` occur in the task switch code. Machines and cores: [Hardware Platforms](../00_overview/hardware_platforms.md).
+[^pipeline]: MPC603e manual Rev. 1, sections 1.1.1 and 1.1.4.5; PowerPC 604e manual (3/98), section 1.1 and figure 6-4; AN2203 Rev. 2, table 2 (750, 7450); IBM 750GX manual 1.2, section 1.2; *The PowerPC 440 Core* (1999) and the data sheets of 440EP and 460EX; P.A. Semi, Hot Chips 18; e500 manual Rev. 1, chapters 1 and 4; e5500 manual Rev. 4, chapters 1 and 10, the issue queue in section 10.2. The e500 manual counts seven stages; the e5500 manual names the same ones without a number.
+[^latencies]: 603e: tables 6-4 to 6-6, which give the cycles per pipeline stage (`fmadd` 2-1-1, `fmadds` 1-1-1), here added up. 604e: tables 6-1 and 6-2, which differ by one cycle for the `double` divide. 750 and 7450: AN2203, tables 2, 42, 46 to 48. PA6T: Hot Chips 18, slides 17 and 18. e500v2: tables 4-2 and 4-6 to 4-8. e5500: tables 10-1, 10-2 and 10-4.
+[^an2203]: AN2203, tables 2 and 42 against table 47. IBM's 750GX manual gives 1-1-1 for `fmadds`, one cycle in each of three stages.
+[^e5500]: e5500 manual, tables 10-1, 10-2 and 10-4; the formula for the divide is in table 10-1.
+[^time]: Clocks from [Hardware Platforms](../00_overview/hardware_platforms.md). For the PA6T the calculation assumes that its FPU and its AltiVec float pipe start one operation per cycle, which the slides suggest and do not state.
+[^caches]: 603e, section 1.1.1; 604e, section 1.1; 750GX, section 1.2; L2 of 750CXe and 750FX: Wikipedia, PowerPC 7xx; MPC7450 manual Rev. 3.1, sections 1.1 and 1.2; 440: *The PowerPC 440 Core*, table 3, for the associativity, and the data sheets; PA6T: Hot Chips 18, slides 10, 15 and 18, and for the line size the step of the cache loops in the X1000 kernel (0x0100DAA0); P1022 and P5040: product pages; e5500 manual, section 5.1 and table 1-2, and the P5020 data sheet.
+[^mmu]: Feature lists in the manuals named above; e500 manual, section 1.1 and chapter 12; e5500 manual, chapter 6; PA6T, slide 19. The kernels contain the matching instructions: `tlbld` and `tlbli` for Classic, `slbmte` for the X1000, `tlbwe` for the Sam boards and the X5000.
+[^isa]: Feature lists in the manuals; e5500 manual, table 3-1; for the missing string instructions of the Freescale Book E cores EREF 2.0, description of XER.

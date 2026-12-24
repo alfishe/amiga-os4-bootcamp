@@ -1,25 +1,22 @@
 [← Home](../README.md) · [PowerPC](README.md)
 
-# Memory Management Unit — Hash Tables, Software TLBs, the X5000
+# Memory Management Unit — How an Address Finds Its Page
 
-> **Type**: concept
-> **Applies to**: AmigaOS 4.1 FE on all PowerPC models; kernels of exec 54.57 disassembled for seven machines, 54.30 where named; the example was run with exec 54.30 on the emulated AmigaOne X5000, Pegasos II and Sam460ex and with 53.70 on an emulated Classic system
+<!-- type: concept -->
 
-## Overview
+> **Applies to**: AmigaOS 4.1 FE on all PowerPC models; details of single kernels are from exec 54.57 unless the text says otherwise
 
-Heap memory on AmigaOS 4 cannot be executed: a jump into a block of `MEMF_SHARED` raised vector 0x400, while the same two instructions ran in a block of `MEMF_EXECUTABLE` `[Live]` exec 54.30. One would expect a bit in the page table. On an AmigaOne with a G4 there is none. Its processor can forbid execution only for a whole segment of 256 MiB `[RE]`. Because of that, ExecSG puts program code into an address range of its own, and the kernels of *all* machines decide the right to execute by the upper four bits of the address, also on the X5000, whose processor could decide it for each page.
+Write two instructions into a block of `MEMF_SHARED`, jump there, and the program dies with vector 0x400. The same two instructions in a block of `MEMF_EXECUTABLE` run. You would expect a bit in the page table to make the difference, but on an AmigaOne with a G4 there is no such bit: its processor can forbid execution only for a whole segment of 256 MiB. So ExecSG keeps program code in an address range of its own. The kernels of *all* machines judge the right to execute by the upper four bits of the address, even on the X5000, whose processor could decide it for each page.[^heapexec]
 
-That is the pattern of this subject. The machines that run OS 4 contain three different kinds of memory management unit (MMU), and the kernel presents one model: one address space, pages of 4 KiB, a few attributes. The differences stay in the HAL (hardware abstraction layer), but they explain limits that a programmer meets.
+Other limits have the same origin. The machines that run OS 4 contain three different kinds of memory management unit (MMU), and the kernel hides them behind one model: one address space, pages of 4 KiB, a few attributes. So the model leaves out what only one kind can do, such as the right to execute for each page on the X5000.
 
-This article describes the three kinds, then the X5000 in detail, from the address in a load instruction to the pager. What the system builds on top, such as memory areas, extended memory and paging, is in [Virtual Memory](../03_exec/virtual_memory_pager.md).
-
-**Bit numbers.** PowerPC manuals count bits from the most significant end. Values in this article are written as hexadecimal masks, `1<<n`.
+First come the three kinds, then the X5000 in detail, from the address in a load instruction to the pager. What the system builds on top, such as memory areas, extended memory and paging, is in [Virtual Memory](../03_exec/virtual_memory_pager.md). PowerPC manuals count bits from the most significant end; here all bits are written as hexadecimal masks, `1<<n`.
 
 ---
 
 ## Three Kinds of MMU
 
-Every one of these processors keeps recent translations in a small table, the TLB (translation lookaside buffer). They differ in what happens when it has no entry.
+Every one of these processors keeps recent translations in a small table, the TLB (translation lookaside buffer). They differ in what happens when the TLB has no entry. Either the processor searches a page table in memory by itself, and then the architecture dictates what the table looks like; or it raises an exception and leaves the search to software, and then the table can have any form.[^kinds]
 
 | | Hash table, 32 bits | Hash table, 64 bits | Software TLB (Book E) |
 |---|---|---|---|
@@ -29,14 +26,10 @@ Every one of these processors keeps recent translations in a small table, the TL
 | Format of the table | fixed by the architecture | fixed by the architecture | free |
 | Large blocks | BAT registers (block address translation) | the kernel uses none | TLB entries of variable size |
 | Segments | 16 segment registers | segment lookaside buffer (SLB) | none |
-| Execute right | per segment | per segment | per page, separate for user and supervisor |
+| Execute right, as the kernel uses it | per segment | per segment | the processor has one per page, separate for user and supervisor; the kernel sets it by segment |
 | MMU can be switched off | yes | yes | no; two address spaces instead |
 
-`[Manual]` for Book E (EREF 2.0, §6.5; e5500 Core Reference Manual Rev. 4, §6.1), `[RE]` for what the kernels do. Sizes of the TLBs are in [Cores Compared](cores_compared.md#address-translation).
-
-### Which Instructions Prove It
-
-The kernels can be told apart by their privileged instructions `[RE]` stock kernels, 53.89, 54.30 and 54.57:
+Sizes of the TLBs are in [Cores Compared](cores_compared.md#address-translation). If you have a kernel file and want to know which kind it was built for, count its privileged instructions:[^count]
 
 | Kernel | `mtsdr1` (hash table base) | Segment registers | `tlbld`, `tlbli` | SLB instructions | `tlbwe` |
 |---|---|---|---|---|---|
@@ -46,33 +39,31 @@ The kernels can be told apart by their privileged instructions `[RE]` stock kern
 | Sam440, Sam460 | – | – | – | – | 33 and 30 |
 | X5000 | – | – | – | – | 5 (53.89: 4) |
 
-The A1222 kernel was not available. Its core has the same kind of MMU as the X5000, with TLB0 and TLB1 `[Manual]` (EREF 2.0, §6.5).
+The A1222 kernel was not available. Its core has the same kind of MMU as the X5000, with TLB0 and TLB1.
 
 ---
 
 ## Hash Table Machines
 
-### The Table
+### The Table Can Be Full
 
-A page table entry (PTE) has 8 bytes. Its place follows from a hash of segment identifier and page number. A group holds 8 entries, and a second hash gives a second group. The kernels for A1, Pegasos II and Classic work like this `[RE]` A1 54.57 debug, 0x0100F1EC and 0x0100FBA4:
+A page table entry (PTE) has 8 bytes. Its place follows from a hash of segment identifier and page number. A group holds 8 entries, and a second hash gives a second group, so there are 16 places where a translation may be.
 
-1. The table starts at 0x01000000 on A1 and Pegasos II and ends below the kernel. On Classic it occupies the 8 MiB directly below the kernel, enough for 1,048,576 entries (Classic 54.57, 0x010128CC).
-2. The 16 segment registers get different identifiers at a constant distance: 801 on the A1, 291 on Classic. They are written once. There is one address space, so no task switch changes them.
-3. A page is inserted into the first free entry of the primary group, then of the secondary group.
-4. If all 16 are in use, the function fails. The debug kernel reports `Out of page table entries`. It does **not** replace an old entry.
-5. The entry is written in the order demanded by a processor that may search at the same time: second word, `eieio`, first word with the valid bit, `sync`.
+On A1 and Pegasos II the table starts at 0x01000000 and ends below the kernel. On Classic it occupies the 8 MiB directly below the kernel, enough for 1,048,576 entries. The 16 segment registers get different identifiers at a constant distance, 801 on the A1 and 291 on Classic, and are written once. There is one address space, so no task switch changes them.[^hash]
 
-The processor searches by itself, except the 603e; Linux makes the same distinction `[Web]` [2]. The Classic kernel therefore contains three more exception handlers, which search with the hash address that the 603e computes and load the TLB with `tlbld` and `tlbli` `[RE]` Classic 54.57, 0x01011D58–0x01012044. One kernel serves both the 603e and the 604e.
+The kernel inserts a page into the first free entry of the primary group, then of the secondary group. If all 16 are in use, the function fails, and the debug kernel reports `Out of page table entries`. It does **not** replace an old entry. Because the processor may search at the same moment, the entry is written in a fixed order: second word, `eieio`, first word with the valid bit, `sync`.
+
+The 603e is the exception among these machines, because it does not search by itself. The Classic kernel therefore contains three more exception handlers, which search with the hash address that the 603e computes and load the TLB with `tlbld` and `tlbli`. One kernel serves both the 603e and the 604e.[^603e]
 
 ### BATs
 
-A BAT register pair maps a block of 128 KiB to 256 MiB without any table. The A1 kernel maps its own code with instruction BATs `[RE]` 54.57 debug, 0x010050EC. This has a second effect: BATs are not subject to the segment rule below, so the kernel can execute in segment 0 `[Inferred]`.
+A BAT register pair maps a block of 128 KiB to 256 MiB without any table. The A1 kernel maps its own code with instruction BATs. We conclude that this also frees it from the segment rule that follows: BATs are not subject to it, so the kernel can execute in segment 0.[^bat]
 
 ### Executable or Not: One Segment
 
-All segment registers are written with the *no execute* bit (0x10000000), except the one of the executable segment `[RE]` A1 54.57 debug 0x0100F1EC, Classic 54.57 0x010128CC (where the last segment is excepted too). The X1000 kernel does the same with the entries of its SLB (54.57, 0x0100CCC0–0x0100CDEC). It leaves two segments executable: the executable range and the segment of the kernel, because it has no BATs.
+All segment registers are written with the *no execute* bit (0x10000000), except the one of the executable segment; on Classic the last segment is excepted too. The X1000 kernel does the same with the entries of its SLB. It leaves two segments executable, the executable range and the segment of the kernel, because it has no BATs.[^noexec]
 
-On machines with a software TLB nothing forces this rule, and the kernels follow it anyway. The function that fills a page table entry compares the upper four bits of the address with those of the executable range, and adds the execute rights only if they are equal:
+On machines with a software TLB nothing forces this rule, and the kernels follow it anyway. The function that fills a page table entry compares the upper four bits of the address with those of the executable range, and adds the execute rights only if they are equal. On the X5000:
 
 ```asm
 /* X5000 kernel 54.57, 0x01008270, shortened */
@@ -86,26 +77,28 @@ On machines with a software TLB nothing forces this rule, and the kernels follow
 1:
 ```
 
-`[RE]`; the Sam460 kernel does the same at 0x01009BC4 (54.57 debug). **The attribute `MEMATTRF_EXECUTE` does not take part in the decision.** So `SetMemoryAttrs()` cannot make a heap page executable: on all four machines that were run, X5000, Pegasos II, Sam460ex (54.30) and Classic (53.70), the call with `MEMATTRF_EXECUTE` left the attributes at 0x80, and the jump still raised vector 0x400. So did jumps into `MEMF_PRIVATE` memory, the stack and the data section `[Live]`. Allocate with `MEMF_EXECUTABLE`; the memory then comes from the executable range, 0x70000000–0x7FFFFFFF on the X5000 `[Live]`.
+**The attribute `MEMATTRF_EXECUTE` does not take part in the decision.** So `SetMemoryAttrs()` cannot make a heap page executable. On all four systems where we tried it, the call left the attributes at 0x80, and the jump still raised vector 0x400. Jumps into `MEMF_PRIVATE` memory, the stack and the data section end the same way. Allocate with `MEMF_EXECUTABLE`; the memory then comes from the executable range, 0x70000000–0x7FFFFFFF on the X5000.[^setattrs]
 
 ---
 
 ## Sam440 and Sam460: a Hash Table Searched by Software
 
-The 440 family has one TLB with 64 entries `[RE]`: the kernels initialize and list the numbers 0 to 63. The processor knows no table format. The authors kept the hash table of the older machines, with the same hash function, 8 entries per group and two groups, and search it in the exception handler `[RE]` Sam460 54.57, 0x01004168–0x010042FC:
+The 440 family has one TLB with 64 entries, and the processor knows no table format. The authors of the kernel could have invented one. They kept the hash table of the older machines, with the same hash function, 8 entries per group and two groups, and search it in the exception handler:[^sam]
 
 1. Hash the page number with the identifier of the segment.
 2. Compare up to 8 entries of the primary group, then up to 8 of the secondary group.
-3. Found: write the three words of the TLB entry with `tlbwe`, note in the PTE that the page was used, advance a counter that chooses the next victim.
-4. Not found: jump to the ordinary handler at vector 0x300 (data) or 0x400 (instructions).
+3. If the entry is found, write the three words of the TLB entry with `tlbwe`, note in the PTE that the page was used, and advance a counter that chooses the next victim.
+4. If not, jump to the ordinary handler at vector 0x300 (data) or 0x400 (instructions).
 
-The counter runs from 0 to a limit and starts again. Above the limit are fixed entries for the kernel, the page table and the devices on the chip `[RE]` 0x01007BEC. Replacement is thus round-robin, and a fixed entry is never displaced.
+The counter runs from 0 to a limit and starts again. Above the limit are fixed entries for the kernel, the page table and the devices on the chip. Replacement is thus round-robin, and a fixed entry is never displaced.
 
 ---
 
 ## The X5000 in Depth
 
 ### Two TLBs
+
+The X5000 divides the work. A small table, TLB1, holds large blocks that are mapped once and stay. A larger one, TLB0, holds single pages and is refilled all the time:[^twotlbs]
 
 | | TLB0 | TLB1 |
 |---|---|---|
@@ -115,13 +108,13 @@ The counter runs from 0 to a limit and starts again. Above the limit are fixed e
 | Filled | on demand, by the miss handler | once at start |
 | Survives an invalidation | no | yes, with the IPROT bit |
 
-`[Manual]` (e5500 Core Reference Manual Rev. 4, §6.1, §6.2.3, §6.3.2), use by ExecSG `[RE]`. In front of them the core keeps two small first-level TLBs for each of instructions and data, with 64 entries for 4 KiB pages and 8 for other sizes. The hardware fills them from the two big ones. Software does not see them.
+In front of them the core keeps two small first-level TLBs for each of instructions and data, with 64 entries for 4 KiB pages and 8 for other sizes. The hardware fills them from the two big ones, and software does not see them.
 
-TLB0 covers 512 × 4 KiB = **2 MiB**. A program that jumps around in more memory than this causes an exception for many accesses, even if the data is in the cache. OS 4 offers no large pages to programs `[SDK]`: `exec/exectags.h` has no tag for it. Data that is used together belongs together, on few pages.
+TLB0 covers 512 × 4 KiB = **2 MiB**. A program that jumps around in more memory than this causes an exception for many accesses, even if the data is in the cache. OS 4 offers no large pages to programs; `exec/exectags.h` has no tag for it. Data that is used together belongs together, on few pages.
 
 ### TLB1: What Is Mapped for Good
 
-Built at start by the function at 0x01003D04 `[RE]` 54.57. A dump of the emulated TLB under an earlier kernel shows the same entries, apart from the rights for the page table `[Live]` (x5000-emu, `docs/os4-boot-chain.md` §2.2):
+The kernel fills TLB1 at start:[^tlb1]
 
 | Range | Size of the entries | Rights | Attributes |
 |---|---|---|---|
@@ -131,17 +124,15 @@ Built at start by the function at 0x01003D04 `[RE]` 54.57. A dump of the emulate
 | 0x02000000, constants and data of the Kickstart | 1 MiB down to 64 KiB | read, write | none |
 | 0x00000000 and 0x40000000, in address space 0 | 2 × 1 GiB | all | none |
 
-The last row belongs to a peculiarity of Book E. The MMU is never off. The bits IS and DS of the machine state register select one of two address spaces, and every exception switches to space 0 `[Manual]` (EREF 2.0, §6.5). ExecSG runs in space 1 and keeps in space 0 a plain 1:1 map of the first 2 GiB. The miss handler can therefore read the page table and its own instructions without causing a miss itself. See [Exceptions and Privilege](exceptions_and_privilege.md).
-
-The rights for the page table are the constant 5 in 53.89 (0x01009F68) and 54.30 (0x01003AA8), and 7 in 54.57 (0x01003D84) `[RE]`. A program that read 0x01000000 under 54.30 got a data storage exception, vector 0x300 `[Live]`. Reading under 54.57 was not tested.
-
-This protection against reading belongs to two kernels of one machine. On the emulated Pegasos II and Sam460ex with 54.30 a program could read the page table at 0x01000000, and on the emulated Classic system with 53.70, 53.89 and 54.57 the one at 0x08000000. A store raised an exception on the first two with 54.30 and on Classic with 53.70 `[Live]`.
-
 If TLB1 covers an address, there is no miss, and the page table is never asked. This is why the Kickstart constants can be written although the table says read-only, see [Address Map](../01_hardware/address_map.md).
+
+The last row belongs to a peculiarity of Book E: the MMU is never off. The bits IS and DS of the machine state register select one of two address spaces, and every exception switches to space 0. ExecSG runs in space 1 and keeps in space 0 a plain 1:1 map of the first 2 GiB. The miss handler can therefore read the page table and its own instructions without causing a miss itself. See [Exceptions and Privilege](exceptions_and_privilege.md).
+
+The second row changed with 54.57. Up to 54.30 a program that reads 0x01000000 gets a data storage exception, vector 0x300; by the new constant, reading should be allowed now, which was not tried. This read protection was never general. On the other emulated machines a program could read the page table, at 0x01000000 on the Pegasos II and Sam460ex and at 0x08000000 on Classic. A store raised an exception there.[^pteaccess]
 
 ### The Page Table
 
-One flat array: 2^20 entries of 8 bytes at 0x01000000, one for each page of the 4 GiB. No hash and no search; the entry for an address is at `0x01000000 + (address >> 12) * 8`. The debug kernel still prints the names of the old design in its log (`g_htaborg`, `SR[0]` to `SR[15]`), but nothing uses them for translation `[RE]`. The layout is described in [Virtual Memory](../03_exec/virtual_memory_pager.md#the-page-table). A picture of the walk with the numbers of a real address is in [Live Inspection](../13_diagnostics/live_inspection.md#translating-by-hand).
+One flat array: 2^20 entries of 8 bytes at 0x01000000, one for each page of the 4 GiB. No hash and no search; the entry for an address is at `0x01000000 + (address >> 12) * 8`. The debug kernel still prints the names of the old design in its log (`g_htaborg`, `SR[0]` to `SR[15]`), but nothing uses them for translation. The layout is described in [Virtual Memory](../03_exec/virtual_memory_pager.md#the-page-table), and [Translating by Hand](../13_diagnostics/live_inspection.md#translating-by-hand) has a picture of the walk with the numbers of a real address.
 
 The price is a fixed 8 MiB. The gain is a miss handler without a loop:
 
@@ -169,11 +160,11 @@ The price is a fixed 8 MiB. The gain is a miss handler without a loop:
         tlbwe
 ```
 
-`[RE]`. From the first saved register to `rfi` the handler has 33 instructions. The MMU assist registers (MAS) do part of the work: on a miss the processor itself fills in the page number, the page size, the address space and a proposal which of the four ways to replace, based on defaults in MAS4 `[Manual]` (e5500 Core Reference Manual Rev. 4, §6.3.2.2). The kernel sets MAS4 to 0x100, which selects TLB0 and 4 KiB pages `[RE]` 0x01008228. Replacement is therefore round-robin within a set.
+From the first saved register to `rfi` the handler has 33 instructions. The MMU assist registers (MAS) do part of the work: on a miss the processor itself fills in the page number, the page size, the address space and a proposal which of the four ways to replace, based on defaults in MAS4. The kernel sets MAS4 to 0x100, which selects TLB0 and 4 KiB pages. Replacement is therefore round-robin within a set.[^miss]
 
 ### Changing a Mapping
 
-Mapping, changing attributes and unmapping are three short functions: write the entry, then invalidate `[RE]` 0x01008270, 0x01008374 and 0x0100833C. Unmapping only sets the invalid bit; the old address stays in the entry. The invalidation is a function with interrupts disabled:
+Mapping, changing attributes and unmapping are three short functions: write the entry, then invalidate. Unmapping only sets the invalid bit; the old address stays in the entry. The invalidation is a function with interrupts disabled:
 
 ```asm
 /* 0x010042A0, shortened */
@@ -186,7 +177,7 @@ Mapping, changing attributes and unmapping are three short functions: write the 
         isync
 ```
 
-`tlbivax` is a broadcast. It reaches the TLBs of all cores in the coherence domain `[Manual]` (EREF 2.0, §5), so this part would work with a second core.
+`tlbivax` is a broadcast. It reaches the TLBs of all cores in the coherence domain, so this part would work with a second core.[^tlbivax]
 
 ---
 
@@ -209,11 +200,9 @@ flowchart TD
     F -->|no| G["trap handler of the task, else Grim Reaper"]
 ```
 
-`[RE]` X5000 54.57 for the upper half; the lower half is described in [Virtual Memory](../03_exec/virtual_memory_pager.md) and [Exceptions and Privilege](exceptions_and_privilege.md).
+The handler cannot tell "never mapped" from "paged out", because both have the invalid bit. The decision is made above, by the memory area. A page can also have a valid physical address in the table and still be inaccessible, for example the guard page of a stack.
 
-The handler cannot tell "never mapped" from "paged out". Both have the invalid bit. The decision is made above, by the memory area. A page can also have a valid physical address in the table and still be inaccessible, for example the guard page of a stack.
-
-The same steps on the other machines:
+The path is the same on the other machines; what changes is who does each step:[^walk]
 
 | Step | A1, Pegasos II, Classic 604e | Classic 603e | X1000 | Sam440, Sam460 | X5000 |
 |---|---|---|---|---|---|
@@ -222,11 +211,11 @@ The same steps on the other machines:
 | Choice of the TLB entry to replace | hardware | handler, bit from the saved state | hardware | counter | hint of the hardware |
 | Not found | 0x300, 0x400 | jump to 0x300, 0x400 | 0x300, 0x400 | jump to 0x300, 0x400 | jump to 0x300, 0x400 |
 
-`[RE]`; hardware search on the 74xx `[Web]` [1]
-
 ---
 
 ## Attributes and Rights
+
+The names in `exec/memory.h` and the bits in the tables have the same order of letters, W I M G, and the opposite order of bits: what the API calls 0x1 is the highest of the four in the hardware.
 
 | Attribute | `exec/memory.h` | Hash PTE, word 1 | X5000 table, word 1 |
 |---|---|---|---|
@@ -235,7 +224,9 @@ The same steps on the other machines:
 | M, coherent | `MEMATTRF_COHERENT` 0x4 | 0x10 | 0x04 |
 | G, guarded | `MEMATTRF_GUARDED` 0x8 | 0x08 | 0x02 |
 
-`[SDK]`, `[RE]` conversion functions of the A1 (0x0100FC70, debug) and X5000 (0x01008278) kernels 54.57. The order of the bits is reversed between API and hardware. W and I together are not supported by the architecture `[Manual]` (EREF 2.0, §6.4).
+W and I together are not supported by the architecture.
+
+The access rights show their origin. The four combinations are those of the hash table. Book E could do more, for example execute-only pages, but the API has no names for them:[^attrs]
 
 | `exec/memory.h` | Supervisor | User | Hash PTE | X5000 rights |
 |---|---|---|---|---|
@@ -244,7 +235,7 @@ The same steps on the other machines:
 | `MEMATTRF_SUPER_RW_USER_RW` | read, write | read, write | 2 | 0x0F |
 | `MEMATTRF_SUPER_RO_USER_RO` | read | read | 3 | 0x03 |
 
-`[RE]` same functions. In the executable segment 0x30 is added on the X5000. The four combinations are those of the hash table. Book E could do more, for example execute-only pages, but the API has no names for them.
+In the executable segment 0x30 is added on the X5000.
 
 ---
 
@@ -319,7 +310,7 @@ int main(void)
 }
 ```
 
-Output `[Live]` exec 54.30, emulated X5000:
+On the emulated X5000 the program prints:[^example]
 
 ```text
 heap       0x6d641000 -> 0x407b000  ---- read/write
@@ -330,10 +321,9 @@ exec code  0x1844000 -> 0x1844000  ---- read-only
 page 0     0x0 not mapped
 ```
 
-- Only the address in 0x70000000–0x7FFFFFFF is executable, as the segment rule demands.
-- The code of exec is reported as not executable, and it runs. The call reads the page table, and the real translation is in TLB1. **`GetMemoryAttrs()` reports the table, not the processor.**
-- On the other machines the line for the code of exec differs: "read-only, execute" on the Pegasos II and Classic, "not mapped" on the Sam460ex, whose kernel is covered by fixed TLB entries `[Live]`.
-- None of these pages has the M bit, on any of the four machines `[Live]`. For DMA see [Caches and DMA](caches_and_dma.md).
+Only the address in 0x70000000–0x7FFFFFFF is executable, as the segment rule demands. But look at the line `exec code`: the code of exec is reported as not executable, and it runs. The call reads the page table, and the real translation is in TLB1. **`GetMemoryAttrs()` reports the table, not the processor.** The other machines answer differently for the same address, "read-only, execute" on the Pegasos II and Classic, "not mapped" on the Sam460ex, whose kernel is covered by fixed TLB entries.
+
+None of these pages has the M bit, on any of the four machines. What that means for DMA is in [Caches and DMA](caches_and_dma.md).
 
 ---
 
@@ -352,65 +342,62 @@ page 0     0x0 not mapped
 
 ## Pitfalls
 
-### Executing from the heap
+### Executing From the Heap
 
 ```c fragment
 code = IExec->AllocVecTags(64, AVT_Type, MEMF_SHARED, TAG_END);     /* wrong */
 code = IExec->AllocVecTags(64, AVT_Type, MEMF_EXECUTABLE, TAG_END); /* right */
 ```
 
-A fragment, showing two alternatives. The first block lies outside the executable segment on every machine. The jump into it raises an instruction storage exception, vector 0x400 `[Live]` exec 54.30, X5000.
+A fragment, showing two alternatives. The first block lies outside the executable segment on every machine, and the jump into it raises an instruction storage exception, vector 0x400.
 
-### Physical address of a buffer from its first byte
+### Physical Address of a Buffer From Its First Byte
 
 ```c fragment
 card->address = (uint32)IMMU->GetPhysicalAddress(buffer);           /* wrong */
 ```
 
-A fragment with an imaginary card. The next page of the buffer can lie anywhere, and the page can be moved or paged out after the call. **Right**: `StartDMA()`, which locks the pages and counts the fragments.
+A fragment with an imaginary card. The next page of the buffer can lie anywhere, and the page can be moved or paged out after the call. Use `StartDMA()`, which locks the pages and counts the fragments.
 
-### Relying on the location of the table
+### Relying on the Location of the Table
 
-The table is at 0x01000000 on all machines examined except Classic, and its format differs between them. Reading it is no substitute for the API: on the X5000 a user program cannot even read it up to 54.30, because TLB1 allows only the supervisor. That 54.57 allows reading is no promise for later versions.
+The table is at 0x01000000 on all machines examined except Classic, and its format differs between them. Reading it is no substitute for the API: on the X5000 a user program cannot even read it up to 54.30, and that 54.57 allows reading is no promise for later versions.
 
-### A page fault where none is allowed
+### A Page Fault Where None Is Allowed
 
 Memory that can be paged out must not be touched with task switching or interrupts disabled. The MMU raises the exception at any time, and the pager must wait for a disk. See [Virtual Memory](../03_exec/virtual_memory_pager.md#the-known-deadlock).
 
-### Large tables with a wide stride
+### Large Tables With a Wide Stride
 
-An array of 8 MiB read column by column with a stride of 4 KiB needs a new page for every access. The TLB0 of the X5000 holds 512 of them, so every access is a miss, with an exception each. **Right**: work in blocks that stay within a few pages.
+An array of 8 MiB read column by column with a stride of 4 KiB needs a new page for every access. The TLB0 of the X5000 holds 512 of them, so every access is a miss, with an exception each. Work in blocks that stay within a few pages.
 
 ---
 
 ## What a 3.x or Linux Programmer Will Get Wrong
 
-- **From 3.x:** the MMU was an option for debugging tools, set up by `mmu.library` or Enforcer. On OS 4 it is always active and belongs to exec. A program that writes MMU registers itself breaks the system.
-- **From 3.x:** the address of a buffer is not its address on the bus. Without an MMU set-up the two were equal there.
-- **From Linux:** there is one table for all programs. A task switch costs no TLB flush, and no process is protected from another by the MMU.
-- **From Linux:** no huge pages, no `mprotect()` for execution, no `mmap()` of a file.
-- **From x86:** there is no page table format on Book E, and the hardware sets no "accessed" and "dirty" bits. The X5000 miss handler does not record use either.
+On 3.x the MMU was an option for debugging tools, set up by `mmu.library` or Enforcer. On OS 4 it is always active and belongs to exec, and a program that writes MMU registers itself breaks the system. The address of a buffer is also no longer its address on the bus; without an MMU set-up the two were equal on 3.x.
+
+A Linux programmer finds one table for all programs. A task switch costs no TLB flush, and no process is protected from another by the MMU. There are no huge pages, no `mprotect()` for execution and no `mmap()` of a file. If you know the MMU of x86: Book E has no page table format, and the hardware sets no "accessed" and "dirty" bits. The X5000 miss handler does not record use either.
 
 ---
 
 ## What Is Not Known
 
-- The A1222 kernel. Its table and handlers were not seen.
-- Cost of a TLB miss on a real X5000. The number of instructions is known, the time is not, and a time taken in the emulator would be wrong.
-- The size of the hash table on the A1. On the emulated Pegasos II with 1 GiB the register SDR1 held 0x0100007F `[Live]` (54.30): base 0x01000000 and mask 0x7F, which means 8 MiB.
-- How the kernels react when a hash group is full, above the function that reports it.
+We have not seen the table and the handlers of the A1222 kernel. For a TLB miss on a real X5000 we know the number of instructions but not the time, and a time taken in the emulator would be wrong.
+
+For the hash table of the A1 we have no size. On the emulated Pegasos II with 1 GiB the register SDR1 held 0x0100007F: base 0x01000000 and mask 0x7F, which means 8 MiB. How the kernels react when a hash group is full, above the function that reports it, was not followed.[^sdr1]
 
 ---
 
 ## References
 
-- `[Manual]` EREF 2.0, §5 (`tlbivax`, `tlbwe`), §6.4, §6.5
-- `[Manual]` e5500 Core Reference Manual Rev. 4, §2.16.6, §6.1–6.4
-- `[SDK]` SDK 54.25: `exec/memory.h`, `exec/exectags.h`, `interfaces/exec.h`; `[AutoDoc]` `exec.doc/MMU`
-- `[RE]` stock and debug kernels of exec 54.57 and 54.30 for A1, Pegasos II, Classic, Sam440, Sam460, X1000, X5000
+- EREF 2.0, §5 (`tlbivax`, `tlbwe`), §6.4, §6.5
+- e5500 Core Reference Manual Rev. 4, §2.16.6, §6.1–6.4
+- SDK 54.25: `exec/memory.h`, `exec/exectags.h`, `interfaces/exec.h`; `exec.doc/MMU`
+- Stock and debug kernels of exec 54.57 and 54.30 for A1, Pegasos II, Classic, Sam440, Sam460, X1000, X5000
 - x5000-emu, `docs/os4-boot-chain.md` §2.2 and `docs/os4-internals.md` §2.2
-- [1] [MPC7451 fact sheet](https://www.nxp.com.cn/docs/en/fact-sheet/MPC7451FACT.pdf) (PDF): hardware table search, software search as an option
-- [2] [Linux `cpu_specs_book3s_32.h`](https://github.com/torvalds/linux/blob/master/arch/powerpc/kernel/cpu_specs_book3s_32.h): the hash table feature is set for 604e, 750 and 74xx, not for 603e
+- [MPC7451 fact sheet](https://www.nxp.com.cn/docs/en/fact-sheet/MPC7451FACT.pdf) (PDF): hardware table search, software search as an option
+- [Linux `cpu_specs_book3s_32.h`](https://github.com/torvalds/linux/blob/master/arch/powerpc/kernel/cpu_specs_book3s_32.h): the hash table feature is set for 604e, 750 and 74xx, not for 603e
 
 ## See Also
 
@@ -422,3 +409,22 @@ An array of 8 MiB read column by column with a stride of 4 KiB needs a new page 
 - [Exceptions and Privilege](exceptions_and_privilege.md): vectors 0x300 and 0x400
 - [Memory Order and Atomic Operations](memory_model_and_atomics.md): what guarded and caching-inhibited mean for order
 - [Caches and DMA](caches_and_dma.md)
+
+[^heapexec]: Jumps tried with exec 54.30 on the emulated X5000; the rule read in the disassembled kernels, see "Executable or Not: One Segment".
+[^kinds]: Book E: EREF 2.0, §6.5, and e5500 Core Reference Manual Rev. 4, §6.1. What the kernels do with each kind: disassembly.
+[^count]: Counted in the stock kernels of 53.89, 54.30 and 54.57. The A1222: EREF 2.0, §6.5.
+[^hash]: Disassembly: A1 54.57 debug, 0x0100F1EC and 0x0100FBA4; Classic 54.57, 0x010128CC. The insertion and its order are from the same functions.
+[^603e]: Handlers: Classic 54.57, 0x01011D58–0x01012044. Linux makes the same distinction for the 603e: `cpu_specs_book3s_32.h`.
+[^bat]: BAT set-up: A1 54.57 debug, 0x010050EC.
+[^noexec]: Disassembly: A1 54.57 debug, 0x0100F1EC; Classic 54.57, 0x010128CC; X1000 54.57, 0x0100CCC0–0x0100CDEC.
+[^setattrs]: The Sam460 kernel has the same comparison at 0x01009BC4 (54.57 debug). Tried on the emulated X5000, Pegasos II and Sam460ex with exec 54.30 and on Classic with 53.70.
+[^sam]: Disassembly of the Sam460 kernel 54.57, handler at 0x01004168–0x010042FC, counter and fixed entries at 0x01007BEC. The kernels initialize and list the TLB entries 0 to 63.
+[^twotlbs]: e5500 Core Reference Manual Rev. 4, §6.1, §6.2.3, §6.3.2; use by ExecSG from the disassembly. No large pages: `exec/exectags.h` in SDK 54.25.
+[^tlb1]: Function at 0x01003D04, 54.57. A dump of the emulated TLB under an earlier kernel shows the same entries, apart from the rights for the page table: x5000-emu, `docs/os4-boot-chain.md` §2.2. The two address spaces: EREF 2.0, §6.5.
+[^pteaccess]: The rights are the constant 5 in 53.89 (0x01009F68) and 54.30 (0x01003AA8), and 7 in 54.57 (0x01003D84). Reading tried on the X5000, Pegasos II and Sam460ex with 54.30 and on Classic with 53.70, 53.89 and 54.57; storing on Pegasos II and Sam460ex with 54.30 and on Classic with 53.70. All emulated.
+[^miss]: Disassembly of the X5000 kernel 54.57; MAS4 is set at 0x01008228. The work of the hardware: e5500 Core Reference Manual Rev. 4, §6.3.2.2.
+[^tlbivax]: The three functions: X5000 54.57, 0x01008270, 0x01008374 and 0x0100833C. The broadcast: EREF 2.0, §5.
+[^walk]: Disassembly: the diagram from the X5000 kernel 54.57 down to vector 0x300; the part below is described in [Virtual Memory](../03_exec/virtual_memory_pager.md) and [Exceptions and Privilege](exceptions_and_privilege.md). The table from the 54.57 kernels; hardware search on the 74xx: MPC7451 fact sheet.
+[^attrs]: `exec/memory.h`, and the conversion functions of the A1 (0x0100FC70, debug) and X5000 (0x01008278) kernels 54.57. W with I: EREF 2.0, §6.4.
+[^example]: exec 54.30. Also run on the emulated Pegasos II and Sam460ex with 54.30 and on Classic with 53.70.
+[^sdr1]: Read under exec 54.30.

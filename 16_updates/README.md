@@ -2,16 +2,16 @@
 
 # Updates and Releases
 
-What changed from release to release: per update, per library and per subsystem, from the change logs and from the code itself.
+Change logs of AmigaOS 4 leave things out, promise files that are not in the archive, and name versions that the files do not have. These articles compare them with what is really in the packages, from the 4.0 disc for Classic Amigas of 2007 to Final Edition Update 3 of 2025. Start with the release matrix if you want to know what a machine runs, and with the regressions if something broke after an update.
 
-| File | Topic |
+| Article | What you find there |
 |---|---|
-| [release_matrix.md](release_matrix.md) | All releases from 4.0 Classic to Final Edition Update 3: date, package, kernel, prerequisite, machines; version of 50 main modules in each; builds that share a version number; files that a later release downgraded |
-| [graphics_gui_history.md](graphics_gui_history.md) | graphics.library, chip drivers, Intuition, console, ReAction, Workbench across all releases: improvements, fixes, what stayed broken; how the DMA copies of graphics.library 54.256 work and when the CPU takes over |
-| [os40_to_update6.md](os40_to_update6.md) | 4.0 Classic, 4.1 Update 2 and Updates 3 to 6, library by library: stated changes against changes in the code; memory unlock error in three kernels, new result of `Obtain()`, vector ports in DOS, DMA copy |
-| [final_edition_and_update1.md](final_edition_and_update1.md) | Final Edition 2014 against Update 6, FE Update 1 against its change log, unstated API and version slips; how the discs for Pegasos II, Sam460ex and Classic differ; the X5000 disc of 2016 against the archive: which modules other machines never got |
-| [kernel_dos_history.md](kernel_dos_history.md) | exec, loader, dos, elf, newlib, Shell commands, `RAM:` and `ENV:` across all releases: what improved, what was fixed, what stayed broken in 54.57; interface tables slot by slot with the version from which a method works; the hotfix checked in the code; DMA in `CopyMem()` and its switch |
-| [drivers_network_history.md](drivers_network_history.md) | USB, storage, file systems, network, audio, input across all releases: isochronous USB, the crash of the USB stack on icons in FE Update 3, `getaddrinfo()` that works at last, what was announced and not shipped |
-| [update3.md](update3.md) | FE Update 3 module by module: version before and after, stated against found in the code and in a running system; what the installer does, other machines, what is not in the change log, traps after the update |
-| [enhancer_software.md](enhancer_software.md) | The third-party package of A-EON Technology, releases 1.3 to 2.2 with the betas of 2.0: where RadeonHD 2.22 and 3.7, RadeonRX, Nova and ogles2 come from, module versions, stated changes against the code, which files collide with FE Updates 1 to 3 and what each order of installation does |
-| [regressions.md](regressions.md) | Every known defect followed through FE Updates 1 to 3; proven regressions such as the USB stack crash of FE Update 3; errors that change logs admit; behavior changes that break old programs; suspicions |
+| [Release Matrix — Which AmigaOS 4 Is This?](release_matrix.md) | Name a release from three version numbers, see what an update requires, and look up some fifty modules in every package. |
+| [Regressions — Did the Update Break It?](regressions.md) | Follow each known defect through three updates and learn which new behavior is an error and which only looks like one. |
+| [Final Edition Update 3 — What You Get and What the Log Says](update3.md) | What to check before installing the newest update, what can break your program, and every module it replaces. |
+| [Final Edition and FE Update 1 — What Each Disc and Archive Contains](final_edition_and_update1.md) | Why the same release name covers different C libraries and USB stacks, and what the installer can leave undone. |
+| [From 4.0 to 4.1 Update 6 — What the Read-Me Files Left Out](os40_to_update6.md) | How memory stayed locked for years, and which silent changes in exec and DOS still matter to your code. |
+| [Kernel and DOS History — Which Version Fixed What](kernel_dos_history.md) | From which version a function really works, which kernel to avoid, and what is still broken in the newest one. |
+| [Graphics and GUI History — Which Release Brought What](graphics_gui_history.md) | When copies use DMA and when the CPU takes over, and how to test for new window and gadget features. |
+| [Drivers and Network History — What Works Since When](drivers_network_history.md) | What became of USB sound, large disks and name lookup, and why an icon can stop the USB stack. |
+| [Enhancer Software — Third-Party Files on Your System Disk](enhancer_software.md) | Tell third-party files from system files, and repair what breaks when both are installed over each other. |
