@@ -194,7 +194,7 @@ The line size is a matter of correctness: a loop with `dcbz` or `dcbf` that assu
 | 460EX | 32 KB, 32 KB | 64-way | 32 bytes | 256 KB, 4-way, between the core and the processor bus; also usable as plain memory | ? | – |
 | PA6T-1682M | 64 KB, 64 KB | 2-way (instruction) | 64 bytes | 2 MB, shared by both cores | 24 cycles, load to use | – |
 | e500v2 (P1022) | 32 KB, 32 KB | 8-way | 32 bytes | 256 KB | ? | – |
-| e5500 (P5020, P5040) | 32 KB, 32 KB | 8-way | **64 bytes** | 512 KB per core, 8-way | 11 cycles after the L1 access | 2 MB platform cache, shared; in the P5020 two of 1 MB, 32-way |
+| e5500 (P5020, P5040) | 32 KB, 32 KB | 8-way | **64 bytes** | 512 KB per core, 8-way | 11 cycles after the L1 access | 2 MB platform cache, shared, in two halves of 1 MB, 32-way |
 
 The L2 of the e5500 is a victim cache for data. A line gets there when it leaves the L1 data cache; it is not copied there when it is loaded. Data therefore fills L1 and L2 one after the other, about 544 KB in all.
 

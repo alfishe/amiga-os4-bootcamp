@@ -217,12 +217,12 @@ EA = 0xFE000000 + offset. "User" is the AmigaOS component that accesses the bloc
 | 0x210000, 0x211000 | USB 1, 2; EHCI registers at + 0x100 | **little** below + 0x200, big from + 0x400 | `ehci.usbhcd` |
 | 0x220000, 0x221000 | SATA 1, 2 | **little** | `p5020sata.device` |
 | 0x300000 | crypto engine | big | none found |
-| 0x316000, 0x320000 | pattern matcher, RAID engine | big | none found |
+| 0x316000, 0x320000 | pattern matcher (P5020 only), RAID engine | big | none found |
 | 0x318000, 0x31A000 | Queue Manager, Buffer Manager | big | none found |
 | 0x400000 | Frame Manager 1 | big | `p50x0_eth.device` |
 | 0x500000 | Frame Manager 2, P5040 only | big | `p50x0_eth.device` |
 
-The blocks are in the physical order of the chip's manual; the gaps are not listed. On the emulated board an unknown register reads as 0 and swallows writes. The chip promises nothing of the kind: its manual does not guarantee predictable values for reserved registers.[^reserved]
+The blocks are in the physical order of the chip's manual; the gaps are not listed. The P5040 of the X5000/40 has the same blocks at the same offsets, with four exceptions: a second Frame Manager, no fourth PCI Express controller at 0x203000, no pattern matcher, and two small additions, 0x0EB000 for a fourth group of serial lanes and 0x131000 for a second GPIO block that carries voltage codes. On the emulated board an unknown register reads as 0 and swallows writes. The chip promises nothing of the kind: its manual does not guarantee predictable values for reserved registers.[^reserved]
 
 ### What the Kernel Reads, and Which Answer It Needs
 
@@ -262,6 +262,7 @@ Kernel 53.89 uses the block at 0x040000 for priority, acknowledge and end of int
 - Boot log and page table of the emulated X5000, exec 53.89 debug kernel
 - x5000-emu, `docs/os4-boot-chain.md` §2, §5.9, §6.8; `docs/x5000-peripherals.md` §1.2, §2, §13; `docs/os4-internals.md` §2
 - NXP, *QorIQ P5020 Reference Manual*, P5020RM, Rev. 5, June 2016 ([product page](https://www.nxp.com/products/P5020), download with an account); "P5020 manual" in the notes
+- NXP, *QorIQ P5040 Reference Manual*, P5040RM, Rev. 3, June 2016 ([product page](https://www.nxp.com/products/P5040), download with an account), table 2-5
 - SDK 54.25: `exec/memory.h`; autodoc `exec.doc` (section `MMU`)
 
 ## See Also

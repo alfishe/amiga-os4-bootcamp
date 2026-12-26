@@ -79,6 +79,8 @@ This table is for reading logs. The number of a PCI card depends on its slot. Wh
 | 84, 85 | 68, 69 | SATA 1 and 2 |
 | 112 | 96 | Ethernet (Frame Manager) |
 
+The numbers hold for both models. In the X5000/40 a second Frame Manager is added, with the virtual IRQ 113 (source 97). One number changes its meaning: 59 (source 43) is INTA of the unused PCI Express controller 4 in the P5020 and an error of the platform cache in the P5040.[^p5040irq]
+
 The chip joins the messages INTB to INTD with the pins of the external interrupts. Virtual IRQs 17, 18, 19 and 21 therefore have two users each; on 19 these are the PHY of the first Ethernet port and any card with INTD on controller 1.
 
 ---
@@ -170,7 +172,7 @@ The MPIC has two groups of four timers with 31 bits. They count down with half t
 
 ## What Is Not Known
 
-- Interrupt sources of the X5000/40. The kernel uses the same table size, but the numbers were not checked.
+- Which servers AmigaOS installs on an X5000/40. The numbers of the chip are known, a log of this model was not available.
 
 ---
 
@@ -180,6 +182,7 @@ The MPIC has two groups of four timers with 31 bits. They count down with half t
 - `kernel.debug` 53.89, disassembly
 - x5000-emu, `docs/x5000-peripherals.md` §2
 - NXP, *QorIQ P5020 Reference Manual*, P5020RM, Rev. 5: chapters 24 (MPIC), 25 (interrupt assignments), 28 (time base clock); see [Sources](../../15_references/sources.md)
+- NXP, *QorIQ P5040 Reference Manual*, P5040RM, Rev. 3: chapter 24 (interrupt assignments)
 - A-EON Technology, *Cyrus Plus Motherboard Technical Reference Manual*, version 1.1.1: section 4.4, external interrupts
 - Freescale, *e5500 Core Reference Manual*, Rev. 4, and *EREF*, Rev. 1: timer registers, exceptions
 
@@ -199,6 +202,7 @@ The MPIC has two groups of four timers with 31 bits. They count down with half t
 [^handler]: Disassembly of `kernel.debug` 53.89: acknowledge at 0x0101B2C0, end of interrupt at 0x0101B23C. The value 0xFFFF is stored and written to the register in the set-up function at 0x0101A2E0. These are link addresses; for the address in a running system see [Relocation](../../02_boot/kicklayout_and_loader.md#relocation). The registers and their effects: P5020 manual, sections 24.3.6, 24.3.7, 24.3.14 and 24.4.1.2; 0xFFFF is also the spurious vector after a reset.
 [^button]: Board manual, table 4 (level, active low) and section 8.1.1 (pulse).
 [^numbers]: Internal and external numbers: P5020 manual, section 25.2, and board manual, table 4. The MPIC source counts the register sets of 0x20 bytes from offset 0x050000 on; which ones exist is in the memory map in section 24.3. Virtual IRQs: X5000/20; x5000-emu, `docs/x5000-peripherals.md` §2.1.
+[^p5040irq]: P5040 manual, tables 24-1 and 24-3, compared with chapter 25 of the P5020 manual: internal interrupts 27 and 81.
 [^devices]: P5020 manual, tables 25-1 (internal), 25-2 (collected errors) and 25-3 (INTB to INTD); board manual, table 4 (external); x5000-emu, `docs/x5000-peripherals.md` §2.2 to §2.4. No driver uses the number of the SD card controller.
 [^mpic]: Values read on the emulated X5000. Order of equal priorities: P5020 manual, section 24.4.1.2.2; feature register: 24.3.8; polarity of GPIO pins: 3.5.6; pins shared with PCIe: 25.3; reset bit: 24.3.9. The use of the pins: board manual, table 4. Reset of the controller and the order of the writes: `kernel.debug` 53.89, 0x0101A2E0 to 0x0101A760.
 [^timebase]: Clock source and enable bit: P5020 manual, sections 28.3.15 and 28.3.16. Over one second the difference of `ReadEClock()` agreed with that of the time base to within 600 ticks, 24 microseconds, in two runs on the emulated X5000.

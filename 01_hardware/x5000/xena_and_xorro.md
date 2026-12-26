@@ -84,11 +84,17 @@ A thread of Xena is not a task that a scheduler switches. The hardware issues on
 | Least MIPS for each | 125 | 100 | 83 | 71 | 63 |
 
 - **Ports** are groups of 1, 4, 8 or 16 pins that a thread reads or writes with one instruction. A port takes its timing from a clock block, so that data and clock on the pins stay in step. Several ports share the same pins; a narrow port that is switched on takes its pins away from a wider one.
-- **Channels** carry data between threads, also across the two tiles. A write waits until the other side reads.
+- **Channels** carry data between threads, also across the two tiles. A small buffer takes at least one word of 32 bits; when it is full, a write waits until the other side reads.
 - **Links** extend channels to other XMOS chips, for example on a Xorro card.
 - **Timers** count in steps of 10 ns.
 
-There are no interrupts in the usual style of programming; a thread simply waits for its pin, timer or channel.[^chip]
+**Events take the place of interrupts.** A thread names the pins, timers and channels it cares about and stops. As soon as one of them is ready, the hardware continues the thread at the code meant for it, without saving registers, because the thread was not doing anything else. Classic interrupts, which break into running code, exist as well. They cost the predictable timing and are the exception.[^chip]
+
+### How It Is Programmed
+
+XMOS programs are written in C, C++, assembler or **XC**, a C dialect with words for the hardware: `par` starts threads, `select` waits for several events, `<:` and `:>` write to and read from ports and channels. The XC compiler refuses programs in which one thread changes a variable that another one uses at the same time, and a separate tool, the timing analyzer, proves before the first run that a piece of code always meets its deadline.
+
+The tools run on Windows, Linux and Mac OS X, not on AmigaOS. Program and data of a tile must fit into its 64 KB, so Xena is a place for drivers and signal generators and not for applications.[^program]
 
 ---
 
@@ -159,7 +165,9 @@ flowchart TD
     F --> R
 ```
 
-**JTAG by the CPU.** The main processor moves the JTAG lines bit by bit. The loaded program lives in the memory of Xena and is gone after a reset.
+**JTAG by the CPU.** The main processor moves the JTAG lines bit by bit. The loaded program lives in the memory of Xena and is gone after a reset. In the chip, each tile puts two controllers into the JTAG chain directly after a reset, one for testing the pins and one that reaches memory, switch and one-time memory. For Xena that makes four.[^jtag]
+
+The second controller contains a switch of its own: it connects the chain either to the core or to the interconnect of the tile, or to neither. Behind it lie registers, for example one that lets the core enter its debug state, eight free registers for the conversation with a debugger, and copies of the program counter of all eight threads. A tile can thus be watched while it runs.
 
 | Bit | XDEBUG (index 0x000C) | XJTAG (index 0x000D) |
 |---|---|---|
@@ -175,6 +183,29 @@ A Xorro card with JTAG devices of its own is inserted into the chain **before** 
 **Debugger.** If an XTAG adapter of XMOS is plugged in, the CPLD releases most of its pins and leaves the control of Xena to it. It still leads the JTAG chain through a Xorro card.
 
 **Flash chip.** This way is new on the X5000. The flash is connected either to the SPI controller of the P5020, which writes it, or to Xena, which starts from it. Two GPIO pins of the P5020 belong to it: 28 and 29. The manual contradicts itself on their roles. Its tables call pin 28 the input that reads the jumper and pin 29 the output that switches the flash to the CPU. Its text and both block diagrams have it the other way round. The tables are right. The manual of the P5020 puts GPIO 28 and 29 on the pins of the external interrupts 10 and 11, and for these the board manual names the jumper as input and the switch as output. The firmware sets the directions accordingly.[^boot]
+
+Xcore 0 expects a simple image at address 0 of the flash: the length in words, the program, and a checksum (CRC-32), each 32-bit number with its lowest byte first. It copies the program to the start of its memory and jumps there. The clock is slow, about 2.5 MHz, so 64 KB take about 0.2 seconds. **The bits of each byte come lowest first**, the reverse of what most tools for flash chips write.
+
+**Do not experiment with the one-time memory.** It can be written over JTAG, and only once. Some of its bits switch off JTAG for good or force the chip to start from this memory. A Xena treated like this cannot be loaded from the X5000 any more.[^image]
+
+### The Program File
+
+The XMOS tools produce files with the ending `.xe`. A loader has to understand little of them. Everything is **little-endian**, so a program on the X5000 must swap the bytes. After the text `XMOS`, a version number and two empty bytes follows a list of sectors, each with a type, a length and a checksum:
+
+| Type | Name | What a loader does |
+|---|---|---|
+| 0x1 | binary | copy the data to the given address of the given tile |
+| 0x2 | ELF | load the segments of the ELF file inside; it names its own addresses |
+| 0x3, 0x8 | description of the board, in XML | may be skipped |
+| 0x4 | chip identification | compare with the connected chip |
+| 0x5 | start | start the tile and go on |
+| 0x6 | call | start the tile, wait until its program reports that it is done, then go on |
+| 0xFFFF | skip | ignore the sector |
+| 0x5555 | end | last sector |
+
+The sectors are worked through in order. A tile can be loaded several times: a first program sets up the links and ends, the real one follows.
+
+These documents describe the file, and they list the registers that can be reached over JTAG. The step between them is missing: the JTAG instructions with their bit formats, and the procedure by which a debugger writes the memory. A loader for the X5000 needs these from the source of an existing tool.[^xe]
 
 ---
 
@@ -196,6 +227,17 @@ The slot has the connector of a PCI Express x8 slot and stands in line with a PC
 | the remaining ones, and A28, B28, A40, B40, A45, B45 | ground |
 
 More than half of the pins of Xcore 1 are missing here: port P16A and five single pins go to the mailbox, and one drives an LED.
+
+**Two links for more XMOS chips.** A card can carry further chips of this family and connect them to Xena. A link uses two wires in each direction or, faster, five:
+
+| Time between two signal changes | Two wires, MB/s | Five wires, MB/s |
+|---|---|---|
+| 7.5 ns | 13.3 | 33.3 |
+| 5 ns | 20 | 50 |
+
+The figures are for traffic in one direction. The two links are not equal. Link A needs the pins X0D1 and X0D10 in its five-wire form, which also belong to the flash chip; the chip maker rules out that combination for a chip that starts from flash. Link B is free of this conflict. It is also the link from which a second chip can receive its program, on that chip's side.[^links]
+
+What to observe when building a card:
 
 - **Voltage.** The signals are for 3.3 V. The AmigaOS wiki warns not to apply more than 3.3 V or less than 0 V to any input; it also lists 12 V on the Xorro card of the X1000, which the contact table of the X5000 does not have.
 - **A card must connect PRESENT# to ground.** A card without JTAG devices must join TDI and TDO, otherwise the chain is broken and Xena cannot be loaded.
@@ -243,6 +285,7 @@ The comments in the SDK header `resources/xena.h` describe the wiring of the X10
 - Whether later boards differ from the manual of 2014. The boards for customers were made in 2015 as revision 2.2.
 - What the register numbers do that the manual reserves (0x0018 to 0x001A) or leaves out, such as 0x0003.
 - Which contents the flash chip has when a board is delivered.
+- The JTAG instructions and bit formats with which the memory of Xena is written; the documents used here do not contain them.
 
 ---
 
@@ -251,6 +294,7 @@ The comments in the SDK header `resources/xena.h` describe the wiring of the X10
 - A-EON Technology, *Cyrus Plus Motherboard Technical Reference Manual*, version 1.1.1, 16 July 2014, chapters 3, 4, 6, 7 and 10 ([online viewer](https://www.manualslib.com/manual/1379947/A-Eon-Amigaone-X5000.html))
 - NXP, *QorIQ P5020 Reference Manual*, P5020RM, Rev. 5, June 2016 ([product page](https://www.nxp.com/products/P5020), download with an account)
 - XMOS, [*XS1-L16A-128-QF124 Datasheet*](https://www.farnell.com/datasheets/2239310.pdf), X8006, 25 June 2014
+- XMOS, documents for the chip family, in copies of the Internet Archive: [*The XMOS XS1 Architecture*](https://web.archive.org/web/2020/https://www.xmos.com/download/The-XMOS-XS1-Architecture) (instruction set, 2009), [*XS1-L System Specification*](https://web.archive.org/web/2020/https://www.xmos.com/download/XS1-L-System-Specification(X1151A).pdf) (start and links, 2012), [*Programming XC on XMOS Devices*](https://web.archive.org/web/2020/https://www.xmos.com/download/Programming-XC-on-XMOS-Devices(X9577A).pdf), [*Tools Developer's Guide*](https://web.archive.org/web/2020/https://www.xmos.com/download/Tools-Development-Guide(2.1).pdf) (file format, 2015), [*XS1 Link Performance and Design Guidelines*](https://web.archive.org/web/2020/https://www.xmos.com/download/public/XS1-L-Link-Performance-Design-Guidelines%281.1%29.pdf) (2013)
 - AmigaOS wiki: [Writing apps for Xena](https://wiki.amigaos.net/wiki/Writing_apps_for_Xena), for the X1000
 - [The Xena Research Project](https://amigaonthelake.com/blog/the-xena-research-project/): the chip on an X5000, identified by its marking
 - SDK 54.25: `resources/xena.h`, autodoc `xenares.doc`
@@ -266,11 +310,16 @@ The comments in the SDK header `resources/xena.h` describe the wiring of the X10
 [^glance]: Chip, clock, package: Technical Reference Manual, section 6.3. Threads, MIPS, memory: datasheet X8006, chapters 2, 5 and 8. End of production: a statement of an owner in the [forum of amigans.net](https://www.amigans.net/modules/newbb/viewtopic.php?topic_id=9358), December 2023.
 [^wiring]: Technical Reference Manual, figures 1 and 2, tables 3, 4 and 9. The manual counts the UARTs from 0; this knowledge base counts them from 1, as it does for the other blocks of the chip.
 [^x1000bus]: Type of the CPLD: Technical Reference Manual, figure 1. The X1000: a developer of the tools in the [Hyperion forum](https://forum.hyperion-entertainment.com/viewtopic.php?p=39327), November 2016, and at [amigans.net](https://www.amigans.net/modules/newbb/viewtopic.php?topic_id=9358), October 2023. They had no X5000 and judged its solution from the manual.
-[^chip]: Datasheet X8006, sections 2, 5.1 to 5.4 and figure 3. Behavior of channels: AmigaOS wiki, Writing apps for Xena.
+[^chip]: Datasheet X8006, sections 2, 5.1 to 5.4 and figure 3. Channels, events and interrupts: *The XMOS XS1 Architecture*, sections 12 and 16. That interrupts are the exception is our summary of "a thread normally enables one or more events and then waits".
+[^program]: Languages and tools: Tools Developer's Guide, section 1.1; `par`, `select` and the rule on shared variables: Programming XC, chapters 2 and 3; systems: datasheet X8006, chapter 1.
+[^jtag]: Datasheet X8006, chapter 9. Switch in the controller and registers: XS1-L System Specification, chapter 6 and sections 9.2 and 9.3. The document does not say on which of the two controllers of a tile the switch sits; that it is the second follows from the datasheet, which gives this one the access to core and interconnect.
 [^mailbox]: Technical Reference Manual, sections 6.5 and 7.1, tables 7, 8 and 10.
 [^registers]: Technical Reference Manual, tables 10 to 13 and section 7.1.4 (build date); figure 2 for the size of the memory. Physical address, width and size of the window: board file `cyrus.h` and `law.c` of U-Boot, which open 64 KiB. That this window leads to the CPLD follows from the manual, which has one local bus and one device on it, and from kernel 54.57, whose log maps exactly the offsets 0x0000 and 0x8000 under the name "CPLD".
 [^irq]: Technical Reference Manual, table 4 and section 6.5; figure 2 shows the line XMOS_IRQ# from the CPLD to the CPU. Shared with INTC: P5020 manual, table 25-3. Virtual number: 16 plus the number of the external interrupt.
 [^boot]: Technical Reference Manual, sections 6.4, 7.1.1 and 7.1.2, tables 3, 4, 11 and 12, figures 1 to 3; pins of the interrupts 10 and 11: P5020 manual, section 3.5.6; boot sources of the chip: datasheet X8006, chapter 7. Directions of the pins: the U-Boot board file sets the GPIO direction register to 0x3C000004.
+[^image]: Image, checksum, clock and bit order: XS1-L System Specification, sections 2.1 and 2.2; datasheet X8006, chapter 7. 0.2 seconds: our calculation. One-time memory: datasheet X8006, sections 8.1 and 9 with figure 8.
+[^xe]: Tools Developer's Guide, chapter 3. The advice to swap bytes follows from the byte order of AmigaOS. The JTAG formats were searched for in the five XMOS documents and in the datasheet.
+[^links]: XS1 Link Performance and Design Guidelines, sections 2, 3 and 5, one-way column; pins of the links: Technical Reference Manual, tables 24 and 25, which call them XLA and XLB; use of link B for the start: XS1-L System Specification, section 2.
 [^xorro]: Technical Reference Manual, chapter 6 and section 10.5 with tables 24 to 26, figure 2 for the pins of the flash; signal voltage and warning: AmigaOS wiki, Writing apps for Xena. The grouping of the contacts is ours.
 [^haze]: Technical Reference Manual, section 6.10 and table 9. The recorder: AmigaOS wiki and Hyperion forum, as above. The use of jumpers is our reading of the pin table, which puts a CPU line opposite each pin of Xena.
 [^aos]: Boot logs of the emulated X5000 with the three debug kernels; `kernel.debug` 54.57: mapping at 0x01001934 to 0x01001968, memory areas from 0x01002014 on, and a search of the disassembly for the constant 0xF500. `xena.resource` 53.2: complete disassembly. That an access fails under kernels without the mapping was also reported by an owner of a real board at amigans.net, October 2023.

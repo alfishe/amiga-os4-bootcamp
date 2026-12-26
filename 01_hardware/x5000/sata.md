@@ -212,6 +212,7 @@ The details of the others are in [AmigaOne X1000](../x1000/amigaone_x1000.md), [
 ## References
 
 - NXP, *QorIQ P5020 Reference Manual*, P5020RM, Rev. 5, June 2016, chapter 21, "SATA Controller" ([product page](https://www.nxp.com/products/P5020), download with an account)
+- NXP, *QorIQ P5040 Reference Manual*, P5040RM, Rev. 3, June 2016 ([product page](https://www.nxp.com/products/P5040), download with an account), chapter 19
 - Freescale, *P5020 QorIQ Integrated Processor* data sheet, Rev. 1, section 2.20.8, "Serial ATA"
 - A-EON Technology, *Cyrus Plus Motherboard Technical Reference Manual*, version 1.1.1 ([online viewer](https://www.manualslib.com/manual/1379947/A-Eon-Amigaone-X5000.html))
 - Linux, [`drivers/ata/sata_fsl.c`](https://github.com/torvalds/linux/blob/master/drivers/ata/sata_fsl.c)
@@ -232,7 +233,7 @@ The details of the others are in [AmigaOne X1000](../x1000/amigaone_x1000.md), [
 [^issue]: `p5020sata.device` 54.69 at 0x01005454 to 0x01005474 (start), 0x01006A4C and 0x010069A4 (acknowledge); P5020 manual, section 21.4.
 [^snoop]: P5020 manual, section 21.3.8 and tables 21-4 and 21-9.
 [^errors]: P5020 manual, sections 21.3.1 to 21.3.5.
-[^regs]: P5020 manual, section 21.3. The offsets agree with those of `sata_fsl.c` and with the accesses of the AmigaOS driver. The byte swap: message and logged store on the emulated X5000.
+[^regs]: P5020 manual, section 21.3; the P5040 manual, section 19.3, has the same registers. The offsets agree with those of `sata_fsl.c` and with the accesses of the AmigaOS driver. The byte swap: message and logged store on the emulated X5000.
 [^bits]: P5020 manual, sections 21.3.7 and 21.3.8; the writing of bit 30 in `sata_fsl.c`. Setting the six bits: `p5020sata.device` 54.69 at 0x01005358 to 0x01005368; the same in `sata_fsl_thaw()`.
 [^detect]: Log lines from the emulated X5000 with kernel 54.57. Meaning of the digits: P5020 manual, section 21.3.12. Waits: log of `p5020sata.device` 54.69 on the emulator before it had a SATA controller, x5000-emu, `docs/x5000-peripherals.md` §9.3.
 [^dlm]: Linux: [message of 4 September 2012](https://lkml.iu.edu/1209.0/00781.html). AmigaOS: `p5020sata.device` 54.69 at 0x010068F4 to 0x01006A24. 54.79: ChangeLog of FE Update 2, see [Drivers and Network History](../../16_updates/drivers_network_history.md).

@@ -31,7 +31,7 @@ This article describes the hardware. Which driver serves which part, how a progr
 | Memory | 2 slots for DDR3 modules; the memory controllers address up to 64 GB, AmigaOS programs share 1.75 GiB of address space |
 | Graphics | none on the board; a card in the PCI Express x16 slot |
 | Storage | 2 SATA ports; the micro SD card holds the firmware and is not a disk |
-| USB | 8 ports USB 2.0: 6 at the back, 2 on a header; the chip has a fault at high speed, see [USB](#usb) |
+| USB | 8 ports USB 2.0: 6 at the back, 2 on a header; the chip of the X5000/20 has a fault at high speed, see [USB](#usb) |
 | Network | gigabit Ethernet; the driver is a part of Enhancer Software, not of AmigaOS |
 | Audio | none on the board; a card |
 | Slots | PCI Express x16 (with 4 lanes), x4 and three x1 (one of them stands in line with the Xorro slot), 2 PCI (32 bit, 33 MHz) |
@@ -81,8 +81,16 @@ flowchart LR
 | SoC | P5020, 2 cores, 2.0 GHz | P5040, 4 cores, 2.2 GHz |
 | Level 2 cache per core | 512 KiB | 512 KiB, see [Cores Compared](../../17_powerpc/cores_compared.md) |
 | Memory | 2 DDR3 DIMMs, used at up to 1333 MT/s (DDR3-1333) | 2 DDR3 DIMMs, used at up to 1600 MT/s (DDR3-1600) |
-| Frame Managers | 1 | 2 |
+| Platform cache | 2 halves of 1 MB | the same |
+| Frame Managers | 1 | 2, each with an interrupt of its own |
+| PCI Express controllers in the chip | 4, two used by the board | 3, two used by the board |
+| USB at 480 Mbit/s | [faulty](#usb), not supported | supported from chip revision 2.x on |
+| Crypto engine | SEC 4.2 | SEC 5.2 |
+| Pattern matcher | yes | no |
+| System Version Register | 0x8220xxxx, with crypto engine 0x8228xxxx | 0x8204xxxx, with crypto engine 0x820Cxxxx |
 | Machine type | 9 | 10 |
+
+The devices that AmigaOS uses lie at the same addresses in both chips and have the same interrupt numbers. That is why one set of drivers can serve both.[^twomodels]
 
 ### Memory
 
@@ -122,7 +130,7 @@ The emulated board has no switch: cards sit directly behind the root ports, and 
 
 Each of the two controllers in the chip has one port, and a hub on the board (USB2514B) makes four of it. Four of the six connectors at the back belong to controller 1. The other two and the header inside belong to controller 2.
 
-The controllers follow the USB 2.0 standard, but the chip maker supports them only up to 12 Mbit/s (full speed). At 480 Mbit/s (high speed) the chip has a fault, erratum A-005275: it corrupts received packets at random. The hardware does not prevent this mode; software has to switch it off with a bit in the port register. Linux does, AmigaOS was not seen to do so. [High Speed on the X5000](../../09_devices/usb_stack.md#high-speed-on-the-x5000) has the details.[^usb]
+The controllers follow the USB 2.0 standard, but in the P5020 of the X5000/20 the chip maker supports them only up to 12 Mbit/s (full speed). At 480 Mbit/s (high speed) this chip has a fault, erratum A-005275: it corrupts received packets at random. The hardware does not prevent this mode; software has to switch it off with a bit in the port register. Linux does, AmigaOS was not seen to do so. [High Speed on the X5000](../../09_devices/usb_stack.md#high-speed-on-the-x5000) has the details. The manual of the P5040, the chip of the X5000/40, promises 480 Mbit/s without such a restriction.[^usb]
 
 ---
 
@@ -290,6 +298,7 @@ If you come from a Classic Amiga:
 - [minQEMU](https://github.com/derfsss/minQEMU), `docs/lspci-real-x5000-vvv.txt`: PCI listing of a real X5000/20
 - x5000-emu, `docs/x5000-peripherals.md`, `docs/x5000-machine.md`, `docs/os4-pcie.md`
 - NXP, *QorIQ P5020 Reference Manual*, P5020RM, Rev. 5, June 2016 ([product page](https://www.nxp.com/products/P5020), download with an account): the blocks of the chip and their registers; "P5020 manual" in the notes
+- NXP, *QorIQ P5040 Reference Manual*, P5040RM, Rev. 3, June 2016 ([product page](https://www.nxp.com/products/P5040), download with an account); "P5040 manual" in the notes
 - Freescale, *P5020 QorIQ Integrated Processor* data sheet
 - SDK 54.25: `expansion/expansion.h`; autodocs `expansion.doc`, `fsldmares.doc`, `xenares.doc`
 
@@ -314,6 +323,7 @@ If you come from a Classic Amiga:
 [^mcu]: Technical Reference Manual, chapter 8 and figure 1; the manual counts the ports from 0 and calls this one serial port 1. That it is UART 2 of our count agrees with the baud rate that kernel 53.89 sets there. It connects GPIO 2 and 3 to the same chip (table 3, `CPU_MCU_GPIO0` and `CPU_MCU_GPIO1`). The fan, unlike the register of the CPLD, is given in revolutions per minute.
 [^lanes]: Technical Reference Manual, table 2 (lanes 0 to 3 slot 1, 4 to 7 switch, 16 and 17 SATA, the others not used) and figure 1.
 [^slots]: PCI voltage and the two Ethernet connectors: Technical Reference Manual, figure 1; the register: table 10. The rest: [wiki.amiga.org](https://web.archive.org/web/20261013145933/https://wiki.amiga.org/index.php?title=X5000) and [amigaos.net](https://www.amigaos.net/hardware/133/amigaone-x5000).
+[^twomodels]: Comparison of the P5020 manual with the P5040 manual: features (section 1.2 of both), tables 2-5 (addresses), the tables of interrupt sources in chapter 25 and chapter 24, tables 7-2 (System Version Register), sections 16.1 (USB). The lanes and slots: board manual, table 2.
 [^usb]: Hubs and connectors: Technical Reference Manual, figure 1. It fits the names that `ehci.usbhcd` gives the two, "Rear Roothub" and "Front Roothub". Fault: P5020 manual, section 16.1.2, data sheet, page 1, and the sources in [The USB Stack](../../09_devices/usb_stack.md#high-speed-on-the-x5000).
 [^lspci]: Lanes: Technical Reference Manual, table 2. The tree: `docs/lspci-real-x5000-vvv.txt` in [minQEMU](https://github.com/derfsss/minQEMU), made with `lspci`.
 [^clocks]: Dividers: P5020 manual, figure 4-2 and sections 17.6.2 (UART), 28.3.16 (time base) and 13.3.23 (local bus, set to 16 by U-Boot). Configuration word: section 4.6.4.1; its values from the SD card of an X5000/20, x5000-emu, `docs/x5000-boot-sd.md` §4.2. Log lines: boot log of the emulated X5000. The clock of the X5000/40 comes from the U-Boot board file, cited in x5000-emu, `docs/x5000-peripherals.md`.
