@@ -60,7 +60,7 @@ flowchart LR
 
 *The controllers share nothing but the chip: two register blocks, two interrupts, two lanes.*[^where]
 
-The names are counted differently. The chip documentation starts at 1, the board, the firmware and the driver start at 0. Port "SATA 0" of the board is served by controller SATA 1 of the chip, by the task `Port 0` of the driver and by virtual IRQ 84. For the connector this is our conclusion, not tried on a board.
+The names are counted differently. The chip documentation starts at 1, the board, the firmware and the driver start at 0. Port "SATA 0" of the board is served by controller SATA 1 of the chip, by the task `Port 0` of the driver and by virtual IRQ 84. The connector follows from the serial lanes: lane 16 leads to "SATA 0" on the board and belongs to SATA 1 in the chip.
 
 Unlike all PCI Express cards behind the switch, the disks do not share their way with other devices. A PCI card with a SATA controller on it works too if a driver for it exists; the drivers of the family `sii*ide.device` are part of AmigaOS, but [some installations do not load them](../../15_references/module_versions.md).
 
@@ -126,7 +126,7 @@ The offsets are relative to 0xFE220000 or 0xFE221000. Every register in the tabl
 | 0x108 | SControl | R/W | 0x00000300 | speed limit, reset, power saving of the link |
 | 0x10C | SNotification | R, clear with 1 | 0 | messages of the drive, for example a new disc |
 
-The registers from 0x140 on set up transport and link layer; nothing here depends on them.[^regs]
+The registers from 0x140 on set up transport and link layer; nothing here depends on them. The last one, the priority register at 0x410, is the only big-endian register of the block.[^regs]
 
 **HStatus and HControl** have the same layout in their lowest bits. A bit in HStatus reports an event, the same bit in HControl allows it to raise the interrupt. Bits are given as values, `1<<n`:
 
@@ -226,8 +226,8 @@ The details of the others are in [AmigaOne X1000](../x1000/amigaone_x1000.md), [
 - [Address Map](address_map.md): the register window of the chip
 
 [^intro]: Number and version of the controllers: P5020 data sheet, features on page 1. Register interface: Linux `sata_fsl.c`, which serves the P5020 (`fsl,pq-sata-v2`), and the accesses of the AmigaOS driver on the emulated X5000. The board: Technical Reference Manual, figure 1.
-[^glance]: Speeds: P5020 data sheet, 2.20.8, which gives electrical limits for 1.5 and 3.0 Gbit/s only. Slots, NCQ, port multiplier, ATAPI: P5020 manual, sections 21.2 and 21.4; the same limits in `sata_fsl.c`. Lanes and LED header: Technical Reference Manual, tables 2, 3 and 19. LED and interrupts: disassembly of `p5020sata.device` 54.69. 300 MB/s: our calculation.
-[^where]: Technical Reference Manual, figure 1 and table 2; internal interrupts from the P5020 manual; addresses and virtual IRQ from `p5020sata.device` 54.69 at 0x01000EC4 to 0x01000EF0. The match of SATA 1 with connector "SATA 0" follows from the first lane, the first register block and U-Boot's numbering; it was not tried on a board.
+[^glance]: Speeds: P5020 data sheet, 2.20.8, which gives electrical limits for 1.5 and 3.0 Gbit/s only. Slots, NCQ, port multiplier, ATAPI, both speeds: P5020 manual, sections 21.2 and 21.4; the same limits in `sata_fsl.c`. Lanes and LED header: Technical Reference Manual, tables 2, 3 and 19. LED and interrupts: disassembly of `p5020sata.device` 54.69. 300 MB/s: our calculation.
+[^where]: Technical Reference Manual, figure 1 and table 2; internal interrupts: P5020 manual, table 25-1; addresses and virtual IRQ from `p5020sata.device` 54.69 at 0x01000EC4 to 0x01000EF0. Lanes of the controllers: P5020 manual, table 3-14.
 [^chain]: P5020 manual, section 21.4 with figures 21-2 and 21-3; `sata_fsl.c`; layout written by the AmigaOS driver: x5000-emu, `docs/x5000-peripherals.md` §9.6.1. 63 entries for a descriptor in Linux and in the AmigaOS driver.
 [^issue]: `p5020sata.device` 54.69 at 0x01005454 to 0x01005474 (start), 0x01006A4C and 0x010069A4 (acknowledge); P5020 manual, section 21.4.
 [^snoop]: P5020 manual, section 21.3.8 and tables 21-4 and 21-9.

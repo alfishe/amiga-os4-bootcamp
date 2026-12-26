@@ -86,7 +86,7 @@ In the kernel's handler this takes five steps:[^handler]
 4. The source is unmasked, and the kernel writes the end-of-interrupt register.
 5. The kernel reads the acknowledge register **again** and repeats steps 3 and 4 until it gets the spurious vector. Several pending interrupts are handled in one exception.
 
-The spurious vector is 0xFFFF: the kernel writes this value to the spurious vector register at start-up and compares the low 16 bits of every acknowledge with it. When it gets that value it still writes the end-of-interrupt register once before it returns. All three registers belong to the block of the calling core at CCSR offset 0x040000; their offsets are in [Address Map](../01_hardware/x5000/address_map.md#interrupt-controller).
+The spurious vector is 0xFFFF: the kernel writes this value to the spurious vector register at start-up and compares the low 16 bits of every acknowledge with it. When it gets that value it still writes the end-of-interrupt register once before it returns. The chip manual advises against this, because it could end an interrupt that is still in service. Here none is, since the kernel has ended each one before it asks again. Acknowledge and end of interrupt belong to the block of the calling core at CCSR offset 0x040000, the spurious vector register is a global one at 0x0410E0; the offsets are in [Address Map](../01_hardware/x5000/address_map.md#interrupt-controller).
 
 While a server runs, its own line is masked, so it cannot be entered twice for one source. But if it returns without clearing the cause in the device, a level interrupt is pending again right after step 4, and the loop never ends: the machine freezes. If your new driver stops the whole system at its first interrupt, look here first.
 
@@ -109,22 +109,22 @@ A second line names the source, `Adding mpic interrupt to IRQ 68`. For the first
 | Number | Meaning | Hardware |
 |---|---|---|
 | 0 to 15 | the interrupt levels of the old Paula chip; only some of these chains exist | none: software calls the chain |
-| 16 to 263 | MPIC source 0 to 247 | yes |
+| 16 to 263 | MPIC source 0 to 247 | yes, with gaps: the chip has no sources 12 to 15, for example |
 | other numbers | `AddIntServer()` returns `FALSE` | |
 | 0x01000000, 0x02000000, … | global trap handlers, `enTrapNumbers` | CPU exceptions |
 
 The last row is a trap in itself. The autodoc allows these numbers, but `AddIntServer()` of 53.89 returns `FALSE` for them; `SetIntVector()` takes them, see [Interrupts and Exceptions](../03_exec/interrupts_and_exceptions.md#interrupt-numbers). The header restricts global trap handlers to "system and debugger use"; a program should use the handler of its own task.
 
-`AddIntServer()` checks the range, not the device. A server on virtual IRQ 28 is accepted although nothing is connected there, and it is never called.[^accept]
+`AddIntServer()` checks the range, not the device. A server on virtual IRQ 28 is accepted although the chip has no such source, and it is never called.[^accept]
 
 ### Servers of a Running System
 
 | Virtual IRQ | Device | Server found[^devices] |
 |---|---|---|
 | 5 | none: vertical blank (`INTB_VERTB`) | graphics.library |
-| 17, 19 | transceiver chips (PHYs) of the Ethernet ports | 19: `p50x0_eth.device` for the first port. 17: for the second, seen only in the code of the driver |
+| 17, 19 | transceiver chips (PHYs) of the Ethernet ports | 19: `p50x0_eth.device` for the first port. 17: the same driver for the second, seen only in its code |
 | 20 | power button | kernel "Shutdown Handler" |
-| 32 | bus and memory errors | none |
+| 32 | errors of memory, on-chip bus, PCIe and others, collected | none |
 | 52, 53 | UART pairs 1 and 2 | `serial.device` while open |
 | 56, 57 | PCIe 1 and 2 INTA | graphics driver, PCI cards |
 | 60, 61 | USB 1 and 2 | `ehci.usbhcd` |
@@ -361,7 +361,7 @@ These are not hardware timings. No request came back early in these runs. A requ
 IExec->AddIntServer(28, irq);
 ```
 
-28 means MPIC source 12, and nothing is connected there. The call succeeds and the server never runs. Use `n + 32` for an internal source of the P5020, `MapInterrupt()` for a PCI card:
+28 means MPIC source 12, which the chip does not have. The call succeeds and the server never runs. Use `n + 32` for an internal source of the P5020, `MapInterrupt()` for a PCI card:
 
 ```c fragment
 /* Right: excerpt, internal source 28 is virtual IRQ 60 */
@@ -405,7 +405,7 @@ The wrong server signals a task, and lets the task clear the status register. Th
 
 ### 4. Reading the Acknowledge Register
 
-Reading the acknowledge register at offset 0x0400A0 takes an interrupt away from the kernel. The source stays in service until someone writes the end-of-interrupt register, and since all sources have the same priority, no further one should get through. All other MPIC registers mentioned here can be read.
+Reading the acknowledge register at offset 0x0400A0 takes an interrupt away from the kernel. The source stays in service until someone writes the end-of-interrupt register, and since all sources have the same priority, no further one gets through: the controller lets only a higher priority interrupt one in service.[^inservice] All other MPIC registers mentioned here can be read without harm.
 
 ### 5. Programming the Decrementer
 
@@ -446,6 +446,7 @@ What changes for you on the X5000:
 - Boot log and registers of the emulated X5000, exec 53.89 debug kernel
 - `kernel.debug` 53.89 and `timer.device` 53.2, disassembly
 - x5000-emu, `docs/x5000-peripherals.md` §2
+- NXP, *QorIQ P5020 Reference Manual*, P5020RM, Rev. 5: chapters 24 (MPIC) and 25 (interrupt assignments); see [Sources](../15_references/sources.md)
 - Freescale, *e5500 Core Reference Manual*, Rev. 4: timer registers, exceptions
 
 ## See Also
@@ -461,9 +462,10 @@ What changes for you on the X5000:
 - [What AmigaOS 4 Expects of the Hardware](../02_boot/what_the_system_needs.md): which of these registers must answer for the system to start
 - [timer.device](../09_devices/timer_device.md): units, requests, `ReadEClock()`
 
-[^handler]: External interrupt handler in the disassembly of `kernel.debug` 53.89, 0x01009980 to 0x01009AA0, with helper functions at 0x0101B23C (end of interrupt) and 0x0101B2C0 (acknowledge, comparison with the spurious value). The value 0xFFFF is stored and written to the register in the set-up function at 0x0101A2E0. These are link addresses; for the address in a running system see [Relocation](../02_boot/kicklayout_and_loader.md#relocation).
+[^handler]: External interrupt handler in the disassembly of `kernel.debug` 53.89, 0x01009980 to 0x01009AA0, with helper functions at 0x0101B23C (end of interrupt) and 0x0101B2C0 (acknowledge, comparison with the spurious value). The value 0xFFFF is stored and written to the register in the set-up function at 0x0101A2E0. These are link addresses; for the address in a running system see [Relocation](../02_boot/kicklayout_and_loader.md#relocation). Effects of the registers: P5020 manual, sections 24.3.6 and 24.3.7; advice on the spurious vector: 24.4.1.2.4; that the additional write does no harm is our conclusion.
+[^inservice]: P5020 manual, section 24.4.1.2.1.
 [^accept]: Range check in `kernel.debug` 53.89, 0x0100B4AC to 0x0100B4B4; 28, 300 and the trap numbers were tried in the running system. Legacy numbers and traps: `exec.doc/AddIntServer`, `exec/interrupts.h`.
-[^devices]: Sources from x5000-emu, `docs/x5000-peripherals.md` §2.2 to §2.4, servers from the running system. The number of the SD card controller is a conclusion in that document; no driver uses it. The behavior of the Ethernet server was read in `p50x0_eth.device` 52.6.
+[^devices]: Sources from the P5020 manual, tables 25-1 to 25-3, and table 4 of the board manual (*Cyrus Plus Motherboard Technical Reference Manual*, 1.1.1); servers from the running system. No driver uses the number of the SD card controller. The behavior of the Ethernet server was read in `p50x0_eth.device` 52.6.
 [^decrementer]: `kernel.debug` 53.89, 0x01003B40 to 0x01003BB0. The hook is installed in `timer.device` 53.2, 0x01000FCC to 0x01000FD4; the other field is cleared in the kernel at 0x0103B764 and 0x0103C5D4. The samples of the decrementer were taken on the emulated X5000.
 [^quantumtick]: The exception code is the one cited for the list above; the status write is at 0x01003B74. The run lengths were measured on the emulated X5000 and are described in [Tasks and Scheduling](../03_exec/tasks_and_scheduling.md#the-quantum-is-50-ms). That the hook keeps the deadline is our conclusion from both: the code of `timer.device` that decides it was not followed instruction by instruction.
 [^compirq]: 3.x: [Hardware Reference Manual](http://amigadev.elowar.com/read/ADCD_2.1/Hardware_Manual_guide/node0160.html) for the levels, its [appendix F](http://amigadev.elowar.com/read/ADCD_2.1/Hardware_Manual_guide/node014D.html) for the clock of the CIAs, [Exec Interrupts](https://wiki.amigaos.net/wiki/Exec_Interrupts), and the [ROM Kernel Reference Manual: Libraries](https://archive.org/stream/1990-beats-steve-amiga-rom-kernel-ref-3rd/1990-beats-steve-amiga-rom-kernel-ref-3rd_djvu.txt), "Task Switching", for the time slice. Linux: [`mpic.c`](https://github.com/torvalds/linux/blob/master/arch/powerpc/sysdev/mpic.c), [`time.c`](https://github.com/torvalds/linux/blob/master/arch/powerpc/kernel/time.c), [`manage.c`](https://github.com/torvalds/linux/blob/master/kernel/irq/manage.c), [`workqueue.rst`](https://github.com/torvalds/linux/blob/master/Documentation/core-api/workqueue.rst), [`p5020si-post.dtsi`](https://github.com/torvalds/linux/blob/master/arch/powerpc/boot/dts/fsl/p5020si-post.dtsi).

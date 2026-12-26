@@ -174,7 +174,7 @@ A Xorro card with JTAG devices of its own is inserted into the chain **before** 
 
 **Debugger.** If an XTAG adapter of XMOS is plugged in, the CPLD releases most of its pins and leaves the control of Xena to it. It still leads the JTAG chain through a Xorro card.
 
-**Flash chip.** This way is new on the X5000. The flash is connected either to the SPI controller of the P5020, which writes it, or to Xena, which starts from it. Two GPIO pins of the P5020 belong to it: 28 and 29. The manual contradicts itself on their roles. Its tables call pin 28 the input that reads the jumper and pin 29 the output that switches the flash to the CPU. Its text and both block diagrams have it the other way round. The firmware makes pin 29 an output and leaves 28 an input, which supports the tables.[^boot]
+**Flash chip.** This way is new on the X5000. The flash is connected either to the SPI controller of the P5020, which writes it, or to Xena, which starts from it. Two GPIO pins of the P5020 belong to it: 28 and 29. The manual contradicts itself on their roles. Its tables call pin 28 the input that reads the jumper and pin 29 the output that switches the flash to the CPU. Its text and both block diagrams have it the other way round. The tables are right. The manual of the P5020 puts GPIO 28 and 29 on the pins of the external interrupts 10 and 11, and for these the board manual names the jumper as input and the switch as output. The firmware sets the directions accordingly.[^boot]
 
 ---
 
@@ -249,6 +249,7 @@ The comments in the SDK header `resources/xena.h` describe the wiring of the X10
 ## References
 
 - A-EON Technology, *Cyrus Plus Motherboard Technical Reference Manual*, version 1.1.1, 16 July 2014, chapters 3, 4, 6, 7 and 10 ([online viewer](https://www.manualslib.com/manual/1379947/A-Eon-Amigaone-X5000.html))
+- NXP, *QorIQ P5020 Reference Manual*, P5020RM, Rev. 5, June 2016 ([product page](https://www.nxp.com/products/P5020), download with an account)
 - XMOS, [*XS1-L16A-128-QF124 Datasheet*](https://www.farnell.com/datasheets/2239310.pdf), X8006, 25 June 2014
 - AmigaOS wiki: [Writing apps for Xena](https://wiki.amigaos.net/wiki/Writing_apps_for_Xena), for the X1000
 - [The Xena Research Project](https://amigaonthelake.com/blog/the-xena-research-project/): the chip on an X5000, identified by its marking
@@ -268,8 +269,8 @@ The comments in the SDK header `resources/xena.h` describe the wiring of the X10
 [^chip]: Datasheet X8006, sections 2, 5.1 to 5.4 and figure 3. Behavior of channels: AmigaOS wiki, Writing apps for Xena.
 [^mailbox]: Technical Reference Manual, sections 6.5 and 7.1, tables 7, 8 and 10.
 [^registers]: Technical Reference Manual, tables 10 to 13 and section 7.1.4 (build date); figure 2 for the size of the memory. Physical address, width and size of the window: board file `cyrus.h` and `law.c` of U-Boot, which open 64 KiB. That this window leads to the CPLD follows from the manual, which has one local bus and one device on it, and from kernel 54.57, whose log maps exactly the offsets 0x0000 and 0x8000 under the name "CPLD".
-[^irq]: Technical Reference Manual, table 4 and section 6.5; figure 2 shows the line XMOS_IRQ# from the CPLD to the CPU. Virtual number: 16 plus the number of the external interrupt.
-[^boot]: Technical Reference Manual, sections 6.4, 7.1.1 and 7.1.2, tables 3, 11 and 12, figures 1 to 3; boot sources of the chip: datasheet X8006, chapter 7. Directions of the pins: the U-Boot board file sets the GPIO direction register to 0x3C000004.
+[^irq]: Technical Reference Manual, table 4 and section 6.5; figure 2 shows the line XMOS_IRQ# from the CPLD to the CPU. Shared with INTC: P5020 manual, table 25-3. Virtual number: 16 plus the number of the external interrupt.
+[^boot]: Technical Reference Manual, sections 6.4, 7.1.1 and 7.1.2, tables 3, 4, 11 and 12, figures 1 to 3; pins of the interrupts 10 and 11: P5020 manual, section 3.5.6; boot sources of the chip: datasheet X8006, chapter 7. Directions of the pins: the U-Boot board file sets the GPIO direction register to 0x3C000004.
 [^xorro]: Technical Reference Manual, chapter 6 and section 10.5 with tables 24 to 26, figure 2 for the pins of the flash; signal voltage and warning: AmigaOS wiki, Writing apps for Xena. The grouping of the contacts is ours.
 [^haze]: Technical Reference Manual, section 6.10 and table 9. The recorder: AmigaOS wiki and Hyperion forum, as above. The use of jumpers is our reading of the pin table, which puts a CPU line opposite each pin of Xena.
 [^aos]: Boot logs of the emulated X5000 with the three debug kernels; `kernel.debug` 54.57: mapping at 0x01001934 to 0x01001968, memory areas from 0x01002014 on, and a search of the disassembly for the constant 0xF500. `xena.resource` 53.2: complete disassembly. That an access fails under kernels without the mapping was also reported by an owner of a real board at amigans.net, October 2023.

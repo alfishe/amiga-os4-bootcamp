@@ -108,9 +108,9 @@ An emulator answers questions about software: which exception a kernel handles, 
 | NXP, *QorIQ P5020 Reference Manual*, P5020RM, Rev. 5 | Registers of every block of the chip outside the cores. Free, but only for registered users of nxp.com |
 | A-EON, *Cyrus Plus Motherboard Technical Reference Manual* 1.1.1 ([online viewer](https://www.manualslib.com/manual/1379947/A-Eon-Amigaone-X5000.html)) | Board of the X5000: wiring, GPIO, interrupts, board logic, Xena, slots |
 | *System V ABI, PowerPC Processor Supplement* (1995) | Stack frame and argument passing: [PowerPC ABI](../04_executables/ppc_abi.md) |
-| Data sheets of peripheral chips | Registers for driver writers |
+| Data sheets of peripheral chips | Registers for driver writers. On the X5000: Microchip MCP7941x (clock), Micrel KSZ9021RN (Ethernet PHY), Pericom PI7C9X111SL (PCI bridge) |
 
-The manufacturer is now NXP. Old direct links to these files often fail, among them the usual paths for the P5020 and e5500 documents; search by title on [nxp.com](https://www.nxp.com/) instead.[^web] When you read them, remember that PowerPC manuals number bit 0 as the most significant bit.
+The manufacturer is now NXP. Old direct links to these files often fail, among them the usual paths for the P5020 and e5500 documents; search by title on [nxp.com](https://www.nxp.com/) instead.[^web] When you read them, remember that PowerPC manuals number bit 0 as the most significant bit. The P5020 manual is not uniform: its chapters on USB and SATA count little-endian registers the other way, with bit 31 as the most significant.
 
 ---
 

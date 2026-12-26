@@ -80,7 +80,7 @@ On the X5000 each core has three caches:
 | L1 instructions | 32 KiB | 8 ways | **no**; only `icbi` reaches it |
 | L2, one per core | 512 KiB in the P5020 | 8 ways, instructions and data | data yes, instruction lines **no** |
 
-Behind them the chip has platform caches in front of the memory controllers. They belong to memory and need no attention from software.[^x5000caches]
+Behind them the P5020 has two platform caches of 1 MiB with 32 ways, one in front of each memory controller. Every access to main memory passes through them, also that of a device, so they need no attention from software.[^x5000caches]
 
 ```mermaid
 flowchart TD
@@ -93,12 +93,13 @@ flowchart TD
         L1I --- L2
         L1D --- L2
     end
-    L2 --- PC["Platform caches of the chip"]
+    L2 --- FAB["CoreNet fabric: asks the data side<br/>of the cores only if the access requests it"]
+    DEV["Device that reads or writes<br/>memory by itself (DMA)"] --- FAB
+    FAB --- PC["2 platform caches, 1 MiB each"]
     PC --- MEM["Memory controllers,<br/>main memory"]
-    DEV["Device that reads or writes<br/>memory by itself (DMA)"] --- MEM
 ```
 
-*The core has two entry paths, and neither sees the other: an instruction that a program has just stored sits on the data side, while the fetch still finds the old one on the instruction side. A device enters at the bottom and sees neither. The sections [Generated Code](#generated-code) and [Memory for Devices](#memory-for-devices) deal with one case each.*
+*The core has two entry paths, and neither sees the other: an instruction that a program has just stored sits on the data side, while the fetch still finds the old one on the instruction side. A device enters below the cores and sees neither, unless its controller asks for it. The sections [Generated Code](#generated-code) and [Memory for Devices](#memory-for-devices) deal with one case each.*
 
 Even the "yes" in the last column has a condition. The hardware watches accesses to a page only if the page carries the attribute M, *memory coherence required*, and AmigaOS sets M for PCI memory on the X5000 but not for the heap. The heaps of the other systems we looked at have no M either ([Virtual Memory](../03_exec/virtual_memory_pager.md#the-page-table)).[^m] ExecSG does not rely on the hardware for ordinary memory. It writes caches back by software, and so must you, through its functions.
 
@@ -181,7 +182,7 @@ Whether the hardware prevents this depends on the machine, and for some of them 
 | A1 (Articia S) | No. The Linux port had to use uncached memory for DMA, because of design flaws in the north bridge |
 | Sam440, Sam460 | Linux treats the whole 44x family as not coherent |
 | X1000 | Yes: the chip has a coherent connection between I/O and the cores, and the kernel ignores `InvalidateD` |
-| X5000 | Depends on the device. The SATA descriptors have a bit for snooping in each entry; the USB driver sets the snoop windows of its controller to 0, which should mean no coherence. For PCI Express it is not known. The kernel writes caches back in any case |
+| X5000 | The chip can do it, and each controller has its own switch. PCI Express: two fields of the inbound window, one for reads and one for writes, both off after a reset; the published U-Boot code switches them on, a board was not examined. SATA: a bit in each descriptor entry. USB: two address windows, which the driver sets to 0, and that means no coherence. The kernel writes caches back in any case |
 | Pegasos II, Classic | No source found. The kernels treat them like the A1 |
 
 A driver does not have to know this table. `StartDMA()` and `EndDMA()` do what the machine needs.
@@ -362,11 +363,11 @@ The instructions above work on lines. Switching a whole cache on, or emptying it
 
 | Who | What | How it shows |
 |---|---|---|
-| The loader, last thing before it starts the kernel | sets a bit in `L2CSR0` (0x400, then 0x800) and reads the register in a loop **until the bit is 0 again**; then the same wait on bit 0x2 of `L1CSR1` | no output. If the bits read back as written, the machine hangs here |
+| The loader, last thing before it starts the kernel | sets a bit in `L2CSR0` (0x400, clear locks, then 0x800, flush) and reads the register in a loop **until the bit is 0 again**; then the same wait on bit 0x2 of `L1CSR1`, flash invalidate | no output. If the bits read back as written, the machine hangs here |
 | The kernel at cold start | switches on both level 1 caches and the level 2 cache | debug kernel: `[HAL_BookECacheControl] old registers: ...`, `Flash invalidating L1 cache before enabling it`, `new registers: l1csr0 = 0x00000001, l1csr1 = 0x00000001, l2csr0 = 0x80000002` |
-| `CacheClearU()` | sets bit 0x800 of `L2CSR0`, bit 0x80 of `L1CSR0` and bit 0x2 of `L1CSR1`, and after each write reads the register in a loop **until the bit is 0 again** | no output; interrupts are off, so a bit that reads back as written hangs the machine. Addresses and the full list of such loops: [Cache Registers and Their Wait Loops](kernel_register_use.md#cache-registers-and-their-wait-loops) |
+| `CacheClearU()` | sets bit 0x800 of `L2CSR0`, bit 0x80 of `L1CSR0` (not implemented in the e5500, always reads 0) and bit 0x2 of `L1CSR1`, and after each write reads the register in a loop **until the bit is 0 again** | no output; interrupts are off, so a bit that reads back as written hangs the machine. Addresses and the full list of such loops: [Cache Registers and Their Wait Loops](kernel_register_use.md#cache-registers-and-their-wait-loops) |
 
-So the kernel enables the caches, not the firmware, at least on the emulated machine, where the "old" values were 0. Whether `L1CSR0[DCBZ32]` is set while programs run was not read from the register; the 64 bytes that `dcbz` cleared in our test say that it is not.
+So the kernel enables the caches, not the firmware, at least on the emulated machine, where the "old" values were 0. The new values say two more things about that machine. Bit 0x8 of `L1CSR0`, `DCBZ32`, is 0, as after a reset, so `dcbz` clears 64 bytes. And the error checking of the caches is off: its bits are 0x00010000 in `L1CSR0` and `L1CSR1` and 0x40000000 in `L2CSR0`. Which values the firmware of a board leaves is not recorded here.
 
 ---
 
@@ -467,7 +468,7 @@ The functions above are built from a few PowerPC instructions. You meet them in 
 | `icbi` | discard the instruction line | no |
 | `dcbt` | hint: will be read soon | no |
 
-The cores take liberties with this table. The e5500 executes `dcbst` exactly as `dcbf`, so the line is gone afterwards. Its `dcbi` discards only if the page has M = 0; with M = 1 it writes back like `dcbf`.[^instr]
+The cores take liberties with this table. The e5500 executes `dcbst` exactly as `dcbf`, so the line is gone afterwards. Its `dcbi` discards only if the page has M = 0; with M = 1 it writes back like `dcbf`. And `dcbf` itself is sent to the other caches of the chip only for a page with M = 1; for the heap it cleans the caches of its own core, which is enough while one core runs everything.[^instr]
 
 The instruction that breaks old programs is `dcbz`. It clears one line, which means 64 bytes on the X5000, and by its line size also on the X1000. Code written for a G3 or G4 walks forward in steps of 32 and clears twice as much as it wants. The authors of the kernel avoided the problem: `dcbz` is used in the kernels for 32-byte machines and missing in those for the X1000 and X5000. A second trap is the memory type. In write-through and caching-inhibited memory, such as video memory, `dcbz` raises an alignment exception.[^dcbz]
 
@@ -580,6 +581,7 @@ How the `dcbst` defect behaves on real boards and what a flush costs on hardware
 ## References
 
 - EREF 2.0, §5, §6.4; e5500 Core Reference Manual Rev. 4, §5.1, §5.5, §5.6.3, §5.9.1, Table 3-36
+- NXP, *QorIQ P5020 Reference Manual*, P5020RM, Rev. 5: chapters 8 (platform cache), 9 (fabric), 16, 18 and 21 (snooping by USB, PCI Express, SATA)
 - SDK 54.25, `exec.doc`: `CacheClearE`, `CacheClearU`, `CachePreDMA`, `StartDMA`, `GetDMAList`, `EndDMA`
 - `exec/execbase.h`, `exec/exectags.h`, `exec/memory.h` (`struct DMAEntry`, `MEMATTRF_`), `interfaces/exec.h` (`struct MMUIFace`); `exec.doc`, entries under `MMU/`
 - [Linux `cpu_specs_book3s_32.h`](https://github.com/torvalds/linux/blob/master/arch/powerpc/kernel/cpu_specs_book3s_32.h): line sizes of 603e to 7447A
@@ -601,20 +603,20 @@ How the `dcbst` defect behaves on real boards and what a flush costs on hardware
 
 [^onlyfirst]: Disassembly of the kernels of exec 53.89, 54.30 and 54.57 for the three machines; addresses in the table in "A Defect: `CACRF_ClearI` Alone Writes Back One Line".
 [^lines]: 603e to G4: Linux `cpu_specs_book3s_32.h`; 440 and 460: Linux `cpu_specs_44x.h`; e5500: e5500 Core Reference Manual Rev. 4, §5.1, and measured on the emulated X5000. PA6T, and the comparison with the other cores: step of the cache loops in the 54.57 kernels, 32 for A1, Pegasos II, Classic, Sam440 and Sam460, 64 for X1000 and X5000.
-[^x5000caches]: e5500 Core Reference Manual Rev. 4, §5.1, §5.5.2, §5.9.1.
+[^x5000caches]: e5500 Core Reference Manual Rev. 4, §5.1, §5.5.2, §5.9.1; the size of the L2 and the platform caches: P5020 manual, sections 1.7.1 and 8.1; the fabric: section 9.1.
 [^m]: The attribute: EREF 2.0, §6.4. Page tables read on the emulated X5000, Pegasos II, Sam460ex and Classic system.
-[^instr]: The table: EREF 2.0, §5. `dcbst` and `dcbi` on the e5500: e5500 Core Reference Manual Rev. 4, Table 3-36 and §5.6.3.
+[^instr]: The table: EREF 2.0, §5. `dcbst` and `dcbi` on the e5500: e5500 Core Reference Manual Rev. 4, Table 3-36, Table 3-42 and §5.6.3.
 [^dcbz]: 64 bytes measured on the emulated X5000; a compatibility bit of the e5500, `L1CSR0[DCBZ32]`, reduces it to 32 (e5500 Core Reference Manual Rev. 4, Table 3-36, also for the alignment exception). For the X1000 our conclusion from the line size. Use in the kernels: disassembly of 53.89, 54.30 and 54.57.
 [^sequence]: EREF 2.0, §6.4.7.2, and the disassembled kernels.
 [^whocalls]: Named in the autodoc, `exec.doc/CacheClearE`.
 [^flags]: Disassembly. The table: kernels of exec 54.57. The rounding and the way into the HAL: X5000 54.30 at 0x01042C44 and 0x01008648. The faulty loop: X5000 54.57 at 0x010044C0.
 [^clearipic]: Four lines are an example. Drawn from the code of the 54.57 kernels; the course of the lower case is our conclusion, not reproduced.
 [^clearu]: Disassembly of exec 54.30 for the X5000: `CacheClearU()` at 0x010429A8 and 0x01003700, the entry for 68k code at 0x01042D7C.
-[^coherent]: A1: Linux commit for the AmigaOne platform and `Kconfig.cputype`. Sam: `Kconfig.cputype`. X1000: P.A. Semi at Hot Chips 18, and the disassembled kernel. X5000: x5000-emu, `docs/x5000-peripherals.md` §8.4 and §9.6.1; that a snoop window of 0 means no coherence is our conclusion. Kernels of X5000, Pegasos II and Classic: disassembly.
+[^coherent]: A1: Linux commit for the AmigaOne platform and `Kconfig.cputype`. Sam: `Kconfig.cputype`. X1000: P.A. Semi at Hot Chips 18, and the disassembled kernel. X5000, the switches: P5020 manual, sections 18.6.27 (PCI Express), 21.3.8 with tables 21-4 and 21-9 (SATA) and 16.3.32 (USB); U-Boot 2014.04, [`fsl_pci_init.c`](https://github.com/u-boot/u-boot/blob/v2014.04/drivers/pci/fsl_pci_init.c), function `set_inbound_window()`; what the drivers write: x5000-emu, `docs/x5000-peripherals.md` §8.4 and §9.6.1. Kernels of X5000, Pegasos II and Classic: disassembly.
 [^promise]: `exec.doc/StartDMA` ("The following conditions are guaranteed to be met", and "All addresses given in the array are physical") and `exec.doc/GetDMAList`. The tags of an allocation: `exec.doc/AllocVecTagList`; `AVT_PhysicalAlignment` sets the alignment of the physical address, nothing sets its range.
 [^busaddr]: X5000: x5000-emu, `docs/os4-pcie.md` §8 and §13. Sam460ex: [Sam460ex](../01_hardware/sam460ex/sam460ex.md#address-map) and the list of [what is not known about its software](../14_driver_development/machine_sam460ex.md#what-is-not-known-about-the-software). Pegasos II: [Pegasos II](../14_driver_development/machine_pegasos2.md#what-is-not-known-about-the-software). X1000: [AmigaOne X1000](../14_driver_development/machine_x1000.md#what-is-not-known). Classic: [Programming a Classic Amiga](../14_driver_development/machine_classic.md#unknown-or-not-tested). The 2 GB: the board articles, and for the X5000 [Address Map](../01_hardware/x5000/address_map.md#physical-addresses).
 [^mmuiface]: Prototypes: `interfaces/exec.h`. Supervisor mode, the attributes and the remark on 53.42: `exec.doc`, entries `MMU/MapMemory`, `MMU/SetMemoryAttrs`, `MMU/GetMemoryAttrs`. Physical addresses of the devices: [PCI Express](../01_hardware/x5000/pcie.md#the-three-address-spaces) and [Sam460ex](../01_hardware/sam460ex/sam460ex.md#address-map). The kernel's own mapping call with the upper address bits in the attribute word: x5000-emu, `docs/os4-pcie.md` §6.6 and §6.10, kernel 53.89.
-[^cachereg]: x5000-emu, `docs/os4-boot-chain.md` §5.12 (disassembly of the loader, with the remark that its third write goes to `L2CSR0` where `L1CSR1` was meant) and §6.8.4 (log of the debug kernel 53.89 on the emulated X5000). Names of the registers: e5500 Core Reference Manual Rev. 4. The bits 0x400, 0x800 and 0x2 are named there as lock clear, flush and flash invalidate; we did not check the names against the manual. The row for `CacheClearU()`: disassembly of the kernels 53.89 and 54.30, as cited in the linked article.
+[^cachereg]: x5000-emu, `docs/os4-boot-chain.md` §5.12 (disassembly of the loader, with the remark that its third write goes to `L2CSR0` where `L1CSR1` was meant) and §6.8.4 (log of the debug kernel 53.89 on the emulated X5000). Names of the registers and bits: e5500 Core Reference Manual Rev. 4, tables 2-13, 2-14 and 2-19, and section 2.14.1 for the bit that is not implemented. The row for `CacheClearU()`: disassembly of the kernels 53.89 and 54.30, as cited in the linked article.
 [^startdma]: Disassembly, for heap memory: X5000 54.30 at 0x01051598 and 0x010519B4; the kernels of all other machines, 54.30 and 54.57, use the same flags.
 [^dmaflags]: Meaning of the flags: `exec/execbase.h`; effect: disassembly as before. `CachePreDMA()`: `exec.doc/CachePreDMA`, and exec 54.30 at 0x01042EC0.
 [^sharedpic]: Case 1 is drawn for the kernels of A1, Pegasos II, Classic and Sam, case 2 for the X5000, all 54.57. The instructions are read from the kernels, the course of events is concluded from them.

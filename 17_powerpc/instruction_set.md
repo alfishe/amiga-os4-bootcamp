@@ -457,6 +457,7 @@ The common part of the instruction set, everything in the tables above, exists i
 | `mulld`, `ld`, `std`, `ldbrx` | yes | 64 bits wide: **do not use on OS 4**, the upper halves are lost ([details](powerpc_for_os4.md#64-bit-cores-in-a-32-bit-system)) |
 | `lswi`, `stswi` | **no** | exec completes them in software |
 | `fsqrt`, `fre`, `frim`, `frin`, `frip`, `friz` | **no** | illegal instruction, see [Floating Point and Vectors](floating_point_and_vectors.md) |
+| `lbarx`, `lharx`, `stbcx.`, `sthcx.` | **no** | atomic access to a byte or halfword: use `lwarx` and `stwcx.` on the whole word |
 | `eieio`, `mbar` | yes, the same encoding | the assembler accepts one name or the other, depending on `-m` |
 
 **That the assembler accepts an instruction proves nothing about the chip.** `ppc-amigaos-as` takes `fsqrt` with `-me5500`, although the manual of the core lists it as unsupported. Only a rejection is a useful hint.[^optional]
@@ -602,7 +603,7 @@ Nothing here says how fast an instruction is, because all tests ran in an emulat
 [^mistakes]: Each function was generated twice, once with the correct lists and once with the mistake. Both versions ran with eight sets of arguments on the emulated X5000, and the results were compared.
 [^example]: Emulated X5000, Pegasos II and Sam460ex with exec 54.30, and an emulated Classic system.
 [^missing]: [Exceptions and Privilege](exceptions_and_privilege.md#the-program-exception), where the tests and the kernels read are named.
-[^optional]: e5500 Core Reference Manual Rev. 4, Table 3-1, for the second column; `ppc-amigaos-as` with the matching `-m` option for the third.
+[^optional]: e5500 Core Reference Manual Rev. 4, for the second column: Table 3-1 for what is missing, Table 10-4 for what exists, Table 3-35 for `mbar`; `ppc-amigaos-as` with the matching `-m` option for the third.
 [^pitfalls]: Compiler output of both fragments from GCC 11.5.0; the wrong flag output was also run on the emulated X5000. No-operations that are hints: EREF 2.0, §4.5.2.1.
 [^first]: Written after the output of GCC for this function; names of the instructions: EREF 2.0, §5.
 [^compisa]: 68k: [M68000 Family Programmer's Reference Manual](https://bitsavers.org/components/motorola/68000/68000/M68000PM_AD_Rev_1_Programmers_Reference_Manual_1992.pdf). x86-64: [Intel SDM](https://cdrdv2-public.intel.com/825743/325462-sdm-vol-1-2abcd-3abcd-4.pdf), volumes 1 and 2. Arm: [procedure call standard](https://github.com/ARM-software/abi-aa/blob/main/aapcs64/aapcs64.rst) for the registers, a [copy of the instruction descriptions](https://www.scs.stanford.edu/~zyedidia/arm64/adds_addsub_imm.html) of Arm, and the Linux files [`atomic_ll_sc.h`](https://github.com/torvalds/linux/blob/master/arch/arm64/include/asm/atomic_ll_sc.h) and [`atomic_lse.h`](https://github.com/torvalds/linux/blob/master/arch/arm64/include/asm/atomic_lse.h).

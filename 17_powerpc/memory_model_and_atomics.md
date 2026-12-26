@@ -211,7 +211,7 @@ stateDiagram-v2
 
 A new `lwarx` in the state Reserved moves the reservation to the new address. The reservation is lost through a `stwcx.` of another task or to another address, through a write of another master, and possibly through an asynchronous interrupt. It can vanish without a reason that you can see, so the loop around the pair is not optional, and there is no promise of fairness.[^reservation]
 
-There is **one reservation per core**. A second `lwarx` replaces it, and two pairs cannot be nested. The reservation covers a granule, not a word: 64 bytes on the e5500. A store of another core to a neighboring word destroys it, so give a contended lock a granule of its own. The word itself must be aligned to 4 bytes, or an alignment exception follows. In write-through memory the pair raises a data storage exception on the e5500.
+There is **one reservation per core**. A second `lwarx` replaces it, and two pairs cannot be nested. The reservation covers a granule, not a word: 64 bytes on the e5500. A store of another core to a neighboring word destroys it, so give a contended lock a granule of its own. The word itself must be aligned to 4 bytes, or an alignment exception follows. The variants for bytes and halfwords, `lbarx` and `lharx`, do not exist on the e5500, so update the whole word. In write-through memory the pair raises a data storage exception on the e5500.
 
 Other masters count only if the page has the M attribute, and the heap of the X5000 has not. A DMA write into heap memory therefore need not cancel a reservation. `lwarx`/`stwcx.` protects against other tasks and interrupts there, but, as we read the manuals, not against a device.
 
@@ -358,7 +358,7 @@ The HAL (hardware abstraction layer) of each kernel contains functions that read
 
 On the X5000 the `msync` *before* each access orders it after everything that the program did earlier, including stores to normal memory. That is the pattern to copy in a driver: `sync` before a store that starts something.
 
-You may read about a switch of the e5500 that keeps all I+G accesses in order, `HID0[CIGLSO]`; the manual recommends that drivers have it set at boot. The X5000 kernels do not write HID0, and whether the firmware of a board sets the bit is not known here. Do not count on it. It would not cover video memory anyway, which is not guarded.[^ciglso]
+You may read about a switch of the e5500 that keeps all I+G accesses in order, `HID0[CIGLSO]`; the manual recommends that drivers have it set at boot. It is 0 after a reset. The X5000 kernels do not write HID0, the loader before them sets only another bit, 0x800, which the manual lists as reserved, and whether the firmware of a board sets the switch is not known here. Do not count on it. It would not cover video memory anyway, which is not guarded.[^ciglso]
 
 ### Byte Order
 
@@ -541,15 +541,15 @@ The kernel of the A1222 was not available, so its barriers, and how Update 3 han
 [^order]: e5500 Core Reference Manual Rev. 4, §5.5.5.1; EREF 2.0, §6.4.8.2.
 [^wimge]: The bits: EREF 2.0, §6.4. Page tables read on the emulated X5000, Pegasos II, Sam460ex and Classic system for the heap, on the X5000 for PCI memory.
 [^barriers]: The table: EREF 2.0, Table 4-41 and §6.4.8.3, and e5500 Core Reference Manual Rev. 4, §5.5.5.2. `lwsync`: EREF 2.0, §5, `sync`; Linux commit "Fix rmb() for e500-based machines" and `synch.h`.
-[^pairs]: EREF 2.0, Table 6-3. PA6T: P.A. Semi at Hot Chips 18; that errors may stay hidden there is our conclusion.
-[^reservation]: This section: EREF 2.0, §4.6.1.16; e5500 Core Reference Manual Rev. 4, §3.4.9 and Table 3-35. Tried on the emulated X5000 with exec 54.30: a `stwcx.` after a `stwcx.`, one to a different cache line, and one to another address in the same granule all failed.
+[^pairs]: EREF 2.0, Table 6-3, and for the e5500 the same in the e5500 Core Reference Manual Rev. 4, Table 5-3. PA6T: P.A. Semi at Hot Chips 18; that errors may stay hidden there is our conclusion.
+[^reservation]: This section: EREF 2.0, §4.6.1.16; e5500 Core Reference Manual Rev. 4, §3.4.9, §5.5.5.5, Table 3-35, and Table 3-1 for the missing variants. Tried on the emulated X5000 with exec 54.30: a `stwcx.` after a `stwcx.`, one to a different cache line, and one to another address in the same granule all failed.
 [^switch]: The rule: EREF 2.0, §4.6.1.16.1. The instruction: X5000 54.30 at 0x01007138 and 54.57 at 0x010073E8. The kernels for A1, Sam460, X1000 and Classic contain the same one in their switch code.
 [^mutex]: Disassembly of the X5000 kernels: 53.89 at 0x0103CA64 and 0x0103CBA0, 54.30 at 0x010595B4 and 0x010596F0. The primitives of 54.30 are at 0x01011208–0x01011308, those of 54.57 at 0x01013F08–0x01014060.
 [^counts]: Counted in the stock kernels for A1, Pegasos II, Classic, Sam440, Sam460, X1000 and X5000. In 54.30 one function, an atomic decrement, has the `sync` in front of the loop and nothing behind it. In 54.57 one of the ten pairs only drops a reservation and has no barrier; this version adds a compare-and-swap, and a store with a barrier behind it.
 [^locks]: Disassembly of the X5000 kernels 54.30 and 54.57.
 [^gcc]: Output of the compiler, not run. The missing functions: `interfaces/exec.h` and `exec.doc` of SDK 54.25.
 [^hal]: Disassembly, 54.57: X5000 at 0x01004094–0x01004130, X1000 at 0x01007508 and 0x0100752C, A1 at 0x01006C60–0x01006CA4.
-[^ciglso]: e5500 Core Reference Manual Rev. 4, §5.5.5.2.1; kernels 53.89, 54.30 and 54.57 searched for instructions that write HID0.
+[^ciglso]: e5500 Core Reference Manual Rev. 4, §2.12 and §5.5.5.2.1. Loader: x5000-emu, `docs/os4-boot-chain.md` §5.2. Kernels 53.89, 54.30 and 54.57 searched for instructions that write HID0.
 [^byteorder]: The two loads were run on the emulated X5000. Attribute flags: `exec/memory.h`.
 [^runs]: exec 54.30 on the X5000; the two machines with half of the updates lost are the Pegasos II and the Sam460ex. All emulated.
 [^builtin]: Output of GCC 11.5.0 with `-O2`, no `-mcpu` option; not run.

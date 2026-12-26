@@ -162,7 +162,7 @@ The debug kernel reports every step on the serial port. These lines mark the tra
 
 The first four rows were not taken from the same log as the rest, because the emulated system of this base normally skips the firmware. They are the texts of the two programs, seen in this order when the dumped firmware card was started in the emulator; [What U-Boot and amigaboot Print](firmware_and_amigaboot.md#what-u-boot-and-amigaboot-print) has the full list and its limits.
 
-If the last line on the port comes from the loader, no kernel ran. If there is no output at all, look at the command line before you suspect the kernel. Without the word `serial` in the firmware variable `os4_commandline`, the kernel sends nothing to the port. It writes its debug output to a memory buffer instead, which `C:DumpDebugBuffer` shows after the boot.[^serial]
+If the last line on the port comes from the loader, no kernel ran. If not even the line of U-Boot appears, although the cable works, look at the boot card: when the pre-boot loader finds no valid data there, the P5020 stops its reset, and no program ever starts.[^noreset] If only the lines of the kernel are missing, look at the command line before you suspect the kernel. Without the word `serial` in the firmware variable `os4_commandline`, the kernel sends nothing to the port. It writes its debug output to a memory buffer instead, which `C:DumpDebugBuffer` shows after the boot.[^serial]
 
 The flowchart turns the table into questions. Start at the top with the captured log; every exit names the article that covers the stage that was running:
 
@@ -391,7 +391,8 @@ The emulated X5000 used here jumps straight to the loader and skips stages 0 to 
 - [Module Versions](../15_references/module_versions.md)
 
 [^chain]: The stages were read from the disassembly of a real boot card (U-Boot 2014.04, amigaboot 53.21) and of loader 53.8, both described in x5000-emu, `docs/os4-boot-chain.md` and `docs/x5000-boot-sd.md`.
-[^card]: Dump of one card of 2016: no partition table, no file system.
+[^card]: Dump of one card of 2016: no partition table, no file system. The board manual, table 15, describes the same areas by block number.
+[^noreset]: P5020 manual, section 4.6.1, steps 12 and 16, and section 5.4.4. Not tried on a board.
 [^leaves]: Items 1 to 3 from the disassembly. The numbers of residents were counted on an emulated X5000 with the debug kernel 53.89, which enters the chain at the loader.
 [^caps]: Collected from the articles of this section, which give the sources: address translation and tasks from [Kernel Cold Start](kernel_coldstart.md), file access from [Firmware and amigaboot](firmware_and_amigaboot.md) and [The DOS Boot](dos_boot.md), the signs of a failure from [Kicklayout and Loader](kicklayout_and_loader.md#loader-messages), [Resident Modules](resident_modules.md#order-within-a-pass) and [The DOS Boot](dos_boot.md#the-hand-over-to-doslibrary). Stages 1 and 2 from the disassembly of a real boot card, the others from the emulated X5000 with exec 53.89.
 [^log]: Log of the debug kernel 53.89 on the emulated X5000, `debuglevel=7`. Lines are shortened.

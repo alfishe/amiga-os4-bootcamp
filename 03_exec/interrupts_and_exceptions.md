@@ -613,7 +613,7 @@ What a driver writer from one of these systems should know in addition:[^others]
 - [Petunia](../04_executables/petunia_68k.md)
 
 [^chain]: The promise is in `exec.doc/AddIntServer`. Emulated X5000, calls of the second server for calls of the first. exec 53.89: 46 of 46 on a hardware line, 87 of 87 on the vertical blank chain. Vertical blank chain in 54.30 and 54.57: 112 of 112 and 109 of 109. For a shared hardware line in 54.x we only read the code: one function walks the chains of all sources and never looks at the result (debug kernels of the X5000; 54.30 also for the Pegasos II, Sam460ex and Classic).
-[^path]: Disassembly of `kernel.debug` 53.89. The separate stack was seen on the emulated X5000: the stack pointer in a server was in kernel data.
+[^path]: Disassembly of `kernel.debug` 53.89. What reading the source and writing the end of interrupt do in the MPIC: P5020 manual, section 24.4.1.2. The separate stack was seen on the emulated X5000: the stack pointer in a server was in kernel data.
 [^nest]: In a hardware server, a soft interrupt and a trap the machine state register read `0x00003032`, in which bit EE (`0x8000`) is 0 (emulated X5000, exec 53.89). The upper part follows the levels in the Amiga Hardware Reference Manual, figure 7-4, see References. The delay of the woken task was measured on the same emulated machine.
 [^numbers]: `exec/interrupts.h`, `exec.doc/AddIntServer`, the disassembly of 53.89 and the boot log. The refused trap number was tried.
 [^legacy]: Read from the running systems: 53.89, 54.30 and 54.57 on the emulated X5000, 54.30 on the emulated Pegasos II and Sam460ex, 53.70 on an emulated Classic system. The missing test in `AddIntServer()` was read in the code.

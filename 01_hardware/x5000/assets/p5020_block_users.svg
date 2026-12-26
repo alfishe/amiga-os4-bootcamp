@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 590" font-family="'Menlo','Consolas','Courier New',monospace" font-size="12">
 <title>Blocks of the P5020 and what uses them under kernel 53.89</title>
-<desc>The kernel uses cores, interrupt controller, PCI Express 1 and 2, UART 1 and GPIO. Separate drivers serve SATA, USB, Ethernet, UART, I2C, SD card and disk LED. Memory controllers are left to the firmware; the level 3 cache is set up by the firmware and only read by the kernel. No user was found for PCI Express 3 and 4, the DMA engines in this version, SPI, local bus, crypto and pattern engines, RAID engine, queue and buffer managers.</desc>
+<desc>The kernel uses cores, interrupt controller, PCI Express 1 and 2, UART 1 and GPIO. Separate drivers serve SATA, USB, Ethernet, UART, I2C, SD card and disk LED. Memory controllers are left to the firmware; the level 3 cache is set up by the firmware and only read by the kernel. UART 3 and 4 have no pins on this board. No user was found for PCI Express 3 and 4, the DMA engines in this version, SPI, local bus, crypto and pattern engines, RAID engine, queue and buffer managers.</desc>
 <defs><marker id="am" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="#cba6f7"/></marker><marker id="ap" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="#fab387"/></marker><marker id="at" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="#a6adc8"/></marker><marker id="ag" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="#a6e3a1"/></marker><marker id="ay" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="#f9e2af"/></marker><pattern id="hy" width="8" height="8" patternUnits="userSpaceOnUse"><path d="M0,8 L8,0" stroke="#f9e2af" stroke-width="2"/></pattern></defs>
 <rect x="0" y="0" width="960" height="590" rx="6" fill="#1e1e2e"/>
 <text x="480" y="28" fill="#cdd6f4" text-anchor="middle" font-size="15" font-weight="bold">P5020: what AmigaOS uses and what lies idle</text>
@@ -76,7 +76,7 @@
 <rect x="912" y="78" width="15" height="15" rx="2" fill="#a6e3a1" fill-opacity="1" stroke="#a6e3a1" stroke-width="0"/>
 <text x="919.5" y="89.5" fill="#11111b" text-anchor="middle" font-size="11" font-weight="bold">D</text>
 <text x="649" y="107" fill="#a6adc8" font-size="11">kernel: debug output on UART 1</text>
-<text x="649" y="122" fill="#a6adc8" font-size="11">serial.device: UART 1 and 3</text>
+<text x="649" y="122" fill="#a6adc8" font-size="11">serial.device: UART 1, 3 (3: no pins)</text>
 <rect x="640" y="147" width="292" height="54" rx="3" fill="#89b4fa" fill-opacity="0.2" stroke="#89b4fa" stroke-width="1.6"/>
 <text x="649" y="165" fill="#cdd6f4" font-weight="bold">GPIO</text>
 <rect x="893" y="153" width="15" height="15" rx="2" fill="#89b4fa" fill-opacity="1" stroke="#89b4fa" stroke-width="0"/>

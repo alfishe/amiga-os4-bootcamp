@@ -84,7 +84,7 @@ The CPU can reach at most 512 MiB of bus space on each controller, for all BARs 
 
 ## Configuration Space
 
-PCI Express defines 4 KiB of configuration space for each function. The P5020 reaches it through two registers per controller: the address goes to `PEX_CONFIG_ADDR`, at offset 0x000 of the controller's register block, and the data is read from `PEX_CONFIG_DATA` at offset 0x004. AmigaOS builds the address the conventional way, with 8 bits for the offset. The extended space from 0x100, with Advanced Error Reporting and similar structures, is out of reach through this path.
+PCI Express defines 4 KiB of configuration space for each function. The P5020 reaches it through two registers per controller: the address goes to `PEX_CONFIG_ADDR`, at offset 0x000 of the controller's register block, and the data is read from `PEX_CONFIG_DATA` at offset 0x004. The address register has a field for the upper four bits of the offset, so the hardware reaches all 4 KiB. AmigaOS builds the address the conventional way, with 8 bits for the offset, and leaves that field at 0. The extended space from 0x100, with Advanced Error Reporting and similar structures, is therefore out of reach for its programs.
 
 The offset wraps: an access to 0x100 reaches the vendor and device ID at offset 0, and 0x13C reaches the word at 0x3C.[^config] Configuration space is little-endian.
 
@@ -140,7 +140,7 @@ User code can access device memory directly: the mapping is not restricted to su
 
 ## Interrupts
 
-PCI Express has no interrupt wires. A device sends an "assert INTA" message, and the root port turns it into a level on an input of the P5020's Multicore Programmable Interrupt Controller (MPIC). Three number spaces follow:
+PCI Express has no interrupt wires. A device sends an "assert INTA" message, and the root port turns it into a level on an input of the P5020's Multicore Programmable Interrupt Controller (MPIC). INTA has an input of its own. INTB to INTD are joined with the external interrupt pins 1 to 3 and 5 to 7, to which the board also connects the Ethernet transceivers, Xena and the supervisor chip. Three number spaces follow:
 
 | Number | Example, PEX1 | Example, PEX2 | Used by |
 |---|---|---|---|
@@ -152,13 +152,13 @@ The virtual number is the MPIC index plus 16; the numbers 0 to 15 are reserved f
 
 ### Shared Lines
 
-On the emulated board, an RTL8139 and an ES1370 at 3:0.0 and 3:1.0 both reported interrupt line 41 and virtual interrupt 57. This topology exists only in the emulator. On a real board the bus behind a root port holds one device, number 0, and cards should share a line when a switch or bridge brings several of them to one controller.
+On the emulated board, an RTL8139 and an ES1370 at 3:0.0 and 3:1.0 both reported interrupt line 41 and virtual interrupt 57. This topology exists only in the emulator. On a real board the bus behind a root port holds one device, number 0: the controller sends no configuration access to other numbers there. Cards should share a line when a switch or bridge brings several of them to one controller. The bridge of the two PCI slots passes INTA to INTD on unchanged.
 
 **The classic rotation is applied only partly.** On conventional PCI the pins rotate with the device number, so that device 1 uses another line than device 0. The kernel applies this rotation only to devices on a global bus number above 4, and it takes the bridge's device number into account only for bridges that sit on bus 4 itself. This is the kernel's knowledge about the X5000 board, coded as a constant.
 
 ### Message Signaled Interrupts
 
-**Message Signaled Interrupts (MSI)** are an alternative in which the device writes a value to memory. A card with MSI enabled stops sending INTx. Whether any AmigaOS 4 driver for the X5000 uses MSI is not documented; not tested here. What that means for a driver is in [PCI Access on the X5000](../../14_driver_development/x5000_pci_access.md#leave-msi-switched-off).
+**Message Signaled Interrupts (MSI)** are an alternative in which the device writes a value to memory. A card with MSI enabled stops sending INTx. The hardware of the X5000 can receive them: the write goes through an inbound window to an index register of the MPIC, which has 24 sources for this, 224 to 247, each shared by up to 32 senders.[^msi] Whether any AmigaOS 4 driver for the X5000 uses MSI is not documented; not tested here. What that means for a driver is in [PCI Access on the X5000](../../14_driver_development/x5000_pci_access.md#leave-msi-switched-off).
 
 ---
 
@@ -176,15 +176,15 @@ In the other direction a card reads and writes main memory with bus addresses. T
 
 The equality is a statement about the firmware of the X5000 and its two PCI Express controllers. Other machines are compared in [Addresses for DMA](../../14_driver_development/x5000_pci_access.md#on-the-other-machines).
 
-The P5020 also contains an IOMMU, the Peripheral Access Management Unit (PAMU), which can restrict what a bus master reaches, and the Linux device tree names it as the IOMMU of the PCIe controllers. Whether firmware or kernel programs it on the board is not documented; not tested here. The emulator has none.[^pamu]
+The P5020 also contains an IOMMU, the Peripheral Access Management Unit (PAMU), which can restrict what a bus master reaches, and the Linux device tree names it as the IOMMU of the PCIe controllers. After a reset it is bypassed and lets everything pass, unless the chip starts in secure boot mode. Whether firmware or kernel changes that on the board is not documented; not tested here. The emulator has none.[^pamu]
 
-The kernel clears one attribute register of an inbound window (`PIWAR3`) during start-up. Which window of the real firmware this disables, and why, is not known.
+Of the inbound windows, the kernel switches off number 2 during start-up: it writes 0 to the attribute register at offset 0xDB0, `PEXIWAR2` in the chip manual. What the real firmware uses this window for, and why the kernel disables it, is not known.
 
 ---
 
 ## Byte Order at Each Border
 
-PCI is little-endian and the CPU runs big-endian. There is no hardware that swaps in general, because the right swap depends on the size of the item. The rule is that **bytes keep their addresses**, so a 32-bit value arrives reversed.
+PCI is little-endian and the CPU runs big-endian. Nothing swaps by default, because the right swap depends on the size of the item. The address windows of the P5020 have a bit that swaps every 4 bytes; the chip manual reserves it for special cards. The rule is that **bytes keep their addresses**, so a 32-bit value arrives reversed.
 
 Here is one register of the RTL8139 (TxConfig, value 0x74860000). It starts at offset +0 with its least significant byte, 0x00. A plain load puts that byte into the most significant place of the CPU register and gives 0x00008674. The instruction `lwbrx` (load word byte-reversed) turns the four lanes round and gives 0x74860000:[^endian]
 
@@ -210,7 +210,8 @@ Some cards can swap in their own aperture. The Radeon has such a bit for its reg
 ## References
 
 - SDK 54.25: `expansion/pci.h`, `exec/memory.h`; `expansion.doc`, `exec.doc`
-- NXP (Freescale), *P5020 QorIQ Integrated Processor* data sheet, block diagram: the PAMU; no stable direct link, see [Sources](../../15_references/sources.md)
+- NXP, *QorIQ P5020 Reference Manual*, P5020RM, Rev. 5: chapters 10 (PAMU), 18 (PCI Express), 24 and 25 (interrupts); see [Sources](../../15_references/sources.md)
+- A-EON Technology, *Cyrus Plus Motherboard Technical Reference Manual*, version 1.1.1: section 4.4, external interrupts
 - Linux, [p5020si-post.dtsi](https://github.com/torvalds/linux/blob/master/arch/powerpc/boot/dts/fsl/p5020si-post.dtsi): `fsl,iommu-parent` of the PCIe nodes
 - x5000-emu, `docs/os4-pcie.md` §1 to §8, §14; `docs/graphics-drivers.md`; `docs/radeon.md` §3
 - Live measurements: the program in [PCI Access on the X5000](../../14_driver_development/x5000_pci_access.md#example-listing-the-bus), `GetMemoryAttrs()` in supervisor mode, boot log of the debug kernel, endian comparison on an RTL8139
@@ -227,11 +228,12 @@ Some cards can swap in their own aperture. The Radeon has such a bit for its reg
 - [Memory](../../03_exec/memory.md): physical and effective addresses of RAM
 
 [^scan]: The scan, the mapping and the interrupt numbers were read in the disassembly of the kernel; x5000-emu, `docs/os4-pcie.md` §1, §2 and §6. All addresses of cards come from the emulated X5000 with exec 53.89.
-[^windows]: x5000-emu, `docs/os4-pcie.md` §4 and §5.
+[^windows]: x5000-emu, `docs/os4-pcie.md` §4 and §5. The register blocks lie at the offsets 0x200000 and 0x201000 of the P5020 manual, section 18.6.
 [^consttable]: x5000-emu, `docs/os4-pcie.md` §1, §3.2 and §4: the table of 48 bytes per controller in the data of kernel 53.89, and the offsets 0x000 and 0x004 of the two configuration registers. Not checked again in 54.30 and 54.57.
 [^bars]: Measured with exec 53.89 and 54.30 on the emulated X5000.
-[^config]: The construction of the address from x5000-emu, `docs/os4-pcie.md` §5, the wrap measured with `ReadConfigLong()`. The byte order: `expansion.doc/SetEndian`.
+[^config]: Address register and its field for the extended space: P5020 manual, section 18.6.1. The construction of the address from x5000-emu, `docs/os4-pcie.md` §5, the wrap measured with `ReadConfigLong()`. The byte order: `expansion.doc/SetEndian`.
 [^attributes]: Attributes read with `GetMemoryAttrs()`, their meaning from `exec/memory.h`. The rest of the scan: x5000-emu, `docs/os4-pcie.md` §6.
-[^irq]: Reserved numbers from `exec.doc/AddIntServer`. The rotation was read in the kernel, x5000-emu, `docs/os4-pcie.md` §6.7 and §7.3. How a real board shares lines is a conclusion, §7.4.
-[^pamu]: Inbound windows and `PIWAR3` from x5000-emu, `docs/os4-pcie.md` §8 and §14; the PAMU from the block diagram in the P5020 data sheet and from [p5020si-post.dtsi](https://github.com/torvalds/linux/blob/master/arch/powerpc/boot/dts/fsl/p5020si-post.dtsi).
-[^endian]: Emulated X5000 with an RTL8139. The swap bit of the Radeon: x5000-emu, `docs/radeon.md` §3.
+[^irq]: Reserved numbers from `exec.doc/AddIntServer`. The rotation was read in the kernel, x5000-emu, `docs/os4-pcie.md` §6.7 and §7.3. Inputs of the MPIC: P5020 manual, section 25.3, and board manual, table 4. Device number 0: P5020 manual, section 18.12.1.10.1.1. PCI bridge: PI7C9X111SL data sheet, chapter 9. How a real board shares lines is a conclusion, §7.4.
+[^msi]: P5020 manual, sections 18.12.2.2.2, 24.3.26 and 24.4.4.2; the source numbers follow from the position of the registers in the memory map in section 24.3.
+[^pamu]: Inbound windows and the write to 0xDB0 from x5000-emu, `docs/os4-pcie.md` §8 and §14, which calls the register `PIWAR3`; its name and number: P5020 manual, section 18.6.27. PAMU: chapter 10 of the same manual, the bypass after a reset in section 27.3.27; the link to the PCIe controllers from [p5020si-post.dtsi](https://github.com/torvalds/linux/blob/master/arch/powerpc/boot/dts/fsl/p5020si-post.dtsi).
+[^endian]: The rule and the swap bit of the windows: P5020 manual, section 18.12.1.2. The example: emulated X5000 with an RTL8139. The swap bit of the Radeon: x5000-emu, `docs/radeon.md` §3.

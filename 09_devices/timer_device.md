@@ -514,7 +514,7 @@ The comparison ends in these places:[^compare]
 [^units]: `io_Unit` compared and delays timed with 53.2 on the emulated X5000 and an emulated Classic Amiga, and with 53.4 on the emulated X5000, Pegasos II and Sam460ex. Whether the units differ again after 53.4 was not checked.
 [^code]: Disassembly of timer.device 53.2; the field in `ExecBase` was checked against kernel 53.89 for the X5000.
 [^autodoc]: `timer.doc`, `--background--` and `TR_ADDREQUEST`; numbers from `devices/timer.h`. The −1 for other units was read in the disassembly of 53.2.
-[^eclock]: Values of `ReadEClock()` on the four emulated machines; the time base of the X5000 is also described in x5000-emu, `docs/x5000-peripherals.md`. The `timer_dev_legacyeclock` switch was read in the disassembly of 53.2.
+[^eclock]: Values of `ReadEClock()` on the four emulated machines; on the X5000 it is the platform clock of 800 MHz divided by 32, see [Time Base](../01_hardware/x5000/interrupts_and_timers.md#time-base). The `timer_dev_legacyeclock` switch was read in the disassembly of 53.2.
 [^delays]: Emulated X5000, timer.device 53.2, exec 53.89.
 [^itimer]: `interfaces/timer.h`, and `timer.doc` under `ReadEClock`, `GetSysTime`, `GetUpTime` and `MicroDelay`. The quoted promise is in `timer.doc/TR_GETSYSTIME`; the 20,000 pairs of calls were made on the emulated X5000.
 [^beats]: The other three emulated systems gave 1000 to 1080 ms for the 20 beats. The 1200 ms and the picture are calculated for a constant delay of 10 ms, about the average of the two runs.

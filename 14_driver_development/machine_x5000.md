@@ -28,22 +28,22 @@ A picture of the same blocks, sorted by who uses them, is in [Unused Hardware](.
 |---|---|---|---|---|
 | Interrupt controller (MPIC) | 0x040000 | all | kernel | |
 | Time base, decrementer | in the core | none | kernel, `timer.device` | |
-| UART 1 to 4 (DUART 1, 2) | 0x11C500, 0x11D500 | 52, 53 | kernel (debug output, polled); `serial.device` 54.1 (disk) | the driver uses port A of each pair (UART 1 and 3); port B: no user found in AmigaOS. The kernel sets UART 2 to 38400 baud, the speed of the [supervisor chip](#temperature-fan-and-voltages) behind it |
+| UART 1 to 4 (DUART 1, 2) | 0x11C500, 0x11D500 | 52, 53 | kernel (debug output, polled); `serial.device` 54.1 (disk) | the driver uses port A of each pair (UART 1 and 3), but [UART 3 has no pins](#4-two-owners-for-the-first-serial-port) on this board; port B: no user found in AmigaOS. The kernel sets UART 2 to 38400 baud, the speed of the [supervisor chip](#temperature-fan-and-voltages) behind it |
 | I²C 1 to 4 | 0x118000 to 0x119100 | none, polled | `i2c.resource` 53.2 | AmigaOS numbers them as buses 0 to 3 |
 | SD card controller | 0x114000 | none, polled | `bootsd.resource` 54.5, `nonvolatile.library` 54.2 | firmware variables only; not a disk |
 | GPIO | 0x130000 | none | kernel, `p5020sata.device` | reset, power off, disk LED |
-| USB 2.0, two controllers | 0x210000, 0x211000 | 60, 61 | `ehci.usbhcd` 53.24 | see [USB Stack](../09_devices/usb_stack.md) |
+| USB 2.0, two controllers | 0x210000, 0x211000 | 60, 61 | `ehci.usbhcd` 53.24 | [fault of the chip at high speed](../09_devices/usb_stack.md#high-speed-on-the-x5000) |
 | SATA, two controllers | 0x220000, 0x221000 | 84, 85 | `p5020sata.device` 54.69 | one port each; hardware: [SATA](../01_hardware/x5000/sata.md), driver: [Block Storage](../09_devices/block_storage.md) |
 | PCI Express 1, 2 | 0x200000, 0x201000 | 56, 57 (INTA) | kernel, expansion.library | see [PCI Express](../01_hardware/x5000/pcie.md) |
 | PCI Express 3, 4 | 0x202000, 0x203000 | none | **none found** | the kernel scans controllers 1 and 2 only |
 | Frame Manager (Ethernet) | 0x400000 | 112; PHY 19, 17 | `p50x0_eth.device` 52.6 (disk) | needs microcode that the firmware loaded |
-| Level 3 cache (CPC) | 0x010000 | none | kernel reads a control register | the firmware sets it up |
+| Level 3 cache (CPC) | 0x010000, 0x011000 | none | kernel reads a control register | the firmware sets it up |
 | Memory controllers | 0x008000, 0x009000 | none | **none found** | firmware only |
 | Local bus | 0x124000 | none; 18 comes from the board logic behind it | kernel 54.57 maps two pages; otherwise **none found** | leads to the board logic and [Xena](#xena) |
-| DMA engines 1, 2 | 0x100300, 0x101300 | none | **none found** in this version | `fsldma.resource` in the kernels 54.30 and 54.57, see [below](#the-dma-engines) |
+| DMA engines 1, 2 | 0x100000, 0x101000 | none | **none found** in this version | `fsldma.resource` in the kernels 54.30 and 54.57, see [below](#the-dma-engines) |
 | SPI | 0x110000 | none | **none found** | leads to the flash chip of [Xena](#xena) |
-| Crypto engine (SEC 4.2), pattern matcher, RAID engine | various | none | **none found** | |
-| Queue and Buffer Managers | portals | none | **none found** | the Ethernet driver works without them |
+| Crypto engine (SEC 4.2), pattern matcher, RAID engine | 0x300000, 0x316000, 0x320000 | none | **none found** | |
+| Queue and Buffer Managers | 0x318000, 0x31A000, and portals | none | **none found** | the Ethernet driver works without them |
 
 ### What Kind of Device Each Block Is
 
@@ -51,17 +51,17 @@ An offset says where a block is, not how it is programmed. This table names the 
 
 | Block | Programming model | Described by |
 |---|---|---|
-| Interrupt controller | Freescale MPIC, an OpenPIC: global registers, one pair of registers per source, a block per core | Linux `arch/powerpc/sysdev/mpic.c`; [Address Map](../01_hardware/x5000/address_map.md#interrupt-controller) |
-| UART 1 to 4 | 16550-class, byte registers at offsets 0 to 7, input clock 400 MHz (platform clock / 2) | any description of the 16550; Linux `8250` drivers |
-| I²C 1 to 4 | Freescale I²C controller with byte registers: address, divider, control, status, data | Linux `i2c-mpc.c` |
-| SD card controller | Freescale eSDHC: the SD host controller layout with 32-bit big-endian registers | Linux `sdhci-of-esdhc.c` |
-| GPIO | 32 pins, six 32-bit registers: direction, open drain, data, event, mask, edge | Linux `gpio-mpc8xxx.c`; [Reset, Power Off and the Disk LED](#reset-power-off-and-the-disk-led) |
-| USB | EHCI with the Freescale additions (mode, port control); capability registers at offset 0x100 of the block | EHCI specification; Linux `ehci-fsl.c` |
-| SATA | Freescale SATA controller, **not AHCI**: command header table in memory, little-endian registers | [SATA on the X5000](../01_hardware/x5000/sata.md), Linux `sata_fsl.c` |
-| PCI Express | Freescale root complex: configuration access through an address and a data register, outbound and inbound windows | Linux `fsl_pci.c`; [PCI Express](../01_hardware/x5000/pcie.md) |
-| Frame Manager | Freescale Frame Manager with dTSEC Ethernet controllers; the AmigaOS driver runs it in "independent mode", without the queue and buffer managers | Linux `fman` drivers for the registers; [SANA-II Drivers](../10_networking/sana2_drivers.md) for the AmigaOS side |
+| Interrupt controller | Freescale MPIC, an OpenPIC: global registers, one pair of registers per source, a block per core | P5020 manual, chapter 24; Linux `arch/powerpc/sysdev/mpic.c`; [Address Map](../01_hardware/x5000/address_map.md#interrupt-controller) |
+| UART 1 to 4 | 16550-class, byte registers at offsets 0 to 7, input clock 400 MHz (platform clock / 2) | P5020 manual, chapter 17; any description of the 16550; Linux `8250` drivers |
+| I²C 1 to 4 | Freescale I²C controller with byte registers, four bytes apart: address, divider, control, status, data, input filter | P5020 manual, chapter 12; Linux `i2c-mpc.c` |
+| SD card controller | Freescale eSDHC: the SD host controller layout with 32-bit big-endian registers | P5020 manual, chapter 15; Linux `sdhci-of-esdhc.c` |
+| GPIO | 32 pins, six 32-bit registers: direction, open drain, data, event, mask, edge | P5020 manual, chapter 26; Linux `gpio-mpc8xxx.c`; [Reset, Power Off and the Disk LED](#reset-power-off-and-the-disk-led) |
+| USB | EHCI with the Freescale additions (mode, port control); capability registers at offset 0x100 of the block; little-endian, the additions from 0x400 on big-endian | P5020 manual, chapter 16; EHCI specification; Linux `ehci-fsl.c` |
+| SATA | Freescale SATA controller, **not AHCI**: command header table in memory, little-endian registers | P5020 manual, chapter 21; [SATA on the X5000](../01_hardware/x5000/sata.md), Linux `sata_fsl.c` |
+| PCI Express | Freescale root complex: configuration access through an address and a data register, outbound and inbound windows | P5020 manual, chapter 18; Linux `fsl_pci.c`; [PCI Express](../01_hardware/x5000/pcie.md) |
+| Frame Manager | Freescale Frame Manager with dTSEC Ethernet controllers; the AmigaOS driver runs it in "independent mode", without the queue and buffer managers | NXP's DPAA reference manual, chapter 8; Linux `fman` drivers for the registers; [SANA-II Drivers](../10_networking/sana2_drivers.md) for the AmigaOS side |
 
-The table is our reading of the register accesses in the drivers and of the Linux drivers for the same chip. Only the row of the SATA controllers was checked against the P5020 reference manual, which NXP gives to registered users.
+The models agree with the manuals named in the last column, as far as those cover them. NXP gives the P5020 reference manual (P5020RM) to registered users free of charge.
 
 ### On the Board
 
@@ -70,12 +70,12 @@ Outside the chip there is little for AmigaOS to drive: a clock, two Ethernet tra
 | Device | Connected to | AmigaOS component | Remarks |
 |---|---|---|---|
 | Clock chip MCP7941x | I²C bus 3, address 0x6F | `battclock.resource` 54.1 | |
-| EEPROMs with board ID and MAC addresses | I²C buses 0 and 3 | **none found** | firmware reads them |
+| EEPROMs with board ID and MAC addresses | I²C bus 0; one more address in the EEPROM of the clock chip, bus 3 | **none found** | firmware reads them |
 | Memory module data (SPD, Serial Presence Detect) | I²C bus 1 | **none found** | firmware only |
-| Two Ethernet transceivers (PHYs, Micrel KSZ90x1) | management bus, addresses 3 and 7 | `p50x0_eth.device` | from [Enhancer Software](../16_updates/enhancer_software.md), not a part of AmigaOS |
+| Two Ethernet transceivers (PHYs, Micrel KSZ9021RN) | management bus, addresses 3 and 7 | `p50x0_eth.device` | from [Enhancer Software](../16_updates/enhancer_software.md), not a part of AmigaOS |
 | micro SD card | SD controller | `bootsd.resource` | holds firmware and its variables |
 | Power button | external interrupt 4 | kernel ("Shutdown Handler") | see [below](#reset-power-off-and-the-disk-led) |
-| Reset and power-off lines | GPIO 2 and 3 | kernel | see [below](#reset-power-off-and-the-disk-led) |
+| Reset and power-off lines | GPIO 2 and 3, to the supervisor chip | kernel | see [below](#reset-power-off-and-the-disk-led) |
 | Disk LED | GPIO 5 | `p5020sata.device` | |
 | Status LEDs | board logic (CPLD, a programmable logic chip) | **none found** | |
 | LEDs for temperature warning and errors | supervisor chip | **none found** | |
@@ -122,7 +122,7 @@ A [supervisor chip](../01_hardware/x5000/amigaone_x5000.md#the-supervisor) answe
 
 All SoC devices share a 16 MiB window, the Configuration, Control and Status Registers (CCSR), at effective address 0xFE000000. The kernel maps it once for the whole system, so a driver needs no mapping call of its own. The registers can even be read from user mode. That is convenient for a diagnostic program and dangerous for everyone else, because a stray pointer can also write there. [Address Map](../01_hardware/x5000/address_map.md) lists the offsets.
 
-Byte order differs from block to block. The interrupt controller, GPIO and Ethernet registers are big-endian. The SATA registers are little-endian. UART and I²C have byte registers, so the question does not arise. Registers of PCI cards are little-endian; see [PCI Express](../01_hardware/x5000/pcie.md).[^order]
+Byte order differs from block to block. Most registers of the chip are big-endian, among them those of the interrupt controller, GPIO and Ethernet. The SATA registers are little-endian. The USB controllers have both: the EHCI registers, below offset 0x200 of each controller, are little-endian, the additions of the chip maker from 0x400 on are big-endian. UART and I²C have byte registers, so the question does not arise. Registers of PCI cards are little-endian; see [PCI Express](../01_hardware/x5000/pcie.md).[^order]
 
 ### A Card Sits Behind Several Bridges
 
@@ -276,7 +276,7 @@ The SD card, the ROM of the machine, holds firmware variables that AmigaOS can r
 
 ## Reset, Power Off and the Disk LED
 
-`ColdReboot()` ends in the kernel function that sets GPIO 2 to its active level; board logic then resets the machine. Power off works the same way with GPIO 3. The kernel's "Shutdown Handler", an interrupt server on virtual IRQ 20, does this when the interrupt arrives. A program must never write to the GPIO registers: the word that holds the disk LED also holds the reset line.
+`ColdReboot()` ends in the kernel function that sets GPIO 2 to its active level; the supervisor chip of the board then resets the machine. Power off works the same way with GPIO 3. The kernel's "Shutdown Handler", an interrupt server on virtual IRQ 20, does this when the interrupt arrives. A program must never write to the GPIO registers: the word that holds the disk LED also holds the reset line.
 
 Both lines are **active low**, and all three share the data register:[^gpiobits]
 
@@ -286,7 +286,7 @@ Both lines are **active low**, and all three share the data register:[^gpiobits]
 | Power off | 3 | 0x10000000 | data (0x130008): clear the bit, then an endless loop | 0 |
 | Disk LED | 5 | 0x04000000 | once: set the bit in direction and in open drain. Then data: set the bit for on, clear it for off | 1 |
 
-Every write is a read of the whole word, a change of one bit and a write of the whole word. Power off does not touch direction and open drain at all: it relies on the firmware having made pin 3 an output. A machine model that starts without the firmware must preset the three registers with the values listed under [What the Firmware Leaves Behind](#what-the-firmware-leaves-behind), or the first access of the SATA driver to the LED writes zeros over the reset and power-off bits.
+Every write is a read of the whole word, a change of one bit and a write of the whole word. For an output, the chip returns the level at the pin, not the value last written. Power off does not touch direction and open drain at all: it relies on the firmware having made pin 3 an output. A machine model that starts without the firmware must preset the three registers with the values listed under [What the Firmware Leaves Behind](#what-the-firmware-leaves-behind), or the first access of the SATA driver to the LED writes zeros over the reset and power-off bits.
 
 ```mermaid
 flowchart TB
@@ -302,7 +302,7 @@ flowchart TB
     KR --> G2
     SH --> G3
     SD --> G5
-    G2 --> BL["Board logic"]
+    G2 --> BL["Supervisor chip"]
     G3 --> BL
     BL --> RS["Machine resets<br/>or switches off"]
 ```
@@ -343,7 +343,7 @@ if (model == CPUTYPE_P50XX)
     version = *(volatile uint32 *)0xFE0E00A4;
 ```
 
-Existing drivers do read such registers, after a check. `p50x0_eth.device` first asks `GetCPUInfo()` for the model and then compares the System Version Register: 0x8220xxxx is a P5020, 0x8204xxxx a P5040. Do the same: machine type or CPU model first, register second.[^type]
+Existing drivers do read such registers, after a check. `p50x0_eth.device` first asks `GetCPUInfo()` for the model and then compares the System Version Register: 0x8220xxxx is a P5020, 0x8204xxxx a P5040. Before the comparison it clears the bit 0x00080000, and that matters: a P5020 with the crypto engine reads 0x8228xxxx. Do the same: machine type or CPU model first, register second.[^type]
 
 ### 3. Treating X5000/20 and X5000/40 as Equal
 
@@ -351,7 +351,7 @@ The second Ethernet port of the P5040 hangs on a second Frame Manager at offset 
 
 ### 4. Two Owners for the First Serial Port
 
-The first UART belongs to the kernel's debug output **and** to unit 0 of `serial.device`. Debug messages then appear in the middle of the data of a terminal program. Use the second unit for communication while the kernel writes to the serial port.
+The first UART belongs to the kernel's debug output **and** to unit 0 of `serial.device`. Debug messages then appear in the middle of the data of a terminal program. The second unit is no way out. It drives UART 3, and the pins that UART 3 would need carry the handshake lines of the first port on this board. For communication, keep the debug output quiet or take another way, for example the network.[^uartpins]
 
 ### 5. Transferring Results from the Emulator
 
@@ -384,6 +384,7 @@ Open questions about the board itself are in [AmigaOne X5000](../01_hardware/x50
 ## References
 
 - A-EON Technology, *Cyrus Plus Motherboard Technical Reference Manual*, version 1.1.1, 16 July 2014 ([online viewer](https://www.manualslib.com/manual/1379947/A-Eon-Amigaone-X5000.html))
+- NXP, *QorIQ P5020 Reference Manual*, P5020RM, Rev. 5, June 2016 ([product page](https://www.nxp.com/products/P5020), download with an account); "P5020 manual" in the tables and notes
 - SDK 54.25: `expansion/expansion.h`, `resources/xena.h`; autodocs `expansion.doc`, `fsldmares.doc`, `xenares.doc`
 - x5000-emu, `docs/x5000-peripherals.md`, `docs/x5000-machine.md`, `docs/os4-pcie.md`
 - [wiki.amiga.org: X5000, archived copy](https://web.archive.org/web/20261013145933/https://wiki.amiga.org/index.php?title=X5000): LEDs, SD card
@@ -399,13 +400,14 @@ Open questions about the board itself are in [AmigaOne X5000](../01_hardware/x50
 - [Programming the AmigaOne X1000](machine_x1000.md): the same view of the predecessor
 
 [^fixed]: Disassembly of kernel and drivers; x5000-emu, `docs/x5000-peripherals.md` §1.2.
-[^type]: Disassembly of both kernels and of `p50x0_eth.device`; x5000-emu, `docs/x5000-peripherals.md` §13 and §10.2.
-[^order]: x5000-emu, `docs/x5000-peripherals.md` §3.2, §4.2 and §9.2. The read from user mode was tried on the emulated X5000.
-[^blocks]: Disassembly of kernel 53.89 and the drivers named; x5000-emu, `docs/x5000-peripherals.md` §1.3 and §3 to §13. The LEDs and their board logic are described on wiki.amiga.org.
-[^models]: Register accesses in the disassembled kernel 53.89 and drivers, compared with the Linux drivers named; x5000-emu, `docs/x5000-peripherals.md` §2 to §10. Clock of the UARTs: §3.3. Independent mode: §10.2.
-[^firmware]: x5000-emu, `docs/x5000-peripherals.md` §3, §6, §9 and §10; reset and power off in §6.3 and §6.4. UART divisors: §3.3, from the kernel's divisor function and the U-Boot configuration. I²C divider: §4.3, from a trace of all register accesses of a boot. GPIO values: U-Boot board file, cited in §6.2. Time base: §11.2 and §4.4. The use of the SD card is also described on wiki.amiga.org.
-[^gpiobits]: Disassembly: reset in `kernel.debug` 53.89 at 0x010089D0 to 0x01008A14, power off at 0x0100BC5C to 0x0100BC74, LED in `p5020sata.device` 54.69 at 0x01015B34 to 0x01015B88. The active levels also follow from the Linux device tree of the P5040 board (`gpio-poweroff` and `gpio-restart` marked active low, LED active high). x5000-emu, `docs/x5000-peripherals.md` §6. On the emulated board `C:Reboot` and the power button were tried and reached these pins.
+[^type]: The bit for the crypto engine: P5020 manual, sections 7.3.4.2 and 27.3.8. The rest: disassembly of both kernels and of `p50x0_eth.device`; x5000-emu, `docs/x5000-peripherals.md` §13 and §10.2.
+[^order]: P5020 manual, sections 16.3 (USB), 18.12.1.2.3 (big-endian as the rule) and 21.3 (SATA); x5000-emu, `docs/x5000-peripherals.md` §3.2, §4.2 and §9.2. The read from user mode was tried on the emulated X5000.
+[^blocks]: Offsets: P5020 manual, table 2-5; interrupts: table 25-1, internal source n is virtual IRQ n + 32. Components: disassembly of kernel 53.89 and the drivers named; x5000-emu, `docs/x5000-peripherals.md` §1.3 and §3 to §13. The LEDs and their board logic are described on wiki.amiga.org.
+[^models]: Register accesses in the disassembled kernel 53.89 and drivers, compared with the Linux drivers named; x5000-emu, `docs/x5000-peripherals.md` §2 to §10. Clock of the UARTs: §3.3 and P5020 manual, section 17.6.2. Independent mode: §10.2.
+[^firmware]: x5000-emu, `docs/x5000-peripherals.md` §3, §6, §9 and §10; reset and power off in §6.3 and §6.4. UART divisors: §3.3, from the kernel's divisor function and the U-Boot configuration; the same values in the P5020 manual, table 17-2. I²C divider: §4.3, from a trace of all register accesses of a boot. GPIO values: U-Boot board file, cited in §6.2; after a reset of the chip all three registers are 0 (P5020 manual, section 26.4). Time base: §11.2 and §4.4. The use of the SD card is also described on wiki.amiga.org.
+[^gpiobits]: Registers and the level that a read returns: P5020 manual, sections 26.4.1 to 26.4.3. That the supervisor receives reset and power off is our reading of the line names in the board manual, table 3 (`CPU_MCU_GPIO0`, `CPU_MCU_GPIO1`). Disassembly: reset in `kernel.debug` 53.89 at 0x010089D0 to 0x01008A14, power off at 0x0100BC5C to 0x0100BC74, LED in `p5020sata.device` 54.69 at 0x01015B34 to 0x01015B88. The active levels also follow from the Linux device tree of the P5040 board (`gpio-poweroff` and `gpio-restart` marked active low, LED active high). x5000-emu, `docs/x5000-peripherals.md` §6. On the emulated board `C:Reboot` and the power button were tried and reached these pins.
 [^xena]: `resources/xena.h` and `xenares.doc`; the missing hardware access from the complete disassembly of `xena.resource` 53.2. Registers of the CPLD: Technical Reference Manual, tables 10 to 12. Mapping: `kernel.debug` 54.57 at 0x01001934 to 0x01001968. The exception on older kernels and the shared index: an owner of an X5000 at [amigans.net](https://www.amigans.net/modules/newbb/viewtopic.php?topic_id=9358), October 2023.
 [^supervisor]: Protocol and port: Technical Reference Manual, chapter 8. The desktop programs: the same thread at amigans.net, post of 24 October 2023; not examined here.
+[^uartpins]: UART 3 shares its pins with RTS and CTS of UART 1: P5020 manual, section 3.5.2. The RS-232 port has RTS and CTS, and only two UARTs are in use: board manual, section 4.2. The configuration word on the SD card of an X5000/20 selects the same: x5000-emu, `docs/x5000-boot-sd.md` §4.2.
 [^dma]: Purpose and machines from `fsldmares.doc`, versions from the kernel files.
 [^complinux]: Linux: [`cyrus_p5020.dts`](https://github.com/torvalds/linux/blob/master/arch/powerpc/boot/dts/fsl/cyrus_p5020.dts), the device tree of this board, and [lspci(8)](https://man7.org/linux/man-pages/man8/lspci.8.html). AmigaOS: the chapters linked in the table and the footnotes above.

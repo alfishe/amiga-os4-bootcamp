@@ -303,7 +303,7 @@ The entry for an address is at `0x01000000 + (address >> 12) * 8`. What its bits
 
 *Below each word are the bits of entries that were found on a running system. Bits are numbered by value, `1<<n`, not in PowerPC numbering.*
 
-Word 0 goes to MAS3 as a whole: the physical page, address bits 31 to 12 (mask 0xFFFFF000), and the rights (mask 0x3F). Word 1 holds the physical address bits 35 to 32 (mask 0xF0000000, to MAS7), the cache attributes (mask 0x1E, to MAS2) and the invalid bit.
+Word 0 goes to MAS3 as a whole: the physical page, address bits 31 to 12 (mask 0xFFFFF000), and the rights (mask 0x3F). Word 1 holds the physical address bits 35 to 32 (mask 0xF0000000, to MAS7), the cache attributes (mask 0x1E, to MAS2) and the invalid bit. Of the remaining bits of word 0, the mask 0x3C0 would land in four user attribute bits of the TLB entry, which the processor stores and does not interpret.
 
 The rights are 0x01 supervisor read, 0x02 user read, 0x04 supervisor write, 0x08 user write, 0x10 supervisor execute and 0x20 user execute. In word 1, 0x10 is write-through, 0x08 cache-inhibited, 0x04 coherent, 0x02 guarded and 0x01 invalid.
 
@@ -514,7 +514,7 @@ From **AmigaOS 3.x**: `CachePreDMA()` returned one physical address and a shorte
 
 [^layers]: Function names from the debug strings in `kernel.debug` 53.89; their entry points are `Private...` vectors of the `main` interface (x5000-emu, `docs/os4-internals.md` §2.3). The TLB miss path was read in the disassembly, the G4 is described in the linked article from its manual.
 [^areas]: Read from the memory of the emulated X5000 with exec 53.89. The other machines were emulated too: Pegasos II and Sam460ex with 54.30, Classic with 53.70 (boot log). The fault handlers of the interceptors were found in the disassembly and in memory.
-[^pte]: TLB miss handler in `kernel.debug` 53.89, link address 0x010013F8; place and size of the table: x5000-emu, `docs/os4-internals.md` §2.2. "Not examined" in the picture means that the use of these bits was not looked into. Kernel addresses in these footnotes are link addresses; in a running X5000 the kernel's code lies 0x007FFF80 higher, see [Relocation](../02_boot/kicklayout_and_loader.md#relocation).
+[^pte]: TLB miss handler in `kernel.debug` 53.89, link address 0x010013F8; place and size of the table: x5000-emu, `docs/os4-internals.md` §2.2. Fields of MAS2, MAS3 and MAS7, and that the core has no table search of its own: e5500 Core Reference Manual Rev. 4, tables 2-33, 2-34 and 2-38 and section 6.1.1. "Not examined" in the picture means that the use of these bits by the kernel was not looked into. Kernel addresses in these footnotes are link addresses; in a running X5000 the kernel's code lies 0x007FFF80 higher, see [Relocation](../02_boot/kicklayout_and_loader.md#relocation).
 [^entries]: Entries, disk cache and page counts read on the emulated X5000 with exec 53.89; the TLB1 entry of 54.57 in the disassembly. The structures of this layer are private: use them for debugging, never in a program.
 [^mmu]: Warning and supervisor mode: `exec.doc/MMU`, with its spelling; functions: `interfaces/exec.h`. The results were measured on exec 53.89, 54.30 and 54.57; that the invalid bit is ignored is our conclusion from comparing the output with the table. The cost of a call: disassembly of 53.89.
 [^policies]: `exec.doc/ASOT_EXTMEM`, `exec/extmem.h`. Tests on the emulated X5000; `EXTMEMPOLICY_IMMEDIATE` with one object that was mapped, written and unmapped under the debug kernel 54.57. The older constructors were read in the disassembly.

@@ -145,6 +145,8 @@ DSISR: 00800000  DAR: 0000000C
 
 The instruction is a **store**. Every one of 14 such reports from kernel 53.89 said "load", and 9 of them also claimed "Access not allowed by page protection" next to "Page not found", which cannot both be the reason. The kernel tests the wrong bit of the register. 54.30 and 54.57 test the right one, but the contradictory second text is still there ([K5](known_defects.md#k5-wrong-statements-in-crash-reports)).[^esr]
 
+On the X5000 the number after `DSISR:` is this register, the ESR. For a DSI, 0x00800000 means a store or a cache instruction that counts as one, such as `dcbz`; 0x01000000 is added for a floating-point load or store. For an ISI it says nothing: a jump to an unmapped page does not change the register.
+
 Other machines print other registers. With 54.30, a Pegasos II (G4) shows DSISR and DAR, was right about a store, and adds the vector registers `V0` to `V31`, VSCR and VRSAVE. A Sam460ex shows ESR and DEAR, the registers of critical and machine check exceptions, and all entries of the TLB (translation lookaside buffer).[^machines]
 
 So decide with the marked line of the disassembly, the register dump and DAR:
@@ -635,7 +637,7 @@ Killing removes the task, not the damage. Memory, locks and messages of the prog
 [^drivertask]: Report of the debug kernel 53.89 on the emulated X5000; the cause is [I1](known_defects.md#i1-nested-lockscreen).
 [^intfault]: One log of the debug kernel 53.89 on the emulated X5000. The failing address lies in the range of programs from disk, the machine state word was 0x00003032, and the three kernel frames were the same in every report of the series. What the test program was is not recorded with the log.
 [^addresses]: Our interpretation of the logs of 14 data and 4 instruction storage exceptions on the emulated X5000, debug kernel 53.89. The values of `munge`: [wiki.amigaos.net](https://wiki.amigaos.net/wiki/Debug_Kernel). It contradicts itself about the release kernel, but the code of the release kernel 53.89 has the option too. 0xDEADBEEF after `FreeVec()` and 0xABADCAFE were confirmed on exec 53.89.
-[^esr]: The value 0x00800000 is the store bit of the Book E register ESR (e5500 Core Reference Manual Rev. 4, table 2-7); three of the 14 reports had it, and the same value stands in their line "Exception Syndrome Register (ESR)". Which bit the kernels test was read in the disassembly; 54.57 reported a store as a store.
+[^esr]: The value 0x00800000 is the store bit of the Book E register ESR (e5500 Core Reference Manual Rev. 4, table 2-7; which exception sets which bit: tables 4-2, 4-13, 4-25 and 4-27); three of the 14 reports had it, and the same value stands in their line "Exception Syndrome Register (ESR)". Which bit the kernels test was read in the disassembly; 54.57 reported a store as a store.
 [^machines]: Seen on the emulated machines. The store on the Pegasos II had DSISR 42000000 and the text "Access was a store operation".
 [^shift]: 53.89: addresses compared with the files of `C:ping`, `LIBS:bsdsocket.library` and two test programs, 14 cases. 54.30 and 54.57: `C:ForEach` 53.4, `DEVS:USB/fd/hid.usbfd` 53.23 and `LIBS:locale.library` 54.2. The report of `C:ForEach` gave an ip; the lr arrow in the picture applies the same shift. The words "DOS segment number" are in `exec/debug.h`. That the link word is the reason is our conclusion.
 [^example]: Run on the emulated X5000. The functions are described in `exec.doc/StackTrace` and `exec.doc/ObtainDebugSymbol`. The warning about the console handler is a conclusion, not a test.

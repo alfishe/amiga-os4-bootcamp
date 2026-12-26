@@ -76,13 +76,14 @@ The machine state register (MSR) is the mode of the processor. Everything that a
 | `0x00002000` | FP | floating-point instructions allowed | all with an FPU |
 | `0x02000000` | VEC | AltiVec instructions allowed | 74xx, PA6T |
 | `0x00001000` | ME | machine check allowed | all |
-| `0x00000002` | RI | the last exception saved its state; the next one is recoverable | 60x, 7xx, 74xx, PA6T; kept for compatibility on the e5500 |
+| `0x00000002` | RI | the last exception saved its state; the next one is recoverable | 60x, 7xx, 74xx, PA6T; on the e5500 a mark for the machine check handler, which only a machine check clears |
 | `0x00000020`, `0x00000010` | IR, DR | address translation on, for instructions and data | 60x, 7xx, 74xx, PA6T |
 | the same two bits | IS, DS | **which** of two address spaces is used; translation is always on | 440EP, 460EX, e500v2, e5500 |
 | `0x00020000` | CE | critical interrupts allowed | 440EP, 460EX, e500v2, e5500 |
 | `0x00000200` | DE | debug exceptions allowed | 440EP, 460EX, e500v2, e5500 |
 | `0x00000800`, `0x00000100` | FE0, FE1 | together not 0: an [enabled floating-point exception](floating_point_and_vectors.md#exceptions-do-not-interrupt-a-program) interrupts the program | all with an FPU |
 | `0x00000040` | IP | vectors at `0xFFF00000` instead of 0 | 60x, 7xx, 74xx |
+| `0x10000000` | GS | guest state, for a system that runs under a hypervisor | e5500; 0 in every value we saw: OS 4 runs in the highest of the three levels, the hypervisor state |
 | `0x80000000` | CM | 64-bit computation mode | e5500; 0 in every value we saw, the kernel runs the core as a 32-bit machine |
 
 Look at the pair at `0x30`. The same bits, set in the same way by the kernels of both families, have different meanings. On a 7447A clearing DR gives access to physical memory. On an e5500 it selects the other half of the TLB (translation lookaside buffer) entries, and there is no way to switch translation off.
@@ -102,7 +103,7 @@ Everywhere but on Classic, the FPU bit appears with the first floating-point ins
 
 <img src="assets/msr_bits_by_mode.svg" width="1000" alt="The 32 bits of the machine state register with the named bits VEC, CE, EE, PR, FP, ME, IP, IR or IS, DR or DS and RI, and below them five values with their set bits: supervisor mode, a new task and a task after its first floating-point instruction on the X5000, supervisor mode on the Pegasos II, a new task on Classic">
 
-*Compare the second and third row: one bit, FP, is the whole difference between a task that has used the FPU and one that has not. The first row lacks PR, which is all that supervisor mode means. The bit numbers follow from the masks of the table above: `0x00004000` is bit 17 when bit 0 is the most significant.*
+*Compare the second and third row: one bit, FP, is the whole difference between a task that has used the FPU and one that has not. The first row lacks PR, which is all that supervisor mode means. The bit numbers follow from the masks of the table above: `0x00004000` is bit 17 when bit 0 is the most significant. The manual of the 64-bit e5500 counts the same 32 bits from 32 to 63, so there it is bit 49.*
 
 ---
 
@@ -219,7 +220,7 @@ The e5500 has one 16-byte aligned offset register per exception type, and the re
 | IVOR36, IVOR37 | `0x2200`, `0x2300` | doorbell, critical doorbell | SRR0/1, CSRR0/1 | `rfi`, `rfci` |
 | IVOR41 | `0x2400` | "generic", hypervisor privilege | SRR0/1 | `rfi` |
 
-IVOR9 (auxiliary processor unavailable) is never written, and IVOR11 and IVOR12 share one address although the hardware saves them in different registers. The columns "saved in" and "return" are the rule of the hardware. Whether the kernel follows it is a different question, answered [below](#critical-debug-and-machine-check-levels).
+IVOR9 (auxiliary processor unavailable) is never written; the e5500 has the register but no exception that uses it. Without guest state, only the instruction `ehpriv` leads to IVOR41. And IVOR11 and IVOR12 share one address although the hardware saves them in different registers. The columns "saved in" and "return" are the rule of the hardware. Whether the kernel follows it is a different question, answered [below](#critical-debug-and-machine-check-levels).
 
 `Context->Traptype` contains this offset. A tool that prints crash reports therefore needs one table of names, not one per board. Only the numbers from `0x1000` up mean different things on different machines.
 
@@ -253,7 +254,7 @@ flowchart TD
 | Illegal instruction | `0x00080000` | `0x08000000` (PIL) | `TRAPNUM_ILLEGAL_INSTRUCTION` |
 | Privileged instruction in user mode | `0x00040000` | `0x04000000` (PPR) | `TRAPNUM_PRIVILEGE_VIOLATION` |
 | Enabled floating-point exception | `0x00100000` | `0x01000000` (FP) | `TRAPNUM_FPU`; the Sam kernels have no case for it and report `TRAPNUM_TRAP` |
-| `tw`, `twi` | the rest | the rest | `TRAPNUM_TRAP` |
+| `tw`, `twi` | the rest | the rest; the processor sets `0x02000000` (PTR) | `TRAPNUM_TRAP` |
 
 A task can install a handler for these classes with `SetTaskTrap()`, except **on the X5000**, where it does not work in 54.30 and 54.57: see [K8 and K9](../13_diagnostics/known_defects.md#k8-program-exceptions-jump-to-address-0). On other machines it does. "Works" in this table means that the handler ran, moved `ip` behind the instruction and returned 1, and the task went on:[^works]
 
@@ -275,7 +276,7 @@ Before anything is reported, some cases are dealt with silently. They explain wh
 | an instruction with primary opcode 31 and extended opcode 598, the encoding of `sync`, that the core reports as illegal | X5000 kernel, 54.30 and 54.57 | skipped, `ip` + 4 |
 | `lwz` or `lwzx` from address 4, on a data fault | X5000, and the same function in the AmigaOne kernel | the target register gets the pointer to ExecBase |
 
-The second row needs a word. The handler does not compare a whole instruction: it masks the word down to the two opcode fields, so `sync` with any value in its other fields passes, for example the forms `lwsync` and `ptesync` of newer architecture versions, which differ from `sync` in one field. Which of these words a real e5500 rejects as illegal, and which module contains one, was not looked for; under the emulator all forms execute and the path was never taken.
+The second row needs a word. The handler does not compare a whole instruction: it masks the word down to the two opcode fields, so `sync` with any value in its other fields passes, for example the forms `lwsync` and `ptesync` of newer architecture versions, which differ from `sync` in one field. By its manual the e5500 executes `sync` and `lwsync`; it does not describe `ptesync`, and promises no illegal instruction exception for an invalid form, only an undefined result. Which word the case was made for, and which module contains one, was not looked for; under the emulator all forms execute and the path was never taken.
 
 The last line keeps an old habit alive. On a 68k Amiga the longword at address 4 is the pointer to ExecBase. On OS 4 page 0 is not mapped, so the read faults, and the first thing the data fault handler does is to look at the failing instruction. If the address is 4 and the instruction is `lwz` or `lwzx`, it supplies the value and goes on. A native program that reads `*(struct ExecBase **)4` thus gets the right answer on every machine we tried, but through a complete exception. `lwzu`, a load of a half word, or an access through a floating-point register is not covered.[^emulated]
 
@@ -604,13 +605,15 @@ Each caught fault costs a full context save and restore. For memory rights there
 
 ## What Is Not Known
 
-Whether the wrong register pairs ever do harm on real hardware has not been tested. It is open which device, if any, raises a critical interrupt on the X5000 in normal use, and whether the machine check handler uses the saved RI bit; in a running task RI is clear (`0x0002B030` has no `0x2`). FE Update 3 contains no kernel for the A1222 (e500v2), so its vectors were not examined.[^unknown]
+Whether the wrong register pairs ever do harm on real hardware has not been tested. No device raises a critical interrupt after reset: the interrupt controller of the P5020 sends every source to the ordinary input until software writes another target into its level register. Whether a kernel or driver does that was not examined; the watchdog of the core uses the critical level in any case. It is open whether the machine check handler uses the saved RI bit; in a running task RI is clear (`0x0002B030` has no `0x2`). FE Update 3 contains no kernel for the A1222 (e500v2), so its vectors were not examined.[^unknown]
 
 ---
 
 ## References
 
-- NXP/Freescale, *e5500 Core Reference Manual*, Rev. 4: section 2.7.1 (MSR), tables 2-6 to 2-9 (IVOR, ESR, MCSR), table 3-1, sections 4.1 to 4.9
+- NXP/Freescale, *e5500 Core Reference Manual*, Rev. 4: section 2.7.1 (MSR), tables 2-6 to 2-9 (IVOR, ESR, MCSR), section 3.1.1, sections 4.1 to 4.9
+- NXP/Freescale, *EREF: A Programmer's Reference Manual for Freescale Power Architecture Processors*, Rev. 1: section 4.6.1 (MSR), chapter 8 (interrupts)
+- NXP, *QorIQ P5020 Reference Manual*, Rev. 5: section 24.1 (interrupt controller)
 - NXP/Freescale, *EREF 2.0: A Programmer's Reference Manual for Freescale Power Architecture Processors*, Rev. 0, chapter 7
 - SDK 54.25: `exec/interrupts.h`, `exec/exectags.h`; autodocs `exec.doc` (`SuperState`, `UserState`, `Supervisor`, `SetTaskTrap`)
 - Kernel files of FE Update 2 (exec 54.30) and FE Update 3 (exec 54.57), stock and debug; addresses are those of the X5000 debug kernel 54.57 unless stated
@@ -630,21 +633,21 @@ Whether the wrong register pairs ever do harm on real hardware has not been test
 - [Crash Logs](../13_diagnostics/crash_logs.md) — from a trap type to the failing line
 
 [^oldnumbers]: Free choice of vectors: e5500 Core Reference Manual, section 4.8. Copying of the stubs: disassembly; the offsets were also read back on the emulated X5000 with exec 54.30.
-[^msr]: e5500 Core Reference Manual Rev. 4, section 2.7.1; EREF 2.0; for the 60x column the masks that the kernels use.
+[^msr]: e5500 Core Reference Manual Rev. 4, section 2.7.1, and section 6.1 for the three levels; EREF Rev. 1, section 4.6.1; for the 60x column the masks that the kernels use.
 [^modes]: The example program on four emulated machines. It printed supervisor values; the user mode values are the same with PR added. On the Sam460ex the main program had CE set and the new task had not; the reason was not looked for.
 [^designs]: Book E: EREF 2.0 and e5500 manual, sections 4.1, 4.8 and 4.9; `rfmci` of the 460EX: Linux `head_44x.S`. The first two columns from the kernels for these boards, exec 54.57, which use exactly these registers and return instructions.
 [^stubs]: Table of stubs in the debug kernels of 54.57. The Sam460 sets its IVORs at `0x01000458` (stock), with the same offsets as the X5000 up to IVOR15. High vectors: read in the Classic kernel, and seen on a running system with 53.70, where IP is set in every task and code stands at `0xFFF00700`.
-[^ivors]: Reset state: e5500 manual, section 4.8. IVPR and all offsets but the last were read back from the emulated X5000 with 54.30; IVOR41 is from the kernel code. The write to IVPR, present in 54.30 and absent in 53.89: scan of the instruction words of both kernel files, as described in the linked article. Save registers and returns: e5500 manual, sections 4.1.1 to 4.1.4 and 4.9.
+[^ivors]: Reset state: e5500 manual, section 4.8. IVPR and all offsets but the last were read back from the emulated X5000 with 54.30; IVOR41 is from the kernel code. The write to IVPR, present in 54.30 and absent in 53.89: scan of the instruction words of both kernel files, as described in the linked article. Save registers and returns: e5500 manual, sections 4.1.1 to 4.1.4 and table 4-2; IVOR41: section 4.9.19.
 [^path]: Disassembly of the X5000 debug kernel 54.57, stub at `0x01008034`. Store bit in the ESR: e5500 manual, table 2-7.
 [^levels]: Levels, registers and return instructions, in the picture and the table: e5500 Core Reference Manual Rev. 4, sections 4.1.1 to 4.1.4. The upper lane is a possible course that follows from the rule, not an observed one.
 [^wrongpair]: Disassembly of the debug kernels. X5000 54.57, FPU test at `0x010008AC` and `0x01007324`; Sam460 54.57, `0x01006A70` and `0x01006CD4`. What would go wrong is our conclusion. Linux: `cpu_specs_44x.h`, `head_44x.S` and `head_booke.h`, see References.
 [^reasons]: Disassembly, exec 54.57. The ESR masks agree with tables 4-16 and 2-7 of the e5500 manual.
 [^works]: Run on the emulated machines. For the last column the handler of an earlier trap had set FE0 and FE1 in the saved MSR, and the program had set `ZE`.
-[^emulated]: Disassembly, exec 54.57; the comparison for `sync` is also in the X5000 kernel 54.30 (0x01005DFC) and not in 53.89, and it tests the word masked with `0x7FE` against 1196. The AmigaOne and X1000 kernels contain no emulation of string instructions or `sync`. Missing string instructions: EREF 2.0, description of XER. The read from address 4 was run on the X5000, Pegasos II and Sam460ex with 54.30 and on Classic with 53.70, all emulated.
-[^spaces]: Order of the instructions: stubs of the X5000 kernels 53.89 (0x01000494 and 0x010004B8) and 54.30. TLB1: crash reports of the debug kernels 54.30 and 54.57 on the emulated X5000, which also give `Current kernel stack pointer: 0x022797A0` for 54.57. Miss handler: 53.89, 0x010013F8; 54.30, 0x0100404C. That the hardware clears IS and DS: EREF 2.0, chapter 7.
+[^emulated]: Disassembly, exec 54.57; the comparison for `sync` is also in the X5000 kernel 54.30 (0x01005DFC) and not in 53.89, and it tests the word masked with `0x7FE` against 1196. The AmigaOne and X1000 kernels contain no emulation of string instructions or `sync`. Missing string instructions: e5500 manual, section 3.1.1, whose list of categories lacks Move Assist, and EREF Rev. 1, description of XER. Forms of `sync`: e5500 manual, tables 3-35 and 4-16. The read from address 4 was run on the X5000, Pegasos II and Sam460ex with 54.30 and on Classic with 53.70, all emulated.
+[^spaces]: Order of the instructions: stubs of the X5000 kernels 53.89 (0x01000494 and 0x010004B8) and 54.30. TLB1: crash reports of the debug kernels 54.30 and 54.57 on the emulated X5000, which also give `Current kernel stack pointer: 0x022797A0` for 54.57. Miss handler: 53.89, 0x010013F8; 54.30, 0x0100404C. That the hardware clears IS and DS: e5500 manual, tables 4-11 and 4-25.
 [^silent]: Program vector: comparison of the instruction word in 53.89 (0x01003110) and 54.30 (0x01005DC4); 54.57 as described above. Alignment: handler of `kernel.debug` 53.89, see [PowerPC for AmigaOS 4](powerpc_for_os4.md#alignment). The other rows are described with their sources in the sections they link to.
 [^lazy]: The stub: X5000 54.57 debug, `0x01008000`. That the bit appears and stays was observed with the example program.
 [^door]: Disassembly of the X5000 debug kernel 54.57: routine at `0x010071D0`, comparison at `0x01008ABC` to `0x01008B0C`.
 [^userstate]: `exec.doc/SuperState` and `exec.doc/UserState`; the single stack since V50 is also in the first one.
-[^unknown]: Everything observed comes from emulated machines: X5000, Pegasos II, Sam460ex, Classic. The vectors of the AmigaOne, the X1000 and the Sam440 are read from their kernel files.
+[^unknown]: Targets of the interrupt controller: P5020 manual, sections 24.1.5 and 24.1.6.1; the level registers are 0 after reset. Everything observed comes from emulated machines: X5000, Pegasos II, Sam460ex, Classic. The vectors of the AmigaOne, the X1000 and the Sam440 are read from their kernel files.
 [^compexc]: 3.x: `exec.doc` of the [NDK 3.2](https://aminet.net/dev/misc/NDK3.2.lha), [Task Traps](http://amigadev.elowar.com/read/ADCD_2.1/Libraries_Manual_guide/node02C6.html), [mmu.library](https://aminet.net/util/libs/MMULib.readme) for the missing support of the MMU; vectors and `TRAP`: [M68000 Family Programmer's Reference Manual](https://bitsavers.org/components/motorola/68000/68000/M68000PM_AD_Rev_1_Programmers_Reference_Manual_1992.pdf). Linux: [`syscall64-abi.rst`](https://github.com/torvalds/linux/blob/master/Documentation/arch/powerpc/syscall64-abi.rst), [init_module(2)](https://man7.org/linux/man-pages/man2/init_module.2.html), [signal(7)](https://man7.org/linux/man-pages/man7/signal.7.html), [`mm/concepts.rst`](https://github.com/torvalds/linux/blob/master/Documentation/admin-guide/mm/concepts.rst).

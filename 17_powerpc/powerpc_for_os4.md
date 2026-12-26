@@ -116,7 +116,7 @@ The emulated X5000 answers like this:
 | `GCIT_TimeBaseSpeed` | `uint64` | 25,000,000 | platform clock / 32 |
 | `GCIT_L1CacheSize` | `uint32` | 32,768 | data cache; the instruction cache has the same size |
 | `GCIT_L2CacheSize` | `uint32` | 524,288 | per core |
-| `GCIT_L3CacheSize` | `uint32` | 0 | the P5020 has a 2 MiB platform cache |
+| `GCIT_L3CacheSize` | `uint32` | 0 | the P5020 has 2 MiB of platform cache |
 | `GCIT_CacheLineSize` | `uint32` | 64 | |
 | `GCIT_VectorUnit` | `uint32` | 0 | `VECTORTYPE_NONE` |
 | `GCIT_Extensions` | `CONST_STRPTR` | empty string | |
@@ -125,7 +125,7 @@ The emulated X5000 answers like this:
 
 The last row shows why you should **initialize every variable**: a tag that the kernel does not know is skipped without an error. For a version, use the string and not the number, since the two disagree on this system. Do not compare model strings either. Their style differs from machine to machine: `Motorola MPC 7447/7457 Apollo` on the Pegasos II, `AMCC PPC460EX` on the Sam460ex, `604e` on Classic.
 
-And a zero is an answer about the kernel, not about the chip. The P5020 does have a level 3 cache, a 2 MiB CoreNet platform cache, and the boot log shows the kernel reading its control register. The kernel still reports 0, at least on the emulator, where this register is a plain value; what a real board reports was not measured.[^answers]
+And a zero is an answer about the kernel, not about the chip. The P5020 does have a level 3 cache, two CoreNet platform caches of 1 MiB each, and the boot log shows the kernel reading the control register of the first. The kernel still reports 0, at least on the emulator, where this register reads 0, which means "cache disabled"; what a real board reports was not measured.[^answers]
 
 The machine has its own query, `IExpansion->GetMachineInfo()`. Its answers for the X5000 are in [Programming the AmigaOne X5000](../14_driver_development/machine_x5000.md#telling-the-models-apart). Do not derive CPU features from the machine type.
 
@@ -457,7 +457,7 @@ For a Linux programmer three things are different in daily work:
 
 - SDK 54.25: `exec/exectags.h`, `exec/interrupts.h`, `exec/execbase.h`; autodoc `exec.doc` (`GetCPUInfo`, `CacheClearE`, `CacheClearU`, `CacheControl`, `CachePreDMA`)
 - QEMU, [`target/ppc/cpu_init.c`](https://gitlab.com/qemu-project/qemu/-/blob/master/target/ppc/cpu_init.c): cache line sizes per CPU model
-- Freescale, *e5500 Core Reference Manual*, Rev. 4; *P5020 QorIQ Integrated Processor* data sheet ([nxp.com](https://www.nxp.com/))
+- Freescale, *e5500 Core Reference Manual*, Rev. 4; *QorIQ P5020 Reference Manual*, Rev. 5 ([nxp.com](https://www.nxp.com/))
 - x5000-emu, `docs/debugging-boot.md` §10.8, `docs/x5000-peripherals.md` §12
 - [Intuition Base: A1222 Plus](https://intuitionbase.com/articles/a1222-plus-amiga-one-plus), comparison of the FPU emulators
 - [Kea Sigma Delta: Optimizing Code for the e500 SPE](https://keasigmadelta.com/?p=8295), ABI and compiler versions
@@ -472,8 +472,8 @@ For a Linux programmer three things are different in daily work:
 [^lost]: Emulated X5000, exec 53.89; the test is described under [64-Bit Cores in a 32-Bit System](#64-bit-cores-in-a-32-bit-system). The numbers for 54.30 below come from the same machine.
 [^attn]: `exec.doc/GetCPUInfo` and `exec/execbase.h`. The number of CPUs and the use of `mftb` were tried on the emulated X5000.
 [^families]: Families and models from `exec/exectags.h` and `exec.doc/GetCPUInfo`. For the machines, the FPU of the 440EP and 460EX, and the A1222, the published sources are in [Hardware Platforms](../00_overview/hardware_platforms.md).
-[^answers]: Emulated X5000 with exec 53.89, Pegasos II and Sam460ex with 54.30, Classic with 53.70. The platform cache is in the data sheet of the P5020; the log line is `cpccsr0 = 0x00000000`.
-[^fpu]: Missing instructions: *e5500 Core Reference Manual*, Table 3-1. In a test with kernel 53.89, `fsqrt`, `fre`, `frsqrtes`, `frim` and `fcpsgn` all reached the trap handler of the task. The four emulated instructions were read in `kernel.debug` 53.89, 0x01003110 to 0x01003154; the case of `usbsys.device` is in x5000-emu, `docs/debugging-boot.md` §10.8.
+[^answers]: Emulated X5000 with exec 53.89, Pegasos II and Sam460ex with 54.30, Classic with 53.70. The log line is `cpccsr0 = 0x00000000`. From the P5020 manual: the platform caches (section 8.1) and the enable bit of this register (section 8.2.1), the core revision 1.2 (table 7-1), and the platform clock divided by 32 as the source of the time base after a reset (section 28.3.16).
+[^fpu]: Missing instructions: *e5500 Core Reference Manual*, Table 3-1; the string instructions belong to a category that its section 3.1.1 does not list as supported. In a test with kernel 53.89, `fsqrt`, `fre`, `frsqrtes`, `frim` and `fcpsgn` all reached the trap handler of the task. The four emulated instructions were read in `kernel.debug` 53.89, 0x01003110 to 0x01003154; the case of `usbsys.device` is in x5000-emu, `docs/debugging-boot.md` §10.8.
 [^spe]: Speeds: [Intuition Base](https://intuitionbase.com/articles/a1222-plus-amiga-one-plus). ABI and compiler versions: [Kea Sigma Delta](https://keasigmadelta.com/?p=8295). The rejected option was tried.
 [^altivec]: `exec.doc/GetCPUInfo` and `exec/exectags.h`; Pegasos II with exec 54.30.
 [^context]: Behavior of the 32-bit mode: *e5500 Core Reference Manual*, §2.7.1 and §3.2. Exception code: `kernel.debug` 53.89, 0x01003184 and following. The compiler table below comes from the assembler output of GCC 11.5.0.

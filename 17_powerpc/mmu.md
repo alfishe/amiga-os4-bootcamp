@@ -309,13 +309,13 @@ The X5000 divides the work. A small table, TLB1, holds large blocks that are map
 | Filled | on demand, by the miss handler | once at start |
 | Survives an invalidation | no | yes, with the IPROT bit |
 
-In front of them the core keeps two small first-level TLBs for each of instructions and data, with 64 entries for 4 KiB pages and 8 for other sizes. The hardware fills them from the two big ones, and software does not see them.
+In front of them the core keeps two small first-level TLBs for each of instructions and data, with 64 entries for the pages of TLB0 and 8 for entries of TLB1, whatever their size. The hardware fills them from the two big ones, and software does not see them.
 
 ```mermaid
 flowchart TD
     K["Kernel at start"] -->|"writes once"| T1
     subgraph CORE["e5500 core"]
-        L1["First-level TLBs for instructions and for data:<br/>64 entries for 4 KiB pages, 8 for other sizes"]
+        L1["First-level TLBs for instructions and for data:<br/>64 entries for pages of TLB0, 8 for entries of TLB1"]
         T1["TLB1: 64 entries,<br/>4 KiB to 4 GiB"]
         T0["TLB0: 512 entries, 4 ways,<br/>4 KiB pages"]
         L1 -->|"miss: hardware asks"| T1
@@ -408,12 +408,12 @@ What the handler leaves to the hardware, register by register:[^masdefaults]
 |---|---|---|
 | MAS0 | TLB0, and the way to replace next | – |
 | MAS1 | valid, 4 KiB, the address space of the access (1 for all tasks and for exec), and as process ID the content of the process ID register | – |
-| MAS2 | the page of the address | the bits W, I, M, G from word 1 |
+| MAS2 | the page of the address, and W, I, M, G from the defaults in MAS4, here 0 | the bits W, I, M, G from word 1 |
 | MAS3 | zeros | word 0: physical page and rights |
-| MAS7 | – | physical address bits 35 to 32 |
-| MAS6 | address space and process ID for a later search | only before `tlbivax`: 1, which means space 1 and process ID 0 |
+| MAS7 | zeros | physical address bits 35 to 32 |
+| MAS6 | address space and process ID for a later search | only before `tlbivax`: 1, which means space 1 and process ID 0; the e5500 ignores both there |
 
-The kernel never writes the process ID register, so it runs with the value that it finds at start, and its own invalidations assume 0. The handler for instruction misses at vector 0x1800 is the same code with one difference: it takes the address from SRR0 instead of DEAR. Both handlers stay in address space 0 from the first to the last instruction and keep the registers they need in SPRGs, not in memory. All special registers of the MMU code are listed in [Special Registers and Privileged Instructions of the X5000 Kernels](kernel_register_use.md#registers-of-the-mmu-at-run-time).
+The kernel never writes the process ID register, so it runs with the value that it finds at start. That does no harm: on the e5500 `tlbivax` compares neither the process ID nor the address space, only the page. The handler for instruction misses at vector 0x1800 is the same code with one difference: it takes the address from SRR0 instead of DEAR. Both handlers stay in address space 0 from the first to the last instruction and keep the registers they need in SPRGs, not in memory. All special registers of the MMU code are listed in [Special Registers and Privileged Instructions of the X5000 Kernels](kernel_register_use.md#registers-of-the-mmu-at-run-time).
 
 ### Changing a Mapping
 
@@ -430,7 +430,7 @@ Mapping, changing attributes and unmapping are three short functions: write the 
         isync
 ```
 
-`tlbivax` is a broadcast. It reaches the TLBs of all cores in the coherence domain, so this part would work with a second core.[^tlbivax]
+`tlbivax` is a broadcast. It reaches the TLBs of all cores in the coherence domain. For a second core that alone would not be enough: the manual allows only one `tlbsync` at a time in the whole system, because a second one can hang the processors, and asks for a lock around the sequence. This function only disables interrupts.[^tlbivax]
 
 ---
 
@@ -536,8 +536,8 @@ For the hash table of the A1 we have no size. On the emulated Pegasos II with 1 
 
 ## References
 
-- EREF 2.0, §5 (`tlbivax`, `tlbwe`), §6.4, §6.5
-- e5500 Core Reference Manual Rev. 4, §2.16.6, §6.1–6.4
+- EREF 2.0, §6.5; *EREF: A Programmer's Reference Manual for Freescale Power Architecture Processors*, Rev. 1, §7.4.1, §7.5
+- e5500 Core Reference Manual Rev. 4, §2.16, §6.1–6.7
 - SDK 54.25: `exec/memory.h`, `exec/exectags.h`, `interfaces/exec.h`; `exec.doc/MMU`
 - Stock and debug kernels of exec 54.57 and 54.30 for A1, Pegasos II, Classic, Sam440, Sam460, X1000, X5000
 - x5000-emu, `docs/os4-boot-chain.md` §2.2 and `docs/os4-internals.md` §2.2
@@ -565,15 +565,15 @@ For the hash table of the A1 we have no size. On the emulated Pegasos II with 1 
 [^noexec]: Disassembly: A1 54.57 debug, 0x0100F1EC; Classic 54.57, 0x010128CC; X1000 54.57, 0x0100CCC0–0x0100CDEC.
 [^setattrs]: The Sam460 kernel has the same comparison at 0x01009BC4 (54.57 debug). Tried on the emulated X5000, Pegasos II and Sam460ex with exec 54.30 and on Classic with 53.70.
 [^sam]: Disassembly of the Sam460 kernel 54.57, handler at 0x01004168–0x010042FC, counter and fixed entries at 0x01007BEC. The kernels initialize and list the TLB entries 0 to 63.
-[^twotlbs]: e5500 Core Reference Manual Rev. 4, §6.1, §6.2.3, §6.3.2; use by ExecSG from the disassembly. No large pages: `exec/exectags.h` in SDK 54.25.
-[^tlb1]: Function at 0x01003D04, 54.57. A dump of the emulated TLB under an earlier kernel shows the same entries, apart from the rights for the page table: x5000-emu, `docs/os4-boot-chain.md` §2.2. The two address spaces: EREF 2.0, §6.5.
-[^tlb1dump]: Crash report of the debug kernel 54.57 (FE Update 3) on the emulated X5000; the comparison from a report of the debug kernel 54.30. The loop that drops the firmware's entries: 53.89, 0x01001348. Size field: e5500 Core Reference Manual Rev. 4, section 2.16.
-[^masdefaults]: Hardware column: e5500 Core Reference Manual Rev. 4, section 6.7.1, table 6-6. Handler column and MAS6: X5000 kernels 53.89 (0x010013A8 to 0x01001548) and 54.30 (0x01003FB8 to 0x01004180), instruction handler included. The same crash reports print `mas4 = 0x00000100` and `mas6 = 0x00000001`. No instruction in 53.89 and 54.30 reads or writes SPR 48, the process ID register.
+[^twotlbs]: e5500 Core Reference Manual Rev. 4, §2.16.5, §6.1.1, §6.2.3, §6.3.1 to §6.3.3; use by ExecSG from the disassembly. No large pages: `exec/exectags.h` in SDK 54.25.
+[^tlb1]: Function at 0x01003D04, 54.57. A dump of the emulated TLB under an earlier kernel shows the same entries, apart from the rights for the page table: x5000-emu, `docs/os4-boot-chain.md` §2.2. The two address spaces: EREF Rev. 1, §7.5.2.1.
+[^tlb1dump]: Crash report of the debug kernel 54.57 (FE Update 3) on the emulated X5000; the comparison from a report of the debug kernel 54.30. The loop that drops the firmware's entries: 53.89, 0x01001348. Size field and order of the rights: e5500 Core Reference Manual Rev. 4, tables 2-32 and 2-34.
+[^masdefaults]: Hardware column: e5500 Core Reference Manual Rev. 4, section 6.7.1, table 6-6. Handler column and MAS6: X5000 kernels 53.89 (0x010013A8 to 0x01001548) and 54.30 (0x01003FB8 to 0x01004180), instruction handler included. The same crash reports print `mas4 = 0x00000100` and `mas6 = 0x00000001`. No instruction in 53.89 and 54.30 reads or writes SPR 48, the process ID register. What `tlbivax` compares: e5500 manual, section 6.4.5; the architecture allows a stricter comparison, so this holds for the e5500 only.
 [^pteaccess]: The rights are the constant 5 in 53.89 (0x01009F68) and 54.30 (0x01003AA8), and 7 in 54.57 (0x01003D84). Reading tried on the X5000, Pegasos II and Sam460ex with 54.30 and on Classic with 53.70, 53.89 and 54.57; storing on Pegasos II and Sam460ex with 54.30 and on Classic with 53.70. All emulated.
 [^miss]: Disassembly of the X5000 kernel 54.57; MAS4 is set at 0x01008228. The work of the hardware: e5500 Core Reference Manual Rev. 4, §6.3.2.2.
-[^tlbivax]: The three functions: X5000 54.57, 0x01008270, 0x01008374 and 0x0100833C. The broadcast: EREF 2.0, §5.
+[^tlbivax]: The three functions: X5000 54.57, 0x01008270, 0x01008374 and 0x0100833C. The broadcast and the rule for `tlbsync`: e5500 Core Reference Manual Rev. 4, §6.4.5 and §6.4.6.
 [^walk]: Disassembly: the diagram from the X5000 kernel 54.57 down to vector 0x300; the part below is described in [Virtual Memory](../03_exec/virtual_memory_pager.md) and [Exceptions and Privilege](exceptions_and_privilege.md). The table from the 54.57 kernels; hardware search on the 74xx: MPC7451 fact sheet.
-[^attrs]: `exec/memory.h`, and the conversion functions of the A1 (0x0100FC70, debug) and X5000 (0x01008278) kernels 54.57. W with I: EREF 2.0, §6.4.
+[^attrs]: `exec/memory.h`, and the conversion functions of the A1 (0x0100FC70, debug) and X5000 (0x01008278) kernels 54.57. W with I: EREF Rev. 1, §7.4.1.
 [^example]: exec 54.30. Also run on the emulated Pegasos II and Sam460ex with 54.30 and on Classic with 53.70.
 [^sdr1]: Read under exec 54.30.
 [^compmmu]: 3.x: [mmu.library](https://aminet.net/util/libs/MMULib.readme), whose text also names Enforcer and says that the system itself does not support the MMU. Linux: [`mm/concepts.rst`](https://github.com/torvalds/linux/blob/master/Documentation/admin-guide/mm/concepts.rst), [`hugetlbpage.rst`](https://github.com/torvalds/linux/blob/master/Documentation/admin-guide/mm/hugetlbpage.rst), [proc_pid_maps(5)](https://man7.org/linux/man-pages/man5/proc_pid_maps.5.html), [mprotect(2)](https://man7.org/linux/man-pages/man2/mprotect.2.html). Windows: [address space](https://learn.microsoft.com/en-us/windows/win32/memory/virtual-address-space), [working set](https://learn.microsoft.com/en-us/windows/win32/memory/working-set), [large pages](https://learn.microsoft.com/en-us/windows/win32/memory/large-page-support), [`VirtualQuery()`](https://learn.microsoft.com/en-us/windows/win32/api/memoryapi/nf-memoryapi-virtualquery), [`VirtualProtect()`](https://learn.microsoft.com/en-us/windows/win32/api/memoryapi/nf-memoryapi-virtualprotect). x86: [Intel SDM](https://cdrdv2-public.intel.com/825743/325462-sdm-vol-1-2abcd-3abcd-4.pdf), volume 3, section 4.8.

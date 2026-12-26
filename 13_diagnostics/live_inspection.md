@@ -97,7 +97,7 @@ One dump says little. Take five, one second apart. If NIP is always in the same 
 
 ### "Cannot access memory": The TLB Limit
 
-`x` uses the translation that the emulated processor has at this moment, and the e5500 keeps only some hundred pages. A valid address can therefore be unreadable:
+`x` uses the translation that the emulated processor has at this moment, and the e5500 keeps only 512 pages of 4 KiB, besides 64 entries for larger areas.[^tlbsize] A valid address can therefore be unreadable:
 
 ```text
 (qemu) x /4wx 0x60857000
@@ -574,6 +574,7 @@ The same as a list, with the commands:
 - [Debugging Programs](../12_toolchain/debugging_programs.md)
 
 [^walk]: Numbers from the emulated X5000 with exec 53.89; the meaning of the bits comes from the TLB miss handler of the kernel, see [The Page Table](../03_exec/virtual_memory_pager.md#the-page-table).
+[^tlbsize]: e5500 Core Reference Manual, Rev. 4, section 6.3.2.
 [^hops]: Offsets from `exec/execbase.h` and `exec/tasks.h` of the SDK, as `os4probe.py` uses them; the addresses are those of the outputs on this page, exec 53.89 on the emulated X5000.
 [^gdb]: GDB 18.1 as built by Homebrew, on the emulated X5000. A conditional breakpoint in a script failed on a guest with two processor cores in an earlier test (x5000-emu, `docs/debugging-boot.md` §8.1); here it worked with two cores.
 [^semwait]: Structures and offsets: `exec/semaphores.h` and `exec/nodes.h` of the SDK 54.25. That the request lies on the stack of the waiter and is queued at offset 16: disassembly of `ObtainSemaphore()` in exec 53.89, and x5000-emu, `docs/os4-internals.md` §5.2 and §7.3, which describes the tool whose output the two example lines are (emulated X5000, exec 53.89). The use of `SIGF_SINGLE` by mutexes: [Synchronization](../03_exec/synchronization.md). Bit 0 of `sr_Waiter` for shared requests is what exec of AmigaOS 3.x (V40) does; it is stated here from our knowledge of that system and was not looked up in exec 53.89.

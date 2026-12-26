@@ -39,7 +39,7 @@ flowchart TD
     R -->|"1: MorphOS,<br/>2: Linux"| L["other systems"]
 ```
 
-1. **Pre-boot loader (PBL).** This part of the processor reads a fixed place on the card. It applies the reset configuration word (clock ratios, serial lanes) and a list of register writes. No DDR memory works yet, so the writes turn 1 MiB of the platform cache into static RAM, and U-Boot is copied there.
+1. **Pre-boot loader (PBL).** This part of the processor reads a fixed place on the card. It applies the reset configuration word (clock ratios, serial lanes) and a list of register writes. No DDR memory works yet, so the writes turn 1 MiB of the platform cache into static RAM, and U-Boot is copied there. If the card gives no valid data, because it is missing, empty or damaged, the chip stops its reset here and waits for the next one: no processor core has run, and there is no U-Boot line on the serial port.[^pbl]
 2. **U-Boot, part 1.** This step has two halves. First U-Boot reads the memory modules' descriptions over I²C, trains the DDR controller and moves itself to the top of RAM. Then it sets the local access windows (the address ranges of the chip's buses) and the fixed entries of the MMU, enumerates PCI Express and assigns the addresses of all cards. Between the two halves it reads the environment from the card, so the decision about its checksum falls before the first PCI Express card is seen. With the built-in defaults the same set-up follows, but no `preboot` and therefore no menu. What this step leaves in the MMU is listed in [The Map at Boot](../01_hardware/x5000/address_map.md#the-map-at-boot-what-u-boot-hands-over), what it leaves in the devices in [What the Firmware Leaves Behind](../14_driver_development/machine_x5000.md#what-the-firmware-leaves-behind).
 3. **U-Boot, part 2.** The main loop runs the variable `preboot`. On the dumped card its value is `run loadbmps;bmp d 0x20000000;ami`. U-Boot accepts unique command prefixes, so `ami` means `amigabootmenu`. At its first call the menu starts USB, the USB keyboard and the SATA ports, and then plays the animation.
 4. **Menu.** Without a key press, the menu runs its default entry after the animation. If you select another system, the menu writes the number back to the card, so **choosing Linux once makes Linux the default**.
@@ -70,7 +70,7 @@ Two lines mark a failed start. `No bootable devices found. Press any key to retu
 
 ## Firmware Variables
 
-The environment is a list of `name=value` strings, read by U-Boot, amigaboot and AmigaOS alike.[^variables]
+The environment is a list of `name=value` strings, read by U-Boot, amigaboot and AmigaOS alike.[^variables] The board manual of 2014 describes an older set for the start of AmigaOS, with `aosautoboot` and `bootmenu_0` to `bootmenu_4`; the card of 2016 has none of these.
 
 | Variable | Read by | Meaning |
 |---|---|---|
@@ -329,7 +329,7 @@ The last picture of the animation stays on the screen, and somebody presses rese
 
 ### 4. The Talkative Serial Device
 
-On the dumped card, `stdin` contains `serial`. Every character that arrives there counts as a key press: it stops the countdown or selects a menu entry. A program that sends characters during the boot can therefore stop an unattended boot. If you use the port for output only, set `stdin` to `usbkbd`.[^update]
+On the dumped card, `stdin` contains `serial`. Every character that arrives there counts as a key press: it stops the countdown or selects a menu entry. A program that sends characters during the boot can therefore stop an unattended boot. If you use the port for output only, set `stdin` to `usbkbd`.[^update] The board manual lists `stdin` with both devices among the settings that should not be changed, so note the old value: without a working USB keyboard the serial port is the only way back to the menu.[^stdin]
 
 ---
 
@@ -363,7 +363,7 @@ If you know U-Boot from Linux boards or the Early Startup menu from 3.x, note th
 
 ## Internals: Layout of the Boot Card
 
-The card has no partition table and no file system. The P5020 has no classic boot ROM with a monitor. Its pre-boot loader (PBL) reads a fixed place on a memory card, and the place is wired into the chip: byte 0x1000.
+The card has no partition table and no file system. The P5020 has no classic boot ROM with a monitor. Its pre-boot loader (PBL) can read from several kinds of memory. Pins of the board select the memory card, and the place on the card is wired into the chip: byte 0x1000.[^pbl]
 
 <img src="assets/boot_card_layout.svg" width="980" alt="The boot card from byte 0 to 0x02000000 and beyond, not to scale: empty start, reset configuration word with U-Boot at 0x1000, environment at 0x89200, network microcode at 0x8D400, menu pictures at 0xA0000, amigaboot at 0x800000, MorphOS loader at 0x900000, animation at 0x02000000; a bracket marks the 84.5 MiB that a firmware update overwrites, which includes the environment">
 
@@ -451,6 +451,7 @@ The paths of these machines are compared in [Boot by Machine](boot_by_machine.md
 - x5000-emu, `docs/os4-boot-chain.md` §3, §4, §5.4, §5.5 (firmware, contract, boot information)
 - SDK autodocs: `nonvolatile.doc` (`GetUBootVar`, `SetUBootVar`, `FreeUBootVar`)
 - AmigaOS 4.1 FE documentation: `bootmenu.doc` 53.10, `NVSetVar.doc`
+- NXP, *QorIQ P5020 Reference Manual*, P5020RM, Rev. 5, chapters 4 and 5; A-EON Technology, *Cyrus Plus Motherboard Technical Reference Manual* 1.1.1, section 9
 - [Debug Kernel, wiki.amigaos.net](https://wiki.amigaos.net/wiki/Debug_Kernel)
 - [AmigaOne X5000 Update U-Boot, wiki.amiga.org, archived copy](https://web.archive.org/web/20230603182633/http://wiki.amiga.org/index.php/AmigaOne_X5000_Update_Uboot)
 
@@ -462,7 +463,9 @@ The paths of these machines are compared in [Boot by Machine](boot_by_machine.md
 - [The DOS Boot](dos_boot.md)
 
 [^card]: Unless another source is named, the statements about the card, U-Boot and its menu come from the dump of one card of 2016 and its disassembly (x5000-emu, `docs/x5000-boot-sd.md`). The emulated system skips the firmware.
-[^cardpic]: Offsets from the dump of one card of 2016 (x5000-emu, `docs/x5000-boot-sd.md`). The end of the update range is 0x2A400 blocks of 512 bytes, which is byte 0x05480000 or 84.5 MiB; the block count is from the update instructions cited below.
+[^cardpic]: Offsets from the dump of one card of 2016 (x5000-emu, `docs/x5000-boot-sd.md`). The end of the update range is 0x2A400 blocks of 512 bytes, which is byte 0x05480000 or 84.5 MiB; the block count is from the update instructions cited below. The board manual of July 2014, table 15, gives the same start blocks for the first three areas: 8 for the image of the pre-boot loader, 1097 for the environment (16 blocks), 1130 for the network microcode (128 blocks).
+[^pbl]: P5020 manual, sections 4.6.1 (steps 10 to 18 of the reset), 4.6.3.1 (choice of the source), 5.4.4, 5.4.5 (errors) and table 5-6 (start address 0x1000 on a memory card). Not tried on a board.
+[^stdin]: *Cyrus Plus Motherboard Technical Reference Manual* 1.1.1, table 16 (`serial,usbkbd`); the older variables are in its table 17. The consequence for the way back is our conclusion.
 [^update]: [AmigaOne X5000 Update U-Boot](https://web.archive.org/web/20230603182633/http://wiki.amiga.org/index.php/AmigaOne_X5000_Update_Uboot). That the image covers the variables follows from the block range and the layout of the dumped card.
 [^variables]: Meanings read in the disassembly of U-Boot and amigaboot 53.21; `bootmenu_waitticks` from `bootmenu.doc`.
 [^options]: `serial` and its effect from the disassembly, the other two from the [Debug Kernel](https://wiki.amigaos.net/wiki/Debug_Kernel) page.

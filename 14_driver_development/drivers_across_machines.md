@@ -62,7 +62,7 @@ What follows for a driver:
 
 | Machine | Address from `GetDMAList()`, written into the card as it is | Does the hardware keep DMA and caches consistent? | Cache line |
 |---|---|---|---|
-| X5000 | yes: the firmware makes bus and physical addresses equal | depends on the device; for PCI Express not known. The kernel flushes in any case | 64 |
+| X5000 | yes: the firmware makes bus and physical addresses equal | depends on the device; for PCI Express on two fields of the inbound window, which are off after a reset and switched on by the U-Boot source for this chip. The kernel flushes in any case | 64 |
 | X1000 | not known | yes, by the maker of the chip; the kernel leaves out one flush accordingly | 64 |
 | Sam460ex | not established | no: Linux treats the whole processor family as not coherent | 32 |
 | Pegasos II | not established | no source; the kernel treats it like the AmigaOne with the Articia S bridge | 32 |

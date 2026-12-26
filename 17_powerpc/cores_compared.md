@@ -69,24 +69,27 @@ The row of the e5500, the core of the X5000, as a picture:
 flowchart TB
     BT["Branch target buffer: 512 entries with history.<br/>After a wrong prediction: 5 cycles until<br/>the next instruction executes"] -.-> F1
     F1["Fetch 1"] --> F2["Fetch 2:<br/>up to 4 instructions per cycle"]
-    F2 --> D["Dispatch:<br/>in program order"]
+    F2 --> D["Dispatch: in program order,<br/>up to 2 per cycle"]
     D --> Q["Issue queue of 4 for<br/>integer instructions and loads:<br/>the 2 lowest entries may<br/>leave out of order"]
     D --> FQ["Floating-point<br/>instructions"]
     subgraph EX["Execute"]
         SU["2 simple integer units"]
         CU["1 complex integer unit"]
+        LS["1 load/store unit,<br/>3 stages, fully pipelined"]
         FP["1 FPU, fully pipelined"]
     end
     Q --> SU
     Q --> CU
+    Q --> LS
     FQ --> FP
     SU --> C["Complete:<br/>up to 2 per cycle,<br/>14 instructions in flight"]
     CU --> C
+    LS --> C
     FP --> C
     C --> W["Write-back"]
 ```
 
-*Four instructions enter per cycle and two leave. The narrow places are the single complex unit, the single FPU and the completion of two per cycle.*
+*Four instructions are fetched per cycle, but only two are dispatched and two completed. The other narrow places are the units that exist once: complex integer, load/store and FPU. The branch unit is not drawn.*
 
 | Core | Instructions per cycle | Stages, short integer instruction | Order of execution | Integer units | FPU | Vector unit | Instructions in flight (completion queue) |
 |---|---|---|---|---|---|---|---|
@@ -97,7 +100,7 @@ flowchart TB
 | 440EP, 460EX | 2 | 7 | out of order: the second of two waiting instructions may be issued first | 2 (one simple, one complex) | 1, 5 stages | – | ? |
 | PA6T | 4 fetched, 3 issued | 16 numbered in the diagram, load to use | out of order | 2 | 1 | AltiVec (VMX), 2 pipes | 64-entry scheduler |
 | e500v2 | 2 | 7 | out of order | 2 simple, 1 complex | none; floating point in the complex unit | SPE, 2 × 32 bits in one register | 14 |
-| e5500 | 4 fetched, 2 completed | fetch 1, fetch 2, dispatch, issue, execute, complete, write-back | out of order | 2 simple, 1 complex | 1, fully pipelined | – | 14 |
+| e5500 | 4 fetched, 2 dispatched, 2 completed | fetch 1, fetch 2, dispatch, issue, execute, complete, write-back | out of order | 2 simple, 1 complex | 1, fully pipelined | – | 14 |
 
 ### Branches
 
@@ -150,7 +153,7 @@ The e500v2 does its floating point in general registers, with the instructions o
 On the e5500, three entries hide a condition:[^e5500]
 
 - **Integer divide** depends on the operands: 4 cycles if one is 0 or the dividend is smaller than the divisor, otherwise 5 + (n + 1) / 3 for n expected result bits. A 64-bit divide takes up to 26 cycles, but a program on OS 4 cannot use the upper halves of the registers.
-- **Floating divide** takes 7 cycles for easy dividends and 35 (`double`) or 20 (`float`) for the others.
+- **Floating divide** takes 7 cycles if the dividend or the divisor is 0, infinite or a NaN, and 35 (`double`) or 20 (`float`) for all ordinary numbers.
 - **`slw`** with the amount in a register takes 2 cycles and blocks the unit for 2, while `rlwinm` and `srawi` with a constant take 1.
 
 Some special instructions of the same core: `mfcr` 5, `mfspr` of LR or CTR 1, `mftb` 4, `lwarx` 3 cycles; `sync` depends on the bus.
@@ -191,7 +194,7 @@ The line size is a matter of correctness: a loop with `dcbz` or `dcbf` that assu
 | 460EX | 32 KB, 32 KB | 64-way | 32 bytes | 256 KB, 4-way, between the core and the processor bus; also usable as plain memory | ? | – |
 | PA6T-1682M | 64 KB, 64 KB | 2-way (instruction) | 64 bytes | 2 MB, shared by both cores | 24 cycles, load to use | – |
 | e500v2 (P1022) | 32 KB, 32 KB | 8-way | 32 bytes | 256 KB | ? | – |
-| e5500 (P5020, P5040) | 32 KB, 32 KB | 8-way | **64 bytes** | 512 KB per core, 8-way | 11 cycles after the L1 access | 2 MB platform cache, shared |
+| e5500 (P5020, P5040) | 32 KB, 32 KB | 8-way | **64 bytes** | 512 KB per core, 8-way | 11 cycles after the L1 access | 2 MB platform cache, shared; in the P5020 two of 1 MB, 32-way |
 
 The L2 of the e5500 is a victim cache for data. A line gets there when it leaves the L1 data cache; it is not copied there when it is loaded. Data therefore fills L1 and L2 one after the other, about 544 KB in all.
 
@@ -253,7 +256,7 @@ The tables describe chips, not single machines. Whether an AmigaOne CPU module h
 - Freescale, AN2203, *MPC7450 RISC Microprocessor Family Software Optimization Guide*, Rev. 2: compares 750, 7400 and 7450
 - IBM, *The PowerPC 440 Core*, 1999 ([bitsavers mirror](https://bitsavers.mirrorservice.org/components/amcc/PPC440/The_PowerPC_440_Core_199909.pdf)); AMCC, data sheets *440EP*, Rev. 1.26, and *460EX*, Rev. 1.19
 - P.A. Semi, *Low-Power, High-Performance Architecture of the PWRficient Processor Family*, Hot Chips 18, 2006 ([slides](https://old.hotchips.org/wp-content/uploads/hc_archives/hc18/2_Mon/HC18.S2/HC18.S2T1.pdf))
-- Freescale, *PowerPC e500 Core Family Reference Manual*, Rev. 1, 2005; *e5500 Core Reference Manual*, Rev. 4; *P5020 QorIQ Integrated Processor* data sheet; *EREF 2.0*, Rev. 0
+- Freescale, *PowerPC e500 Core Family Reference Manual*, Rev. 1, 2005; *e5500 Core Reference Manual*, Rev. 4; *QorIQ P5020 Reference Manual*, Rev. 5; *EREF 2.0*, Rev. 0
 - NXP product pages: [P1022](https://nxp.com/products/P1022), [P5040](https://nxp.com/products/P5040)
 - Wikipedia: [PowerPC 7xx](https://en.wikipedia.org/wiki/PowerPC_7xx)
 
@@ -276,6 +279,6 @@ The tables describe chips, not single machines. Whether an AmigaOne CPU module h
 [^an2203]: AN2203, tables 2 and 42 against table 47. IBM's 750GX manual gives 1-1-1 for `fmadds`, one cycle in each of three stages.
 [^e5500]: e5500 manual, tables 10-1, 10-2 and 10-4; the formula for the divide is in table 10-1.
 [^time]: Clocks from [Hardware Platforms](../00_overview/hardware_platforms.md). For the PA6T the calculation assumes that its FPU and its AltiVec float pipe start one operation per cycle, which the slides suggest and do not state.
-[^caches]: 603e, section 1.1.1; 604e, section 1.1; 750GX, section 1.2; L2 of 750CXe and 750FX: Wikipedia, PowerPC 7xx; MPC7450 manual Rev. 3.1, sections 1.1 and 1.2; 440: *The PowerPC 440 Core*, table 3, for the associativity, and the data sheets; PA6T: Hot Chips 18, slides 10, 15 and 18, and for the line size the step of the cache loops in the X1000 kernel (0x0100DAA0); P1022 and P5040: product pages; e5500 manual, section 5.1 and table 1-2, and the P5020 data sheet.
+[^caches]: 603e, section 1.1.1; 604e, section 1.1; 750GX, section 1.2; L2 of 750CXe and 750FX: Wikipedia, PowerPC 7xx; MPC7450 manual Rev. 3.1, sections 1.1 and 1.2; 440: *The PowerPC 440 Core*, table 3, for the associativity, and the data sheets; PA6T: Hot Chips 18, slides 10, 15 and 18, and for the line size the step of the cache loops in the X1000 kernel (0x0100DAA0); P1022 and P5040: product pages; e5500 manual, section 5.1 and table 1-2, and the P5020 manual, sections 1.7.1 and 8.1.2.
 [^mmu]: Feature lists in the manuals named above; e500 manual, section 1.1 and chapter 12; e5500 manual, chapter 6; PA6T, slide 19. The kernels contain the matching instructions: `tlbld` and `tlbli` for Classic, `slbmte` for the X1000, `tlbwe` for the Sam boards and the X5000.
-[^isa]: Feature lists in the manuals; e5500 manual, table 3-1; for the missing string instructions of the Freescale Book E cores EREF 2.0, description of XER.
+[^isa]: Feature lists in the manuals; e5500 manual, table 3-1; for the missing string instructions of the Freescale Book E cores EREF 2.0, description of XER, and the list of supported categories in the e5500 manual, section 3.1.1.

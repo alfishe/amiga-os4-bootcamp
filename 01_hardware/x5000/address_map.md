@@ -155,7 +155,7 @@ flowchart TD
 
 *TLB1 is asked first and has the last word. The way through the page table is drawn in full in [MMU](../../17_powerpc/mmu.md#from-a-load-instruction-to-the-pager).*
 
-The last entry of the table, at 0xFE114000, is a mistake of the system. The kernel log contains `Trying to map 0xFE114000 to 0xFE114000, length 0x1000000`, at the time when bootsd.resource starts. The physical address lacks its upper four bits, and the length is 16 MiB for a block of 4 KiB. As far as we can tell, the error has no effect as long as the large TLB1 entry covers the block. A driver that copies this call for a block outside CCSR gets a mapping to nowhere. See [PCI Express](pcie.md) for the 36-bit problem.
+The last entry of the table, at 0xFE114000, is a mistake of the system. The kernel log contains `Trying to map 0xFE114000 to 0xFE114000, length 0x1000000`, at the time when bootsd.resource starts. The physical address lacks its upper four bits (the window lies at 0x0_FE000000 only after a reset, until U-Boot moves it), and the length is 16 MiB for a block of 4 KiB. As far as we can tell, the error has no effect as long as the large TLB1 entry covers the block. A driver that copies this call for a block outside CCSR gets a mapping to nowhere. See [PCI Express](pcie.md) for the 36-bit problem.
 
 ### Ranges Reserved for Old Amiga Hardware
 
@@ -190,36 +190,39 @@ Only main memory lies below 4 GiB, so a 32-bit physical address, for example fro
 
 ## Registers of the SoC (CCSR)
 
-EA = 0xFE000000 + offset. "User" is the AmigaOS component that accesses the block; the details are in [Programming the AmigaOne X5000](../../14_driver_development/machine_x5000.md). Watch the byte order: SATA is little-endian, most of its neighbors are big-endian.[^ccsr]
+EA = 0xFE000000 + offset. "User" is the AmigaOS component that accesses the block; the details are in [Programming the AmigaOne X5000](../../14_driver_development/machine_x5000.md). Watch the byte order: SATA and the EHCI registers of USB are little-endian, the other blocks are big-endian.[^ccsr]
 
 | Offset | Block | Byte order | User |
 |---|---|---|---|
 | 0x000000 | CCSRBAR (base address of this window), at 0x000C00 the local access windows | big | kernel, reads |
 | 0x008000, 0x009000 | memory controllers 1, 2 | big | firmware only |
-| 0x010000, 0x011000 | platform cache | big | kernel, reads |
+| 0x010000, 0x011000 | platform cache 1, 2 | big | kernel, reads |
 | 0x040000 | interrupt controller (MPIC) | big | kernel |
-| 0x0E0000 | global utilities; System Version Register at 0x0E00A4 | big | `p50x0_eth.device` |
-| 0x0E2000 | clocks and power; time base source at 0x0E208C | big | kernel, reads |
+| 0x0E0000 | device configuration and pin control, "global utilities" in Linux and U-Boot; System Version Register at 0x0E00A4 | big | `p50x0_eth.device` |
+| 0x0E1000 | clocks: state of the multipliers | big | none found |
+| 0x0E2000 | run control and power management; time base source at 0x0E208C | big | kernel, reads |
 | 0x0EA000 | SerDes lanes | big | firmware only |
-| 0x100300, 0x101300 | DMA engines | big | none found in 53.89; `fsldma.resource` in the kernels 54.30 and 54.57, see [Programming the AmigaOne X5000](../../14_driver_development/machine_x5000.md#the-dma-engines) |
+| 0x100000, 0x101000 | DMA engines 1, 2; channels from + 0x100, general status at + 0x300 | big | none found in 53.89; `fsldma.resource` in the kernels 54.30 and 54.57, see [Programming the AmigaOne X5000](../../14_driver_development/machine_x5000.md#the-dma-engines) |
 | 0x110000 | SPI (flash chip of Xena) | big | none found |
 | 0x114000 | SD card controller | big | `bootsd.resource` |
 | 0x118000, 0x118100, 0x119000, 0x119100 | I²C 1 to 4 | byte registers | `i2c.resource` |
 | 0x11C500 | UART 1 | byte registers | kernel (debug output), `serial.device` unit 0 |
 | 0x11C600 | UART 2 | byte registers | the kernel sets 38400 baud and does not use it; leads to the [supervisor chip](amigaone_x5000.md#the-supervisor) |
-| 0x11D500 | UART 3 | byte registers | `serial.device` unit 1 |
-| 0x11D600 | UART 4 | byte registers | none found |
+| 0x11D500 | UART 3 | byte registers | `serial.device` unit 1, but [no pins on this board](../../14_driver_development/machine_x5000.md#4-two-owners-for-the-first-serial-port) |
+| 0x11D600 | UART 4 | byte registers | none found; no pins on this board |
 | 0x124000 | local bus controller | big | none found |
 | 0x130000 | GPIO | big | kernel, `p5020sata.device` |
 | 0x200000, 0x201000 | PCI Express 1, 2 | big | kernel |
 | 0x202000, 0x203000 | PCI Express 3, 4 | big | none found |
-| 0x210000, 0x211000 | USB 1, 2; EHCI registers at + 0x100 | not checked here | `ehci.usbhcd` |
+| 0x210000, 0x211000 | USB 1, 2; EHCI registers at + 0x100 | **little** below + 0x200, big from + 0x400 | `ehci.usbhcd` |
 | 0x220000, 0x221000 | SATA 1, 2 | **little** | `p5020sata.device` |
 | 0x300000 | crypto engine | big | none found |
+| 0x316000, 0x320000 | pattern matcher, RAID engine | big | none found |
+| 0x318000, 0x31A000 | Queue Manager, Buffer Manager | big | none found |
 | 0x400000 | Frame Manager 1 | big | `p50x0_eth.device` |
 | 0x500000 | Frame Manager 2, P5040 only | big | `p50x0_eth.device` |
 
-The blocks are in the physical order of the chip's manual; the gaps are not listed. On the emulated board an unknown register reads as 0 and swallows writes. The real chip may behave differently.
+The blocks are in the physical order of the chip's manual; the gaps are not listed. On the emulated board an unknown register reads as 0 and swallows writes. The chip promises nothing of the kind: its manual does not guarantee predictable values for reserved registers.[^reserved]
 
 ### What the Kernel Reads, and Which Answer It Needs
 
@@ -227,10 +230,10 @@ Three blocks have "kernel, reads" as their user. This is what kernel 53.89 reads
 
 | Register | Offset | Read for | Answer it needs |
 |---|---|---|---|
-| CCSRBARH, CCSRBARL | 0x000000, 0x000004 | the physical address of this window, upper and lower half | **0x0000000F and 0xFE000000.** With 0 the kernel takes physical address 0 for the registers, and its serial output goes into RAM |
-| local access windows | from 0x000C00 | read back; no decision of the kernel that depends on them was found | not known; the emulator returns what was stored, and in a start without firmware that is 0 |
-| control register of the platform cache (CPCCSR0) | 0x010000 | printed in the debug line `old registers: ... cpccsr0 = ...`, twice | any; 0 on the emulator, 0xC0000000 expected on a board, where U-Boot has switched the cache on |
-| time base source (CTBCKSELR) | 0x0E208C | bit with the value 1: clear means "Platform clock/32", set means "RTC Signal" | any. The bit changes only the text of the log line. The frequency is always computed as bus clock / 32 |
+| CCSRBARH, CCSRBARL | 0x000000, 0x000004 | the physical address of this window, upper and lower half | **0x0000000F and 0xFE000000**, set by U-Boot; after a reset the chip holds 0 and 0xFE000000. With 0 the kernel takes physical address 0 for the registers, and its serial output goes into RAM |
+| local access windows, 32 of them | from 0x000C00 | read back; no decision of the kernel that depends on them was found | not known; 0 after a reset of the chip. The emulator returns what was stored, and in a start without firmware that is 0, too |
+| control register of the platform cache (CPCCSR0) | 0x010000 | printed in the debug line `old registers: ... cpccsr0 = ...`, twice | any; 0 on the emulator, 0xC0000000 expected on a board, where U-Boot has switched on the cache (0x80000000) and its error checking (0x40000000) |
+| time base source (CTBCKSELR) | 0x0E208C | bit with the value 1, for core 0: clear means "Platform clock/32", set means "RTC Signal" | any. The bit changes only the text of the log line. The frequency is always computed as bus clock / 32 |
 
 So 0 is a valid answer for all registers of the table above that the kernel only reads, with the one exception of CCSRBAR. The registers of the blocks that the kernel or a driver programs are another matter: [What AmigaOS 4 Expects of the Hardware](../../02_boot/what_the_system_needs.md) lists the bits that must change by themselves.
 
@@ -246,11 +249,11 @@ So 0 is a valid answer for all registers of the table above that the kernel only
 | 0x0410E0 | spurious vector; the kernel writes 0xFFFF |
 | 0x0410F0 | timer frequency, then timers of group A at 0x041100 |
 | 0x0420F0 | the same for group B |
-| 0x050000 + 0x20 × n | external interrupts, n = 0 to 11: vector and priority; destination at + 0x10 |
+| 0x050000 + 0x20 × n | external interrupts, n = 0 to 11: vector and priority; destination at + 0x10, kind of output at + 0x18 |
 | 0x050200 + 0x20 × n | internal interrupts, same layout |
 | 0x060000 + 0x1000 × c | per-CPU registers of core c |
 
-Kernel 53.89 uses the block at 0x040000 for priority, acknowledge and end of interrupt, not the per-core block at 0x060000: the base address it stores for these registers is 0xFE040000. It writes 0 as end of interrupt. The feature register reads 0x00C30102 on the emulated controller in the boot logs of all three kernels, 53.89, 54.30 and 54.57; the notes of the emulator project quote 0x00C30002 from an earlier log. The difference is in the emulator, not in the kernels. The value of a real board is not known to us, and the kernel only prints it.[^mpicregs]
+Kernel 53.89 uses the block at 0x040000 for priority, acknowledge and end of interrupt, not the per-core block at 0x060000: the base address it stores for these registers is 0xFE040000. It writes 0 as end of interrupt. The feature register reads 0x00C30102 on the emulated controller in the boot logs of all three kernels, 53.89, 54.30 and 54.57; the notes of the emulator project quote 0x00C30002 from an earlier log. The difference is in the emulator, not in the kernels. The manual of the chip gives 0x00C30102, too: two cores, OpenPIC 1.2. The kernel only prints the value.[^mpicregs]
 
 ---
 
@@ -258,6 +261,7 @@ Kernel 53.89 uses the block at 0x040000 for priority, acknowledge and end of int
 
 - Boot log and page table of the emulated X5000, exec 53.89 debug kernel
 - x5000-emu, `docs/os4-boot-chain.md` §2, §5.9, §6.8; `docs/x5000-peripherals.md` §1.2, §2, §13; `docs/os4-internals.md` §2
+- NXP, *QorIQ P5020 Reference Manual*, P5020RM, Rev. 5, June 2016 ([product page](https://www.nxp.com/products/P5020), download with an account); "P5020 manual" in the notes
 - SDK 54.25: `exec/memory.h`; autodoc `exec.doc` (section `MMU`)
 
 ## See Also
@@ -275,6 +279,7 @@ Kernel 53.89 uses the block at 0x040000 for priority, acknowledge and end of int
 [^mapped]: Page table of the emulated X5000 with 2 GiB, exec 53.89 debug kernel.
 [^tlb]: TLB1 entries from the disassembly (x5000-emu, `docs/os4-boot-chain.md` §2.2). Tried from a program: reads at 0x01000000 and 0x017FFFFC with 53.89 and 54.30, and a store to the constants.
 [^physical]: x5000-emu, `docs/os4-boot-chain.md` §2.1 and §6.6, `docs/x5000-peripherals.md` §13.
-[^reads]: CCSRBAR: x5000-emu, `docs/os4-boot-chain.md` §2.3, seen when the emulated register returned 0. Platform cache: debug string and the two reads in the trace of a boot, `docs/x5000-peripherals.md` §12; the value on a board follows from the U-Boot source and was not read on one (`docs/limitations.md` §1). Time base source: `kernel.debug` 53.89, 0x01007764 to 0x010077EC; `docs/x5000-machine.md` §5.1. Local access windows: `docs/x5000-peripherals.md` §12 and `docs/limitations.md` §2.
-[^mpicregs]: Disassembly of `kernel.debug` 53.89: set-up at 0x0101A2E0, called at 0x01008E1C with 0xFE040000 for both bases and 0xFE050000 for the sources; acknowledge and end of interrupt at 0x0101B23C to 0x0101B338. Offsets inside the block as in the description of the Freescale MPIC. Feature register: line `Raw feature register` in the boot logs of the debug kernels 53.89, 54.30 and 54.57 on the emulated X5000; the other value in x5000-emu, `docs/x5000-peripherals.md` §2.2.
-[^ccsr]: Offsets and users from the disassembly of kernel and drivers; x5000-emu, `docs/x5000-peripherals.md` §1.2 and §3. Interrupt controller: §2.
+[^reserved]: P5020 manual, section 2.6.3.
+[^reads]: Reset values and meaning of the bits: P5020 manual, sections 4.4, 2.4, 8.2.1 and 28.3.16. CCSRBAR: x5000-emu, `docs/os4-boot-chain.md` §2.3, seen when the emulated register returned 0. Platform cache: debug string and the two reads in the trace of a boot, `docs/x5000-peripherals.md` §12; the value on a board follows from the U-Boot source and was not read on one (`docs/limitations.md` §1). Time base source: `kernel.debug` 53.89, 0x01007764 to 0x010077EC; `docs/x5000-machine.md` §5.1. Local access windows: `docs/x5000-peripherals.md` §12 and `docs/limitations.md` §2.
+[^mpicregs]: Disassembly of `kernel.debug` 53.89: set-up at 0x0101A2E0, called at 0x01008E1C with 0xFE040000 for both bases and 0xFE050000 for the sources; acknowledge and end of interrupt at 0x0101B23C to 0x0101B338. Offsets: P5020 manual, section 24.3; its overview in table 2-5 puts the internal interrupts at 0x051200, which neither chapter 24 nor the kernel confirms. Feature register: P5020 manual, section 24.3.8; line `Raw feature register` in the boot logs of the debug kernels 53.89, 54.30 and 54.57 on the emulated X5000; the other value in x5000-emu, `docs/x5000-peripherals.md` §2.2.
+[^ccsr]: Offsets: P5020 manual, table 2-5 and section 20.3 (DMA). Byte order: sections 16.3 (USB), 18.12.1.2.3 (big-endian as the rule) and 21.3 (SATA). The second Frame Manager and the users from the disassembly of kernel and drivers; x5000-emu, `docs/x5000-peripherals.md` §1.2 and §3. Interrupt controller: §2.

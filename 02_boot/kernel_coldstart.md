@@ -86,7 +86,7 @@ The stack is not allocated, because no allocator exists. It is simply the first 
 
 The board support code is compiled into the kernel. The device tree is not used to find devices, so the X5000 kernel starts on no other board.
 
-**How the kernel identifies the machine** is short, because there is little to identify. It prints the core as `[HAL_InitCPU] CPU: e5500 1.2`; the two digits follow the Processor Version Register (PVR): an emulated core with PVR 0x80240012 gives 1.2, one with 0x80240020 gave 2.0. It does not look at the chip to find the board: kernel 53.89 reports the machine type of the X5000/20 on any chip, and only 54.30 reads the System Version Register of the chip to tell a P5020 (0x8220xxxx) from a P5040 (0x8204xxxx), see [Programming the AmigaOne X5000](../14_driver_development/machine_x5000.md#telling-the-models-apart). Which PVR values the kernel accepts, and what it does with an unknown one, was not examined; no line of the log reports a check. The special registers that the kernel reads and writes are collected in [what the kernels use](../17_powerpc/kernel_register_use.md), and what it expects of the board in [What the System Needs](what_the_system_needs.md).[^ident]
+**How the kernel identifies the machine** is short, because there is little to identify. It prints the core as `[HAL_InitCPU] CPU: e5500 1.2`; the two digits are the last two of the Processor Version Register (PVR), the major and minor revision of the core: an emulated core with PVR 0x80240012 gives 1.2, one with 0x80240020 gave 2.0. It does not look at the chip to find the board: kernel 53.89 reports the machine type of the X5000/20 on any chip, and only 54.30 reads the System Version Register of the chip to tell a P5020 (0x8228xxxx with the security engine, 0x8220xxxx without) from a P5040 (0x8204xxxx), see [Programming the AmigaOne X5000](../14_driver_development/machine_x5000.md#telling-the-models-apart). Which PVR values the kernel accepts, and what it does with an unknown one, was not examined; no line of the log reports a check. The special registers that the kernel reads and writes are collected in [what the kernels use](../17_powerpc/kernel_register_use.md), and what it expects of the board in [What the System Needs](what_the_system_needs.md).[^ident]
 
 The first result of this phase is a map of the **effective** (virtual) address space:
 
@@ -200,7 +200,7 @@ Then it initializes the residents with the flag `RTF_SINGLETASK`. There are five
 
 `StartExec` does what needs a complete memory system:
 
-1. Initialize the interrupt controller (MPIC): 248 sources in the software, 195 reported by the chip.
+1. Initialize the interrupt controller (MPIC): 248 sources in the software; the chip reports 195, which its manual defines as the number of the highest source minus one.
 2. Install the exception handlers from 0x100 to 0x2400.
 3. Enable the decrementer, the CPU's count-down timer, as the source of task switches.
 4. Set up the scheduler and the watchdog.
@@ -283,7 +283,7 @@ You will not find `exec.task` in a running system. Its last action is to remove 
 
 ## Time Base and Quantum
 
-The time base of the CPU runs at the platform clock divided by 32: 800 MHz / 32 = 25 MHz. The kernel does not measure this. It believes the bus frequency that came from U-Boot through the loader.
+The time base of the CPU runs at the platform clock divided by 32: 800 MHz / 32 = 25 MHz. That is the default of the P5020, which could also use an external clock signal.[^timebase] The kernel does not measure the rate. It believes the bus frequency that came from U-Boot through the loader.
 
 The default quantum, the time slice of a task, is 0x1312D0 ticks. That is 1,250,000 / 25 MHz = 50 ms. A CPU-bound task at the same priority can delay yours by that much.
 
@@ -490,11 +490,12 @@ All four kernels print `No ExecBase found` and build ExecBase with 151 jump tabl
 - [MMU](../17_powerpc/mmu.md): the two address spaces and the fixed entries
 - [Interface Catalog](../15_references/interface_catalog.md)
 
-[^cold]: Unless a note says otherwise, log lines, addresses and counts come from the debug kernel 53.89 on an emulated X5000 with 2 GiB of RAM. Statements about single instructions come from the disassembly in x5000-emu, `docs/os4-boot-chain.md` §6.
+[^cold]: Unless a note says otherwise, log lines, addresses and counts come from the debug kernel 53.89 on an emulated X5000 with 2 GiB of RAM. Statements about single instructions come from the disassembly in x5000-emu, `docs/os4-boot-chain.md` §6. The number of interrupt sources: feature register of the interrupt controller, P5020 manual, section 24.3.8, with the same value 195.
 [^prefix]: Log of the debug kernel 53.89 on the emulated X5000, `debuglevel=7`: the first line of each name between the banner and `About to init RTF_COLDSTART resident modules`. The form of the lines of 54.57 from its log on the same emulated machine.
-[^ident]: Log lines of the debug kernels 53.89, 54.30 and 54.57 on the emulated X5000; the two PVR values are those of two versions of the emulator's processor model (x5000-emu, `docs/os4-boot-chain.md` §6.8.1, `docs/x5000-machine.md` §5.1). That the revision is derived from the PVR is our conclusion from these two pairs.
+[^ident]: Log lines of the debug kernels 53.89, 54.30 and 54.57 on the emulated X5000; the two PVR values are those of two versions of the emulator's processor model (x5000-emu, `docs/os4-boot-chain.md` §6.8.1, `docs/x5000-machine.md` §5.1). Fields of the PVR and the SVR values of the P5020: P5020 manual, tables 7-1 and 7-2 with the text above the second; that manual shows both PVR values, 0x80240012 there and 0x80240020 in section 27.3.7. The value of the P5040 is not in it.
 [^exists]: Each row is a statement of the numbered sections below; the phase is the one in which the log of the debug kernel 53.89 on the emulated X5000 first shows the thing.
 [^mmuorder]: Order of the lines `[HAL_SetupMMU]`, `[InternalMapMemory]`, `Enabling MMU`, `Setting up L2 cache`, `Enabling caches`, `Flash invalidating L1 cache before enabling it` and `AbsExecBase points to` in the log of the debug kernel 53.89.
+[^timebase]: P5020 manual, section 28.3.16. The time base of each core must also be enabled, which the firmware has to do (section 28.3.15).
 [^tasks]: `Adding Task` lines of the same log, each assigned to the last `Initializing` line before it. The log names the task, not its creator, so "added while this resident was initializing" is what the arrows mean.
 [^picture]: Emulated X5000 with 2 GiB, debug kernel 53.89.
 [^stage1]: Ranges and values from the boot log; the meaning of the bits from `exec/memory.h`.

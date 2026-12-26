@@ -237,7 +237,7 @@ for (i = 0; i < n; i += 4)
 s = (s0 + s1) + (s2 + s3);
 ```
 
-Integer code has shorter chains. On the e5500 the operations to look for are the divide (4 to 16 cycles, blocks the next divide, but not a multiply), the multiply (4 cycles, one per cycle), and a shift by a variable amount (2 cycles, blocks its unit). Divide by a constant and the compiler uses a multiplication. Divide often by the same variable and it pays to compute the reciprocal once.
+Integer code has shorter chains. On the e5500 the operations to look for are the divide (4 to 16 cycles, blocks the next divide, but not a multiply), the multiply (4 cycles, one per cycle; with a constant, as `mulli`, 4 or 5 cycles and one every 2), and a shift by a variable amount (2 cycles, blocks its unit). Divide by a constant and the compiler uses a multiplication. Divide often by the same variable and it pays to compute the reciprocal once.
 
 ---
 
@@ -257,7 +257,7 @@ Calls through pointers use `bctrl`, and every OS call is of this kind, because i
 
 ## Step 6: Memory
 
-For most programs this step matters more than the last two. On the e5500 a load takes 3 cycles from the L1 cache and 11 more from the L2. For the PA6T its maker gives 24 cycles for the L2 and 100 to 120 for memory. The latency of main memory on the X5000 was not found in a document.[^memory]
+For most programs this step matters more than the last two. On the e5500 a load takes 3 cycles from the L1 cache and 11 more from the L2. For the PA6T its maker gives 24 cycles for the L2 and 100 to 120 for memory. Behind the L2 of the X5000 come the two platform caches of the P5020, 1 MB each and shared by the cores, and then the memory. The latency of neither was found in a document; the manual of the chip gives no cycles.[^memory]
 
 <img src="assets/load_cost_by_cache_level.svg" width="980" alt="Bars to scale for the cycles of one load: on the e5500 3 from the level 1 cache and 14 from the level 2, main memory unknown; on the PA6T 4, 24, 42 from the cache of the other core, 100 and 120 from memory; a mispredicted branch costs 5 cycles on the e5500">
 
@@ -269,7 +269,7 @@ Work through memory in order, and in blocks that fit into the L1 data cache: 32 
 
 ### TLB Misses
 
-The e5500 has 512 entries for 4 KB pages, enough for 2 MB. A miss is not a hardware search as on the G3 and G4, but an exception that the kernel handles in software (see [MMU](mmu.md)). A walk through a large table with one access per page hits this case every time. Go through images by rows, and split large tables so that hot data lies together.
+The e5500 has 512 entries for 4 KB pages, enough for 2 MB. In front of them is a faster set of 64 for data, enough for 256 KB; a page found only in the large set costs at least 5 cycles more. A miss in both is not a hardware search as on the G3 and G4, but an exception that the kernel handles in software (see [MMU](mmu.md)).[^tlb] A walk through a large table with one access per page hits this case every time. Go through images by rows, and split large tables so that hot data lies together.
 
 ### Prefetch
 
@@ -283,7 +283,7 @@ On the e5500 `dcbt` silently does nothing in these cases:[^dcbt]
 
 ### Writing Whole Lines
 
-A store that misses the cache makes the CPU read the line first, even if all of it will be overwritten. The e5500 collects stores to one line in a buffer and takes only the missing bytes from memory; when all 64 bytes are there, the line goes into the cache. Whether the read on the bus is then saved, the manual does not say.
+A store that misses the cache makes the CPU read the line first, even if all of it will be overwritten. The e5500 collects stores to one line in a buffer and takes only the missing bytes from memory; when all 64 bytes are there, the line goes into the cache. The manual describes the read as part of every such miss and names no case in which it is saved.[^storemiss]
 
 `dcbz` avoids the read: it creates a line of zeros in the cache. It is only correct for whole lines, with the line size asked from the system, and it raises an alignment exception on cache-inhibited memory. `IExec->CopyMem()` and `IUtility->ClearMem()` are the safe way to the same effect. Whether they use `dcbz` inside was not examined. What is known about `CopyMem()` concerns large blocks: on the Sam440EP and Sam460ex the kernel hands copies above 65,535 bytes to the DMA controller of the chip under some conditions, since 4.1 Update 5 ([details](../16_updates/os40_to_update6.md#dma-copy-in-copymem-on-the-sam-boards-update-5)), and on the X5000 the kernel of FE Update 3 can do the same but leaves it switched off, so the CPU copies ([details](../16_updates/kernel_dos_history.md#dma-in-copymem-is-off-by-default)). For a frame buffer of some megabytes on a Sam board `CopyMem()` can therefore take another path than `memcpy()`; which is faster there was not measured.
 
@@ -600,9 +600,11 @@ No timing of a real machine is in this base: no copy speed in memory, no upload 
 [^counterget]: Classic debug kernels 53.70 and 54.57; the crash happened with 53.70 at the `mfspr` from SPR 937. MPC750 user's manual, section 2.1.2; 604e user's manual, section 2.1.2.5.3.
 [^breakpoint]: X5000 debug kernel 54.57, `0x0101C880` and `0x0101C884`; BUCSR: e5500 manual, section 2.11.
 [^options]: Assembly of GCC 11.5.0 (adtools) for 17 small functions. "Runs on" follows from the instructions that appeared.
-[^chains]: Latencies: [Cores Compared](cores_compared.md#latencies). The accumulators, the numbers for 28 cycles and the picture are calculated from them, not measured. The integer operations at the end of this step: e5500 manual, chapter 10.
+[^chains]: Latencies: [Cores Compared](cores_compared.md#latencies). The accumulators, the numbers for 28 cycles and the picture are calculated from them, not measured. The integer operations at the end of this step: e5500 manual, sections 10.4.2.1 to 10.4.2.3 and table 10-4.
 [^branches]: e5500 manual, sections 10.3 and 10.4.1.2; early conditions: section 10.6. `isel`: manuals of the e5500 and the e500v2; the assembler rejects it for the 60x, 7xx and 74xx.
-[^memory]: e5500 manual, sections 5.1 and 10.4.3; PA6T: P.A. Semi, Hot Chips 18.
+[^memory]: e5500 manual, sections 5.1 and 10.4.3; platform caches: P5020 manual, chapter 8; PA6T: P.A. Semi, Hot Chips 18.
+[^tlb]: e5500 manual, sections 1.2 and 10.3.1.1.
+[^storemiss]: e5500 manual, sections 5.1, 5.3.1.2 and 5.5.4.1.
 [^dcbt]: e5500 manual, table 3-36; nine open misses and the collecting of stores: section 5.1; misaligned accesses: section 4.9.7. That a loop gains is our conclusion.
 [^cheap]: e5500 manual, table 10-4, and section 10.3.2 for the update forms; string instructions: [Exceptions and Privilege](exceptions_and_privilege.md#instructions-that-the-kernel-emulates).
 [^example]: Run on four emulated systems. X5000 and Sam460ex (54.30) have no resource, the Classic system (53.70) is excluded by the test of the CPU family, and on the Pegasos II (54.30) the part with the counters ran.

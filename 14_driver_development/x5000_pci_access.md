@@ -97,7 +97,7 @@ Ports are per controller as well. The Radeon on PEX1 and the RTL8139 on PEX2 bot
 
 ### Leave MSI Switched Off
 
-With Message Signaled Interrupts (MSI) a device writes a value to memory instead of using a line. The SDK defines the capability structure in `expansion/pci.h`, but the API has no function to allocate a vector.
+With Message Signaled Interrupts (MSI) a device writes a value to memory instead of using a line. The SDK defines the capability structure in `expansion/pci.h`, but the API has no function to allocate a vector. The hardware is not the obstacle: the interrupt controller of the P5020 [has sources for MSI](../01_hardware/x5000/pcie.md#message-signaled-interrupts).
 
 For a new driver the consequence is simple: **use the INTx message and `MapInterrupt()`**, and leave the MSI capability of the card switched off. A card with MSI enabled stops sending INTx, and nothing in the public API would route its vector to your server.
 
@@ -249,7 +249,7 @@ Output on the emulated X5000 with a Radeon on PEX1 and two cards on PEX2, exec 5
     BAR0 I/O     port 0x1100  size 0x100
 ```
 
-The two root ports have no interrupt pin. The bus numbers on a real board depend on its slot wiring and on any bridge chip, which were not checked here.
+The two root ports have no interrupt pin, on the real chip neither. On a real board a switch and a PCI bridge add more buses, see [Buses and Slots](../01_hardware/x5000/amigaone_x5000.md#buses-and-slots).[^pin]
 
 ---
 
@@ -279,7 +279,7 @@ The first line works on older machines, where the numbers agree; on the emulated
 
 ### 2. Reading Registers While Decoding Is Off
 
-Do not rely on the command register that the firmware left, because another driver may have changed it. After `rtl8139.device` had been opened and closed, the card's command register was 0x0005: memory decoding off, and all mapped registers read as 0. That is what the emulator does; a real root port reports an unsupported request instead, with a result that was not tested here. Set the bits you need after `Lock()`:
+Do not rely on the command register that the firmware left, because another driver may have changed it. After `rtl8139.device` had been opened and closed, the card's command register was 0x0005: memory decoding off, and all mapped registers read as 0. That is what the emulator does. A real card answers such an access with an error, "unsupported request", which the PCIe controller of the P5020 records; what the program then reads was not tested here. Set the bits you need after `Lock()`:
 
 ```c fragment
 uint16 cmd = dev->ReadConfigWord(PCI_COMMAND);
@@ -291,7 +291,7 @@ Add `PCI_COMMAND_IO` if you use an I/O range. Restore the old value when the dri
 
 ### 3. Treating a Write as Done
 
-A server that writes an interrupt acknowledge and returns may be called again at once. Writes to PCIe are posted: the CPU goes on while the write is still under way, and the level interrupt fires again. Read a register of the same card after the write; a read cannot overtake it.
+A server that writes an interrupt acknowledge and returns may be called again at once. Writes to PCIe are posted: the CPU goes on while the write is still under way, and the level interrupt fires again. Read a register of the same card after the write; a read cannot overtake it.[^posted]
 
 ### 4. Comparing Bus Addresses of Two Cards
 
@@ -327,6 +327,7 @@ There is no `ioremap()`: the kernel has mapped every BAR at boot, and `GetResour
 ## References
 
 - SDK 54.25: `expansion/pci.h`, `interfaces/expansion.h`, `exec/memory.h`; `expansion.doc`, `exec.doc`
+- NXP, *QorIQ P5020 Reference Manual*, P5020RM, Rev. 5: chapter 18 (PCI Express); see [Sources](../15_references/sources.md)
 - x5000-emu, `docs/os4-pcie.md` §1 to §8, §14; `docs/graphics-drivers.md`; `docs/radeon.md` §3
 - Live measurements: the program above, `GetMemoryAttrs()` and `GetPhysicalAddress()` in supervisor mode, boot log of the debug kernel, endian comparison on an RTL8139
 
@@ -350,5 +351,7 @@ There is no `ioremap()`: the kernel has mapped every BAR at boot, and `GetResour
 [^irq]: The interrupt numbers were read in the disassembly of the kernel; x5000-emu, `docs/os4-pcie.md` §1, §2 and §6. How a real board shares lines is a conclusion, §7.4.
 [^endian]: Emulated X5000 with an RTL8139. The swap bit of the Radeon: x5000-emu, `docs/radeon.md` §3.
 [^lock]: Permitted by `expansion.doc/Lock`.
+[^pin]: Interrupt pin register of a root complex: P5020 manual, section 18.9.18.
+[^posted]: Order of transactions in the PCIe controller: P5020 manual, section 18.12.1.4. The error in the pitfall before: table 18-16.
 [^defect]: The crash of `ATIRadeon.chip` is analyzed in x5000-emu, `docs/graphics-drivers.md`; the emulated machine runs a patched copy of this driver. The advice to use `Physical` is in `expansion.doc/-background-`.
 [^compbus]: 3.x: `expansion.doc`, `libraries/configvars.h` and `hardware/intbits.h` of the [NDK 3.2](https://aminet.net/dev/misc/NDK3.2.lha), and the [Hardware Reference Manual](http://amigadev.elowar.com/read/ADCD_2.1/Hardware_Manual_guide/node0163.html) for the two interrupts. Linux: [`pci.rst`](https://github.com/torvalds/linux/blob/master/Documentation/PCI/pci.rst), [`msi-howto.rst`](https://github.com/torvalds/linux/blob/master/Documentation/PCI/msi-howto.rst), [`pci-common.c`](https://github.com/torvalds/linux/blob/master/arch/powerpc/kernel/pci-common.c), [`device-io.rst`](https://github.com/torvalds/linux/blob/master/Documentation/driver-api/device-io.rst), [`hotplug/Kconfig`](https://github.com/torvalds/linux/blob/master/drivers/pci/hotplug/Kconfig).

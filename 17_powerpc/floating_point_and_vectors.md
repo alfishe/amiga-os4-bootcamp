@@ -131,7 +131,7 @@ bit  0   1   2   3   4   5   6   7 ... 12   13  14  15 ... 19   21..23   24  25 
      inexact XX
 ```
 
-`mffs f0` reads it into an `f` register, `mtfsf 0xff,f0` writes it. Each FPSCR instruction waits for all floating-point instructions before it and holds back those behind it. Changing the mode for a single operation is therefore expensive.
+`mffs f0` reads it into an `f` register, `mtfsf 0xff,f0` writes it. Each FPSCR instruction waits for all floating-point instructions before it and holds back those behind it, and on the e5500 `mtfsf` alone takes 7 cycles. Changing the mode for a single operation is therefore expensive.
 
 ### Rounding
 
@@ -174,7 +174,7 @@ A [trap handler](../03_exec/interrupts_and_exceptions.md#traps) for floating-poi
 
 ### Denormalized Numbers
 
-Numbers below 2^−1022 lose precision step by step instead of becoming 0. 1e-160 · 1e-160 gives the denormalized 9.99989e-321 with the flags `UX` and `XX`. The bit `NI` makes the e5500 replace denormalized operands and results by 0. Its effect differs between implementations, and the emulator ignores it, so code that depends on it cannot be tested there. Leave it 0 unless a measurement on the board shows a reason.[^ni]
+Numbers below 2^−1022 lose precision step by step instead of becoming 0. 1e-160 · 1e-160 gives the denormalized 9.99989e-321 with the flags `UX` and `XX`. On the e5500 a denormalized operand delays the instruction by 4 cycles, two by 5. The bit `NI` makes this core replace denormalized operands and results by 0 with the same sign. Its effect differs between implementations, and the emulator ignores it, so code that depends on it cannot be tested there. Leave it 0 unless a measurement on the board shows a reason.[^ni]
 
 ---
 
@@ -210,7 +210,7 @@ Use `-ffp-contract=off` for the files where reproducible results matter, and lea
 
 ### Instructions That Are Missing on the e5500
 
-The e5500 has no `fsqrt`, `fre`, `frsqrtes`, `fcpsgn`, `frim`, `frin`, `frip`, `friz`, and no conversion to unsigned integers. It has `fsel`, and the estimates `fres` and `frsqrte`. GCC knows this and calls the library: `sqrt()` and `floor()` were function calls for every tested `-mcpu`, also with `-ffast-math`. The estimates have an accuracy that depends on the core; refine them with Newton steps, and never store the raw value in a file or compare it between machines.
+The e5500 has no `fsqrt`, `fre`, `frsqrtes`, `fcpsgn`, `frim`, `frin`, `frip`, `friz`, and no conversion to unsigned integers. It has `fsel`, and the estimates `fres` and `frsqrte`. GCC knows this and calls the library: `sqrt()` and `floor()` were function calls for every tested `-mcpu`, also with `-ffast-math`. The architecture promises little for the estimates, a relative error of at most 1/256 for `fres` and 1/32 for `frsqrte`, and a core may be better; refine them with Newton steps, and never store the raw value in a file or compare it between machines.
 
 ---
 
@@ -620,12 +620,12 @@ All runs were emulated, so nothing here says how fast any path is. `GCIT_VectorU
 [^machines]: Machines and families: [Hardware Platforms](../00_overview/hardware_platforms.md). Missing units of the e5500: e5500 Core Reference Manual Rev. 4, Table 3-1.
 [^ask]: All four emulated. For the X1000 the kernel of FE Update 2 was read: it stores the value 1 beside the string `altivec` in its CPU description (0x0100C63C). The kernels for the AmigaOne and the Pegasos II have the string `performancemonitor altivec` for the G4 types. The meaning of the family is our conclusion.
 [^format]: EREF 2.0, §3.4.3.5.1. The two sums were calculated on the emulated X5000; instructions for the C expressions from the output of the compiler.
-[^fpscr]: Bits: EREF 2.0, Table 3-5. Serialization: e5500 Core Reference Manual Rev. 4, §3.4.4.1.5.
+[^fpscr]: Bits: EREF 2.0, Table 3-5. Serialization: e5500 Core Reference Manual Rev. 4, §3.4.4.1.5; cycles: Table 10-4 there.
 [^rounding]: Measured on the emulated X5000. `fenv.h`: headers of the tool chain.
 [^nan]: All rows of the table measured on the emulated X5000, in agreement with EREF 2.0, §3.4.3.2, §4.6.1.7.1 and the description of `fsel`.
 [^noexc]: The register read 0x0002F030 in a task on the emulated X5000. The mode: EREF 2.0, Table 4-25; the effect of the enable bits: §4.6.1.7 and §4.6.1.7.3.
-[^ni]: Result and flags from the emulated X5000. `NI`: e5500 Core Reference Manual Rev. 4, §3.4.4.1; EREF 2.0, Table 3-5.
-[^fused]: The instruction: e5500 Core Reference Manual Rev. 4, §3.4.4.1.2. Options and generated code: GCC 11.5.0; results calculated on the emulated X5000. The missing instructions below: Table 3-1 of the same manual.
+[^ni]: Result and flags from the emulated X5000. `NI`: e5500 Core Reference Manual Rev. 4, §2.5.2 and §3.4.4.1; the delay: Table 9-47, event 163, which counts it; EREF 2.0, Table 3-5.
+[^fused]: The instruction: e5500 Core Reference Manual Rev. 4, §3.4.4.1.2. Options and generated code: GCC 11.5.0; results calculated on the emulated X5000. The missing instructions below: Table 3-1 of the same manual. Accuracy of the estimates: *EREF*, Rev. 1, descriptions of `fres` and `frsqrte`.
 [^lazy]: A fresh process had the machine state 0x0002D030 (FP = 0, no `ECF_FPU` in `Context->Flags`), and 0x0002F030 after its first floating-point instruction. The handler in the stock kernel 54.30 for the X5000 is 0x01005058 to 0x0100506C: it sets bit 0x2000 in `SRR1` and returns. The save code tests the same bit and jumps over the 32 stores if it is 0 (0x010051A8).
 [^inherit]: X5000: a second run gave 26, 31 and 27 of 40. Pegasos II 18 to 24, Sam460ex 17 to 21, all with 54.30 and emulated. The handler was compared in the kernels 53.89, FE Update 2 and FE Update 3 (54.57), stock and debug; the X1000 differs only in the return instruction `rfid`.
 [^classicfpu]: Emulated Classic system with a 604e, exec 53.70; machine state of a new task 0x0000F070. With 53.89 and 54.57 in the same system 196 of 200 starts were clean, and a second start of 53.89 gave 200 clean ones. The code that creates a task allocates the context and sets its MSR, but writes neither the floating-point registers nor FPSCR: disassembly of 53.16, 53.70, 53.89 and 54.57.

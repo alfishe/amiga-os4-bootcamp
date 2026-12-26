@@ -266,9 +266,21 @@ An HCD is an Exec device with the suffix `.usbhcd`. Its `main` interface tells i
 
 Other machines use other drivers of the same set. A Pegasos II runs `uhci.usbhcd` with two units and a Sam460ex `ehci.usbhcd`; the Classic installation has only `highway.usbhcd` 1.7, for the clock port.
 
-On the X5000, the on-chip controllers are at 0xFE210100 and 0xFE211100, with the virtual interrupts 60 and 61. The driver has this knowledge in its code, next to a branch for another machine. The controllers are EHCI-compatible (USB 2.0, 480 Mbit/s), with extra registers of the chip vendor around the standard ones. A driver for xHCI, the USB 3 standard, is not installed; the constant `USB_SPEED_SUPER` in the SDK shows that the interface has room for it.
+On the X5000, the on-chip controllers are at 0xFE210100 and 0xFE211100, with the virtual interrupts 60 and 61. The driver has this knowledge in its code, next to a branch for another machine. The controllers are EHCI-compatible, with one port each and with extra registers of the chip vendor around the standard ones. The standard registers are little-endian, the extra ones from offset 0x400 on big-endian.[^p5020usb] The high speed of these ports has a hardware fault, see [High Speed on the X5000](#high-speed-on-the-x5000).
 
-Many PC boards with an EHCI controller have a companion controller (OHCI or UHCI) for slow devices. The P5020 has none, so a full-speed keyboard here runs on the EHCI driver. The transaction translator that this needs is either in a hub or in the controller itself; how `ehci.usbhcd` programs the internal one is not known to us.
+#### High Speed on the X5000
+
+The controllers of the P5020 can negotiate high speed, 480 Mbit/s, but the chip maker does not support it: "High-speed operation is not supported", says the manual, because of erratum A-005275. According to the engineers who wrote the workaround for Linux, the hardware then **corrupts received packets at random**. Full speed (12 Mbit/s) and low speed (1.5 Mbit/s) are not affected. The P5020 has the fault in its revisions 1.0 and 2.0, the P5040 of the X5000/40 in revision 1.0. A published start message of an X5000/20 shows revision 2.0.
+
+The cure is one bit in the port register, which makes the port connect at full speed only. Linux sets it on the affected chips. `ehci.usbhcd` did not set it in our logs, so nothing we saw keeps a real board from running at high speed, with errors that software has to repeat or report. Whether this explains USB trouble on real boards was not examined.
+
+To see what your machine does, look at the speed in a bus listing such as the one further down on this page. A hub or stick at "high speed" on `ehci.usbhcd` works in the faulty mode. At full speed it transfers at most about 1.5 MB/s. Large copies belong on SATA or on a USB card with a controller of its own.[^hsfault]
+
+#### USB 3 and Slow Devices
+
+A driver for xHCI, the USB 3 standard, is not installed; the constant `USB_SPEED_SUPER` in the SDK shows that the interface has room for it.
+
+Many PC boards with an EHCI controller have a companion controller (OHCI or UHCI) for slow devices. The P5020 has none, so a full-speed keyboard here runs on the EHCI driver. The transaction translator that this needs is in the controller itself. A driver uses it with the ordinary data structures of EHCI: it reads the speed of the attached device from two bits of the port register that the EHCI standard does not have, and enters 0 as the address of the hub. Whether `ehci.usbhcd` follows this in every case was not traced.
 
 ---
 
@@ -456,7 +468,7 @@ class 03/01/02 driven by hid.usbfd                QEMU USB Mouse
 class 08/06/50 driven by MassStorage Device Task  QEMU USB HARDDRIVE
 ```
 
-The root hubs have no vendor ID, because the HCD invents their descriptors so that a hub driver can treat them like a real hub. They report full speed, although the controllers can do high speed.
+The root hubs have no vendor ID, because the HCD invents their descriptors so that a hub driver can treat them like a real hub. They report full speed. The hub in this list runs at high speed; the emulated controller has no fault there.
 
 Look for `massstorage.usbfd` as the owner of the stick, and you will not find it. It started a `MassStorage Device Task` and returned; the library is not open any more, and the task holds the claim. At the same time `usbdisk.device` 53.83 appeared in the device list. It answers trackdisk commands, SCSI and 64-bit access like the SATA driver, and from here on a USB disk is an ordinary [block device](../14_driver_development/driver_models.md).
 
@@ -583,6 +595,8 @@ AmigaOS 3.x had no USB API of its own. A driver written for one of the third-par
 ## References
 
 - SDK 54.25: `usb/system.h`, `usb/usb.h`, `interfaces/usbsys.h`; `usbsys.doc`, `usbfd.doc`, `usbhcd.doc`, `usbresource.doc`; `Documentation/Developer Info/USB/FunctionDriverGuide.pdf` version 0.5
+- NXP, *QorIQ P5020 Reference Manual*, P5020RM, Rev. 5, chapter 16
+- [Linux patch for the erratum](https://lists.openwall.net/linux-kernel/2015/10/09/6), October 2015
 - x5000-emu, `docs/x5000-peripherals.md` §8
 
 ## See Also
@@ -601,6 +615,8 @@ AmigaOS 3.x had no USB API of its own. A driver written for one of the third-par
 [^claim]: `usbsys.doc/USBClaimInterface`, `USBDeclaimInterface`, `USBFindInterfaceA`, `USBLockInterface` and `USBUnlockInterface`. The claim returns a pointer of its own, which cannot be locked or unlocked; every reference from `USBFindInterface()` "must" be unlocked after use. Not tried on a running system.
 [^guide]: `FunctionDriverGuide.pdf`, also for `USBAllocRequest()` and the errors before a detach message. The alignment flag is described in `usb/system.h`, the byte order in `usbsys.doc/--overview--`.
 [^hcd]: Methods from `usbhcd.doc`. Drivers, units and the refused second open from the emulated X5000, Pegasos II, Sam460ex and Classic Amiga. Addresses and interrupts from x5000-emu, `docs/x5000-peripherals.md` §8.3.
+[^p5020usb]: P5020 manual, sections 16.1.1 and 16.1.2 (speeds, erratum USB A-005275), 16.3 (registers, byte order), 16.3.6 and 16.3.23 (ports, no companion, port speed), 16.10.1 (the built-in transaction translator), table 25-1 (internal interrupts 28 and 29, which are the virtual interrupts 60 and 61). The data sheet of the P5020 also calls the controllers "full-speed USB 2.0".
+[^hsfault]: Statement of the chip maker and the port bit PFSC: P5020 manual, sections 16.1.2 and 16.3.23. Effect of the fault and affected revisions: [Linux patch for the erratum](https://lists.openwall.net/linux-kernel/2015/10/09/6), written at Freescale. Revision of the board: start message of the firmware on a real X5000/20, `P5020, Version: 2.0, (0x82200020)`. AmigaOS: all writes to the port register in the logs of the emulated X5000 lie between 0x1000 and 0x1101; the bit has the value 0x01000000. 1.5 MB/s: 12 Mbit/s divided by 8, before the overhead of the protocol.
 [^versions]: Interface sizes measured on the emulated X5000 and compared with `interfaces/usbsys.h`; the remarks on `ehci.usbhcd` come from the disassembly. The crash was seen on the emulated X5000 and traced in the code. The minimum versions of single features stand in the comments of `usb/system.h` and in `usbfd.doc`.
 [^badargs]: Error seen with usbsys.device 53.14 and 53.22, the message found among the strings of 53.14.
 [^compare]: Linux: [USB host API](https://docs.kernel.org/driver-api/usb/usb.html), [EHCI driver](https://docs.kernel.org/usb/ehci.html), [Writing USB Device Drivers](https://docs.kernel.org/driver-api/usb/writing_usb_driver.html), [USB Request Block](https://docs.kernel.org/driver-api/usb/URB.html); [libusb](https://libusb.sourceforge.io/api-1.0/index.html). AmigaOS 3.x: [Poseidon](https://aminet.net/package/driver/other/PoseidonMain) is one of the third-party stacks.

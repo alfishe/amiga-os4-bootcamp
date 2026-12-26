@@ -397,11 +397,11 @@ The diagram shows one port; the other one has the same parts. The tasks are name
 
 **A port is not a unit.** The port task belongs to the hardware. A unit is attached to it when a medium is found and detached when the medium goes away. That is what makes numbers change on removable media.
 
-**Only one command runs at a time.** The driver uses the 16 slots in turn, but starts the next command only when the current one is done, so four requests sent together were executed strictly in order. The code does contain messages about native command queuing (NCQ). The emulated disk does not offer NCQ, so we cannot say whether the driver uses it on a real one.
+**Only one command runs at a time.** The driver uses the 16 slots in turn, but starts the next command only when the current one is done, so four requests sent together were executed strictly in order. The controller can hold 16 commands and supports native command queuing (NCQ), and the code of the driver contains messages about it. The emulated disk does not offer NCQ, so we cannot say whether the driver uses it on a real one.
 
 Still, a long request does not lock out others. After each piece of 128 KiB the rest is put at the end of the work list, and a second program gets its turn.
 
-The buffer should be aligned to 64 bytes, in address and length. If it is not, the driver allocates a buffer of its own, transfers into that, and copies.
+The buffer should be aligned to 64 bytes, in address and length. That is a rule of the driver; the controller itself needs only a multiple of 4. If the buffer is not aligned to 64 bytes, the driver allocates a buffer of its own, transfers into that, and copies.
 
 ### What the Controller Reads From Memory
 
@@ -410,15 +410,16 @@ Registers and descriptors of the controller are little-endian; the CPU is big-en
 ```text
 Command header table (CHBA), 16 bytes per slot, 16 slots
   +0x0  physical address of the command descriptor
-  +0x4  number of PRDs << 16 | length of the command block
+  +0x4  number of PRDs << 16 | length of the command block in bytes
   +0x8  total transfer length
-  +0xc  flags: ATAPI, NCQ, snoop | slot number
+  +0xc  flags: snoop 0x200, NCQ 0x100, ATAPI 0x20 | slot number
 
 Command descriptor, one per slot, 0x450 bytes apart
   +0x00  32 bytes  register block for the disk: command, LBA, count
   +0x20  32 bytes  the disk's answer
   +0x40  16 bytes  ATAPI packet for optical drives
-  +0x60  16 bytes per physical region (PRD): address, ..., byte count
+  +0x60  16 bytes per physical region (PRD): address, two reserved words,
+         flags (snoop 0x10000000) | byte count
 ```
 
 A 64 KiB buffer in one physical piece needs one PRD. A buffer 0x40 bytes into a page needed two, as its last bytes fell into another page:
@@ -429,7 +430,9 @@ READ DMA  lba 648215  128 sectors
   prd 1   address 0x19519000  length 0x0040
 ```
 
-The flag "snoop" lets the controller see the CPU caches. `StartDMA()` and `EndDMA()` are called nevertheless, because they also keep the mapping in place while the transfer runs.
+The size of 0x450 bytes is a choice of the driver and leaves room for 63 regions. In the manual a descriptor has 16 entries, and one of them can point to a longer list.
+
+The flag "snoop" lets the controller see the CPU caches: the one in the header applies to the descriptor, the one in each PRD to the data. `StartDMA()` and `EndDMA()` are called nevertheless, because they also keep the mapping in place while the transfer runs.
 
 ---
 
@@ -471,6 +474,7 @@ What we say about the inside of the SATA driver was read in one version, 54.69. 
 
 - SDK 54.25: `devices/trackdisk.h`, `devices/newstyle.h`, `devices/scsidisk.h`, `libraries/mounter.h`, `dos/filehandler.h`
 - `trackdisk.doc`, `diskio.doc`, `exec.doc` (`StartDMA`, `GetDMAList`, `EndDMA`), `dos.doc` (`GetDiskFileSystemData`, `Inhibit`)
+- NXP, *QorIQ P5020 Reference Manual*, P5020RM, Rev. 5, chapter 21
 - x5000-emu, `docs/x5000-peripherals.md` §9
 
 ## See Also
@@ -487,8 +491,8 @@ What we say about the inside of the SATA driver was read in one version, 54.69. 
 [^caller]: Before each `DoIO()` the cache library writes the current task into the reply port, so that one permanent request can serve all callers. After a `Read()` the port named the reading program. Seen in the disassembly of 3.31 and on the emulated X5000.
 [^split]: Calculated from line and sector size, for a file that starts on a sector border. The disk commands themselves are from the trace.
 [^flush]: Controller trace on the emulated X5000 and disassembly of p5020sata.device 54.69; NGFS with NGFileSystem 54.34. The loss of data after a power failure is our conclusion and was not tried.
-[^driver]: Disassembly of p5020sata.device 54.69; task names, interrupts and the order of execution from the task list, the boot log and the controller trace of the emulated X5000. Offsets of 4, 8, 16 and 32 bytes caused a copy, 64 did not.
-[^descriptor]: Layout from x5000-emu, `docs/x5000-peripherals.md` §9.6, which was derived by disassembly; the two PRDs are from the controller trace. The purpose of `StartDMA()` is described in `exec.doc/StartDMA`.
+[^driver]: Disassembly of p5020sata.device 54.69; task names, interrupts and the order of execution from the task list, the boot log and the controller trace of the emulated X5000. 16 commands and NCQ: P5020 manual, sections 21.2 and 21.4.3. Offsets of 4, 8, 16 and 32 bytes caused a copy, 64 did not.
+[^descriptor]: Layout from x5000-emu, `docs/x5000-peripherals.md` §9.6, which was derived by disassembly; it agrees with the P5020 manual, section 21.4.4 with tables 21-1 to 21-4, 21-8 and 21-9, which also gives the limit of 4 bytes. The two PRDs are from the controller trace. The purpose of `StartDMA()` is described in `exec.doc/StartDMA`.
 [^idecount]: The 20 numbers of `p5020sata.device` 54.69 are listed in [Driver Models](../14_driver_development/driver_models.md#block-devices). Six more (`TD_SEEK`, `NSCMD_TD_SEEK64`, four of the `TD_READ64` family) and three fewer give 23; without the two numbers 0x1D and 0x1E that no SDK header names, 21. Which of the two holds, or whether one named difference is wrong, cannot be decided without a new query on the emulated Pegasos II or Sam460ex.
 [^commands]: Support as reported by `NSCMD_DEVICEQUERY` on the emulated machines: p5020sata.device 54.69, usbdisk.device 53.83 and diskimage.device on the X5000, the others on an emulated Pegasos II, Sam460ex and Classic Amiga. Numbers from `devices/trackdisk.h`, `devices/newstyle.h` and `libraries/mounter.h`. Errors, geometry and the three imitated SCSI commands were tried on the X5000 and read in the SATA driver.
 [^usb]: Trace of an emulated stick and disassembly of massstorage.usbfd 53.83. The first two variables are described in the `usb_massstorage_readme`; the third is known only from the strings of the driver.
