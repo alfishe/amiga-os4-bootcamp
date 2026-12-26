@@ -84,13 +84,14 @@ flowchart LR
 | Platform cache | 2 halves of 1 MB | the same |
 | Frame Managers | 1 | 2, each with an interrupt of its own |
 | PCI Express controllers in the chip | 4, two used by the board | 3, two used by the board |
-| USB at 480 Mbit/s | [faulty](#usb), not supported | supported from chip revision 2.x on |
+| USB at 480 Mbit/s | [faulty](#usb), not supported | supported by the manual, which describes chip revision 2.1; revision 1.0 has the fault, too |
+| Time base | platform clock / 32 = 25 MHz | platform clock / 16 = 50 MHz (computed) |
 | Crypto engine | SEC 4.2 | SEC 5.2 |
 | Pattern matcher | yes | no |
 | System Version Register | 0x8220xxxx, with crypto engine 0x8228xxxx | 0x8204xxxx, with crypto engine 0x820Cxxxx |
 | Machine type | 9 | 10 |
 
-The devices that AmigaOS uses lie at the same addresses in both chips and have the same interrupt numbers. That is why one set of drivers can serve both.[^twomodels]
+Except for Ethernet, the devices that AmigaOS uses lie at the same addresses in both chips and have the same interrupt numbers, so most drivers need no distinction. The two Ethernet ports hang on other controllers: in the P5040 the second port belongs to the second Frame Manager.[^twomodels]
 
 ### Memory
 
@@ -130,7 +131,7 @@ The emulated board has no switch: cards sit directly behind the root ports, and 
 
 Each of the two controllers in the chip has one port, and a hub on the board (USB2514B) makes four of it. Four of the six connectors at the back belong to controller 1. The other two and the header inside belong to controller 2.
 
-The controllers follow the USB 2.0 standard, but in the P5020 of the X5000/20 the chip maker supports them only up to 12 Mbit/s (full speed). At 480 Mbit/s (high speed) this chip has a fault, erratum A-005275: it corrupts received packets at random. The hardware does not prevent this mode; software has to switch it off with a bit in the port register. Linux does, AmigaOS was not seen to do so. [High Speed on the X5000](../../09_devices/usb_stack.md#high-speed-on-the-x5000) has the details. The manual of the P5040, the chip of the X5000/40, promises 480 Mbit/s without such a restriction.[^usb]
+The controllers follow the USB 2.0 standard, but in the P5020 of the X5000/20 the chip maker supports them only up to 12 Mbit/s (full speed). At 480 Mbit/s (high speed) this chip has a fault, erratum A-005275: it corrupts received packets at random. The hardware does not prevent this mode; software has to switch it off with a bit in the port register. Linux can do so, AmigaOS was not seen to. [High Speed on the X5000](../../09_devices/usb_stack.md#high-speed-on-the-x5000) has the details. The manual of the P5040, the chip of the X5000/40, promises 480 Mbit/s without such a restriction; revision 1.0 of that chip had the same fault.[^usb]
 
 ---
 
@@ -148,14 +149,14 @@ All devices of the SoC share a 16 MiB window, the Configuration, Control and Sta
 | USB 2.0, two controllers | 0x210000, 0x211000 | EHCI with Freescale additions, see [USB](#usb) | works |
 | SATA, two controllers | 0x220000, 0x221000 | Freescale SATA, **not AHCI**; one port each; see [SATA](sata.md) | works |
 | PCI Express 1, 2 | 0x200000, 0x201000 | Freescale root complexes | works |
-| PCI Express 3, 4 | 0x202000, 0x203000 | the same | no user found |
+| PCI Express 3; 4 in the P5020 only | 0x202000, 0x203000 | the same | no user found |
 | Frame Manager | 0x400000; the second one of the P5040 at 0x500000 | Ethernet controllers (dTSEC); needs microcode that the firmware loads | works, with a driver that is not a part of AmigaOS |
 | Level 3 cache (CPC) | 0x010000, 0x011000 | platform cache, two halves of 1 MB, one before each memory controller | set up by the firmware |
 | Memory controllers | 0x008000, 0x009000 | DDR3 | set up by the firmware |
 | Local bus | 0x124000 | parallel bus with eight chip selects; the board logic (CPLD) and through it Xena | kernel 54.57 maps two pages of it; no other user found |
 | DMA engines 1, 2 | 0x100000, 0x101000 | copy memory without the processor, four channels each | from kernel 54.30 on, see [below](#unused-hardware) |
 | SPI | 0x110000 | serial bus to the flash chip of Xena | no user found |
-| Crypto engine (SEC 4.2), pattern matcher, RAID engine | 0x300000, 0x316000, 0x320000 | accelerators | no user found |
+| Crypto engine (SEC 4.2; 5.2 in the P5040), pattern matcher (P5020 only), RAID engine | 0x300000, 0x316000, 0x320000 | accelerators | no user found |
 | Queue and Buffer Managers | 0x318000, 0x31A000, and portals | packet queues for the Frame Manager | no user found |
 
 Offsets and kinds of the blocks agree with the P5020 reference manual, except the second Frame Manager, which only the P5040 has. Who uses a block comes from the disassembly.[^models]
@@ -221,7 +222,7 @@ The card is the ROM of the machine and has no file system. Firmware, its variabl
 flowchart LR
     S["System clock<br/>133 MHz"] --> P["Platform clock<br/>800 MHz"]
     S --> C["Cores<br/>2.0 GHz"]
-    P --> T["/ 32: time base<br/>25 MHz"]
+    P --> T["/ 32: time base<br/>25 MHz (P5020)"]
     P --> D["/ 2: UART, SD<br/>400 MHz"]
     P --> L["/ 16: local bus<br/>50 MHz"]
 ```
@@ -323,7 +324,7 @@ If you come from a Classic Amiga:
 [^mcu]: Technical Reference Manual, chapter 8 and figure 1; the manual counts the ports from 0 and calls this one serial port 1. That it is UART 2 of our count agrees with the baud rate that kernel 53.89 sets there. It connects GPIO 2 and 3 to the same chip (table 3, `CPU_MCU_GPIO0` and `CPU_MCU_GPIO1`). The fan, unlike the register of the CPLD, is given in revolutions per minute.
 [^lanes]: Technical Reference Manual, table 2 (lanes 0 to 3 slot 1, 4 to 7 switch, 16 and 17 SATA, the others not used) and figure 1.
 [^slots]: PCI voltage and the two Ethernet connectors: Technical Reference Manual, figure 1; the register: table 10. The rest: [wiki.amiga.org](https://web.archive.org/web/20261013145933/https://wiki.amiga.org/index.php?title=X5000) and [amigaos.net](https://www.amigaos.net/hardware/133/amigaone-x5000).
-[^twomodels]: Comparison of the P5020 manual with the P5040 manual: features (section 1.2 of both), tables 2-5 (addresses), the tables of interrupt sources in chapter 25 and chapter 24, tables 7-2 (System Version Register), sections 16.1 (USB). The lanes and slots: board manual, table 2.
+[^twomodels]: Comparison of the P5020 manual with the P5040 manual: features (section 1.2 of both), tables 2-5 (addresses), tables 25-1 to 25-3 and 24-1 to 24-3 (interrupts), tables 7-2 (System Version Register), sections 16.1 (USB), sections 28.3.16 and 27.3.16 (time base), tables 3-1 (Ethernet). The lanes and slots: board manual, table 2.
 [^usb]: Hubs and connectors: Technical Reference Manual, figure 1. It fits the names that `ehci.usbhcd` gives the two, "Rear Roothub" and "Front Roothub". Fault: P5020 manual, section 16.1.2, data sheet, page 1, and the sources in [The USB Stack](../../09_devices/usb_stack.md#high-speed-on-the-x5000).
 [^lspci]: Lanes: Technical Reference Manual, table 2. The tree: `docs/lspci-real-x5000-vvv.txt` in [minQEMU](https://github.com/derfsss/minQEMU), made with `lspci`.
 [^clocks]: Dividers: P5020 manual, figure 4-2 and sections 17.6.2 (UART), 28.3.16 (time base) and 13.3.23 (local bus, set to 16 by U-Boot). Configuration word: section 4.6.4.1; its values from the SD card of an X5000/20, x5000-emu, `docs/x5000-boot-sd.md` §4.2. Log lines: boot log of the emulated X5000. The clock of the X5000/40 comes from the U-Boot board file, cited in x5000-emu, `docs/x5000-peripherals.md`.

@@ -16,7 +16,7 @@ On AmigaOS 3.x the units stood for real hardware, the timers in the CIA chips an
 
 Two things follow that surprise people who know the old system. `UNIT_VBLANK` and `UNIT_MICROHZ`, once a cheap coarse timer and an expensive fine one, are now the same unit under two numbers, even on a Classic Amiga that still has its CIA timers.[^units] And the *E-clock*, the tick counter for measurements, no longer runs at the 709,379 Hz of a PAL Amiga: it has 25,000,000 Hz on the X5000 and [something else](#the-e-clock) on the next machine. Always use the frequency that `ReadEClock()` returns.
 
-A request is timed to one tick, 40 ns on the X5000. Your task wakes up later than that, because it runs only when the scheduler lets it. A timer request is therefore a promise "not before", never "exactly at".
+A request is timed to one tick, 40 ns on the X5000/20. Your task wakes up later than that, because it runs only when the scheduler lets it. A timer request is therefore a promise "not before", never "exactly at".
 
 You should know how a request is sent and collected; [The Device Model](device_model.md) explains it. Signals and `Wait()` are covered in [Messages and Signals](../03_exec/messages_and_signals.md).
 
@@ -128,7 +128,7 @@ On the 68k the E-clock was a bus clock of about 0.7 MHz. Now it is the time base
 
 | Machine | timer.device | `ReadEClock()` returns | `ev_lo` overflows after |
 |---|---|---|---|
-| X5000 | 53.2, 53.4 | 25,000,000 Hz | 172 s |
+| X5000/20 | 53.2, 53.4 | 25,000,000 Hz | 172 s |
 | Pegasos II (G4) | 53.4 | 33,333,333 Hz | 129 s |
 | Classic, CyberStormPPC | 53.2 | 16,993,760 to 66,314,020 Hz, see below | 65 to 253 s |
 | Sam460ex | 53.4 | 1,150,000,011 Hz | 3.7 s |

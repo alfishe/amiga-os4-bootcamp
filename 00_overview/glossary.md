@@ -65,7 +65,7 @@ This glossary explains the terms and abbreviations that the articles of this kno
 | **DSI** | Data Storage Interrupt: the exception after an access to an address that is not mapped or not allowed | [Crash Logs](../13_diagnostics/crash_logs.md) |
 | **e5500** | Processor core of the X5000, 64-bit by design, used in 32-bit mode | [PowerPC](../17_powerpc/powerpc_for_os4.md) |
 | **EA** | Effective address: the address that a program uses, before translation by the MMU | [PCI Express](../01_hardware/x5000/pcie.md#the-three-address-spaces) |
-| **E-clock** | Clock behind `ReadEClock()`. About 0.7 MHz on a 68k Amiga. On OS 4 the time base: 25 MHz on the X5000, 33.3 MHz on the Pegasos II, 1150 MHz on the Sam460ex, all emulated[^clock] | [timer.device](../09_devices/timer_device.md) |
+| **E-clock** | Clock behind `ReadEClock()`. About 0.7 MHz on a 68k Amiga. On OS 4 the time base: 25 MHz on the X5000/20, 33.3 MHz on the Pegasos II, 1150 MHz on the Sam460ex, all emulated[^clock] | [timer.device](../09_devices/timer_device.md) |
 | **EmuTrap** | The stub through which emulated 68k code enters a native function | [Petunia](../04_executables/petunia_68k.md#from-68k-to-native-the-emutrap) |
 | **Endpoint** | Address inside a USB device that data goes to | [USB Stack](../09_devices/usb_stack.md) |
 | **Enhancer Software** | Separately sold package of A-EON Technology, not a part of AmigaOS. Contains RadeonHD.chip, RadeonRX.chip, Warp3D Nova and ogles2.library, and replaces commands, classes and datatypes of the system | [Enhancer Software](../16_updates/enhancer_software.md) |

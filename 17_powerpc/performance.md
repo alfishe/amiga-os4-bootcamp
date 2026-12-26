@@ -73,11 +73,11 @@ The time base is a 64-bit counter that every program can read. Do not take its f
 
 | Counter | Read with | Frequency | Where |
 |---|---|---|---|
-| Time base | `mftb`, `mftbu` | `GCIT_TimeBaseSpeed`; 25 MHz on the X5000 | all cores |
+| Time base | `mftb`, `mftbu` | `GCIT_TimeBaseSpeed`; 25 MHz on the X5000/20 | all cores |
 | Alternate time base | `mfspr` 526 (low), 527 (high) | on the e5500 the **core clock** | e500v2, e5500 |
 | E clock | `ITimer->ReadEClock()` | its return value | every machine |
 
-One tick of the time base is 40 ns on the X5000, that is 80 cycles at 2 GHz. Anything shorter than some thousand cycles must be repeated in a loop, or measured with the alternate time base, which counts single cycles and is readable in user mode. The number is 526 on the two e500 cores only. On another CPU the same instruction is an illegal instruction: test `GCIT_Family` first.
+One tick of the time base is 40 ns on the X5000/20, that is 80 cycles at 2 GHz. Anything shorter than some thousand cycles must be repeated in a loop, or measured with the alternate time base, which counts single cycles and is readable in user mode. The number is 526 on the two e500 cores only. On another CPU the same instruction is an illegal instruction: test `GCIT_Family` first.
 
 Rules for a result that means something:
 

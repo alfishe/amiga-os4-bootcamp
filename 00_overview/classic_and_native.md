@@ -148,7 +148,7 @@ For measuring time use `ReadEClock()` and its return value, the number of ticks 
 | Machine | Ticks per second of `ReadEClock()` |
 |---|---|
 | Classic | measured against the timer chip (CIA) at boot |
-| X5000 | 25 MHz, from the firmware |
+| X5000/20 | 25 MHz, from the firmware |
 | Pegasos II | 33.3 MHz |
 | Sam460ex | 1150 MHz, the clock of the CPU |
 

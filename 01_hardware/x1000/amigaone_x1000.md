@@ -236,7 +236,7 @@ flowchart LR
 
 The SDK header for `xena.resource` names the wires. The 16-bit port P16A of Xena lies on the local bus of the PA6T together with the control lines ALE, OE# and WE# and the chip select 2. One pin of Xena, P1F, leads to GPIO 4 of the PA6T as an interrupt. One more, P1L, leads to the board logic and has no function assigned. The JTAG port of Xena, with its reset and debug lines, is reachable from the main processor as well; a developer of the tools states that the adapter for it is built into the board logic, a Xilinx PLD, and that the header on the board is needed only when AmigaOS is not running.
 
-The pins that are not used for the local bus go to the Xorro slot, together with the JTAG chain for more XMOS chips on a card and with 3.3, 5 and 12 V. The slot uses the connector of a PCI Express x8 slot and is not one: a PCI Express card does not belong there. The signals have 3.3 V levels and tolerate nothing above. Wikipedia speaks of 64 I/O lines; the AmigaOS wiki says that about a third of the chip's pins go to the local bus and the rest to the slot. A pin list is in the board's Technical Reference Manual, which was not available. For the similar slot of the X5000 the contacts are known, see [Xena and Xorro](../x5000/xena_and_xorro.md#the-xorro-slot); that both slots have the same contacts is not confirmed.
+The pins that are not used for the local bus go to the Xorro slot, together with the JTAG chain for more XMOS chips on a card and with 3.3, 5 and 12 V. The slot uses the connector of a PCI Express x8 slot and is not one: a PCI Express card does not belong there. The signals have 3.3 V levels and tolerate nothing above. Wikipedia speaks of 64 I/O lines; the AmigaOS wiki says that about a third of the chip's pins go to the local bus and the rest to the slot. The [Technical Reference Manual](https://amigaone.wordpress.com/wp-content/uploads/2014/11/x1000_trm.pdf) of the board, version 1.5, lists the contacts in its tables 16 and 17. All 98 have the same signals as in the X5000; see [Xena and Xorro](../x5000/xena_and_xorro.md#the-xorro-slot) for what they carry. The manual shows 3.3 V and 5 V there, no 12 V.
 
 AmigaOS divides these wires among programs with [`xena.resource`](../../14_driver_development/machine_x1000.md#xena-four-units-to-share); it does not drive the chip itself.
 
@@ -314,7 +314,7 @@ If you come from a PC or from Linux:
 
 **Is the CompactFlash slot usable under AmigaOS?** Not documented. The firmware reads it, which is how most owners start Linux.
 
-**Where is the Technical Reference Manual?** The vendor's guide places it in the `Documentation` drawer of the installation CD for this machine. No copy was found on the web.
+**Where is the Technical Reference Manual?** The vendor's guide places it in the `Documentation` drawer of the installation CD for this machine. Version 1.5 of December 2011 is also [on the web](https://amigaone.wordpress.com/wp-content/uploads/2014/11/x1000_trm.pdf). This article was written before it was found and is not yet checked against it.
 
 ---
 
@@ -322,7 +322,7 @@ If you come from a PC or from Linux:
 
 - Which root port serves the second x16 slot and each x1 slot, and with how many lanes; how many lanes connect the south bridge.
 - The type of the Ethernet PHY, and whether the two 10-gigabit controllers lead anywhere.
-- The pin list of the Xorro slot and the address at which Xena answers on the local bus.
+- The address at which Xena answers on the local bus is not in the board manual. The example program `localbus.c` of the [AmigaOS wiki](https://wiki.amigaos.net/wiki/Writing_apps_for_Xena) uses 0xF4000000.
 - The differences of board revisions before 2.1.
 
 What is not known about addresses, interrupt numbers and components under AmigaOS is listed in [Programming the AmigaOne X1000](../../14_driver_development/machine_x1000.md#what-is-not-known).

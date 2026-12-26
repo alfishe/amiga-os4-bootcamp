@@ -113,7 +113,7 @@ The emulated X5000 answers like this:
 | `GCIT_VersionString` | `CONST_STRPTR` | `1.2` | agrees with the boot log |
 | `GCIT_ProcessorSpeed` | `uint64` | 2,000,000,000 | |
 | `GCIT_FrontsideSpeed` | `uint64` | 800,000,000 | platform clock |
-| `GCIT_TimeBaseSpeed` | `uint64` | 25,000,000 | platform clock / 32 |
+| `GCIT_TimeBaseSpeed` | `uint64` | 25,000,000 | platform clock / 32 (P5020) |
 | `GCIT_L1CacheSize` | `uint32` | 32,768 | data cache; the instruction cache has the same size |
 | `GCIT_L2CacheSize` | `uint32` | 524,288 | per core |
 | `GCIT_L3CacheSize` | `uint32` | 0 | the P5020 has 2 MiB of platform cache |

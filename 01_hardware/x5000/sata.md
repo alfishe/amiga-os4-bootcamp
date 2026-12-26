@@ -8,7 +8,7 @@
 
 ## Overview
 
-Hard disks, SSDs and DVD drives are connected to the AmigaOne X5000 by Serial ATA (SATA), the same cable and plug as in a PC. The board has two SATA ports. The controllers behind them are not a chip on the board: they are part of the processor chip, the P5020, and each serves exactly one port.
+Hard disks, SSDs and DVD drives are connected to the AmigaOne X5000 by Serial ATA (SATA), the same cable and plug as in a PC. The board has two SATA ports. The controllers behind them are not a chip on the board: they are part of the processor chip, the P5020 or P5040, and each serves exactly one port.
 
 The controller moves data between the drive and memory on its own (direct memory access, DMA). Software describes a command in memory, tells the controller where it lies, and gets an interrupt when it is done. The processor does not touch the data.
 

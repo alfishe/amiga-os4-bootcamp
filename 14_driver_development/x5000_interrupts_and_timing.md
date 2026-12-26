@@ -163,7 +163,7 @@ On an idle Workbench there is little to do. In one second, on the emulated machi
 
 ## Decrementer: One Register for Everybody
 
-The decrementer is a register of the processor core. It counts down with the clock of the [time base](../01_hardware/x5000/interrupts_and_timers.md#time-base), 25 MHz, and raises an exception when it reaches zero. AmigaOS uses it in "one shot" mode. The kernel's exception code works like this:[^decrementer]
+The decrementer is a register of the processor core. It counts down with the clock of the [time base](../01_hardware/x5000/interrupts_and_timers.md#time-base), 25 MHz on the X5000/20, and raises an exception when it reaches zero. AmigaOS uses it in "one shot" mode. The kernel's exception code works like this:[^decrementer]
 
 1. Load the decrementer with 0x7FFF0000, about 86 seconds, so that it cannot expire again soon.
 2. Clear the decrementer and watchdog status.

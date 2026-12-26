@@ -79,7 +79,7 @@ This table is for reading logs. The number of a PCI card depends on its slot. Wh
 | 84, 85 | 68, 69 | SATA 1 and 2 |
 | 112 | 96 | Ethernet (Frame Manager) |
 
-The numbers hold for both models. In the X5000/40 a second Frame Manager is added, with the virtual IRQ 113 (source 97). One number changes its meaning: 59 (source 43) is INTA of the unused PCI Express controller 4 in the P5020 and an error of the platform cache in the P5040.[^p5040irq]
+The numbers in the table hold for both models. In the X5000/40 a second Frame Manager is added, with the virtual IRQ 113 (source 97). One number is missing there: 59 (source 43), INTA of PCI Express controller 4, which the P5040 does not have.[^p5040irq]
 
 The chip joins the messages INTB to INTD with the pins of the external interrupts. Virtual IRQs 17, 18, 19 and 21 therefore have two users each; on 19 these are the PHY of the first Ethernet port and any card with INTD on controller 1.
 
@@ -95,13 +95,13 @@ The registers of a running system show it; bits are given as values, `1<<n`:[^mp
 |---|---|---|
 | Vector of source *n* | *n* | |
 | Priority of every source | 8, of 0 to 15 | 15 is the highest, 0 blocks the source. With equal values no source can interrupt another one |
-| External 0 to 9 | level, active low | the usual sense of PCI interrupts. 1 to 7 have devices, see [Numbers of the X5000](#numbers-of-the-x5000); the pins 0, 8 and 9 are unused on the board. The chip shares them with PCIe controllers 3 and 4, which this board does not use either |
+| External 0 to 9 | level, active low | the usual sense of PCI interrupts. 1 to 7 have devices, see [Numbers of the X5000](#numbers-of-the-x5000); the pins 0, 8 and 9 are unused on the board. The P5020 shares them with PCIe controllers 3 and 4, which this board does not use either; in the P5040 only 9 is shared, with controller 3 |
 | External 10, 11 | level, active high | not usable as interrupts on this board: the pins are GPIO, and for such pins the chip manual demands "active high" |
 | Destination | core 0 | the second core receives nothing |
 | Task priority of the CPU | 0 | all priorities above 0 pass |
 | Unmasked sources | 3, 4, 40, 44, 45, 68, 69, 96 | exactly those with a server |
 
-The kernel initializes 248 sources; the log says `Hardware reports 195 interrupt sources`. The second number comes from the feature register of the controller. The chip manual gives its value as 0x00C30102, 195 in the field for the sources and two processor cores, and the emulated controller returns the same in the logs of the kernels 53.89, 54.30 and 54.57. The number does not matter for the start: the kernel prints it and goes on with its own constant, 248, which reaches up to the last source for message signaled interrupts.
+The kernel initializes 248 sources; the log says `Hardware reports 195 interrupt sources`. The second number comes from the feature register of the controller. The manual of the P5020 gives its value as 0x00C30102, 195 in the field for the sources and two processor cores (the P5040 has 0x00DB0302: 219, and four cores), and the emulated controller returns the same in the logs of the kernels 53.89, 54.30 and 54.57. The number does not matter for the start: the kernel prints it and goes on with its own constant, 248, which reaches up to the last source for message signaled interrupts.
 
 Before it programs the sources, the kernel resets the controller: it sets the reset bit (0x80000000) of the global configuration register and **waits until the bit reads as 0 again**. A controller model that stores the bit as a plain value stops the boot here, before the first line about interrupts. Then it writes 15 to the task priority register, programs sources and timers, and lowers the task priority to 0.
 
@@ -125,7 +125,9 @@ flowchart TD
 
 ### Time Base
 
-The time base is a 64-bit counter that runs all the time once the firmware has enabled it. One tick is 40 ns. User programs can read it with `mftb` and `mftbu`. The E-clock of `timer.device` is the same counter, with a frequency of 25,000,000.[^timebase]
+The time base is a 64-bit counter that runs all the time once the firmware has enabled it. One tick is 40 ns on the X5000/20. User programs can read it with `mftb` and `mftbu`. The E-clock of `timer.device` is the same counter, with a frequency of 25,000,000 there.[^timebase]
+
+**The X5000/40 counts faster.** Its chip, the P5040, divides the platform clock by 16 instead of 32. With a platform clock of 800 MHz that makes 50 MHz and a tick of 20 ns; this is our calculation, not a measurement. All times in this article that are derived from ticks hold for the X5000/20 and are half as long there, unless the kernel computes them from the frequency. Kernel 53.89 always divides by 32, so on an X5000/40 its clock would run at the wrong speed; the change log of 54.28 names an own time base for this model.[^timebase40]
 
 The kernel does not measure the frequency. It takes the bus frequency from the firmware, reads one register to learn the source, and divides by 32. The other source that the chip offers is an external clock input:
 
@@ -172,7 +174,7 @@ The MPIC has two groups of four timers with 31 bits. They count down with half t
 
 ## What Is Not Known
 
-- Which servers AmigaOS installs on an X5000/40. The numbers of the chip are known, a log of this model was not available.
+- Which time base frequency an X5000/40 reports, and which servers AmigaOS installs on it. The numbers of the chip are known, a log of this model was not available.
 
 ---
 
@@ -202,9 +204,10 @@ The MPIC has two groups of four timers with 31 bits. They count down with half t
 [^handler]: Disassembly of `kernel.debug` 53.89: acknowledge at 0x0101B2C0, end of interrupt at 0x0101B23C. The value 0xFFFF is stored and written to the register in the set-up function at 0x0101A2E0. These are link addresses; for the address in a running system see [Relocation](../../02_boot/kicklayout_and_loader.md#relocation). The registers and their effects: P5020 manual, sections 24.3.6, 24.3.7, 24.3.14 and 24.4.1.2; 0xFFFF is also the spurious vector after a reset.
 [^button]: Board manual, table 4 (level, active low) and section 8.1.1 (pulse).
 [^numbers]: Internal and external numbers: P5020 manual, section 25.2, and board manual, table 4. The MPIC source counts the register sets of 0x20 bytes from offset 0x050000 on; which ones exist is in the memory map in section 24.3. Virtual IRQs: X5000/20; x5000-emu, `docs/x5000-peripherals.md` §2.1.
-[^p5040irq]: P5040 manual, tables 24-1 and 24-3, compared with chapter 25 of the P5020 manual: internal interrupts 27 and 81.
+[^p5040irq]: P5040 manual, tables 24-1 to 24-3, compared with tables 25-1 to 25-3 of the P5020 manual: internal interrupts 27 and 81.
 [^devices]: P5020 manual, tables 25-1 (internal), 25-2 (collected errors) and 25-3 (INTB to INTD); board manual, table 4 (external); x5000-emu, `docs/x5000-peripherals.md` §2.2 to §2.4. No driver uses the number of the SD card controller.
 [^mpic]: Values read on the emulated X5000. Order of equal priorities: P5020 manual, section 24.4.1.2.2; feature register: 24.3.8; polarity of GPIO pins: 3.5.6; pins shared with PCIe: 25.3; reset bit: 24.3.9. The use of the pins: board manual, table 4. Reset of the controller and the order of the writes: `kernel.debug` 53.89, 0x0101A2E0 to 0x0101A760.
+[^timebase40]: Dividers: P5040 manual, section 27.3.16; P5020 manual, section 28.3.16; the same numbers in `config_mpc85xx.h` of U-Boot. Platform clock of 800 MHz from the system clock of 100 MHz and the multiplier 8: board file and configuration word cited in x5000-emu, `docs/x5000-peripherals.md` §11.1. Change log entry: [Kernel and DOS History](../../16_updates/kernel_dos_history.md).
 [^timebase]: Clock source and enable bit: P5020 manual, sections 28.3.15 and 28.3.16. Over one second the difference of `ReadEClock()` agreed with that of the time base to within 600 ticks, 24 microseconds, in two runs on the emulated X5000.
 [^decrementer]: `kernel.debug` 53.89, 0x01003B40 to 0x01003BB0; the status write is at 0x01003B74. Bits of the register: EREF, section 4.7.2.
 [^watchdog]: The timer control register is 0xCC140000 in the running system, and the boot log has both writes: `[HAL_SetupMachineEvents] TCR: 0x00000000, setting to 0x04000000` and `[HAL_SetupWatchdog] Done, tcr set up as 0xCC140000`, with `Watchdog selected bit 43 for time period` between them. Field layout: EREF Rev. 1, section 4.7.1, to which the e5500 manual refers. What the second expiry can do: P5020 manual, section 7.3.6.1. Handler: `kernel.debug` 53.89, 0x0100E824 to 0x0100E854. Machine state of a task: read in a program on the emulated X5000, exec 54.30.

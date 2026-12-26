@@ -283,7 +283,7 @@ You will not find `exec.task` in a running system. Its last action is to remove 
 
 ## Time Base and Quantum
 
-The time base of the CPU runs at the platform clock divided by 32: 800 MHz / 32 = 25 MHz. That is the default of the P5020, which could also use an external clock signal.[^timebase] The kernel does not measure the rate. It believes the bus frequency that came from U-Boot through the loader.
+The time base of the CPU runs at the platform clock divided by 32: 800 MHz / 32 = 25 MHz. That is the default of the P5020 (the P5040 of the X5000/40 divides by 16), which could also use an external clock signal.[^timebase] The kernel does not measure the rate. It believes the bus frequency that came from U-Boot through the loader.
 
 The default quantum, the time slice of a task, is 0x1312D0 ticks. That is 1,250,000 / 25 MHz = 50 ms. A CPU-bound task at the same priority can delay yours by that much.
 

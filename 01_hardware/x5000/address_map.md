@@ -222,7 +222,7 @@ EA = 0xFE000000 + offset. "User" is the AmigaOS component that accesses the bloc
 | 0x400000 | Frame Manager 1 | big | `p50x0_eth.device` |
 | 0x500000 | Frame Manager 2, P5040 only | big | `p50x0_eth.device` |
 
-The blocks are in the physical order of the chip's manual; the gaps are not listed. The P5040 of the X5000/40 has the same blocks at the same offsets, with four exceptions: a second Frame Manager, no fourth PCI Express controller at 0x203000, no pattern matcher, and two small additions, 0x0EB000 for a fourth group of serial lanes and 0x131000 for a second GPIO block that carries voltage codes. On the emulated board an unknown register reads as 0 and swallows writes. The chip promises nothing of the kind: its manual does not guarantee predictable values for reserved registers.[^reserved]
+The blocks are in the physical order of the chip's manual; the gaps are not listed. The blocks that both chips have lie at the same offsets. The P5040 of the X5000/40 lacks the fourth PCI Express controller (0x203000), the pattern matcher (0x316000) and RapidIO, a bus that the table leaves out (0x0C0000, 0x0D0000, 0x1E0000). It adds the second Frame Manager (0x500000), a control block for a fourth group of serial lanes (0x0EB000) and a second GPIO block for voltage codes (0x131000). On the emulated board an unknown register reads as 0 and swallows writes. The chip promises nothing of the kind: its manual does not guarantee predictable values for reserved registers.[^reserved]
 
 ### What the Kernel Reads, and Which Answer It Needs
 
@@ -233,7 +233,7 @@ Three blocks have "kernel, reads" as their user. This is what kernel 53.89 reads
 | CCSRBARH, CCSRBARL | 0x000000, 0x000004 | the physical address of this window, upper and lower half | **0x0000000F and 0xFE000000**, set by U-Boot; after a reset the chip holds 0 and 0xFE000000. With 0 the kernel takes physical address 0 for the registers, and its serial output goes into RAM |
 | local access windows, 32 of them | from 0x000C00 | read back; no decision of the kernel that depends on them was found | not known; 0 after a reset of the chip. The emulator returns what was stored, and in a start without firmware that is 0, too |
 | control register of the platform cache (CPCCSR0) | 0x010000 | printed in the debug line `old registers: ... cpccsr0 = ...`, twice | any; 0 on the emulator, 0xC0000000 expected on a board, where U-Boot has switched on the cache (0x80000000) and its error checking (0x40000000) |
-| time base source (CTBCKSELR) | 0x0E208C | bit with the value 1, for core 0: clear means "Platform clock/32", set means "RTC Signal" | any. The bit changes only the text of the log line. The frequency is always computed as bus clock / 32 |
+| time base source (CTBCKSELR) | 0x0E208C | bit with the value 1, for core 0: clear means "Platform clock/32", set means "RTC Signal" | any. The bit changes only the text of the log line. The frequency is always computed as bus clock / 32. In the P5040 the divider is 16, and the register has a bit for each of its four cores |
 
 So 0 is a valid answer for all registers of the table above that the kernel only reads, with the one exception of CCSRBAR. The registers of the blocks that the kernel or a driver programs are another matter: [What AmigaOS 4 Expects of the Hardware](../../02_boot/what_the_system_needs.md) lists the bits that must change by themselves.
 

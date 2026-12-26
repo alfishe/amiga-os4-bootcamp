@@ -152,7 +152,7 @@ amigaboot 53.21 allocates 0x48 bytes and writes eight fields. Loader 53.8 reads 
 | +0x04 | 4 | memory size in bytes, 0 if 4 GiB or more | forwards it; the kernel prints it as `Physical memory on board` | `bi_memsize` |
 | +0x08 to +0x2B | 36 | not written by the code that was read | not read | flash and SRAM ranges, boot flags, IP address, Ethernet address and speed |
 | +0x2C | 4 | CPU clock in Hz | forwards it | `bi_intfreq` |
-| +0x30 | 4 | bus clock in Hz; **must not be 0** | forwards it; the time base is this value divided by 32 | `bi_busfreq` |
+| +0x30 | 4 | bus clock in Hz; **must not be 0** | forwards it; the time base is this value divided by 32 (P5020) | `bi_busfreq` |
 | +0x34 | 4 | 115200, the serial speed | not read | `bi_baudrate` |
 | +0x38 | 4 | not written | not read | |
 | +0x3C | 4 | magic 0x12345678 | if present, +0x44 is checked | |

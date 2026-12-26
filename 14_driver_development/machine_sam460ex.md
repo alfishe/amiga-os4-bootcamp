@@ -149,7 +149,7 @@ The last line is a guess with a stated basis. The driver's log on the emulated b
 | SD card | as any USB disk, through DOS | look for an SD controller |
 | chip on the I²C bus | `i2c.resource` | drive the controller yourself |
 | firmware variables | `nonvolatile.library` | write to the EEPROM |
-| an on-chip block without a driver | check machine type and CPU model; no public call maps an address above 4 GiB, see [pitfall 2](#2-a-32-bit-address-from-a-linux-source) | read a 32-bit address from the firmware's map |
+| an on-chip block without a driver | check machine type and CPU model; no documented call maps an address above 4 GiB, see [pitfall 2](#2-a-32-bit-address-from-a-linux-source) | read a 32-bit address from the firmware's map |
 | an interrupt controller or another DCR | supervisor code only | try `mfdcr` in user mode: it is privileged |
 
 ---
@@ -252,7 +252,7 @@ A user adds a card to the x1 slot, opens J16 as the manual says, and the system 
 volatile uint8 *uart0 = (volatile uint8 *)0xEF600300;
 ```
 
-Linux device trees, the data sheet and U-Boot each write addresses of this chip in another form: with a leading cell of 4, as 36 bits, or as the firmware's 32-bit view. None of them is an address that an AmigaOS program may use without a mapping. For the OPB devices the kernel happens to keep the firmware's view, which makes such code work until it runs on something else. Use the driver. Where there is none, the public call does not help: `MapMemory()` of exec takes a 32-bit physical address and cannot name a device above 4 GiB, so for such a device no supported way exists; see [Mapping Memory Yourself](../17_powerpc/caches_and_dma.md#mapping-memory-yourself-the-mmu-interface).
+Linux device trees, the data sheet and U-Boot each write addresses of this chip in another form: with a leading cell of 4, as 36 bits, or as the firmware's 32-bit view. None of them is an address that an AmigaOS program may use without a mapping. For the OPB devices the kernel happens to keep the firmware's view, which makes such code work until it runs on something else. Use the driver. Where there is none, the documentation does not help: `MapMemory()` of exec takes a 32-bit physical address, which cannot name a device above 4 GiB. On the X5000 a program is known that passes the upper bits in the attribute word; on this machine nobody is known to have tried it; see [Mapping Memory Yourself](../17_powerpc/caches_and_dma.md#mapping-memory-yourself-the-mmu-interface).
 
 ### 3. Expecting Both USB Host Controllers
 

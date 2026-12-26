@@ -100,8 +100,8 @@ That interrupt 4 is the power button is stated in the [board manual](https://www
 The names come from `resources/xena.h`, whose comments describe the wires of the X1000. The right column is our assignment to the X5000. A program that wants to use the chip:
 
 1. Opens the resource with `OpenResource()`, gets its interface and allocates the units with `AllocResource()`. Any answer other than `NULL` is the name of the present owner.
-2. Needs a kernel that maps the CPLD. 54.57 does, at 0xF5000000 for the index and 0xF5008000 for the data; with 53.89 and 54.30 an access there ends in an exception. Whether a program in user mode may access these pages under 54.57 was not tried.
-3. Loads its program into Xena, bit by bit through the JTAG register. The tools of the X1000 (`xrunxe`) are written for the wiring of that machine; no tool for the X5000 is part of AmigaOS.
+2. Needs access to the two registers of the CPLD. Kernel 54.57 maps them, at 0xF5000000 for the index and 0xF5008000 for the data, with rights for user mode. With 53.89 and 54.30 an access there ends in an exception. XTools does not rely on the kernel: it maps the physical addresses 0xF_E0000000 and 0xF_E0008000 itself with `MapMemory()`, the upper four address bits in the attribute word; see [Mapping Memory Yourself](../17_powerpc/caches_and_dma.md#mapping-memory-yourself-the-mmu-interface).
+3. Has its program loaded into Xena. No tool for it is part of AmigaOS, but [XTools 1.8](https://os4depot.net/?function=showfile&file=development/misc/xtools.lha) does it on the X5000, with source: `XRunXE program.xe`. The older versions on the X1000 know only the wiring of that machine.
 4. Exchanges data through the [mailbox](../01_hardware/x5000/xena_and_xorro.md#the-mailbox).
 
 The **index register is shared by everybody** who uses the CPLD, for example a tool that shows the speed of the fan from register 0x0010. Between writing the index and reading the data no other program may change it, and `xena.resource` has no unit for that register.
@@ -349,6 +349,8 @@ Existing drivers do read such registers, after a check. `p50x0_eth.device` first
 
 The second Ethernet port of the P5040 hangs on a second Frame Manager at offset 0x500000. A driver for the P5020 that assumes one Frame Manager finds only one port there.
 
+The time base of the P5040 is the platform clock divided by 16, not by 32. By our calculation it runs with 50 MHz instead of 25 MHz. Never use 25 MHz as a constant; ask `ReadEClock()` or `GCIT_TimeBaseSpeed`. See [Time Base](../01_hardware/x5000/interrupts_and_timers.md#time-base).
+
 ### 4. Two Owners for the First Serial Port
 
 The first UART belongs to the kernel's debug output **and** to unit 0 of `serial.device`. Debug messages then appear in the middle of the data of a terminal program. The second unit is no way out. It drives UART 3, and the pins that UART 3 would need carry the handshake lines of the first port on this board. For communication, keep the debug output quiet or take another way, for example the network.[^uartpins]
@@ -375,7 +377,7 @@ On a Classic Amiga a driver finds its board by AutoConfig or at a fixed address,
 
 - Whether the kernels of Update 3 serve more of the blocks that 53.89 ignores than the [DMA engines](#the-dma-engines).
 - Which state the Ethernet driver expects from the firmware, register by register.
-- Whether kernel 54.57 lets a program in user mode reach the two pages of the CPLD, and who serializes the index register.
+- Who serializes the index register of the CPLD.
 
 Open questions about the board itself are in [AmigaOne X5000](../01_hardware/x5000/amigaone_x5000.md#what-is-not-known).
 
@@ -406,7 +408,7 @@ Open questions about the board itself are in [AmigaOne X5000](../01_hardware/x50
 [^models]: Register accesses in the disassembled kernel 53.89 and drivers, compared with the Linux drivers named; x5000-emu, `docs/x5000-peripherals.md` §2 to §10. Clock of the UARTs: §3.3 and P5020 manual, section 17.6.2. Independent mode: §10.2.
 [^firmware]: x5000-emu, `docs/x5000-peripherals.md` §3, §6, §9 and §10; reset and power off in §6.3 and §6.4. UART divisors: §3.3, from the kernel's divisor function and the U-Boot configuration; the same values in the P5020 manual, table 17-2. I²C divider: §4.3, from a trace of all register accesses of a boot. GPIO values: U-Boot board file, cited in §6.2; after a reset of the chip all three registers are 0 (P5020 manual, section 26.4). Time base: §11.2 and §4.4. The use of the SD card is also described on wiki.amiga.org.
 [^gpiobits]: Registers and the level that a read returns: P5020 manual, sections 26.4.1 to 26.4.3. That the supervisor receives reset and power off is our reading of the line names in the board manual, table 3 (`CPU_MCU_GPIO0`, `CPU_MCU_GPIO1`). Disassembly: reset in `kernel.debug` 53.89 at 0x010089D0 to 0x01008A14, power off at 0x0100BC5C to 0x0100BC74, LED in `p5020sata.device` 54.69 at 0x01015B34 to 0x01015B88. The active levels also follow from the Linux device tree of the P5040 board (`gpio-poweroff` and `gpio-restart` marked active low, LED active high). x5000-emu, `docs/x5000-peripherals.md` §6. On the emulated board `C:Reboot` and the power button were tried and reached these pins.
-[^xena]: `resources/xena.h` and `xenares.doc`; the missing hardware access from the complete disassembly of `xena.resource` 53.2. Registers of the CPLD: Technical Reference Manual, tables 10 to 12. Mapping: `kernel.debug` 54.57 at 0x01001934 to 0x01001968. The exception on older kernels and the shared index: an owner of an X5000 at [amigans.net](https://www.amigans.net/modules/newbb/viewtopic.php?topic_id=9358), October 2023.
+[^xena]: `resources/xena.h` and `xenares.doc`; the missing hardware access from the complete disassembly of `xena.resource` 53.2. Registers of the CPLD: Technical Reference Manual, tables 10 to 12. Mapping: `kernel.debug` 54.57 at 0x01001934 to 0x01001968; the attribute word 0xF000008E contains `MEMATTRF_SUPER_RW_USER_RW`, the access itself was not tried by us. XTools: `xena_x5000.c` in the [source of XTools](https://svn.code.sf.net/p/xena-xtools/code/trunk/Source/). The exception on older kernels and the shared index: an owner of an X5000 at [amigans.net](https://www.amigans.net/modules/newbb/viewtopic.php?topic_id=9358), October 2023.
 [^supervisor]: Protocol and port: Technical Reference Manual, chapter 8. The desktop programs: the same thread at amigans.net, post of 24 October 2023; not examined here.
 [^uartpins]: UART 3 shares its pins with RTS and CTS of UART 1: P5020 manual, section 3.5.2. The RS-232 port has RTS and CTS, and only two UARTs are in use: board manual, section 4.2. The configuration word on the SD card of an X5000/20 selects the same: x5000-emu, `docs/x5000-boot-sd.md` §4.2.
 [^dma]: Purpose and machines from `fsldmares.doc`, versions from the kernel files.

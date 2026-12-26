@@ -123,7 +123,7 @@ At boot the kernel logs `Default quantum: 0x001312D0` and `Decrementer frequency
 
 | Machine (emulated) | Ticks per second | Quantum in ticks | Time |
 |---|---|---|---|
-| X5000 | 25,000,000 | 1,250,000 | 50 ms |
+| X5000/20 | 25,000,000 | 1,250,000 | 50 ms |
 | Pegasos II | 33,333,333 | 1,666,666 | 50 ms |
 | Classic, first boot | 16,993,760 | 849,688 | 50 ms |
 | Classic, second boot | 44,094,580 | 2,204,729 | 50 ms |

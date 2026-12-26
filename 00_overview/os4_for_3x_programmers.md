@@ -307,7 +307,7 @@ So draw through `WritePixelArray()` or `BltBitMapTags()`. If the CPU must write 
 
 Check every `OpenDevice()`. In 3.x some of them could hardly fail, so the check is often missing. On an X5000 `gameport.device` does not open, and neither do `parallel`, `trackdisk`, `scsi`, `cd` and `narrator`.
 
-The E-clock is no longer 709 kHz. It runs at 25 MHz on an X5000 and at 1150 MHz on a Sam460ex, both measured under emulation, so use the value that `ReadEClock()` returns and never a constant. The difference of two time stamps needs care too. In 32 bits it overflows after 172 seconds on the X5000 instead of 100 minutes, and after 3.7 seconds on the Sam460ex. Subtract all 64 bits.[^devices]
+The E-clock is no longer 709 kHz. It runs at 25 MHz on an X5000/20 and at 1150 MHz on a Sam460ex, both measured under emulation, so use the value that `ReadEClock()` returns and never a constant. The difference of two time stamps needs care too. In 32 bits it overflows after 172 seconds on the X5000 instead of 100 minutes, and after 3.7 seconds on the Sam460ex. Subtract all 64 bits.[^devices]
 
 Delays by counting loops are wrong everywhere: the processor became faster, the timer did not.
 

@@ -142,7 +142,7 @@ The global variable `SysBase` of a program points to it. In the examined system 
 | 554 | 0x22A | 4 | `KickCheckSum` | |
 | 560 | 0x230 | 4 | `ex_LaunchPoint` | private |
 | 564 | 0x234 | 4 | `ex_RamLibPrivate` | private |
-| 568 | 0x238 | 4 | `ex_EClockFrequency` | 25,000,000, not 709,379: the time base of the X5000, its platform clock of 800 MHz divided by 32. Other emulated machines: 33,333,333 (Pegasos II), 1,150,000,011 (Sam460ex). Classic measures it at each boot: values from 16,993,760 to 66,314,020 in different boots of the emulator |
+| 568 | 0x238 | 4 | `ex_EClockFrequency` | 25,000,000, not 709,379: the time base of the X5000/20, its platform clock of 800 MHz divided by 32. Other emulated machines: 33,333,333 (Pegasos II), 1,150,000,011 (Sam460ex). Classic measures it at each boot: values from 16,993,760 to 66,314,020 in different boots of the emulator |
 | 572 | 0x23C | 4 | `ex_CacheControl` | 0 |
 | 576 | 0x240 | 4 | `ex_TaskID` | 0, not used as task counter |
 | 580 | 0x244 | 20 | `ex_Reserved1[5]` | the first word is used: timer.device stores the address of its decrementer hook here, see [below](#private-fields-that-other-articles-use) |
