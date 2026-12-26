@@ -131,6 +131,8 @@ Only the main direction of the calls is drawn. Every part also calls exec direct
 | [amigaone_x5000.md](01_hardware/x5000/amigaone_x5000.md) | The machine and its board: key data, the two models, revisions, buses and slots, blocks of the P5020 and what works, devices on the board, clocks, reset and power lines, unused hardware, comparison |
 | [address_map.md](01_hardware/x5000/address_map.md) | How to classify a pointer, effective and physical address map at boot and at run time, TLB1 entries, SoC register offsets, registers of the interrupt controller |
 | [pcie.md](01_hardware/x5000/pcie.md) | PCI Express of the X5000: two controllers and their slots, three address spaces with the windows, configuration space, what the boot scan finds and assigns, interrupt lines, I/O window, DMA path and PAMU, byte order at each border |
+| [sata.md](01_hardware/x5000/sata.md) | The two SATA controllers of the P5020: Freescale interface instead of AHCI, ports and lanes, how a command runs, command slots, registers with bits, finding a drive, optical drives, comparison |
+| [xena_and_xorro.md](01_hardware/x5000/xena_and_xorro.md) | Xena, the XMOS microcontroller: chip and threads, mailbox and registers of the board logic (CPLD), both interrupts, loading by JTAG or from flash, contacts of the Xorro slot, serial header, state under AmigaOS, difference from the X1000 |
 | [interrupts_and_timers.md](01_hardware/x5000/interrupts_and_timers.md) | The MPIC and its registers, three numbering schemes, interrupt numbers of the X5000, equal priorities, time base, decrementer, watchdog, unused timers |
 
 #### [AmigaOne X1000](01_hardware/x1000/README.md)

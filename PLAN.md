@@ -38,6 +38,8 @@ Order of work. Priority is the machine from the inside: boot, kernel, drivers by
 | ✅ | `01_hardware/x5000/amigaone_x5000.md` | machine | P5020 board block diagram, buses | x5000-emu `x5000-peripherals.md`, `x5000-machine.md` |
 | ✅ | `01_hardware/x5000/address_map.md` | reference | Effective and physical address map at boot and at run time | x5000-emu `os4-boot-chain.md` §2, `os4-internals.md` §2; Live |
 | ✅ | `01_hardware/x5000/pcie.md` | machine | Three address spaces, configuration access, BAR mapping, endian borders | x5000-emu `os4-pcie.md`; `expansion.doc` |
+| ✏️ | `01_hardware/x5000/sata.md` | machine | The two Freescale SATA controllers: ports, command slots, registers, link set-up | P5020RM ch. 21; Linux `sata_fsl.c`; board manual; x5000-emu `x5000-peripherals.md` §9 |
+| ✏️ | `01_hardware/x5000/xena_and_xorro.md` | machine | XMOS coprocessor, mailbox and CPLD registers, loading, Xorro slot | Cyrus Plus Technical Reference Manual 1.1.1; XMOS X8006; kernel 54.57 |
 | ✅ | `01_hardware/x5000/interrupts_and_timers.md` | machine | MPIC, vector numbers, decrementer, time base | x5000-emu `x5000-peripherals.md` §2; `interrupts.h` |
 | ✅ | `01_hardware/classic/classic_powerpc.md` | machine | OS 4 on BlizzardPPC and CyberStormPPC: two processors, memory classes and Zorro memory, board registers, address map | Classic discs 52.21, 53.46, 53.71; Classic kernels; Kicklayouts |
 | ✅ | `01_hardware/x1000/amigaone_x1000.md` | machine | PA6T-1682M board ("Nemo"): block diagram at bus level, bridges, slots, Xena/XMOS, CFE hand-over | Linux PA Semi and Nemo sources and device tree; A-EON and Varisys documents; PA6T documents; wiki.amigaos.net; kernel and driver files of the X1000 packages |

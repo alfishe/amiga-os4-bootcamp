@@ -105,6 +105,8 @@ An emulator answers questions about software: which exception a kernel handles, 
 | Freescale, *e5500 Core Reference Manual*, Rev. 4 | Core of the X5000: registers, timers, caches, MMU |
 | Freescale, *e500mc Core Reference Manual*, Rev. 3 | The predecessor of the e5500, with the same model of special registers; explains points that the e5500 manual takes as known |
 | Freescale, *P5020 QorIQ Integrated Processor* data sheet | Block diagram, pins, clock limits. Register descriptions are in the reference manual, not here |
+| NXP, *QorIQ P5020 Reference Manual*, P5020RM, Rev. 5 | Registers of every block of the chip outside the cores. Free, but only for registered users of nxp.com |
+| A-EON, *Cyrus Plus Motherboard Technical Reference Manual* 1.1.1 ([online viewer](https://www.manualslib.com/manual/1379947/A-Eon-Amigaone-X5000.html)) | Board of the X5000: wiring, GPIO, interrupts, board logic, Xena, slots |
 | *System V ABI, PowerPC Processor Supplement* (1995) | Stack frame and argument passing: [PowerPC ABI](../04_executables/ppc_abi.md) |
 | Data sheets of peripheral chips | Registers for driver writers |
 

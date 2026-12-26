@@ -236,7 +236,7 @@ flowchart LR
 
 The SDK header for `xena.resource` names the wires. The 16-bit port P16A of Xena lies on the local bus of the PA6T together with the control lines ALE, OE# and WE# and the chip select 2. One pin of Xena, P1F, leads to GPIO 4 of the PA6T as an interrupt. One more, P1L, leads to the board logic and has no function assigned. The JTAG port of Xena, with its reset and debug lines, is reachable from the main processor as well; a developer of the tools states that the adapter for it is built into the board logic, a Xilinx PLD, and that the header on the board is needed only when AmigaOS is not running.
 
-The pins that are not used for the local bus go to the Xorro slot, together with the JTAG chain for more XMOS chips on a card and with 3.3, 5 and 12 V. The slot uses the connector of a PCI Express x8 slot and is not one: a PCI Express card does not belong there. The signals have 3.3 V levels and tolerate nothing above. Wikipedia speaks of 64 I/O lines; the AmigaOS wiki says that about a third of the chip's pins go to the local bus and the rest to the slot. A pin list is in the board's Technical Reference Manual, which was not available.
+The pins that are not used for the local bus go to the Xorro slot, together with the JTAG chain for more XMOS chips on a card and with 3.3, 5 and 12 V. The slot uses the connector of a PCI Express x8 slot and is not one: a PCI Express card does not belong there. The signals have 3.3 V levels and tolerate nothing above. Wikipedia speaks of 64 I/O lines; the AmigaOS wiki says that about a third of the chip's pins go to the local bus and the rest to the slot. A pin list is in the board's Technical Reference Manual, which was not available. For the similar slot of the X5000 the contacts are known, see [Xena and Xorro](../x5000/xena_and_xorro.md#the-xorro-slot); that both slots have the same contacts is not confirmed.
 
 AmigaOS divides these wires among programs with [`xena.resource`](../../14_driver_development/machine_x1000.md#xena-four-units-to-share); it does not drive the chip itself.
 
@@ -273,7 +273,7 @@ How AmigaOS switches the machine off is described in [Programming the AmigaOne X
 
 ## Compared with the X5000
 
-The X5000 is the successor from the same vendor, sold from 2016. It dropped the south bridge and the vector unit and kept Xorro.[^x5000]
+The X5000 is the successor from the same vendor, sold from 2016. It dropped the south bridge and the vector unit and kept Xorro, with [another connection](../x5000/xena_and_xorro.md#compared-with-the-x1000) between Xena and the processor.[^x5000]
 
 | | X1000 | X5000/20 |
 |---|---|---|

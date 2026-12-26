@@ -10,7 +10,7 @@
 
 The AmigaOne X5000 is a desktop computer built for AmigaOS 4, from A-EON Technology. The board was designed by Varisys and has the code name Cyrus. The computer has a 64-bit PowerPC processor with 2 GHz or more, standard DDR3 memory, SATA disks, USB 2.0, and slots for PCI Express and PCI cards. It is the successor of the [AmigaOne X1000](../x1000/amigaone_x1000.md). The sale of the first model, the X5000/20, was announced in October 2016.[^maker]
 
-Almost everything on this board is inside one chip, the Freescale P5020 **system-on-chip** (SoC): two processor cores, the memory controllers, SATA, USB, Ethernet, serial ports and PCI Express. The board adds connectors, a PCI Express switch, a clock chip, some EEPROMs and a micro SD card that serves as ROM. There is no south bridge and no super I/O chip as on a PC, and also no audio chip and no video output; sound and picture come from cards.
+Almost everything on this board is inside one chip, the Freescale P5020 **system-on-chip** (SoC): two processor cores, the memory controllers, SATA, USB, Ethernet, serial ports and PCI Express. The board adds connectors, a PCI Express switch, a clock chip, some EEPROMs, a micro SD card that serves as ROM, two small controllers for supervision and board logic, and the coprocessor [Xena](xena_and_xorro.md). There is no south bridge and no super I/O chip as on a PC, and also no audio chip and no video output; sound and picture come from cards.
 
 For AmigaOS this is a break with the earlier AmigaOne machines and the Pegasos II, where most devices sat on PCI. Only the small Sam440ep and Sam460ex boards were built around a [system-on-chip](../../00_overview/hardware_platforms.md#sam440ep-and-sam460ex) before. The devices of such a chip lie at fixed addresses, and no PCI scan finds them.[^fixed]
 
@@ -36,7 +36,7 @@ This article describes the hardware. Which driver serves which part, how a progr
 | Audio | none on the board; a card |
 | Slots | PCI Express x16, x4 and three x1 (one of them doubles as the Xorro slot), 2 PCI (32 bit, 33 MHz) |
 | Serial | 1 RS-232 port at the back |
-| Extra processor | "Xena", an XMOS microcontroller |
+| Extra processor | ["Xena"](xena_and_xorro.md), an XMOS XS1-L16A microcontroller with 500 MHz |
 | Firmware | U-Boot on a micro SD card |
 | Maker | A-EON Technology; board designed by Varisys |
 | Dates | sale of the X5000/20 announced in October 2016; earliest sign of an X5000/40 at dealers in June 2022 |
@@ -67,6 +67,9 @@ flowchart LR
     I2C --- RTC["clock chip, EEPROMs"]
     FMAN --- PHY["2 Ethernet PHYs"]
     STO --- DISK["2 SATA ports<br/>micro SD: firmware"]
+    SOC ---|"local bus"| CPLD["board logic (CPLD)"]
+    CPLD --- XE["Xena, Xorro slot"]
+    IO ---|"UART 2"| MCU["supervisor:<br/>temperature, fan, voltages"]
 ```
 
 *The chip carries nearly everything; the board adds the switch, the bridge, transceivers and connectors.*
@@ -93,7 +96,7 @@ The code name of the board is Cyrus, and the firmware still calls it that. Revis
 
 ## Buses and Slots
 
-The back panel has one RS-232 port, one gigabit Ethernet port and six USB 2.0 ports. Inside are two SATA ports, a header for two more USB ports, and the slots: PCI Express x16, x4, three x1, and two 32-bit PCI slots with 33 MHz. One of the x1 connectors doubles as the Xorro slot for the Xena processor. The page of Hyperion counts two x1 slots plus Xorro, which is the same hardware counted differently.[^slots]
+The back panel has one RS-232 port, one gigabit Ethernet port and six USB 2.0 ports. Inside are two SATA ports, a header for two more USB ports, and the slots: PCI Express x16, x4, three x1, and two 32-bit PCI slots with 33 MHz. One of the x1 connectors stands in line with the Xorro slot for the [Xena processor](xena_and_xorro.md#the-xorro-slot). The page of Hyperion counts two x1 slots plus Xorro, which is the same hardware counted differently.[^slots]
 
 The x16 slot is privileged. A listing from Linux on a real X5000/20 shows how the slots are connected:
 
@@ -124,24 +127,24 @@ All devices of the SoC share a 16 MiB window, the Configuration, Control and Sta
 | Block | Offset | What it is | Under AmigaOS |
 |---|---|---|---|
 | Interrupt controller (MPIC) | 0x040000 | OpenPIC of Freescale | works |
-| UART 1 to 4 (DUART 1, 2) | 0x11C500, 0x11D500 | 16550-class serial ports | UART 1 and 3 work; no user found for the second port of each pair |
+| UART 1 to 4 (DUART 1, 2) | 0x11C500, 0x11D500 | 16550-class serial ports | UART 1 and 3 work. UART 2 leads to the supervisor chip, without a user in AmigaOS itself; no user found for UART 4 |
 | I²C 1 to 4 | 0x118000 to 0x119100 | Freescale I²C controllers | works |
 | SD card controller | 0x114000 | Freescale eSDHC | works, for firmware variables only |
 | GPIO | 0x130000 | 32 pins | works: reset, power off, disk LED |
 | USB 2.0, two controllers | 0x210000, 0x211000 | EHCI with Freescale additions | works |
-| SATA, two controllers | 0x220000, 0x221000 | Freescale SATA, **not AHCI**; one port each | works |
+| SATA, two controllers | 0x220000, 0x221000 | Freescale SATA, **not AHCI**; one port each; see [SATA](sata.md) | works |
 | PCI Express 1, 2 | 0x200000, 0x201000 | Freescale root complexes | works |
 | PCI Express 3, 4 | 0x202000, 0x203000 | the same | no user found |
 | Frame Manager | 0x400000; the second one of the P5040 at 0x500000 | Ethernet controllers (dTSEC); needs microcode that the firmware loads | works, with a driver that is not a part of AmigaOS |
 | Level 3 cache (CPC) | 0x010000 | platform cache | set up by the firmware |
 | Memory controllers | 0x008000, 0x009000 | DDR3 | set up by the firmware |
-| Local bus | 0x124000 | parallel bus with chip selects | no user found; device behind it unknown |
+| Local bus | 0x124000 | parallel bus with chip selects; the board logic (CPLD) and through it Xena | kernel 54.57 maps two pages of it; no other user found |
 | DMA engines 1, 2 | 0x100300, 0x101300 | copy memory without the processor | from kernel 54.30 on, see [below](#unused-hardware) |
-| SPI | 0x110000 | serial bus | no user found |
+| SPI | 0x110000 | serial bus to the flash chip of Xena | no user found |
 | Crypto engine (SEC 4.2), pattern matcher, RAID engine | various | accelerators | no user found |
 | Queue and Buffer Managers | portals | packet queues for the Frame Manager | no user found |
 
-What kind of device each block is, is our reading of the register accesses in the drivers and of the Linux drivers for the same chip. It was not checked against the P5020 reference manual, which is not freely available.[^models]
+What kind of device each block is, is our reading of the register accesses in the drivers and of the Linux drivers for the same chip. Only the row of the SATA controllers was checked against the P5020 reference manual, which NXP gives to registered users.[^models]
 
 ### Address Map and Byte Order
 
@@ -169,13 +172,27 @@ Outside the chip there is little: a clock, two Ethernet transceivers, the SD car
 | Power button | external interrupt 4 | works |
 | Reset and power-off lines | GPIO 2 and 3 | work |
 | Disk LED | GPIO 5 | works |
-| Status LEDs, temperature warning LED | board logic (CPLD, a programmable logic chip) | no user found |
-| Temperature and fan sensors | not known | no user found |
-| Xena (XMOS microcontroller) | not known; the SDK names a local-bus mode | see [Unused Hardware](#unused-hardware) |
+| Supervisor (MCU, Atmel ATxmega128A3U): temperatures, voltages, fan, power button | UART 2, 38400 baud; external interrupts 4 and 5 | the button works; no user of the readings in AmigaOS itself, see [The Supervisor](#the-supervisor) |
+| Board logic (CPLD, a programmable logic chip, Lattice MachXO2-2000): power and reset LEDs, registers, mailbox | local bus, chip select 0 | see [Xena and Xorro](xena_and_xorro.md#registers-of-the-cpld) |
+| Xena (XMOS microcontroller) | behind the CPLD | see [Xena and Xorro](xena_and_xorro.md) |
+| CPU LED | GPIO 4, header P13 | no user found |
 
 The I²C buses are numbered 0 to 3 here, as AmigaOS does; the table of the chip's blocks counts the same controllers from 1 to 4.
 
-That interrupt 4 is the power button is our conclusion. The kernel's handler for it powers the machine off, and the event is called "power button" in the emulator model; no schematic was available.
+Interrupt 4 is the power button: the board manual says that pressing it sends a pulse of 1 ms on this line, and the kernel's handler for it powers the machine off. Holding the button for more than five seconds switches the power off without the processor.[^button]
+
+### The Supervisor
+
+A small microcontroller watches the board and controls the fan. The processor talks to it over the second serial port of the chip, UART 2, with 38400 baud, 8 data bits, no parity. A request is `#`, a letter and a newline; the answer is a dollar sign, the same letter, numbers in hexadecimal text and a newline. The table leaves out the dollar sign:
+
+| Request | Answer | Meaning |
+|---|---|---|
+| `#t` | `t+20+38+4B` | temperatures of board, processor and PCI Express switch in °C: 32, 56, 75 |
+| `#f` | `fC010E6` | power of the fan, 0 to 255, and its speed: 192, and 4326 revolutions per minute |
+| `#v` | `v` and 13 pairs of numbers | voltages, whole volts and steps of 10 mV |
+| `#s` | `s` | switches the power off |
+
+The examples are those of the board manual. The kernel sets this port to 38400 baud at its start and does not use it further.[^mcu]
 
 ### The SD Card
 
@@ -242,9 +259,9 @@ If you come from a Classic Amiga:
 
 **The second core.** Kernel 53.89 runs on one core. See [Tasks and Scheduling](../../03_exec/tasks_and_scheduling.md).
 
-**PCI Express 3 and 4, SPI, the local bus and the accelerators.** No user was found in kernel 53.89 and its drivers. The Ethernet driver works without the Queue and Buffer Managers.
+**PCI Express 3 and 4, SPI, the local bus and the accelerators.** No user was found in kernel 53.89 and its drivers. The lanes of PCI Express 3 and 4 are not connected on this board, SPI leads only to the flash chip of Xena, and the local bus to the board logic.[^lanes] The Ethernet driver works without the Queue and Buffer Managers.
 
-**Xena.** The microcontroller is on the board, but in the examined system even the resource that shares out its wires was not loaded. Programs for the chip need tools of their own, which were not examined. See [Xena and the DMA Engines](../../14_driver_development/machine_x5000.md#xena-and-the-dma-engines).[^xena]
+**Xena.** The microcontroller waits for a program that nobody gives it. AmigaOS only has a resource that shares out its wires. See [Xena and Xorro](xena_and_xorro.md).[^xena]
 
 **DMA engines.** Kernel 53.89 does not use them. The kernels of FE Update 2 and FE Update 3 contain a resource for them, and graphics.library uses it from 54.256 on.[^dma]
 
@@ -252,15 +269,15 @@ If you come from a Classic Amiga:
 
 ## What Is Not Known
 
-- What is connected to the two chip selects of the local bus, for which the firmware opens windows. The board logic that drives the status LEDs is one candidate; no access by AmigaOS was seen.
+- What is connected to chip select 1 of the local bus, for which the firmware opens a window of 4 KiB. Chip select 0 is the board logic.
 - Which USB connector belongs to which of the two controllers.
-- The purpose of GPIO 4 and 29, which the firmware sets as outputs.
 - Whether the kernels of Update 3 serve more of the blocks that 53.89 ignores than the [DMA engines](#unused-hardware).
 
 ---
 
 ## References
 
+- A-EON Technology, *Cyrus Plus Motherboard Technical Reference Manual*, version 1.1.1, 16 July 2014 ([online viewer](https://www.manualslib.com/manual/1379947/A-Eon-Amigaone-X5000.html)): block diagram, lanes, GPIO, interrupts, supervisor, slots, LEDs
 - [wiki.amiga.org: X5000, archived copy](https://web.archive.org/web/20261013145933/https://wiki.amiga.org/index.php?title=X5000): connectors, revisions, LEDs, SD card
 - [amigaos.net: AmigaOne X5000](https://www.amigaos.net/hardware/133/amigaone-x5000)
 - [minQEMU](https://github.com/derfsss/minQEMU), `docs/lspci-real-x5000-vvv.txt`: PCI listing of a real X5000/20
@@ -273,6 +290,7 @@ If you come from a Classic Amiga:
 - [Programming the AmigaOne X5000](../../14_driver_development/machine_x5000.md): the driver of each device, finding a device, what the firmware leaves behind
 - [PowerPC for AmigaOS 4](../../17_powerpc/powerpc_for_os4.md): the e5500 core
 - [Address Map](address_map.md): where everything lies
+- [SATA](sata.md) and [Xena and Xorro](xena_and_xorro.md): two parts of the board in detail
 - [What AmigaOS 4 Expects of the Hardware](../../02_boot/what_the_system_needs.md): what the boot touches in each block, and what happens when a block is missing
 - [Interrupts and Timers](interrupts_and_timers.md): the interrupt numbers of the tables
 - [Hardware Platforms](../../00_overview/hardware_platforms.md): the other AmigaOS 4 machines
@@ -284,6 +302,9 @@ If you come from a Classic Amiga:
 [^board]: Cores, clocks, memory and board revisions from the [X5000 page of wiki.amiga.org](https://web.archive.org/web/20261013145933/https://wiki.amiga.org/index.php?title=X5000). Level 2 cache of the P5020 from its data sheet, confirmed in the running system; Frame Managers from x5000-emu, `docs/x5000-peripherals.md` §10; machine types from `expansion/expansion.h`.
 [^order]: x5000-emu, `docs/x5000-peripherals.md` §3.2, §4.2 and §9.2. The read from user mode was tried on the emulated X5000.
 [^blocks]: Disassembly of kernel 53.89 and the drivers named; x5000-emu, `docs/x5000-peripherals.md` §1.3 and §3 to §13. The LEDs and their board logic are described on wiki.amiga.org.
+[^button]: Technical Reference Manual, section 8.1.1. Its table of interrupts names the CPLD as the source of the same line; the supervisor and the CPLD are connected.
+[^mcu]: Technical Reference Manual, chapter 8 and figure 1; the manual counts the ports from 0 and calls this one serial port 1. That it is UART 2 of our count agrees with the baud rate that kernel 53.89 sets there. The fan, unlike the register of the CPLD, is given in revolutions per minute.
+[^lanes]: Technical Reference Manual, table 2 (lanes 0 to 3 slot 1, 4 to 7 switch, 16 and 17 SATA, the others not used) and figure 1.
 [^slots]: [wiki.amiga.org](https://web.archive.org/web/20261013145933/https://wiki.amiga.org/index.php?title=X5000) and [amigaos.net](https://www.amigaos.net/hardware/133/amigaone-x5000).
 [^lspci]: `docs/lspci-real-x5000-vvv.txt` in [minQEMU](https://github.com/derfsss/minQEMU), made with `lspci`.
 [^clocks]: Boot log of the emulated X5000. The clock of the X5000/40 comes from the U-Boot board file, cited in x5000-emu, `docs/x5000-peripherals.md`.

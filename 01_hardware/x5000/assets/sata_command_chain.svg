@@ -1,0 +1,66 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 470" font-family="'Menlo','Consolas','Courier New',monospace" font-size="12">
+<title>From the register CHBA to the data</title>
+<desc>CHBA points to the header table, a header to its descriptor, the list in the descriptor to the pieces of the buffer.</desc>
+<defs><marker id="ab" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L8,4 L0,8 z" fill="#89b4fa"/></marker><marker id="ay" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L8,4 L0,8 z" fill="#f9e2af"/></marker><marker id="ag" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L8,4 L0,8 z" fill="#a6e3a1"/></marker><marker id="am" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L8,4 L0,8 z" fill="#cba6f7"/></marker><marker id="ap" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L8,4 L0,8 z" fill="#fab387"/></marker><marker id="at" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L8,4 L0,8 z" fill="#94e2d5"/></marker><marker id="as" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L8,4 L0,8 z" fill="#a6adc8"/></marker></defs>
+<rect x="0" y="0" width="960" height="470" rx="6" fill="#1e1e2e"/>
+<text x="480" y="28" fill="#cdd6f4" text-anchor="middle" font-size="15" font-weight="bold">One address leads to the next</text>
+<text x="90" y="58" fill="#a6adc8" text-anchor="middle" font-size="13" font-weight="bold">Register</text>
+<text x="300" y="58" fill="#a6adc8" text-anchor="middle" font-size="13" font-weight="bold">Command header table</text>
+<text x="560" y="58" fill="#a6adc8" text-anchor="middle" font-size="13" font-weight="bold">Command descriptor</text>
+<text x="835" y="58" fill="#a6adc8" text-anchor="middle" font-size="13" font-weight="bold">Data buffer</text>
+<rect x="20" y="74" width="140" height="44" rx="3" fill="#f9e2af" fill-opacity="0.18" stroke="#f9e2af" stroke-width="1.5"/>
+<text x="90" y="93" fill="#f9e2af" text-anchor="middle" font-size="12" font-weight="bold">CHBA</text>
+<text x="90" y="110" fill="#a6adc8" text-anchor="middle" font-size="11">offset 0x024</text>
+<rect x="210" y="74" width="180" height="30" rx="3" fill="#45475a" fill-opacity="1" stroke="#585b70" stroke-width="1.5"/>
+<text x="220" y="94" fill="#cdd6f4" text-anchor="start" font-size="12">slot 0</text>
+<rect x="210" y="108" width="180" height="84" rx="3" fill="#89b4fa" fill-opacity="0.18" stroke="#89b4fa" stroke-width="1.5"/>
+<text x="220" y="128" fill="#89b4fa" text-anchor="start" font-size="12" font-weight="bold">slot 1</text>
+<text x="270" y="126" fill="#cdd6f4" text-anchor="start" font-size="11">+0x0 address</text>
+<text x="270" y="144" fill="#cdd6f4" text-anchor="start" font-size="11">+0x4 lengths</text>
+<text x="270" y="162" fill="#cdd6f4" text-anchor="start" font-size="11">+0x8 byte count</text>
+<text x="270" y="180" fill="#cdd6f4" text-anchor="start" font-size="11">+0xC flags, tag</text>
+<rect x="210" y="196" width="180" height="30" rx="3" fill="#45475a" fill-opacity="1" stroke="#585b70" stroke-width="1.5"/>
+<text x="220" y="216" fill="#cdd6f4" text-anchor="start" font-size="12">slot 2</text>
+<rect x="210" y="230" width="180" height="30" rx="3" fill="#45475a" fill-opacity="1" stroke="#585b70" stroke-width="1.5"/>
+<text x="220" y="250" fill="#cdd6f4" text-anchor="start" font-size="12">...</text>
+<rect x="210" y="264" width="180" height="30" rx="3" fill="#45475a" fill-opacity="1" stroke="#585b70" stroke-width="1.5"/>
+<text x="220" y="284" fill="#cdd6f4" text-anchor="start" font-size="12">slot 15</text>
+<text x="300" y="312" fill="#a6adc8" text-anchor="middle" font-size="11">16 entries of 16 bytes</text>
+<rect x="450" y="74" width="220" height="48.0" rx="3" fill="#cba6f7" fill-opacity="0.2" stroke="#cba6f7" stroke-width="1.5"/>
+<text x="458" y="102.0" fill="#a6adc8" text-anchor="start" font-size="11">+0x00</text>
+<text x="508" y="102.0" fill="#cdd6f4" text-anchor="start" font-size="11">command for the drive</text>
+<rect x="450" y="122.0" width="220" height="48.0" rx="3" fill="#94e2d5" fill-opacity="0.2" stroke="#94e2d5" stroke-width="1.5"/>
+<text x="458" y="150.0" fill="#a6adc8" text-anchor="start" font-size="11">+0x20</text>
+<text x="508" y="150.0" fill="#cdd6f4" text-anchor="start" font-size="11">answer of the drive</text>
+<rect x="450" y="170.0" width="220" height="24.0" rx="3" fill="#45475a" fill-opacity="1" stroke="#585b70" stroke-width="1.5"/>
+<text x="458" y="186.0" fill="#a6adc8" text-anchor="start" font-size="11">+0x40</text>
+<text x="508" y="186.0" fill="#cdd6f4" text-anchor="start" font-size="11">ATAPI packet</text>
+<rect x="450" y="194.0" width="220" height="24.0" rx="3" fill="#313244" fill-opacity="1" stroke="#585b70" stroke-width="1.5"/>
+<text x="458" y="210.0" fill="#a6adc8" text-anchor="start" font-size="11">+0x50</text>
+<text x="508" y="210.0" fill="#cdd6f4" text-anchor="start" font-size="11">unused</text>
+<rect x="450" y="218.0" width="220" height="24" rx="3" fill="#a6e3a1" fill-opacity="0.2" stroke="#a6e3a1" stroke-width="1.5"/>
+<text x="458" y="234.0" fill="#a6adc8" text-anchor="start" font-size="11">+0x60</text>
+<text x="508" y="234.0" fill="#cdd6f4" text-anchor="start" font-size="11">piece 0: address, length</text>
+<rect x="450" y="242.0" width="220" height="24" rx="3" fill="#a6e3a1" fill-opacity="0.2" stroke="#a6e3a1" stroke-width="1.5"/>
+<text x="458" y="258.0" fill="#a6adc8" text-anchor="start" font-size="11">+0x70</text>
+<text x="508" y="258.0" fill="#cdd6f4" text-anchor="start" font-size="11">piece 1: address, length</text>
+<rect x="450" y="266.0" width="220" height="24" rx="3" fill="#a6e3a1" fill-opacity="0.2" stroke="#a6e3a1" stroke-width="1.5"/>
+<text x="458" y="282.0" fill="#a6adc8" text-anchor="start" font-size="11"></text>
+<text x="508" y="282.0" fill="#cdd6f4" text-anchor="start" font-size="11">...</text>
+<rect x="450" y="290.0" width="220" height="24" rx="3" fill="#a6e3a1" fill-opacity="0.2" stroke="#a6e3a1" stroke-width="1.5"/>
+<text x="458" y="306.0" fill="#a6adc8" text-anchor="start" font-size="11">+0x150</text>
+<text x="508" y="306.0" fill="#cdd6f4" text-anchor="start" font-size="11">up to 16 entries</text>
+<text x="560" y="332.0" fill="#a6adc8" text-anchor="middle" font-size="11">one descriptor for each slot</text>
+<rect x="740" y="150" width="190" height="96" rx="3" fill="#a6e3a1" fill-opacity="0.18" stroke="#a6e3a1" stroke-width="1.5"/>
+<text x="835" y="190" fill="#a6e3a1" text-anchor="middle" font-size="13" font-weight="bold">piece 0</text>
+<text x="835" y="210" fill="#a6adc8" text-anchor="middle" font-size="11">physically contiguous</text>
+<rect x="740" y="290" width="190" height="44" rx="3" fill="#a6e3a1" fill-opacity="0.18" stroke="#a6e3a1" stroke-width="1.5"/>
+<text x="835" y="316" fill="#a6e3a1" text-anchor="middle" font-size="13" font-weight="bold">piece 1</text>
+<path d="M160,96 H204" fill="none" stroke="#f9e2af" stroke-width="2" marker-end="url(#ay)"/>
+<path d="M390,126 H420 V84 H444" fill="none" stroke="#89b4fa" stroke-width="2" marker-end="url(#ab)"/>
+<path d="M670,230 H705 V160 H734" fill="none" stroke="#a6e3a1" stroke-width="2" marker-end="url(#ag)"/>
+<path d="M670,254 H705 V312 H734" fill="none" stroke="#a6e3a1" stroke-width="2" marker-end="url(#ag)"/>
+<text x="20" y="400" fill="#cdd6f4" text-anchor="start" font-size="12">Every arrow is a physical address of 32 bits, stored in little-endian order.</text>
+<text x="20" y="420" fill="#cdd6f4" text-anchor="start" font-size="12">The program sees one buffer; in physical memory it may consist of several pieces.</text>
+<text x="20" y="448" fill="#a6adc8" text-anchor="start" font-size="12">Heights in the first four parts of the descriptor are proportional to their size; the rest is not to scale.</text>
+</svg>

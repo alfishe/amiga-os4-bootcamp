@@ -1,0 +1,66 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 500" font-family="'Menlo','Consolas','Courier New',monospace" font-size="12">
+<title>The mailbox between the P5020 and Xena</title>
+<desc>Each side has an index and a data register. The index selects a register of the CPLD or a word of the shared memory.</desc>
+<defs><marker id="ab" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L8,4 L0,8 z" fill="#89b4fa"/></marker><marker id="ay" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L8,4 L0,8 z" fill="#f9e2af"/></marker><marker id="ag" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L8,4 L0,8 z" fill="#a6e3a1"/></marker><marker id="am" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L8,4 L0,8 z" fill="#cba6f7"/></marker><marker id="ap" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L8,4 L0,8 z" fill="#fab387"/></marker><marker id="at" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L8,4 L0,8 z" fill="#94e2d5"/></marker><marker id="as" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L8,4 L0,8 z" fill="#a6adc8"/></marker></defs>
+<rect x="0" y="0" width="960" height="500" rx="6" fill="#1e1e2e"/>
+<text x="480" y="28" fill="#cdd6f4" text-anchor="middle" font-size="15" font-weight="bold">Two processors meet in the board logic</text>
+<text x="140" y="58" fill="#a6adc8" text-anchor="middle" font-size="13" font-weight="bold">P5020: local bus window</text>
+<text x="480" y="58" fill="#a6adc8" text-anchor="middle" font-size="13" font-weight="bold">CPLD: what the index selects</text>
+<text x="822" y="58" fill="#a6adc8" text-anchor="middle" font-size="13" font-weight="bold">Xena: Xcore 1</text>
+<rect x="30" y="72" width="220" height="330" rx="3" fill="#313244" fill-opacity="1" stroke="#585b70" stroke-width="1.5"/>
+<rect x="46" y="92" width="188" height="44" rx="3" fill="#f9e2af" fill-opacity="0.18" stroke="#f9e2af" stroke-width="1.5"/>
+<text x="140" y="111" fill="#f9e2af" text-anchor="middle" font-size="12" font-weight="bold">index register</text>
+<text x="140" y="128" fill="#a6adc8" text-anchor="middle" font-size="11">offset 0x0000</text>
+<rect x="46" y="286" width="188" height="44" rx="3" fill="#89b4fa" fill-opacity="0.18" stroke="#89b4fa" stroke-width="1.5"/>
+<text x="140" y="305" fill="#89b4fa" text-anchor="middle" font-size="12" font-weight="bold">data register</text>
+<text x="140" y="322" fill="#a6adc8" text-anchor="middle" font-size="11">offset 0x8000</text>
+<text x="140" y="366" fill="#a6adc8" text-anchor="middle" font-size="11">physical 0xF_E0000000</text>
+<text x="140" y="384" fill="#a6adc8" text-anchor="middle" font-size="11">64 KiB, 16 bits wide</text>
+<rect x="360" y="72" width="240" height="30" rx="3" fill="#45475a" fill-opacity="1" stroke="#585b70" stroke-width="1.5"/>
+<text x="370" y="92" fill="#a6adc8" text-anchor="start" font-size="11">0x0000</text>
+<text x="432" y="92" fill="#cdd6f4" text-anchor="start" font-size="11">signature, revision</text>
+<rect x="360" y="106" width="240" height="30" rx="3" fill="#fab387" fill-opacity="0.2" stroke="#fab387" stroke-width="1.5"/>
+<text x="370" y="126" fill="#a6adc8" text-anchor="start" font-size="11">0x0005</text>
+<text x="432" y="126" fill="#cdd6f4" text-anchor="start" font-size="11">mailbox CPU to Xena</text>
+<rect x="360" y="140" width="240" height="30" rx="3" fill="#94e2d5" fill-opacity="0.2" stroke="#94e2d5" stroke-width="1.5"/>
+<text x="370" y="160" fill="#a6adc8" text-anchor="start" font-size="11">0x0006</text>
+<text x="432" y="160" fill="#cdd6f4" text-anchor="start" font-size="11">mailbox Xena to CPU</text>
+<rect x="360" y="174" width="240" height="30" rx="3" fill="#cba6f7" fill-opacity="0.2" stroke="#cba6f7" stroke-width="1.5" stroke-dasharray="5 3"/>
+<text x="370" y="194" fill="#a6adc8" text-anchor="start" font-size="11">0x000C</text>
+<text x="432" y="194" fill="#cdd6f4" text-anchor="start" font-size="11">reset, debug and JTAG</text>
+<rect x="360" y="208" width="240" height="30" rx="3" fill="#45475a" fill-opacity="1" stroke="#a6adc8" stroke-width="1.5" stroke-dasharray="5 3"/>
+<text x="370" y="228" fill="#a6adc8" text-anchor="start" font-size="11">0x0010</text>
+<text x="432" y="228" fill="#cdd6f4" text-anchor="start" font-size="11">fan, slots, build date</text>
+<rect x="360" y="242" width="240" height="30" rx="3" fill="#45475a" fill-opacity="1" stroke="#585b70" stroke-width="1.5"/>
+<text x="370" y="262" fill="#a6adc8" text-anchor="start" font-size="11">0x0030</text>
+<text x="432" y="262" fill="#cdd6f4" text-anchor="start" font-size="11">scratch registers</text>
+<rect x="360" y="286" width="240" height="116" rx="3" fill="#a6e3a1" fill-opacity="0.18" stroke="#a6e3a1" stroke-width="1.5"/>
+<text x="480" y="316" fill="#a6e3a1" text-anchor="middle" font-size="13" font-weight="bold">shared memory</text>
+<text x="480" y="338" fill="#cdd6f4" text-anchor="middle" font-size="11">4096 words of 16 bits</text>
+<text x="370" y="302" fill="#a6adc8" text-anchor="start" font-size="11">0x8000</text>
+<text x="370" y="395" fill="#a6adc8" text-anchor="start" font-size="11">0x8FFF</text>
+<text x="480" y="372" fill="#a6adc8" text-anchor="middle" font-size="11">index counts up by itself</text>
+<rect x="710" y="72" width="224" height="330" rx="3" fill="#313244" fill-opacity="1" stroke="#585b70" stroke-width="1.5"/>
+<rect x="728" y="92" width="188" height="44" rx="3" fill="#f9e2af" fill-opacity="0.18" stroke="#f9e2af" stroke-width="1.5"/>
+<text x="822" y="111" fill="#f9e2af" text-anchor="middle" font-size="12" font-weight="bold">index register</text>
+<text x="822" y="128" fill="#a6adc8" text-anchor="middle" font-size="11">pin DI = 0</text>
+<rect x="728" y="286" width="188" height="44" rx="3" fill="#89b4fa" fill-opacity="0.18" stroke="#89b4fa" stroke-width="1.5"/>
+<text x="822" y="305" fill="#89b4fa" text-anchor="middle" font-size="12" font-weight="bold">data register</text>
+<text x="822" y="322" fill="#a6adc8" text-anchor="middle" font-size="11">pin DI = 1</text>
+<text x="822" y="366" fill="#a6adc8" text-anchor="middle" font-size="11">16 lines, port P16A</text>
+<text x="822" y="384" fill="#a6adc8" text-anchor="middle" font-size="11">strobes P1A to P1D</text>
+<path d="M234,114 H354" fill="none" stroke="#f9e2af" stroke-width="2" marker-end="url(#ay)"/>
+<path d="M728,114 H606" fill="none" stroke="#f9e2af" stroke-width="2" marker-end="url(#ay)"/>
+<text x="294" y="106" fill="#f9e2af" text-anchor="middle" font-size="11">selects</text>
+<text x="667" y="106" fill="#f9e2af" text-anchor="middle" font-size="11">selects</text>
+<path d="M240,308 H354" fill="none" stroke="#89b4fa" stroke-width="2" marker-end="url(#ab)" marker-start="url(#ab)"/>
+<path d="M722,308 H606" fill="none" stroke="#89b4fa" stroke-width="2" marker-end="url(#ab)" marker-start="url(#ab)"/>
+<text x="297" y="300" fill="#89b4fa" text-anchor="middle" font-size="11">16 bits</text>
+<text x="664" y="300" fill="#89b4fa" text-anchor="middle" font-size="11">16 bits</text>
+<path d="M480,402 V436 H822 V408" fill="none" stroke="#fab387" stroke-width="2" marker-end="url(#ap)"/>
+<text x="655" y="429" fill="#fab387" text-anchor="middle" font-size="11">data written: interrupt to P1F</text>
+<path d="M440,402 V436 H140 V408" fill="none" stroke="#94e2d5" stroke-width="2" marker-end="url(#at)"/>
+<text x="290" y="429" fill="#94e2d5" text-anchor="middle" font-size="11">MBX2C written: external interrupt 2</text>
+<text x="20" y="466" fill="#cdd6f4" text-anchor="start" font-size="12">The index is one register for each side: programs that share a side must not disturb each other between the two steps.</text>
+<text x="20" y="486" fill="#a6adc8" text-anchor="start" font-size="12">Dashed: listed for the CPU only. Not to scale; the complete list is in the table.</text>
+</svg>

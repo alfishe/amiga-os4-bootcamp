@@ -204,7 +204,7 @@ This glossary explains the terms and abbreviations that the articles of this kno
 | **WBStartup** | Two things: the message with which Workbench starts a program, and a drawer of the system disk for programs to start at boot | [Started from Workbench](../08_gui/workbench_startup.md), [From Startup to Workbench](../02_boot/startup_to_workbench.md) |
 | **Workbench** | The desktop of AmigaOS | [From Startup to Workbench](../02_boot/startup_to_workbench.md) |
 | **X1000, X5000** | AmigaOne boards with PA6T and P5020 or P5040 | [Hardware Platforms](hardware_platforms.md) |
-| **Xena, Xorro** | XMOS microcontroller on the X1000 and X5000, and the slot that belongs to it | [AmigaOne X5000](../01_hardware/x5000/amigaone_x5000.md) |
+| **Xena, Xorro** | XMOS microcontroller on the X1000 and X5000, and the slot that belongs to it | [Xena and Xorro](../01_hardware/x5000/xena_and_xorro.md) |
 | **Zorro** | The expansion bus of the Amiga 2000, 3000 and 4000. Under OS 4 only on Classic Amigas | [Programming a Classic Amiga](../14_driver_development/machine_classic.md) |
 
 ## False Friends

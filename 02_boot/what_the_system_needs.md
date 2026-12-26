@@ -156,7 +156,7 @@ The program compiles against SDK 54.25; it was not run. Two of its lines need ca
 | Kernel | Seen in the log | Meaning for a machine model |
 |---|---|---|
 | 54.30 and 54.57 | `fsldma.resource` installs eight interrupt servers, on virtual IRQ 44 to 51 | interrupt sources 28 to 35 of the controller, the eight channels of the two DMA engines at 0x100300 and 0x101300. With registers that read 0 the resource still starts; a DMA copy would never finish |
-| 54.57 | `Trying to map 0xF5000000 to 0xE0000000, length 0x1000` and the same for 0xF5008000, then `CPLD Part 1 VMArea created`, `CPLD Part 2 VMArea created` | the kernel maps two pages of the local bus, chip select 0, as "CPLD", the board logic. 53.89 and 54.30 have no such lines. Whether and when 54.57 reads or writes these pages was not followed |
+| 54.57 | `Trying to map 0xF5000000 to 0xE0000000, length 0x1000` and the same for 0xF5008000, then `CPLD Part 1 VMArea created`, `CPLD Part 2 VMArea created` | the kernel maps two pages of the local bus, chip select 0, as "CPLD", the board logic. 53.89 and 54.30 have no such lines. The two pages are the index and the data register of the CPLD, see [Xena and Xorro](../01_hardware/x5000/xena_and_xorro.md#the-mailbox). In the disassembly of 54.57 the addresses occur only where the pages are mapped and listed, so no register needs to answer |
 | 54.30 and 54.57 | `SYSTEM_CCSRBAR = 0xFE000000, ccsrbar[0] = 0x0000000F, ccsrbar[1] = 0xFE000000` | the same read as in 53.89, now printed: a quick check that the two registers answer as they must |
 
 ---
@@ -219,7 +219,6 @@ The system starts in the emulator without an SD card. That does not mean a board
 
 - What a real P5020 does on an access to a block that is switched off or does not exist in this variant of the chip.
 - Whether the system reaches a usable state without any graphics card, for example for work over the serial port alone.
-- What the kernel 54.57 does with the two pages it maps as "CPLD".
 - The behavior with a missing Frame Manager, and with an interrupt controller whose feature register reports fewer sources than the kernel programs.
 - The complete list for the X5000/40 and for every board other than the X5000/20.
 - Which changes the emulator needed for kernel 54.57 besides the cache loop; they are not recorded in this knowledge base.

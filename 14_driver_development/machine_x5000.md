@@ -28,20 +28,20 @@ A picture of the same blocks, sorted by who uses them, is in [Unused Hardware](.
 |---|---|---|---|---|
 | Interrupt controller (MPIC) | 0x040000 | all | kernel | |
 | Time base, decrementer | in the core | none | kernel, `timer.device` | |
-| UART 1 to 4 (DUART 1, 2) | 0x11C500, 0x11D500 | 52, 53 | kernel (debug output, polled); `serial.device` 54.1 (disk) | the driver uses port A of each pair (UART 1 and 3); port B: no user found, although the kernel sets UART 2 to 38400 baud |
+| UART 1 to 4 (DUART 1, 2) | 0x11C500, 0x11D500 | 52, 53 | kernel (debug output, polled); `serial.device` 54.1 (disk) | the driver uses port A of each pair (UART 1 and 3); port B: no user found in AmigaOS. The kernel sets UART 2 to 38400 baud, the speed of the [supervisor chip](#temperature-fan-and-voltages) behind it |
 | I²C 1 to 4 | 0x118000 to 0x119100 | none, polled | `i2c.resource` 53.2 | AmigaOS numbers them as buses 0 to 3 |
 | SD card controller | 0x114000 | none, polled | `bootsd.resource` 54.5, `nonvolatile.library` 54.2 | firmware variables only; not a disk |
 | GPIO | 0x130000 | none | kernel, `p5020sata.device` | reset, power off, disk LED |
 | USB 2.0, two controllers | 0x210000, 0x211000 | 60, 61 | `ehci.usbhcd` 53.24 | see [USB Stack](../09_devices/usb_stack.md) |
-| SATA, two controllers | 0x220000, 0x221000 | 84, 85 | `p5020sata.device` 54.69 | one port each; see [Block Storage](../09_devices/block_storage.md) |
+| SATA, two controllers | 0x220000, 0x221000 | 84, 85 | `p5020sata.device` 54.69 | one port each; hardware: [SATA](../01_hardware/x5000/sata.md), driver: [Block Storage](../09_devices/block_storage.md) |
 | PCI Express 1, 2 | 0x200000, 0x201000 | 56, 57 (INTA) | kernel, expansion.library | see [PCI Express](../01_hardware/x5000/pcie.md) |
 | PCI Express 3, 4 | 0x202000, 0x203000 | none | **none found** | the kernel scans controllers 1 and 2 only |
 | Frame Manager (Ethernet) | 0x400000 | 112; PHY 19, 17 | `p50x0_eth.device` 52.6 (disk) | needs microcode that the firmware loaded |
 | Level 3 cache (CPC) | 0x010000 | none | kernel reads a control register | the firmware sets it up |
 | Memory controllers | 0x008000, 0x009000 | none | **none found** | firmware only |
-| Local bus | 0x124000 | none | **none found** | device behind it unknown |
-| DMA engines 1, 2 | 0x100300, 0x101300 | none | **none found** in this version | `fsldma.resource` in the kernels 54.30 and 54.57, see [below](#xena-and-the-dma-engines) |
-| SPI | 0x110000 | none | **none found** | |
+| Local bus | 0x124000 | none; 18 comes from the board logic behind it | kernel 54.57 maps two pages; otherwise **none found** | leads to the board logic and [Xena](#xena) |
+| DMA engines 1, 2 | 0x100300, 0x101300 | none | **none found** in this version | `fsldma.resource` in the kernels 54.30 and 54.57, see [below](#the-dma-engines) |
+| SPI | 0x110000 | none | **none found** | leads to the flash chip of [Xena](#xena) |
 | Crypto engine (SEC 4.2), pattern matcher, RAID engine | various | none | **none found** | |
 | Queue and Buffer Managers | portals | none | **none found** | the Ethernet driver works without them |
 
@@ -57,15 +57,15 @@ An offset says where a block is, not how it is programmed. This table names the 
 | SD card controller | Freescale eSDHC: the SD host controller layout with 32-bit big-endian registers | Linux `sdhci-of-esdhc.c` |
 | GPIO | 32 pins, six 32-bit registers: direction, open drain, data, event, mask, edge | Linux `gpio-mpc8xxx.c`; [Reset, Power Off and the Disk LED](#reset-power-off-and-the-disk-led) |
 | USB | EHCI with the Freescale additions (mode, port control); capability registers at offset 0x100 of the block | EHCI specification; Linux `ehci-fsl.c` |
-| SATA | Freescale SATA controller, **not AHCI**: command header table in memory, little-endian registers | Linux `sata_fsl.c`; [Block Storage](../09_devices/block_storage.md) |
+| SATA | Freescale SATA controller, **not AHCI**: command header table in memory, little-endian registers | [SATA on the X5000](../01_hardware/x5000/sata.md), Linux `sata_fsl.c` |
 | PCI Express | Freescale root complex: configuration access through an address and a data register, outbound and inbound windows | Linux `fsl_pci.c`; [PCI Express](../01_hardware/x5000/pcie.md) |
 | Frame Manager | Freescale Frame Manager with dTSEC Ethernet controllers; the AmigaOS driver runs it in "independent mode", without the queue and buffer managers | Linux `fman` drivers for the registers; [SANA-II Drivers](../10_networking/sana2_drivers.md) for the AmigaOS side |
 
-The table is our reading of the register accesses in the drivers and of the Linux drivers for the same chip. It was not checked against the P5020 reference manual, which is not freely available.
+The table is our reading of the register accesses in the drivers and of the Linux drivers for the same chip. Only the row of the SATA controllers was checked against the P5020 reference manual, which NXP gives to registered users.
 
 ### On the Board
 
-Outside the chip there is little for AmigaOS to drive: a clock, two Ethernet transceivers, the SD card, a button and a few GPIO lines. No component was found that reads temperatures or fan speeds.
+Outside the chip there is little for AmigaOS to drive: a clock, two Ethernet transceivers, the SD card, a button and a few GPIO lines. No component of AmigaOS was found that reads temperatures or fan speeds, although the board can report them.
 
 | Device | Connected to | AmigaOS component | Remarks |
 |---|---|---|---|
@@ -77,19 +77,42 @@ Outside the chip there is little for AmigaOS to drive: a clock, two Ethernet tra
 | Power button | external interrupt 4 | kernel ("Shutdown Handler") | see [below](#reset-power-off-and-the-disk-led) |
 | Reset and power-off lines | GPIO 2 and 3 | kernel | see [below](#reset-power-off-and-the-disk-led) |
 | Disk LED | GPIO 5 | `p5020sata.device` | |
-| Status LEDs, temperature warning LED | board logic (CPLD, a programmable logic chip) | **none found** | |
-| Temperature and fan sensors | not known | **none found** | |
-| Xena (XMOS microcontroller) | not known; the SDK names a local-bus mode | `xena.resource` 53.2, **not loaded** in the examined system | see [below](#xena-and-the-dma-engines) |
+| Status LEDs | board logic (CPLD, a programmable logic chip) | **none found** | |
+| LEDs for temperature warning and errors | supervisor chip | **none found** | |
+| Temperature and fan sensors | supervisor chip at UART 2 | **none found** | see [below](#temperature-fan-and-voltages) |
+| Xena (XMOS microcontroller) | board logic (CPLD) at the local bus | `xena.resource` 53.2, **not loaded** in the examined system | see [below](#xena) |
 | Audio | does not exist | drivers for PCI cards | see [AHI Audio](../09_devices/ahi_audio.md) |
 | Video | does not exist | `PCIGraphics.card` and a chip driver | see [PCI Express](../01_hardware/x5000/pcie.md) |
 
-That interrupt 4 is the power button is our conclusion. The kernel's handler for it powers the machine off, and the event is called "power button" in the emulator model; no schematic was available.
+That interrupt 4 is the power button is stated in the [board manual](https://www.manualslib.com/manual/1379947/A-Eon-Amigaone-X5000.html), section 8.1.1; the kernel's handler for it powers the machine off.
 
-### Xena and the DMA Engines
+### Xena
 
-Two parts of the chip and the board are reached through a resource, and not every installation has it.
+[Xena](../01_hardware/x5000/xena_and_xorro.md) is an XMOS microcontroller with a slot of its own. AmigaOS does not drive it. `xena.resource` only shares out its connections, so that two programs do not use the same wires:
 
-**Xena.** The SDK describes `xena.resource` as an allocator with four units: debug port, data bus, interrupt and "lonely bit". The module exists in the Kickstart directory, but its line in the kicklayout of the examined system is commented out. In the file on the X5000 disc the line is active, and the system with exec 54.30 has the resource. It contains no hardware access at all. Programs for the chip need other tools, which were not examined.[^xena]
+| Unit | Number | On the X5000 |
+|---|---|---|
+| `XR_XTAGPORT` | 0 | JTAG, reset and debug lines: registers 0x000C and 0x000D of the board logic (CPLD) |
+| `XR_DATABUS` | 1 | the mailbox and the shared memory |
+| `XR_INTERRUPT` | 2 | the interrupt from Xena, virtual IRQ 18 |
+| `XR_LONELYBIT` | 3 | the spare line from Xena to the CPLD |
+
+The names come from `resources/xena.h`, whose comments describe the wires of the X1000. The right column is our assignment to the X5000. A program that wants to use the chip:
+
+1. Opens the resource with `OpenResource()`, gets its interface and allocates the units with `AllocResource()`. Any answer other than `NULL` is the name of the present owner.
+2. Needs a kernel that maps the CPLD. 54.57 does, at 0xF5000000 for the index and 0xF5008000 for the data; with 53.89 and 54.30 an access there ends in an exception. Whether a program in user mode may access these pages under 54.57 was not tried.
+3. Loads its program into Xena, bit by bit through the JTAG register. The tools of the X1000 (`xrunxe`) are written for the wiring of that machine; no tool for the X5000 is part of AmigaOS.
+4. Exchanges data through the [mailbox](../01_hardware/x5000/xena_and_xorro.md#the-mailbox).
+
+The **index register is shared by everybody** who uses the CPLD, for example a tool that shows the speed of the fan from register 0x0010. Between writing the index and reading the data no other program may change it, and `xena.resource` has no unit for that register.
+
+The module exists in the Kickstart directory, but its line in the kicklayout of the examined system with 53.89 is commented out. In the file on the X5000 disc the line is active, and the systems with exec 54.30 and 54.57 have the resource. It contains no hardware access at all.[^xena]
+
+### Temperature, Fan and Voltages
+
+A [supervisor chip](../01_hardware/x5000/amigaone_x5000.md#the-supervisor) answers questions about them on UART 2 with a simple text protocol. `serial.device` 54.1 does not offer this port, and no component of AmigaOS was found that uses it. A user of a real board reports that desktop programs such as `X5000Temp.docky` read the fan through this chip. Which program has the port at a given moment is not arranged by anything we know of.[^supervisor]
+
+### The DMA Engines
 
 **DMA engines.** `fsldma.resource` offers `CopyMemDMA()` for the X5000/20, X5000/40 and A1222. Kernel 53.89 does not contain it; the kernels of FE Update 2 (resource 53.4) and FE Update 3 (54.10) do. graphics.library uses it from 54.256 on, `CopyMem()` from kernel 54.57 on and only after [a command](../16_updates/kernel_dos_history.md#dma-in-copymem-is-off-by-default). Open it with `OpenResource()` and have a fallback.[^dma]
 
@@ -350,9 +373,9 @@ On a Classic Amiga a driver finds its board by AutoConfig or at a fixed address,
 
 ## What Is Not Known
 
-- Whether the kernels of Update 3 serve more of the blocks that 53.89 ignores than the [DMA engines](#xena-and-the-dma-engines).
+- Whether the kernels of Update 3 serve more of the blocks that 53.89 ignores than the [DMA engines](#the-dma-engines).
 - Which state the Ethernet driver expects from the firmware, register by register.
-- Which tools and steps a program for Xena needs on this machine.
+- Whether kernel 54.57 lets a program in user mode reach the two pages of the CPLD, and who serializes the index register.
 
 Open questions about the board itself are in [AmigaOne X5000](../01_hardware/x5000/amigaone_x5000.md#what-is-not-known).
 
@@ -360,7 +383,8 @@ Open questions about the board itself are in [AmigaOne X5000](../01_hardware/x50
 
 ## References
 
-- SDK 54.25: `expansion/expansion.h`; autodocs `expansion.doc`, `fsldmares.doc`, `xenares.doc`
+- A-EON Technology, *Cyrus Plus Motherboard Technical Reference Manual*, version 1.1.1, 16 July 2014 ([online viewer](https://www.manualslib.com/manual/1379947/A-Eon-Amigaone-X5000.html))
+- SDK 54.25: `expansion/expansion.h`, `resources/xena.h`; autodocs `expansion.doc`, `fsldmares.doc`, `xenares.doc`
 - x5000-emu, `docs/x5000-peripherals.md`, `docs/x5000-machine.md`, `docs/os4-pcie.md`
 - [wiki.amiga.org: X5000, archived copy](https://web.archive.org/web/20261013145933/https://wiki.amiga.org/index.php?title=X5000): LEDs, SD card
 
@@ -381,6 +405,7 @@ Open questions about the board itself are in [AmigaOne X5000](../01_hardware/x50
 [^models]: Register accesses in the disassembled kernel 53.89 and drivers, compared with the Linux drivers named; x5000-emu, `docs/x5000-peripherals.md` §2 to §10. Clock of the UARTs: §3.3. Independent mode: §10.2.
 [^firmware]: x5000-emu, `docs/x5000-peripherals.md` §3, §6, §9 and §10; reset and power off in §6.3 and §6.4. UART divisors: §3.3, from the kernel's divisor function and the U-Boot configuration. I²C divider: §4.3, from a trace of all register accesses of a boot. GPIO values: U-Boot board file, cited in §6.2. Time base: §11.2 and §4.4. The use of the SD card is also described on wiki.amiga.org.
 [^gpiobits]: Disassembly: reset in `kernel.debug` 53.89 at 0x010089D0 to 0x01008A14, power off at 0x0100BC5C to 0x0100BC74, LED in `p5020sata.device` 54.69 at 0x01015B34 to 0x01015B88. The active levels also follow from the Linux device tree of the P5040 board (`gpio-poweroff` and `gpio-restart` marked active low, LED active high). x5000-emu, `docs/x5000-peripherals.md` §6. On the emulated board `C:Reboot` and the power button were tried and reached these pins.
-[^xena]: `xenares.doc`; the missing hardware access from the disassembly of `xena.resource` 53.2.
+[^xena]: `resources/xena.h` and `xenares.doc`; the missing hardware access from the complete disassembly of `xena.resource` 53.2. Registers of the CPLD: Technical Reference Manual, tables 10 to 12. Mapping: `kernel.debug` 54.57 at 0x01001934 to 0x01001968. The exception on older kernels and the shared index: an owner of an X5000 at [amigans.net](https://www.amigans.net/modules/newbb/viewtopic.php?topic_id=9358), October 2023.
+[^supervisor]: Protocol and port: Technical Reference Manual, chapter 8. The desktop programs: the same thread at amigans.net, post of 24 October 2023; not examined here.
 [^dma]: Purpose and machines from `fsldmares.doc`, versions from the kernel files.
 [^complinux]: Linux: [`cyrus_p5020.dts`](https://github.com/torvalds/linux/blob/master/arch/powerpc/boot/dts/fsl/cyrus_p5020.dts), the device tree of this board, and [lspci(8)](https://man7.org/linux/man-pages/man8/lspci.8.html). AmigaOS: the chapters linked in the table and the footnotes above.

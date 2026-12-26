@@ -55,7 +55,7 @@ U-Boot leaves this map to the boot loader and the kernel. The last column says w
 | 0x80000000 | 0xC_00000000 | 512 MiB | PCIe 1, memory | no |
 | 0xA0000000 | 0xC_20000000 | 512 MiB | PCIe 2, memory | no |
 | 0xC0000000 | 0xC_40000000 | 512 MiB | PCIe 3, memory | no |
-| 0xE0000000 | 0xF_E0000000 | 64 KiB | local bus, chip select 0 (device unknown) | no |
+| 0xE0000000 | 0xF_E0000000 | 64 KiB | local bus, chip select 0: board logic (CPLD) | no |
 | 0xF0000000 | 0xF_00000000 | 4 MiB | debug control and status registers (DCSR) | no |
 | 0xF4000000 | 0xF_F4000000 | 2 MiB | Buffer Manager portals | no |
 | 0xF4200000 | 0xF_F4200000 | 2 MiB | Queue Manager portals | no |
@@ -71,7 +71,7 @@ These translations are entries of TLB1, the part of the translation buffer that 
 
 Our emulator starts the loader with exactly these two kinds of entries and nothing else (it grants them user rights too, which nothing depends on), and the system reaches the Workbench. That shows the others are not needed up to the kernel's own map, at least by the examined loader 53.8 and kernels 53.89 to 54.57. The kernel then writes its own entries for **address space 1** and switches to it; the entries of the firmware stay behind in space 0, where the kernel keeps using them during exceptions.
 
-The kernel does not keep the map as it is. In its own map, EA 0xE0000000 belongs to the kernel heap, and nothing maps the local bus, DCSR or the portals.
+The kernel does not keep the map as it is. In its own map, EA 0xE0000000 belongs to the kernel heap, and nothing maps DCSR or the portals. The local bus is not mapped by 53.89 and 54.30; 54.57 maps two pages of it at 0xF5000000 and 0xF5008000.
 
 <img src="assets/x5000_map_boot_and_run_time.svg" width="960" alt="Two columns of effective addresses. U-Boot hands over main memory one to one below 0x80000000 and windows for three PCIe controllers, local bus, DCSR, portals, I/O and CCSR. The kernel divides low memory into page table, Kickstart, heap and executable memory, uses 0xE0000000 as kernel heap, and maps nothing for PCIe 3, DCSR and the portals">
 
@@ -180,7 +180,7 @@ Only main memory lies below 4 GiB, so a 32-bit physical address, for example fro
 | 0xC_20000000 | 512 MiB | PCIe 2, memory window |
 | 0xC_40000000 | 512 MiB | PCIe 3, memory window |
 | 0xF_00000000 | 4 MiB | DCSR |
-| 0xF_E0000000 | 64 KiB | local bus, chip select 0 |
+| 0xF_E0000000 | 64 KiB | local bus, chip select 0: board logic (CPLD) and [mailbox of Xena](xena_and_xorro.md#the-mailbox) |
 | 0xF_E1000000 | 4 KiB | local bus, chip select 1 |
 | 0xF_F4000000 | 2 MiB + 2 MiB | Buffer and Queue Manager portals |
 | 0xF_F8000000 | 3 × 64 KiB | PCIe I/O windows |
@@ -201,12 +201,12 @@ EA = 0xFE000000 + offset. "User" is the AmigaOS component that accesses the bloc
 | 0x0E0000 | global utilities; System Version Register at 0x0E00A4 | big | `p50x0_eth.device` |
 | 0x0E2000 | clocks and power; time base source at 0x0E208C | big | kernel, reads |
 | 0x0EA000 | SerDes lanes | big | firmware only |
-| 0x100300, 0x101300 | DMA engines | big | none found in 53.89; `fsldma.resource` in the kernels 54.30 and 54.57, see [Programming the AmigaOne X5000](../../14_driver_development/machine_x5000.md#xena-and-the-dma-engines) |
-| 0x110000 | SPI | big | none found |
+| 0x100300, 0x101300 | DMA engines | big | none found in 53.89; `fsldma.resource` in the kernels 54.30 and 54.57, see [Programming the AmigaOne X5000](../../14_driver_development/machine_x5000.md#the-dma-engines) |
+| 0x110000 | SPI (flash chip of Xena) | big | none found |
 | 0x114000 | SD card controller | big | `bootsd.resource` |
 | 0x118000, 0x118100, 0x119000, 0x119100 | I²C 1 to 4 | byte registers | `i2c.resource` |
 | 0x11C500 | UART 1 | byte registers | kernel (debug output), `serial.device` unit 0 |
-| 0x11C600 | UART 2 | byte registers | the kernel sets 38400 baud and does not use it |
+| 0x11C600 | UART 2 | byte registers | the kernel sets 38400 baud and does not use it; leads to the [supervisor chip](amigaone_x5000.md#the-supervisor) |
 | 0x11D500 | UART 3 | byte registers | `serial.device` unit 1 |
 | 0x11D600 | UART 4 | byte registers | none found |
 | 0x124000 | local bus controller | big | none found |

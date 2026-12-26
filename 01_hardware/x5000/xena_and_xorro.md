@@ -1,0 +1,277 @@
+[← Home](../../README.md) · [Hardware](../README.md) · [AmigaOne X5000](README.md)
+
+# Xena and Xorro — The XMOS Coprocessor of the X5000, Its Mailbox and Its Slot
+
+<!-- type: machine -->
+
+> **Applies to**: AmigaOne X5000, board "Cyrus Plus", after its Technical Reference Manual 1.1.1 of July 2014. Statements about AmigaOS: kernels 53.89, 54.30 and 54.57. Nothing here was measured on a board
+
+## Overview
+
+Every AmigaOne X5000 has a second, independent computer on its board: a microcontroller from the company XMOS, called **Xena**. It has its own memory and its own clock, and it runs its own programs. It does not run AmigaOS programs and does not make AmigaOS faster. Its strength is input and output: a program in Xena switches and reads pins with a precision of nanoseconds, which no task under a multitasking system can do.
+
+Most of these pins lead to **Xorro**, a slot made for this chip. A card in it can be very simple, for example a few connectors and a level converter, because the "interface chip" is a program in Xena. A serial port, an SD card reader, a sound output or a controller for LED strips differ only in the program and the wiring.
+
+Xena starts empty. After power-on it waits until the main processor, a debugger or a flash chip on the board gives it a program. AmigaOS ships none. Up to kernel 54.30 programs could not even reach the mailbox between the two processors, because the kernel gave its addresses no place in the memory map; 54.57 does.[^state]
+
+The [AmigaOne X1000](../x1000/amigaone_x1000.md#xena-and-xorro) has the same chip and the same slot, but connects them to the processor in another way. Programs for one machine therefore need changes for the other. What AmigaOS offers to programs is in [Programming the AmigaOne X5000](../../14_driver_development/machine_x5000.md#xena).
+
+---
+
+## At a Glance
+
+| Property | Value |
+|---|---|
+| Chip | XMOS XS1-L16A-128, formerly named XS1-L2; package with 124 pins |
+| Processors | 2 tiles ("Xcore 0" and "Xcore 1") with up to 8 hardware threads each |
+| Clock | 500 MHz, from a 25 MHz oscillator multiplied by 20 |
+| Speed | 500 MIPS for each tile, shared by its threads |
+| Memory | 64 KB for each tile, for code and data together; no cache, no external memory |
+| One-time programmable memory | 8 KB for each tile |
+| Way to the main processor | mailbox with shared memory in the board logic (CPLD) |
+| Interrupts | one line in each direction |
+| Loading a program | JTAG through the CPLD, a debugger at a header, or an SPI flash chip on the board |
+| Slot | Xorro, 98 contacts, 3.3 V signals |
+| Status of the chip | no longer made |
+
+The sources are in the note.[^glance]
+
+---
+
+## How It Is Connected
+
+```mermaid
+flowchart LR
+    subgraph CPU["P5020"]
+        LB["local bus,<br/>chip select 0"]
+        IRQ["external interrupt 2"]
+        SPI["SPI, GPIO 28 and 29"]
+        U0["UART 1"]
+    end
+    subgraph CPLD["Board logic (CPLD)"]
+        MB["mailbox and<br/>shared memory"]
+        JT["JTAG and reset<br/>registers"]
+    end
+    subgraph XENA["Xena"]
+        X1["Xcore 1"]
+        X0["Xcore 0"]
+    end
+    LB --- MB
+    LB --- JT
+    MB ---|"16 data lines"| X1
+    MB --> IRQ
+    JT --> XENA
+    SPI --- FL["SPI flash"]
+    FL --- X0
+    U0 --- HZ["header H7"]
+    HZ --- X0
+    X1 ---|"pins"| XO["Xorro slot"]
+    X0 ---|"pins, links"| XO
+```
+
+*Four ways lead from the main processor to Xena: the mailbox for data, JTAG for programs, the flash chip for a program at power-on, and a serial line for slow or simple traffic.*[^wiring]
+
+The CPLD, a programmable logic chip of the type Lattice MachXO2-2000, sits between the two processors. On the X1000 Xena was wired to the local bus of the processor directly, and its weak output drivers could not follow: a developer reports that transfers from Xena to the processor worked only with the slowest timing and half the clock. On the X5000 the CPLD drives the bus, and Xena talks only to the CPLD.[^x1000bus]
+
+---
+
+## Inside the Chip
+
+A thread of Xena is not a task that a scheduler switches. The hardware issues one instruction of each active thread in turn, so a program knows how long each piece of it takes. Up to four threads get 125 MIPS each. With more, the 500 MIPS of the tile are divided:
+
+| Active threads on a tile | 1 to 4 | 5 | 6 | 7 | 8 |
+|---|---|---|---|---|---|
+| Least MIPS for each | 125 | 100 | 83 | 71 | 63 |
+
+- **Ports** are groups of 1, 4, 8 or 16 pins that a thread reads or writes with one instruction. A port takes its timing from a clock block, so that data and clock on the pins stay in step. Several ports share the same pins; a narrow port that is switched on takes its pins away from a wider one.
+- **Channels** carry data between threads, also across the two tiles. A write waits until the other side reads.
+- **Links** extend channels to other XMOS chips, for example on a Xorro card.
+- **Timers** count in steps of 10 ns.
+
+There are no interrupts in the usual style of programming; a thread simply waits for its pin, timer or channel.[^chip]
+
+---
+
+## The Mailbox
+
+Two processors with different clocks exchange data through memory that both can reach. In the X5000 this memory lies in the CPLD, together with a few registers.
+
+Neither side sees the CPLD as ordinary memory. Both use two steps: write the number of a register or memory word to the **index register**, then read or write the **data register**. While the shared memory is accessed, the index moves on by itself, so a block needs only one index.
+
+<img src="assets/xena_mailbox.svg" width="960" alt="On the left the window of the local bus with the index register at offset 0x0000 and the data register at 0x8000. In the middle the address space of the CPLD with identification, mailbox, JTAG and board status registers and the shared memory from 0x8000 to 0x8FFF. On the right Xcore 1, which selects index or data with one pin. Arrows show the two interrupt directions">
+
+*Both processors reach the mailbox and the shared memory through an index and a data register of their own. The registers in the dashed boxes are listed for the CPU only.*[^mailbox]
+
+For the main processor the window is chip select 0 of the local bus at physical address 0xF_E0000000, 16 bits wide:
+
+| Offset in the window | Name | R/W | Description |
+|---|---|---|---|
+| 0x0000 | index | W | number of the register or memory word |
+| 0x8000 | data | R/W | the register or word that the index selects |
+
+Do not confuse the two uses of the number 0x8000. In the window it is the place of the data register; as an index it is the first word of the shared memory.
+
+### Registers of the CPLD
+
+The register numbers are values for the index, not addresses.
+
+| Index | Name | R/W | For Xena too | Description |
+|---|---|---|---|---|
+| 0x0000, 0x0001 | SIG1, SIG2 | R | yes | signature: 0xDEAD, 0xBEEF |
+| 0x0002 | HWREV | R | yes | hardware revision |
+| 0x0004 | IA_LBALIVE | R | no | 1: the local bus works |
+| 0x0005 | MBC2X | R/W | yes | mailbox from the CPU to Xena |
+| 0x0006 | MBX2C | R | yes | mailbox from Xena to the CPU |
+| 0x000C | XDEBUG | mixed | no | reset and debug line of Xena, see below |
+| 0x000D | XJTAG | mixed | no | JTAG lines of Xena, see below |
+| 0x0010 | FAN_TACHO1 | R | no | processor fan, revolutions per second; read it several times, a single value may be wrong |
+| 0x0011, 0x0012 | VID_CA_CB2, VID_PL2 | R | no | voltage codes, X5000/40 only |
+| 0x0013 | PEX_SIG | R | no | which PCI Express slots hold a card; wake line |
+| 0x0020 | ETH2STATE | R | no | 1: two Ethernet transceivers fitted |
+| 0x0021 to 0x0024 | DATE_LB, DATE_UB, TIME_LB, TIME_UB | R | no | build date and time of the CPLD, decimal digits |
+| 0x0030, 0x0031 | SCR1, SCR2 | R/W | yes | free for tests; Xena's list calls them XSCR1 and XSCR2, and whether both sides share them is not said |
+| 0x8000 to 0x8FFF | RAM | R/W | yes | shared memory, words of 16 bits |
+
+The manual gives the size of the memory as "16 bits wide, 4kbytes", its block diagram as 4096 x 16. The index range has 4096 numbers, and that makes 8 KiB if each one selects a word of 16 bits. We take the diagram to be right; it was not tried.[^registers]
+
+### The Two Interrupts
+
+- **CPU to Xena.** After the main processor has written its data, Xena gets a signal on its pin P1F, for which a thread can wait.
+- **Xena to CPU.** Xena writes to MBX2C, and the CPLD raises **external interrupt 2** of the P5020, virtual IRQ 18 under AmigaOS. The interrupt line INTC of PCI Express controller 1 has the same number, so a server has to share it; see [Interrupts and Timers](interrupts_and_timers.md#numbers-of-the-x5000).[^irq]
+
+The table of Xena's side in the manual marks MBX2C as read-only, although Xena is the one that writes it. That looks like a copy of the table for the CPU.
+
+---
+
+## Giving Xena a Program
+
+Jumper JP5 selects the way at power-on, and the chip follows two of its mode pins:
+
+```mermaid
+flowchart TD
+    P["Power-on or reset"] --> J{"JP5 fitted?"}
+    J -->|"no"| W["Xena waits for JTAG"]
+    W --> A["CPU: registers XDEBUG and XJTAG"]
+    W --> B["XTAG debugger at its header"]
+    J -->|"yes"| F["Xcore 0 reads the SPI flash<br/>and starts Xcore 1"]
+    A --> R["program runs"]
+    B --> R
+    F --> R
+```
+
+**JTAG by the CPU.** The main processor moves the JTAG lines bit by bit. The loaded program lives in the memory of Xena and is gone after a reset.
+
+| Bit | XDEBUG (index 0x000C) | XJTAG (index 0x000D) |
+|---|---|---|
+| 0 | RESET#, R/W | TCK, R/W |
+| 1 | DEBUG in, R | TMS, R/W |
+| 2 | DEBUG out, R/W | TDI, R/W |
+| 3 | DEBUG output enable, R/W | TDO, R |
+| 6 | Xorro card present, R | |
+| 7 | debugger connected, R | TRST#, R/W |
+
+A Xorro card with JTAG devices of its own is inserted into the chain **before** Xena as soon as it pulls the line PRESENT# low. Software then has to count the devices and cannot assume that Xena is the first.
+
+**Debugger.** If an XTAG adapter of XMOS is plugged in, the CPLD releases most of its pins and leaves the control of Xena to it. It still leads the JTAG chain through a Xorro card.
+
+**Flash chip.** This way is new on the X5000. The flash is connected either to the SPI controller of the P5020, which writes it, or to Xena, which starts from it. Two GPIO pins of the P5020 belong to it: 28 and 29. The manual contradicts itself on their roles. Its tables call pin 28 the input that reads the jumper and pin 29 the output that switches the flash to the CPU. Its text and both block diagrams have it the other way round. The firmware makes pin 29 an output and leaves 28 an input, which supports the tables.[^boot]
+
+---
+
+## The Xorro Slot
+
+The slot has the connector of a PCI Express x8 slot and stands in line with a PCI Express x1 slot. **It is not PCI Express.** A PCI Express card must not be put into it. A Xorro card may reach into the x1 slot as well and use both. If no Xorro card is fitted, the x1 slot takes any normal card.
+
+| Contacts | Carry |
+|---|---|
+| A1, A4, A6, A7 | card present, 25 MHz clock, debug, reset |
+| B3, B5 to B8 | JTAG for chips on the card |
+| A2, A9, B2, B9 | 3.3 V |
+| A11, B11 | 5 V |
+| A13 to A15, B13 to B15 | Xcore 0: six single pins. A13, A14, B13 and B14 are also used by the flash chip, see below |
+| A17 to A24, B17 to B24 | Xcore 0: 16-bit port P16A, or two links to other XMOS chips |
+| A26 to A36, B26 to B36 | Xcore 0: 16-bit port P16B and single pins |
+| A38 to A48, B38 to B48 | Xcore 1: 8-bit port P8C and single pins |
+| A8 | reserved |
+| the remaining ones, and A28, B28, A40, B40, A45, B45 | ground |
+
+More than half of the pins of Xcore 1 are missing here: port P16A and five single pins go to the mailbox, and one drives an LED.
+
+- **Voltage.** The signals are for 3.3 V. The AmigaOS wiki warns not to apply more than 3.3 V or less than 0 V to any input; it also lists 12 V on the Xorro card of the X1000, which the contact table of the X5000 does not have.
+- **A card must connect PRESENT# to ground.** A card without JTAG devices must join TDI and TDO, otherwise the chain is broken and Xena cannot be loaded.
+- **Shared pins.** The flash chip uses the pins X0D0, X0D1, X0D10 and X0D11, and X0D1, X0D10 and X0D11 also lead to header H7. A card that uses them must allow for that.[^xorro]
+
+### The Serial Header H7
+
+Header H7, called "Haze Xorro", brings the lines RX and TX of the board's RS-232 port, UART 1 of the chip, next to pins X0D1 and X0D10 to X0D12 of Xena. With jumpers a program in Xena can talk to this port or record the kernel's debug output. A developer wrote such a recorder for the X1000, which stores the log on an SD card. The manual warns that Xena must not drive the lines that the CPU drives.[^haze]
+
+---
+
+## What AmigaOS Does with It
+
+| Kernel | Mailbox window | `xena.resource` |
+|---|---|---|
+| 53.89 | not mapped: an access ends in an exception | on the disc, version 53.2 |
+| 54.30 (FE Update 2) | not mapped | 53.3, its change log names the X5000 |
+| 54.57 (FE Update 3) | mapped at 0xF5000000 (index) and 0xF5008000 (data), one page each | 53.3 |
+
+The resource is only a list of who uses which wires; it does not touch the chip. Kernel 54.57 maps the two pages and enters them as "CPLD Part 1" and "CPLD Part 2" in its list of memory areas. We found no other use of these addresses in it. No module of the examined systems loads a program into Xena, reads the fan through the CPLD or installs a server for interrupt 2.[^aos]
+
+In a user forum, one owner of an X5000 wrote a test program for the mailbox in 2023. They measured about 10 MB/s with a simple buffer and about 20 MB/s after optimization, in one direction at a time. This is the only figure for a real board that we know of.[^speed]
+
+---
+
+## Compared with the X1000
+
+| | X1000 | X5000 |
+|---|---|---|
+| Chip | XS1-L2 | XS1-L16A, the newer name of the same chip |
+| Data way | Xena directly on the local bus of the processor | mailbox and shared memory in the CPLD |
+| Interrupt to the CPU | a pin of Xena to GPIO 4 | the CPLD to external interrupt 2 |
+| Start from flash | no such way described | SPI flash, jumper JP5 |
+| Serial header | not described | H7 |
+| Loading by JTAG | through the board logic | through the CPLD, registers 0x000C and 0x000D |
+
+The comments in the SDK header `resources/xena.h` describe the wiring of the X1000. On the X5000 the unit names still make sense, the wires behind them are others.[^compare]
+
+---
+
+## What Is Not Known
+
+- What is connected to chip select 1 of the local bus. The firmware opens a window of 4 KiB for it, and the manual does not mention it.
+- The byte order of the 16-bit words as a program on the CPU sees them.
+- Whether later boards differ from the manual of 2014. The boards for customers were made in 2015 as revision 2.2.
+- What the register numbers do that the manual reserves (0x0018 to 0x001A) or leaves out, such as 0x0003.
+- Which contents the flash chip has when a board is delivered.
+
+---
+
+## References
+
+- A-EON Technology, *Cyrus Plus Motherboard Technical Reference Manual*, version 1.1.1, 16 July 2014, chapters 3, 4, 6, 7 and 10 ([online viewer](https://www.manualslib.com/manual/1379947/A-Eon-Amigaone-X5000.html))
+- XMOS, [*XS1-L16A-128-QF124 Datasheet*](https://www.farnell.com/datasheets/2239310.pdf), X8006, 25 June 2014
+- AmigaOS wiki: [Writing apps for Xena](https://wiki.amigaos.net/wiki/Writing_apps_for_Xena), for the X1000
+- [The Xena Research Project](https://amigaonthelake.com/blog/the-xena-research-project/): the chip on an X5000, identified by its marking
+- SDK 54.25: `resources/xena.h`, autodoc `xenares.doc`
+
+## See Also
+
+- [Programming the AmigaOne X5000](../../14_driver_development/machine_x5000.md#xena): `xena.resource` and the way to the mailbox
+- [AmigaOne X5000](amigaone_x5000.md): the board around it
+- [Xena on the X1000](../x1000/amigaone_x1000.md#xena-and-xorro)
+- [Address Map](address_map.md): the local bus among the other windows
+
+[^state]: Boot source and board: Technical Reference Manual, sections 6.3 to 6.5. AmigaOS: see the section "What AmigaOS Does with It".
+[^glance]: Chip, clock, package: Technical Reference Manual, section 6.3. Threads, MIPS, memory: datasheet X8006, chapters 2, 5 and 8. End of production: a statement of an owner in the [forum of amigans.net](https://www.amigans.net/modules/newbb/viewtopic.php?topic_id=9358), December 2023.
+[^wiring]: Technical Reference Manual, figures 1 and 2, tables 3, 4 and 9. The manual counts the UARTs from 0; this knowledge base counts them from 1, as it does for the other blocks of the chip.
+[^x1000bus]: Type of the CPLD: Technical Reference Manual, figure 1. The X1000: a developer of the tools in the [Hyperion forum](https://forum.hyperion-entertainment.com/viewtopic.php?p=39327), November 2016, and at [amigans.net](https://www.amigans.net/modules/newbb/viewtopic.php?topic_id=9358), October 2023. They had no X5000 and judged its solution from the manual.
+[^chip]: Datasheet X8006, sections 2, 5.1 to 5.4 and figure 3. Behavior of channels: AmigaOS wiki, Writing apps for Xena.
+[^mailbox]: Technical Reference Manual, sections 6.5 and 7.1, tables 7, 8 and 10.
+[^registers]: Technical Reference Manual, tables 10 to 13 and section 7.1.4 (build date); figure 2 for the size of the memory. Physical address, width and size of the window: board file `cyrus.h` and `law.c` of U-Boot, which open 64 KiB. That this window leads to the CPLD follows from the manual, which has one local bus and one device on it, and from kernel 54.57, whose log maps exactly the offsets 0x0000 and 0x8000 under the name "CPLD".
+[^irq]: Technical Reference Manual, table 4 and section 6.5; figure 2 shows the line XMOS_IRQ# from the CPLD to the CPU. Virtual number: 16 plus the number of the external interrupt.
+[^boot]: Technical Reference Manual, sections 6.4, 7.1.1 and 7.1.2, tables 3, 11 and 12, figures 1 to 3; boot sources of the chip: datasheet X8006, chapter 7. Directions of the pins: the U-Boot board file sets the GPIO direction register to 0x3C000004.
+[^xorro]: Technical Reference Manual, chapter 6 and section 10.5 with tables 24 to 26, figure 2 for the pins of the flash; signal voltage and warning: AmigaOS wiki, Writing apps for Xena. The grouping of the contacts is ours.
+[^haze]: Technical Reference Manual, section 6.10 and table 9. The recorder: AmigaOS wiki and Hyperion forum, as above. The use of jumpers is our reading of the pin table, which puts a CPU line opposite each pin of Xena.
+[^aos]: Boot logs of the emulated X5000 with the three debug kernels; `kernel.debug` 54.57: mapping at 0x01001934 to 0x01001968, memory areas from 0x01002014 on, and a search of the disassembly for the constant 0xF500. `xena.resource` 53.2: complete disassembly. That an access fails under kernels without the mapping was also reported by an owner of a real board at amigans.net, October 2023.
+[^speed]: [amigans.net, "Xena questions"](https://www.amigans.net/modules/newbb/viewtopic.php?topic_id=9358), posts of 16 and 17 December 2023.
+[^compare]: X1000: [its article](../x1000/amigaone_x1000.md#xena-and-xorro) and `resources/xena.h`. X5000: Technical Reference Manual.

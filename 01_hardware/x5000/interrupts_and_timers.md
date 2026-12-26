@@ -67,9 +67,9 @@ This table is for reading logs. The number of a PCI card depends on its slot. Wh
 
 | Virtual IRQ | MPIC source | Device |
 |---|---|---|
-| 17, 18, 19 | external 1, 2, 3 | PCIe 1 INTB, INTC, INTD. 19: also the transceiver chip (PHY) of the first Ethernet port. 17: that of the second, seen only in the code of the driver |
+| 17, 18, 19 | external 1, 2, 3 | PCIe 1 INTB, INTC, INTD. 19: also the transceiver chip (PHY) of the first Ethernet port. 17: that of the second, seen only in the code of the driver. 18: also the mailbox of [Xena](xena_and_xorro.md#the-two-interrupts), without a server |
 | 20 | external 4 | power button |
-| 21, 22, 23 | external 5, 6, 7 | PCIe 2 INTB, INTC, INTD |
+| 21, 22, 23 | external 5, 6, 7 | PCIe 2 INTB, INTC, INTD. 21: also the [supervisor chip](amigaone_x5000.md#the-supervisor), after the board manual; no server found |
 | 32 | 16 | bus and memory errors |
 | 52, 53 | 36, 37 | UART pairs 1 and 2 |
 | 56, 57 | 40, 41 | PCIe 1 and 2 INTA |
