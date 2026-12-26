@@ -338,7 +338,7 @@ flowchart LR
     OFF -->|"memory controller base"| GPU["GPU address<br/>used in engine registers"]
 ```
 
-On older AmigaOnes the effective address and the bus address of a card may be equal, and drivers have relied on that. On the X5000 they differ. For your own PCI code, read the address from the resource range and do not calculate it. [PCI Express on the X5000](../01_hardware/pcie.md#the-three-address-spaces) draws the address spaces side by side for both controllers.
+On older AmigaOnes the effective address and the bus address of a card may be equal, and drivers have relied on that. On the X5000 they differ. For your own PCI code, read the address from the resource range and do not calculate it. [PCI Express on the X5000](../01_hardware/x5000/pcie.md#the-three-address-spaces) draws the address spaces side by side for both controllers.
 
 ### Aperture Size and VRAM Size Are Two Numbers
 

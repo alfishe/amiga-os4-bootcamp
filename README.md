@@ -14,7 +14,7 @@ For a user it is still an Amiga: Workbench, screens, the Shell, ARexx. For a pro
 
 | | AmigaOS 3.x | AmigaOS 4 | Read more |
 |---|---|---|---|
-| Processor | Motorola 68k | PowerPC | [PowerPC for AmigaOS 4](01_hardware/powerpc_for_os4.md) |
+| Processor | Motorola 68k | PowerPC | [PowerPC for AmigaOS 4](17_powerpc/powerpc_for_os4.md) |
 | Kickstart | in ROM | files on disk, loaded at every start | [From Power-On to Workbench](02_boot/boot_overview.md) |
 | Library calls | jump table in front of the library base | interfaces, structures of function pointers | [Libraries and Interfaces](03_exec/libraries_and_interfaces.md) |
 | Program files | HUNK | ELF | [ELF Executables](04_executables/elf_executables.md) |
@@ -33,7 +33,7 @@ The 68k system has a base of its own: [amiga-bootcamp](https://github.com/alfish
 | Layer | Coverage |
 |---|---|
 | **[Overview](00_overview/README.md)** | History, machines, versions, entry for POSIX programmers, porting from 3.x, glossary |
-| **[Hardware](01_hardware/README.md)** and **[PowerPC](17_powerpc/README.md)** | X5000 and Classic boards, address maps, PCI Express, interrupts; instruction set, caches, MMU, exceptions, performance |
+| **[Hardware](01_hardware/README.md)** and **[PowerPC](17_powerpc/README.md)** | one folder for each machine: X5000, X1000, Sam460ex, Pegasos II, Classic Amigas; instruction set, caches, MMU, exceptions, performance |
 | **[Boot](02_boot/README.md)** | Firmware, amigaboot, Kicklayout, kernel start, DOS boot, Workbench |
 | **[Exec kernel](03_exec/README.md)** | Interfaces, memory, tasks, messages, locks, interrupts, virtual memory |
 | **[Executables](04_executables/README.md)** | ELF, shared objects, PowerPC ABI, writing a library, 68k emulation |
@@ -55,7 +55,7 @@ The 68k system has a base of its own: [amiga-bootcamp](https://github.com/alfish
 | **Doing graphics or 3D** | [Graphics stack](06_graphics/graphics_stack.md) → [Bitmaps](06_graphics/bitmaps_and_rastports.md) → [From window to screen](06_graphics/window_to_screen.md) → [3D overview](07_3d/3d_overview.md) → [OpenGL ES 2](07_3d/opengl_es2.md) → [OpenGL ES 2 in practice](07_3d/opengl_es2_in_practice.md) |
 | **Writing a game or media player** | the graphics path, then [Full screen and frame loop](06_graphics/fullscreen_and_frame_loop.md) → [Game input](08_gui/game_input.md) → [Sound for games](09_devices/sound_for_games.md), which builds on [AHI](09_devices/ahi_audio.md) → [Timer](09_devices/timer_device.md) → [Tasks](03_exec/tasks_and_scheduling.md) → [SDL, GL4ES and Mesa](07_3d/sdl_gl4es_mesa.md); coming from x86 or ARM: [Porting little-endian code](12_toolchain/porting_little_endian_code.md) |
 | **Writing a driver** | [Device model](09_devices/device_model.md) → [Driver models](14_driver_development/driver_models.md) → [PCI drivers](14_driver_development/pci_drivers.md) → [Interrupts](03_exec/interrupts_and_exceptions.md) → [Caches and DMA](17_powerpc/caches_and_dma.md) → [Drivers across machines](14_driver_development/drivers_across_machines.md) → [Reset and reboot](14_driver_development/reset_callbacks.md); then by kind of device: [Exec device skeleton](14_driver_development/exec_device_skeleton.md), [Block device driver](14_driver_development/block_device_driver.md), [SANA-II network drivers](10_networking/sana2_drivers.md) |
-| **Building an emulator or bringing up a board** | [What the system expects of the hardware](01_hardware/what_the_system_needs.md) → [Boot by machine](02_boot/boot_by_machine.md) → [The loader contract](02_boot/loader_contract.md) → [Kernel cold start](02_boot/kernel_coldstart.md) → [Registers the kernel uses](17_powerpc/kernel_register_use.md) → [Live inspection](13_diagnostics/live_inspection.md) |
+| **Building an emulator or bringing up a board** | [What the system expects of the hardware](02_boot/what_the_system_needs.md) → [Boot by machine](02_boot/boot_by_machine.md) → [The loader contract](02_boot/loader_contract.md) → [Kernel cold start](02_boot/kernel_coldstart.md) → [Registers the kernel uses](17_powerpc/kernel_register_use.md) → [Live inspection](13_diagnostics/live_inspection.md) |
 | **Looking for a fault** | [Crash logs](13_diagnostics/crash_logs.md) → [Diagnosing hangs](13_diagnostics/diagnosing_hangs.md) → [Known defects](13_diagnostics/known_defects.md) → [Graphics, 3D and sound defects](13_diagnostics/graphics_3d_sound_defects.md) |
 
 ---
@@ -118,17 +118,44 @@ Only the main direction of the calls is drawn. Every part also calls exec direct
 
 | File | Topic |
 |---|---|
-| [pcie.md](01_hardware/pcie.md) | PCI Express on the X5000: reaching a card, three address spaces, configuration space, boot scan, interrupts, DMA, byte order, a program that lists the bus, comparison with Zorro and Linux |
-| [powerpc_for_os4.md](01_hardware/powerpc_for_os4.md) | What a C program sees of the processor: safe compiler options, CPU families, `GetCPUInfo()`, FPU and SPE, AltiVec, why 64-bit registers are not safe, cache lines, alignment |
-| [amigaone_x5000.md](01_hardware/amigaone_x5000.md) | The board of the X5000 block by block: SoC devices, buses and slots, the driver of each device, clocks, how to find a device, unused hardware, what the firmware leaves behind |
-| [amigaone_x1000.md](01_hardware/amigaone_x1000.md) | The board of the X1000 ("Nemo") at bus level: PA6T-1682M with its blocks as PCI devices on bus 0, SB600 south bridge behind one root port, slots, physical address map, interrupt inputs, the AmigaOS driver of each device and what has none (on-board Ethernet, second core), Xena and Xorro wiring, comparison with the X5000; from published sources, not checked on hardware |
-| [sam460ex.md](01_hardware/sam460ex.md) | The Sam460ex at bus level: at a glance, the buses of the 460EX (PLB, AHB, OPB, DCR, EBC) and what hangs on each, SATA or the one-lane PCIe slot, the cascade of four interrupt controllers, 36-bit address map with the firmware's 32-bit windows, the AmigaOS driver of each block, unused hardware, Sam440ep, Sam460cr/LE and X5000 compared, what the emulated board lacks |
-| [pegasos2.md](01_hardware/pegasos2.md) | The Pegasos II block by block: MV64361 system controller and VT8231 south bridge, the two PCI buses with device numbers and the AGP slot wired as 66 MHz PCI, the interrupt chain from the 8259 pair into the Marvell chip, address map, the AmigaOS driver of each device, what has no driver (gigabit port, FireWire), comparison with the first Pegasos, AmigaOne XE and X5000 |
-| [address_map.md](01_hardware/address_map.md) | How to classify a pointer, effective and physical address map at boot and at run time, TLB1 entries, SoC register offsets, registers of the interrupt controller |
-| [what_the_system_needs.md](01_hardware/what_the_system_needs.md) | What must answer for an X5000 to reach the Workbench: where the boot touches hardware first, the hard requirements with the bits that must clear by themselves, what may be missing and what each absence costs (SD card, clock chip, SATA, USB, Ethernet), register-level additions of the kernels 54.30 and 54.57, one table of all differences between the emulated and the real e5500 with links, and what is known for the other boards |
-| [interrupts_and_timers.md](01_hardware/interrupts_and_timers.md) | From device to interrupt server: MPIC, three numbering schemes, interrupt numbers of the X5000, decrementer shared by scheduler and timer.device, time base, watchdog, choosing a time source |
-| [classic_powerpc.md](01_hardware/classic_powerpc.md) | OS 4 on BlizzardPPC and CyberStormPPC: hand-over from the 68k, memory classes, Zorro memory as swap, which memory option to use, comparison with PowerUP and WarpOS, board registers, address map |
-| [classic_hardware_access.md](01_hardware/classic_hardware_access.md) | How programs and drivers reach the hardware of a Classic Amiga under OS 4: when special code is needed, testing for custom chips, chip memory, interrupts, 68k drivers, bus speeds, PCI bus boards, list of drivers |
+| [AmigaOne X5000](01_hardware/x5000/README.md) | P5020 or P5040 (e5500 cores, 2.0 or 2.2 GHz); a system-on-chip with nearly all devices inside, PCI Express |
+| [AmigaOne X1000](01_hardware/x1000/README.md) | PA6T-1682M (1.8 GHz); a system-on-chip with a PC south bridge behind PCI Express |
+| [Sam460ex](01_hardware/sam460ex/README.md) | 460EX (1.0 to 1.15 GHz); a system-on-chip on a small board; also Sam460cr, Sam460LE and AmigaOne 500 |
+| [Pegasos II](01_hardware/pegasos2/README.md) | G3 or G4 (600 MHz or 1.0 GHz) with two bridge chips, PCI and an AGP slot |
+| [Classic Amigas with a PowerPC card](01_hardware/classic/README.md) | 603e or 604e (150 to 240 MHz) beside a 68k processor, custom chips, Zorro |
+
+#### [AmigaOne X5000](01_hardware/x5000/README.md)
+
+| File | Topic |
+|---|---|
+| [amigaone_x5000.md](01_hardware/x5000/amigaone_x5000.md) | The machine and its board: key data, the two models, revisions, buses and slots, blocks of the P5020 and what works, devices on the board, clocks, reset and power lines, unused hardware, comparison |
+| [address_map.md](01_hardware/x5000/address_map.md) | How to classify a pointer, effective and physical address map at boot and at run time, TLB1 entries, SoC register offsets, registers of the interrupt controller |
+| [pcie.md](01_hardware/x5000/pcie.md) | PCI Express of the X5000: two controllers and their slots, three address spaces with the windows, configuration space, what the boot scan finds and assigns, interrupt lines, I/O window, DMA path and PAMU, byte order at each border |
+| [interrupts_and_timers.md](01_hardware/x5000/interrupts_and_timers.md) | The MPIC and its registers, three numbering schemes, interrupt numbers of the X5000, equal priorities, time base, decrementer, watchdog, unused timers |
+
+#### [AmigaOne X1000](01_hardware/x1000/README.md)
+
+| File | Topic |
+|---|---|
+| [amigaone_x1000.md](01_hardware/x1000/amigaone_x1000.md) | The machine and its board ("Nemo"): key data, PA6T-1682M and SB600 at bus level, slots and which card fits, SATA connectors, address map, Xena and Xorro, interrupt inputs, clocks, comparison with the X5000; from published sources, not checked on hardware |
+
+#### [Sam460ex](01_hardware/sam460ex/README.md)
+
+| File | Topic |
+|---|---|
+| [sam460ex.md](01_hardware/sam460ex/sam460ex.md) | The machine and its board: key data, block diagrams of the 460EX and its buses (PLB, AHB, OPB, DCR, EBC), SATA or the one-lane PCIe slot, cascade of four interrupt controllers, 36-bit address map, clocks, what works and what is unused under AmigaOS, Sam440ep, Sam460cr/LE and X5000 compared, FAQ |
+
+#### [Pegasos II](01_hardware/pegasos2/README.md)
+
+| File | Topic |
+|---|---|
+| [pegasos2.md](01_hardware/pegasos2/pegasos2.md) | The machine and its board: processor cards, MV64361 system controller and VT8231 south bridge, two PCI buses with device numbers, the AGP slot wired as 66 MHz PCI, interrupt chain, address map, what works under AmigaOS, comparison with the first Pegasos, AmigaOne XE and X5000, FAQ |
+
+#### [Classic Amigas with a PowerPC Card](01_hardware/classic/README.md)
+
+| File | Topic |
+|---|---|
+| [classic_powerpc.md](01_hardware/classic/classic_powerpc.md) | The machines and their cards: BlizzardPPC and CyberStormPPC compared, two processors, four kinds of memory, custom chips, bus speeds, PCI bus boards, board registers, address map |
 
 ### 02 — [Boot Sequence](02_boot/README.md)
 
@@ -143,6 +170,8 @@ Only the main direction of the calls is drawn. Every part also calls exec direct
 | [resident_modules.md](02_boot/resident_modules.md) | `struct Resident` field by field, the three start passes and the order within them, all 87 residents of a running system with priority, flags, file and role, flags and priority for a new module, other machines and kernels |
 | [dos_boot.md](02_boot/dos_boot.md) | How a disk becomes a boot node: diskboot, mounter.library and `AnnounceDevice()`; boot menu, how `strap` chooses the boot volume, start of dos.library, which hook to use, a listing of boot priorities |
 | [startup_to_workbench.md](02_boot/startup_to_workbench.md) | From the first Shell to the desktop: every step of the Startup-Sequence, what waits and what runs in parallel, preferences, network, why the WBStartup drawer is not read, where to add a program, finding the step that hangs |
+| [classic_start_and_memory.md](02_boot/classic_start_and_memory.md) | How AmigaOS 4 starts on a Classic Amiga and what it does with the memory: hand-over from the 68k, what the kernel finds at its entry, memory classes, Zorro memory as swap, `NORAMPAGER`, which memory option to use |
+| [what_the_system_needs.md](02_boot/what_the_system_needs.md) | What must answer for an X5000 to reach the Workbench: where the boot touches hardware first, the hard requirements with the bits that must clear by themselves, what may be missing and what each absence costs (SD card, clock chip, SATA, USB, Ethernet), register-level additions of the kernels 54.30 and 54.57, one table of all differences between the emulated and the real e5500 with links, and what is known for the other boards |
 
 ### 03 — [Exec](03_exec/README.md)
 
@@ -290,7 +319,7 @@ Only the main direction of the calls is drawn. Every part also calls exec direct
 
 | File | Topic |
 |---|---|
-| [crash_logs.md](13_diagnostics/crash_logs.md) | Reading a crash log line by line: exception type, registers, stack trace; from section and offset to the source line, statements of the report that are wrong, a short way for your own programs, bare kernel addresses, what a fault in a driver task or in interrupt code looks like, and a stack trace program |
+| [crash_logs.md](13_diagnostics/crash_logs.md) | Reading a crash log line by line: exception type, registers, stack trace; from section and offset to the source line, statements of the report that are wrong, a short way for your own programs, bare kernel addresses, what a fault in a driver task or in interrupt code looks like, and a stack trace program; a program that classifies addresses |
 | [diagnosing_hangs.md](13_diagnostics/diagnosing_hangs.md) | Which part of a hung system still runs: recording the debug output, a heartbeat program for scheduler, input and memory lock, seven classes of hangs with the last lines of the log, among them "the system runs but no new program starts" with a second indicator program, finding a stuck interrupt server, what a real board allows, where to look next, what the updates changed |
 | [kernel_debug_output.md](13_diagnostics/kernel_debug_output.md) | The debug buffer and the serial port, `DumpDebugBuffer`, `KDebug`, stock and debug kernel compared, anatomy of the log, `DebugPrintF()` and its format errors, which kernel and level to use when |
 | [known_defects.md](13_diagnostics/known_defects.md) | 39 defects of kernel, loader, DOS, file system, network, USB and graphics modules with version, evidence, relevance for real hardware, state and workaround; an index by symptom, and the entries that concern driver code |
@@ -310,6 +339,13 @@ Only the main direction of the calls is drawn. Every part also calls exec direct
 | [block_device_driver.md](14_driver_development/block_device_driver.md) | A disk driver on top of the device skeleton: who sends what (mounter, cache library, CDFileSystem), the command set with what is required and why, 64-bit offsets, `DriveGeometry` and `DriveGeometry64`, change interrupts, `HD_SCSICMD` and the three commands a disk imitates, error codes, a unit number per medium and `NSCMD_TD_CHANGEUNIT`, announcing to mounter.library with hook and time limit; example of a RAM-backed unit (compiles, not run), stated gaps, pitfalls, comparison with 3.x and Linux, FAQ |
 | [audio_drivers.md](14_driver_development/audio_drivers.md) | An AHI sub-driver: contract, capability flags, playback loop, mode file; a complete driver without hardware, and what a real card adds; troubleshooting, antipatterns, comparison with ALSA, FAQ |
 | [usb_function_driver.md](14_driver_development/usb_function_driver.md) | A native USB function driver: program or driver, interface or function, descriptor file, claiming, bulk transfers, a control request, the read loop of an interrupt endpoint, detach, boot drivers, offering an Exec device (design, not built); complete tested driver, troubleshooting, antipatterns, comparison with Linux and `libusb`, FAQ |
+| [machine_x5000.md](14_driver_development/machine_x5000.md) | AmigaOne X5000: the driver of each block with interrupt numbers, register model of each block, finding a device, a program that lists the drivers present, what the firmware leaves behind, GPIO writes, pitfalls |
+| [x5000_pci_access.md](14_driver_development/x5000_pci_access.md) | PCI cards of the X5000 from a program: which address for which purpose, `BaseAddress` against `Physical`, I/O ports, `MapInterrupt()`, no MSI, DMA addresses, who swaps bytes, rules for fixed addresses, a program that lists the bus, pitfalls, comparison with Zorro and Linux, FAQ |
+| [x5000_interrupts_and_timing.md](14_driver_development/x5000_interrupts_and_timing.md) | Interrupts and time on the X5000: from the line to the server step by step, which number `AddIntServer()` takes, servers of a running system, rules, how timer.device and the scheduler share the decrementer, a program that measures waits, choosing a time source, pitfalls, comparison with 3.x and Linux |
+| [machine_x1000.md](14_driver_development/machine_x1000.md) | AmigaOne X1000: the driver of each part, the Ethernet port without a driver, Xena units, finding a device, a program that sorts the PCI devices (compiles, not run), pitfalls, what is not documented |
+| [machine_sam460ex.md](14_driver_development/machine_sam460ex.md) | Sam460ex: telling the models apart with a program (compiles, not run), finding a device, the driver of each block, kernel mappings, interrupt numbers, time base, pitfalls (J16, 36-bit addresses, EHCI against OHCI, emulator against board), what is not known |
+| [machine_pegasos2.md](14_driver_development/machine_pegasos2.md) | Pegasos II: finding a device, a program that names the on-board PCI devices (compiles, not run), the driver of each block, interrupts, what the kernel needs from the device tree, what the emulator showed, pitfalls, what is not known |
+| [machine_classic.md](14_driver_development/machine_classic.md) | Classic Amigas: when special code is needed, testing for custom chips, chip memory, interrupts, chip registers from native code, 68k drivers, PCI bus boards, drivers on the disc, pitfalls |
 
 ### 15 — [References](15_references/README.md)
 
@@ -340,6 +376,7 @@ Only the main direction of the calls is drawn. Every part also calls exec direct
 
 | File | Topic |
 |---|---|
+| [powerpc_for_os4.md](17_powerpc/powerpc_for_os4.md) | What a C program sees of the processor: safe compiler options, CPU families, `GetCPUInfo()`, FPU and SPE, AltiVec, why 64-bit registers are not safe, cache lines, alignment |
 | [exceptions_and_privilege.md](17_powerpc/exceptions_and_privilege.md) | What an exception is, reading a privileged register, trap types in a crash report, user and supervisor mode, the MSR, vectors and IVORs of the seven kernels, the path of an exception through the HAL, critical, debug and machine check levels, instructions that the kernel emulates, every case that ends without a report, the address space at each step of a stub, how `SuperState()` works |
 | [memory_model_and_atomics.md](17_powerpc/memory_model_and_atomics.md) | Which tool when: atomic operation, lock or barrier; lost updates, weak ordering, `sync`, `lwsync`, `eieio` and `isync`, reservations with `lwarx`/`stwcx.`, which barriers the kernels use in locks and device access, byte order, an atomic counter that was run, comparison with Linux and C11 |
 | [caches_and_dma.md](17_powerpc/caches_and_dma.md) | Which call for generated code and which for DMA, line sizes, cache instructions, `CacheClearE()` flag by flag on seven kernels and a defect in three of them, coherency of DMA per machine, `StartDMA()` and `EndDMA()` from inside |

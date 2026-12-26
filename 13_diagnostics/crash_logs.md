@@ -121,7 +121,7 @@ The value of DAR, or of IP for an ISI, usually gives the cause away:
 
 | Address | Likely cause |
 |---|---|
-| 0x00000000 to about 0x1000 | a NULL pointer; the value is the offset of the field. Here 0x0E. If the instruction is an `lwz` shortly before `mtctr`, an interface was never obtained: the value is the [offset of the method](reverse_engineering_elf.md#step-2-the-call-pattern), 60 or more. Page 0 is not mapped, so this load already fails, see [Address Map](../01_hardware/address_map.md) |
+| 0x00000000 to about 0x1000 | a NULL pointer; the value is the offset of the field. Here 0x0E. If the instruction is an `lwz` shortly before `mtctr`, an interface was never obtained: the value is the [offset of the method](reverse_engineering_elf.md#step-2-the-call-pattern), 60 or more. Page 0 is not mapped, so this load already fails, see [Address Map](../01_hardware/x5000/address_map.md) |
 | IP = 0x00000000 | call through a NULL function pointer, for example an empty slot of an interface. With kernel 54.28 or 54.30 on the X5000 also an illegal instruction or a `trap`: [K8](known_defects.md#k8-program-exceptions-jump-to-address-0) |
 | 0xDEADBEEF, 0xFEFEBEEF, or near them | freed memory, with the kernel option `munge`, see [Kernel Cold Start](../02_boot/kernel_coldstart.md). Memory freed with newlib's `free()` is not filled |
 | 0xABADCAFE, or near it | memory that was never initialized, with `munge` |
@@ -453,6 +453,91 @@ What else you see depends on the build. Function names come from the symbol tabl
 
 `SuspendTask()` stops the process wherever it is, so do not suspend one that may hold a lock you need. With the console handler's process suspended, `printf()` would not return.
 
+## A Program That Classifies Addresses
+
+The first digits of a pointer tell what it points at: code, heap, kernel or a card. The ranges of the X5000 are listed in [Reading a Pointer](../01_hardware/x5000/address_map.md#reading-a-pointer); this program shows the classification at work. Its table is valid for this machine and this kernel only.[^classify]
+
+```c
+#include <proto/exec.h>
+#include <proto/dos.h>
+
+#include <stdio.h>
+
+struct Range { uint32 first, last; CONST_STRPTR name; };
+
+/* X5000, exec 53.89. Other machines and kernels use other ranges. */
+static const struct Range ranges[] =
+{
+    { 0x00000000, 0x00002FFF, "vectors (not readable)"           },
+    { 0x01000000, 0x017FFFFF, "page table"                       },
+    { 0x01800000, 0x01FFFFFF, "kernel and Kickstart code"        },
+    { 0x02000000, 0x0239FFFF, "kernel and Kickstart data"        },
+    { 0x10000000, 0x6FFFFFFF, "heap: data, stacks, libraries"    },
+    { 0x70000000, 0x7FFFFFFF, "heap: code loaded from disk"      },
+    { 0x80000000, 0x9FFFFFFF, "PCIe controller 1, memory window" },
+    { 0xA0000000, 0xBFFFFFFF, "PCIe controller 2, memory window" },
+    { 0xE0000000, 0xEFFFFFFF, "kernel heap"                      },
+    { 0xF8000000, 0xF801FFFF, "PCIe I/O windows"                 },
+    { 0xFE000000, 0xFEFFFFFF, "SoC registers (CCSR)"             },
+};
+
+static CONST_STRPTR where(uint32 address)
+{
+    for (uint32 i = 0; i < sizeof(ranges) / sizeof(ranges[0]); i++)
+        if (address >= ranges[i].first && address <= ranges[i].last)
+            return ranges[i].name;
+    return "nothing known";
+}
+
+static void show(CONST_STRPTR what, CONST_APTR address)
+{
+    printf("%-22s 0x%08lX  %s\n", what, (uint32)address,
+           where((uint32)address));
+}
+
+int main(void)
+{
+    static uint32 variable = 1;
+    uint32 local = 2;
+    APTR shared = IExec->AllocVecTags(4096, AVT_Type, MEMF_SHARED, TAG_DONE);
+    APTR code = IExec->AllocVecTags(4096, AVT_Type, MEMF_EXECUTABLE, TAG_DONE);
+
+    show("main()", main);
+    show("static variable", &variable);
+    show("local variable", &local);
+    if (shared != NULL)
+        show("MEMF_SHARED", shared);
+    if (code != NULL)
+        show("MEMF_EXECUTABLE", code);
+    show("this task", IExec->FindTask(NULL));
+    show("ExecBase", IExec->Data.LibBase);
+    show("IExec->AllocVecTags", IExec->AllocVecTags);
+    show("IDOS->Delay", IDOS->Delay);
+
+    IExec->FreeVec(code);
+    IExec->FreeVec(shared);
+    return 0;
+}
+```
+
+Output on the emulated X5000 with exec 53.89:
+
+```text
+main()                 0x7FBDA5B0  heap: code loaded from disk
+static variable        0x5BC64930  heap: data, stacks, libraries
+local variable         0x553FCCD8  heap: data, stacks, libraries
+MEMF_SHARED            0x5873C000  heap: data, stacks, libraries
+MEMF_EXECUTABLE        0x7FBD9000  heap: code loaded from disk
+this task              0x5B279AC0  heap: data, stacks, libraries
+ExecBase               0x022E7CB2  kernel and Kickstart data
+IExec->AllocVecTags    0x01824C68  kernel and Kickstart code
+IDOS->Delay            0x01960468  kernel and Kickstart code
+```
+
+A new kernel shifts the borders. With exec 54.30 on the same board, ExecBase was at 0x023AECC2 and the program said `nothing known`: the Kickstart data of that system ends at 0x0246FFFF. The other lines fell into the same ranges, also on the emulated Pegasos II and Sam460ex. A Classic Amiga uses quite different ranges, see [Kernel Cold Start](../02_boot/kernel_coldstart.md#on-other-machines).
+
+---
+
 ## Troubleshooting
 
 ### The Report Stops After "Disassembly of crash site:"
@@ -546,7 +631,7 @@ Killing removes the task, not the damage. Memory, locks and messages of the prog
 [^window]: Strings of `SYS:System/GrimReaper` 53.19 and its icon.
 [^anatomy]: Order of the blocks: reports of the debug kernel 53.89 on the emulated X5000. The lines are those of the crash of `C:ping` that the steps quote; lines that the steps do not quote are shortened to dots. The "Suspending" line and the temporary stack trace were missing in the serial logs of crashes with the stock kernel 54.30 on the same machine; those reports begin with "Dump of context" and the trap type.
 [^segnum]: "DOS segment number": comment at `SegmentNumber` in `exec/debug.h`. The numbers 5 and 1: reports of the debug kernel 53.89 for `C:ping`, `LIBS:bsdsocket.library` and two test programs. The number 0: the three files of 54.30 and 54.57 named in the note on the shift. The layouts of the list: [ELF Executables](../04_executables/elf_executables.md#the-seglist-in-memory).
-[^bare]: Lines from reports of the debug kernel 53.89 on the emulated X5000; the path of the kernel file on the host is shortened to its name. The ranges: [Address Map](../01_hardware/address_map.md).
+[^bare]: Lines from reports of the debug kernel 53.89 on the emulated X5000; the path of the kernel file on the host is shortened to its name. The ranges: [Address Map](../01_hardware/x5000/address_map.md).
 [^drivertask]: Report of the debug kernel 53.89 on the emulated X5000; the cause is [I1](known_defects.md#i1-nested-lockscreen).
 [^intfault]: One log of the debug kernel 53.89 on the emulated X5000. The failing address lies in the range of programs from disk, the machine state word was 0x00003032, and the three kernel frames were the same in every report of the series. What the test program was is not recorded with the log.
 [^addresses]: Our interpretation of the logs of 14 data and 4 instruction storage exceptions on the emulated X5000, debug kernel 53.89. The values of `munge`: [wiki.amigaos.net](https://wiki.amigaos.net/wiki/Debug_Kernel). It contradicts itself about the release kernel, but the code of the release kernel 53.89 has the option too. 0xDEADBEEF after `FreeVec()` and 0xABADCAFE were confirmed on exec 53.89.
@@ -555,3 +640,4 @@ Killing removes the task, not the damage. Memory, locks and messages of the prog
 [^shift]: 53.89: addresses compared with the files of `C:ping`, `LIBS:bsdsocket.library` and two test programs, 14 cases. 54.30 and 54.57: `C:ForEach` 53.4, `DEVS:USB/fd/hid.usbfd` 53.23 and `LIBS:locale.library` 54.2. The report of `C:ForEach` gave an ip; the lr arrow in the picture applies the same shift. The words "DOS segment number" are in `exec/debug.h`. That the link word is the reason is our conclusion.
 [^example]: Run on the emulated X5000. The functions are described in `exec.doc/StackTrace` and `exec.doc/ObtainDebugSymbol`. The warning about the console handler is a conclusion, not a test.
 [^compcrash]: 3.x: [Task Traps](http://amigadev.elowar.com/read/ADCD_2.1/Libraries_Manual_guide/node02C6.html), [Intuition Alerts](https://wiki.amigaos.net/wiki/Intuition_Alerts), and `exec.doc/Alert` of the [NDK 3.2](https://aminet.net/dev/misc/NDK3.2.lha). Linux: [signal(7)](https://man7.org/linux/man-pages/man7/signal.7.html), [core(5)](https://man7.org/linux/man-pages/man5/core.5.html), [backtrace(3)](https://man7.org/linux/man-pages/man3/backtrace.3.html), [addr2line(1)](https://man7.org/linux/man-pages/man1/addr2line.1.html).
+[^classify]: Ranges observed with exec 53.89 on the emulated X5000. Fill patterns: [Kernel Cold Start](../02_boot/kernel_coldstart.md).

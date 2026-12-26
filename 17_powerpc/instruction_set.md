@@ -267,7 +267,7 @@ Three more shapes:
 
 - **`b` to another function as the last instruction** is a tail call. The callee returns directly to your caller, and your function is missing in a stack trace.
 - **`bctr` without `l`** is a `switch`, or a tail call through a pointer.
-- **`lwz r9,10(r31)`**, an offset that is no multiple of 4, is normal here: `ln_Name` has offset 10, because system structures keep their 68k layout. The stock kernel has 428 loads of this kind, and the e5500 performs them in hardware; see [Alignment](../01_hardware/powerpc_for_os4.md#alignment) for the accesses that fail.
+- **`lwz r9,10(r31)`**, an offset that is no multiple of 4, is normal here: `ln_Name` has offset 10, because system structures keep their 68k layout. The stock kernel has 428 loads of this kind, and the e5500 performs them in hardware; see [Alignment](powerpc_for_os4.md#alignment) for the accesses that fail.
 
 ### GNU and LLVM Listings
 
@@ -448,13 +448,13 @@ Points to copy from `checksum()`:
 
 ## Optional Instructions
 
-The common part of the instruction set, everything in the tables above, exists in every CPU that runs OS 4, with one exception: the A1222 has no FPU instructions ([SPE](floating_point_and_vectors.md#spe-the-a1222)). The rest needs a decision at run time, see [PowerPC for AmigaOS 4](../01_hardware/powerpc_for_os4.md).
+The common part of the instruction set, everything in the tables above, exists in every CPU that runs OS 4, with one exception: the A1222 has no FPU instructions ([SPE](floating_point_and_vectors.md#spe-the-a1222)). The rest needs a decision at run time, see [PowerPC for AmigaOS 4](powerpc_for_os4.md).
 
 | Instruction | On the e5500 | Remark |
 |---|---|---|
 | `isel` | yes | the assembler rejects it for the 603, 604, 750, 7450 and accepts it for 440, 464, 476, e500, e500mc, e5500 |
 | `popcntw`, `cmpb`, `prtyw` | yes | rejected for 60x, 7xx, 74xx, 440, e500 |
-| `mulld`, `ld`, `std`, `ldbrx` | yes | 64 bits wide: **do not use on OS 4**, the upper halves are lost ([details](../01_hardware/powerpc_for_os4.md#64-bit-cores-in-a-32-bit-system)) |
+| `mulld`, `ld`, `std`, `ldbrx` | yes | 64 bits wide: **do not use on OS 4**, the upper halves are lost ([details](powerpc_for_os4.md#64-bit-cores-in-a-32-bit-system)) |
 | `lswi`, `stswi` | **no** | exec completes them in software |
 | `fsqrt`, `fre`, `frim`, `frin`, `frip`, `friz` | **no** | illegal instruction, see [Floating Point and Vectors](floating_point_and_vectors.md) |
 | `eieio`, `mbar` | yes, the same encoding | the assembler accepts one name or the other, depending on `-m` |
@@ -563,7 +563,7 @@ AmigaOS 3.x runs on the 68k family, whose instructions have variable length and 
 - **`r0`** is no base register. `r1`, `r2` and `r13` are taken.
 - **`A6`.** There is no library base register. A method gets its interface as the first argument in `r3`.
 - **The stack.** `bl` does not push anything. A function without calls may never touch the stack.
-- **Self-modifying code** needs a cache flush; see [PowerPC for AmigaOS 4](../01_hardware/powerpc_for_os4.md#caches).
+- **Self-modifying code** needs a cache flush; see [PowerPC for AmigaOS 4](powerpc_for_os4.md#caches).
 
 Nothing here says how fast an instruction is, because all tests ran in an emulator and compared results. For speed see [Performance](performance.md).
 

@@ -197,7 +197,7 @@ graphics.library shows best how little a name can mean. It scores 163 of 163, an
 |---|---|
 | `SetSR()`, `GetCC()` | raise an alert, return 0 |
 | `ObtainQuickVector()` | always returns 0 |
-| `AllocMem()` with `MEMF_CHIP` | succeeds; returns ordinary memory (`TypeOfMem()` = `0x180F`). On a Classic system it returns real chip memory (`0x0703`), see [Hardware Access on a Classic Amiga](../01_hardware/classic_hardware_access.md#chip-memory-is-real-here) |
+| `AllocMem()` with `MEMF_CHIP` | succeeds; returns ordinary memory (`TypeOfMem()` = `0x180F`). On a Classic system it returns real chip memory (`0x0703`), see [Programming a Classic Amiga](../14_driver_development/machine_classic.md#chip-memory-is-real-here) |
 | `AvailMem(MEMF_CHIP)` | 2097120 bytes, because the stock `S:Startup-Sequence` runs `SetPatch … ADDCHIPRAM=2`; it says nothing about what `AllocMem()` can give, see [Memory](../03_exec/memory.md) |
 | `Supervisor()` | calls a C function `f(struct ExecIFace *)` |
 | `AddIntServer()` | numbers above 15 are system interrupts; the handler gets `ExceptionContext` |
@@ -250,7 +250,7 @@ The function count ignores whether a module exists. On the emulated X5000 every 
 | gameport.device | absent | joysticks belong to AmigaInput.library |
 | parallel, narrator, trackdisk, scsi, cd devices | absent | |
 
-Absent here does not mean absent everywhere. AmigaOS 4 also runs on Classic Amigas with PowerPC cards, and those systems carry the drivers of their hardware, many of them as 68k code: [Hardware Access on a Classic Amiga](../01_hardware/classic_hardware_access.md#old-drivers-run-in-emulation).
+Absent here does not mean absent everywhere. AmigaOS 4 also runs on Classic Amigas with PowerPC cards, and those systems carry the drivers of their hardware, many of them as 68k code: [Programming a Classic Amiga](../14_driver_development/machine_classic.md#old-drivers-run-in-emulation).
 
 Block devices have the largest practical difference. The X5000 has no `scsi.device` and no `trackdisk.device`; its disks belong to `p5020sata.device` and to USB. The *protocol* survived: the new devices still answer as type "trackdisk" with the commands of that family; [Device Model](../09_devices/device_model.md) lists them. A program must take the device name from the DOS list or from the user.
 

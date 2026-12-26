@@ -18,7 +18,7 @@ Three effects are worth knowing from the start. They come from the compiler, the
 - A vector register can lose its value at a task switch, because a bit in the register [`VRSAVE`](#vrsave-is-not-optional) was not set.
 - A program switches the rounding mode to "toward zero" and starts a new process. The new process, which never asked for anything, may now round toward zero as well. In our test this happened to 22 of 40 children, because the kernel [does not initialize](#the-kernel-and-the-fpu-registers) the floating-point registers of a new task.[^child]
 
-The survey of machines is in [PowerPC for AmigaOS 4](../01_hardware/powerpc_for_os4.md), argument passing in [PowerPC ABI](../04_executables/ppc_abi.md). Bit numbers count from the most significant bit, 0 to 31; EREF 2.0 writes the bits of the status register as 32 to 63.
+The survey of machines is in [PowerPC for AmigaOS 4](powerpc_for_os4.md), argument passing in [PowerPC ABI](../04_executables/ppc_abi.md). Bit numbers count from the most significant bit, 0 to 31; EREF 2.0 writes the bits of the status register as 32 to 63.
 
 ---
 
@@ -529,7 +529,7 @@ In a test with this code all four modes gave the same result for 1/3. GCC had mo
 
 ### 2. `float` at an Odd Address
 
-`lfs` from an address that is no multiple of 4 raises an alignment exception on the e5500 and ends the program. The emulator hides it. Details: [Alignment](../01_hardware/powerpc_for_os4.md#alignment).
+`lfs` from an address that is no multiple of 4 raises an alignment exception on the e5500 and ends the program. The emulator hides it. Details: [Alignment](powerpc_for_os4.md#alignment).
 
 ```c fragment
 f = *(float *)(bytes + 1);              /* wrong: the address is odd */
@@ -610,9 +610,9 @@ All runs were emulated, so nothing here says how fast any path is. `GCIT_VectorU
 - [Instruction Set](instruction_set.md): condition register, inline assembly, optional instructions
 - [Cores Compared](cores_compared.md): latencies of FPU and AltiVec
 - [Performance](performance.md): why a loop waits for the FPU, and how to change it
-- [Classic PowerPC Cards](../01_hardware/classic_powerpc.md): the machines with a 603e or 604e
+- [Classic Amiga with a PowerPC Card](../01_hardware/classic/classic_powerpc.md): the machines with a 603e or 604e
 - [Exceptions and Privilege](exceptions_and_privilege.md): the MSR and the vectors
-- [PowerPC for AmigaOS 4](../01_hardware/powerpc_for_os4.md): families, `GetCPUInfo()`, alignment
+- [PowerPC for AmigaOS 4](powerpc_for_os4.md): families, `GetCPUInfo()`, alignment
 - [PowerPC ABI](../04_executables/ppc_abi.md): `f1` to `f8`, saved registers
 - [Acceleration](../06_graphics/acceleration.md): AltiVec and DMA in graphics.library
 

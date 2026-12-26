@@ -13,6 +13,7 @@
 | [kb_svg.py](kb_svg.py) | Gate 3: illustrations are self-contained, use the palette, and no text leaves its box or covers other text; `--png DIR` renders them |
 | [kb_compile.py](kb_compile.py) | Gate 4: every complete C example compiles for `ppc-amigaos` |
 | [kb_index.py](kb_index.py) | Rebuilds the documentation map in the root README from the section READMEs |
+| [kb_move.py](kb_move.py) | Moves an article with its pictures and rewrites every link to and from it |
 | [os4probe.py](os4probe.py) | Reads the library, interface, device, resident and task lists of a running guest through a QEMU monitor socket |
 | [os4run.py](os4run.py) | Compiles a C file and runs it in the guest through a job queue served over HTTP; returns the program's output |
 

@@ -137,7 +137,7 @@ _Static_assert(sizeof(struct OnDisk) ==  8 && offsetof(struct OnDisk, length) ==
 | Structure that only this program uses | no |
 | Structure from a system header | already packed by the header |
 
-`#pragma pack(push, 2)` and `#pragma pack(pop)` work as well. `__attribute__((packed))` is something else: it packs to 1 byte, so the example structure becomes 7 bytes long, which no 68k compiler produced. The price of packing is small on this processor family, since a `ULONG` at an even but not fourfold address is read with one ordinary instruction; `float` and `double` are the exception on some cores, see [PowerPC for OS 4](../01_hardware/powerpc_for_os4.md). Keep the `_Static_assert` lines in the source: they compile on both systems and fail at build time, not in the user's files.
+`#pragma pack(push, 2)` and `#pragma pack(pop)` work as well. `__attribute__((packed))` is something else: it packs to 1 byte, so the example structure becomes 7 bytes long, which no 68k compiler produced. The price of packing is small on this processor family, since a `ULONG` at an even but not fourfold address is read with one ordinary instruction; `float` and `double` are the exception on some cores, see [PowerPC for OS 4](../17_powerpc/powerpc_for_os4.md). Keep the `_Static_assert` lines in the source: they compile on both systems and fail at build time, not in the user's files.
 
 Byte order is not affected: both processors are big-endian. Files that come from a little-endian system are another matter, see [Porting Little-Endian Code](porting_little_endian_code.md).
 
@@ -145,7 +145,7 @@ Byte order is not affected: both processors are big-endian. Files that come from
 
 `__chip` made the 68k linker put a table (a sprite image, a sound sample, a copper list) into a hunk that the loader placed in chip memory. An ELF file has no such section, and on a machine designed for PowerPC there is no chip memory and no custom chip that could read the table: draw the image with graphics.library and play the sample with AHI.
 
-On a Classic Amiga with a PowerPC card the chips exist. A program that feeds them there allocates the block at run time with `MEMF_CHIP` and copies the table into it; [Classic Hardware Access](../01_hardware/classic_hardware_access.md) shows the rules, and [Memory](../03_exec/memory.md#chip-memory-on-a-machine-without-chips) what the flag does elsewhere.
+On a Classic Amiga with a PowerPC card the chips exist. A program that feeds them there allocates the block at run time with `MEMF_CHIP` and copies the table into it; [Programming a Classic Amiga](../14_driver_development/machine_classic.md) shows the rules, and [Memory](../03_exec/memory.md#chip-memory-on-a-machine-without-chips) what the flag does elsewhere.
 
 ## Step 4: Programs With Their Own Startup Code
 

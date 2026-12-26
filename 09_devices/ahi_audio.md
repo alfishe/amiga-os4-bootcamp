@@ -501,7 +501,7 @@ The calls in short. `AHIA_Sounds, 1` reserves one entry in the table of sounds, 
 
 ## audio.device without Paula
 
-AmigaOS for Classic Amigas has audio.device 53.2, which still programs Paula; see [Hardware Access on a Classic Amiga](../01_hardware/classic_hardware_access.md#sound). The Pegasos II, the Sam460ex and the X5000 have 53.3. It calls itself a "simple AHI wrapper" in its version string, a fact that the autodoc in the SDK does not mention; it still describes Paula.
+AmigaOS for Classic Amigas has audio.device 53.2, which still programs Paula; see [Programming a Classic Amiga](../14_driver_development/machine_classic.md#sound). The Pegasos II, the Sam460ex and the X5000 have 53.3. It calls itself a "simple AHI wrapper" in its version string, a fact that the autodoc in the SDK does not mention; it still describes Paula.
 
 The first open starts a process named `audio.device` with priority 32. It opens one AHI unit: the number in the environment variable `devs/audio/AHIunit`, or unit 0. Each of the four channels has two AHI requests, so that a second `CMD_WRITE` follows the first without a gap. The channels are panned hard, left, right, right, left, as on Paula, and `ioa_Volume` 0–64 is shifted to AHI's 0–`0x10000`.[^wrapper]
 

@@ -91,7 +91,7 @@ Every machine has its own kernel file, with the same version number and the same
 | Floating point | hardware | hardware; **emulated** on the A1222 |
 | `Disable()` | also writes to a custom chip register over the bus | processor register only |
 
-"Native" is not one target. The step from a Sam440 to an X5000 is, in our judgment, larger than the step from a CyberStormPPC to a Sam440: a 64-bit core, a cache line of 64 bytes instead of 32, another interrupt controller. A binary for the common part runs everywhere. One built with `-mcpu=e5500`, or with AltiVec code outside a guarded path, does not, and the reason differs from machine to machine. The [table of compiler options](../01_hardware/powerpc_for_os4.md#64-bit-cores-in-a-32-bit-system) says which are safe.
+"Native" is not one target. The step from a Sam440 to an X5000 is, in our judgment, larger than the step from a CyberStormPPC to a Sam440: a 64-bit core, a cache line of 64 bytes instead of 32, another interrupt controller. A binary for the common part runs everywhere. One built with `-mcpu=e5500`, or with AltiVec code outside a guarded path, does not, and the reason differs from machine to machine. The [table of compiler options](../17_powerpc/powerpc_for_os4.md#64-bit-cores-in-a-32-bit-system) says which are safe.
 
 Two differences concern only programs that work close to the processor:
 
@@ -111,7 +111,7 @@ Large data therefore belongs in an *extended memory object* (`ASOT_EXTMEM`), mem
 | Paging | to Zorro III RAM first, then to a swap partition | to a swap partition, not on every machine |
 | Page 0: not mapped | `AllowBasePageAccess` maps it | no such option in the kernels from 53.89 on |
 
-**Slow memory.** The Classic kernel uses Zorro RAM as swap space. The RAM on the mainboard lies idle. The option `NORAMPAGER` turns both into ordinary system memory, slower than the memory of the accelerator ([memory classes](../01_hardware/classic_powerpc.md)).
+**Slow memory.** The Classic kernel uses Zorro RAM as swap space. The RAM on the mainboard lies idle. The option `NORAMPAGER` turns both into ordinary system memory, slower than the memory of the accelerator ([memory after the start](../02_boot/classic_start_and_memory.md#memory-after-the-start)).
 
 **`MEMF_CHIP`.** On both sides `AllocMem()` accepts the flag and `AllocVecTags()` refuses it. That `AllocMem()` succeeds says nothing about custom chips.
 
@@ -282,7 +282,7 @@ A program that runs on both kinds of machine asks for the property it needs, nev
 | allocate a large cache | the allocation itself, plus a user setting | `AvailMem(MEMF_LARGEST)` |
 | play sound | AHI, with the default unit | `audio.device` with fixed memory types |
 
-The old ways to look for custom chips give wrong answers, because AmigaOS 4 tries not to disturb old code. Every wrong method in the first row says "yes" on an X5000, a Pegasos II and a Sam460ex, and there is no custom chip on any of these boards. `AvailMem(MEMF_CHIP | MEMF_TOTAL)` returns the size of all memory, `TypeOfMem()` sets the `MEMF_CHIP` bit for an ordinary block from `AllocMem()`, and `ChipRevBits0` answers 0x1F, a complete AGA chip set. Only the feature string is honest: on the X5000 it reads `bus.pci bus.pcie`. The strings of the Classic kernels, and a complete program that asks, are in [Hardware Access on a Classic Amiga](../01_hardware/classic_hardware_access.md#example-asking-about-the-machine).[^agalie]
+The old ways to look for custom chips give wrong answers, because AmigaOS 4 tries not to disturb old code. Every wrong method in the first row says "yes" on an X5000, a Pegasos II and a Sam460ex, and there is no custom chip on any of these boards. `AvailMem(MEMF_CHIP | MEMF_TOTAL)` returns the size of all memory, `TypeOfMem()` sets the `MEMF_CHIP` bit for an ordinary block from `AllocMem()`, and `ChipRevBits0` answers 0x1F, a complete AGA chip set. Only the feature string is honest: on the X5000 it reads `bus.pci bus.pcie`. The strings of the Classic kernels, and a complete program that asks, are in [Programming a Classic Amiga](../14_driver_development/machine_classic.md#example-asking-about-the-machine).[^agalie]
 
 ## What a Program Must Never Assume
 
@@ -326,20 +326,20 @@ No speed comparison between the two kinds was made here; the only speeds of Clas
 
 ## See Also
 
-- [Classic PowerPC Cards](../01_hardware/classic_powerpc.md): how the hand-over and the memory classes work
-- [Hardware Access on a Classic Amiga](../01_hardware/classic_hardware_access.md): chip memory, interrupts, 68k drivers and buses
+- [Classic Amiga with a PowerPC Card](../01_hardware/classic/classic_powerpc.md): the machine; [Start and Memory](../02_boot/classic_start_and_memory.md): how the hand-over and the memory classes work
+- [Programming a Classic Amiga](../14_driver_development/machine_classic.md): chip memory, interrupts, 68k drivers and buses
 - [Hardware Platforms](hardware_platforms.md): the machines one by one
 - [Release Matrix](../16_updates/release_matrix.md): which package contains what
-- [PowerPC for AmigaOS 4](../01_hardware/powerpc_for_os4.md): differences between the CPUs
+- [PowerPC for AmigaOS 4](../17_powerpc/powerpc_for_os4.md): differences between the CPUs
 - [Memory Management Unit](../17_powerpc/mmu.md), [Caches and DMA](../17_powerpc/caches_and_dma.md): the processors in detail
 - [AmigaOS 4 for 3.x Programmers](os4_for_3x_programmers.md): porting
 
 [^agalie]: Asked on the emulated X5000, Pegasos II and Sam460ex with exec 54.30; all three answered in the same way. The feature string comes from `GetMachineInfoTags()` with `GMIT_Extensions`, `expansion.doc/GetMachineInfo`.
 [^overview]: The files were compared on three discs, not on every native machine. Processors and clocks: published sources, listed in [Hardware Platforms](hardware_platforms.md#the-machines). Classic memory: the Classic FAQ 3.4 on the disc. Drivers: the discs. Cards for the 3D interfaces: [3D Overview](../07_3d/3d_overview.md#which-card-runs-what).
 [^boot]: The discs with their Kicklayouts and scripts, and `BootLoader.doc`. Which machine has which firmware: published sources, see [Hardware Platforms](hardware_platforms.md#the-machines).
-[^kernel]: Kernel files of the discs and archives. Families: `exec/exectags.h` and [PowerPC for AmigaOS 4](../01_hardware/powerpc_for_os4.md#families). FPU registers and traps: tested on the emulated Classic Amiga (exec 53.70), Pegasos II, Sam460ex and X5000; see [Floating Point](../17_powerpc/floating_point_and_vectors.md#the-kernel-and-the-fpu-registers) and [Exceptions](../17_powerpc/exceptions_and_privilege.md#the-program-exception). `Disable()`: disassembly of the Classic kernel 53.16, tried with 53.70; the rules for the X5000 are in [Interrupts and Timers](../01_hardware/interrupts_and_timers.md#disable).
+[^kernel]: Kernel files of the discs and archives. Families: `exec/exectags.h` and [PowerPC for AmigaOS 4](../17_powerpc/powerpc_for_os4.md#families). FPU registers and traps: tested on the emulated Classic Amiga (exec 53.70), Pegasos II, Sam460ex and X5000; see [Floating Point](../17_powerpc/floating_point_and_vectors.md#the-kernel-and-the-fpu-registers) and [Exceptions](../17_powerpc/exceptions_and_privilege.md#the-program-exception). `Disable()`: disassembly of the Classic kernel 53.16, tried with 53.70; the rules for the X5000 are in [Interrupts and Timing on the X5000](../14_driver_development/x5000_interrupts_and_timing.md#disable).
 [^memory]: Classic: disassembly of the kernels 53.16 and 53.89, `BootLoader.doc`, the Classic FAQ, and measurements with exec 53.70. `MEMF_CHIP`: `exec.doc/AllocMem`; it and the right to execute were tried on all four emulated machines. Page table: one program read it, another wrote to it, and the store raised an exception on Classic, Pegasos II and Sam460ex. Paging on the X5000 and X1000: resident tags of the kernels, see [Virtual Memory and Pager](../03_exec/virtual_memory_pager.md). The heap of 1.5 GiB was measured on the emulated X5000. `AllowBasePageAccess`: strings in the kernel files; among the native ones only the 53.70 of the Pegasos II disc has it.
-[^caches]: Disassembly of the kernels 53.16 and 53.89. Cache lines: published processor data, measured only on the emulated X5000; see [Caches](../01_hardware/powerpc_for_os4.md#caches) and [Caches and DMA](../17_powerpc/caches_and_dma.md).
+[^caches]: Disassembly of the kernels 53.16 and 53.89. Cache lines: published processor data, measured only on the emulated X5000; see [Caches](../17_powerpc/powerpc_for_os4.md#caches) and [Caches and DMA](../17_powerpc/caches_and_dma.md).
 [^interrupts]: Classic: disassembly of the kernel 53.16. Native: measured on the emulated X5000; vertical blank, time base and time slice also on the emulated Pegasos II and Sam460ex. More in [Interrupts and Exceptions](../03_exec/interrupts_and_exceptions.md#interrupt-numbers).
 [^graphics]: Drivers: the discs. Bus speed and compositing on Classic: the Classic FAQ on the disc. Native machines: [Graphics Drivers](../06_graphics/graphics_drivers.md#when-which-driver-applies) and [Acceleration](../06_graphics/acceleration.md#dma-and-vector-units). 4K modes: files of FE Update 3.
 [^threed]: The four FE discs and the Classic FAQ; cards of native machines: [3D Overview](../07_3d/3d_overview.md).

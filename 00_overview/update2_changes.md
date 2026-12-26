@@ -228,7 +228,7 @@ If you hoped that the update cures a machine that freezes, look at the rows abou
 | Deadlock of the page layer | present | **present** |
 | Alert with the memory lock held | present | **present** |
 | Illegal instruction or `trap` in a program | works with a trap handler | **new defect**: jump to address 0, [K8](../13_diagnostics/known_defects.md#k8-program-exceptions-jump-to-address-0) |
-| P5040 (X5000/40) | reported as the same machine type as P5020 | own type, see [AmigaOne X5000](../01_hardware/amigaone_x5000.md) |
+| P5040 (X5000/40) | reported as the same machine type as P5020 | own type, see [Programming the AmigaOne X5000](../14_driver_development/machine_x5000.md#telling-the-models-apart) |
 | Boot option `stacktrace` | absent | present: a debug routine that otherwise prints one instruction pointer prints a whole stack trace |
 | Crash output of the debug kernel on the serial port | the crashed task | also lists of ready, waiting and suspended tasks with priority and signals |
 | `GetMemoryAttrs()` for an address that is not mapped | returns 0 | returns `MEMATTRF_NOT_MAPPED`, as the change log of the hotfix states |

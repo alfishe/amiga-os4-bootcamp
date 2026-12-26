@@ -158,7 +158,7 @@ Whether rule 3 applies depends on the page. Each page carries five attribute bit
 | G | guarded | no speculative loads; together with I, loads stay in order and stores stay in order |
 | M | memory coherence required | accesses are made visible to other caching masters |
 
-Heap memory has none of them. PCI memory on the X5000 depends on the kind of BAR (base address register): memory that a card declares as prefetchable, such as video memory, gets I and M; other memory, where the registers usually are, gets I, M and G ([PCI Express](../01_hardware/pcie.md)). So rule 3 covers ordinary card registers and **does not cover video memory**. We conclude that a command queue in video memory needs a barrier between its stores and before the register write that starts it.[^wimge]
+Heap memory has none of them. PCI memory on the X5000 depends on the kind of BAR (base address register): memory that a card declares as prefetchable, such as video memory, gets I and M; other memory, where the registers usually are, gets I, M and G ([PCI Express](../01_hardware/x5000/pcie.md)). So rule 3 covers ordinary card registers and **does not cover video memory**. We conclude that a command queue in video memory needs a barrier between its stores and before the register write that starts it.[^wimge]
 
 ---
 

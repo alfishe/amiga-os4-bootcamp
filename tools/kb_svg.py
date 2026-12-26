@@ -145,7 +145,7 @@ def main():
         png = os.path.abspath(argv[i + 1])
         os.makedirs(png, exist_ok=True)
         del argv[i:i + 2]
-    every = sorted(glob.glob(os.path.join(ROOT, '*', 'assets', '*.svg')))
+    every = sorted(glob.glob(os.path.join(ROOT, '[0-9][0-9]_*', '**', 'assets', '*.svg'), recursive=True))
     err, used = [], {}
     for p in all_docs():
         for n, line in enumerate(read(p).split('\n'), 1):

@@ -86,7 +86,7 @@ The stack is not allocated, because no allocator exists. It is simply the first 
 
 The board support code is compiled into the kernel. The device tree is not used to find devices, so the X5000 kernel starts on no other board.
 
-**How the kernel identifies the machine** is short, because there is little to identify. It prints the core as `[HAL_InitCPU] CPU: e5500 1.2`; the two digits follow the Processor Version Register (PVR): an emulated core with PVR 0x80240012 gives 1.2, one with 0x80240020 gave 2.0. It does not look at the chip to find the board: kernel 53.89 reports the machine type of the X5000/20 on any chip, and only 54.30 reads the System Version Register of the chip to tell a P5020 (0x8220xxxx) from a P5040 (0x8204xxxx), see [AmigaOne X5000](../01_hardware/amigaone_x5000.md). Which PVR values the kernel accepts, and what it does with an unknown one, was not examined; no line of the log reports a check. The special registers that the kernel reads and writes are collected in [what the kernels use](../17_powerpc/kernel_register_use.md), and what it expects of the board in [What the System Needs](../01_hardware/what_the_system_needs.md).[^ident]
+**How the kernel identifies the machine** is short, because there is little to identify. It prints the core as `[HAL_InitCPU] CPU: e5500 1.2`; the two digits follow the Processor Version Register (PVR): an emulated core with PVR 0x80240012 gives 1.2, one with 0x80240020 gave 2.0. It does not look at the chip to find the board: kernel 53.89 reports the machine type of the X5000/20 on any chip, and only 54.30 reads the System Version Register of the chip to tell a P5020 (0x8220xxxx) from a P5040 (0x8204xxxx), see [Programming the AmigaOne X5000](../14_driver_development/machine_x5000.md#telling-the-models-apart). Which PVR values the kernel accepts, and what it does with an unknown one, was not examined; no line of the log reports a check. The special registers that the kernel reads and writes are collected in [what the kernels use](../17_powerpc/kernel_register_use.md), and what it expects of the board in [What the System Needs](what_the_system_needs.md).[^ident]
 
 The first result of this phase is a map of the **effective** (virtual) address space:
 
@@ -103,7 +103,7 @@ The first result of this phase is a map of the **effective** (virtual) address s
 
 These are address ranges, not RAM. The machine has 2 GiB of RAM, and the two ranges for programs cover 1.75 GiB. Where a page of RAM appears in them is decided when it is mapped.
 
-Keep the picture in mind for debugging; more ranges are in the [Address Map](../01_hardware/address_map.md#reading-a-pointer). A pointer 0x6FFAxxxx is allocated memory, 0x7Fxxxxxx is code of a program or a disk-based library, 0x01xxxxxx is Kickstart code. A pointer below 0x10000000 that is not in the Kickstart is suspicious, unless it points into a [window of an extended memory object](../03_exec/virtual_memory_pager.md#rules-for-windows).
+Keep the picture in mind for debugging; more ranges are in the [Address Map](../01_hardware/x5000/address_map.md#reading-a-pointer). A pointer 0x6FFAxxxx is allocated memory, 0x7Fxxxxxx is code of a program or a disk-based library, 0x01xxxxxx is Kickstart code. A pointer below 0x10000000 that is not in the Kickstart is suspicious, unless it points into a [window of an extended memory object](../03_exec/virtual_memory_pager.md#rules-for-windows).
 
 ### 3. MMU: Code Is Protected, Data Is Not
 
@@ -380,7 +380,7 @@ About `munge` on the release kernel the wiki contradicts itself: the option work
 ## Best Practices
 
 1. Develop with the debug kernel in a second `LABEL` and with `serial` in `os4_commandline`.
-2. Read the first digits of a pointer before you do anything else with a crash log; the [Address Map](../01_hardware/address_map.md#reading-a-pointer) has the ranges.
+2. Read the first digits of a pointer before you do anything else with a crash log; the [Address Map](../01_hardware/x5000/address_map.md#reading-a-pointer) has the ranges.
 3. Never build the addresses of this article into a program: they change with kernel and machine.
 4. Ask the system for clocks and page sizes with `GetCPUInfoTags()`.
 5. Put early hardware work into a `RTF_COLDSTART` resident; use `RTF_SINGLETASK` only for what must happen before interrupts are on.
@@ -419,7 +419,7 @@ uint64 cpu = 0;                     /* right */
 IExec->GetCPUInfoTags(GCIT_ProcessorSpeed, &cpu, TAG_DONE);
 ```
 
-The three clock tags store 64 bits, so the function also overwrites the four bytes after a 32-bit variable. The compiler cannot warn, because a tag list has no types; see [PowerPC for AmigaOS 4](../01_hardware/powerpc_for_os4.md#asking-the-system).
+The three clock tags store 64 bits, so the function also overwrites the four bytes after a 32-bit variable. The compiler cannot warn, because a tag list has no types; see [PowerPC for AmigaOS 4](../17_powerpc/powerpc_for_os4.md#asking-the-system).
 
 ---
 

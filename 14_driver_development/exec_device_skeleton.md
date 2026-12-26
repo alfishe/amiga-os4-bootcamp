@@ -784,7 +784,7 @@ Races do not show up in a single run, so two more programs tried to break it. On
 | `dev_Init()` allocates a mutex | find and lock the card; return `NULL` if there is none |
 | one request at a time | as many as the hardware has slots |
 
-With a card in place of the timer, a third party enters: the interrupt server. It does as little as possible, and the unit task remains the only owner of the request. What a server may call and which memory it may touch is in [Interrupts and Exceptions](../03_exec/interrupts_and_exceptions.md#writing-an-interrupt-server); where its interrupt number comes from is in [Interrupts and Timers](../01_hardware/interrupts_and_timers.md).
+With a card in place of the timer, a third party enters: the interrupt server. It does as little as possible, and the unit task remains the only owner of the request. What a server may call and which memory it may touch is in [Interrupts and Exceptions](../03_exec/interrupts_and_exceptions.md#writing-an-interrupt-server); where its interrupt number comes from is in [Interrupts and Timers](../01_hardware/x5000/interrupts_and_timers.md).
 
 ```mermaid
 sequenceDiagram
@@ -1004,7 +1004,7 @@ The rules for `BeginIO()` are the old ones: it may be called from an interrupt a
 - [PCI drivers](pci_drivers.md): what to put in place of the timer
 - [Block device driver](block_device_driver.md): the disk commands on top of this skeleton
 - [Interrupts and exceptions](../03_exec/interrupts_and_exceptions.md): rules for the interrupt server that wakes the unit task
-- [Interrupts and timers](../01_hardware/interrupts_and_timers.md): interrupt numbers of the machines
+- [Interrupts and timers](../01_hardware/x5000/interrupts_and_timers.md): interrupt numbers of the machines
 - [Resident modules](../02_boot/resident_modules.md): flags and priorities of the modules in the Kickstart
 - [Driver models by device class](driver_models.md): commands that each class expects
 - [Device model](../09_devices/device_model.md): the same contract from the caller's side

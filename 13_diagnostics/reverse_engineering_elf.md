@@ -577,7 +577,7 @@ Interactive tools such as Ghidra and IDA read PowerPC ELF files. They were not t
 
 [^pattern]: Disassembly of the sample program. Offsets and the size of `InterfaceData`: `exec/interfaces.h` and `interfaces/exec.h`.
 [^script]: Its table agrees with the [Interface Catalog](../15_references/interface_catalog.md) in the number of slots, 268 for exec and 319 for DOS, and with four exec offsets verified in a running system.
-[^ranges]: Emulated X5000 with exec 53.89, see [Address Map](../01_hardware/address_map.md#reading-a-pointer). The distance of the kernel code: [Relocation](../02_boot/kicklayout_and_loader.md#relocation).
+[^ranges]: Emulated X5000 with exec 53.89, see [Address Map](../01_hardware/x5000/address_map.md#reading-a-pointer). The distance of the kernel code: [Relocation](../02_boot/kicklayout_and_loader.md#relocation).
 [^distances]: Section headers of the kernel files 53.89 and 54.30 for the X5000, stock and debug. The load address 0x01800000: boot logs of the debug kernels, see [Kernel Cold Start](../02_boot/kernel_coldstart.md#on-other-machines) for the other machines, which use other ranges.
 [^kernelre]: Files of the FE Update 1 Kickstart for the X5000, read with `ppc-amigaos-nm`, `-readelf` and `-objdump` 2.40 on the host. The run address of `ObtainSemaphore()` agrees with the one that x5000-emu, `docs/os4-internals.md` §5.2 gives for the stock kernel 53.89, and the return address 0x0181D728 is from a stack listed there. Slot numbers: `interfaces/exec.h` of the SDK 54.25, counted as in step 3.
 [^bounds]: Counts from the disassembly of the stock kernel 53.89. The patterns are those of GCC for the SysV ABI; hand-written assembly in the exception path of the kernel does not follow them.

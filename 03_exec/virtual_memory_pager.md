@@ -252,7 +252,7 @@ Whether any of this runs depends on the machine:
 
 - **X5000 and X1000: no.** The kernels contain the machinery, but the resident tags that start the pager process and the search for a partition are made invalid, on the X1000 from 54.30 on; in its kernel 53.89 of Update 1 they are still valid. See [Memory System Internals](memory_system_internals.md#why-the-x5000-never-pages). A pager partition should therefore have no effect there; we have not tried one.
 - **Pegasos II and Sam460ex: ready.** The process runs with 54.30, and the boot log says "No pager device found".
-- **Classic: yes.** With 53.70 and 53.89, pages moved to the RAM pager and to a swap partition and came back intact: [Slow Memory as Swap Space](../01_hardware/classic_powerpc.md#slow-memory-as-swap-space).
+- **Classic: yes.** With 53.70 and 53.89, pages moved to the RAM pager and to a swap partition and came back intact: [Slow Memory as Swap Space](../02_boot/classic_start_and_memory.md#slow-memory-as-swap-space).
 
 How fast paging is, and whether paging to disk works on a machine designed for PowerPC, we do not know.
 

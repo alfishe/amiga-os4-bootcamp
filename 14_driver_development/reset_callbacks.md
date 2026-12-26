@@ -85,7 +85,7 @@ flowchart TB
 | `IExec->IceColdReboot()` | yes | its autodoc: "Reset callbacks will also be called before reboot" |
 | Ctrl-Amiga-Amiga, Ctrl-Alt-Alt | yes | our conclusion: the keyboard device calls these two functions ([The Path of Input](../08_gui/input_path.md)) |
 | "Reboot" in the window of a crash | unknown | not documented; not tested here |
-| Power button, power off by software | unknown, assume no | not documented. On the X5000 an interrupt server of the kernel switches the power line itself ([Reset and Power Off](../01_hardware/amigaone_x5000.md#reset-and-power-off)) |
+| Power button, power off by software | unknown, assume no | not documented. On the X5000 an interrupt server of the kernel switches the power line itself ([Reset, Power Off and the Disk LED](machine_x5000.md#reset-power-off-and-the-disk-led)) |
 | Reset button, watchdog, a machine that hangs | no | no code of a driver runs |
 | The driver's program ends or crashes | no | this is not a reset; see [Shut Down in Reverse](pci_drivers.md#step-7-shut-down-in-reverse) |
 
@@ -282,10 +282,10 @@ A 3.x driver that used the keyboard reset handler to gain time, for example to f
 - [Driver Models](driver_models.md): which module a driver is
 - [Audio Drivers](audio_drivers.md): a card that records needs the callback most
 - [Interrupts and Exceptions](../03_exec/interrupts_and_exceptions.md): the node type that the callback shares with servers
-- [AmigaOne X5000](../01_hardware/amigaone_x5000.md#reset-and-power-off): what the kernel does to reset the board and to switch it off
+- [Programming the AmigaOne X5000](machine_x5000.md#reset-power-off-and-the-disk-led): what the kernel does to reset the board and to switch it off
 - [The Path of Input](../08_gui/input_path.md): where the keyboard reset is detected
 
 [^calls]: `exec.doc/AddResetCallback`: the prototype of the function, "ctx is always 0", "always called in user mode (contrary to \"normal\" interrupt calling) and during a Forbid()", "The return value is ignored", "insertion into the list is by priority", and that the code must be native. `exec.doc/RemResetCallback`. The entry of `ColdReboot` is still the text of AmigaOS 3 and does not mention callbacks. That a wait breaks `Forbid()`: `exec.doc/Forbid`.
-[^when]: `exec.doc/IceColdReboot`. The keyboard: `keyboard.device.kmod` imports `ColdReboot` and `IceColdReboot` ([Libraries and Interfaces](../03_exec/libraries_and_interfaces.md)), and [The Path of Input](../08_gui/input_path.md) describes the test of the key combinations. The power button of the X5000: [AmigaOne X5000](../01_hardware/amigaone_x5000.md#reset-and-power-off), from the kernel code. None of the events was triggered with a callback installed.
+[^when]: `exec.doc/IceColdReboot`. The keyboard: `keyboard.device.kmod` imports `ColdReboot` and `IceColdReboot` ([Libraries and Interfaces](../03_exec/libraries_and_interfaces.md)), and [The Path of Input](../08_gui/input_path.md) describes the test of the key combinations. The power button of the X5000: [Programming the AmigaOne X5000](machine_x5000.md#reset-power-off-and-the-disk-led), from the kernel code. None of the events was triggered with a callback installed.
 [^example]: Register offsets as in [PCI Drivers](pci_drivers.md), from the QEMU model of the RTL8139. Compiled by the gate of this base; never started.
 [^cmp]: 3.x: `keyboard.doc/KBD_ADDRESETHANDLER` and `KBD_RESETHANDLERDONE` of the [NDK 3.2](https://aminet.net/dev/misc/NDK3.2.lha); the SDK 54.25 carries the same entries and `devices/keyboard.h` the command numbers. Linux: [PCI drivers](https://docs.kernel.org/PCI/pci.html).

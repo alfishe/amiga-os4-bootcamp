@@ -1,4 +1,4 @@
-[← Home](../README.md) · [Hardware](README.md)
+[← Home](../README.md) · [PowerPC](README.md)
 
 # PowerPC for AmigaOS 4 — CPU Families, FPU, Vector Units, Caches
 
@@ -16,7 +16,7 @@ For most programs the answer is short. Compile with the default options, and one
 
 What happens otherwise can be hard to find. Compile a program with `-mcpu=e5500` for the core of the AmigaOne X5000, and it can compute wrong numbers without crashing. The option allows GCC to use the 64-bit registers of that core. AmigaOS is a 32-bit system and saves only the lower half of each register when it interrupts a task. In a test, a 64-bit value kept in one register had lost its upper half in 126 of 20,000 rounds.[^lost]
 
-Register use and calling rules are a separate subject, see [PowerPC ABI](../04_executables/ppc_abi.md); the machines are listed in [Hardware Platforms](../00_overview/hardware_platforms.md), and the processor itself is explained in the section [PowerPC](../17_powerpc/README.md).
+Register use and calling rules are a separate subject, see [PowerPC ABI](../04_executables/ppc_abi.md); the machines are listed in [Hardware Platforms](../00_overview/hardware_platforms.md), and the processor itself is explained in the section [PowerPC](README.md).
 
 ---
 
@@ -36,9 +36,9 @@ flowchart TD
     X --> G["Anything else:<br/>exception, crash report"]
 ```
 
-The last two boxes are about missing instructions only. The kernel also completes some misaligned accesses ([Alignment](#alignment)) and a few other cases without a report; [Exceptions and Privilege](../17_powerpc/exceptions_and_privilege.md#what-the-kernel-handles-without-a-report) has the list of all of them, with the kernels in which each was read.
+The last two boxes are about missing instructions only. The kernel also completes some misaligned accesses ([Alignment](#alignment)) and a few other cases without a report; [Exceptions and Privilege](exceptions_and_privilege.md#what-the-kernel-handles-without-a-report) has the list of all of them, with the kernels in which each was read.
 
-Whatever the core can do, a program sees a **32-bit** machine. Pointers, `long` and the saved registers have 32 bits, also on the e5500 and the PA6T, which are 64-bit cores. It is always **big-endian**, while PCI devices are little-endian; see [PCI Express on the X5000](pcie.md). It has **one CPU**: `GCIT_NumberOfCPUs` is 1 on the X5000, whose P5020 has two cores, see [Tasks and Scheduling](../03_exec/tasks_and_scheduling.md). And programs run in **user mode**, where supervisor instructions are forbidden. Reading the time base is allowed: `mftb` and `mftbu` work.
+Whatever the core can do, a program sees a **32-bit** machine. Pointers, `long` and the saved registers have 32 bits, also on the e5500 and the PA6T, which are 64-bit cores. It is always **big-endian**, while PCI devices are little-endian; see [PCI Express on the X5000](../01_hardware/x5000/pcie.md). It has **one CPU**: `GCIT_NumberOfCPUs` is 1 on the X5000, whose P5020 has two cores, see [Tasks and Scheduling](../03_exec/tasks_and_scheduling.md). And programs run in **user mode**, where supervisor instructions are forbidden. Reading the time base is allowed: `mftb` and `mftbu` work.
 
 AmigaOS 3.x described the CPU with the bits of `ExecBase->AttnFlags`. `GetCPUInfo()` replaces that mechanism. The field still exists, but its low bits describe the 68k processor and FPU that [Petunia](../04_executables/petunia_68k.md) offers to old programs, and only a few high bits name PowerPC families.[^attn]
 
@@ -127,7 +127,7 @@ The last row shows why you should **initialize every variable**: a tag that the 
 
 And a zero is an answer about the kernel, not about the chip. The P5020 does have a level 3 cache, a 2 MiB CoreNet platform cache, and the boot log shows the kernel reading its control register. The kernel still reports 0, at least on the emulator, where this register is a plain value; what a real board reports was not measured.[^answers]
 
-The machine has its own query, `IExpansion->GetMachineInfo()`. Its answers for the X5000 are in [AmigaOne X5000](amigaone_x5000.md). Do not derive CPU features from the machine type.
+The machine has its own query, `IExpansion->GetMachineInfo()`. Its answers for the X5000 are in [Programming the AmigaOne X5000](../14_driver_development/machine_x5000.md#telling-the-models-apart). Do not derive CPU features from the machine type.
 
 ---
 
@@ -151,11 +151,11 @@ Code compiled for the SPE is fast but has a different ABI, because its floating-
 
 ## Vector Units
 
-AltiVec exists on the G4 and, in a compatible form, on the PA6T. `GCIT_VectorUnit` returns `VECTORTYPE_ALTIVEC` for an AltiVec unit. On the emulated Pegasos II with a G4 it did, and `GCIT_Extensions` was `performancemonitor altivec`. The kernel for the PA6T contains the same value, see [Floating Point and Vectors](../17_powerpc/floating_point_and_vectors.md#what-a-program-can-ask). The header has no constant for the SPE of the e500.[^altivec]
+AltiVec exists on the G4 and, in a compatible form, on the PA6T. `GCIT_VectorUnit` returns `VECTORTYPE_ALTIVEC` for an AltiVec unit. On the emulated Pegasos II with a G4 it did, and `GCIT_Extensions` was `performancemonitor altivec`. The kernel for the PA6T contains the same value, see [Floating Point and Vectors](floating_point_and_vectors.md#what-a-program-can-ask). The header has no constant for the SPE of the e500.[^altivec]
 
 An AltiVec instruction on an X5000 is an illegal instruction, and this decides how to build. Put vector code in **its own source file**, compiled with `-maltivec`, and keep the rest free of it. With the GCC of the SDK this one option allows the instructions, selects the calling convention that passes vectors in vector registers, and makes the compiler maintain `VRSAVE`; `-mabi=altivec`, often written next to it, adds nothing. [One File With AltiVec](../12_toolchain/building_projects.md#one-file-with-altivec) has the makefile rule and the table of options. With the option on, the compiler may use vector registers wherever it likes, also in code that runs before your check. Ask once, store a function pointer, and call through it. Always have the scalar version.
 
-The system does the same: graphics.library contains AltiVec routines for the G4 and selects other code on the X5000, see [Acceleration](../06_graphics/acceleration.md). exec saves vector registers only for tasks that use the unit, and of these only the registers whose bit is set in `VRSAVE`: see [VRSAVE Is Not Optional](../17_powerpc/floating_point_and_vectors.md#vrsave-is-not-optional).
+The system does the same: graphics.library contains AltiVec routines for the G4 and selects other code on the X5000, see [Acceleration](../06_graphics/acceleration.md). exec saves vector registers only for tasks that use the unit, and of these only the registers whose bit is set in `VRSAVE`: see [VRSAVE Is Not Optional](floating_point_and_vectors.md#vrsave-is-not-optional).
 
 ---
 
@@ -205,7 +205,7 @@ With `-mcpu=e5500`, GCC also copied a 16-byte structure with `ld` and `std`. Cod
 
 The size of a cache line is the difference that breaks programs. It is 64 bytes on the X5000, and `dcbz` clears 64 bytes there. The 604e, G3, G4, 440, 460EX and e500v2 have 32. A loop written for those CPUs, with one `dcbz` for every 32 bytes, clears memory behind the end of the buffer on the X5000. `GCIT_CacheLineSize` also gives the alignment that `CacheClearE()` uses.[^lines]
 
-What the cache calls do on each machine is in [Caches and DMA](../17_powerpc/caches_and_dma.md). A program meets the caches in two situations:
+What the cache calls do on each machine is in [Caches and DMA](caches_and_dma.md). A program meets the caches in two situations:
 
 | Situation | Problem | Call |
 |---|---|---|
@@ -427,7 +427,7 @@ The emulator reports 2000 MHz because the simulated firmware says so. Instructio
 |---|---|---|---|
 | Program model | 32-bit, big-endian | 32-bit, big-endian | 32 or 64-bit, big or little-endian |
 | Ask for features | `GetCPUInfo()` | `ExecBase->AttnFlags` | auxiliary vector, `/proc/cpuinfo` |
-| Registers saved at an interrupt | lower 32 bits; FPU only if the interrupted program [had used it](../17_powerpc/exceptions_and_privilege.md#fpu-and-altivec-off-until-used); AltiVec with `VRSAVE` | those a server may use: `D0`, `D1`, `A0`, `A1`, `A5`, `A6` | general registers, 64 bits with a 64-bit kernel; FPU and vector registers at a task switch |
+| Registers saved at an interrupt | lower 32 bits; FPU only if the interrupted program [had used it](exceptions_and_privilege.md#fpu-and-altivec-off-until-used); AltiVec with `VRSAVE` | those a server may use: `D0`, `D1`, `A0`, `A1`, `A5`, `A6` | general registers, 64 bits with a 64-bit kernel; FPU and vector registers at a task switch |
 | Missing FPU | emulated on the A1222 | the math libraries calculate in software; `68040.library` emulates single instructions that the 68040 lacks | emulated in the kernel, if configured |
 | Address of data at odd places | integers yes, floating point no | an address error on the 68000 | mostly completed by the kernel |
 
@@ -465,8 +465,8 @@ For a Linux programmer three things are different in daily work:
 ## See Also
 
 - [PowerPC ABI](../04_executables/ppc_abi.md): registers, stack frame, compiler options for data
-- [AmigaOne X5000](amigaone_x5000.md): the board around the e5500
-- [Interrupts and Timers](interrupts_and_timers.md): time base and decrementer
+- [AmigaOne X5000](../01_hardware/x5000/amigaone_x5000.md): the board around the e5500
+- [Interrupts and Timers](../01_hardware/x5000/interrupts_and_timers.md): time base and decrementer
 - [Petunia](../04_executables/petunia_68k.md): the 68k CPU that old programs see
 
 [^lost]: Emulated X5000, exec 53.89; the test is described under [64-Bit Cores in a 32-Bit System](#64-bit-cores-in-a-32-bit-system). The numbers for 54.30 below come from the same machine.

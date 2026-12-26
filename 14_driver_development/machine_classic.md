@@ -1,6 +1,6 @@
-[← Home](../README.md) · [Hardware](README.md)
+[← Home](../README.md) · [Driver Development](README.md)
 
-# Hardware Access on a Classic Amiga — Chip Memory, Interrupts, Zorro, 68k Drivers
+# Programming a Classic Amiga — Chip Memory, Interrupts, 68k Drivers
 
 <!-- type: concept -->
 
@@ -14,7 +14,7 @@ Most programs need none of this, because Intuition, graphics.library and the sou
 
 The usual mistake shows why. A program allocates a sound sample as shared memory, hands it to `audio.device`, and plays it without trouble on an AmigaOne X5000. On a Classic Amiga the same code points Paula at memory that Paula cannot address. The X5000 has no Paula; its `audio.device` copies the data to AHI and accepts any memory. On the Classic machine the chip is real, and so are its limits.
 
-How the PowerPC takes over the computer, and what happens to accelerator, mainboard and Zorro memory, is the subject of [AmigaOS 4 on Classic PowerPC Cards](classic_powerpc.md). As there, "the running system" is an **emulated** Amiga 4000 with CyberStormPPC, and everything about the BlizzardPPC was read from code.[^emu] Programming of the custom chips themselves belongs to [amiga-bootcamp](https://github.com/alfishe/amiga-bootcamp).
+The machine itself, with its two accelerator cards, buses and addresses, is described in [Classic Amiga with a PowerPC Card](../01_hardware/classic/classic_powerpc.md). How the PowerPC takes over the computer, and what happens to accelerator, mainboard and Zorro memory, is the subject of [Classic Amiga: Start and Memory](../02_boot/classic_start_and_memory.md). In this article "the running system" is an **emulated** Amiga 4000 with CyberStormPPC, and everything about the BlizzardPPC was read from code.[^emu] Programming of the custom chips themselves belongs to [amiga-bootcamp](https://github.com/alfishe/amiga-bootcamp).
 
 ---
 
@@ -165,6 +165,22 @@ The feature string of a Classic machine is a constant of the kernel, so it can b
 | A3000 | `bus.zorro bus.pci classic.ecs classic.ocs classic.customchips` |
 
 The kernels 52.15 and 53.16 have only the first string, so an A3000 with these versions claims to have AGA. And `bus.pci` is always present, also on a machine like the one above, which has no PCI bus: look for a card with `FindDevice()` instead.
+
+---
+
+## What the Kernel Reports About the Processor
+
+Answers of exec 53.70 on the emulated 604e. Clock rates are missing on purpose: `GetCPUInfoTags()` gave another number at each start, because the emulated clock follows the host.[^emu]
+
+| Question | Answer |
+|---|---|
+| `GCIT_ModelString`, `GCIT_Family`, `GCIT_Extensions` | `604e`, 1 (`CPUFAMILY_60X`), `performancemonitor` |
+| `GCIT_CacheLineSize`, L1, L2 | 32, 32,768, 0 |
+| `GCIT_VectorUnit` | 0 |
+| `AttnFlags`, `VBlankFrequency` | 0x8213, 50 |
+| FPU | on from the first instruction of a task; start contents are [random in some tasks](../17_powerpc/floating_point_and_vectors.md#the-kernel-and-the-fpu-registers) |
+| Trap handlers | [work for all classes](../17_powerpc/exceptions_and_privilege.md#the-program-exception), unlike on the X5000 |
+| Performance monitor | present, but [`CounterGet()` ends in an exception](../17_powerpc/performance.md#rules-of-the-resource) |
 
 ---
 
@@ -333,7 +349,7 @@ flowchart LR
     X["x86emu.resource:<br/>runs the BIOS of the card at start"] -.-> PC
 ```
 
-*One library, three ways to a picture. The upper two pass through 68k code; the lowest is native but crosses the bus board, whose speed is the subject of [Bus Speeds and PCI Bus Boards](#bus-speeds-and-pci-bus-boards).*
+*One library, three ways to a picture. The upper two pass through 68k code; the lowest is native but crosses the bus board, whose speed is given in [Buses and Slots](../01_hardware/classic/classic_powerpc.md#buses-and-slots).*
 
 ### Sound
 
@@ -349,21 +365,9 @@ The FAQ of 2014, however, restricts swap partitions to `cybppc.device` and the `
 
 ---
 
-## Bus Speeds and PCI Bus Boards
+## PCI Bus Boards
 
-Everything outside the accelerator board is far away, and how far depends on the bus. The [block diagram](classic_powerpc.md#what-is-in-the-machine) shows what is attached where.
-
-| Bus | Reached through | Publisher's statement of 2014 |
-|---|---|---|
-| On-board IDE | mainboard bus | PIO (programmed I/O) mode 0 |
-| Zorro III | mainboard bus | – |
-| Mediator, Prometheus | Zorro III, or the slot of the A1200 | about 8 to 10 MB/s, limited by Zorro III |
-| G-REX 1200 | local connector of the BlizzardPPC | up to 25 MB/s |
-| G-REX 4000 | local connector of the CyberStormPPC | 40 to 50 MB/s "in theory" |
-
-*Speeds are claims of the publisher's FAQ, not measurements. For comparison: the slots of the X5000 are described in [PCI Express on the X5000](pcie.md).*[^buses]
-
-A 1024 × 768 picture with 32 bits has 3 MB. At 10 MB/s, sending it once takes 0.3 seconds by simple division, so a program that redraws a full screen from main memory reaches about three frames per second. Everything that keeps pixels on the graphics card is therefore worth much more here than on a modern machine.
+PCI cards sit behind a bus board: a Mediator, a Prometheus, a Firestorm or a G-REX. The Mediator and the Prometheus reach about 8 to 10 MB/s according to the publisher, so a full screen drawn from main memory gets about three frames per second. The speeds of all buses and the attachment of the boards are in [Buses and Slots](../01_hardware/classic/classic_powerpc.md#buses-and-slots); this section has what a driver meets.[^buses]
 
 ### The Sliding PCI Window of the Mediator
 
@@ -391,7 +395,7 @@ For drivers the whole PCI space seems present. The price is an exception each ti
 
 ### PCI Interrupts Share One Line
 
-The interrupt functions for the Mediator, the Prometheus and the Firestorm, another bus board, all return the constant 3 (`PORTS`). Every server on this chain is called for each interrupt of any card, so a driver must check its own device first and quickly return 0. The rule is the same as in [PCI drivers](../14_driver_development/pci_drivers.md); here it is hit all the time.
+The interrupt functions for the Mediator, the Prometheus and the Firestorm, another bus board, all return the constant 3 (`PORTS`). Every server on this chain is called for each interrupt of any card, so a driver must check its own device first and quickly return 0. The rule is the same as in [PCI drivers](pci_drivers.md); here it is hit all the time.
 
 ### The G-REX Is Experimental
 
@@ -514,11 +518,12 @@ Some hardware has no driver. According to the FAQ this holds for SCSI on the Bli
 
 ## See Also
 
-- [AmigaOS 4 on Classic PowerPC Cards](classic_powerpc.md): the start, the memory and the registers of the boards
+- [Classic Amiga with a PowerPC Card](../01_hardware/classic/classic_powerpc.md): the two cards, buses, board registers and address map
+- [Classic Amiga: Start and Memory](../02_boot/classic_start_and_memory.md): the hand-over from the 68k, swap on slow memory, memory options
 - [Classic and Native](../00_overview/classic_and_native.md): the comparison by subsystem
 - [68k Code and Petunia](../04_executables/petunia_68k.md): what happens to 68k programs and drivers
 - [Virtual Memory and Pager](../03_exec/virtual_memory_pager.md): paging
-- [Interrupts and Timers of the X5000](interrupts_and_timers.md): the same subject on a machine designed for PowerPC
+- [Interrupts and Timers of the X5000](../01_hardware/x5000/interrupts_and_timers.md): the same subject on a machine designed for PowerPC
 
 [^emu]: Amiga 4000 with CyberStormPPC, 604e and AGA chips, running the unpacked, not installed, files of the FE disc for Classic with the debug kernel 53.70, and with the kernels 53.89 and 54.57 where named. Functions of the kernel were read mostly in 53.16, which has symbols.
 [^chip]: List and attributes from kernel 53.16, range, size and mapping from the running system. Rules for `MEMF_CHIP`, and that `AllocMem()` returns it with the caches inhibited: `exec.doc/AllocMem`. The calls were tried with 53.70, 53.89 and 54.57, `AllocVecTags()` with 53.70.

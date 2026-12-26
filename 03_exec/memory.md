@@ -301,7 +301,7 @@ buffer 0x54d12000, first byte 0, type 0x180f
 
 ### Chip Memory on a Machine Without Chips
 
-On a Classic Amiga, `MEMF_CHIP` is real memory of the custom chips, and `AllocMem()` is the only way to get it, because `AllocVecTags()` refuses the type there too; see [Chip Memory Is Real Here](../01_hardware/classic_hardware_access.md#chip-memory-is-real-here). Everywhere else, since V51.34, a request for chip memory is treated as `MEMF_SHARED`.
+On a Classic Amiga, `MEMF_CHIP` is real memory of the custom chips, and `AllocMem()` is the only way to get it, because `AllocVecTags()` refuses the type there too; see [Chip Memory Is Real Here](../14_driver_development/machine_classic.md#chip-memory-is-real-here). Everywhere else, since V51.34, a request for chip memory is treated as `MEMF_SHARED`.
 
 An X5000 with FE Update 1 nevertheless reports 2,097,120 bytes for `AvailMem(MEMF_CHIP)`. The number is made up. `C:SetPatch` replaces `AvailMem()` and reads the answer from a 2 MiB memory header named "chip memory", while `AllocMem(3 MiB, MEMF_CHIP)` succeeds and comes from the primary heap. A program that checks `AvailMem(MEMF_CHIP)` before opening a window is checking a constant.
 

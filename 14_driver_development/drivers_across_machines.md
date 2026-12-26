@@ -14,7 +14,7 @@ A driver that was tested on one machine carries that machine's answers without i
 
 It also says how much of each answer anybody has verified. Most of this knowledge base was measured on an emulated X5000. For the Sam460ex and the Pegasos II there are emulated runs with fewer devices; for the X1000 and for Classic machines with PCI there is no run at all. A cell that says "not known" is a result too: it marks what you have to test on a board before you promise support for that machine.
 
-The page ends with a program that prints these facts on the machine it runs on. You should have read [PCI Drivers](pci_drivers.md), which explains the calls, and you will want [PCI Express on the X5000](../01_hardware/pcie.md) and [Caches and DMA](../17_powerpc/caches_and_dma.md) for the reasons behind the first two tables.
+The page ends with a program that prints these facts on the machine it runs on. You should have read [PCI Drivers](pci_drivers.md), which explains the calls, and you will want [PCI Express on the X5000](../01_hardware/x5000/pcie.md), [PCI Access on the X5000](x5000_pci_access.md) and [Caches and DMA](../17_powerpc/caches_and_dma.md) for the reasons behind the first two tables.
 
 ---
 
@@ -45,7 +45,7 @@ A driver that does this contains no line from the tables below. They are for the
 | Sam460ex | equal to the BAR | a 64 KiB window of the chip; under AmigaOS not examined | not examined | 2 GB at most on the board |
 | Pegasos II | equal to the BAR | a port number per bus; both PCI buses have their own port 0x1000 | does not exist: conventional PCI has 256 bytes | the size of the modules; 2 GB at most by one forum report, no figure from the maker |
 | X1000 | not known | not known | not known | 2 GB of up to 8 GB |
-| Classic with Mediator, Prometheus or G-REX | not known. With the Mediator of the A1200 only a part of PCI space is visible at a time, and the kernel moves the window in an exception handler | not known | does not exist | see [Classic PowerPC Cards](../01_hardware/classic_powerpc.md#memory-after-the-start) |
+| Classic with Mediator, Prometheus or G-REX | not known. With the Mediator of the A1200 only a part of PCI space is visible at a time, and the kernel moves the window in an exception handler | not known | does not exist | see [The Sliding PCI Window](machine_classic.md#the-sliding-pci-window-of-the-mediator) |
 
 *"Equal to the BAR" was read with exec 54.30 on the emulated Sam460ex and Pegasos II. On the same kernels the field `Physical` of the range equals `BaseAddress` on all three emulated machines; with exec 53.89 on the X5000 it held the BAR.*[^addr]
 
@@ -288,7 +288,7 @@ A check for the machine is for a defect of one board that no call reports. For e
 
 ### 2. Numbers From a Linux Log
 
-Bus numbers, interrupt inputs and addresses in the board articles of this base often come from Linux logs and firmware trees. They describe the hardware. AmigaOS numbers buses and interrupts in its own way; on the X5000 a card's bus number even depends on what sits in the other slots ([Bus Numbers](../01_hardware/pcie.md#bus-numbers)).
+Bus numbers, interrupt inputs and addresses in the board articles of this base often come from Linux logs and firmware trees. They describe the hardware. AmigaOS numbers buses and interrupts in its own way; on the X5000 a card's bus number even depends on what sits in the other slots ([Bus Numbers](../01_hardware/x5000/pcie.md#bus-numbers)).
 
 ### 3. "It Has PCI, So It Is the Same"
 
@@ -310,19 +310,19 @@ The blocks inside the processor chip are PCI functions on an X1000, by the publi
 ## References
 
 - SDK 54.25: `expansion/pci.h`, `expansion/expansion.h`, `exec/exectags.h`, `exec/memory.h`; `expansion.doc`, `exec.doc` (`StartDMA`, `GetDMAList`, `GetCPUInfo`)
-- The board articles: [AmigaOne X5000](../01_hardware/amigaone_x5000.md), [AmigaOne X1000](../01_hardware/amigaone_x1000.md), [Sam460ex](../01_hardware/sam460ex.md), [Pegasos II](../01_hardware/pegasos2.md), [Hardware Access on a Classic Amiga](../01_hardware/classic_hardware_access.md), each with its own sources
+- The board articles: [AmigaOne X5000](../01_hardware/x5000/amigaone_x5000.md), [AmigaOne X1000](../01_hardware/x1000/amigaone_x1000.md), [Sam460ex](../01_hardware/sam460ex/sam460ex.md), [Pegasos II](../01_hardware/pegasos2/pegasos2.md), [Programming a Classic Amiga](machine_classic.md), each with its own sources
 - x5000-emu, `docs/os4-pcie.md` §4 to §8, §13
 
 ## See Also
 
 - [PCI Drivers](pci_drivers.md): the calls, step by step, on the X5000
 - [Driver Models](driver_models.md): which contract a driver needs
-- [PCI Express on the X5000](../01_hardware/pcie.md): the three address spaces
+- [PCI Express on the X5000](../01_hardware/x5000/pcie.md): the three address spaces
 - [Caches and DMA](../17_powerpc/caches_and_dma.md): what the cache functions do on each machine
-- [Interrupts and Timers of the X5000](../01_hardware/interrupts_and_timers.md): one controller in detail
+- [Interrupts and Timers of the X5000](../01_hardware/x5000/interrupts_and_timers.md): one controller in detail
 - [Classic and Native](../00_overview/classic_and_native.md): the same comparison for application programs
 - [A System to Test On](../12_toolchain/test_system.md): real and emulated machines for testing
 
-[^addr]: X5000: [PCI Express on the X5000](../01_hardware/pcie.md), measured on the emulated machine with exec 53.89 and 54.30. Sam460ex and Pegasos II: the same reading with exec 54.30 on the emulated machines, as cited in [PCI Drivers](pci_drivers.md#step-4-reach-the-registers); port windows from [Sam460ex](../01_hardware/sam460ex.md#address-map) and [Pegasos II](../01_hardware/pegasos2.md#address-map). X1000: [its list of what is not known](../01_hardware/amigaone_x1000.md#what-is-not-known). Mediator: [The Sliding PCI Window](../01_hardware/classic_hardware_access.md#the-sliding-pci-window-of-the-mediator), from kernel code.
+[^addr]: X5000: [PCI Express on the X5000](../01_hardware/x5000/pcie.md), measured on the emulated machine with exec 53.89 and 54.30. Sam460ex and Pegasos II: the same reading with exec 54.30 on the emulated machines, as cited in [PCI Drivers](pci_drivers.md#step-4-reach-the-registers); port windows from [Sam460ex](../01_hardware/sam460ex/sam460ex.md#address-map) and [Pegasos II](../01_hardware/pegasos2/pegasos2.md#address-map). X1000: [its list of what is not known](machine_x1000.md#what-is-not-known). Mediator: [The Sliding PCI Window](machine_classic.md#the-sliding-pci-window-of-the-mediator), from kernel code.
 [^dma]: Line sizes and coherency: [Caches and DMA](../17_powerpc/caches_and_dma.md#cache-lines) with its footnotes. The bus address on the X5000: x5000-emu, `docs/os4-pcie.md` §8 and §13; the emulated inbound path is an identity by construction, so the statement about the board rests on the firmware configuration cited there.
-[^irq]: X5000: [PCI Express](../01_hardware/pcie.md#interrupts). X1000: [Buses and Slots](../01_hardware/amigaone_x1000.md#buses-and-slots) and [Interrupts and Clocks](../01_hardware/amigaone_x1000.md#interrupts-and-clocks), from the firmware's device tree. Sam460ex: [Interrupts](../01_hardware/sam460ex.md#interrupts-four-controllers-in-a-cascade), the number 48 from one emulated run. Pegasos II: [Interrupts](../01_hardware/pegasos2.md#interrupts-two-controllers-in-a-chain). Classic: [PCI Interrupts Share One Line](../01_hardware/classic_hardware_access.md#pci-interrupts-share-one-line), from kernel code. MSI: no function in `interfaces/expansion.h`.
+[^irq]: X5000: [PCI Express](../01_hardware/x5000/pcie.md#interrupts). X1000: [Buses and Slots](../01_hardware/x1000/amigaone_x1000.md#buses-and-slots) and [Interrupts and Clocks](../01_hardware/x1000/amigaone_x1000.md#interrupts-and-clocks), from the firmware's device tree. Sam460ex: [Interrupt Numbers](machine_sam460ex.md#interrupt-numbers-under-amigaos), the number 48 from one emulated run. Pegasos II: [Interrupts](../01_hardware/pegasos2/pegasos2.md#interrupts-two-controllers-in-a-chain). Classic: [PCI Interrupts Share One Line](machine_classic.md#pci-interrupts-share-one-line), from kernel code. MSI: no function in `interfaces/expansion.h`.

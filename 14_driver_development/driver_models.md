@@ -24,7 +24,7 @@ You should know what a library and an interface are ([Libraries and Interfaces](
 
 1. Every native driver is an ELF module with a **resident tag** and at least one **interface**. A device exports a manager interface called `__device`, a library exports `__library`. On a Classic Amiga some 68k drivers remain, without interfaces: `trackdisk.device` 52.3, `scsi.device` 52.5 and `paula.audio` 4.33.
 2. Hardware on PCI is found through the `pci` interface of expansion.library. Hardware inside the P5020, the processor of the X5000, is not enumerated at all; the driver knows the address.
-3. Interrupts go through one call, `IExec->AddIntServer()`, for PCI cards and on-chip units alike.[^common] The number it takes is a *virtual* interrupt number, one number space for all sources of a machine, explained in [Interrupts and Timers](../01_hardware/interrupts_and_timers.md#three-numbers-for-one-interrupt). The numbers in the sections below are such numbers of an X5000.
+3. Interrupts go through one call, `IExec->AddIntServer()`, for PCI cards and on-chip units alike.[^common] The number it takes is a *virtual* interrupt number, one number space for all sources of a machine, explained in [Interrupts and Timers](../01_hardware/x5000/interrupts_and_timers.md#three-numbers-for-one-interrupt). The numbers in the sections below are such numbers of an X5000.
 4. **Driver code runs in user mode.** A module is not a kernel module in the sense of Linux: "module" says how the code is loaded, not with which rights it runs. The functions of a driver run in the task of their caller or in a task of the driver, in user mode, like any program. Only interrupt servers and soft interrupts run in supervisor mode ([Interrupts and Exceptions](../03_exec/interrupts_and_exceptions.md#writing-an-interrupt-server)). Device registers are mapped so that user mode reaches them, and nothing protects a driver from a program or a program from a driver.[^usermode]
 
 ---
@@ -355,7 +355,7 @@ Resources give access to small shared pieces of hardware, such as `i2c.resource`
 | AmigaInput | PCI or USB | timer interrupt | CPU | none |
 | Serial | table of machines | 52 or 53, only while open | CPU, from the FIFO | not traced |
 
-The numbers are the *virtual* interrupt numbers that `AddIntServer()` takes, on an X5000 ([Interrupts and Timers](../01_hardware/interrupts_and_timers.md#numbers-of-the-x5000)). A driver for a PCI card never writes such a number down: it asks `MapInterrupt()`. Two cards may share one number: with an RTL8139 and an ES1370 on the second PCIe controller, a combination that only the emulator allows, `MapInterrupt()` returned 57 for both, and the servers were chained. **Every PCI server must therefore test its own chip first.**
+The numbers are the *virtual* interrupt numbers that `AddIntServer()` takes, on an X5000 ([Interrupts and Timers](../01_hardware/x5000/interrupts_and_timers.md#numbers-of-the-x5000)). A driver for a PCI card never writes such a number down: it asks `MapInterrupt()`. Two cards may share one number: with an RTL8139 and an ES1370 on the second PCIe controller, a combination that only the emulator allows, `MapInterrupt()` returned 57 for both, and the servers were chained. **Every PCI server must therefore test its own chip first.**
 
 The column on buffers hides the most important difference between old and new drivers. Memory is not physically contiguous for a program in general, so a driver must translate the buffer page by page. The current API for it is `StartDMA()`, `GetDMAList()` and `EndDMA()`. But in the whole FE Update 1 installation only `p5020sata.device`, `p50x0_eth.device` and `eth3com.device` seem to use all three. The old way is a private contiguous buffer or a translation through the MMU interface; which of the two each of the others takes, we have not traced. A new driver should follow the three, not the majority. [PCI Drivers](pci_drivers.md) shows how.[^dma]
 
@@ -519,7 +519,7 @@ The layers are the same as those of a well-equipped AmigaOS 3.x system with a gr
 | USB | third-party stacks | part of the Kickstart |
 | Hardware banging | possible, the chip registers are documented | no chipset to bang; other hardware belongs to its driver |
 
-This describes machines designed for PowerPC.[^old] On a Classic Amiga the chips and Zorro boards are still there, and so are their drivers: `trackdisk.device`, `scsi.device`, `gameport.device`, `parallel.device`, and an `audio.device` 53.2 that programs Paula. See [Hardware Access on a Classic Amiga](../01_hardware/classic_hardware_access.md#old-drivers-run-in-emulation).
+This describes machines designed for PowerPC.[^old] On a Classic Amiga the chips and Zorro boards are still there, and so are their drivers: `trackdisk.device`, `scsi.device`, `gameport.device`, `parallel.device`, and an `audio.device` 53.2 that programs Paula. See [Programming a Classic Amiga](machine_classic.md#old-drivers-run-in-emulation).
 
 A driver author from Linux or Windows will look for these things:[^others]
 
@@ -562,7 +562,7 @@ A driver author from Linux or Windows will look for these things:[^others]
 - [Block storage](../09_devices/block_storage.md), [AHI audio](../09_devices/ahi_audio.md), [graphics drivers](../06_graphics/graphics_drivers.md): the three largest classes in depth
 - [Audio drivers](audio_drivers.md): an AHI driver step by step
 - [Block device driver](block_device_driver.md), [SANA-II drivers](../10_networking/sana2_drivers.md), [USB function driver](usb_function_driver.md): the other guides
-- [Interrupts and Exceptions](../03_exec/interrupts_and_exceptions.md) and [Interrupts and Timers of the X5000](../01_hardware/interrupts_and_timers.md): rules for a server, and the numbers
+- [Interrupts and Exceptions](../03_exec/interrupts_and_exceptions.md) and [Interrupts and Timers of the X5000](../01_hardware/x5000/interrupts_and_timers.md): rules for a server, and the numbers
 - [Caches and DMA](../17_powerpc/caches_and_dma.md): what a device and the CPU must agree on
 - [Writing a library](../04_executables/writing_a_library.md): the module frame that every driver starts from
 - [Kernel debug output](../13_diagnostics/kernel_debug_output.md): the first tool of a driver author
@@ -570,7 +570,7 @@ A driver author from Linux or Windows will look for these things:[^others]
 - [Drivers across machines](drivers_across_machines.md): X5000, X1000, Sam460ex, Pegasos II and Classic compared for a driver
 
 [^common]: `exec/interfaces.h`, `expansion.doc`, `exec.doc/AddIntServer` and `exec.doc/OpenResource`. The fixed addresses are listed in x5000-emu, `docs/x5000-peripherals.md`. Interface names and sizes, the resource list and the second interfaces of devices come from the emulated X5000 (kernel 53.89), the 68k drivers from an emulated Classic Amiga.
-[^usermode]: Supervisor mode for servers: `exec.doc/AddIntServer` and [Exceptions and Privilege](../17_powerpc/exceptions_and_privilege.md). User access to device windows: attributes read with `GetMemoryAttrs()` on the emulated X5000, see [Memory Attributes of a BAR](../01_hardware/pcie.md#memory-attributes-of-a-bar). That module functions run in user mode follows from how they are called, as plain function calls through an interface from the caller's task; the example of [PCI Drivers](pci_drivers.md) reached its card from an ordinary program.
+[^usermode]: Supervisor mode for servers: `exec.doc/AddIntServer` and [Exceptions and Privilege](../17_powerpc/exceptions_and_privilege.md). User access to device windows: attributes read with `GetMemoryAttrs()` on the emulated X5000, see [Memory Attributes of a BAR](../01_hardware/x5000/pcie.md#memory-attributes-of-a-bar). That module functions run in user mode follows from how they are called, as plain function calls through an interface from the caller's task; the example of [PCI Drivers](pci_drivers.md) reached its card from an ordinary program.
 [^contexts]: The cells repeat the sections of [The Classes One by One](#the-classes-one-by-one) and their footnotes; the audio row also uses [Audio Drivers](audio_drivers.md#mix-in-a-software-interrupt-not-in-a-task). All of it was observed on the emulated X5000 with kernel 53.89.
 [^loading]: Boot log and module lists of the emulated X5000, kernel 53.89. The USB rows of the table follow `usbresource.doc` and `usbfd.doc`; the 3D files are described in the [3D overview](../07_3d/3d_overview.md).
 [^block]: Query, tasks and interrupt servers on the emulated X5000; the mounter commands are defined in `libraries/mounter.h`. Addresses from x5000-emu, `docs/x5000-peripherals.md` §9. The DMA calls were found as interface call offsets 672 and 680 in `p5020sata.device.kmod` 54.69 and looked for in the IDE drivers in the same way.

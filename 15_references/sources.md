@@ -189,7 +189,7 @@ The settlement agreements between Hyperion and the Amiga companies are public: [
 | Header against live system | The running module wins for that version | `DoPkt64()`: declared, stub in dos 53.158, a real function in 54.112 and 54.136 |
 | Publisher against press | The publisher for the date, unless the item announces a future event | Table of dates in [History](../00_overview/history.md) |
 | Publisher against publisher | Give both | Release of 4.1: August or September 2008 |
-| Emulator against board manual | The manual, until somebody measures a board | [Interrupts and Timers](../01_hardware/interrupts_and_timers.md) |
+| Emulator against board manual | The manual, until somebody measures a board | [Interrupts and Timers](../01_hardware/x5000/interrupts_and_timers.md) |
 
 ---
 

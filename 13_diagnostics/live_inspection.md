@@ -93,7 +93,7 @@ Be careful with `xp` on a device address. It is a real access, and reading some 
 NIP 0000000001808810   LR 0000000001808808 CTR 0000000001818c74 XER 0000000000000000 CPU#0
 ```
 
-One dump says little. Take five, one second apart. If NIP is always in the same small range, you found either the idle loop, which is normal, or a busy loop. In the debug kernel 53.89 the idle task is at 0x0180880C to 0x01808810. For other addresses these rough ranges of the X5000 help: 0x018… to 0x01F… is Kickstart code, 0x02… Kickstart data, 0x5… to 0x6… heap and stacks, 0x7… programs and libraries from disk; the map is in [Address Map](../01_hardware/address_map.md).
+One dump says little. Take five, one second apart. If NIP is always in the same small range, you found either the idle loop, which is normal, or a busy loop. In the debug kernel 53.89 the idle task is at 0x0180880C to 0x01808810. For other addresses these rough ranges of the X5000 help: 0x018… to 0x01F… is Kickstart code, 0x02… Kickstart data, 0x5… to 0x6… heap and stacks, 0x7… programs and libraries from disk; the map is in [Address Map](../01_hardware/x5000/address_map.md).
 
 ### "Cannot access memory": The TLB Limit
 

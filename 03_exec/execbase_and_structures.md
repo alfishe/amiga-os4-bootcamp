@@ -166,11 +166,11 @@ Some private fields have been identified, and other articles refer to them by of
 
 | Offset | Hex | Content | Checked in | Explained in |
 |---|---|---|---|---|
-| 580 | 0x244 | address of the decrementer hook of timer.device; 0 before the device starts | 53.89 | [Interrupts and Timers](../01_hardware/interrupts_and_timers.md#decrementer-one-register-for-everybody) |
+| 580 | 0x244 | address of the decrementer hook of timer.device; 0 before the device starts | 53.89 | [Interrupts and Timing on the X5000](../14_driver_development/x5000_interrupts_and_timing.md#decrementer-one-register-for-everybody) |
 | 640 | 0x280 | quantum in ticks of the time base; the kernel loads it into the decrementer itself only while no hook is installed at offset 580 | 53.89, 54.30 | [Tasks and Scheduling](tasks_and_scheduling.md#the-quantum-is-50-ms) |
 | 648 | 0x288 | pointer to the page backend; its semaphore, the backend lock, at + 14 | 53.89, 54.30 | [Kernel Locks and Deadlocks](kernel_locks_and_deadlocks.md#lookup-identifying-a-lock) |
 | 652 | 0x28C | pointer to the VM area structure; the VM area lock at + 32 of it | 53.89, 54.30 | the same lookup, and [Memory System Internals](memory_system_internals.md#vm-area) |
-| 696 | 0x2B8 | address for the other way of timer.device, a stub copied over the vector code; 0 on the X5000 | 53.89 | [Interrupts and Timers](../01_hardware/interrupts_and_timers.md#decrementer-one-register-for-everybody) |
+| 696 | 0x2B8 | address for the other way of timer.device, a stub copied over the vector code; 0 on the X5000 | 53.89 | [Interrupts and Timing on the X5000](../14_driver_development/x5000_interrupts_and_timing.md#decrementer-one-register-for-everybody) |
 | 724 | 0x2D4 | bit 0: multitasking has started; the page layer takes its locks only when it is set | 53.89 | – |
 | 2380 | 0x94C | pool list mutex | 54.30 | [Kernel Locks and Deadlocks](kernel_locks_and_deadlocks.md#lookup-identifying-a-lock) |
 | 2384 | 0x950 | memory mutex | 54.30 | the same |

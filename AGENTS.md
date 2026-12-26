@@ -138,7 +138,7 @@ After the title come the type (a comment for the gate, invisible to readers) and
 > **Applies to**: AmigaOS 4.1 FE (exec 53.x); differences in 54.x are marked
 ```
 
-Types: `concept`, `guide` and `history` are Type A below, `reference` is Type B.
+Types: `concept`, `guide`, `history` and `machine` are Type A below, `reference` is Type B. `machine` is for the hardware articles in `01_hardware`: they need a block diagram and tables, and contain no program code, best practices or pitfalls of programming.
 
 ### 3. Overview
 
@@ -247,7 +247,7 @@ This is **not optional** for any article covering a fundamental or architectural
 
 ### 9. Practical Examples
 
-- Every article must include at least one **complete, working code example**
+- Every article except those of the types `history`, `machine` and `reference` must include at least one **complete, working code example**
 - Examples must compile (gate 4) — no pseudocode unless explicitly marked. "It compiles" is not "it was run"
 - Show the full lifecycle: init → use → cleanup
 - Annotate non-obvious lines with inline comments
@@ -456,7 +456,7 @@ Mermaid rules:
 
 SVG rules:
 
-- One file per picture in `NN_section/assets/`, included as `<img src="assets/name.svg" width="W" alt="...">`. The alternative text says what the picture shows, not that it is one.
+- One file per picture in the `assets/` folder beside the article, included as `<img src="assets/name.svg" width="W" alt="...">`. The alternative text says what the picture shows, not that it is one.
 - Catppuccin Mocha palette on its dark canvas `#1e1e2e`, as in the sister bases: panels `#313244`, blocks `#45475a`, borders `#585b70`, text `#cdd6f4`, secondary text `#a6adc8`; yellow `#f9e2af` for a source, green `#a6e3a1` for a destination or "works", red `#f38ba8` for danger, blue `#89b4fa`, sky `#89dceb`, mauve `#cba6f7`, peach `#fab387` and teal `#94e2d5` to tell groups apart. Color is never the only carrier of a meaning.
 - Font stack `'Menlo','Consolas','Courier New',monospace`, nothing below 11 px, width at most 1000.
 - Sizes are proportional, or the picture says "not to scale".
@@ -538,6 +538,8 @@ When creating or significantly expanding an article:
 - Index entries should be descriptive, not just the topic name:
   - ✗ `Memory`
   - ✓ `AllocVecTags() and the three memory types that exist, what TypeOfMem() and AvailMem() really report, item and memory pools with relative cost, replacing 3.x flags, DMA buffers`
+- **`01_hardware` holds machines, one folder for each, and its README lists machines only.** An article there describes the machine: what it is, who built it and when, processor, memory, chips, buses, slots and ports, address map, interrupt wiring, clocks, revisions, comparison with other machines, what AmigaOS leaves unused. One short table may say whether a part works under AmigaOS
+- **Software does not belong there**: which driver file serves which part, how a program finds a device, code examples, best practices and pitfalls of programming go to `14_driver_development/machine_<name>.md`; the start of the system goes to `02_boot`; what holds for all machines goes to `00_overview`, `17_powerpc` or the section of the subject. The two sides link to each other
 - The front page and section indexes use the form of amiga-bootcamp: what the base is, why it exists, what is inside, quick start by role, then the map. No hooks there. The map is generated: `tools/kb_index.py`
 
 ---

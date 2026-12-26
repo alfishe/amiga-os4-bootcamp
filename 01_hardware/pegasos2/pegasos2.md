@@ -1,22 +1,20 @@
-[← Home](../README.md) · [Hardware](README.md)
+[← Home](../../README.md) · [Hardware](../README.md) · [Pegasos II](README.md)
 
-# Pegasos II — Board, Two PCI Buses, Interrupt Cascade and the Driver of Each Device
+# Pegasos II — The Board, Two Bridge Chips, Two PCI Buses, Interrupt Chain and Address Map
 
-<!-- type: concept -->
+<!-- type: machine -->
 
-> **Applies to**: Pegasos II (bplan, Genesi), board revisions 2B to 2B5, with AmigaOS 4.1 up to Final Edition Update 3. Nothing here was checked on a physical board. The hardware side rests on the maker's schematic, on a firmware listing of a real board, on the chip data sheet and on Linux; the AmigaOS side on the discs and on exec 54.30 running in the QEMU model
+> **Applies to**: Pegasos II (bplan, Genesi), board revisions 2B to 2B5; AmigaOS 4.1 up to Final Edition Update 3 runs on it. Nothing here was checked on a physical board. The hardware side rests on the maker's schematic, on a firmware listing of a real board, on the chip data sheet and on Linux; the AmigaOS side on the discs and on exec 54.30 running in the QEMU model
 
 ## Overview
 
-The Pegasos II is a desktop mainboard of 2003 with a PowerPC processor on a plug-in card. bplan in Germany designed it and Genesi sold it, mainly for MorphOS and Linux. AmigaOS 4.1 came to it in January 2009, more than two years after the last board had been sold. This article describes the board as the operating system sees it: which chips it has, on which bus each of them sits, which AmigaOS driver serves it, and what AmigaOS leaves unused. It is for people who write or debug drivers, read boot logs, or compare this machine with another one.
+The Pegasos II is a desktop mainboard of 2003 with a PowerPC processor on a plug-in card. bplan in Germany designed it and Genesi sold it, mainly for MorphOS and Linux. AmigaOS 4.1 came to it in January 2009, more than two years after the last board had been sold. This article describes the machine and its hardware: which chips it has, on which bus each of them sits, its slots and ports, the interrupt wiring, the address map, and what AmigaOS leaves unused. It is for owners, for people who compare this machine with another one, and for everybody who needs to know the board before reading a log or a driver.
 
 The board looks like a PC of its time with the processor exchanged. Two large chips do nearly everything. The **system controller**, a Marvell Discovery II MV64361, connects the processor to memory and to two PCI buses and contains two Ethernet controllers. The **south bridge**, a VIA VT8231, is a chip made for PC boards: disk ports, USB, sound, a second Ethernet controller, and all the old PC ports from serial to floppy.
 
-That PC heritage decides how drivers work here. Almost every device is a PCI function with a vendor and device number or an ISA port at an address every PC programmer knows, so a driver finds its hardware by asking expansion.library. On the [AmigaOne X5000](amigaone_x5000.md) the same kinds of devices sit inside one chip at fixed addresses and cannot be found that way.
+One part of the board stays idle under AmigaOS. The best network port of the board, the gigabit port, belongs to the Marvell chip and not to the PC part, and the AmigaOS discs carry no driver for it. The same holds for FireWire.
 
-And it explains what is missing. The best network port of the board, the gigabit port, belongs to the Marvell chip and not to the PC part, and the AmigaOS discs carry no driver for it. The same holds for FireWire.
-
-How this machine starts is described in [Boot by Machine](../02_boot/boot_by_machine.md#pegasos-ii-open-firmware-and-a-file-named-amigabootof), its history in [Hardware Platforms](../00_overview/hardware_platforms.md#pegasos-ii), its processors in [PowerPC for AmigaOS 4](powerpc_for_os4.md). What the kernel takes from the firmware's device tree at the hand-over is known only in outline: [What the Kernel Needs from the Device Tree](#what-the-kernel-needs-from-the-device-tree).
+Which AmigaOS driver serves which part and how a program finds a device is the subject of [Programming the Pegasos II](../../14_driver_development/machine_pegasos2.md). How this machine starts is described in [Boot by Machine](../../02_boot/boot_by_machine.md#pegasos-ii-open-firmware-and-a-file-named-amigabootof), its history in [Hardware Platforms](../../00_overview/hardware_platforms.md#pegasos-ii), its processors in [PowerPC for AmigaOS 4](../../17_powerpc/powerpc_for_os4.md).
 
 ---
 
@@ -226,7 +224,7 @@ Four facts are behind the picture.
 - The system controller has two interrupt outputs meant for PCI, and both end on the PCI interrupt lines of the board: the one of PCI_1 on line A, the one of PCI_0 on line B. So an interrupt of the gigabit port can travel out of the Marvell chip, into the 8259 of the south bridge, and back into the Marvell chip. Linux gives the gigabit port ISA interrupt 9, which fits this path; that the firmware routes line A to interrupt 9 is our conclusion, not a value read from a board.
 - To learn which input of the 8259 is active, software reads the address 0xF1000CB4. The data sheet calls this register "PCI_1 Interrupt Acknowledge": the system controller runs an interrupt acknowledge cycle on PCI_1, and the south bridge answers with the number. The firmware publishes the address in the property `8259-interrupt-acknowledge`.
 
-Linux treats the 8259 pair as the only interrupt controller of the machine. Which registers the AmigaOS kernel uses was not examined; the kernel file for this machine was not disassembled. On the emulated board, the substitute for the firmware routed all four PCI lines to ISA interrupt 9 and the IDE controller to 14, and AmigaOS ran with that. What the real firmware sets was not read from a board. For the interrupt numbers that a driver sees, see [Interrupts and Timers](interrupts_and_timers.md); the numbers given there are those of the X5000.
+Linux treats the 8259 pair as the only interrupt controller of the machine. What the real firmware sets in the controllers was not read from a board. What AmigaOS does with them is described in [Interrupts under AmigaOS](../../14_driver_development/machine_pegasos2.md#interrupts-under-amigaos).
 
 ---
 
@@ -258,175 +256,28 @@ A few registers that software for this board needs; the offsets of the first fiv
 | `0xF1000CB4` | PCI_1 interrupt acknowledge | R | reading returns the pending input of the 8259 |
 | `0xFE0004D0`, `0xFE0004D1` | edge or level, per ISA interrupt | R/W | ISA ports of the VT8231; one bit per interrupt 0 to 15. The chip ignores them until a configuration bit enables them |
 
-**Byte order.** The processor is big-endian. PCI devices are little-endian, and so are the registers of the MV64361: its data sheet says they are always kept in little-endian order, and QEMU's model and the Linux code treat them so. A driver that reads a 32-bit register of a card must swap the bytes or use the access functions of expansion.library, which do it; see [PCI Drivers](../14_driver_development/pci_drivers.md).
-
-How AmigaOS lays out its own memory on this machine (Kickstart at 0x01800000, kernel heap from 0xE0000000) is listed in [Kernel Cold Start](../02_boot/kernel_coldstart.md#on-other-machines).
+**Byte order.** The processor is big-endian. PCI devices are little-endian, and so are the registers of the MV64361: its data sheet says they are always kept in little-endian order, and QEMU's model and the Linux code treat them so. What that means for a driver is shown in [Programming the Pegasos II](../../14_driver_development/machine_pegasos2.md#4-card-registers-read-without-a-swap).
 
 ---
 
-## Which Driver Serves Which Block
+## What Works under AmigaOS
 
-"Kickstart" means loaded by the boot loader through the Kicklayout; "disk" means loaded later. "None found" means that no file with a matching name exists in the packages compared for this knowledge base (the discs and updates of the [release matrix](../16_updates/release_matrix.md)). It does not mean that no driver exists anywhere. Versions are those of the Final Edition disc and of the system with FE Update 2 that ran in the emulator.[^drivers]
+"Yes" means that a driver was found in the packages of AmigaOS that were compared for this knowledge base; "none found" does not mean that no driver exists anywhere. The names of the drivers and the details are in [Which Driver Serves Which Block](../../14_driver_development/machine_pegasos2.md#which-driver-serves-which-block).[^drivers]
 
-### Devices on PCI
-
-| Block | Where | AmigaOS component | Remarks |
-|---|---|---|---|
-| Processor, time base | card | kernel built for this machine ("Pegasos 2"), `timer.device` | time base 33,333,333 Hz, a quarter of the bus clock |
-| Host bridges of the MV64361 | device 0 of each bus | kernel, expansion.library | |
-| Device tree and services of the firmware | memory | `openfirmware.resource`, inside the kernel | see [Boot by Machine](../02_boot/boot_by_machine.md#pegasos-ii-open-firmware-and-a-file-named-amigabootof) |
-| IDE | 12.1 | `peg2ide.device` 53.20, later 53.22 (Kickstart) | two channels, units 0 to 3; settings from the text module `nvram.config` |
-| USB 1.1 | 12.2, 12.3 | `uhci.usbhcd` (Kickstart) | two units, one per controller; see [USB Stack](../09_devices/usb_stack.md) |
-| AC97 audio | 12.5 | `via-ac97.audio` 5.9 (disk), a driver for [AHI](../09_devices/ahi_audio.md) | on the emulated board the driver found the device, and its codec did not answer |
-| AC97 modem | 12.6 | **none found** | |
-| 10/100 Ethernet | 13.0 | `via-rhine.device` 53.5 and later (disk) | the installer names it for the on-board port. Not run here: the emulated board has another network card |
-| Gigabit Ethernet | inside the MV64361 | **none found** | the installer's list of network hardware has no entry for it |
-| FireWire | 1.0 | **none found** | |
-| Graphics card | AGP slot or PCI slot | `PCIGraphics.card` with `ATIRadeon.chip` or `3dfxVoodoo.chip` (Kickstart) | no `RadeonHD.chip` on the Final Edition disc for this machine; see [Graphics Drivers](../06_graphics/graphics_drivers.md) |
-| Static memory, timers, serial controllers, I²C of the MV64361 | registers | not examined | |
-
-The Kickstart also loads `ohci.usbhcd` and `ehci.usbhcd`. The board itself has no controller of these two kinds; they can only serve USB cards in the PCI slots.
-
-### Old PC Ports
-
-| Block | Port | AmigaOS component | Remarks |
-|---|---|---|---|
-| PS/2 keyboard and mouse | 0x60 | `ps2.resource` 52.1 (Kickstart) | `keyboard.device` takes its input from it; see [Driver Models](../14_driver_development/driver_models.md) |
-| Serial port | 0x2F8 | kernel (debug output); `serial.device` (disk) | the device did not work on this machine before version 54.1 of FE Update 1 |
-| Parallel port | 0x3BC | `pegparallel.device` 53.1 (disk) | |
-| Clock | 0x70 | `battclock.resource` (Kickstart) | setting the clock failed before version 54.1 of FE Update 1 |
-| Firmware variables | flash | `nonvolatile.library` (Kickstart) | through which path it reaches them was not examined |
-| Power off, reset | 12.4 or firmware service | `acpi.resource`, inside the kernel | which of the two the kernel uses was not examined |
-| Floppy | 0x3F0 | **none**: the Kicklayout has no `trackdisk.device` | |
-| Game port, MIDI | | **none found** | `gameport.device` 52.1 in the Kickstart is the AmigaOS device for mouse and joystick input and starts on this machine; whether it reads the PC game port of the VT8231 was not examined |
-| Infrared | | **none found** | |
-
-One driver deserves a note. The audio function of the VT8231 has the same device number, 1106:3058, as that of the VIA 686B south bridge on the AmigaOne XE, and the firmware even prints the name of the older chip for it. That is why a driver written for the AmigaOne serves the Pegasos II as well.
-
-### What the Emulator Showed
-
-The following was seen with exec 54.30 on QEMU's Pegasos II model, where a stand-in loader replaces Open Firmware. It shows the logic of the drivers, not the behavior of a board.[^emul]
-
-- The kernel reports `Machine model: 5 (Pegasos II)`, and `GetCPUInfoTags()` returns one processor.
-- `peg2ide.device` finds one chip with two ports at I/O 0x1000 and 0x1010 and bus master registers at 0x1020, the ranges of function 12.1, and starts one task per port.
-- `uhci.usbhcd` has two units.
-- With the G4 model, graphics.library prints `AltiVec/VMX enabled`.
-- `it8212ide.device`, `lsi53c8xx.device` and four `sii…ide.device` drivers for controller cards start, find nothing and end.
-
-### What the Kernel Needs from the Device Tree
-
-On this board the device tree of the firmware is the hand-over: the kernel has no fixed table of the hardware. Which nodes and properties it reads was **not examined**; no Pegasos kernel was disassembled for it. The stand-in loader gives the only hint. Under the emulator's built-in firmware it has to complete the tree before `loader.of` and the kernel can use it, and it logs what it adds:[^tree]
-
-| Added by the stand-in loader | To which nodes | What that suggests |
+| Part | Supported | Remarks |
 |---|---|---|
-| the property `assigned-addresses` | every device node below `/pci@80000000` and `/pci@C0000000` | AmigaOS takes the addresses of PCI devices from the tree and does not assign them itself |
-| an interrupt property, value `0109` in the log | the graphics card and the network card | the interrupt line of a card comes from the tree too |
-
-A real Open Firmware writes both by itself when it probes the buses. So for a start without the firmware, the tree must at least name the two PCI host bridges with their I/O and memory ranges and give every device its assigned addresses; the source of the stand-in loader, `brd_pegasos2.c` in BBoot, is the only description of the complete set that we know. Whether the kernel calls the firmware again after the hand-over, through the client interface or RTAS (the run-time services), was not examined either. `openfirmware.resource` offers such calls to programs. The registers that `loader.of` accepts from the stand-in loader are in [Boot by Machine](../02_boot/boot_by_machine.md#the-hand-over-machine-by-machine).
-
----
-
-## Example: List the PCI Devices and Name Those of the Board
-
-The program asks for the machine type, walks through all PCI devices and prints a name for those that belong to the board. It identifies them by vendor and device number, because the pair of bus and device number is not a safe key on a machine with two buses. It was compiled; it was not run on a Pegasos II, real or emulated.
-
-```c
-#include <expansion/expansion.h>
-#include <expansion/pci.h>
-#include <proto/exec.h>
-#include <proto/expansion.h>
-
-#include <stdio.h>
-
-struct Known
-{
-    uint16 vendor, device;
-    CONST_STRPTR name;
-};
-
-static const struct Known board[] =
-{
-    { 0x11AB, 0x6460, "MV64361 host bridge"          },
-    { 0x1106, 0x3044, "VT6306 FireWire"              },
-    { 0x1106, 0x8231, "VT8231 ISA bridge"            },
-    { 0x1106, 0x0571, "VT8231 IDE"                   },
-    { 0x1106, 0x3038, "VT8231 USB 1.1"               },
-    { 0x1106, 0x8235, "VT8231 power management"      },
-    { 0x1106, 0x3058, "VT8231 AC97 audio"            },
-    { 0x1106, 0x3068, "VT8231 AC97 modem"            },
-    { 0x1106, 0x3065, "VT8231 Ethernet (Rhine II)"   },
-};
-
-static CONST_STRPTR name_of(uint16 vendor, uint16 device)
-{
-    uint32 i;
-
-    for (i = 0; i < sizeof(board) / sizeof(board[0]); i++)
-        if (board[i].vendor == vendor && board[i].device == device)
-            return board[i].name;
-    return "card in a slot";
-}
-
-int main(void)
-{
-    struct Library *ExpansionBase = IExec->OpenLibrary("expansion.library", 53);
-    if (ExpansionBase == NULL)
-        return 20;
-
-    struct ExpansionIFace *IExpansion = (struct ExpansionIFace *)
-        IExec->GetInterface(ExpansionBase, "main", 1, NULL);
-    struct PCIIFace *IPCI = (struct PCIIFace *)
-        IExec->GetInterface(ExpansionBase, "pci", 1, NULL);
-
-    if (IExpansion != NULL && IPCI != NULL)
-    {
-        uint32 type = MACHINETYPE_UNKNOWN;
-        struct PCIDevice *dev;
-        uint32 i;
-
-        IExpansion->GetMachineInfoTags(GMIT_Machine, &type, TAG_DONE);
-        if (type != MACHINETYPE_PEGASOS2)
-            printf("machine type %lu is not a Pegasos II; names may be wrong\n",
-                   type);
-
-        for (i = 0; (dev = IPCI->FindDeviceTags(FDT_VendorID, PCI_ANY_ID,
-                 FDT_DeviceID, PCI_ANY_ID, FDT_Index, i, TAG_DONE)) != NULL; i++)
-        {
-            uint8 bus, slot, function;
-            uint16 vendor = dev->ReadConfigWord(PCI_VENDOR_ID);
-            uint16 device = dev->ReadConfigWord(PCI_DEVICE_ID);
-
-            dev->GetAddress(&bus, &slot, &function);
-            printf("%u:%u.%u  %04X:%04X  %s\n", bus, slot, function,
-                   vendor, device, name_of(vendor, device));
-            IPCI->FreeDevice(dev);
-        }
-    }
-
-    if (IPCI != NULL)
-        IExec->DropInterface((struct Interface *)IPCI);
-    if (IExpansion != NULL)
-        IExec->DropInterface((struct Interface *)IExpansion);
-    IExec->CloseLibrary(ExpansionBase);
-    return 0;
-}
-```
-
-`ReadConfigWord()` returns the value in the byte order of the processor, so the numbers can be compared directly. The gigabit controller does not appear in the output: it is a part of the host bridge and has no PCI number of its own.
-
----
-
-## Finding a Device: Which Way for Which Hardware
-
-| Device | How a program finds it | Do not |
-|---|---|---|
-| chip on the board with a PCI number, or a card | `FindDeviceTags()` with vendor and device number | use bus and device number as the key |
-| disk, network, serial, parallel port | open the Exec device: `peg2ide.device`, `via-rhine.device`, `serial.device`, `pegparallel.device` | touch the ports behind it |
-| keyboard, mouse | `input.device`; see [Input Path](../08_gui/input_path.md) | read port 0x60 |
-| sound | AHI | open the audio function yourself |
-| description of the hardware by the firmware | `openfirmware.resource` | assume that it exists on another machine |
-| the machine itself | `GetMachineInfoTags()`, type `MACHINETYPE_PEGASOS2` | compare the name of the processor |
-| vector unit | `GetCPUInfoTags()` with `GCIT_VectorUnit` | conclude it from the machine type |
+| Disks at the two ATA100 channels | yes | |
+| USB 1.1 | yes | USB 2.0 only with a card in a PCI slot |
+| Sound (AC97) | yes | on the emulated board the codec did not answer |
+| 10/100 Ethernet | yes | not run here: the emulated board has another network card |
+| Gigabit Ethernet | none found | |
+| FireWire | none found | |
+| Graphics card in the AGP slot or a PCI slot | yes | Radeon and Voodoo drivers on the disc for this machine, no RadeonHD driver |
+| PS/2 keyboard and mouse, parallel port | yes | |
+| Serial port, clock | yes | both had errors before FE Update 1 |
+| Game port, MIDI | none found | |
+| Infrared, AC97 modem | none found | |
+| Floppy | none | the Kickstart has no floppy driver |
 
 ---
 
@@ -442,7 +293,6 @@ int main(void)
 | Network on board | 10/100 and gigabit | 10/100 | Ethernet; speed not checked here | gigabit |
 | Graphics slot | AGP, wired as 66 MHz PCI | not checked here | AGP | PCI Express x16 |
 | Firmware | Open Firmware | Open Firmware | U-Boot | U-Boot |
-| How a driver finds on-board devices | PCI numbers, PC ports | the same | the same | fixed addresses in the driver |
 | AmigaOS 4 | yes, from 4.1 | no; the SDK has no machine type for it | yes, from 4.0 | yes, from 4.1 FE |
 
 The first Pegasos is, in the words of the QEMU documentation, "mostly the same" board with the north bridge of the AmigaOne; the Pegasos II was the redesign that got rid of that chip. Against the X5000 the difference is one of generation: the Pegasos II spreads over a dozen PCI functions what the X5000 has in one chip, and the X5000 has no ISA port left at all.
@@ -462,71 +312,6 @@ If you come from a PC or from Linux:
 |---|---|
 | North bridge and south bridge | the same division; the north bridge is called system controller and also contains Ethernet |
 | BIOS | Open Firmware with a Forth prompt; it can run the x86 ROM of a graphics card in an emulator |
-| PCI configuration through ports 0xCF8 and 0xCFC | registers of the system controller with these offsets, one pair per bus; under AmigaOS use expansion.library |
-| ISA ports through `in` and `out` instructions | PowerPC has no such instructions; ports are bytes at 0xFE000000 plus the port number |
-| Interrupt numbers of the 8259 | exist in hardware; AmigaOS hands a driver its own number through `MapInterrupt()` |
-| Flattened device tree of Linux | the older form: a tree that the firmware builds at every start and that the system asks through a call interface |
-
----
-
-## Best Practices
-
-1. Identify on-board chips by vendor and device number, not by their position on a bus.
-2. Check `GCIT_VectorUnit` before AltiVec code runs; the board exists with a G3.
-3. Reach I/O ports through the access functions of the `PCIDevice` and never through a constant address.
-4. Take the interrupt number from `MapInterrupt()`; the 8259 input behind it is not your concern.
-5. Share interrupt lines correctly: FireWire and slot 4 use one line, and the emulated firmware put all four lines on one ISA interrupt.
-6. Use the 10/100 socket for AmigaOS, and say so in instructions for users.
-7. Treat results from the QEMU model as results about logic; test timing, DMA and interrupts on a board.
-
----
-
-## Pitfalls
-
-### 1. The Cable in the Gigabit Socket
-
-The board has two network sockets side by side, and AmigaOS serves one of them. The installer of the Final Edition offers `via-rhine.device` for the on-board port; that is the 10/100 controller of the south bridge. A cable in the other socket gives no network; whether its link light comes on without a driver was not tested. On the machine that Freescale documented, the gigabit socket was the one next to the mouse socket and the 10/100 socket the one farther away.[^sockets]
-
-### 2. Bus and Device Number as a Key
-
-```c fragment
-/* Wrong: excerpt. Device 0 exists on both buses, and bus numbers are not documented */
-if (bus == 0 && slot == 12 && function == 1)
-    use_ide(dev);
-```
-
-```c fragment
-/* Right: excerpt. Ask for what the device is */
-dev = IPCI->FindDeviceTags(FDT_VendorID, 0x1106, FDT_DeviceID, 0x0571, TAG_DONE);
-```
-
-Both host bridges number their bus from 0 in the firmware's listing. Whether AmigaOS renumbers one of them was not recorded, so code that depends on either answer is a guess.
-
-### 3. A Port Number Used as an Address
-
-```c fragment
-/* Wrong: excerpt. 0x1000 is a port of one of two buses, not a pointer */
-volatile uint8 *status = (volatile uint8 *)0x1007;
-```
-
-```c fragment
-/* Right: excerpt. The device object knows its bus */
-uint8 status = dev->InByte(range->BaseAddress + 7);
-```
-
-The same port number can exist on both buses with different devices behind it, as the [address map](#address-map) shows. Only the `PCIDevice` knows which I/O window is meant.
-
-### 4. Card Registers Read Without a Swap
-
-A 32-bit register of a PCI card is little-endian, the processor big-endian. `InLong()` and `ReadConfigLong()` of the device object return the value the right way round. A pointer access to a memory range of the card does not: there the driver swaps the bytes itself, or sets the range up with `SetEndian()`. [PCI Drivers](../14_driver_development/pci_drivers.md) shows both.
-
-### 5. AltiVec Assumed
-
-A program built with `-maltivec` and started on a G3 card ends with an illegal instruction exception at the first vector instruction. Ask `GetCPUInfoTags()` for `GCIT_VectorUnit` and keep a scalar path; see [PowerPC for AmigaOS 4](powerpc_for_os4.md).
-
-### 6. The Emulator Taken for the Board
-
-QEMU's model has no gigabit controller, no FireWire controller and no Rhine Ethernet, answers unknown registers of the system controller with 0, and was started here without the real firmware. Its PCI device numbers for cards are those that the emulator chose. A driver that works there has not met the interrupt chain or the clock of a board.
 
 ---
 
@@ -540,7 +325,7 @@ QEMU's model has no gigabit controller, no FireWire controller and no Rhine Ethe
 
 **Were there other processor cards?** Two are documented: the 750CXe at 600 MHz and the MPC7447 at 1 GHz. In February 2004 Genesi announced that the G4 card would change to the 7447A once that processor was available; whether such cards were delivered was not found. No source for a card with a 750FX or 750GX was found, although the system controller supports the 750FX.[^cards]
 
-**How much memory can I install?** The board has two DDR sockets. A maximum of 2 GB is reported in a forum thread that Wikipedia cites, together with the statement that both sockets can be used at once only on revision 2B5. Neither was verified here, and QEMU's model refuses more than 2 GiB. What AmigaOS can use of it is a separate question: see [Virtual Memory and the Pager](../03_exec/virtual_memory_pager.md).
+**How much memory can I install?** The board has two DDR sockets. A maximum of 2 GB is reported in a forum thread that Wikipedia cites, together with the statement that both sockets can be used at once only on revision 2B5. Neither was verified here, and QEMU's model refuses more than 2 GiB. What AmigaOS can use of it is a separate question: see [Virtual Memory and the Pager](../../03_exec/virtual_memory_pager.md).
 
 **Can I use USB 2.0?** Not with the board alone; the VT8231 has USB 1.1 controllers only. The Kickstart contains `ehci.usbhcd`, which serves a USB 2.0 card in a PCI slot.
 
@@ -548,22 +333,19 @@ QEMU's model has no gigabit controller, no FireWire controller and no Rhine Ethe
 
 **Why does the firmware show two devices named `host`?** Each of the two PCI buses has the system controller as its device 0.
 
-**Can I still buy AmigaOS for this board?** Since September 2025 the Final Edition for the Pegasos II has been sold as a download; see [Hardware Platforms](../00_overview/hardware_platforms.md#pegasos-ii).
+**Can I still buy AmigaOS for this board?** Since September 2025 the Final Edition for the Pegasos II has been sold as a download; see [Hardware Platforms](../../00_overview/hardware_platforms.md#pegasos-ii).
 
 ---
 
 ## What Is Not Known
 
-- Which interrupt registers the AmigaOS kernel uses, the 8259 pair alone or also those of the MV64361, and which interrupt numbers drivers get. Not documented; not tested here.
-- Which bus numbers AmigaOS gives the two PCI buses.
-- Whether AmigaOS reads the clock, the firmware variables and the power switch through the firmware's services or through the hardware.
 - The device numbers of cards in the PCI slots as seen on a real board. The numbers 5, 6 and 7 are derived from the schematic and the data sheet.
 - How the reset vector of the processor reaches the flash chip behind the south bridge, and the equations of the logic chip at the AGP slot, which would confirm why lines 16 and 24 are exchanged.
 - The largest memory configuration that the maker supported.
 - Whether a card with two processors, or with a 7447A, was ever delivered. The connector and the chip allow two processors.
-- Whether drivers for the gigabit port or for FireWire exist outside the packages of Hyperion.
-- Which nodes and properties of the device tree the kernel and `loader.of` read, which registers the loader receives, and whether the kernel calls the firmware after the hand-over. See [What the Kernel Needs from the Device Tree](#what-the-kernel-needs-from-the-device-tree) for the little that the stand-in loader shows.
 - The state in which the firmware leaves the MV64361: which windows, which interrupt masks. The values in QEMU's model are marked there as possibly specific to the board.
+
+Open questions about the kernel and the drivers are listed in [Programming the Pegasos II](../../14_driver_development/machine_pegasos2.md#what-is-not-known-about-the-software).
 
 ---
 
@@ -580,18 +362,17 @@ QEMU's model has no gigabit controller, no FireWire controller and no Rhine Ethe
 - Freescale, application note [AN2666](https://www.nxp.com/docs/en/application-note/AN2666.pdf), *Genesi Pegasos II Setup*, 2004
 - [amigaos.net: Pegasos II](https://amigaos.net/hardware/36/pegasos-ii)
 - OSNews, [Genesi Selects Motorola 7447A CPU for Upcoming Pegasos G4 line](https://www.osnews.com/?p=6162), 25 February 2004
-- SDK 54.25: `expansion/expansion.h`, `expansion/pci.h`, `interfaces/openfirmware.h`
+- SDK 54.25: `expansion/expansion.h`, `interfaces/openfirmware.h`
 
 ## See Also
 
-- [Boot by Machine](../02_boot/boot_by_machine.md): Open Firmware, `amigaboot.of` and the boot commands of this machine
-- [Hardware Platforms](../00_overview/hardware_platforms.md): history and the other AmigaOS 4 machines
-- [AmigaOne X5000](amigaone_x5000.md): the same kind of description for a board built around one chip
-- [PCI Drivers](../14_driver_development/pci_drivers.md): finding a device, ranges, interrupts, byte order
-- [Interrupts and Exceptions](../03_exec/interrupts_and_exceptions.md): interrupt servers under AmigaOS 4
-- [Final Edition and Update 1](../16_updates/final_edition_and_update1.md#the-pegasos-ii-disc): the files of the disc for this machine
+- [Programming the Pegasos II](../../14_driver_development/machine_pegasos2.md): drivers, finding a device, example, pitfalls
+- [Boot by Machine](../../02_boot/boot_by_machine.md): Open Firmware, `amigaboot.of` and the boot commands of this machine
+- [Hardware Platforms](../../00_overview/hardware_platforms.md): history and the other AmigaOS 4 machines
+- [AmigaOne X5000](../x5000/amigaone_x5000.md): the same kind of description for a board built around one chip
+- [Final Edition and Update 1](../../16_updates/final_edition_and_update1.md#the-pegasos-ii-disc): the files of the disc for this machine
 
-[^glance]: Maker, dates and processors: [Hardware Platforms](../00_overview/hardware_platforms.md#pegasos-ii) with its sources. Processor, bus clock and time base also from the firmware listings of two real boards (750CXe at 599,999,994 Hz, 74x7 at 999,999,990 Hz, bus 133,333,333 Hz). Ports, slots and memory type: [amigaos.net](https://amigaos.net/hardware/36/pegasos-ii) and the schematic. Two processors: the data sheet of the MV64361 and the signal pairs on sheets 1 and 7 of the schematic, whose file calls the board a "dual PowerPC mainboard". Memory maximum: [Wikipedia](https://en.wikipedia.org/wiki/Genesi_Pegasos), which cites a forum thread. Codec and FireWire chip: sheets 14 and 30 of the schematic. One core under AmigaOS and machine type 5: `GCIT_NumberOfCPUs` and the kernel's log on the emulated board with exec 54.30; `expansion/expansion.h`. AmigaOS versions: [Release Matrix](../16_updates/release_matrix.md).
+[^glance]: Maker, dates and processors: [Hardware Platforms](../../00_overview/hardware_platforms.md#pegasos-ii) with its sources. Processor, bus clock and time base also from the firmware listings of two real boards (750CXe at 599,999,994 Hz, 74x7 at 999,999,990 Hz, bus 133,333,333 Hz). Ports, slots and memory type: [amigaos.net](https://amigaos.net/hardware/36/pegasos-ii) and the schematic. Two processors: the data sheet of the MV64361 and the signal pairs on sheets 1 and 7 of the schematic, whose file calls the board a "dual PowerPC mainboard". Memory maximum: [Wikipedia](https://en.wikipedia.org/wiki/Genesi_Pegasos), which cites a forum thread. Codec and FireWire chip: sheets 14 and 30 of the schematic. One core under AmigaOS and machine type 5: `GCIT_NumberOfCPUs` and the kernel's log on the emulated board with exec 54.30; `expansion/expansion.h`. AmigaOS versions: [Release Matrix](../../16_updates/release_matrix.md).
 [^schem]: bplan, *Pegasos II* schematic 2B5, sheet 1 ("Top Level Pegasos"). The diagram is our summary of sheets 1, 2, 5, 6 and 13.
 [^ds]: Marvell, data sheet MV-S100614-00 revision B, feature list on its first pages. The serial controllers share the multi-purpose pins: section on the MPSC in the same document.
 [^mvboard]: Schematic 2B5, sheet 2 ("Marvell System Controller"): pin names and the nets on them. Sheet 1 connects the sheet "Giga" with the 88E1111 (sheet 5) to port 1 and the sheet "GigaOption" with a bare connector (sheet 6) to port 0. Linux agrees: `pegasos_eth.c` sets up port 1 with transceiver address 7. That no serial controller has pins is our conclusion from the pin list; the data sheet says that the serial controllers are multiplexed on the multi-purpose pins.
@@ -603,11 +384,8 @@ QEMU's model has no gigabit controller, no FireWire controller and no Rhine Ethe
 [^agp]: Schematic 2B5, sheet 1: the ports for side-band addressing, strobes, status and pipelining of the sheet "AGP" carry the mark for "not connected". Sheet 2 shows the 66 MHz enable pin of PCI_0 tied high and that of PCI_1 tied to ground, and the parts "AGPMUX" (a multiplexer between the controller's lines 16 and 24 and the slot's lines 16 and 24) and "AGPPATCH" (a programmable logic chip with the bus control signals as inputs and the multiplexer's select as an output). Select of an AGP card from line 16: stated in an Intel design guide for AGP boards, of which only an excerpt was read; the AGP specification itself was not opened; the explanation of the exchange is our conclusion. Line 24 for device 8: table 48 of the Marvell data sheet. Clock: property `clock-frequency` of `/pci@C0000000` in the firmware listing.
 [^irq]: Wires: schematic 2B5, sheets 1, 2 and 13 (nets INTR, INTR_IN, INTR_OUT, PINTA to PINTD; pins INT1# on PINTA and INT0# on PINTB; the note "Southbridge is INT Controller"). Interrupt acknowledge register: Marvell data sheet, table 410. The 64 causes: `hw/pci-host/mv64361.c` in QEMU, after the data sheet. Address: property `8259-interrupt-acknowledge` of `/pci@80000000` in the firmware listing. Linux: `chrp/setup.c` takes the 8259 as the only controller on a Pegasos and reads that property; `pegasos_eth.c` gives the port interrupt 9. Routing on the emulated board: `hw/ppc/pegasos.c` and the log of BBoot.
 [^map]: Windows and interrupt acknowledge address: `PegasosII_OFW-Tree.txt`. Registers at 0xF1000000 and the static memory at 0xF2000000: `pegasos_eth.c` in Linux, whose function `Enable_SRAM` switches the memory on; Linux maps 16 KiB of the registers, QEMU models 64 KiB. Configuration and interrupt acknowledge registers: Marvell data sheet, tables 408 to 410, and `hw/ppc/pegasos.c` in QEMU; little-endian registers: section 9.16 of the data sheet. The two ports at 0x4D0: `brd_pegasos2.c` of BBoot and the VT8231 data sheet, function 0. ROM: `hw/ppc/pegasos.c`. The two devices at port 0x1000: the `assigned-addresses` of `ide@C,1` and `display@8` in the listing.
-[^drivers]: File names and versions: the Final Edition disc for the Pegasos II and its `install.py`, see [Final Edition and Update 1](../16_updates/final_edition_and_update1.md#the-pegasos-ii-disc), and [Drivers and Network History](../16_updates/drivers_network_history.md). Loaded modules and their messages: boot log of exec 54.30 on the emulated board. Time base: firmware listing and `timer.device` on the emulated board. Floppy: [Classic and Native](../00_overview/classic_and_native.md). `gameport.device`: [AmigaInput](../09_devices/amigainput.md). The shared audio device number: firmware listing, which prints "VT82C686A/B" for function 12.5.
-[^tree]: Serial log of the same run: BBoot 0.8 prints each node with `Added assigned-addresses`, for two nodes `Added assigned-addresses, set interrupt 0109`, and the ranges of the two bridges (`/pci@80000000: io fe000000/10000 mem 80000000/40000000`, `/pci@c0000000: io f8000000/10000 mem c0000000/20000000`). The conclusions in the right column are ours. Functions of the resource: SDK 54.25, `interfaces/openfirmware.h`.
-[^emul]: Boot log of the debug kernel 54.30 on QEMU's `pegasos2` machine, started with BBoot 0.8; the test systems are described in [References](../15_references/README.md#the-test-systems).
-[^comp]: First Pegasos: [QEMU documentation](https://www.qemu.org/docs/master/system/ppc/amigang.html) and `hw/ppc/pegasos.c` for the chips, [Wikipedia](https://en.wikipedia.org/wiki/Genesi_Pegasos) for processor, memory and network; machine types in `expansion/expansion.h`. AmigaOne XE: [Hardware Platforms](../00_overview/hardware_platforms.md#amigaone-se-xe-and-micro-a1). X5000: [AmigaOne X5000](amigaone_x5000.md).
-[^compos]: Linux: `pegasos_eth.c`, `chrp/setup.c`; Freescale AN2666, section 3, of July 2004. MorphOS and Genesi: [Hardware Platforms](../00_overview/hardware_platforms.md#pegasos-ii).
+[^drivers]: File names and versions: the Final Edition disc for the Pegasos II and its `install.py`, see [Final Edition and Update 1](../../16_updates/final_edition_and_update1.md#the-pegasos-ii-disc), and [Drivers and Network History](../../16_updates/drivers_network_history.md). Loaded modules and their messages: boot log of exec 54.30 on the emulated board. Time base: firmware listing and `timer.device` on the emulated board. Floppy: [Classic and Native](../../00_overview/classic_and_native.md). `gameport.device`: [AmigaInput](../../09_devices/amigainput.md). The shared audio device number: firmware listing, which prints "VT82C686A/B" for function 12.5.
+[^comp]: First Pegasos: [QEMU documentation](https://www.qemu.org/docs/master/system/ppc/amigang.html) and `hw/ppc/pegasos.c` for the chips, [Wikipedia](https://en.wikipedia.org/wiki/Genesi_Pegasos) for processor, memory and network; machine types in `expansion/expansion.h`. AmigaOne XE: [Hardware Platforms](../../00_overview/hardware_platforms.md#amigaone-se-xe-and-micro-a1). X5000: [AmigaOne X5000](../x5000/amigaone_x5000.md).
+[^compos]: Linux: `pegasos_eth.c`, `chrp/setup.c`; Freescale AN2666, section 3, of July 2004. MorphOS and Genesi: [Hardware Platforms](../../00_overview/hardware_platforms.md#pegasos-ii).
 [^analog]: Firmware and its x86 emulator: [qmiga page](https://codeberg.org/qmiga/pages/wiki/SubprojectPegasos2) and the boot text in `PegasosII_OFW-Tree.txt`, which reports the cycles used for the graphics ROM. Configuration registers: `hw/ppc/pegasos.c`. Interface to the tree under AmigaOS: `interfaces/openfirmware.h`.
 [^cards]: The two cards: [amigaos.net](https://amigaos.net/hardware/36/pegasos-ii), the page of the schematic at powerdeveloper.org and the firmware listings (750CXE; 74x7 with processor version 0x80020101, the number of the 7447 and 7457, not of the 7447A). Announcement: OSNews of 25 February 2004, see References. 750FX: list of supported processors on the first page of the Marvell data sheet.
-[^sockets]: Installer: `install.py` of the Final Edition disc. Position of the sockets: Freescale AN2666, section 3 and figure 3, for the Genesi system in its case; another case or bracket may differ.

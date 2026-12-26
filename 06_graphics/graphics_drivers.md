@@ -299,7 +299,7 @@ When the graphics driver fails, nothing is visible. The kernel's debug output on
 
 On 3.x a graphics card was an add-on: the monitor file in `DEVS:Monitors` loaded Picasso96 or CyberGraphX, and these patched graphics.library. On AmigaOS 4 the RTG core is a part of graphics.library, and the drivers are Kickstart modules. So `DEVS:Monitors` does not load the driver any more; the kicklayout does.
 
-A 68k Picasso96 driver is not excluded. The Classic edition loads 12 card and 8 chip drivers in the 68k HUNK format as Kickstart modules, among them `PicassoIV.card` and `CirrusGD5446.chip`, and runs their start-up code in the emulation. graphics.library tests with `IsNative()` whether a function in `BoardInfo` is PowerPC code, and calls it through `EmulateTags()` if not.[^classic] These drivers are for Zorro boards, so they are of no use on a machine without Zorro slots; see [Classic with PowerPC](../01_hardware/classic_powerpc.md).
+A 68k Picasso96 driver is not excluded. The Classic edition loads 12 card and 8 chip drivers in the 68k HUNK format as Kickstart modules, among them `PicassoIV.card` and `CirrusGD5446.chip`, and runs their start-up code in the emulation. graphics.library tests with `IsNative()` whether a function in `BoardInfo` is PowerPC code, and calls it through `EmulateTags()` if not.[^classic] These drivers are for Zorro boards, so they are of no use on a machine without Zorro slots; see [Programming a Classic Amiga](../14_driver_development/machine_classic.md#old-drivers-run-in-emulation).
 
 ---
 

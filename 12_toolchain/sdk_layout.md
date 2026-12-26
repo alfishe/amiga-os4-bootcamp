@@ -65,7 +65,7 @@ The same tree as a picture, with two things that the table cannot show at a glan
 
 *Green names exist only because the image added them, orange ones only in Hyperion's archive. The search numbers explain why a header in `local/common/include` loses against one of the same name in `include_h`: [Which File Wins](#which-file-wins).*[^tree]
 
-Which of the native compilers should you take? The manual contradicts itself: chapter 4 calls both 8.4.0 and 11.5.0 experimental, and two paragraphs later recommends 8.4.0 as the default because it is well tested. It says of 11.5.0 that it generates faster code. GCC 6.4.0 is included for the SPE unit of the A1222; see [PowerPC for AmigaOS 4](../01_hardware/powerpc_for_os4.md#floating-point).
+Which of the native compilers should you take? The manual contradicts itself: chapter 4 calls both 8.4.0 and 11.5.0 experimental, and two paragraphs later recommends 8.4.0 as the default because it is well tested. It says of 11.5.0 that it generates faster code. GCC 6.4.0 is included for the SPE unit of the A1222; see [PowerPC for AmigaOS 4](../17_powerpc/powerpc_for_os4.md#floating-point).
 
 ### Native Commands
 

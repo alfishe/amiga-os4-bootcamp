@@ -2,10 +2,11 @@
 
 # PowerPC
 
-The processor from the point of view of somebody who writes or reads code for AmigaOS 4: instructions, memory order, caches, address translation, exceptions, number formats, cores and speed. The short introduction is [PowerPC for AmigaOS 4](../01_hardware/powerpc_for_os4.md); calling conventions are in [PowerPC ABI](../04_executables/ppc_abi.md). Most of what these pages report was seen on emulated machines; where the emulator behaves differently from a real core is gathered in one table in [What AmigaOS 4 Expects of the Hardware](../01_hardware/what_the_system_needs.md).
+The processor from the point of view of somebody who writes or reads code for AmigaOS 4: instructions, memory order, caches, address translation, exceptions, number formats, cores and speed. The short introduction is [PowerPC for AmigaOS 4](powerpc_for_os4.md); calling conventions are in [PowerPC ABI](../04_executables/ppc_abi.md). Most of what these pages report was seen on emulated machines; where the emulator behaves differently from a real core is gathered in one table in [What AmigaOS 4 Expects of the Hardware](../02_boot/what_the_system_needs.md).
 
 | File | Topic |
 |---|---|
+| [powerpc_for_os4.md](powerpc_for_os4.md) | What a C program sees of the processor: safe compiler options, CPU families, `GetCPUInfo()`, FPU and SPE, AltiVec, why 64-bit registers are not safe, cache lines, alignment |
 | [exceptions_and_privilege.md](exceptions_and_privilege.md) | What an exception is, reading a privileged register, trap types in a crash report, user and supervisor mode, the MSR, vectors and IVORs of the seven kernels, the path of an exception through the HAL, critical, debug and machine check levels, instructions that the kernel emulates, every case that ends without a report, the address space at each step of a stub, how `SuperState()` works |
 | [memory_model_and_atomics.md](memory_model_and_atomics.md) | Which tool when: atomic operation, lock or barrier; lost updates, weak ordering, `sync`, `lwsync`, `eieio` and `isync`, reservations with `lwarx`/`stwcx.`, which barriers the kernels use in locks and device access, byte order, an atomic counter that was run, comparison with Linux and C11 |
 | [caches_and_dma.md](caches_and_dma.md) | Which call for generated code and which for DMA, line sizes, cache instructions, `CacheClearE()` flag by flag on seven kernels and a defect in three of them, coherency of DMA per machine, `StartDMA()` and `EndDMA()` from inside |

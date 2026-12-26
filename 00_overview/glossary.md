@@ -18,7 +18,7 @@ This glossary explains the terms and abbreviations that the articles of this kno
 | **A1222, A1222 Plus** | Small board with a P1022 processor. Its cores have no classic floating-point unit | [Hardware Platforms](hardware_platforms.md) |
 | **AGA** | Advanced Graphics Architecture: the custom chip set of the Amiga 1200 and 4000. On OS 4 only a Classic Amiga has it | [Classic and Native](classic_and_native.md) |
 | **AHI** | The sound system: `ahi.device`, a mode database and one driver library per card type. `audio.device` is a client of it | [Sound](../09_devices/ahi_audio.md) |
-| **AltiVec** | Vector unit of the G4 and, in a compatible form, of the PA6T. The X5000 has none | [PowerPC](../01_hardware/powerpc_for_os4.md) |
+| **AltiVec** | Vector unit of the G4 and, in a compatible form, of the PA6T. The X5000 has none | [PowerPC](../17_powerpc/powerpc_for_os4.md) |
 | **amigaboot** | Boot program of AmigaOS on the X5000 and A1222, `amigaboot.of` on the Pegasos II and X1000. It knows partitions and Amiga file systems and reads the Kickstart files. The first AmigaOnes and the Sam boards use the Second-Level Booter (SLB) in the boot blocks of the disk instead | [Firmware and amigaboot](../02_boot/firmware_and_amigaboot.md), [Boot by Machine](../02_boot/boot_by_machine.md) |
 | **AmigaInput** | Library with drivers for joysticks and gamepads; the interface for game controllers on machines without a game port | [Driver Models](../14_driver_development/driver_models.md) |
 | **Amiga keys** | The two keys beside the space bar, Left Amiga and Right Amiga. Right Amiga with a letter is a menu shortcut | [Menus, Requesters, Icons](../08_gui/menus_requesters_icons.md#menus) |
@@ -28,13 +28,13 @@ This glossary explains the terms and abbreviations that the articles of this kno
 | **Assign** | System-wide name with a colon that stands for one or several directories, such as `LIBS:` or `T:`. A table of the standard ones is in the linked section | [For POSIX Programmers](os4_for_posix_programmers.md#paths-volumes-and-assigns) |
 | **ATAPI** | Protocol that carries SCSI commands to optical drives over an ATA connection | [CD and Optical Drives](../09_devices/cd_and_optical.md) |
 | **Autodoc** | The reference text of a function, one entry per function, written as `exec.doc/AllocVecTagList`. The files are in `Documentation/AutoDocs` of the SDK | [SDK Layout](../12_toolchain/sdk_layout.md#documentation) |
-| **BAR** | Base Address Register: where a PCI card listens on the bus | [PCI Express](../01_hardware/pcie.md) |
-| **Big-endian** | Most significant byte first. The CPU, structures and most Amiga files; PCI devices are little-endian | [PCI Express](../01_hardware/pcie.md#byte-order-at-each-border) |
+| **BAR** | Base Address Register: where a PCI card listens on the bus | [PCI Express](../01_hardware/x5000/pcie.md) |
+| **Big-endian** | Most significant byte first. The CPU, structures and most Amiga files; PCI devices are little-endian | [PCI Express](../01_hardware/x5000/pcie.md#byte-order-at-each-border) |
 | **BoardInfo** | Structure through which the graphics core, card driver and chip driver talk to each other | [Graphics Drivers](../06_graphics/graphics_drivers.md#boardinfo-the-real-interface) |
 | **BOOPSI** | Object system of Intuition: classes, objects, methods. The base of ReAction and DataTypes | [BOOPSI on PowerPC](../08_gui/boopsi_on_ppc.md) |
 | **Boot node** | Entry for a partition that can start the system, sorted by boot priority | [DOS Boot](../02_boot/dos_boot.md) |
 | **BPTR** | Pointer from the time of BCPL: an address divided by 4. Locks and file handles are passed this way; treat it as an opaque value | [DOS Overview](../05_dos/dos_overview.md) |
-| **Bus address** | The address that a card puts on the PCI bus, as opposed to the address the CPU uses for the same memory | [PCI Express](../01_hardware/pcie.md#the-three-address-spaces) |
+| **Bus address** | The address that a card puts on the PCI bus, as opposed to the address the CPU uses for the same memory | [PCI Express](../01_hardware/x5000/pcie.md#the-three-address-spaces) |
 | **Card driver, chip driver** | The two halves of a graphics driver: one finds the card on the bus, one knows the chip family | [Graphics Drivers](../06_graphics/graphics_drivers.md#the-parts) |
 | **Catalog** | File with the texts of a program in one language, `Catalogs/<language>/<name>.catalog` | [Locale](../11_libraries/locale_and_charsets.md#catalogs); making one: [Making Catalogs](../11_libraries/making_catalogs.md) |
 | **Chunky** | One value per pixel, side by side in memory. The opposite of *planar* | [Graphics Evolution](../06_graphics/graphics_evolution.md) |
@@ -54,7 +54,7 @@ This glossary explains the terms and abbreviations that the articles of this kno
 | **DBO** | Data buffer object: constants for a shader in Warp3D Nova | [Nova Shaders](../07_3d/nova_shaders_and_resources.md) |
 | **DDC, EDID** | Two lines in the video cable, and the description that a monitor sends over them | [Displays and Modes](../06_graphics/displays_and_modes.md#the-monitor-ddc) |
 | **Death message** | Message that DOS sends when a process has ended, with its return code | [Processes](../05_dos/processes.md) |
-| **Decrementer** | CPU register that counts down and raises an exception at zero. Source of task switches and timer requests | [Interrupts and Timers](../01_hardware/interrupts_and_timers.md) |
+| **Decrementer** | CPU register that counts down and raises an exception at zero. Source of task switches and timer requests | [Interrupts and Timers](../01_hardware/x5000/interrupts_and_timers.md) |
 | **Device** | Two things: an exec module that takes IORequests, such as `timer.device`; or a DOS name with a colon that a handler serves, such as `DH0:` or `CON:` | [Device Model](../09_devices/device_model.md), [Handlers](../05_dos/handlers_and_filesystems.md) |
 | **Directory context** | Object that holds the state of a directory scan with `ExamineDir()` | [Examining Objects](../05_dos/examining_objects.md) |
 | **diskcache.library** | Block cache between file system and device | [Block Storage](../09_devices/block_storage.md) |
@@ -63,8 +63,8 @@ This glossary explains the terms and abbreviations that the articles of this kno
 | **DosType** | 32-bit number that names a file system, such as 0x53465302 for `SFS\2` | [File System Catalog](../05_dos/filesystem_catalog.md) |
 | **Drawer** | The Workbench word for a directory | [For POSIX Programmers](os4_for_posix_programmers.md#first-steps-on-a-running-system) |
 | **DSI** | Data Storage Interrupt: the exception after an access to an address that is not mapped or not allowed | [Crash Logs](../13_diagnostics/crash_logs.md) |
-| **e5500** | Processor core of the X5000, 64-bit by design, used in 32-bit mode | [PowerPC](../01_hardware/powerpc_for_os4.md) |
-| **EA** | Effective address: the address that a program uses, before translation by the MMU | [PCI Express](../01_hardware/pcie.md#the-three-address-spaces) |
+| **e5500** | Processor core of the X5000, 64-bit by design, used in 32-bit mode | [PowerPC](../17_powerpc/powerpc_for_os4.md) |
+| **EA** | Effective address: the address that a program uses, before translation by the MMU | [PCI Express](../01_hardware/x5000/pcie.md#the-three-address-spaces) |
 | **E-clock** | Clock behind `ReadEClock()`. About 0.7 MHz on a 68k Amiga. On OS 4 the time base: 25 MHz on the X5000, 33.3 MHz on the Pegasos II, 1150 MHz on the Sam460ex, all emulated[^clock] | [timer.device](../09_devices/timer_device.md) |
 | **EmuTrap** | The stub through which emulated 68k code enters a native function | [Petunia](../04_executables/petunia_68k.md#from-68k-to-native-the-emutrap) |
 | **Endpoint** | Address inside a USB device that data goes to | [USB Stack](../09_devices/usb_stack.md) |
@@ -124,22 +124,22 @@ This glossary explains the terms and abbreviations that the articles of this kno
 | **MiniGL** | OpenGL 1.x subset on top of Warp3D | [MiniGL](../07_3d/minigl.md) |
 | **MMU** | Memory Management Unit: the part of the processor that translates the addresses of programs into addresses of the hardware | [MMU](../17_powerpc/mmu.md) |
 | **Mounter** | `mounter.library`: reads partition tables and creates the DOS devices | [Disks and Partitions](../09_devices/disks_and_partitions.md) |
-| **MPIC** | Interrupt controller in the P5020 | [Interrupts and Timers](../01_hardware/interrupts_and_timers.md) |
+| **MPIC** | Interrupt controller in the P5020 | [Interrupts and Timers](../01_hardware/x5000/interrupts_and_timers.md) |
 | **Mutex** | Lock for one owner at a time, recursive by default, without shared access | [Synchronization](../03_exec/synchronization.md#mutex) |
 | **newlib** | The C library of the system, `newlib.library`, and the default of the SDK compiler. Alternatives: clib2, clib4 | [ELF Executables](../04_executables/elf_executables.md) |
 | **Nova** | Short for Warp3D Nova: 3D interface with shaders. Not an extension of Warp3D | [3D Overview](../07_3d/3d_overview.md) |
 | **NSD** | New Style Device: standard by which a device reports its type and commands | [Device Model](../09_devices/device_model.md) |
 | **Opaqueness** | Transparency value of a whole window, 0 to 255 | [Compositing](../06_graphics/compositing.md#controls) |
-| **P5020** | System-on-chip of the X5000/20: two e5500 cores and controllers | [AmigaOne X5000](../01_hardware/amigaone_x5000.md) |
+| **P5020** | System-on-chip of the X5000/20: two e5500 cores and controllers | [AmigaOne X5000](../01_hardware/x5000/amigaone_x5000.md) |
 | **PA6T** | Processor of the AmigaOne X1000 | [Hardware Platforms](hardware_platforms.md) |
 | **Packet** | Message to a file system or handler, with type, arguments and two results | [Handlers and File Systems](../05_dos/handlers_and_filesystems.md#way-1-packets) |
 | **Pager** | Code that supplies the content of a page that is not in memory | [Virtual Memory](../03_exec/virtual_memory_pager.md) |
-| **PAMU** | IOMMU of the P5020, which can limit the memory that a bus master reaches | [PCI Express](../01_hardware/pcie.md#direct-memory-access) |
+| **PAMU** | IOMMU of the P5020, which can limit the memory that a bus master reaches | [PCI Express](../01_hardware/x5000/pcie.md#direct-memory-access) |
 | **Pattern** | Wildcard expression of DOS: `#?` matches anything, `?` one character. The command expands it, not the shell | [Examining Objects](../05_dos/examining_objects.md#patterns-over-several-levels-matchfirst) |
 | **Pen** | Number of a color, as opposed to the color itself | [Bitmaps and RastPorts](../06_graphics/bitmaps_and_rastports.md#pens-and-colors) |
 | **Petunia** | The translating 68k emulator; a second one interprets | [Petunia](../04_executables/petunia_68k.md#two-emulators) |
-| **PEX1, PEX2** | The two PCI Express controllers of the X5000 in use | [PCI Express](../01_hardware/pcie.md) |
-| **Physical address** | The address after translation by the MMU, as the memory chips see it | [PCI Express](../01_hardware/pcie.md#the-three-address-spaces) |
+| **PEX1, PEX2** | The two PCI Express controllers of the X5000 in use | [PCI Express](../01_hardware/x5000/pcie.md) |
+| **Physical address** | The address after translation by the MMU, as the memory chips see it | [PCI Express](../01_hardware/x5000/pcie.md#the-three-address-spaces) |
 | **Picasso96, P96** | Graphics system for cards on 3.x, and the origin of the OS 4 driver model. Its API is deprecated for new code | [Graphics Evolution](../06_graphics/graphics_evolution.md) |
 | **PID** | Process identifier; unlike a pointer, it is safe to ask about after the process has ended | [Processes](../05_dos/processes.md) |
 | **Planar** | One bit per pixel in each of several bitplanes | [Graphics Evolution](../06_graphics/graphics_evolution.md) |
@@ -176,7 +176,7 @@ This glossary explains the terms and abbreviations that the articles of this kno
 | **SoC** | System-on-chip: processor cores and device controllers in one chip, such as the P5020, the 440EP and the 460EX | [Hardware Platforms](hardware_platforms.md) |
 | **Soft interrupt** | Function that runs after the interrupt servers and before tasks, started with `Cause()` | [Interrupts and Exceptions](../03_exec/interrupts_and_exceptions.md#soft-interrupts) |
 | **Soft link** | Directory entry with a path as its content | [Examining Objects](../05_dos/examining_objects.md#links) |
-| **SPE** | Signal Processing Engine: unit of the e500v2 that calculates floating point in general registers | [PowerPC](../01_hardware/powerpc_for_os4.md) |
+| **SPE** | Signal Processing Engine: unit of the e500v2 that calculates floating point in general registers | [PowerPC](../17_powerpc/powerpc_for_os4.md) |
 | **SPIR-V** | Binary intermediate format for shaders, the input of Nova | [Nova Shaders](../07_3d/nova_shaders_and_resources.md) |
 | **Stub** | Function that exists but does not do its work, or a short piece of code that leads elsewhere | [API Coverage](../15_references/os3_api_coverage.md#declared-but-not-implemented) |
 | **Surface** | Bitmap into which a window is drawn before the compositor shows it | [Compositing](../06_graphics/compositing.md) |
@@ -188,7 +188,7 @@ This glossary explains the terms and abbreviations that the articles of this kno
 | **Tag list** | Array of `struct TagItem`, pairs of a name and a value, that ends with `TAG_DONE` | [utility.library](../11_libraries/utility_library.md) |
 | **Task** | Unit of scheduling with a stack and signals, without DOS context | [Tasks and Scheduling](../03_exec/tasks_and_scheduling.md#task-or-process) |
 | **Tick** | A word with three units. In DOS it is 1/50 s: the unit of `Delay()` and of the field `ds_Tick` in a file date (`TICKS_PER_SECOND` in `dos/dos.h`). In the input path it is the timer event that input.device sends about every 100 ms. In the articles on the scheduler it is the end of a time slice, every 50 ms on the X5000; counts of the time base are called ticks there too | [File Dates](../05_dos/examining_objects.md#file-dates), [The Tick](../08_gui/input_path.md#the-tick), [The Quantum Is 50 ms](../03_exec/tasks_and_scheduling.md#the-quantum-is-50-ms) |
-| **Time base** | 64-bit counter of the CPU. Its frequency depends on the machine, see *E-clock* | [Interrupts and Timers](../01_hardware/interrupts_and_timers.md) |
+| **Time base** | 64-bit counter of the CPU. Its frequency depends on the machine, see *E-clock* | [Interrupts and Timers](../01_hardware/x5000/interrupts_and_timers.md) |
 | **TLB** | Translation Lookaside Buffer: the cache of address translations in the CPU | [Virtual Memory](../03_exec/virtual_memory_pager.md) |
 | **Tool type** | A line of text stored in an icon, usually `KEYWORD=value`, that the program reads as an option when it is started from Workbench | [Started from Workbench](../08_gui/workbench_startup.md) |
 | **U-Boot** | Firmware of the X5000 and other boards | [Firmware and amigaboot](../02_boot/firmware_and_amigaboot.md) |
@@ -197,15 +197,15 @@ This glossary explains the terms and abbreviations that the articles of this kno
 | **`VARARGS68K`** | Function attribute that places variable arguments side by side in memory, as tag lists need it | [PowerPC ABI](../04_executables/ppc_abi.md) |
 | **VBO** | Vertex buffer object: vertices in memory of the graphics card | [Nova Shaders](../07_3d/nova_shaders_and_resources.md) |
 | **Vector port** | Table of functions of a file system that DOS calls directly in the process of the caller; since dos 53.95 | [Handlers and File Systems](../05_dos/handlers_and_filesystems.md#way-2-vector-ports) |
-| **Virtual IRQ** | Interrupt number as `AddIntServer()` takes it, as opposed to the source number of the controller | [Interrupts and Timers](../01_hardware/interrupts_and_timers.md) |
+| **Virtual IRQ** | Interrupt number as `AddIntServer()` takes it, as opposed to the source number of the controller | [Interrupts and Timers](../01_hardware/x5000/interrupts_and_timers.md) |
 | **Volume** | The name of a medium, such as `Workbench:`, as opposed to the device that holds it, `DH0:` | [For POSIX Programmers](os4_for_posix_programmers.md#paths-volumes-and-assigns) |
 | **VRAM** | Video memory on the graphics card | [Framebuffers and VRAM](../06_graphics/framebuffers_and_vram.md) |
 | **Warp3D** | The older 3D interface, for chips with fixed functions | [Warp3D](../07_3d/warp3d.md) |
 | **WBStartup** | Two things: the message with which Workbench starts a program, and a drawer of the system disk for programs to start at boot | [Started from Workbench](../08_gui/workbench_startup.md), [From Startup to Workbench](../02_boot/startup_to_workbench.md) |
 | **Workbench** | The desktop of AmigaOS | [From Startup to Workbench](../02_boot/startup_to_workbench.md) |
 | **X1000, X5000** | AmigaOne boards with PA6T and P5020 or P5040 | [Hardware Platforms](hardware_platforms.md) |
-| **Xena, Xorro** | XMOS microcontroller on the X1000 and X5000, and the slot that belongs to it | [AmigaOne X5000](../01_hardware/amigaone_x5000.md) |
-| **Zorro** | The expansion bus of the Amiga 2000, 3000 and 4000. Under OS 4 only on Classic Amigas | [Classic Hardware Access](../01_hardware/classic_hardware_access.md) |
+| **Xena, Xorro** | XMOS microcontroller on the X1000 and X5000, and the slot that belongs to it | [AmigaOne X5000](../01_hardware/x5000/amigaone_x5000.md) |
+| **Zorro** | The expansion bus of the Amiga 2000, 3000 and 4000. Under OS 4 only on Classic Amigas | [Programming a Classic Amiga](../14_driver_development/machine_classic.md) |
 
 ## False Friends
 

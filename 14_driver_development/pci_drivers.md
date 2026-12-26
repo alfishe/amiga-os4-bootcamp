@@ -14,7 +14,7 @@ The system has already done the first part of the work. The bus is configured, t
 
 The errors come later: a value that arrives byte-reversed, because PCI is little-endian and the PowerPC big-endian; an interrupt line shared with a sound card; a DMA buffer whose pointer means nothing to the card; and a card that keeps writing into memory after the program has ended. The guide goes through these points one by one.
 
-Its example is one small program for a Realtek RTL8139, a network chip. The program sends an Ethernet frame in the chip's internal loopback mode, so no network is involved. The result can then be put into the shell of the right class: a [device](exec_device_skeleton.md) or one of the other [driver models](driver_models.md). How the addresses come about is explained in [PCI Express on the X5000](../01_hardware/pcie.md).
+Its example is one small program for a Realtek RTL8139, a network chip. The program sends an Ethernet frame in the chip's internal loopback mode, so no network is involved. The result can then be put into the shell of the right class: a [device](exec_device_skeleton.md) or one of the other [driver models](driver_models.md). How the addresses come about is explained in [PCI Express on the X5000](../01_hardware/x5000/pcie.md).
 
 Before step 5 you should have read [Writing an Interrupt Server](../03_exec/interrupts_and_exceptions.md#writing-an-interrupt-server): it has the rules for code that runs in an interrupt, which this guide only applies. Everything here was tried on an X5000; what is known for the other machines is in [Drivers Across Machines](drivers_across_machines.md).
 
@@ -153,7 +153,7 @@ PCI interrupts are levels. If the card asserts its line and no server clears the
 3. `AddIntServer(dev->MapInterrupt(), irq)`. The first server on a line enables it in the interrupt controller; check the result.
 4. Unmask the sources in the chip.
 
-The server has three duties: decide whether its card interrupted, remove the reason, and hand over the work. What it may call (nothing that waits), that it must not use floating point, and how a task shares data with it, is in [Writing an Interrupt Server](../03_exec/interrupts_and_exceptions.md#writing-an-interrupt-server); the controller and the numbers behind `MapInterrupt()` are in [Interrupts and Timers](../01_hardware/interrupts_and_timers.md#rules-for-a-server).
+The server has three duties: decide whether its card interrupted, remove the reason, and hand over the work. What it may call (nothing that waits), that it must not use floating point, and how a task shares data with it, is in [Writing an Interrupt Server](../03_exec/interrupts_and_exceptions.md#writing-an-interrupt-server); the controller and the numbers behind `MapInterrupt()` are in [Interrupts and Timing on the X5000](x5000_interrupts_and_timing.md#rules-for-a-server).
 
 ```c fragment
 static uint32 card_irq(struct ExceptionContext *ctx, struct ExecBase *sysBase, APTR data)
@@ -652,7 +652,7 @@ Memory decoding is off. Read `PCI_COMMAND`: we once found 0x0005 there, bus mast
 
 ### Data Storage Exception at an Address From 0xE0000000 Up
 
-The code uses a raw BAR value as a pointer or, with exec 53.89, `Physical`. The background section of `expansion.doc` recommends exactly that, and it is wrong on this machine; see [PCI Express on the X5000](../01_hardware/pcie.md#1-using-physical-as-a-pointer). Use `BaseAddress`.
+The code uses a raw BAR value as a pointer or, with exec 53.89, `Physical`. The background section of `expansion.doc` recommends exactly that, and it is wrong on this machine; see [PCI Access on the X5000](x5000_pci_access.md#1-using-physical-as-a-pointer). Use `BaseAddress`.
 
 ### The Machine Hangs as Soon as Interrupts Are Enabled
 
@@ -738,7 +738,7 @@ There is no DMA mask: nothing asks whether the card can address the memory, and 
 
 A card that addresses less, for example 24 or 30 bits, gets no help. Its driver checks every address from `GetDMAList()` against the limit of the card. If a piece lies too high, it copies the data through a buffer of its own that passed the check, or fails the request. We know of no documented way to ask for low memory.
 
-Can memory lie where the list cannot name it? An X1000 with 4 GB has half of it above 4 GiB, and AmigaOS uses 2 GB there. The X5000 kernel uses RAM beyond 2 GiB only with the boot option `moremem` ([Address Map](../01_hardware/address_map.md#physical-addresses)). What `GetDMAList()` returns for a buffer in such memory is not documented and was not tested here.[^compare]
+Can memory lie where the list cannot name it? An X1000 with 4 GB has half of it above 4 GiB, and AmigaOS uses 2 GB there. The X5000 kernel uses RAM beyond 2 GiB only with the boot option `moremem` ([Address Map](../01_hardware/x5000/address_map.md#physical-addresses)). What `GetDMAList()` returns for a buffer in such memory is not documented and was not tested here.[^compare]
 
 ---
 
@@ -758,9 +758,11 @@ Can memory lie where the list cannot name it? An X1000 with 4 GB has half of it 
 
 ## See Also
 
-- [PCI Express on the X5000](../01_hardware/pcie.md): address spaces, interrupts, byte order
+- [PCI Express on the X5000](../01_hardware/x5000/pcie.md): address spaces, interrupts, byte order
+- [PCI Access on the X5000](x5000_pci_access.md): which address for which purpose, byte order in code, a program that lists the bus
 - [Interrupts and Exceptions](../03_exec/interrupts_and_exceptions.md): what a server may call and touch, soft interrupts
-- [Interrupts and Timers of the X5000](../01_hardware/interrupts_and_timers.md): the controller, the three numbers of one interrupt
+- [Interrupts and Timers of the X5000](../01_hardware/x5000/interrupts_and_timers.md): the controller, the three numbers of one interrupt
+- [Interrupts and Timing on the X5000](x5000_interrupts_and_timing.md): the way to the server, time sources
 - [Caches and DMA](../17_powerpc/caches_and_dma.md): what `StartDMA()` does on each machine, descriptor rings
 - [Drivers Across Machines](drivers_across_machines.md): what a PCI driver must not assume, per machine
 - [Reset and Reboot](reset_callbacks.md): the reset callback in full
@@ -775,10 +777,10 @@ Can memory lie where the list cannot name it? An X1000 with 4 GB has half of it 
 [^resident]: Locked by default: `exec.doc/AllocVecTagList`, tag `AVT_Lock`, and the table of types in [Memory](../03_exec/memory.md). That the code of a loaded file lies in executable memory is how the loader must work for the code to run; that this memory is locked for a loaded file as it is for an allocation is our conclusion. Paging per machine: [Virtual Memory and Pager](../03_exec/virtual_memory_pager.md#paging).
 [^ring]: `exec.doc/StartDMA` for the promise about the mapping; `CACRF_ClearD` as `dcbf` on all machines: the table of flags in [Caches and DMA](../17_powerpc/caches_and_dma.md#cachecleare-flags-on-each-machine). The choice of `DMAF_ReadFromRAM` for a ring is our conclusion from the cache operations that the kernels perform in the two calls, as described there; the autodoc does not mention rings. The fragment was not compiled as a whole.
 [^reset]: `exec.doc/AddResetCallback`. No callback was installed and no restart was watched for this guide.
-[^machines]: X5000: [PCI Express on the X5000](../01_hardware/pcie.md). Sam460ex and Pegasos II: with exec 54.30 on the emulated machines every memory BAR held the address that the CPU uses. The emulated Sam460ex started from a disk at a SiI3112 card and the emulated Pegasos II had a working RTL8139, both with drivers of the system; that says little about the address rule, because we found no `StartDMA()` in the older IDE drivers ([Driver Models](driver_models.md#block-devices)) and an emulator need not model the windows of the bridge. X1000: [AmigaOne X1000](../01_hardware/amigaone_x1000.md#what-is-not-known). Classic: the emulated machine has no PCI bus, [Hardware Access on a Classic Amiga](../01_hardware/classic_hardware_access.md#unknown-or-not-tested).
+[^machines]: X5000: [PCI Express on the X5000](../01_hardware/x5000/pcie.md). Sam460ex and Pegasos II: with exec 54.30 on the emulated machines every memory BAR held the address that the CPU uses. The emulated Sam460ex started from a disk at a SiI3112 card and the emulated Pegasos II had a working RTL8139, both with drivers of the system; that says little about the address rule, because we found no `StartDMA()` in the older IDE drivers ([Driver Models](driver_models.md#block-devices)) and an emulator need not model the windows of the bridge. X1000: [AmigaOne X1000](machine_x1000.md#what-is-not-known). Classic: the emulated machine has no PCI bus, [Programming a Classic Amiga](machine_classic.md#unknown-or-not-tested).
 [^physical]: x5000-emu, `docs/os4-pcie.md` §6.5, for BARs without an address. The change was read in the kernels 54.30 and 54.57; with 54.30 `Physical` was equal to `BaseAddress` on the emulated X5000, Pegasos II and Sam460ex. The value for an unassigned BAR was read in the code of 54.30.
 [^server]: `exec.doc/AddIntServer`; the priorities are from the server list of the emulated X5000.
 [^dma]: `exec.doc` under `StartDMA`, `GetDMAList`, `EndDMA` and `CachePreDMA`. The segment count comes from the emulated X5000, where we never saw a buffer in several pieces; the picture follows the autodocs.
 [^run]: Exec 53.89. That version of the program took the bus address from `Physical`; the lines that read it from the register instead were compiled, but the whole program was not run again.
 [^views]: Addresses and the value of TCR from the output above. The single bytes and the result of a plain load follow from the little-endian order of the card; they were not read one by one.
-[^compare]: `AVT_PhysicalAlignment`: `exec.doc/AllocVecTagList`. The memory of the X1000: [AmigaOne X1000](../01_hardware/amigaone_x1000.md#address-map). Reset handler of 3.x: `keyboard.doc/KBD_ADDRESETHANDLER` of the NDK 3.2; SDK 54.25 has the same entry in its `keyboard.doc` and the command number in `devices/keyboard.h`. AmigaOS 3.x: *Amiga ROM Kernel Reference Manual: Libraries*, [`FindConfigDev()`](http://amigadev.elowar.com/read/ADCD_2.1/Libraries_Manual_guide/node0417.html), [`struct ConfigDev`](http://amigadev.elowar.com/read/ADCD_2.1/Libraries_Manual_guide/node0416.html) with the flag and the board address, [interrupt servers](http://amigadev.elowar.com/read/ADCD_2.1/Libraries_Manual_guide/node030B.html); [`CachePreDMA()`](http://amigadev.elowar.com/read/ADCD_2.1/Includes_and_Autodocs_3._guide/node01F3.html). Linux: [PCI drivers](https://docs.kernel.org/PCI/pci.html), [PCI functions](https://docs.kernel.org/driver-api/pci/pci.html), [register access](https://docs.kernel.org/driver-api/device-io.html), [DMA API](https://docs.kernel.org/core-api/dma-api-howto.html).
+[^compare]: `AVT_PhysicalAlignment`: `exec.doc/AllocVecTagList`. The memory of the X1000: [AmigaOne X1000](../01_hardware/x1000/amigaone_x1000.md#address-map). Reset handler of 3.x: `keyboard.doc/KBD_ADDRESETHANDLER` of the NDK 3.2; SDK 54.25 has the same entry in its `keyboard.doc` and the command number in `devices/keyboard.h`. AmigaOS 3.x: *Amiga ROM Kernel Reference Manual: Libraries*, [`FindConfigDev()`](http://amigadev.elowar.com/read/ADCD_2.1/Libraries_Manual_guide/node0417.html), [`struct ConfigDev`](http://amigadev.elowar.com/read/ADCD_2.1/Libraries_Manual_guide/node0416.html) with the flag and the board address, [interrupt servers](http://amigadev.elowar.com/read/ADCD_2.1/Libraries_Manual_guide/node030B.html); [`CachePreDMA()`](http://amigadev.elowar.com/read/ADCD_2.1/Includes_and_Autodocs_3._guide/node01F3.html). Linux: [PCI drivers](https://docs.kernel.org/PCI/pci.html), [PCI functions](https://docs.kernel.org/driver-api/pci/pci.html), [register access](https://docs.kernel.org/driver-api/device-io.html), [DMA API](https://docs.kernel.org/core-api/dma-api-howto.html).

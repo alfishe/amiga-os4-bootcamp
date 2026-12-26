@@ -162,7 +162,7 @@ The last package before the Final Edition brought the means to do without packag
 | workbench | 53.45 → 53.49 | menu item "Update software…"; also a string for the removal of an incomplete item in the requester |
 | version.library | 53.10 → 53.11 | release name |
 | Installation Utility | 53.9 → 53.11 | |
-| sb600ide.device, xena.resource (X1000 only) | 53.15, 53.1 | first files for the X1000 in this series. `sb600ide.device` serves the IDE controller of the SB600 south bridge; the SATA ports have a driver of their own, `sb600sata.device`, which appears in these packages only with FE Update 2. Which file served the SATA ports before is not known: the X1000 discs were not available. See [AmigaOne X1000](../01_hardware/amigaone_x1000.md) |
+| sb600ide.device, xena.resource (X1000 only) | 53.15, 53.1 | first files for the X1000 in this series. `sb600ide.device` serves the IDE controller of the SB600 south bridge; the SATA ports have a driver of their own, `sb600sata.device`, which appears in these packages only with FE Update 2. Which file served the SATA ports before is not known: the X1000 discs were not available. See [AmigaOne X1000](../01_hardware/x1000/amigaone_x1000.md) |
 | Kicklayouts | 53.5 to 53.8 | one per machine |
 
 From here on, components were delivered one by one. That is why the Final Edition of 2014 contains many versions that no package had before.[^amiupdate]

@@ -300,7 +300,7 @@ mulhwu  r3,r6,r4                    ...
 mullw   r4,r6,r4                    mulld   r4,r6,r4
 ```
 
-The right-hand version works until a task switch happens in the middle; then the upper halves are gone. Proof, measurements and the table of all options: [PowerPC for AmigaOS 4](../01_hardware/powerpc_for_os4.md). To check an existing binary or a library of unknown origin, look for 64-bit instructions:
+The right-hand version works until a task switch happens in the middle; then the upper halves are gone. Proof, measurements and the table of all options: [PowerPC for AmigaOS 4](../17_powerpc/powerpc_for_os4.md). To check an existing binary or a library of unknown origin, look for 64-bit instructions:
 
 ```sh
 os4 sh -c "ppc-amigaos-objdump -d program | grep -cE '\b(ld|ldx|std|stdu|stdx|mulld|sldi|srdi|rldicl|clrldi|fcfid|fctidz)\b'"
@@ -490,7 +490,7 @@ What a Linux programmer should know in addition:[^others]
 - [A System to Test On](test_system.md): real and emulated machines, file transfer
 - [Building Projects](building_projects.md): makefiles and packages
 - [C Runtimes](c_runtimes.md)
-- [PowerPC for AmigaOS 4](../01_hardware/powerpc_for_os4.md): instruction sets and safe options
+- [PowerPC for AmigaOS 4](../17_powerpc/powerpc_for_os4.md): instruction sets and safe options
 - [ELF Executables](../04_executables/elf_executables.md)
 - [Crash Logs](../13_diagnostics/crash_logs.md)
 

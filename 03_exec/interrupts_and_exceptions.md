@@ -92,7 +92,7 @@ Seen from the kernel, one interrupt goes like this:[^path]
 4. exec reads the source from the MPIC and masks it. It walks the chain, unmasks the source, writes the end-of-interrupt register, and asks again until no source is left.
 5. On the way out it runs queued soft interrupts, then performs a pending task switch. That is how `Signal()` in a server wakes a task: the switch comes when the last handler has returned.
 
-How the processor gets from the device to step 1, the registers of the interrupt controller and the timer that causes most of these exceptions are in [Interrupts and Timers of the X5000](../01_hardware/interrupts_and_timers.md).
+How the processor gets from the device to step 1, the registers of the interrupt controller and the timer that causes most of these exceptions are in [Interrupts and Timers of the X5000](../01_hardware/x5000/interrupts_and_timers.md).
 
 Interrupts do not nest. EE stays off from step 1 to the end, for hardware servers, soft interrupts and traps alike. On the 68k a received serial byte (level 5) could interrupt the handler for a finished disk block (level 1). Here a slow server delays **every** other device and the timer:
 
@@ -134,7 +134,7 @@ The legacy chains are a trap for old programs. Of the 16, only 3, 4, 5, 13, 14 a
 | Chain | Use it |
 |---|---|
 | 3 `INTB_PORTS`, 4 `INTB_COPER`, 5 `INTB_VERTB`, 13 `INTB_EXTER`, 14, 15 `INTB_NMI` | on every machine. Whether anything ever calls the chain is another matter: see [The Vertical Blank](#the-vertical-blank) |
-| all others (serial, disk, audio, blitter) | only on a Classic Amiga, after the test for custom chips: the word `classic.customchips` in the feature string, see [Classic Hardware Access](../01_hardware/classic_hardware_access.md). Elsewhere do not call `AddIntServer()` or `SetIntVector()` for them at all |
+| all others (serial, disk, audio, blitter) | only on a Classic Amiga, after the test for custom chips: the word `classic.customchips` in the feature string, see [Programming a Classic Amiga](../14_driver_development/machine_classic.md). Elsewhere do not call `AddIntServer()` or `SetIntVector()` for them at all |
 
 The test with `classic.customchips` is our advice, not a documented contract: on the emulated Classic system the chains 1, 7 to 10 and 12 were filled, by disk.resource and audio.device, and the remaining ones (0, 2, 6, 11) were not examined one by one. A look at `SysBase->IntVects[n].iv_Data` does not replace it: the field is `NULL` for most missing chains, but entry 6 holds other data on the X5000.
 

@@ -126,7 +126,7 @@ A 4.1 FE system disk carries most of its HUNK files in these places:[^scan]
 
 ARexx is the prominent case: its interpreter is still 68k code. Without the emulator, no ARexx script would run.
 
-68k interrupt code works too, as far as the machine has the source. A server that an emulated program adds with `AddIntServer()` is called through the interpreter inside the interrupt ([Writing an Interrupt Server](../03_exec/interrupts_and_exceptions.md#writing-an-interrupt-server)), with the register contents a 68k server expects ([Classic hardware access](../01_hardware/classic_hardware_access.md#interrupts-custom-chip-sources-and-68k-servers)). Which interrupt numbers exist on a machine without custom chips is in [Interrupt Numbers](../03_exec/interrupts_and_exceptions.md#interrupt-numbers).
+68k interrupt code works too, as far as the machine has the source. A server that an emulated program adds with `AddIntServer()` is called through the interpreter inside the interrupt ([Writing an Interrupt Server](../03_exec/interrupts_and_exceptions.md#writing-an-interrupt-server)), with the register contents a 68k server expects ([Programming a Classic Amiga](../14_driver_development/machine_classic.md#interrupts-custom-chip-sources-and-68k-servers)). Which interrupt numbers exist on a machine without custom chips is in [Interrupt Numbers](../03_exec/interrupts_and_exceptions.md#interrupt-numbers).
 
 ## Calls Between 68k and Native Code
 

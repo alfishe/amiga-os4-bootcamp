@@ -69,7 +69,7 @@ flowchart TB
     BR ~~~ SO
 ```
 
-*The X1000 is not in the picture: its processor carries most devices itself and reaches a south bridge through PCI Express, which fits none of the three designs cleanly. Each board is drawn at bus level in an article of its own: [AmigaOne X1000](../01_hardware/amigaone_x1000.md), [AmigaOne X5000](../01_hardware/amigaone_x5000.md#what-is-on-the-board), [Sam460ex](../01_hardware/sam460ex.md), [Pegasos II](../01_hardware/pegasos2.md), and a Classic Amiga in [Classic PowerPC Cards](../01_hardware/classic_powerpc.md#what-is-in-the-machine).*
+*The X1000 is not in the picture: its processor carries most devices itself and reaches a south bridge through PCI Express, which fits none of the three designs cleanly. Each board is drawn at bus level in an article of its own: [AmigaOne X1000](../01_hardware/x1000/amigaone_x1000.md), [AmigaOne X5000](../01_hardware/x5000/amigaone_x5000.md#what-is-on-the-board), [Sam460ex](../01_hardware/sam460ex/sam460ex.md), [Pegasos II](../01_hardware/pegasos2/pegasos2.md), and a Classic Amiga in [Classic PowerPC Cards](../01_hardware/classic/classic_powerpc.md#what-is-in-the-machine).*
 
 ### Classic Amigas with PowerPC Cards
 
@@ -123,13 +123,13 @@ Its processor was an orphan from the start. Apple had bought the maker P.A. Semi
 
 The successor had the code name Cyrus. Three models were announced, with P3041, P5020 and P5040. The smallest, still named X3500 in January 2014, was dropped because its price would have been too close to the others; sources place that decision in 2013 or in June 2015. The sale of the X5000/20 was announced at AmiWest in October 2016. The earliest sign of an X5000/40 at dealers found here is of June 2022.[^x5000]
 
-The operating system came as a "pre-release" of Final Edition Update 1, and the on-board Ethernet had no AmigaOS driver, so complete systems were sold with a network card. You can still see this in an installed system: the kernel is from November 2016, and the driver for the Ethernet port, 52.6, from May 2018. [AmigaOne X5000](../01_hardware/amigaone_x5000.md) describes the board in depth.
+The operating system came as a "pre-release" of Final Edition Update 1, and the on-board Ethernet had no AmigaOS driver, so complete systems were sold with a network card. You can still see this in an installed system: the kernel is from November 2016, and the driver for the Ethernet port, 52.6, from May 2018. [AmigaOne X5000](../01_hardware/x5000/amigaone_x5000.md) describes the board in depth.
 
 ### A1222
 
 The A1222, code name Tabor, was announced in 2015 as the affordable model, and the affordable model took nine years. The start of production was announced on 29 June 2023. On 7 March 2024 production was reported as finished and the board as open to order, after most early adopters had been contacted in the months before. One source calls the board Mini-ITX, another microATX. It is delivered with Final Edition Update 2, additional drivers and an updated kernel, whose version was not found.[^a1222]
 
-Its P1022 has two e500v2 cores, one PCI Express slot with 4 lanes and memory of up to 8 GB. The cores have no classic floating-point registers. AmigaOS translates or emulates such code, so the speed of a program depends on how much floating-point code it has. [PowerPC for AmigaOS 4](../01_hardware/powerpc_for_os4.md#floating-point) explains what a developer must do.
+Its P1022 has two e500v2 cores, one PCI Express slot with 4 lanes and memory of up to 8 GB. The cores have no classic floating-point registers. AmigaOS translates or emulates such code, so the speed of a program depends on how much floating-point code it has. [PowerPC for AmigaOS 4](../17_powerpc/powerpc_for_os4.md#floating-point) explains what a developer must do.
 
 The A1222 is also the machine this knowledge base can say least about. No kernel for it was available, it has no board article here and no emulator model exists, so nothing about it was run or read in code: every statement on the A1222 in the base comes from published text, from the SDK and the compiler, or from files in the update archives. Its kernel is outside what this base can describe, and of its boot path only what the files for the X5000 and published text show: [the firmware card](../02_boot/boot_by_machine.md#amigaone-x5000-and-a1222-the-firmware-card).
 
@@ -267,12 +267,12 @@ QEMU has models of the AmigaOne XE, both Pegasos versions and the Sam460ex; its 
 
 ## See Also
 
-- [PowerPC for AmigaOS 4](../01_hardware/powerpc_for_os4.md): the CPU families and how to ask for features
+- [PowerPC for AmigaOS 4](../17_powerpc/powerpc_for_os4.md): the CPU families and how to ask for features
 - [Classic and Native](classic_and_native.md): both kinds of machine compared subsystem by subsystem
-- [Classic PowerPC Cards](../01_hardware/classic_powerpc.md): how OS 4 works on BlizzardPPC and CyberStormPPC
+- [Classic Amiga with a PowerPC Card](../01_hardware/classic/classic_powerpc.md): the machine with BlizzardPPC or CyberStormPPC; [Start and Memory](../02_boot/classic_start_and_memory.md): how OS 4 starts there
 - [Cores Compared](../17_powerpc/cores_compared.md): the processors of these machines in numbers
 - [A System to Test On](../12_toolchain/test_system.md): which machine or emulator a developer can get, and how to move a program to it
-- [AmigaOne X5000](../01_hardware/amigaone_x5000.md): one machine in depth
+- [AmigaOne X5000](../01_hardware/x5000/amigaone_x5000.md): one machine in depth
 - [OS 4 for 3.x Programmers](os4_for_3x_programmers.md): what changes in the code
 - [From Power-On to Workbench](../02_boot/boot_overview.md): how the X5000 starts
 

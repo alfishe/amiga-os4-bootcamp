@@ -364,7 +364,7 @@ HAL_MaxTLB = 52, HAL_NextTLB = 0
 
 `TS` is the address space, `tid` the process ID that an entry belongs to, where 0 means every process, and `protected` the IPROT bit. The kernel fills the table from the top: 63 to 61 for space 0, where the registers of the chip are mapped a second time, then downward for space 1. The number and size of the entries for the Kickstart data depend on the size of the debug or stock kernel and its modules; the same report of 54.30 has entries 51 to 60 for space 1, with three entries of 64 KiB at the end and rights `0x5` for the page table. The entries that the firmware had left are dropped: the kernel clears their valid and protection bits in a loop. Nothing in TLB1 covers the PCI windows or the heap. Those go through the page table and TLB0.
 
-If TLB1 covers an address, there is no miss, and the page table is never asked. This is why the Kickstart constants can be written although the table says read-only, see [Address Map](../01_hardware/address_map.md).
+If TLB1 covers an address, there is no miss, and the page table is never asked. This is why the Kickstart constants can be written although the table says read-only, see [Address Map](../01_hardware/x5000/address_map.md).
 
 The last row belongs to a peculiarity of Book E: the MMU is never off. The bits IS and DS of the machine state register select one of two address spaces, and every exception switches to space 0. ExecSG runs in space 1 and keeps in space 0 a plain 1:1 map of the first 2 GiB. The miss handler can therefore read the page table and its own instructions without causing a miss itself. See [Exceptions and Privilege](exceptions_and_privilege.md).
 
@@ -547,10 +547,10 @@ For the hash table of the A1 we have no size. On the emulated Pegasos II with 1 
 ## See Also
 
 - [Virtual Memory](../03_exec/virtual_memory_pager.md): areas, extended memory, pager
-- [Address Map](../01_hardware/address_map.md): what is where on the X5000
+- [Address Map](../01_hardware/x5000/address_map.md): what is where on the X5000
 - [Cores Compared](cores_compared.md): TLB sizes of all cores
 - [Performance](performance.md): what a TLB miss means for a loop
-- [Classic PowerPC Cards](../01_hardware/classic_powerpc.md): memory classes above this layer
+- [Classic Amiga: Start and Memory](../02_boot/classic_start_and_memory.md): memory classes above this layer
 - [Exceptions and Privilege](exceptions_and_privilege.md): vectors 0x300 and 0x400
 - [Memory Order and Atomic Operations](memory_model_and_atomics.md): what guarded and caching-inhibited mean for order
 - [Caches and DMA](caches_and_dma.md)

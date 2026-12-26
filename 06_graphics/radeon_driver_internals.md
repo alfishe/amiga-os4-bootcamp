@@ -332,7 +332,7 @@ The source is amdgpu, the environment is not. No kernel stands between a program
 - [Window to Screen](window_to_screen.md) — the compositor, the most frequent client of the driver
 - [Acceleration](acceleration.md) — which call reaches the GPU
 - [Warp3D Nova](../07_3d/warp3d_nova.md) — the main client of the render manager
-- [PCI Express](../01_hardware/pcie.md) — windows, interrupts, byte order
+- [PCI Express](../01_hardware/x5000/pcie.md) — windows, interrupts, byte order
 
 [^basis]: Sources are the release binaries, the debug builds that ship with the drivers, and their Readme files. Log lines of a running RadeonRX.chip 2.11 come from the emulated Polaris card of the x5000-emu project.
 [^patch]: Strings of PCIGraphics.card 53.18; RadeonRX.chip 2.11, 0x010055C4, with the hooks at 0x01005C60 and 0x01005434. RadeonHD.chip 3.7 has the same construction. The names of the memory blocks are strings in both drivers. That both drivers coexist, and that a cold start is needed after a change of cards, are conclusions from this code.

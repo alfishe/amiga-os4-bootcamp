@@ -1,22 +1,20 @@
-[← Home](../README.md) · [Hardware](README.md)
+[← Home](../../README.md) · [Hardware](../README.md) · [Sam460ex](README.md)
 
-# Sam460ex — Board at Bus Level, the Buses of the 460EX, Interrupt Cascade, Drivers and Address Map
+# Sam460ex — The Board, the Buses of the 460EX, Slots, Interrupt Wiring and Address Map
 
-<!-- type: concept -->
+<!-- type: machine -->
 
-> **Applies to**: ACube Sam460ex with AmigaOS 4.1 Update 2 to Final Edition Update 3; Sam460cr, Sam460LE and AmigaOne 500 where they differ. **Nothing here was checked on a physical board.** The wiring comes from ACube's manual and firmware source, the data sheet and user's manual of the processor chip and the Linux description of its reference board; what AmigaOS does was seen on an emulated Sam460ex with kernel 54.30
+> **Applies to**: ACube Sam460ex, on which AmigaOS 4.1 Update 2 to Final Edition Update 3 runs; Sam460cr, Sam460LE and AmigaOne 500 where they differ. **Nothing here was checked on a physical board.** The wiring comes from ACube's manual and firmware source, the data sheet and user's manual of the processor chip and the Linux description of its reference board; what AmigaOS does was seen on an emulated Sam460ex with kernel 54.30
 
 ## Overview
 
-The Sam460ex is a small mainboard from the Italian company ACube Systems, sold from 2010 and built to run AmigaOS 4, Linux and other PowerPC systems. It has a PowerPC processor with 1.0 to 1.15 GHz, one socket for DDR2 memory, graphics and sound on the board, USB 2.0, gigabit Ethernet, one SATA port, and slots for PCI Express and PCI cards. This article describes the board at the level of its buses: which device hangs on which bus, which AmigaOS driver serves it, where its registers lie, and which parts AmigaOS does not use. It is for people who write drivers, read boot logs, or decide which card goes into which slot.
+The Sam460ex is a small mainboard from the Italian company ACube Systems, sold from 2010 and built to run AmigaOS 4, Linux and other PowerPC systems. It has a PowerPC processor with 1.0 to 1.15 GHz, one socket for DDR2 memory, graphics and sound on the board, USB 2.0, gigabit Ethernet, one SATA port, and slots for PCI Express and PCI cards. This article describes the machine and its hardware: what is on the board, which device hangs on which bus, which slots and ports it has, where the registers lie, how the interrupts are wired, and which parts AmigaOS does not use. It is for owners who decide which card goes into which slot, and for everybody who needs to know the board before reading a log or a driver.
 
 Nearly all of the machine is one chip, the AMCC (later AppliedMicro) PowerPC 460EX. It is a **system-on-chip** (SoC): next to the processor core it contains the memory controller, a PCI bridge, two PCI Express ports, SATA, USB, two Ethernet controllers, serial ports and four interrupt controllers. The board adds only what a chip cannot contain: the graphics chip, an audio codec, an FPGA (field-programmable gate array, a chip whose logic is loaded from a file), a clock chip, a few small memories, and the connectors.
 
 That design has a price, and the price is visible in every slot plan. The chip has **one high-speed transceiver that serves either the SATA port or the one-lane PCI Express slot**, never both. A jumper and a firmware setting choose. Who wants a disk on the board loses a slot; who wants the slot needs a SATA card.
 
-For a programmer this is the SoC design with the most unfamiliar rules among the AmigaOS 4 machines. As on the [AmigaOne X5000](amigaone_x5000.md), a PCI scan does not find the on-chip devices. But here a part of the control registers is not in memory at all: two special processor instructions reach them. And its physical addresses have 36 bits, while a program sees 32.
-
-The processor core is covered in [PowerPC for AmigaOS 4](powerpc_for_os4.md) and [Cores Compared](../17_powerpc/cores_compared.md), the way the board starts in [Boot by Machine](../02_boot/boot_by_machine.md#sam440-and-sam460-the-same-scheme-with-published-source), and the other machines in [Hardware Platforms](../00_overview/hardware_platforms.md#sam440ep-and-sam460ex). One part is missing for this board: what the loader and the kernel receive when they are started. It was read for the X5000 only; see [What Is Not Known](#what-is-not-known).
+Which AmigaOS driver serves which part, how a program finds a device, and what goes wrong in programs for this board is the subject of [Programming the Sam460ex](../../14_driver_development/machine_sam460ex.md). The processor core is covered in [PowerPC for AmigaOS 4](../../17_powerpc/powerpc_for_os4.md) and [Cores Compared](../../17_powerpc/cores_compared.md), the way the board starts in [Boot by Machine](../../02_boot/boot_by_machine.md#sam440-and-sam460-the-same-scheme-with-published-source), and the other machines in [Hardware Platforms](../../00_overview/hardware_platforms.md#sam440ep-and-sam460ex).
 
 ---
 
@@ -175,7 +173,7 @@ The choice has three parts that must agree:
 2. The entry "PCI-E 1x / SATA-2" in the menu of U-Boot. The firmware decides by its variable `serdes`; the value `sata2` selects SATA. With SATA chosen, the firmware programs the transceiver for SATA and reports `Board: Sam460ex, PCIe 4x + SATA-2`, otherwise `PCIe 4x + PCIe 1x`.
 3. A restart.
 
-AmigaOS follows the firmware. Its driver for the on-chip SATA looks at the mode first. On the emulated board, where the firmware had chosen the slot, it printed `not in SATA mode` and ended without starting a unit.
+AmigaOS follows the firmware: with the slot chosen, its driver for the SATA port of the chip starts no disk, as [Programming the Sam460ex](../../14_driver_development/machine_sam460ex.md#1-the-disk-that-disappears-with-a-new-card) shows.
 
 | You want | J16 | Menu entry | Disks go to | Free slots |
 |---|---|---|---|---|
@@ -218,11 +216,11 @@ The chip has sixteen external interrupt pins, each with a fixed input. The firmw
 | IRQ11 | clock chip | UIC2, input 25 |
 | IRQ12 | SM502 | UIC3, input 20 |
 
-The PCI slot has one input for all four lines; [Pitfall 5](#5-one-input-for-four-pci-lines) says what that means for a handler.
+The PCI slot has one input for all four lines, so every function of a card there arrives on the same one.
 
-**Numbers in AmigaOS.** The firmware writes an interrupt number into the configuration space of each PCI device, as 32 times the controller plus the input: 32 for a card in the PCI slot, 116 for the SM502. On the emulated board the driver of a SATA card in the PCI slot then installed its handler on interrupt 48, which is 32 plus 16. The X5000 kernel also places hardware interrupts after 16 numbers of its own; see [Interrupts and Timers](interrupts_and_timers.md). That the Sam460 kernel uses the same rule for all inputs is our reading of this one number. A driver never needs the rule: it asks `MapInterrupt()`.
+**PCI Express has two kinds of inputs, and the sources use different ones.** Each port has a general interrupt of its own, on inputs 0 and 6 of UIC3, and four inputs for the lines INTA to INTD of a card: 12 to 15 for port 0, 16 to 19 for port 1. Input 0 also serves SATA, which fits the shared transceiver. The firmware writes an interrupt number into the configuration space of each PCI device, as 32 times the controller plus the input: 96 for a card in the x1 slot and 102 for one in the x16 connector, the general inputs. The Linux description of the reference board routes a card's lines to inputs 12 to 19. Which one AmigaOS uses was not examined; no card behind a PCI Express port was run.
 
-**PCI Express has two kinds of inputs, and the sources use different ones.** Each port has a general interrupt of its own, on inputs 0 and 6 of UIC3, and four inputs for the lines INTA to INTD of a card: 12 to 15 for port 0, 16 to 19 for port 1. Input 0 also serves SATA, which fits the shared transceiver. The firmware writes 96 for a card in the x1 slot and 102 for one in the x16 connector, the general inputs. The Linux description of the reference board routes a card's lines to inputs 12 to 19. Which one AmigaOS uses was not examined; no card behind a PCI Express port was run.
+Which numbers a driver sees is described in [Interrupt Numbers under AmigaOS](../../14_driver_development/machine_sam460ex.md#interrupt-numbers-under-amigaos).
 
 ---
 
@@ -258,57 +256,11 @@ A physical address of the 460EX has 36 bits, written here with an underscore aft
 
 The address of the FPGA is our conclusion from two firmware settings, the bank register and the translation entry for the top 256 MiB; the others are given by the data sheet or the firmware source directly. The firmware is configured for 1 MiB of flash. The emulator's source notes that the physical board appears to have 512 KiB; neither was checked on a board.
 
-**What AmigaOS keeps.** On the emulated board the kernel mapped the registers of the PCI devices at 0x80000000 and above, to physical `0xC_8000_0000`, as the firmware had left them: 64 MiB for the frame buffer of the graphics chip at 0x84000000 and 2 MiB for its registers at 0x88000000. A page of OPB registers was mapped at 0xEF600000, and `onchipmem.resource` mapped the 64 KiB of on-chip memory at 0xE0040000, which is not where the firmware has it. The kernel's own heap begins at 0xF0000000, so the firmware's addresses for flash and FPGA are not valid under AmigaOS. Where AmigaOS maps the FPGA, the USB and SATA registers and PCI Express was not examined.
-
 **Byte order.** The processor and the registers on the OPB are big-endian. The USB host registers on the AHB are little-endian, by the firmware source and the Linux description. So are all registers of PCI and PCI Express devices, the SM502 included. The firmware reads the 16-bit registers of the FPGA as big-endian.
 
 **The Linux description uses other PCI windows.** It places PCI memory at `0xD_8000_0000` and PCI Express memory in slices E and F. Those are choices of the firmware and operating system of the reference board, not properties of the chip. For the Sam460ex, the firmware source and the AmigaOS log agree on `0xC_8000_0000`.
 
----
-
-## Which Driver Serves Which Block
-
-"Kickstart" means loaded by the boot loader with the kernel; "disk" means loaded later. Versions are those of the emulated system with Final Edition Update 2 and its hotfix, unless a package is named. "None known" means that no file of the examined packages names the block and no message about it appears in the log of the emulated system. The modules were **not disassembled** for this article, so a block may have a user that the tables do not show.[^drivers]
-
-### Inside the SoC
-
-| Block | AmigaOS component | Remarks |
-|---|---|---|
-| Interrupt controllers | kernel | cascade as above |
-| Time base and decrementer | kernel, `timer.device` 53.4 | run at the clock of the core: 1150 MHz on the emulated board |
-| Memory controller | none known | the firmware sets it up from the data EEPROM of the module |
-| Level 2 cache | kernel | Update 5 changed its set-up on both Sam boards |
-| On-chip memory, 64 KiB | `onchipmem.resource` 53.1 (Kickstart) | purpose not documented |
-| PCI bridge, PCI Express ports | kernel and expansion.library | cards are found with `FindDeviceTags()` as on every machine |
-| SATA | `sam460sata.device` 53.22 (Kickstart) | one port; needs the transceiver in SATA mode |
-| USB host, EHCI | `ehci.usbhcd` 53.26 (Kickstart) | one unit ran on the emulated board |
-| USB host, OHCI | `ohci.usbhcd` 53.22 (Kickstart) | switched off by the EHCI driver on this chip, see [Pitfalls](#3-expecting-both-usb-host-controllers) |
-| USB OTG | none known | |
-| Ethernet MACs and their buffers | `ppc460ex_eth.device` 53.3 (disk, on the Final Edition disc) | not seen running: the emulated system used a network card |
-| UART 0 | kernel, for its debug output | the kernel banner follows the last line of U-Boot on the same port |
-| UART 1 to 3 | not examined | `serial.device` carries a table of machines; its entry for this board was not read |
-| I²C 0 and 1 | `i2c.resource` 53.2 (Kickstart) | |
-| DMA controller | kernel, from 53.34 on | `CopyMem()` hands large blocks to it, see [DMA Copy](../16_updates/os40_to_update6.md#dma-copy-in-copymem-on-the-sam-boards-update-5) |
-| GPIO | not examined | the firmware's pin table names pin 52 "HD LED" |
-| SPI, NAND control, extra timers, fast DMA with I2O, crypto, random numbers | none known | |
-
-### On the Board
-
-| Device | AmigaOS component | Remarks |
-|---|---|---|
-| SM502, graphics | `PCIGraphics.card` with `SiliconMotion502.chip` 53.9 to 53.12 | see [Graphics Drivers](../06_graphics/graphics_drivers.md#chip-drivers) |
-| SM502 with ALC655, sound | `sm502.audio` 6.3 (Update 5) to 6.5, a driver for AHI | no sound driver before Update 5; see [AHI Audio](../09_devices/ahi_audio.md) |
-| Clock chip | `battclock.resource` 54.1 (Kickstart) | |
-| EEPROM with firmware variables | `nvram.resource` 53.3 (Kickstart), used by `nonvolatile.library` | that it reads the chip at address 0x54 is our conclusion |
-| FPGA | `fpga.resource` 53.1 (Kickstart) | no header in the SDK; its functions are not documented |
-| SD card reader | the USB stack: `massstorage.usbfd`, `usbdisk.device` | appears as a USB disk |
-| Ethernet transceivers | `ppc460ex_eth.device` | |
-| Cards in the PCI slot | Kickstart drivers for Silicon Image 0680, 3112, 3114 and 3512, ITE 8212, LSI 53C8xx | each ends at once when its chip is absent |
-| Graphics cards | chip drivers of AmigaOS and of [Enhancer Software](../16_updates/enhancer_software.md) | the Final Edition disc for this board has a limited RadeonHD driver |
-| Flash with U-Boot, start-up EEPROM | none known | |
-| LVDS, Zoom Video and S-Video connectors | not documented | |
-
-The firmware leaves traces here as on the X5000. It trains the PCI Express links, gives every PCI device its addresses and its interrupt number, chooses between SATA and the slot, and switches the SM502 off in its command register when a Radeon card is the active display. A device that works under Linux and not under AmigaOS, or the reverse, may differ in what each system redoes after the firmware.
+Where AmigaOS maps these ranges for itself is listed in [Addresses under AmigaOS](../../14_driver_development/machine_sam460ex.md#addresses-under-amigaos).
 
 ---
 
@@ -316,135 +268,35 @@ The firmware leaves traces here as on the X5000. It trains the PCI Express links
 
 On the emulated board the firmware reports the core at 1150 MHz, the PLB at 230 MHz, and the OPB and the external bus at 115 MHz. The kernel prints the first two as "Internal frequency" and "Frontside bus frequency". These are constants of the emulator, and all of them lie above the limits of the data sheet: 1000, 200 and 100 MHz. The firmware is built for a reference clock of 50 MHz, below the 66.66 MHz that the data sheet names as the minimum, and gives the serial ports an external clock of 11.0592 MHz.[^clocks]
 
-Two things follow for a program. The time base of this core counts at the core clock, **1150 MHz on that board and not a fixed fraction of a bus clock**, so it differs between a 1.0 GHz and a 1.15 GHz board; use the value from `GCIT_TimeBaseSpeed`. And the kernel's time slice is a constant number of ticks, which makes it 29 ms at 1150 MHz instead of the usual 50 ms; see [Tasks and Scheduling](../03_exec/tasks_and_scheduling.md#the-quantum-is-50-ms).
+The time base of this core counts at the core clock, not at a fixed fraction of a bus clock, so it differs between a 1.0 GHz and a 1.15 GHz board; [Time Base and Time Slice](../../14_driver_development/machine_sam460ex.md#time-base-and-time-slice) says what follows for a program.
 
 What a physical board reports, at 1.15 GHz or at another clock, is not documented here.
 
 ---
 
-## Example: Which Sam460 Is This?
+## What Works under AmigaOS
 
-The program asks for the machine and the processor, looks for the SM502 on the PCI bus, and tests whether the SATA driver of the chip is in the device list. It opens expansion.library by hand and uses two of its interfaces. It compiles against SDK 54.25 and **was not run**.
+"Yes" means that the packages of AmigaOS that were examined contain a driver. The names of the drivers and the details are in [Which Driver Serves Which Block](../../14_driver_development/machine_sam460ex.md#which-driver-serves-which-block).[^drivers]
 
-```c
-#include <exec/exec.h>
-#include <exec/execbase.h>
-#include <expansion/expansion.h>
-#include <expansion/pci.h>
-#include <proto/exec.h>
-#include <proto/expansion.h>
-
-#include <stdio.h>
-
-#define VENDOR_SILICON_MOTION 0x126F
-#define DEVICE_SM501_SM502    0x0501
-
-/* The node may disappear after Permit(), so only its presence is returned. */
-static BOOL device_present(CONST_STRPTR name)
-{
-    struct ExecBase *sys = (struct ExecBase *)IExec->Data.LibBase;
-    BOOL found;
-
-    IExec->Forbid();
-    found = IExec->FindName(&sys->DeviceList, name) != NULL;
-    IExec->Permit();
-    return found;
-}
-
-int main(void)
-{
-    int result = 20;
-    struct Library *base = IExec->OpenLibrary("expansion.library", 53);
-    if (base == NULL)
-        return result;
-
-    struct ExpansionIFace *iexp = (struct ExpansionIFace *)
-        IExec->GetInterface(base, "main", 1, NULL);
-    struct PCIIFace *ipci = (struct PCIIFace *)
-        IExec->GetInterface(base, "pci", 1, NULL);
-
-    if (iexp != NULL && ipci != NULL)
-    {
-        uint32 machine = MACHINETYPE_UNKNOWN, model = CPUTYPE_UNKNOWN;
-        uint64 core = 0, timebase = 0;
-        CONST_STRPTR name = NULL;
-
-        iexp->GetMachineInfoTags(GMIT_Machine,       &machine,
-                                 GMIT_MachineString, &name,
-                                 TAG_DONE);
-        IExec->GetCPUInfoTags(GCIT_Model,          &model,
-                              GCIT_ProcessorSpeed, &core,
-                              GCIT_TimeBaseSpeed,  &timebase,
-                              TAG_DONE);
-
-        printf("machine %lu: %s\n", machine, name ? name : "?");
-
-        if (machine != MACHINETYPE_SAM460 || model != CPUTYPE_PPC460EX)
-        {
-            printf("not a Sam460: nothing below applies\n");
-            result = 5;
-        }
-        else
-        {
-            printf("core %llu Hz, time base %llu Hz\n", core, timebase);
-
-            /* The SM502 is a PCI device; the cr and LE boards have none. */
-            struct PCIDevice *sm = ipci->FindDeviceTags(
-                FDT_VendorID, VENDOR_SILICON_MOTION,
-                FDT_DeviceID, DEVICE_SM501_SM502,
-                TAG_DONE);
-            if (sm != NULL)
-            {
-                uint8 bus, dev, fn;
-                uint16 cmd = sm->ReadConfigWord(PCI_COMMAND);
-
-                sm->GetAddress(&bus, &dev, &fn);
-                printf("SM502 at %u:%u.%u, %s\n", bus, dev, fn,
-                       (cmd & PCI_COMMAND_MEMORY) ? "enabled"
-                                                  : "switched off");
-                ipci->FreeDevice(sm);
-            }
-            else
-                printf("no SM502: Sam460cr, Sam460LE, or not found\n");
-
-            printf("on-chip SATA driver: %s\n",
-                   device_present("sam460sata.device") ? "in the device list"
-                                                       : "not in the device list");
-            result = 0;
-        }
-    }
-
-    IExec->DropInterface((struct Interface *)ipci);
-    IExec->DropInterface((struct Interface *)iexp);
-    IExec->CloseLibrary(base);
-    return result;
-}
-```
-
-On the emulated board the first line should read `machine 7: Sam460ex`, the type and name that the kernel prints in a crash report there. The numbers 0x126F and 0x0501 are those that the firmware lists for device 6 on the emulated board, whose graphics model is an SM501. ACube's firmware searches for the chip of the board with the same two numbers, so a real SM502 should answer with them; this was not seen on a board.
-
-The last line is a guess with a stated basis. The driver's log on the emulated board ends with `Nothing started, bailing out` when the transceiver serves the slot; whether its device node is then absent from the list was not checked.[^example]
-
----
-
-## Finding a Device: Which Way for Which Hardware
-
-| Device | How a program finds it | Do not |
+| Part | Supported | Remarks |
 |---|---|---|
-| SM502, card in any slot | `FindDeviceTags()` of expansion.library, see [PCI Drivers](../14_driver_development/pci_drivers.md) | assume device 6, bus 0 or a fixed address |
-| disk at the SATA port | open `sam460sata.device` | assume that the port is active |
-| disk at a SATA card | open the device of the card's driver | hard-code one device name: it depends on J16 |
-| SD card | as any USB disk, through DOS | look for an SD controller |
-| chip on the I²C bus | `i2c.resource` | drive the controller yourself |
-| firmware variables | `nonvolatile.library` | write to the EEPROM |
-| an on-chip block without a driver | check machine type and CPU model, map the 36-bit address in a driver | read a 32-bit address from the firmware's map |
-| an interrupt controller or another DCR | supervisor code only | try `mfdcr` in user mode: it is privileged |
+| Graphics on the board (SM502) | yes | no 3D, no compositing |
+| Sound on the board | yes | from 4.1 Update 5 on; no sound was played here |
+| SATA port | yes | one device; excludes the x1 slot |
+| USB 2.0 | yes | the second controller of the chip, OHCI for low and full speed, [is switched off](../../14_driver_development/machine_sam460ex.md#3-expecting-both-usb-host-controllers) |
+| SD card reader | yes | appears as a USB disk |
+| Ethernet | yes | not seen running here: the emulated system used a network card |
+| PCI and PCI Express slots | yes | depends on the card; no card behind a PCI Express port was run here |
+| Clock chip, firmware variables | yes | |
+| FPGA | partly | a resource exists, its functions are not documented |
+| USB OTG, crypto, random numbers, fast DMA, SPI, NAND control | none known | |
+| LVDS, Zoom Video and S-Video connectors | not documented | |
 
 ---
 
 ## What AmigaOS Leaves Unused
 
-By the file lists and the log, with the reservation stated above:[^unused]
+By the file lists of the packages and the log of the emulated system. The driver modules were not disassembled, so a block may have a user that is not listed here:[^unused]
 
 - **USB OTG, crypto engine, random number generator, fast DMA with I2O, SPI, NAND control.** No driver file names them. Whether one of the seven USB ports is wired to the OTG controller is not documented either.
 - **The second Ethernet port** is optional hardware; whether the driver serves two units was not examined.
@@ -471,7 +323,7 @@ By the file lists and the log, with the reservation stated above:[^unused]
 | FPGA | Lattice XP | Lattice XP2 | Lattice XP2 |
 | AmigaOS machine type | 4 | 7 | not documented; the kernel file is the same |
 
-The step from the 440EP to the 460EX moved USB and SATA from PCI chips into the SoC. A driver for the Sam440ep finds its disk and USB controllers by PCI numbers; on the Sam460ex the same functions lie at fixed addresses on the AHB.[^sams]
+The step from the 440EP to the 460EX moved USB and SATA from PCI chips into the SoC. On the Sam460ex these functions lie at fixed addresses on the AHB.[^sams]
 
 ### Sam460ex and AmigaOne X5000
 
@@ -485,13 +337,11 @@ The step from the 440EP to the 460EX moved USB and SATA from PCI chips into the 
 | PCI Express | 2 ports, version 1.1, 1 and 4 lanes | 2 controllers used, an x16 slot with a controller of its own |
 | SATA | 1 port, or the x1 slot | 2 ports |
 | Graphics and sound | on the board | cards only |
-| Ethernet driver | `ppc460ex_eth.device`, on the AmigaOS disc | `p50x0_eth.device`, from Enhancer Software |
 | Firmware and its variables | flash chip; EEPROM on I²C | micro SD card for both |
-| Boot program of AmigaOS | SLB in the boot blocks of the disk | `amigaboot` on the firmware card |
 | Time base | 1150 MHz | 25 MHz |
 | Address translation | 64 entries filled by the kernel from a hash table | two TLBs, software, flat table |
 
-Both rows about translation and the boot program are explained in [MMU](../17_powerpc/mmu.md#sam440-and-sam460-a-hash-table-searched-by-software) and [Boot by Machine](../02_boot/boot_by_machine.md).[^x5000]
+The row about translation is explained in [MMU](../../17_powerpc/mmu.md#sam440-and-sam460-a-hash-table-searched-by-software); the differences that concern drivers are in [Programming the Sam460ex](../../14_driver_development/machine_sam460ex.md#compared-with-the-amigaone-x5000).[^x5000]
 
 ### If You Come from Linux or a PC
 
@@ -499,62 +349,9 @@ What a Linux or PC user expects, and what the board does:[^linux]
 
 | Expectation | On the Sam460ex |
 |---|---|
-| A device tree describes the board | U-Boot adjusts a tree before it starts Linux; the nodes it changes have the names of the reference board's tree. AmigaOS uses none; its drivers carry the addresses |
 | `lspci` shows the machine | a PCI scan shows the SM502 and the cards. SATA, USB and Ethernet of the SoC are not PCI devices |
-| MSI interrupts | the chip supports them by its data sheet; whether AmigaOS uses them on this board was not examined |
 | A BIOS set-up screen | the menu of U-Boot, opened at start; its settings are firmware variables in an EEPROM of 1 KiB |
 | The SD slot is a controller | it is a USB card reader |
-
----
-
-## Best Practices
-
-1. Check `MACHINETYPE_SAM460` and `CPUTYPE_PPC460EX` before you use any address or register number of this article.
-2. Find the SM502 by its PCI numbers and test whether it is enabled; on a board with a Radeon card the firmware has switched it off.
-3. Take every interrupt number from `MapInterrupt()`. Firmware and Linux use different inputs behind PCI Express.
-4. Share your interrupt handler: all lines of the PCI slot arrive on one input.
-5. Do not derive time from a constant; read `GCIT_TimeBaseSpeed`.
-6. State in your documentation which setting of J16 your hardware or software needs.
-7. Test on a board. The emulator has no on-chip SATA, an empty FPGA and other firmware.
-
----
-
-## Pitfalls
-
-### 1. The Disk That Disappears with a New Card
-
-A user adds a card to the x1 slot, opens J16 as the manual says, and the system no longer starts: the disk at J15 is gone, because [port and slot share one transceiver](#slots-and-ports-that-exclude-each-other). In the reverse case a card in the x1 slot is not found while J16 is closed. Software can only report it. `sam460sata.device` says `not in SATA mode` on the serial port and starts nothing.
-
-### 2. A 32-Bit Address from a Linux Source
-
-```c fragment
-/* Wrong: excerpt. 0xEF600300 is an effective address of the firmware,
-   and the 36-bit physical address is 0x4_EF60_0300. */
-volatile uint8 *uart0 = (volatile uint8 *)0xEF600300;
-```
-
-Linux device trees, the data sheet and U-Boot each write addresses of this chip in another form: with a leading cell of 4, as 36 bits, or as the firmware's 32-bit view. None of them is an address that an AmigaOS program may use without a mapping. For the OPB devices the kernel happens to keep the firmware's view, which makes such code work until it runs on something else. Use the driver. Where there is none, the public call does not help: `MapMemory()` of exec takes a 32-bit physical address and cannot name a device above 4 GiB, so for such a device no supported way exists; see [Mapping Memory Yourself](../17_powerpc/caches_and_dma.md#mapping-memory-yourself-the-mmu-interface).
-
-### 3. Expecting Both USB Host Controllers
-
-The chip has an EHCI controller for high speed and an OHCI controller for full and low speed. The notes of AmigaOS 4.1 Update 3 say that an error in the chip prevents both from working at once and that the EHCI driver therefore switches the OHCI driver off. What this means for a keyboard or mouse plugged directly into a port, without a hub, is not documented and was not tested here. Until Final Edition Update 1 the EHCI driver also ignored USB cards in the slots of machines with a built-in controller.[^usb]
-
-### 4. The Emulated Board Is Not the Board
-
-| | Board | Emulated board as used here |
-|---|---|---|
-| SATA of the chip | exists | not emulated; a Silicon Image 3112 card is added |
-| Ethernet | the MACs of the chip | a Realtek card was added |
-| FPGA | Lattice XP2 with a revision date | reads as zero: `FPGA: Revision 00` |
-| Firmware | ACube's U-Boot | a build for the emulator, which warns against use on a board |
-| Firmware variables | stored in the EEPROM | "bad CRC, using default environment" |
-| PCI devices | SM502 at device 6, slot at device 4 by the firmware source | SM501 model at device 6, cards at devices 1 and 2 |
-
-A driver that works there has shown that its logic is right. It has shown nothing about the transceiver, the FPGA, the audio path or timing.
-
-### 5. One Input for Four PCI Lines
-
-All four interrupt lines of the PCI slot arrive on input 0 of UIC1. A handler on the interrupt of a card in the slot is therefore called for every function of that card, and for every other device that shares the input. Test your device's status register first and return 0 when it has nothing pending, as [PCI Drivers](../14_driver_development/pci_drivers.md) shows.
 
 ---
 
@@ -562,17 +359,15 @@ All four interrupt lines of the PCI slot arrive on input 0 of UIC1. A handler on
 
 **Can I use the SATA port and a card in the small PCI Express slot together?** No. See [Slots and Ports That Exclude Each Other](#slots-and-ports-that-exclude-each-other).
 
-**Which graphics card fits?** Any card in the x16 connector runs on four lanes. ACube recommends a Radeon HD 2400 or newer. Which cards AmigaOS can drive is a question of the chip driver: [Graphics Drivers](../06_graphics/graphics_drivers.md).
+**Which graphics card fits?** Any card in the x16 connector runs on four lanes. ACube recommends a Radeon HD 2400 or newer. Which cards AmigaOS can drive is a question of the chip driver: [Graphics Drivers](../../06_graphics/graphics_drivers.md).
 
 **Is the on-board graphics chip enough?** For a desktop in 16 bits per pixel without compositing, by the manual: no 3D, 1280 × 1024 or 1440 × 900 at most. The notes of Final Edition Update 3 promise larger modes for the driver, up to 4096 × 2048; this was not tried.
 
-**Can AmigaOS start from the SD card or a USB stick?** Yes, by ACube's guide: the medium needs the boot code `slb_v2`, a bootable partition and the system, and "USB HD" must be a boot source in the menu of U-Boot. See [Boot by Machine](../02_boot/boot_by_machine.md#sam440-and-sam460-the-same-scheme-with-published-source).
+**Can AmigaOS start from the SD card or a USB stick?** Yes, by ACube's guide: the medium needs the boot code `slb_v2`, a bootable partition and the system, and "USB HD" must be a boot source in the menu of U-Boot. See [Boot by Machine](../../02_boot/boot_by_machine.md#sam440-and-sam460-the-same-scheme-with-published-source).
 
 **How much memory can I install?** One module of at most 2 GB. ACube suggests a module for 667 or 800 MHz with CAS latency 6.
 
-**Is the AmigaOne 500 a different machine?** It is a complete computer with a Sam460ex board, and the Final Edition disc for the Sam460ex is also the one for it, as its installer says.
-
-**Does a Sam460cr need another AmigaOS?** No. The update packages have one Kickstart folder for the Sam460, which serves the ex, the cr and the AmigaOne 500; nothing separate was found for the LE. What the cr and LE report as their machine name is not documented.[^faq]
+**Is the AmigaOne 500 a different machine?** It is a complete computer with a Sam460ex board, and the Final Edition disc for the Sam460ex is also the one for it, as its installer says.[^faq]
 
 ---
 
@@ -580,14 +375,10 @@ All four interrupt lines of the PCI slot arrive on input 0 of UIC1. A handler on
 
 - **Chips**: the Ethernet transceivers, the USB hub and transceivers, the SD card reader, the flash chip and its size, the clock chip.
 - **USB wiring**: which ports belong to the host controller and which, if any, to the OTG controller; where the USB 1.1 port J28 comes from.
-- **The FPGA**: what its logic does beyond LEDs, reset and power, which the firmware uses, and what `fpga.resource` offers.
-- **PCI Express interrupts under AmigaOS**: whether the kernel uses the number that the firmware writes or the inputs of the four lines.
+- **The FPGA**: what its logic does beyond LEDs, reset and power, which the firmware uses.
 - **Clocks of a physical board**, and which part runs at 1.15 GHz.
-- **AmigaOS mappings** of the FPGA, the AHB devices and PCI Express, and everything that only a disassembly of the Sam460 kernel and drivers would show.
-- **The hand-over to AmigaOS**: what the second-stage loader and the `loader` file receive from U-Boot and what the kernel receives from the loader (registers, structures, the form of the module list). For the X5000 this is written down in [Kicklayout and Loader](../02_boot/kicklayout_and_loader.md); for the Sam boards it was not read. The emulated board started through a U-Boot built for the emulator, so the hand-over ran unseen. What stand-in loaders show about it is collected in [Boot by Machine](../02_boot/boot_by_machine.md#the-hand-over-machine-by-machine).
-- **What must answer for the system to start**: no device was removed one by one. [What AmigaOS 4 Expects of the Hardware](what_the_system_needs.md#the-other-boards) collects what the emulated board lacks and still reaches the Workbench.
-- **The audio path**: no sound was played. The log of the emulated board has the line `SM502: Card found`, whose author was not determined, and the emulator's SM501 model is described as a display part.
 - **Sam460cr and Sam460LE**: nothing beyond the manual of the cr and published descriptions.
+- **Interrupt inputs of PCI Express cards** that AmigaOS uses, and other questions about the software: [Programming the Sam460ex](../../14_driver_development/machine_sam460ex.md#what-is-not-known-about-the-software).
 
 ---
 
@@ -602,34 +393,32 @@ All four interrupt lines of the PCI slot arrive on input 0 of UIC1. A handler on
 - QEMU: [`hw/ppc/sam460ex.c`](https://github.com/qemu/qemu/blob/master/hw/ppc/sam460ex.c) and the [documentation of the machine](https://www.qemu.org/docs/master/system/ppc/amigang.html)
 - Intuition Base, [Sam460 - PCIe pioneer](https://intuitionbase.com/articles/sam460-pcie-pioneer): variants, a lead for the audio link and the card reader
 - Serial log of the emulated Sam460ex with the debug kernel 54.30; file lists of AmigaOS 4.1 Updates 3 to 5 and of Final Edition and its updates
-- SDK 54.25: `expansion/expansion.h`, `expansion/pci.h`, `exec/exectags.h`
+- SDK 54.25: `expansion/expansion.h` for the machine types
 
 ## See Also
 
-- [AmigaOne X5000](amigaone_x5000.md): the same kind of description for the other SoC board
-- [Hardware Platforms](../00_overview/hardware_platforms.md#sam440ep-and-sam460ex): history and dates of the Sam boards
-- [Boot by Machine](../02_boot/boot_by_machine.md#sam440-and-sam460-the-same-scheme-with-published-source): U-Boot, `boota` and the SLB
-- [Cores Compared](../17_powerpc/cores_compared.md): the 440 core of the 460EX next to the others
-- [MMU](../17_powerpc/mmu.md#sam440-and-sam460-a-hash-table-searched-by-software): address translation on the Sam boards
-- [PCI Drivers](../14_driver_development/pci_drivers.md): finding a card and its interrupt
-- [Interrupts and Timers](interrupts_and_timers.md): the same subject on the X5000
-- [Release Matrix](../16_updates/release_matrix.md): which package has which Sam460 file
+- [Programming the Sam460ex](../../14_driver_development/machine_sam460ex.md): drivers, finding a device, example, pitfalls
+- [AmigaOne X5000](../x5000/amigaone_x5000.md): the same kind of description for the other SoC board
+- [Hardware Platforms](../../00_overview/hardware_platforms.md#sam440ep-and-sam460ex): history and dates of the Sam boards
+- [Boot by Machine](../../02_boot/boot_by_machine.md#sam440-and-sam460-the-same-scheme-with-published-source): U-Boot, `boota` and the SLB
+- [Cores Compared](../../17_powerpc/cores_compared.md): the 440 core of the 460EX next to the others
+- [MMU](../../17_powerpc/mmu.md#sam440-and-sam460-a-hash-table-searched-by-software): address translation on the Sam boards
+- [Interrupts and Timers](../x5000/interrupts_and_timers.md): the same subject on the X5000
+- [Release Matrix](../../16_updates/release_matrix.md): which package has which Sam460 file
 
-[^glance]: Board data: ACube's *Sam460ex User Guide* 1.3. Dates, the release of AmigaOS for the board and the AmigaOne 500: [Hardware Platforms](../00_overview/hardware_platforms.md#sam440ep-and-sam460ex) with its sources. Clocks of the board variants: Intuition Base; "upto 1.150 Ghz": user guide. Core, FPU, caches, clock grades, SATA speed: data sheet of the 460EX, revision 1.19, pages 1, 5, 11 and 21; revision 1.20 has the same grades, and its revision log has the entries of 26 September and 18 December 2008 about 1.066 GHz. Machine type: `expansion/expansion.h` and the crash report of the emulated board, "Machine model: 7 (Sam460ex)". Kernel files for the Sam460 exist from Update 3 to Final Edition Update 3: [Release Matrix](../16_updates/release_matrix.md).
-[^peculiar]: First with PCI Express: dates in [Hardware Platforms](../00_overview/hardware_platforms.md). Power: data sheet, page 1, "less than 5W at 1GHz with DDR2". Passive cooling, FPGA connector and the limits of the graphics chip: user guide. `fpga.resource` 53.1 is a Kickstart file since Update 3 and starts on the emulated board; the SDK 54.25 has no header for it. AltiVec: the data sheet lists none, see [Cores Compared](../17_powerpc/cores_compared.md).
+[^glance]: Board data: ACube's *Sam460ex User Guide* 1.3. Dates, the release of AmigaOS for the board and the AmigaOne 500: [Hardware Platforms](../../00_overview/hardware_platforms.md#sam440ep-and-sam460ex) with its sources. Clocks of the board variants: Intuition Base; "upto 1.150 Ghz": user guide. Core, FPU, caches, clock grades, SATA speed: data sheet of the 460EX, revision 1.19, pages 1, 5, 11 and 21; revision 1.20 has the same grades, and its revision log has the entries of 26 September and 18 December 2008 about 1.066 GHz. Machine type: `expansion/expansion.h` and the crash report of the emulated board, "Machine model: 7 (Sam460ex)". Kernel files for the Sam460 exist from Update 3 to Final Edition Update 3: [Release Matrix](../../16_updates/release_matrix.md).
+[^peculiar]: First with PCI Express: dates in [Hardware Platforms](../../00_overview/hardware_platforms.md). Power: data sheet, page 1, "less than 5W at 1GHz with DDR2". Passive cooling, FPGA connector and the limits of the graphics chip: user guide. `fpga.resource` 53.1 is a Kickstart file since Update 3 and starts on the emulated board; the SDK 54.25 has no header for it. AltiVec: the data sheet lists none, see [Cores Compared](../../17_powerpc/cores_compared.md).
 [^buses]: Data sheet of the 460EX, block diagram on page 6 and "Internal Buses" on page 12; the shared transceiver on pages 15 and 21. That DCRs are reached by `mtdcr` and `mfdcr`: the same data sheet, page 7. That these instructions are privileged: Book E of the PowerPC architecture; not tried here.
 [^fast]: SM502 as a PCI device at 0:6.0 and the slot's graphics card at 0:4: `fix_pci_bars()` and `assign_pci_irq()` in `Sam460ex.c` of the U-Boot source; the list of PCI devices that U-Boot prints on the emulated board has 126F:0501 at device 6. Port 1 as the four-lane port: `board_pcie_first()` in the same file and the block diagram of the data sheet. The two numbers: the constants for the SM501 in `include/sm501.h` of the same source. Connectors, jumper and the advice on cards: user guide. Audio: the user guide names the SM502 as "audio/video" chip and the ALC655 as codec; Intuition Base writes that on the Sam460ex "you can use the AC97 on the SM502 chip for sound".
 [^variants]: *Sam460cr User Guide* 1.0, whose list lacks the SM502, the codec and the SATA port; [announcement of the cr](https://amiga-news.de/en/news/AN-2014-10-00051-EN.html); LE: Intuition Base and the [announcement of 2022](https://amiga-news.de/en/news/AN-2022-02-00052-EN.html).
 [^slow]: `include/configs/Sam460ex.h` of the U-Boot source: bank registers of the external bus (`CONFIG_SYS_EBC_PB0CR`, `PB2CR`), I²C addresses of the memory module data, the bootstrap EEPROM, the environment EEPROM (`0xa8>>1`) and the clock chip, the transceiver addresses, the pin table, and the NAND bank. UART 0: `board_early_init_f()` in `Sam460ex.c` writes 0 to `SDR0_PFC1` under the comment "UART0: 8 pins", which the user's manual of the chip confirms for that register; the reference board's file sets 4 pins there. Pins 34 to 39 of the pin table are the same in `canyonlands.h` of U-Boot 2010.06. RGMII mode: `misc_init_r()` in `Sam460ex.c`. Clock chip: `CONFIG_RTC_M41T62` stands in `canyonlands.h` too; `st,m41t80` in `canyonlands.dts` and `sam440ep.dts`; `hw/ppc/sam460ex.c` of QEMU. One port per USB controller: data sheet, page 20, one ULPI interface each, and `CONFIG_SYS_USB_OHCI_MAX_ROOT_PORTS` in `Sam460ex.h`. SD card: ACube's guide for a bootable USB key or SD card; Intuition Base says the reader is connected by USB 2.0. USB ports and optional parts: user guide.
 [^share]: Data sheet, "PCI Express Controller" and "Serial ATA". Jumper and menu entry: user guide, note 1. The variable `serdes` and the two messages: `checkboard()` and `canyonlands_sata_init()` in `Sam460ex.c`; the default in `Sam460ex.h` is `serdes=sata2`. Driver message: log of the emulated board, `sam460sata.device` 53.22.
 [^irq]: Inputs of all four controllers and of the sixteen external pins: user's manual of the 460EX, tables 11-1 to 11-4; the general interrupts of the PCI Express ports: its chapter 20.10.1. `canyonlands.dts` and `hw/ppc/sam460ex.c` of QEMU have the same cascade and the same inputs for the on-chip devices, with one exception: the tree gives input 6 of UIC1 to the external bus, the manual input 5, and input 6 to the NAND controller. Board pins: the comment "Sam460ex IRQ MAP" in `Sam460ex.c`. PCI slot: the same file ("all pci IRQ on external slot are connected to UIC1-0"). The numbers 32, 116, 96 and 102: `assign_pci_irq()`. The emulator connects its SM501 model to the input of the PCI slot, not to input 20 of UIC3. Registers and interrupt 48: log of the emulated board, kernel 54.30 and `sii3112ide.device` 53.22. The polarity values in the log differ from those that the firmware source writes, so the kernel set them; for the enable bits this was not examined. The two extra inputs, 3 of UIC1 and 11 of UIC3, are those that the firmware source marks for IRQ2 and IRQ12. They belong to neither pin, which looks like an error in the firmware.
-[^map]: Physical addresses: data sheet, table 1, with its note that memory, level 2 cache and on-chip memory can be placed elsewhere. Effective addresses and translations of the firmware: `Sam460ex.h` and the table `tlbtab` in `init.S` of the U-Boot source; the PCI windows in `pci_master_init()`, those of PCI Express in `arch/powerpc/cpu/ppc4xx/4xx_pcie.c`. Memory controller: data sheet, page 16, "Up to 8GB in four external banks". Flash: `CONFIG_SYS_FLASH_SIZE` and `CONFIG_SYS_EBC_PB0CR` in `Sam460ex.h`; `hw/ppc/sam460ex.c` of QEMU, with the remark about 512 KiB. On-chip memory in the firmware: `CONFIG_SYS_OCM_BASE`. AmigaOS: the lines `InternalMapMemory` and `_mmu_RemapMemory` in the log of the emulated board; the start of the kernel heap from [Boot by Machine](../02_boot/boot_by_machine.md#what-the-kernel-does-differently). Byte order of the USB host: `CONFIG_SYS_OHCI_SWAP_REG_ACCESS` in `Sam460ex.h` and `ohci-le` in `canyonlands.dts`; of the FPGA: `in_be16()` in `Sam460ex.c`. Linux windows: the `ranges` of the PCI nodes in `canyonlands.dts`.
-[^drivers]: Module names, versions and messages: serial log of the emulated Sam460ex. Files per package: [Release Matrix](../16_updates/release_matrix.md), [Drivers and Network History](../16_updates/drivers_network_history.md) and [AmigaOS 4.0 to Update 6](../16_updates/os40_to_update6.md). Level 2 cache set-up in Update 5: the last of these. `nonvolatile.library` needs `nvram.resource` or `bootsd.resource`: [OS 3 API Coverage](../15_references/os3_api_coverage.md). `serial.device`: [Driver Models](../14_driver_development/driver_models.md). Disk LED: pin table in `Sam460ex.h`. What the firmware does before AmigaOS: `last_stage_init()` in `Sam460ex.c`.
+[^map]: Physical addresses: data sheet, table 1, with its note that memory, level 2 cache and on-chip memory can be placed elsewhere. Effective addresses and translations of the firmware: `Sam460ex.h` and the table `tlbtab` in `init.S` of the U-Boot source; the PCI windows in `pci_master_init()`, those of PCI Express in `arch/powerpc/cpu/ppc4xx/4xx_pcie.c`. Memory controller: data sheet, page 16, "Up to 8GB in four external banks". Flash: `CONFIG_SYS_FLASH_SIZE` and `CONFIG_SYS_EBC_PB0CR` in `Sam460ex.h`; `hw/ppc/sam460ex.c` of QEMU, with the remark about 512 KiB. On-chip memory in the firmware: `CONFIG_SYS_OCM_BASE`. AmigaOS: the lines `InternalMapMemory` and `_mmu_RemapMemory` in the log of the emulated board; the start of the kernel heap from [Boot by Machine](../../02_boot/boot_by_machine.md#what-the-kernel-does-differently). Byte order of the USB host: `CONFIG_SYS_OHCI_SWAP_REG_ACCESS` in `Sam460ex.h` and `ohci-le` in `canyonlands.dts`; of the FPGA: `in_be16()` in `Sam460ex.c`. Linux windows: the `ranges` of the PCI nodes in `canyonlands.dts`.
+[^drivers]: Module names, versions and messages: serial log of the emulated Sam460ex. Files per package: [Release Matrix](../../16_updates/release_matrix.md), [Drivers and Network History](../../16_updates/drivers_network_history.md) and [AmigaOS 4.0 to Update 6](../../16_updates/os40_to_update6.md). Level 2 cache set-up in Update 5: the last of these. `nonvolatile.library` needs `nvram.resource` or `bootsd.resource`: [OS 3 API Coverage](../../15_references/os3_api_coverage.md). `serial.device`: [Driver Models](../../14_driver_development/driver_models.md). Disk LED: pin table in `Sam460ex.h`. What the firmware does before AmigaOS: `last_stage_init()` in `Sam460ex.c`.
 [^clocks]: Banner of U-Boot and the lines of `HAL_CalibrateTimer` and `HAL_GetDefaultQuantum` in the log of the emulated board; QEMU sets these frequencies as constants in `hw/ppc/sam460ex.c`. Limits: data sheet, table 19. Reference and serial clocks: `CONFIG_SYS_CLK_FREQ` and `CONFIG_SYS_EXT_SERIAL_CLOCK` in `Sam460ex.h`.
-[^example]: Constants: `expansion/expansion.h`, `exec/exectags.h`, `expansion/pci.h`. Device numbers: list of PCI devices in the log of the emulated board; `pci_find_device(PCI_VENDOR_SM, PCI_DEVICE_SM501, 0)` in `assign_pci_irq()` of the firmware source. Driver message: the same log.
-[^usb]: Notes of Update 3 and the change log of Final Edition Update 1, as cited in [AmigaOS 4.0 to Update 6](../16_updates/os40_to_update6.md) and [Final Edition and Update 1](../16_updates/final_edition_and_update1.md). The two controllers: data sheet, "Universal Serial Bus 2.0".
-[^faq]: Cards and memory: user guide, notes 3, 5 and 6. Larger modes: [Update 3](../16_updates/update3.md). Boot from SD or USB: ACube's guide. AmigaOne 500 and the kernel folders: [Release Matrix](../16_updates/release_matrix.md) and [Cores Compared](../17_powerpc/cores_compared.md#which-kernel-for-which-core).
-[^unused]: File lists as for the driver tables. Memory controller: data sheet, page 16. Limit of 2 GB: user guide; the remark about 4 GiB: `hw/ppc/sam460ex.c` of QEMU; the 4 GB module: Intuition Base, a single report.
-[^sams]: Sam440ep-flex: its user guide 0.2 and `sam440ep.dts` of Linux. Sam440ep, dates and clocks: [Hardware Platforms](../00_overview/hardware_platforms.md#sam440ep-and-sam460ex). Sam460cr and LE: their sources above. Kernel files: [Cores Compared](../17_powerpc/cores_compared.md#which-kernel-for-which-core). Machine types: `expansion/expansion.h`.
-[^x5000]: X5000 column: [AmigaOne X5000](amigaone_x5000.md), [Interrupts and Timers](interrupts_and_timers.md) and [Boot by Machine](../02_boot/boot_by_machine.md#what-the-kernel-does-differently). PCI Express version: data sheet of the 460EX, page 15.
+[^faq]: Cards and memory: user guide, notes 3, 5 and 6. Larger modes: [Update 3](../../16_updates/update3.md). Boot from SD or USB: ACube's guide. AmigaOne 500 and the kernel folders: [Release Matrix](../../16_updates/release_matrix.md) and [Cores Compared](../../17_powerpc/cores_compared.md#which-kernel-for-which-core).
+[^unused]: File lists as for the table of supported parts. Memory controller: data sheet, page 16. Limit of 2 GB: user guide; the remark about 4 GiB: `hw/ppc/sam460ex.c` of QEMU; the 4 GB module: Intuition Base, a single report.
+[^sams]: Sam440ep-flex: its user guide 0.2 and `sam440ep.dts` of Linux. Sam440ep, dates and clocks: [Hardware Platforms](../../00_overview/hardware_platforms.md#sam440ep-and-sam460ex). Sam460cr and LE: their sources above. Kernel files: [Cores Compared](../../17_powerpc/cores_compared.md#which-kernel-for-which-core). Machine types: `expansion/expansion.h`.
+[^x5000]: X5000 column: [AmigaOne X5000](../x5000/amigaone_x5000.md), [Interrupts and Timers](../x5000/interrupts_and_timers.md) and [Boot by Machine](../../02_boot/boot_by_machine.md#what-the-kernel-does-differently). PCI Express version: data sheet of the 460EX, page 15.
 [^linux]: Device tree: `canyonlands.dts`; `ft_board_setup()` in `Sam460ex.c` changes the flash mapping in the tree and disables either the SATA node or the first PCI Express node before Linux starts. MSI: data sheet, "PCI Controller" and "PCI Express Controller". Size of the variable store: `CONFIG_ENV_SIZE` in `Sam460ex.h`.

@@ -778,7 +778,7 @@ Four places change.
 
 If there is no card, clean up and return `NULL`; AHI then leaves out the modes. This is what the shipped drivers do. The guidelines of the autodoc ask for the opposite: a driver should open even if its hardware is missing, and a failing init is only tolerated when a needed library cannot be opened. **Follow the shipped drivers.** That is our advice, not a documented rule. Its reasons: the behavior is the one that ahi.device 6.6 meets in every driver of the system, the absent card then shows as a harmless `Library "x.audio" not found` in the log, and a driver that opens without hardware has to refuse in `AHIsub_AllocAudio()` instead, a path that the shipped drivers never take, because without a card they are not in memory.
 
-**Replace the task** by an interrupt server. Sound cards share interrupt lines, so the server must recognize its own card and return 0 otherwise. How to install it is in [PCI Drivers, step 5](pci_drivers.md#step-5-install-the-interrupt-server); what a server may call and touch is in [Interrupts and Exceptions](../03_exec/interrupts_and_exceptions.md#writing-an-interrupt-server), and the interrupt numbers of the machines are in [Interrupts and Timers](../01_hardware/interrupts_and_timers.md). The register names here are placeholders:
+**Replace the task** by an interrupt server. Sound cards share interrupt lines, so the server must recognize its own card and return 0 otherwise. How to install it is in [PCI Drivers, step 5](pci_drivers.md#step-5-install-the-interrupt-server); what a server may call and touch is in [Interrupts and Exceptions](../03_exec/interrupts_and_exceptions.md#writing-an-interrupt-server), and the interrupt numbers of the machines are in [Interrupts and Timers](../01_hardware/x5000/interrupts_and_timers.md). The register names here are placeholders:
 
 ```c fragment
 static uint32 card_irq(struct ExceptionContext *ctx, struct ExecBase *sys, APTR data)
@@ -921,7 +921,7 @@ AHI drivers for AmigaOS 3.x have the same functions, but they receive their argu
 - [Sound — AHI, audio.device and the Path to the Card](../09_devices/ahi_audio.md)
 - [PCI Drivers](pci_drivers.md)
 - [Interrupts and Exceptions](../03_exec/interrupts_and_exceptions.md): rules for the interrupt server and the software interrupt
-- [Interrupts and Timers](../01_hardware/interrupts_and_timers.md): interrupt numbers of the machines
+- [Interrupts and Timers](../01_hardware/x5000/interrupts_and_timers.md): interrupt numbers of the machines
 - [Driver Models](driver_models.md)
 - [Writing a Library](../04_executables/writing_a_library.md)
 

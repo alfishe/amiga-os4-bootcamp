@@ -106,7 +106,7 @@ The loader checks none of this. The right column says what was seen to happen, o
 | Place of the loader file | anywhere, except shortly below 0x01000000: the loader copies itself forward to 0x01000000 | within 26 KiB below that address the copy overwrites words that it has not read yet |
 | Place of the raw files | not where the loader writes: 0x3200 to 0x5C3A, the scratch memory that grows down from 0x00FFFFF0, 0x01000000 to 0x023FFFFF. amigaboot puts everything into the 64 MiB below T | a file is overwritten before it is read |
 
-Which fixed entries U-Boot leaves in the MMU, with page sizes and rights, is listed in [Address Map](../01_hardware/address_map.md#the-map-at-boot-what-u-boot-hands-over); the state of the devices in [AmigaOne X5000](../01_hardware/amigaone_x5000.md#what-the-firmware-leaves-behind); the whole list of what the system needs from the board in [What the System Needs](../01_hardware/what_the_system_needs.md).
+Which fixed entries U-Boot leaves in the MMU, with page sizes and rights, is listed in [Address Map](../01_hardware/x5000/address_map.md#the-map-at-boot-what-u-boot-hands-over); the state of the devices in [Programming the AmigaOne X5000](../14_driver_development/machine_x5000.md#what-the-firmware-leaves-behind); the whole list of what the system needs from the board in [What the System Needs](what_the_system_needs.md).
 
 ### The File List in r4
 
@@ -200,7 +200,7 @@ Several articles of this base mention a "direct boot". It is the way the emulate
 | r1 | 0x00BFFFF0 | stack of U-Boot |
 | r3 | 0 | pointer to `AmigaOS4` |
 | MSR | reset value: supervisor, address space 0, interrupts off | as U-Boot left it |
-| Fixed MMU entries | RAM one to one in entries of 1 GiB up to 2 GiB, not write-protected; CCSR at 0xFE000000, 16 MiB, cache-inhibited and guarded | those of U-Boot: [Address Map](../01_hardware/address_map.md#the-map-at-boot-what-u-boot-hands-over) |
+| Fixed MMU entries | RAM one to one in entries of 1 GiB up to 2 GiB, not write-protected; CCSR at 0xFE000000, 16 MiB, cache-inhibited and guarded | those of U-Boot: [Address Map](../01_hardware/x5000/address_map.md#the-map-at-boot-what-u-boot-hands-over) |
 | Devices | PCI Express already enumerated by the emulator, base address registers assigned | by U-Boot |
 
 Two consequences reach into the running system. Without a tree the kernel option `moremem` has nothing to read. And a firmware variable cannot be read from a system started this way unless the emulator also provides a boot card.
@@ -295,7 +295,7 @@ For no other machine were the loader or the kernel disassembled. What can be sai
 | Sam440ep, Sam460ex | not examined. The SLB starts the `EXEC` file; the interface between U-Boot and the SLB is public, the one behind it is not: [Boot by Machine](boot_by_machine.md#sam440-and-sam460-the-same-scheme-with-published-source) | – |
 | X1000 | not known | – |
 | A1222 | not known; the change log of loader 54.2 names the board, so a loader of this family exists | change log |
-| Classic | no loader. What `BootLoader` leaves for the kernel is in [Classic PowerPC Cards](../01_hardware/classic_powerpc.md) | – |
+| Classic | no loader. What `BootLoader` leaves for the kernel is in [Classic Amiga: Start and Memory](classic_start_and_memory.md) | – |
 
 BBoot also shows what the Pegasos II kernel expects of the device tree. Before it starts `loader.of` it gives every PCI node an `assigned-addresses` property, assigns the base address registers, turns 64-bit registers into 32-bit ones because, as its source says, the Pegasos II kernel cannot handle them, and gives the `/rtas` node a name. Which properties the kernel reads was not examined.
 
@@ -329,7 +329,7 @@ What the loaders of these machines pass on to their kernels (the counterpart of 
 - [Kicklayout and Loader](kicklayout_and_loader.md)
 - [Kernel Cold Start](kernel_coldstart.md)
 - [Boot by Machine](boot_by_machine.md)
-- [Address Map](../01_hardware/address_map.md)
+- [Address Map](../01_hardware/x5000/address_map.md)
 
 [^basis]: Disassembly of U-Boot 2014.04 and amigaboot 53.21 from the dump of one boot card of 2016, of loader 53.8 and kernel 53.89, and a simulation that executed the real loader on the 47 modules of the stock kicklayout (x5000-emu, `docs/os4-boot-chain.md` and `docs/x5000-boot-sd.md`).
 [^boota]: Disassembly of `boota` in U-Boot 2014.04 and of the entry code of amigaboot 53.21 (x5000-emu, `docs/x5000-boot-sd.md` §5.5, §7.1). The meaning of the fields is taken from the use that amigaboot makes of them.

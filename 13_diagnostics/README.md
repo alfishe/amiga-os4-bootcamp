@@ -6,7 +6,7 @@ What to do when a program crashes, the system hangs, or a module has no source c
 
 | File | Topic |
 |---|---|
-| [crash_logs.md](crash_logs.md) | Reading a crash log line by line: exception type, registers, stack trace; from section and offset to the source line, statements of the report that are wrong, a short way for your own programs, bare kernel addresses, what a fault in a driver task or in interrupt code looks like, and a stack trace program |
+| [crash_logs.md](crash_logs.md) | Reading a crash log line by line: exception type, registers, stack trace; from section and offset to the source line, statements of the report that are wrong, a short way for your own programs, bare kernel addresses, what a fault in a driver task or in interrupt code looks like, and a stack trace program; a program that classifies addresses |
 | [diagnosing_hangs.md](diagnosing_hangs.md) | Which part of a hung system still runs: recording the debug output, a heartbeat program for scheduler, input and memory lock, seven classes of hangs with the last lines of the log, among them "the system runs but no new program starts" with a second indicator program, finding a stuck interrupt server, what a real board allows, where to look next, what the updates changed |
 | [kernel_debug_output.md](kernel_debug_output.md) | The debug buffer and the serial port, `DumpDebugBuffer`, `KDebug`, stock and debug kernel compared, anatomy of the log, `DebugPrintF()` and its format errors, which kernel and level to use when |
 | [known_defects.md](known_defects.md) | 39 defects of kernel, loader, DOS, file system, network, USB and graphics modules with version, evidence, relevance for real hardware, state and workaround; an index by symptom, and the entries that concern driver code |

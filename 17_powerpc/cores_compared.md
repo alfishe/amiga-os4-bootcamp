@@ -8,7 +8,7 @@
 
 ## Overview
 
-This page compares the nine PowerPC cores and core families that run AmigaOS 4, from the 603e of 1995 with two 16 KB caches to the e5500 of 2010 with three levels of cache.[^dates] A *core* is the part of a processor chip that executes instructions; the tables list its pipeline, latencies, caches, address translation and optional instructions, and the kernel file that serves it. The numbers are taken from the manuals and data sheets of the manufacturers; none of them was measured, and a "?" means that no source was found. What a program should do with the differences is in [PowerPC for AmigaOS 4](../01_hardware/powerpc_for_os4.md), the machines are described in [Hardware Platforms](../00_overview/hardware_platforms.md), and [Performance](performance.md) applies the numbers to loops.
+This page compares the nine PowerPC cores and core families that run AmigaOS 4, from the 603e of 1995 with two 16 KB caches to the e5500 of 2010 with three levels of cache.[^dates] A *core* is the part of a processor chip that executes instructions; the tables list its pipeline, latencies, caches, address translation and optional instructions, and the kernel file that serves it. The numbers are taken from the manuals and data sheets of the manufacturers; none of them was measured, and a "?" means that no source was found. What a program should do with the differences is in [PowerPC for AmigaOS 4](powerpc_for_os4.md), the machines are described in [Hardware Platforms](../00_overview/hardware_platforms.md), and [Performance](performance.md) applies the numbers to loops.
 
 ### Which Table Answers Which Question
 
@@ -32,7 +32,7 @@ What matters most when you write code fits into one picture:
 
 *No two columns split the machines in the same way, so ask for each property separately. "Emulated" means that the X5000 kernel completes string instructions after an exception.*[^picture]
 
-The matching settings of the compiler are in [Which Options to Use](../01_hardware/powerpc_for_os4.md#which-options-to-use).
+The matching settings of the compiler are in [Which Options to Use](powerpc_for_os4.md#which-options-to-use).
 
 ---
 
@@ -55,7 +55,7 @@ Do not read support out of the names. The Sam440 kernel knows the name of the 46
 
 In the other direction, one kernel can serve several cores. The A1 kernel has separate start-up code for the 750CXe, 750FX, 750GX and the 74xx variants, and separate code for the second-level cache of "745x", "750CX(e)", "750GX" and "750FX".
 
-A program learns the core with `GetCPUInfoTags()`: `GCIT_Family`, `GCIT_Model`, `GCIT_Version`. An example is in [PowerPC for AmigaOS 4](../01_hardware/powerpc_for_os4.md#example-ask-once-then-choose).
+A program learns the core with `GetCPUInfoTags()`: `GCIT_Family`, `GCIT_Model`, `GCIT_Version`. An example is in [PowerPC for AmigaOS 4](powerpc_for_os4.md#example-ask-once-then-choose).
 
 ---
 
@@ -259,7 +259,7 @@ The tables describe chips, not single machines. Whether an AmigaOne CPU module h
 
 ## See Also
 
-- [PowerPC for AmigaOS 4](../01_hardware/powerpc_for_os4.md) — CPU families, `GetCPUInfoTags()`, compiler options
+- [PowerPC for AmigaOS 4](powerpc_for_os4.md) — CPU families, `GetCPUInfoTags()`, compiler options
 - [Hardware Platforms](../00_overview/hardware_platforms.md) — machines, clocks, dates
 - [Exceptions and Privilege](exceptions_and_privilege.md) — the three exception designs of these cores
 - [Instruction Set](instruction_set.md) — which instructions exist where

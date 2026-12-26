@@ -14,6 +14,7 @@ TYPES = {
     'reference': ['table'],
     'guide': ['pitfalls', 'code'],
     'history': [],
+    'machine': ['mermaid', 'table'],
 }
 LINK = re.compile(r'(?<!!)\[[^\]]*\]\(([^)\s]+)\)')
 BRITISH = re.compile(
@@ -112,7 +113,11 @@ def check(path, err, warn):
 
     if not is_article(path):
         return
-    if not re.match(r'\[← Home\]\((\.\./)+README\.md\) · \[[^\]]+\]\(README\.md\)$', lines[0]):
+    # one step per folder: Home, the section, and in a divided section the folder
+    up = rel(path).count('/')
+    crumb = r'\[← Home\]\(%sREADME\.md\) · ' % (r'\.\./' * up)
+    crumb += ''.join(r'\[[^\]]+\]\(%sREADME\.md\) · ' % (r'\.\./' * i) for i in range(up - 1, 0, -1))
+    if not re.match(crumb + r'\[[^\]]+\]\(README\.md\)$', lines[0]):
         e(1, 'line 1 is not the breadcrumb')
     if len(re.findall(r'^# ', body, re.M)) != 1:
         e(1, 'exactly one level-1 heading is required')

@@ -223,7 +223,7 @@ From the kernel on, the story is the same everywhere: the emulated Pegasos II, S
 | `MODULE` lines on the FE disc | 55 | 59 | 55 | 82 |
 | Residents in the system examined | 87 (53.89), 97 (54.30) | 96 (54.30) | 95 (54.30) | 119 (53.70) |
 
-[Boot by Machine](boot_by_machine.md) follows each path from reset to the kernel. The addresses are compared in [Kernel Cold Start](kernel_coldstart.md#on-other-machines), and [Classic PowerPC Cards](../01_hardware/classic_powerpc.md) follows the hand-over from the 68k.
+[Boot by Machine](boot_by_machine.md) follows each path from reset to the kernel. The addresses are compared in [Kernel Cold Start](kernel_coldstart.md#on-other-machines), and [Classic Amiga: Start and Memory](classic_start_and_memory.md) follows the hand-over from the 68k.
 
 ---
 

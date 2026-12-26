@@ -174,13 +174,13 @@ What an option promises and what it changes are two things, so this table lists 
 | `-ffp-contract=off` | no `fmadd` | all; A1222 only with FPU emulation |
 | `-fprefetch-loop-arrays` | loops unrolled, one `dcbt` per block; block of 32 bytes by default, 64 with `-mcpu=e500mc` | as the CPU option |
 
-**`-mcpu=e5500` looks right and is wrong.** The kernel saves only the lower half of each register, so 64-bit code breaks at a random task switch. [64-Bit Cores in a 32-Bit System](../01_hardware/powerpc_for_os4.md#64-bit-cores-in-a-32-bit-system) has the experiment. Use `-mcpu=e500mc`.
+**`-mcpu=e5500` looks right and is wrong.** The kernel saves only the lower half of each register, so 64-bit code breaks at a random task switch. [64-Bit Cores in a 32-Bit System](powerpc_for_os4.md#64-bit-cores-in-a-32-bit-system) has the experiment. Use `-mcpu=e500mc`.
 
 **`-O3 -mcpu=7450` puts AltiVec into ordinary C.** `-mcpu=7450` switches `-maltivec` on by itself, and at `-O3` the vectorizer uses it for plain loops. The program then needs a G4 or an X1000, and an X5000 stops at the first `lvx`.
 
 `-mtune` is free, and gives little. In a function with independent integer and floating-point work, `-mtune=e5500` moved a `mullw` behind two loads. The cores that execute out of order should hide part of a bad order themselves.
 
-The practical set for one program: everything with default options and `-O2`, plus separate source files for the hot loops: one compiled with `-O2 -mcpu=e500mc` for the X5000, and one for AltiVec, written with `<altivec.h>` and compiled with `-O2 -maltivec` (the makefile rule: [One File With AltiVec](../12_toolchain/building_projects.md#one-file-with-altivec)). They are selected at run time by `GCIT_Family` and `GCIT_VectorUnit`. `-O3 -mcpu=7450` on a file of plain C loops is the alternative for the AltiVec file when you want the compiler to vectorize; all these spellings keep `VRSAVE` right, and what each option adds is in [Which Options Give What](floating_point_and_vectors.md#which-options-give-what). The table of choices is in [Which Options to Use](../01_hardware/powerpc_for_os4.md#which-options-to-use).
+The practical set for one program: everything with default options and `-O2`, plus separate source files for the hot loops: one compiled with `-O2 -mcpu=e500mc` for the X5000, and one for AltiVec, written with `<altivec.h>` and compiled with `-O2 -maltivec` (the makefile rule: [One File With AltiVec](../12_toolchain/building_projects.md#one-file-with-altivec)). They are selected at run time by `GCIT_Family` and `GCIT_VectorUnit`. `-O3 -mcpu=7450` on a file of plain C loops is the alternative for the AltiVec file when you want the compiler to vectorize; all these spellings keep `VRSAVE` right, and what each option adds is in [Which Options Give What](floating_point_and_vectors.md#which-options-give-what). The table of choices is in [Which Options to Use](powerpc_for_os4.md#which-options-to-use).
 
 Check the result, not the option:
 
@@ -293,7 +293,7 @@ A load from an address with a store still in the queue has to wait. The usual so
 
 ### Alignment
 
-An integer load inside one aligned 8-byte unit costs nothing extra on the e5500 if it is misaligned. Across the border it is split in two and is not pipelined. A floating-point access, `lmw` or `stmw` at an address that is not a multiple of 4 raises an exception. How OS 4 treats that is described in [Alignment](../01_hardware/powerpc_for_os4.md#alignment).
+An integer load inside one aligned 8-byte unit costs nothing extra on the e5500 if it is misaligned. Across the border it is split in two and is not pipelined. A floating-point access, `lmw` or `stmw` at an address that is not a multiple of 4 raises an exception. How OS 4 treats that is described in [Alignment](powerpc_for_os4.md#alignment).
 
 ### Instructions That Look Cheap
 
@@ -584,14 +584,14 @@ No timing of a real machine is in this base: no copy speed in memory, no upload 
 ## See Also
 
 - [Cores Compared](cores_compared.md) — latencies, caches and branch prediction per core
-- [PowerPC for AmigaOS 4](../01_hardware/powerpc_for_os4.md) — CPU detection, alignment, compiler options
-- [Interrupts and Timers](../01_hardware/interrupts_and_timers.md) — time base and `timer.device`
+- [PowerPC for AmigaOS 4](powerpc_for_os4.md) — CPU detection, alignment, compiler options
+- [Interrupts and Timers](../01_hardware/x5000/interrupts_and_timers.md) — time base and `timer.device`
 - [Caches and DMA](caches_and_dma.md) — cache instructions and coherency
 - [Memory Order and Atomic Operations](memory_model_and_atomics.md) — barriers and their cost in design
 - [Cross Compiling](../12_toolchain/cross_compiling.md) — the compiler used here
 
 [^opening]: Latencies: e5500 Core Reference Manual, chapter 10, and AN2203; the cycles per addition and the possible gains follow from them.
-[^timebase]: The time base of the X5000 was read on the emulated machine, see [Interrupts and Timers](../01_hardware/interrupts_and_timers.md#time-base). Alternate time base: e5500 manual, section 2.8.6; a user program read it under exec 54.30.
+[^timebase]: The time base of the X5000 was read on the emulated machine, see [Interrupts and Timers](../01_hardware/x5000/interrupts_and_timers.md#time-base). Alternate time base: e5500 manual, section 2.8.6; a user program read it under exec 54.30.
 [^where]: Version strings of the stock kernels. `OpenResource()` returned NULL with exec 54.30 on the emulated X5000 and Sam460ex, and a resource on the emulated Pegasos II (54.30) and Classic system (53.70); with 54.57 the start-up log and the resource list of the X5000 contain the module. The resource contains code for the PA6T, but the kernel of the X1000 does not contain the resource.
 [^iface]: `GetInterface()` tried with 53.70 on Classic and 54.30 on the Pegasos II; the code read in the X5000 debug kernel 54.57, `0x0101C184` to `0x0101C1CC`.
 [^items]: `performancemonitor.doc/-items-`; X5000 debug kernel 54.57, tables written at `0x0101CA54` and `0x0101CC50`. The table for other CPUs that the same function builds has the same four items; the AmigaOne kernel has a copy of it, but variants for single CPUs were not all followed. `CounterMatch()` answered 0xF, all four counters, for these items and 0 for the other 18, on the emulated Classic system (53.70 and 54.57) and Pegasos II (54.30). Limit of two instructions and the event numbers below: e5500 manual, chapter 10 and table 9-47.

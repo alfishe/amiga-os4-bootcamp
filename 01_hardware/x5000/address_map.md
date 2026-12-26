@@ -1,4 +1,4 @@
-[← Home](../README.md) · [Hardware](README.md)
+[← Home](../../README.md) · [Hardware](../README.md) · [AmigaOne X5000](README.md)
 
 # Address Map of the X5000 — Boot, Run Time, Physical, Registers
 
@@ -8,7 +8,7 @@
 
 ## Overview
 
-The address map lists which range of addresses on the AmigaOne X5000 belongs to what: program code, heap, kernel, graphics memory, or the registers of the P5020 system-on-chip (SoC). It covers the map before the kernel starts, the map of the running system, the physical side, and the register window of the P5020. Use it to classify a pointer from a crash log, or to find the block behind a register address. See [Virtual Memory and Pager](../03_exec/virtual_memory_pager.md) for how the kernel manages these ranges and [PCI Express on the X5000](pcie.md) for the third address space, that of the PCI bus.
+The address map lists which range of addresses on the AmigaOne X5000 belongs to what: program code, heap, kernel, graphics memory, or the registers of the P5020 system-on-chip (SoC). It covers the map before the kernel starts, the map of the running system, the physical side, and the register window of the P5020. Use it to classify a pointer from a crash log, or to find the block behind a register address. See [Virtual Memory and Pager](../../03_exec/virtual_memory_pager.md) for how the kernel manages these ranges and [PCI Express on the X5000](pcie.md) for the third address space, that of the PCI bus.
 
 ---
 
@@ -39,88 +39,9 @@ The first digits of an effective address are enough to tell a program from its d
 | 0xFExxxxxx | register of the system-on-chip (SoC) | |
 | 0xDEADBEEF, 0xABADCAFE and similar | a fill pattern of the debug kernel, not an address | use of freed or uninitialized memory |
 
-### A Program That Classifies Addresses
+The borders are those of this machine and of kernel 53.89. A new kernel shifts the borders. With exec 54.30 on the same board, ExecBase was at 0x023AECC2 outside every range of the table: the Kickstart data of that system ends at 0x0246FFFF. The other lines fell into the same ranges, also on the emulated Pegasos II and Sam460ex. A Classic Amiga uses quite different ranges, see [Kernel Cold Start](../../02_boot/kernel_coldstart.md#on-other-machines).[^pointer]
 
-This program shows the classification at work. Its table is valid for this machine and this kernel only.[^pointer]
-
-```c
-#include <proto/exec.h>
-#include <proto/dos.h>
-
-#include <stdio.h>
-
-struct Range { uint32 first, last; CONST_STRPTR name; };
-
-/* X5000, exec 53.89. Other machines and kernels use other ranges. */
-static const struct Range ranges[] =
-{
-    { 0x00000000, 0x00002FFF, "vectors (not readable)"           },
-    { 0x01000000, 0x017FFFFF, "page table"                       },
-    { 0x01800000, 0x01FFFFFF, "kernel and Kickstart code"        },
-    { 0x02000000, 0x0239FFFF, "kernel and Kickstart data"        },
-    { 0x10000000, 0x6FFFFFFF, "heap: data, stacks, libraries"    },
-    { 0x70000000, 0x7FFFFFFF, "heap: code loaded from disk"      },
-    { 0x80000000, 0x9FFFFFFF, "PCIe controller 1, memory window" },
-    { 0xA0000000, 0xBFFFFFFF, "PCIe controller 2, memory window" },
-    { 0xE0000000, 0xEFFFFFFF, "kernel heap"                      },
-    { 0xF8000000, 0xF801FFFF, "PCIe I/O windows"                 },
-    { 0xFE000000, 0xFEFFFFFF, "SoC registers (CCSR)"             },
-};
-
-static CONST_STRPTR where(uint32 address)
-{
-    for (uint32 i = 0; i < sizeof(ranges) / sizeof(ranges[0]); i++)
-        if (address >= ranges[i].first && address <= ranges[i].last)
-            return ranges[i].name;
-    return "nothing known";
-}
-
-static void show(CONST_STRPTR what, CONST_APTR address)
-{
-    printf("%-22s 0x%08lX  %s\n", what, (uint32)address,
-           where((uint32)address));
-}
-
-int main(void)
-{
-    static uint32 variable = 1;
-    uint32 local = 2;
-    APTR shared = IExec->AllocVecTags(4096, AVT_Type, MEMF_SHARED, TAG_DONE);
-    APTR code = IExec->AllocVecTags(4096, AVT_Type, MEMF_EXECUTABLE, TAG_DONE);
-
-    show("main()", main);
-    show("static variable", &variable);
-    show("local variable", &local);
-    if (shared != NULL)
-        show("MEMF_SHARED", shared);
-    if (code != NULL)
-        show("MEMF_EXECUTABLE", code);
-    show("this task", IExec->FindTask(NULL));
-    show("ExecBase", IExec->Data.LibBase);
-    show("IExec->AllocVecTags", IExec->AllocVecTags);
-    show("IDOS->Delay", IDOS->Delay);
-
-    IExec->FreeVec(code);
-    IExec->FreeVec(shared);
-    return 0;
-}
-```
-
-Output on the emulated X5000 with exec 53.89:
-
-```text
-main()                 0x7FBDA5B0  heap: code loaded from disk
-static variable        0x5BC64930  heap: data, stacks, libraries
-local variable         0x553FCCD8  heap: data, stacks, libraries
-MEMF_SHARED            0x5873C000  heap: data, stacks, libraries
-MEMF_EXECUTABLE        0x7FBD9000  heap: code loaded from disk
-this task              0x5B279AC0  heap: data, stacks, libraries
-ExecBase               0x022E7CB2  kernel and Kickstart data
-IExec->AllocVecTags    0x01824C68  kernel and Kickstart code
-IDOS->Delay            0x01960468  kernel and Kickstart code
-```
-
-A new kernel shifts the borders. With exec 54.30 on the same board, ExecBase was at 0x023AECC2 and the program said `nothing known`: the Kickstart data of that system ends at 0x0246FFFF. The other lines fell into the same ranges, also on the emulated Pegasos II and Sam460ex. A Classic Amiga uses quite different ranges, see [Kernel Cold Start](../02_boot/kernel_coldstart.md#on-other-machines).
+[A program that classifies addresses](../../13_diagnostics/crash_logs.md#a-program-that-classifies-addresses) applies the table to pointers of a running system.
 
 ---
 
@@ -141,7 +62,7 @@ U-Boot leaves this map to the boot loader and the kernel. The last column says w
 | 0xF8000000 | 0xF_F8000000 | 3 × 64 KiB | PCIe 1, 2, 3, I/O space | no |
 | 0xFE000000 | 0xF_FE000000 | 16 MiB | Configuration, Control and Status Registers of the SoC (CCSR) | **yes**: serial output and the first register reads of the kernel |
 
-These translations are entries of TLB1, the part of the translation buffer that software fills with pages of any size ([MMU](../17_powerpc/mmu.md#tlb1-what-is-mapped-for-good)). All of them lie in **address space 0**, which is selected while the bits IS and DS of the machine state register are 0, and all are for the supervisor only, which is the mode the loader and the kernel start in. The two that are needed look like this:
+These translations are entries of TLB1, the part of the translation buffer that software fills with pages of any size ([MMU](../../17_powerpc/mmu.md#tlb1-what-is-mapped-for-good)). All of them lie in **address space 0**, which is selected while the bits IS and DS of the machine state register are 0, and all are for the supervisor only, which is the mode the loader and the kernel start in. The two that are needed look like this:
 
 | Entry | Pages | Rights | Cache |
 |---|---|---|---|
@@ -158,7 +79,7 @@ The kernel does not keep the map as it is. In its own map, EA 0xE0000000 belongs
 
 ### Low Memory During the Boot
 
-The Kickstart is built in low memory, where the effective address equals the physical one. Two of these areas are used for something else later; see [Kicklayout and Loader](../02_boot/kicklayout_and_loader.md).
+The Kickstart is built in low memory, where the effective address equals the physical one. Two of these areas are used for something else later; see [Kicklayout and Loader](../../02_boot/kicklayout_and_loader.md).
 
 | EA = PA | Content | Until |
 |---|---|---|
@@ -216,7 +137,7 @@ The SoC registers do not appear in the page table at all. The window at 0xFE0000
 
 Where both exist, TLB1 decides, and that changes the rights in both directions:[^tlb]
 
-- The page table allows user programs to read the page table itself (0x07), but its TLB1 entry is supervisor only. In 53.89 and 54.30, a program that reads there gets a data storage exception, vector 0x300. The code of 54.57 gives the TLB1 entry the right to read for programs too; we did not try a read there. See [MMU](../17_powerpc/mmu.md#tlb1-what-is-mapped-for-good).
+- The page table allows user programs to read the page table itself (0x07), but its TLB1 entry is supervisor only. In 53.89 and 54.30, a program that reads there gets a data storage exception, vector 0x300. The code of 54.57 gives the TLB1 entry the right to read for programs too; we did not try a read there. See [MMU](../../17_powerpc/mmu.md#tlb1-what-is-mapped-for-good).
 - The page table marks the Kickstart constants from 0x02000000 on as read-only (0x03), but the TLB1 entries allow writing, and a program can store there.
 
 The order in which the CPU asks explains both cases:
@@ -232,13 +153,13 @@ flowchart TD
     R1 --> E2["Store to Kickstart constants from 0x02000000:<br/>table 0x03 forbids it, TLB1 allows it:<br/>the store succeeds"]
 ```
 
-*TLB1 is asked first and has the last word. The way through the page table is drawn in full in [MMU](../17_powerpc/mmu.md#from-a-load-instruction-to-the-pager).*
+*TLB1 is asked first and has the last word. The way through the page table is drawn in full in [MMU](../../17_powerpc/mmu.md#from-a-load-instruction-to-the-pager).*
 
 The last entry of the table, at 0xFE114000, is a mistake of the system. The kernel log contains `Trying to map 0xFE114000 to 0xFE114000, length 0x1000000`, at the time when bootsd.resource starts. The physical address lacks its upper four bits, and the length is 16 MiB for a block of 4 KiB. As far as we can tell, the error has no effect as long as the large TLB1 entry covers the block. A driver that copies this call for a block outside CCSR gets a mapping to nowhere. See [PCI Express](pcie.md) for the 36-bit problem.
 
 ### Ranges Reserved for Old Amiga Hardware
 
-Three ranges exist only to catch old programs that reach for Amiga hardware. They are reserved in the kernel's resource map and have a fault handler of their own; see [Virtual Memory and the Pager](../03_exec/virtual_memory_pager.md).
+Three ranges exist only to catch old programs that reach for Amiga hardware. They are reserved in the kernel's resource map and have a fault handler of their own; see [Virtual Memory and the Pager](../../03_exec/virtual_memory_pager.md).
 
 | EA | Use |
 |---|---|
@@ -269,7 +190,7 @@ Only main memory lies below 4 GiB, so a 32-bit physical address, for example fro
 
 ## Registers of the SoC (CCSR)
 
-EA = 0xFE000000 + offset. "User" is the AmigaOS component that accesses the block; the details are in [AmigaOne X5000](amigaone_x5000.md). Watch the byte order: SATA is little-endian, most of its neighbors are big-endian.[^ccsr]
+EA = 0xFE000000 + offset. "User" is the AmigaOS component that accesses the block; the details are in [Programming the AmigaOne X5000](../../14_driver_development/machine_x5000.md). Watch the byte order: SATA is little-endian, most of its neighbors are big-endian.[^ccsr]
 
 | Offset | Block | Byte order | User |
 |---|---|---|---|
@@ -280,7 +201,7 @@ EA = 0xFE000000 + offset. "User" is the AmigaOS component that accesses the bloc
 | 0x0E0000 | global utilities; System Version Register at 0x0E00A4 | big | `p50x0_eth.device` |
 | 0x0E2000 | clocks and power; time base source at 0x0E208C | big | kernel, reads |
 | 0x0EA000 | SerDes lanes | big | firmware only |
-| 0x100300, 0x101300 | DMA engines | big | none found in 53.89; `fsldma.resource` in the kernels 54.30 and 54.57, see [AmigaOne X5000](amigaone_x5000.md#unused-hardware) |
+| 0x100300, 0x101300 | DMA engines | big | none found in 53.89; `fsldma.resource` in the kernels 54.30 and 54.57, see [Programming the AmigaOne X5000](../../14_driver_development/machine_x5000.md#xena-and-the-dma-engines) |
 | 0x110000 | SPI | big | none found |
 | 0x114000 | SD card controller | big | `bootsd.resource` |
 | 0x118000, 0x118100, 0x119000, 0x119100 | I²C 1 to 4 | byte registers | `i2c.resource` |
@@ -311,7 +232,7 @@ Three blocks have "kernel, reads" as their user. This is what kernel 53.89 reads
 | control register of the platform cache (CPCCSR0) | 0x010000 | printed in the debug line `old registers: ... cpccsr0 = ...`, twice | any; 0 on the emulator, 0xC0000000 expected on a board, where U-Boot has switched the cache on |
 | time base source (CTBCKSELR) | 0x0E208C | bit with the value 1: clear means "Platform clock/32", set means "RTC Signal" | any. The bit changes only the text of the log line. The frequency is always computed as bus clock / 32 |
 
-So 0 is a valid answer for all registers of the table above that the kernel only reads, with the one exception of CCSRBAR. The registers of the blocks that the kernel or a driver programs are another matter: [What AmigaOS 4 Expects of the Hardware](what_the_system_needs.md) lists the bits that must change by themselves.
+So 0 is a valid answer for all registers of the table above that the kernel only reads, with the one exception of CCSRBAR. The registers of the blocks that the kernel or a driver programs are another matter: [What AmigaOS 4 Expects of the Hardware](../../02_boot/what_the_system_needs.md) lists the bits that must change by themselves.
 
 ### Interrupt Controller
 
@@ -333,15 +254,6 @@ Kernel 53.89 uses the block at 0x040000 for priority, acknowledge and end of int
 
 ---
 
-## Pitfalls: Rules for Drivers
-
-- Take the address of a PCI card from `GetResourceRange()`. Constants such as 0x88000000 depend on the cards in the machine.
-- Do not map SoC registers yourself. The window at 0xFE000000 exists for all code.
-- Do not compute a physical address from an effective one. The relation EA = PA holds only for Kickstart code and data.
-- Check the machine before any use of 0xFE000000. This table is wrong on every other AmigaOS 4 machine.
-
----
-
 ## References
 
 - Boot log and page table of the emulated X5000, exec 53.89 debug kernel
@@ -350,15 +262,16 @@ Kernel 53.89 uses the block at 0x040000 for priority, acknowledge and end of int
 
 ## See Also
 
-- [Virtual Memory and the Pager](../03_exec/virtual_memory_pager.md): the page table format and the owners of the ranges
-- [Memory](../03_exec/memory.md): how programs get memory in these ranges
+- [Virtual Memory and the Pager](../../03_exec/virtual_memory_pager.md): the page table format and the owners of the ranges
+- [Memory](../../03_exec/memory.md): how programs get memory in these ranges
 - [PCI Express on the X5000](pcie.md): bus addresses and byte order
-- [Kernel Cold Start](../02_boot/kernel_coldstart.md): when the map is built
+- [Fixed Addresses: Rules for Drivers](../../14_driver_development/x5000_pci_access.md#fixed-addresses-rules-for-drivers): what a driver may do with the numbers of this page
+- [Kernel Cold Start](../../02_boot/kernel_coldstart.md): when the map is built
 - [AmigaOne X5000](amigaone_x5000.md): the devices behind the registers
-- [What AmigaOS 4 Expects of the Hardware](what_the_system_needs.md): which blocks the boot touches and what happens when one is missing
+- [What AmigaOS 4 Expects of the Hardware](../../02_boot/what_the_system_needs.md): which blocks the boot touches and what happens when one is missing
 
-[^pointer]: Ranges observed with exec 53.89 on the emulated X5000. Fill patterns: [Kernel Cold Start](../02_boot/kernel_coldstart.md).
-[^handoff]: From the U-Boot sources of the board; x5000-emu, `docs/os4-boot-chain.md` §2.1, the entries and their rights in §2.2. What the emulator writes before it starts the loader: `docs/x5000-machine.md` §9.3. The table of low memory comes from §5.9 and §6.8 of `docs/os4-boot-chain.md`; the end of the used data of the stock kernel is start plus size as given in [Kicklayout and Loader](../02_boot/kicklayout_and_loader.md#memory-layout).
+[^pointer]: Ranges observed with exec 53.89 on the emulated X5000. Fill patterns: [Kernel Cold Start](../../02_boot/kernel_coldstart.md).
+[^handoff]: From the U-Boot sources of the board; x5000-emu, `docs/os4-boot-chain.md` §2.1, the entries and their rights in §2.2. What the emulator writes before it starts the loader: `docs/x5000-machine.md` §9.3. The table of low memory comes from §5.9 and §6.8 of `docs/os4-boot-chain.md`; the end of the used data of the stock kernel is start plus size as given in [Kicklayout and Loader](../../02_boot/kicklayout_and_loader.md#memory-layout).
 [^mapped]: Page table of the emulated X5000 with 2 GiB, exec 53.89 debug kernel.
 [^tlb]: TLB1 entries from the disassembly (x5000-emu, `docs/os4-boot-chain.md` §2.2). Tried from a program: reads at 0x01000000 and 0x017FFFFC with 53.89 and 54.30, and a store to the constants.
 [^physical]: x5000-emu, `docs/os4-boot-chain.md` §2.1 and §6.6, `docs/x5000-peripherals.md` §13.

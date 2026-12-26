@@ -202,7 +202,7 @@ These are not about byte order, and a port from x86 or ARM meets them in the sam
 
 **`long`, pointers and `size_t` have 32 bits.** Code from 64-bit systems that keeps file sizes or time stamps in `long`, or packs a pointer and a tag into 64 bits, needs `int64_t` and a look at every `%ld`. A file above 2 GB also needs the 64-bit file functions of the C library: [C Runtimes](c_runtimes.md#differences-in-numbers). All programs share one address space, so the memory for assets is limited by the machine and by the other programs: [Memory](../03_exec/memory.md).
 
-**A misaligned `float` can end the program.** x86 reads any type at any address. Here integers are tolerant, but a `float` or `double` read in place at an odd offset of a file buffer costs an exception per access or stops the program, depending on the machine; the emulator hides it. Copy the bytes with `memcpy()` first, as in Step 2: [PowerPC for AmigaOS 4](../01_hardware/powerpc_for_os4.md#alignment).
+**A misaligned `float` can end the program.** x86 reads any type at any address. Here integers are tolerant, but a `float` or `double` read in place at an odd offset of a file buffer costs an exception per access or stops the program, depending on the machine; the emulator hides it. Copy the bytes with `memcpy()` first, as in Step 2: [PowerPC for AmigaOS 4](../17_powerpc/powerpc_for_os4.md#alignment).
 
 **No SSE, no NEON.** Intrinsics of other processors need the plain C path of the source. AltiVec exists only on part of the machines, has to be selected at run time and built in a file of its own: [Building Projects](building_projects.md#one-file-with-altivec).
 
@@ -464,7 +464,7 @@ The 68k and the PowerPC share the byte order, which is why sources from AmigaOS 
 - [Building Projects](building_projects.md)
 - [Instruction Set](../17_powerpc/instruction_set.md): `lwbrx` and the builtins
 - [Memory Order and Atomic Operations](../17_powerpc/memory_model_and_atomics.md): byte order of device registers
-- [PowerPC for AmigaOS 4](../01_hardware/powerpc_for_os4.md): alignment, vector units
+- [PowerPC for AmigaOS 4](../17_powerpc/powerpc_for_os4.md): alignment, vector units
 - [Performance](../17_powerpc/performance.md)
 - [AmigaOS 4 for 3.x Programmers](../00_overview/os4_for_3x_programmers.md): the other direction of porting
 
@@ -474,4 +474,4 @@ The 68k and the PowerPC share the byte order, which is why sources from AmigaOS 
 [^sso]: GCC manual, type attribute `scalar_storage_order`. Sizes and the `lwbrx` were checked with the compiler of the image, with all three runtimes; the same file gave these sizes for the table above: `long`, pointer and `size_t` 4 bytes, and a `double` after a `uint16_t` at offset 8. The bit-field order was read from the constant that the compiler computed for a union of a bit-field structure and a `uint32_t`. Values for other systems: their ABI documents, see the last footnote.
 [^char]: The macro is in the predefined list; the function was compiled, and the compiler reduced it to "return 0".
 [^example]: Compiled with `-std=gnu99 -Wall -Wextra` and each `-mcrt`. The two Linux runs used `gcc` and `powerpc-linux-gnu-gcc` (static, run with `qemu-ppc`) of Debian 13 on files made by a script: one with a chunk of odd length before the data, one with an `fmt` chunk of 18 bytes.
-[^others]: x86-64: [System V ABI, AMD64 supplement](https://gitlab.com/x86-psABIs/x86-64-ABI). ARM: [Procedure Call Standard for the Arm 64-bit Architecture](https://github.com/ARM-software/abi-aa/blob/main/aapcs64/aapcs64.rst), which defines `char` as unsigned. 68k: [NDK 3.2](https://aminet.net/package/dev/misc/NDK3.2) and the manuals of its compilers; the 68000 itself faults on a misaligned word access. PowerPC alignment: see [PowerPC for AmigaOS 4](../01_hardware/powerpc_for_os4.md#alignment).
+[^others]: x86-64: [System V ABI, AMD64 supplement](https://gitlab.com/x86-psABIs/x86-64-ABI). ARM: [Procedure Call Standard for the Arm 64-bit Architecture](https://github.com/ARM-software/abi-aa/blob/main/aapcs64/aapcs64.rst), which defines `char` as unsigned. 68k: [NDK 3.2](https://aminet.net/package/dev/misc/NDK3.2) and the manuals of its compilers; the 68000 itself faults on a misaligned word access. PowerPC alignment: see [PowerPC for AmigaOS 4](../17_powerpc/powerpc_for_os4.md#alignment).

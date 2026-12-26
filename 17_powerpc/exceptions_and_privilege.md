@@ -60,7 +60,7 @@ These numbers mean the same on all machines. How to go on from there to the faul
 | `0x200` | machine check | an error on the bus or in a memory, not an ordinary bad pointer |
 | `0x300` | data access | bad pointer in a load or store |
 | `0x400` | instruction access | jump through a bad pointer, or into memory [without the execute right](mmu.md#1-the-heap-jump-executing-from-memf_shared) |
-| `0x600` | alignment | a `float` loaded from an odd address, or `lwarx` on a misaligned word: [Alignment](../01_hardware/powerpc_for_os4.md#alignment). Other misaligned accesses never reach a report, see [What the Kernel Handles Without a Report](#what-the-kernel-handles-without-a-report) |
+| `0x600` | alignment | a `float` loaded from an odd address, or `lwarx` on a misaligned word: [Alignment](powerpc_for_os4.md#alignment). Other misaligned accesses never reach a report, see [What the Kernel Handles Without a Report](#what-the-kernel-handles-without-a-report) |
 | `0x700` | program | illegal or privileged instruction, `trap`, see [The Program Exception](#the-program-exception) |
 
 ---
@@ -315,7 +315,7 @@ Several vectors have cases that end without a crash report and without a call of
 | `0xF20` | first AltiVec instruction of a task | AmigaOne, X1000 | VEC is set and the instruction repeated |
 | `0x1100`, `0x1800` | TLB miss with a valid entry in the page table | X5000 | the entry is loaded: [MMU](mmu.md#the-page-table-and-the-miss-handler) |
 
-Everything else on these vectors goes to the debugger hook, the trap handler of the task and the crash report. For the alignment vector that includes misaligned `lfs` and `stfs`, `lmw`, `stmw`, `lwarx` and `stwcx.`; the full table is in [Alignment](../01_hardware/powerpc_for_os4.md#alignment). The alignment handler was read in 53.89 only. The files of 54.30 contain the same message text for an emulated access, but its handler and that of 54.57 were not compared, and neither were the alignment handlers of the other boards.
+Everything else on these vectors goes to the debugger hook, the trap handler of the task and the crash report. For the alignment vector that includes misaligned `lfs` and `stfs`, `lmw`, `stmw`, `lwarx` and `stwcx.`; the full table is in [Alignment](powerpc_for_os4.md#alignment). The alignment handler was read in 53.89 only. The files of 54.30 contain the same message text for an emulated access, but its handler and that of 54.57 were not compared, and neither were the alignment handlers of the other boards.
 
 ---
 
@@ -588,7 +588,7 @@ Each caught fault costs a full context save and restore. For memory rights there
 - **68k: supervisor stack.** Since V50 a task has only one stack, in both modes. The exception stack is separate and belongs to the kernel.
 - **68k: seven interrupt levels.** The four levels of Book E are not priorities of devices. All devices share one input and one level.
 - **Linux: `sc` with a call number.** Linux takes the number from r0 and the first argument from r3. The handler here calls the address that it finds in r3.
-- **Linux on 64-bit cores.** The kernel here runs the e5500 as a 32-bit machine and the context holds 32-bit registers; see [64-Bit Cores in a 32-Bit System](../01_hardware/powerpc_for_os4.md#64-bit-cores-in-a-32-bit-system).
+- **Linux on 64-bit cores.** The kernel here runs the e5500 as a 32-bit machine and the context holds 32-bit registers; see [64-Bit Cores in a 32-Bit System](powerpc_for_os4.md#64-bit-cores-in-a-32-bit-system).
 
 ---
 
@@ -622,7 +622,7 @@ Whether the wrong register pairs ever do harm on real hardware has not been test
 
 - [Interrupts and Exceptions](../03_exec/interrupts_and_exceptions.md) — servers, soft interrupts, trap handlers for programs
 - [ExecSG Overview](../03_exec/execsg_overview.md) — why there are two modes and what is protected
-- [Interrupts and Timers](../01_hardware/interrupts_and_timers.md) — MPIC, decrementer, time base
+- [Interrupts and Timers](../01_hardware/x5000/interrupts_and_timers.md) — MPIC, decrementer, time base
 - [MMU](mmu.md) — what the TLB miss vectors do
 - [Special Registers and Privileged Instructions of the X5000 Kernels](kernel_register_use.md) — every SPR the kernels touch, and where they wait for a bit
 - [Instruction Set](instruction_set.md) — reading the disassembly quoted here
@@ -642,7 +642,7 @@ Whether the wrong register pairs ever do harm on real hardware has not been test
 [^works]: Run on the emulated machines. For the last column the handler of an earlier trap had set FE0 and FE1 in the saved MSR, and the program had set `ZE`.
 [^emulated]: Disassembly, exec 54.57; the comparison for `sync` is also in the X5000 kernel 54.30 (0x01005DFC) and not in 53.89, and it tests the word masked with `0x7FE` against 1196. The AmigaOne and X1000 kernels contain no emulation of string instructions or `sync`. Missing string instructions: EREF 2.0, description of XER. The read from address 4 was run on the X5000, Pegasos II and Sam460ex with 54.30 and on Classic with 53.70, all emulated.
 [^spaces]: Order of the instructions: stubs of the X5000 kernels 53.89 (0x01000494 and 0x010004B8) and 54.30. TLB1: crash reports of the debug kernels 54.30 and 54.57 on the emulated X5000, which also give `Current kernel stack pointer: 0x022797A0` for 54.57. Miss handler: 53.89, 0x010013F8; 54.30, 0x0100404C. That the hardware clears IS and DS: EREF 2.0, chapter 7.
-[^silent]: Program vector: comparison of the instruction word in 53.89 (0x01003110) and 54.30 (0x01005DC4); 54.57 as described above. Alignment: handler of `kernel.debug` 53.89, see [PowerPC for AmigaOS 4](../01_hardware/powerpc_for_os4.md#alignment). The other rows are described with their sources in the sections they link to.
+[^silent]: Program vector: comparison of the instruction word in 53.89 (0x01003110) and 54.30 (0x01005DC4); 54.57 as described above. Alignment: handler of `kernel.debug` 53.89, see [PowerPC for AmigaOS 4](powerpc_for_os4.md#alignment). The other rows are described with their sources in the sections they link to.
 [^lazy]: The stub: X5000 54.57 debug, `0x01008000`. That the bit appears and stays was observed with the example program.
 [^door]: Disassembly of the X5000 debug kernel 54.57: routine at `0x010071D0`, comparison at `0x01008ABC` to `0x01008B0C`.
 [^userstate]: `exec.doc/SuperState` and `exec.doc/UserState`; the single stack since V50 is also in the first one.

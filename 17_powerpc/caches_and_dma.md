@@ -18,7 +18,7 @@ ExecSG, the kernel of AmigaOS 4, has functions for both cases: `CacheClearE()` f
 
 Such errors depend on the core, on the length and on what the cache happened to do before. An emulator that has no caches never shows them, and the developer's own board often does not either. So this is a subject where knowing the rule beats testing.
 
-You should know what a pointer and an address are; the processors are introduced in [PowerPC for AmigaOS 4](../01_hardware/powerpc_for_os4.md), allocation in [Memory](../03_exec/memory.md).
+You should know what a pointer and an address are; the processors are introduced in [PowerPC for AmigaOS 4](powerpc_for_os4.md), allocation in [Memory](../03_exec/memory.md).
 
 ---
 
@@ -207,7 +207,7 @@ Whether the physical address may be written into a card's register as it is:[^bu
 
 | Machine | Bus address of main memory, seen from a card |
 |---|---|
-| X5000, PCI Express | equal to the physical address: the firmware sets the inbound windows so ([PCI Express](../01_hardware/pcie.md#direct-memory-access)). Seen on the emulated machine, whose inbound path is an identity by construction |
+| X5000, PCI Express | equal to the physical address: the firmware sets the inbound windows so ([PCI Express](../01_hardware/x5000/pcie.md#direct-memory-access)). Seen on the emulated machine, whose inbound path is an identity by construction |
 | Sam460ex, PCI and PCI Express | not established. Memory lies at physical 0, in the lowest of sixteen slices of 4 GiB; which PCI addresses the bridge maps onto it under AmigaOS was not examined |
 | Pegasos II | not established. The state in which the firmware leaves the windows of the system controller is not known |
 | X1000 | not known; nothing about AmigaOS addresses on this machine was examined |
@@ -300,7 +300,7 @@ Method 2 above, and every advice to "map the physical address in a driver", lead
 |---|---|
 | How do I get the interface? | `IExec->GetInterface((struct Library *)SysBase, "mmu", 1, NULL)` |
 | In which mode? | supervisor mode, for all of its functions, by the autodoc. A program brackets the call with `IExec->SuperState()` and `IExec->UserState()` |
-| Attributes for a register window | `MEMATTRF_CACHEINHIBIT | MEMATTRF_GUARDED | MEMATTRF_READ_WRITE`, by the meaning of the constants in `exec/memory.h`. The kernel maps the BARs of PCI cards itself; see [Memory Attributes of a BAR](../01_hardware/pcie.md#memory-attributes-of-a-bar) for what it chooses |
+| Attributes for a register window | `MEMATTRF_CACHEINHIBIT | MEMATTRF_GUARDED | MEMATTRF_READ_WRITE`, by the meaning of the constants in `exec/memory.h`. The kernel maps the BARs of PCI cards itself; see [Memory Attributes of a BAR](../01_hardware/x5000/pcie.md#memory-attributes-of-a-bar) for what it chooses |
 | Attributes for a descriptor ring | the attributes the block has, plus `MEMATTRF_CACHEINHIBIT`, set with `SetMemoryAttrs()` on whole pages |
 | Can `MapMemory()` map a device of the X5000 or the Sam460ex? | **No.** The physical address is an `APTR` of 32 bits. The devices of both machines lie above 4 GiB (`0xC_0000_0000`, `0x4_EF60_0000`), and the public call cannot name them. The kernel reaches them through a method of the same interface that is not in the SDK |
 | Which effective address may I map to? | not documented. No public call reserves a range of addresses for a mapping |
@@ -471,7 +471,7 @@ The cores take liberties with this table. The e5500 executes `dcbst` exactly as 
 
 The instruction that breaks old programs is `dcbz`. It clears one line, which means 64 bytes on the X5000, and by its line size also on the X1000. Code written for a G3 or G4 walks forward in steps of 32 and clears twice as much as it wants. The authors of the kernel avoided the problem: `dcbz` is used in the kernels for 32-byte machines and missing in those for the X1000 and X5000. A second trap is the memory type. In write-through and caching-inhibited memory, such as video memory, `dcbz` raises an alignment exception.[^dcbz]
 
-All of these except `dcbi` work in user mode, but there is rarely a reason to use them directly. Clearing large blocks with `dcbz` is the exception, with the line size asked from the system; the function `Clear()` in [PowerPC for AmigaOS 4](../01_hardware/powerpc_for_os4.md) does it.
+All of these except `dcbi` work in user mode, but there is rarely a reason to use them directly. Clearing large blocks with `dcbz` is the exception, with the line size asked from the system; the function `Clear()` in [PowerPC for AmigaOS 4](powerpc_for_os4.md) does it.
 
 ---
 
@@ -536,7 +536,7 @@ A structure allocated with 32-byte alignment because "a line has 32 bytes" share
 
 ### 5. `dcbz` on Video Memory
 
-A fast clear routine that uses `dcbz` causes an alignment exception as soon as the bitmap lies in video memory. The kernel emulates the instruction, one slow exception per line, and its emulation clears 32 bytes; see [PowerPC for AmigaOS 4](../01_hardware/powerpc_for_os4.md). Let graphics.library fill bitmaps, for example with `RectFillColor()`.
+A fast clear routine that uses `dcbz` causes an alignment exception as soon as the bitmap lies in video memory. The kernel emulates the instruction, one slow exception per line, and its emulation clears 32 bytes; see [PowerPC for AmigaOS 4](powerpc_for_os4.md). Let graphics.library fill bitmaps, for example with `RectFillColor()`.
 
 ### 6. The Green Test: Trusting an Emulator
 
@@ -597,7 +597,7 @@ How the `dcbst` defect behaves on real boards and what a flush costs on hardware
 - [Memory](../03_exec/memory.md): allocation for devices
 - [PCI Drivers](../14_driver_development/pci_drivers.md): the complete DMA sequence, and the recipe for a descriptor ring
 - [Drivers Across Machines](../14_driver_development/drivers_across_machines.md): the differences of this article and of the bus, machine by machine
-- [PowerPC for AmigaOS 4](../01_hardware/powerpc_for_os4.md): line size, alignment, `dcbz`
+- [PowerPC for AmigaOS 4](powerpc_for_os4.md): line size, alignment, `dcbz`
 
 [^onlyfirst]: Disassembly of the kernels of exec 53.89, 54.30 and 54.57 for the three machines; addresses in the table in "A Defect: `CACRF_ClearI` Alone Writes Back One Line".
 [^lines]: 603e to G4: Linux `cpu_specs_book3s_32.h`; 440 and 460: Linux `cpu_specs_44x.h`; e5500: e5500 Core Reference Manual Rev. 4, §5.1, and measured on the emulated X5000. PA6T, and the comparison with the other cores: step of the cache loops in the 54.57 kernels, 32 for A1, Pegasos II, Classic, Sam440 and Sam460, 64 for X1000 and X5000.
@@ -612,8 +612,8 @@ How the `dcbst` defect behaves on real boards and what a flush costs on hardware
 [^clearu]: Disassembly of exec 54.30 for the X5000: `CacheClearU()` at 0x010429A8 and 0x01003700, the entry for 68k code at 0x01042D7C.
 [^coherent]: A1: Linux commit for the AmigaOne platform and `Kconfig.cputype`. Sam: `Kconfig.cputype`. X1000: P.A. Semi at Hot Chips 18, and the disassembled kernel. X5000: x5000-emu, `docs/x5000-peripherals.md` §8.4 and §9.6.1; that a snoop window of 0 means no coherence is our conclusion. Kernels of X5000, Pegasos II and Classic: disassembly.
 [^promise]: `exec.doc/StartDMA` ("The following conditions are guaranteed to be met", and "All addresses given in the array are physical") and `exec.doc/GetDMAList`. The tags of an allocation: `exec.doc/AllocVecTagList`; `AVT_PhysicalAlignment` sets the alignment of the physical address, nothing sets its range.
-[^busaddr]: X5000: x5000-emu, `docs/os4-pcie.md` §8 and §13. Sam460ex: [Sam460ex](../01_hardware/sam460ex.md#address-map) and its list of what is not known. Pegasos II: [Pegasos II](../01_hardware/pegasos2.md#what-is-not-known). X1000: [AmigaOne X1000](../01_hardware/amigaone_x1000.md#what-is-not-known). Classic: [Hardware Access on a Classic Amiga](../01_hardware/classic_hardware_access.md#unknown-or-not-tested). The 2 GB: the board articles, and for the X5000 [Address Map](../01_hardware/address_map.md#physical-addresses).
-[^mmuiface]: Prototypes: `interfaces/exec.h`. Supervisor mode, the attributes and the remark on 53.42: `exec.doc`, entries `MMU/MapMemory`, `MMU/SetMemoryAttrs`, `MMU/GetMemoryAttrs`. Physical addresses of the devices: [PCI Express](../01_hardware/pcie.md#the-three-address-spaces) and [Sam460ex](../01_hardware/sam460ex.md#address-map). The kernel's own mapping call with the upper address bits in the attribute word: x5000-emu, `docs/os4-pcie.md` §6.6 and §6.10, kernel 53.89.
+[^busaddr]: X5000: x5000-emu, `docs/os4-pcie.md` §8 and §13. Sam460ex: [Sam460ex](../01_hardware/sam460ex/sam460ex.md#address-map) and the list of [what is not known about its software](../14_driver_development/machine_sam460ex.md#what-is-not-known-about-the-software). Pegasos II: [Pegasos II](../14_driver_development/machine_pegasos2.md#what-is-not-known-about-the-software). X1000: [AmigaOne X1000](../14_driver_development/machine_x1000.md#what-is-not-known). Classic: [Programming a Classic Amiga](../14_driver_development/machine_classic.md#unknown-or-not-tested). The 2 GB: the board articles, and for the X5000 [Address Map](../01_hardware/x5000/address_map.md#physical-addresses).
+[^mmuiface]: Prototypes: `interfaces/exec.h`. Supervisor mode, the attributes and the remark on 53.42: `exec.doc`, entries `MMU/MapMemory`, `MMU/SetMemoryAttrs`, `MMU/GetMemoryAttrs`. Physical addresses of the devices: [PCI Express](../01_hardware/x5000/pcie.md#the-three-address-spaces) and [Sam460ex](../01_hardware/sam460ex/sam460ex.md#address-map). The kernel's own mapping call with the upper address bits in the attribute word: x5000-emu, `docs/os4-pcie.md` §6.6 and §6.10, kernel 53.89.
 [^cachereg]: x5000-emu, `docs/os4-boot-chain.md` §5.12 (disassembly of the loader, with the remark that its third write goes to `L2CSR0` where `L1CSR1` was meant) and §6.8.4 (log of the debug kernel 53.89 on the emulated X5000). Names of the registers: e5500 Core Reference Manual Rev. 4. The bits 0x400, 0x800 and 0x2 are named there as lock clear, flush and flash invalidate; we did not check the names against the manual. The row for `CacheClearU()`: disassembly of the kernels 53.89 and 54.30, as cited in the linked article.
 [^startdma]: Disassembly, for heap memory: X5000 54.30 at 0x01051598 and 0x010519B4; the kernels of all other machines, 54.30 and 54.57, use the same flags.
 [^dmaflags]: Meaning of the flags: `exec/execbase.h`; effect: disassembly as before. `CachePreDMA()`: `exec.doc/CachePreDMA`, and exec 54.30 at 0x01042EC0.

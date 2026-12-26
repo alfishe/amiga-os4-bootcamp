@@ -8,7 +8,7 @@
 
 ## Overview
 
-This page lists every special-purpose register (SPR) that the X5000 kernels read or write with `mfspr` and `mtspr`, and every privileged instruction they contain, with the place and the purpose as far as the code was followed. It is meant for somebody who checks a model of the e5500 core, or a trace of a real one, against what ExecSG does: which registers must work, which may be plain storage, and where the kernel waits for a bit to change. What the registers mean is in [Exceptions and Privilege](exceptions_and_privilege.md) and [MMU](mmu.md); the devices outside the core are in [What AmigaOS 4 Expects of the Hardware](../01_hardware/what_the_system_needs.md).
+This page lists every special-purpose register (SPR) that the X5000 kernels read or write with `mfspr` and `mtspr`, and every privileged instruction they contain, with the place and the purpose as far as the code was followed. It is meant for somebody who checks a model of the e5500 core, or a trace of a real one, against what ExecSG does: which registers must work, which may be plain storage, and where the kernel waits for a bit to change. What the registers mean is in [Exceptions and Privilege](exceptions_and_privilege.md) and [MMU](mmu.md); the devices outside the core are in [What AmigaOS 4 Expects of the Hardware](../02_boot/what_the_system_needs.md).
 
 ---
 
@@ -208,7 +208,7 @@ The loader enters the kernel with the registers that [Kernel Cold Start](../02_b
 | L1CSR0, L1CSR1, L2CSR0 | any value; set bits that mean "operation running" must read back as finished | wait loops |
 | L1CSR0 bit `0x8` | decides the size of `dcbz` for all programs; the kernel does not touch it | scan |
 | HID0 | not read or written by the kernel | scan; the loader sets bit `0x800` before it |
-| Time base | running; its rate must be the bus clock divided by 32, because the kernel computes the rate and does not measure it | [Interrupts and Timers](../01_hardware/interrupts_and_timers.md) |
+| Time base | running; its rate must be the bus clock divided by 32, because the kernel computes the rate and does not measure it | [Interrupts and Timers](../01_hardware/x5000/interrupts_and_timers.md) |
 | Debug registers | none is touched in 53.89 and 54.30 | scan |
 
 Not found in either version: DBCR0 to DBCR2, DBSR, the address compare registers, EPCR, MMUCSR0, BUCSR, L1CSR2, L2CSR1, the alternate time base and the configuration registers L1CFG0, L1CFG1 and L2CFG0. For 54.57 two additions are known from other articles: DSRR0 and DSRR1 in the debug stub, and SPR 1013 (BUCSR), which `SetBreakpoint()` of `performancemonitor.resource` writes by mistake.[^expect]
@@ -243,8 +243,8 @@ No scan was made for the kernels of the Sam boards, the AmigaOne, the Pegasos II
 - [Exceptions and Privilege](exceptions_and_privilege.md) — what the vectors and levels mean
 - [MMU](mmu.md) — TLB0, TLB1, the page table and the miss handler
 - [Caches and DMA](caches_and_dma.md) — the cache calls from the caller's side
-- [Interrupts and Timers](../01_hardware/interrupts_and_timers.md) — decrementer, watchdog, time base
-- [What AmigaOS 4 Expects of the Hardware](../01_hardware/what_the_system_needs.md) — the same question for the devices
+- [Interrupts and Timers](../01_hardware/x5000/interrupts_and_timers.md) — decrementer, watchdog, time base
+- [What AmigaOS 4 Expects of the Hardware](../02_boot/what_the_system_needs.md) — the same question for the devices
 - [Kernel Cold Start](../02_boot/kernel_coldstart.md) — the phases in which the start-up writes happen
 
 [^scan]: The four files were disassembled and every word with primary opcode 31 (extended opcodes 339, 467, 83, 146, 131, 163, 946, 978, 914, 786, 566, 470, 62, 334, 462 and the cache instructions), 19 (`rfi`, `rfci`, `rfdi`, `rfmci`) and 17 (`sc`) was collected with its address. LR, CTR and XER were left out.

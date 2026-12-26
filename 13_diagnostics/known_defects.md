@@ -640,7 +640,7 @@ On the X5000 with kernel 53.89 the driver stops with a data storage exception at
 
 **Cause.** The driver uses the bus address from `Physical` of a resource range as a pointer, and with this kernel nothing is mapped at that address. From kernel 54.30 on, `Physical` holds the CPU address, the same as `BaseAddress`, so the mistake should have no effect there; the unpatched driver was not tested with it.[^g2]
 
-What to do in a driver of your own: use `BaseAddress`, see [Graphics Drivers](../06_graphics/graphics_drivers.md#using-the-bus-address-as-a-cpu-pointer) and [PCI Express](../01_hardware/pcie.md).
+What to do in a driver of your own: use `BaseAddress`, see [Graphics Drivers](../06_graphics/graphics_drivers.md#using-the-bus-address-as-a-cpu-pointer) and [PCI Access on the X5000](../14_driver_development/x5000_pci_access.md#1-using-physical-as-a-pointer).
 
 ### G3: Negative Offsets in Compositing
 

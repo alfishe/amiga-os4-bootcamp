@@ -255,7 +255,7 @@ The attribute is for functions that foreign code calls, for example the methods 
 | `float` | 4 | 4 | |
 | `double`, `long double` | 8 | 8 | System V defines a 16-byte `long double` |
 
-System structures that existed on 68k keep their 68k layout: the SDK headers switch to 2-byte packing with `#pragma pack(2)`. `struct Library` therefore has 34 bytes. Your own structures use the native alignment unless you ask for the other one, see [Structures with a 68k Layout](#structures-with-a-68k-layout); a packed structure can put a `float` or `double` at an odd multiple of 2, which matters on the X5000 ([Alignment](../01_hardware/powerpc_for_os4.md#alignment)). The compiler can check such assumptions:
+System structures that existed on 68k keep their 68k layout: the SDK headers switch to 2-byte packing with `#pragma pack(2)`. `struct Library` therefore has 34 bytes. Your own structures use the native alignment unless you ask for the other one, see [Structures with a 68k Layout](#structures-with-a-68k-layout); a packed structure can put a `float` or `double` at an odd multiple of 2, which matters on the X5000 ([Alignment](../17_powerpc/powerpc_for_os4.md#alignment)). The compiler can check such assumptions:
 
 ```c
 #include <exec/libraries.h>
@@ -311,7 +311,7 @@ double record_position(const struct OldRecord *record)
 Three rules go with it:
 
 - **Never leave the pragma open.** A header that ends without `#pragma pack()` changes every structure declared after it, in every file that includes it.
-- **Floating-point members are the hazard.** With 2-byte packing a `float` or `double` can lie at an address that is not a multiple of 4. Reading it in place is slow or fatal on some processors: on the e5500 of the X5000 a misaligned `float` load ends the program, see [Alignment](../01_hardware/powerpc_for_os4.md#alignment). The same holds for a pointer into a byte buffer read from a file. Copy the bytes with `memcpy()` into an aligned variable, as `record_position()` does; the compiler turns the copy of a member it knows to be packed into safe instructions. Integers are harmless.
+- **Floating-point members are the hazard.** With 2-byte packing a `float` or `double` can lie at an address that is not a multiple of 4. Reading it in place is slow or fatal on some processors: on the e5500 of the X5000 a misaligned `float` load ends the program, see [Alignment](../17_powerpc/powerpc_for_os4.md#alignment). The same holds for a pointer into a byte buffer read from a file. Copy the bytes with `memcpy()` into an aligned variable, as `record_position()` does; the compiler turns the copy of a member it knows to be packed into safe instructions. Integers are harmless.
 - **Do not pass the address of a packed member** to a function that expects a normal pointer (`&record->position` as `double *`); GCC warns with `-Waddress-of-packed-member`, and the callee will read it in place.
 
 Byte order needs no care between 68k and PowerPC: both are big-endian. A file from a little-endian machine is a different problem.
@@ -377,7 +377,7 @@ Code that was compiled for PowerPC Linux therefore expects its arguments in the 
 - [Writing a Library](writing_a_library.md)
 - [A 68k Jump Table for a Native Library](library_68k_jump_table.md)
 - [68k Code and Petunia](petunia_68k.md)
-- [PowerPC for OS 4 Programmers](../01_hardware/powerpc_for_os4.md)
+- [PowerPC for OS 4 Programmers](../17_powerpc/powerpc_for_os4.md)
 - [Instruction Set](../17_powerpc/instruction_set.md)
 - [Reading Crash Logs](../13_diagnostics/crash_logs.md)
 
